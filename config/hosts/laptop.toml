@@ -1,1 +1,4 @@
 profiles = ["work", "low_perf"]
+
+[packages]
+core = ["linux-cachyos-lts"]

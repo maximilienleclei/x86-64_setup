@@ -12,7 +12,6 @@ def get_call_stack() -> str:
     frames = inspect.stack()
     # Skip the first 2: get_call_stack() itself and run_cmd()
     caller_frames = frames[2:]
-    # Build a string showing the call chain
     call_chain = []
     for frame_info in caller_frames:
         func_name = frame_info.function

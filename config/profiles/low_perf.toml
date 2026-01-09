@@ -1,0 +1,7 @@
+[packages.sandboxed.DuckStation]
+name = "duckstation-qt-bin"
+
+[packages.sandboxed.melonDS]
+
+[packages.sandboxed.mGBA]
+name = "mgba-highscore-git"

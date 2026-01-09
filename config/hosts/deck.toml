@@ -1,1 +1,4 @@
 profiles = ["low_perf", "mid_perf"]
+
+[packages]
+core = ["linux-cachyos-deckify"]

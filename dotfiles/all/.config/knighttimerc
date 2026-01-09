@@ -1,0 +1,6 @@
+[General]
+Source=Times
+
+[Times]
+EveningBeginFixed=1800
+MorningBeginFixed=700

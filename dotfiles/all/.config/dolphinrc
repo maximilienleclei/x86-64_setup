@@ -1,0 +1,5 @@
+[General]
+ShowHiddenFiles=true
+
+[MainWindow]
+MenuBar=Disabled

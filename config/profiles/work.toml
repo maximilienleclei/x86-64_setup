@@ -1,0 +1,3 @@
+[packages.sandboxed.vscode]
+name = "visual-studio-code-bin"
+title = "Visual Studio Code"
