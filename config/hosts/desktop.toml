@@ -1,3 +1,4 @@
+main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 profiles = ["work", "low_perf", "mid_perf", "high_perf"]
 
 [packages]

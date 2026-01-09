@@ -1,3 +1,4 @@
+main_disk = "/dev/nvme0n1"
 profiles = ["work", "low_perf"]
 
 [packages]

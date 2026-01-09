@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from config.utils import detect_hostname
 
 
 @dataclass
@@ -31,9 +32,12 @@ class PackagesConfig:
 @dataclass
 class Config:
     username: str
+    main_disk: str
     persist: PersistConfig
     packages: PackagesConfig
+    hostname: str = field(init=False)
 
     def __post_init__(self):
+        self.hostname = detect_hostname()
         self.persist = PersistConfig(**self.persist)
         self.packages = PackagesConfig(**self.packages)
