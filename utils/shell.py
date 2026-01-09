@@ -1,37 +1,52 @@
 import subprocess
 import logging
+import sys
+import inspect
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
 
+
+def get_call_stack() -> str:
+    # Get all frames in the call stack
+    frames = inspect.stack()
+    # Skip the first 2: get_call_stack() itself and run_cmd()
+    caller_frames = frames[2:]
+    # Build a string showing the call chain
+    call_chain = []
+    for frame_info in caller_frames:
+        func_name = frame_info.function
+        file_name = frame_info.filename.split('/')[-1]
+        line_no = frame_info.lineno
+        call_chain.append(f"{file_name}:{func_name}:{line_no}")
+    return " -> ".join(call_chain)
+
+
 @dataclass
-class CommandResult:
+class CommandInfo:
     returncode: int
     stdout: str
     stderr: str
     command: str
-
-    @property
-    def succeeded(self) -> bool:
-        return self.returncode == 0
+    call_stack: str = None
 
 
-class ShellError(Exception):
-    def __init__(self, result: CommandResult):
-        super().__init__(f"Command failed: {result.command}")
-
-
-def run(command: str) -> CommandResult:
+def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
     logger.debug(f"Executing: {command}")
-    result = subprocess.run(command, shell=True, capture_output=True, text=True)
-    cmd_result = CommandResult(
-        returncode=result.returncode,
-        stdout=result.stdout,
-        stderr=result.stderr,
+    raw_cmd_info = subprocess.run(command, shell=True, capture_output=True, text=True)
+    call_stack = get_call_stack()
+    cmd_info = CommandInfo(
+        returncode=raw_cmd_info.returncode,
+        stdout=raw_cmd_info.stdout,
+        stderr=raw_cmd_info.stderr,
         command=command,
+        call_stack=call_stack,
     )
-    if cmd_result.succeeded:
+    if cmd_info.returncode == 0:
         logger.info(f"\033[92m✓\033[0m {command}")
     else:
         logger.info(f"\033[91m✗\033[0m {command}")
-    return cmd_result
+        logger.error(f"Call stack: {call_stack}")
+        if exit_on_non_zero_returncode:
+            sys.exit(1)
+    return cmd_info
