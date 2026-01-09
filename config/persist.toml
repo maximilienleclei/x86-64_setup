@@ -1,0 +1,5 @@
+dirs = []
+
+files = [
+    "/etc/machine-id"
+]
