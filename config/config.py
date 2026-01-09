@@ -13,8 +13,7 @@ class Config:
     persist: PersistConfig
 
 
-# The actual configuration instance
-config = Config(
+base_config = Config(
     username="maximilienleclei",
     persist=PersistConfig(
         dirs=[],

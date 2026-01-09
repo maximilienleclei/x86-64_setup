@@ -1,0 +1,5 @@
+username = "maximilienleclei"
+
+[persist]
+dirs = []
+files = ["/etc/machine-id"]
