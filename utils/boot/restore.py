@@ -1,5 +1,5 @@
 import logging
-from src import shell
+from utils import shell
 
 logger = logging.getLogger(__name__)
 

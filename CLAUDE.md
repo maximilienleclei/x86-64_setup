@@ -1,2 +1,4 @@
 I am here to learn, do not write big chunks of code unless I ask you to. Proceed the way a human would, one line at a time. However humans do not predict what the whole program looks like in advance, thus do not write from line 1 to line N, but rather start by writing comments, define the classes/functions/etc, meaning first starting high-level and then proceed to low-level.
 Always add a comment with the reason why you are adding this line of code before adding the line of code. Then, upon adding the next line of code, delete the previous comment.
+
+Make sure to run a tree command to be familiar with the project structure before doing anything else.

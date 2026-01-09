@@ -1,6 +1,7 @@
 import tomllib
 from config.config import Config
 
+
 def load_config(hostname: str) -> Config:
     with open("base.toml", "rb") as f:
         base_data = tomllib.load(f)
