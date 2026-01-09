@@ -1,5 +1,7 @@
 import logging
 import getpass
+import tempfile
+import os
 from utils.shell import run_cmd
 
 logger = logging.getLogger(__name__)
@@ -35,8 +37,19 @@ def setup_luks(disk: str):
     if passphrase1 != passphrase2:
         logger.error("Passphrases do not match")
         exit(1)
-    run_cmd(f"echo '{passphrase1}' | cryptsetup luksFormat {system_partition}")
-    run_cmd(f"echo '{passphrase1}' | cryptsetup luksOpen {system_partition} root")
+
+    # Use temporary key file to prevent password exposure in process list
+    tmpkey = None
+    try:
+        tmpkey = tempfile.NamedTemporaryFile(mode='w', delete=False)
+        os.chmod(tmpkey.name, 0o600)
+        tmpkey.write(passphrase1)
+        tmpkey.close()
+        run_cmd(f"cryptsetup luksFormat --type luks2 --batch-mode --key-file {tmpkey.name} {system_partition}")
+        run_cmd(f"cryptsetup open --allow-discards --key-file {tmpkey.name} {system_partition} root")
+    finally:
+        if tmpkey and os.path.exists(tmpkey.name):
+            os.unlink(tmpkey.name)
 
 
 def format_btrfs(disk: str):

@@ -25,6 +25,8 @@ extra = [
     "proton-vpn-gtk-app",
     "sddm",
     "sudo",
+    "tailscale",
+    "tree",
     "unzip",
     "xdg-dbus-proxy",
 ]
@@ -36,7 +38,6 @@ title = "Brave Browser"
 [packages.sandboxed.proton_pass]
 name = "proton-pass-bin"
 title = "Proton Pass"
-
 
 [persist]
 dirs = [
