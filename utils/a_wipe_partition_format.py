@@ -20,6 +20,9 @@ def partition(main_disk: str):
     run_cmd(f"parted -s {main_disk} mklabel gpt")
     run_cmd(f"parted -s {main_disk} mkpart primary fat32 1MiB 2GiB")
     run_cmd(f"parted -s {main_disk} mkpart primary btrfs 2GiB 100%")
+    # Wait for kernel to recognize new partitions and for udev to create device symlinks
+    run_cmd(f"partprobe {main_disk}")
+    run_cmd("udevadm settle")
 
 
 def setup_luks(main_disk: str):
