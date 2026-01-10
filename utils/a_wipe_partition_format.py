@@ -3,6 +3,7 @@ import getpass
 import tempfile
 import os
 from utils.shell import run_cmd
+from config.utils import get_partition
 
 logger = logging.getLogger(__name__)
 
@@ -10,7 +11,7 @@ logger = logging.getLogger(__name__)
 def wipe_partition_format(main_disk: str):
     run_cmd(f"wipefs -af {main_disk}") # Wipe disk
     partition(main_disk)
-    run_cmd(f"mkfs.fat -F 32 {main_disk}p1") # Format boot partition
+    run_cmd(f"mkfs.fat -F 32 {get_partition(main_disk, 1)}") # Format boot partition
     setup_luks(main_disk)
     run_cmd("mkfs.btrfs /dev/mapper/root") # Format OS partition
 
@@ -22,7 +23,7 @@ def partition(main_disk: str):
 
 
 def setup_luks(main_disk: str):
-    system_partition = f"{main_disk}p2"
+    system_partition = get_partition(main_disk, 2)
     passphrase1 = getpass.getpass("Enter LUKS passphrase: ")
     passphrase2 = getpass.getpass("Confirm LUKS passphrase: ")
     if passphrase1 != passphrase2:

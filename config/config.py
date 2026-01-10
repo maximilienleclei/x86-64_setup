@@ -32,6 +32,7 @@ class PackagesConfig:
 @dataclass
 class Config:
     username: str
+    password_hash: str
     main_disk: str
     persist: PersistConfig
     packages: PackagesConfig

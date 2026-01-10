@@ -1,18 +1,19 @@
 username = "maximilienleclei"
+password_hash = "REDACTED"
 
 [packages]
 core = [
     "arch-install-scripts",  # Without: can't run genfstab, no /etc/fstab, boot fails
     "base",                  # Without: no core system, nothing works
-    "btrfs-progs",          # Without: can't manage btrfs, no snapshots/subvolumes
-    "cryptsetup",           # Without: can't unlock LUKS, boot fails
-    "linux-firmware",       # Without: WiFi/Bluetooth/GPU won't work
-    "mkinitcpio",          # Without: can't create initramfs, boot fails
+    "btrfs-progs",           # Without: can't manage btrfs, no snapshots/subvolumes
+    "cryptsetup",            # Without: can't unlock LUKS, boot fails
+    "linux-firmware",        # Without: WiFi/Bluetooth/GPU won't work
+    "mkinitcpio",            # Without: can't create initramfs, boot fails
+    "paru",                  # AUR helper, needed to install extra packages
 ]
 
 extra = [
     "bluez",
-    "bluez-utils",
     "bubblewrap",
     "cachyos-gaming-meta",
     "claude-code",
@@ -20,6 +21,7 @@ extra = [
     "efibootmgr",
     "emacs",
     "gendesk",
+    "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
     "kate",
     "konsole",
@@ -29,6 +31,7 @@ extra = [
     "sddm",
     "sudo",
     "tailscale",
+    "tmux",
     "tree",
     "unzip",
     "xdg-dbus-proxy",
@@ -48,16 +51,9 @@ dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
-    "~/.cache/protonvpn",
-    "~/.config/protonvpn",
-    ".local/bin",
-    ".local/share/applications",
-    ".local/share/containers",
-    ".local/share/icons",
-    ".local/share/kwalletd",
-    "~/.local/share/protonvpn",
+    "~/.local/share/applications/",
     "~/.ssh",
-    "~/sandboxes",
+    "~/sandboxed",
     "~/Downloads",
 ]
 files = ["/etc/machine-id"]

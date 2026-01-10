@@ -1,5 +1,6 @@
 import logging
 from utils.shell import run_cmd
+from config.utils import get_partition
 
 logger = logging.getLogger(__name__)
 
@@ -32,4 +33,4 @@ def mount_subvolumes(main_disk: str):
 
 def mount_boot(main_disk: str):
     run_cmd("mkdir -p /mnt/boot")
-    run_cmd(f"mount {main_disk}p1 /mnt/boot")
+    run_cmd(f"mount {get_partition(main_disk, 1)} /mnt/boot")
