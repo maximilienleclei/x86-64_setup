@@ -1,8 +1,13 @@
 import logging
 from utils.shell import run_cmd
-from utils.boot import SUBVOLUMES
 
 logger = logging.getLogger(__name__)
+
+SUBVOLUMES = {
+    "@": "/",
+    "@clean": None,
+    "@persist": "/persist"
+}
 
 def create_mount_subvolumes(main_disk: str):
     create_subvolumes()

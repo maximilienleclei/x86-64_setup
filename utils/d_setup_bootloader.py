@@ -1,7 +1,7 @@
 from pathlib import Path
 from utils.shell import run_cmd
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent
+PROJECT_ROOT = Path(__file__).parent.parent
 
 
 def setup_bootloader():
@@ -35,7 +35,7 @@ options cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root r
 
 
 def install_impermanence_hooks():
-    hooks_dir = PROJECT_ROOT / "utils/impermanence/initcpio"
+    hooks_dir = PROJECT_ROOT / "initcpio_impermanence"
     run_cmd(f"cp {hooks_dir}/hook /mnt/usr/lib/initcpio/hooks/impermanence")
     run_cmd(f"cp {hooks_dir}/install /mnt/usr/lib/initcpio/install/impermanence")
 
