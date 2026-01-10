@@ -10,9 +10,7 @@ DOTFILES_DIR = PROJECT_ROOT / "dotfiles"
 SUBVOLUMES = {
     "@": "/",
     "@clean": None,
-    "@persist": "/persist",
-    "@pkg": "/var/cache",
-    "@log": "/var/log"
+    "@persist": "/persist"
 }
 
 
