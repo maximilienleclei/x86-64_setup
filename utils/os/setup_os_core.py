@@ -6,21 +6,21 @@ logger = logging.getLogger(__name__)
 def setup_os_core(packages: list[str]):
     run_cmd("pacman -Syy")
 
-    configure_repos()
-    copy_configs()
+    configure_cachyos_package_repos()
+    copy_package_configs()
 
     run_cmd(f"pacstrap -C /mnt/etc/pacman.conf /mnt {' '.join(packages)}")
 
     run_cmd("genfstab -U /mnt >> /mnt/etc/fstab")
 
 
-def configure_repos():
+def configure_cachyos_package_repos():
     run_cmd("curl https://mirror.cachyos.org/cachyos-repo.tar.xz -o /tmp/cachyos-repo.tar.xz")
     run_cmd("tar xvf /tmp/cachyos-repo.tar.xz -C /tmp")
     run_cmd("cd /tmp/cachyos-repo && ./cachyos-repo.sh --install")
     run_cmd("rm -rf /tmp/cachyos-repo /tmp/cachyos-repo.tar.xz")
 
-def copy_configs():
+def copy_package_configs():
     run_cmd("mkdir -p /mnt/etc/pacman.d")
     run_cmd("mkdir -p /mnt/usr/share/pacman/keyrings")
     # Without: pacstrap can't find CachyOS mirrors

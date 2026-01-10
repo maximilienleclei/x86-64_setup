@@ -15,6 +15,7 @@ extra = [
     "bluez-utils",
     "bubblewrap",
     "cachyos-gaming-meta",
+    "claude-code",
     "dolphin",
     "efibootmgr",
     "emacs",
