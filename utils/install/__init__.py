@@ -1,5 +1,4 @@
-from utils.install.setup_main_disk import setup_main_disk
-from utils.install.create_subvolumes import setup_subvolumes
-from utils.install.mount import mount_subvolumes, mount_boot
+from utils.install.wipe_partition_format import wipe_partition_format
+from utils.install.create_mount_subvolumes import create_mount_subvolumes
 
-__all__ = ["setup_main_disk", "setup_subvolumes", "mount_subvolumes", "mount_boot"]
+__all__ = ["wipe_partition_format", "create_mount_subvolumes"]

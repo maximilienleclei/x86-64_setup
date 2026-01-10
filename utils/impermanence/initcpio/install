@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+build() {
+    # Without: can't delete/create btrfs subvolumes, impermanence breaks
+    add_binary btrfs
+    # Without: can't parse nested subvolumes output, fails to clean up properly
+    add_binary awk
+    # Without: the hook script doesn't run, no impermanence at all
+    add_runscript
+}

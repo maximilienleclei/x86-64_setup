@@ -2,12 +2,12 @@ username = "maximilienleclei"
 
 [packages]
 core = [
-    "arch-install-scripts",
-    "base",
-    "btrfs-progs",
-    "cryptsetup",
-    "linux-firmware",
-    "mkinitcpio",
+    "arch-install-scripts",  # Without: can't run genfstab, no /etc/fstab, boot fails
+    "base",                  # Without: no core system, nothing works
+    "btrfs-progs",          # Without: can't manage btrfs, no snapshots/subvolumes
+    "cryptsetup",           # Without: can't unlock LUKS, boot fails
+    "linux-firmware",       # Without: WiFi/Bluetooth/GPU won't work
+    "mkinitcpio",          # Without: can't create initramfs, boot fails
 ]
 
 extra = [
@@ -19,6 +19,7 @@ extra = [
     "efibootmgr",
     "emacs",
     "gendesk",
+    "iptables-nft",         # Without: no firewall (fine on home network)
     "kate",
     "konsole",
     "networkmanager",

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+
+run_hook() {
+
+    msg "impermanence: waiting for /dev/mapper/root..."
+    local timeout=30
+    local count=0
+    while [ ! -e /dev/mapper/root ]; do
+        sleep 0.1
+        count=$((count + 1))
+        if [ $count -gt $((timeout * 10)) ]; then
+            err "impermanence: timeout waiting for /dev/mapper/root"
+            return 1
+        fi
+    done
+
+    msg "impermanence: mounting btrfs root..."
+    mkdir -p /btrfs-root
+    if ! mount -t btrfs -o subvol=/ /dev/mapper/root /btrfs-root; then
+        err "impermanence: failed to mount btrfs root"
+        return 1
+    fi
+
+    cd /btrfs-root
+
+    if [ ! -d "@clean" ]; then
+        err "impermanence: @clean snapshot not found! Cannot restore root."
+        cd /
+        umount /btrfs-root
+        rmdir /btrfs-root
+        return 1
+    fi
+
+    msg "impermanence: deleting old @ subvolume..."
+    if [ -d "@" ]; then
+        for nested in $(btrfs subvolume list -o /btrfs-root/@ 2>/dev/null | awk '{print $NF}'); do
+            msg "impermanence: deleting nested subvolume: $nested"
+            btrfs subvolume delete "/btrfs-root/$nested" 2>/dev/null || true
+        done
+        if ! btrfs subvolume delete @; then
+            err "impermanence: failed to delete @ subvolume"
+            cd /
+            umount /btrfs-root
+            rmdir /btrfs-root
+            return 1
+        fi
+    fi
+
+    msg "impermanence: restoring @ from @clean snapshot..."
+    if ! btrfs subvolume snapshot @clean @; then
+        err "impermanence: failed to create @ snapshot from @clean"
+        cd /
+        umount /btrfs-root
+        rmdir /btrfs-root
+        return 1
+    fi
+
+    msg "impermanence: copying machine-id from @persist..."
+    if [ -f "@persist/etc/machine-id" ]; then
+        mkdir -p "@/etc"
+        cp "@persist/etc/machine-id" "@/etc/machine-id"
+    else
+        msg "impermanence: warning - no machine-id in @persist, systemd will generate one"
+    fi
+
+    cd /
+    umount /btrfs-root
+    rmdir /btrfs-root
+
+    msg "impermanence: root restoration complete"
+}

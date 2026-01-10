@@ -1,5 +1,6 @@
 import logging
-from utils.install import setup_subvolumes, setup_main_disk, mount_subvolumes, mount_boot
+from utils.install import wipe_partition_format, create_mount_subvolumes
+from utils.os import setup_core_os
 from config.loader import load_config
 from config.utils import detect_hostname
 
@@ -11,9 +12,8 @@ if __name__ == "__main__":
     logger.info(f"Detected hostname: {hostname}")
     config = load_config(hostname)
 
-    setup_main_disk(config.main_disk)
-    setup_subvolumes()
-    mount_subvolumes(config.main_disk)
-    mount_boot(config.main_disk)
+    wipe_partition_format(config.main_disk)
+    create_mount_subvolumes(config.main_disk)
+    setup_core_os(config.packages.core)
 
     logger.info("CachyOS installation complete!")

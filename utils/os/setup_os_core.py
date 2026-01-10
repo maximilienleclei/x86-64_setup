@@ -1,0 +1,36 @@
+import logging
+from utils.shell import run_cmd
+
+logger = logging.getLogger(__name__)
+
+def setup_os_core(packages: list[str]):
+    run_cmd("pacman -Syy")
+
+    configure_repos()
+    copy_configs()
+
+    run_cmd(f"pacstrap -C /mnt/etc/pacman.conf /mnt {' '.join(packages)}")
+
+    run_cmd("genfstab -U /mnt >> /mnt/etc/fstab")
+
+
+def configure_repos():
+    run_cmd("curl https://mirror.cachyos.org/cachyos-repo.tar.xz -o /tmp/cachyos-repo.tar.xz")
+    run_cmd("tar xvf /tmp/cachyos-repo.tar.xz -C /tmp")
+    run_cmd("cd /tmp/cachyos-repo && ./cachyos-repo.sh --install")
+    run_cmd("rm -rf /tmp/cachyos-repo /tmp/cachyos-repo.tar.xz")
+
+def copy_configs():
+    run_cmd("mkdir -p /mnt/etc/pacman.d")
+    run_cmd("mkdir -p /mnt/usr/share/pacman/keyrings")
+    # Without: pacstrap can't find CachyOS mirrors
+    run_cmd("cp /etc/pacman.d/cachyos* /mnt/etc/pacman.d/")
+    # Without: can't verify CachyOS package signatures
+    run_cmd("cp /usr/share/pacman/keyrings/cachyos* /mnt/usr/share/pacman/keyrings/")
+    # Without: installs vanilla Arch packages not CachyOS
+    run_cmd("cp /etc/pacman.conf /mnt/etc/pacman.conf")
+    # Without: can't verify any packages, pacstrap fails
+    run_cmd("cp -a /etc/pacman.d/gnupg /mnt/etc/pacman.d/")
+
+    # Without: can't resolve mirror URLs
+    run_cmd("cp /etc/resolv.conf /mnt/etc/resolv.conf")
