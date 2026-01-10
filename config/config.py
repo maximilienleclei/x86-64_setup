@@ -37,6 +37,11 @@ class Config:
     packages: PackagesConfig
     hostname: str = field(init=False)
 
+    # Extracts kernel package name from core packages for bootloader config
+    @property
+    def kernel(self) -> str:
+        return next(pkg for pkg in self.packages.core if pkg.startswith("linux-cachyos"))
+
     def __post_init__(self):
         self.hostname = detect_hostname()
         self.persist = PersistConfig(**self.persist)

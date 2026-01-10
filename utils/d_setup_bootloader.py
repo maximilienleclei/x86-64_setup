@@ -4,11 +4,11 @@ from utils.shell import run_cmd
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def setup_bootloader():
+def setup_bootloader(main_disk: str, kernel: str):
     run_cmd("arch-chroot /mnt bootctl install")
 
     configure_loader()
-    create_boot_entry()
+    create_boot_entry(main_disk, kernel)
     install_impermanence_hooks()
     configure_mkinitcpio()
     run_cmd("arch-chroot /mnt mkinitcpio -P")
@@ -23,12 +23,12 @@ editor no
     run_cmd(f'echo "{loader_conf}" > /mnt/boot/loader/loader.conf')
 
 
-def create_boot_entry():
-    luks_uuid = run_cmd("blkid -s UUID -o value /dev/nvme0n1p2").stdout.strip()
+def create_boot_entry(main_disk: str, kernel: str):
+    luks_uuid = run_cmd(f"blkid -s UUID -o value {main_disk}p2").stdout.strip()
 
     boot_entry = f"""title   CachyOS
-linux   /vmlinuz-linux-cachyos
-initrd  /initramfs-linux-cachyos.img
+linux   /vmlinuz-{kernel}
+initrd  /initramfs-{kernel}.img
 options cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw
 """
     run_cmd(f'echo "{boot_entry}" > /mnt/boot/loader/entries/cachyos.conf')

@@ -14,6 +14,6 @@ if __name__ == "__main__":
     wipe_partition_format(config.main_disk)
     create_mount_subvolumes(config.main_disk)
     setup_os_core(config.packages.core)
-    setup_bootloader()
+    setup_bootloader(config.main_disk, config.kernel)
 
     logger.info("CachyOS installation complete!")
