@@ -1,4 +1,7 @@
+from pathlib import Path
 from utils.shell import run_cmd
+
+PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 
 def setup_bootloader():
@@ -32,10 +35,19 @@ options cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root r
 
 
 def install_impermanence_hooks():
-    # Copy hook files from old system
-    pass
+    hooks_dir = PROJECT_ROOT / "utils/impermanence/initcpio"
+    run_cmd(f"cp {hooks_dir}/hook /mnt/usr/lib/initcpio/hooks/impermanence")
+    run_cmd(f"cp {hooks_dir}/install /mnt/usr/lib/initcpio/install/impermanence")
 
 
 def configure_mkinitcpio():
-    # Update HOOKS line in /etc/mkinitcpio.conf
-    pass
+    hooks = (
+        "base "              # Core initramfs, provides busybox/utilities
+        "udev "              # Device manager, discovers hardware
+        "keyboard "          # Keyboard input support (to type LUKS password)
+        "block "             # Block device support (to access disks)
+        "encrypt "           # LUKS/dm-crypt support (unlocks /dev/mapper/root)
+        "impermanence "      # Our custom hook (restores @ from @clean)
+        "filesystems"        # Mounts root filesystem (must be after impermanence)
+    )
+    run_cmd(f"sed -i 's/^HOOKS=.*/HOOKS=({hooks})/' /mnt/etc/mkinitcpio.conf")
