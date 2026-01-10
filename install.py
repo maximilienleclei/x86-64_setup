@@ -6,6 +6,10 @@ from config.utils import detect_hostname
 logger = logging.getLogger(__name__)
 
 
+# Configure root logger to show all log levels (DEBUG and above)
+logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
+
+
 if __name__ == "__main__":
     hostname = detect_hostname()
     logger.info(f"Detected hostname: {hostname}")

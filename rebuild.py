@@ -1,3 +1,4 @@
+import logging
 import argparse
 from contextlib import contextmanager
 from pathlib import Path
@@ -7,6 +8,9 @@ from utils import run_cmd
 from utils.c_setup_os_core import setup_os_core
 from utils.d_setup_bootloader import setup_bootloader
 from utils.e_configure_system import configure_system
+
+# Configure root logger to show all log levels (DEBUG and above)
+logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 PROJECT_ROOT = Path(__file__).parent
 CLEAN_MOUNT = "/mnt/clean"

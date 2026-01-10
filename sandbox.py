@@ -1,7 +1,11 @@
+import logging
 import argparse
 from config.loader import load_config
 from config.utils import detect_hostname
 from utils.e_configure_system import install_packages_paru, setup_sandbox_dir, wrap_dot_desktop_files
+
+# Configure root logger to show all log levels (DEBUG and above)
+logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 
 def install_sandboxed(package_name: str, username: str):

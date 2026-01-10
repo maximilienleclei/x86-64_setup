@@ -41,6 +41,13 @@ def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandIn
         command=command,
         call_stack=call_stack,
     )
+    # Log command output so it's visible to the user
+    if cmd_info.stdout.strip():
+        logger.info(f"Output:\n{cmd_info.stdout}")
+    # Log stderr output even on success (warnings, etc)
+    if cmd_info.stderr.strip():
+        logger.info(f"Stderr:\n{cmd_info.stderr}")
+    # Log success or failure status
     if cmd_info.returncode == 0:
         logger.info(f"\033[92m✓\033[0m {command}")
     else:
