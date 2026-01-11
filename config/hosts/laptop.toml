@@ -1,5 +1,5 @@
 main_disk = "/dev/nvme0n1"
-profiles = ["work", "low_perf"]
+profiles = ["standard_computer", "low_perf"]
 
 [packages]
 core = ["linux-cachyos-lts"]

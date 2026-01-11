@@ -44,6 +44,8 @@ extra = [
     "networkmanager",
     "plasma-meta",
     "proton-vpn-gtk-app",
+    "python",
+    "python-pip",
     "sddm",
     "tailscale",
     "tmux",

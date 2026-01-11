@@ -1,9 +1,7 @@
-[packages]
-extra = [
-    "python",
-    "python-pip",
-]
+[packages.sandboxed.Discord]
 
+[packages.sandboxed.Slack]
+name = "slack-desktop"
 
 [packages.sandboxed.vscode]
 name = "visual-studio-code-bin"
