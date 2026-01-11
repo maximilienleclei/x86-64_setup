@@ -30,10 +30,11 @@ def enable_sudo(root: str = "/mnt"):
 def install_packages_paru(packages: list[str], username: str, root: str = "/mnt", needed: bool = False):
     """Install packages via paru. root=/mnt for install, /mnt/clean for rebuild, empty for live."""
     needed_flag = "--needed " if needed else ""
+    # --ask 4 auto-accepts removing conflicting packages (e.g. iptables -> iptables-nft)
     if root:
-        run_cmd(f"arch-chroot {root} su - {username} -c 'paru -S --noconfirm {needed_flag}{' '.join(packages)}'")
+        run_cmd(f"arch-chroot {root} su - {username} -c 'paru -S --noconfirm --ask 4 {needed_flag}{' '.join(packages)}'")
     else:
-        run_cmd(f"paru -S --noconfirm {needed_flag}{' '.join(packages)}")
+        run_cmd(f"paru -S --noconfirm --ask 4 {needed_flag}{' '.join(packages)}")
 
 
 def install_extra_packages(packages: list[str], username: str, root: str = "/mnt"):

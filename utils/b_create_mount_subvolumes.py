@@ -4,6 +4,7 @@ from config.utils import get_partition
 
 logger = logging.getLogger(__name__)
 
+
 SUBVOLUMES = {
     "@": "/",
     "@clean": None,

@@ -9,6 +9,7 @@ from utils.e_configure_system import (
     install_packages_paru,
     install_sandboxed_packages,
 )
+from utils.z_cleanup import cleanup_install, cleanup_rebuild
 
 __all__ = [
     "run_cmd",
@@ -20,4 +21,6 @@ __all__ = [
     "copy_dotfiles",
     "install_packages_paru",
     "install_sandboxed_packages",
+    "cleanup_install",
+    "cleanup_rebuild",
 ]

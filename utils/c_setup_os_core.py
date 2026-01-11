@@ -19,7 +19,7 @@ def configure_cachyos_package_repos():
     """Download and install CachyOS repos (only needed on live ISO)."""
     run_cmd("curl https://mirror.cachyos.org/cachyos-repo.tar.xz -o /tmp/cachyos-repo.tar.xz")
     run_cmd("tar xvf /tmp/cachyos-repo.tar.xz -C /tmp")
-    run_cmd("cd /tmp/cachyos-repo && ./cachyos-repo.sh --install")
+    run_cmd("yes | (cd /tmp/cachyos-repo && ./cachyos-repo.sh --install)")
     run_cmd("rm -rf /tmp/cachyos-repo /tmp/cachyos-repo.tar.xz")
 
 
