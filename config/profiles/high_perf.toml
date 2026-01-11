@@ -1,5 +1,2 @@
 [packages.sandboxed.RPCS3]
 name = "rpcs3-bin"
-
-[packages.sandboxed.shadPS4]
-name = "shadps4-qtlauncher-bin"

@@ -9,6 +9,8 @@ def f_install_non_core_packages(extra_packages: list[str], sandboxed_packages: d
     install_sandboxed_packages(sandboxed_packages, username, root=root)
     # Setup venv with maestral
     setup_venv_maestral(username, root=root)
+    # Setup shadps4 AppImage
+    setup_shadps4_appimage(username, root=root)
 
 
 def paru_install_packages(packages: list[str], username: str, root: str = "/mnt", needed: bool = False):
@@ -79,3 +81,44 @@ def setup_venv_maestral(username: str, root: str = "/mnt"):
         run_cmd(f"su - {username} -c '/home/{username}/venv/bin/pip install maestral==1.9.6 maestral_qt==1.9.5'")
     # Create sandbox directory for maestral
     setup_sandbox_dir(username, "maestral", root=root)
+
+
+def setup_shadps4_appimage(username: str, root: str = "/mnt"):
+    """Download and setup ShadPS4Plus AppImage."""
+    # Create sandbox directory
+    setup_sandbox_dir(username, "shadps4", root=root)
+
+    # Download AppImage zip from GitHub
+    zip_url = "https://github.com/AzaharPlus/shadPS4Plus/releases/download/SHAD_PS4_PLUS_0_12_0_A/ShadPs4Plus-0.12.0-A-linux.zip"
+    zip_path = f"{root}/home/{username}/sandboxed/shadps4/ShadPs4Plus-0.12.0-A-linux.zip"
+    run_cmd(f"curl -L {zip_url} -o {zip_path}")
+
+    # Extract AppImage from zip
+    run_cmd(f"unzip -o {zip_path} -d {root}/home/{username}/sandboxed/shadps4/")
+
+    # Remove zip after extraction
+    run_cmd(f"rm {zip_path}")
+
+    # Make AppImage executable
+    run_cmd(f"chmod +x {root}/home/{username}/sandboxed/shadps4/shadps4plus.AppImage")
+
+    # Create .desktop file
+    desktop_dir = f"{root}/home/{username}/.local/share/applications"
+    run_cmd(f"mkdir -p {desktop_dir}")
+
+    desktop_content = f"""[Desktop Entry]
+Type=Application
+Name=ShadPS4
+Exec=bwrap --dev-bind / / --proc /proc --bind /home/{username}/sandboxed/shadps4 /home/{username} /home/{username}/sandboxed/shadps4/shadps4plus.AppImage
+Icon=application-x-executable
+Categories=Game;Emulator;
+"""
+
+    desktop_path = f"{desktop_dir}/shadps4.desktop"
+    with open(desktop_path, "w") as f:
+        f.write(desktop_content)
+
+    # Fix ownership (skip if live system)
+    if root:
+        run_cmd(f"arch-chroot {root} chown -R {username}:{username} /home/{username}/.local")
+        run_cmd(f"arch-chroot {root} chown -R {username}:{username} /home/{username}/sandboxed/shadps4")
