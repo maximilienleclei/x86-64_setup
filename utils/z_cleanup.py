@@ -23,9 +23,6 @@ def z_cleanup_rebuild(btrfs_root: str = "/mnt/btrfs_root", rebuild_mount: str = 
     run_cmd(f"umount -l {rebuild_mount}/boot", exit_on_non_zero_returncode=False)
     run_cmd(f"umount -l {rebuild_mount}", exit_on_non_zero_returncode=False)
 
-    # Clear @rebuild_clean contents to allow deletion/rename
-    run_cmd(f"rm -rf {btrfs_root}/@rebuild_clean/*", exit_on_non_zero_returncode=False)
-
     # Swap subvolumes: delete @clean, rename @rebuild_clean to @clean
     run_cmd(f"btrfs subvolume delete {btrfs_root}/@clean", exit_on_non_zero_returncode=False)
     run_cmd(f"mv {btrfs_root}/@rebuild_clean {btrfs_root}/@clean", exit_on_non_zero_returncode=False)

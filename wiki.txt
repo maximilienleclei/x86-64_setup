@@ -141,36 +141,12 @@ with the kernel?
 ● Read(features/cachyos_settings.mdx)
   ⎿  Read 124 lines
 
-● No, CachyOS Settings is a separate package (cachyos-settings), not part of the kernel itself.
-
-  It includes:
-  - sysctl tweaks - System parameter optimizations
-  - udev rules - Device I/O scheduler selection, power management, audio latency reduction
-  - modprobe options - GPU driver tweaks (NVIDIA/AMD)
-  - Helper scripts - game-performance, dlss-swapper, kerver, etc.
-  - Memory tweaks - ZRAM configuration, systemd journal limits
-  - Ananicy-cpp rules - Process priority management for desktop smoothness
-
-  With Official CachyOS Installer
-
-  Comes by default ✅
-
-  With Manual Pacstrap
-
-  You need to install it explicitly:
-  sudo pacman -S cachyos-settings
-
-  Do this on first boot after installing the base system. It's low-risk and provides meaningful QoL improvements without requiring any configuration.
-
-  Key point: The kernel is optimized on its own, but cachyos-settings applies system-wide tweaks that make the experience noticeably better. Worth installing immediately after pacstrap.
-
 > any other packages I should be aware of? 
 
 ● A few meta-packages and essentials worth knowing:
 
   Immediately After Pacstrap
 
-  sudo pacman -S cachyos-settings        # System tweaks (covered above)
   sudo pacman -S btrfs-progs             # If using Btrfs (recommended)
   sudo pacman -S networkmanager          # Network management
   sudo pacman -S linux-headers           # For kernel module building
@@ -189,9 +165,6 @@ with the kernel?
 
   Gaming (Optional, If Applicable)
 
-  sudo pacman -S cachyos-gaming-meta           # Gaming libraries
-  sudo pacman -S cachyos-gaming-applications   # Gaming tools
-  sudo pacman -S proton-cachyos                # Windows game compatibility
 
   GPU Drivers (Device-Specific)
 
@@ -203,7 +176,3 @@ with the kernel?
 
   # Intel
   sudo pacman -S intel-media-driver
-
-  Desktop environment
-  
-  4. cachyos-settings

@@ -49,6 +49,9 @@ def wrap_dot_desktop_files(package_name: str, sandbox_key: str, username: str, r
     # Process each .desktop file
     for line in result.stdout.strip().split('\n'):
         dot_desktop_path = line.split()[-1]  # e.g., /usr/share/applications/brave-browser.desktop
+        # Skip .desktop files from /usr/lib (use /usr/share/applications instead)
+        if '/usr/lib' in dot_desktop_path:
+            continue
         dot_desktop_name = dot_desktop_path.split('/')[-1]
         user_dot_desktop = f"/home/{username}/.local/share/applications/{dot_desktop_name}"
         # Skip if wrapper already exists
