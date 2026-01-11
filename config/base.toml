@@ -1,6 +1,18 @@
 username = "maximilienleclei"
 password_hash = "REDACTED"
 
+persisting_dirs = [
+    "/etc/NetworkManager/system-connections",
+    "/var/cache/pacman/pkg",
+    "/var/lib/bluetooth",
+    "/var/lib/containers",
+    "/var/lib/NetworkManager",
+    "~/.local/share/applications/",
+    "~/.ssh",
+    "~/sandboxed",
+    "~/Downloads",
+]
+
 [packages]
 core = [
     "arch-install-scripts",  # Without: can't run genfstab, no /etc/fstab, boot fails
@@ -45,16 +57,4 @@ title = "Brave Browser"
 [packages.sandboxed.proton_pass]
 name = "proton-pass-bin"
 title = "Proton Pass"
-
-persisting_dirs = [
-    "/etc/NetworkManager/system-connections",
-    "/var/cache/pacman/pkg",  # Persist pacman cache for patched kernel binaries
-    "/var/lib/bluetooth",
-    "/var/lib/containers",
-    "/var/lib/NetworkManager",
-    "~/.local/share/applications/",
-    "~/.ssh",
-    "~/sandboxed",
-    "~/Downloads",
-]
 

@@ -45,9 +45,9 @@ def install_extra_packages(packages: list[str], username: str, root: str = "/mnt
 
 def setup_sandbox_dir(username: str, sandbox_key: str, root: str = "/mnt"):
     """Create sandbox directory for a sandboxed app."""
-    run_cmd(f"mkdir -p {root}/home/{username}/sandboxed/{sandbox_key}")
+    run_cmd(f"mkdir -p {root}/home/{username}/sandboxed/{sandbox_key.lower()}")
     if root:
-        run_cmd(f"arch-chroot {root} chown {username}:{username} /home/{username}/sandboxed/{sandbox_key}")
+        run_cmd(f"arch-chroot {root} chown {username}:{username} /home/{username}/sandboxed/{sandbox_key.lower()}")
 
 
 def install_sandboxed_packages(sandboxed: dict, username: str, root: str = "/mnt", needed: bool = False):
@@ -79,7 +79,7 @@ def wrap_dot_desktop_files(package_name: str, sandbox_key: str, username: str, r
         # Copy .desktop file to user directory
         run_cmd(f"cp {root}{dot_desktop_path} {root}{user_dot_desktop}")
         # Build bwrap command
-        bwrap = f"bwrap --dev-bind / / --proc /proc --bind /home/{username}/sandboxed/{sandbox_key} /home/{username}"
+        bwrap = f"bwrap --dev-bind / / --proc /proc --bind /home/{username}/sandboxed/{sandbox_key.lower()} /home/{username}"
         # Modify Exec= line to use bwrap
         run_cmd(f"sed -i 's|^Exec=|Exec={bwrap} |' {root}{user_dot_desktop}")
         # Fix ownership (skip if live system)

@@ -3,8 +3,9 @@ import argparse
 from contextlib import contextmanager
 from pathlib import Path
 from config.loader import load_config
-from config.utils import detect_hostname, get_partition
+from config.utils import detect_hostname
 from utils import run_cmd, cleanup_rebuild
+from utils.shell import get_partition
 from utils.c_setup_os_core import setup_os_core
 from utils.d_setup_bootloader import setup_bootloader
 from utils.e_configure_system import configure_system

@@ -1,6 +1,5 @@
 from pathlib import Path
-from utils.shell import run_cmd
-from config.utils import get_partition
+from utils.shell import run_cmd, get_partition
 
 PROJECT_ROOT = Path(__file__).parent.parent
 

@@ -1,6 +1,5 @@
 import logging
-from utils.shell import run_cmd
-from config.utils import get_partition
+from utils.shell import run_cmd, get_partition
 
 logger = logging.getLogger(__name__)
 

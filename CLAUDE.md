@@ -4,7 +4,6 @@ Always add a comment with the reason why you are adding this line of code before
 Make sure to run a tree command to be familiar with the project structure before doing anything else.
 
 Haiku TODO:
-1. Move get_partition to shell.py
 2. Move set_hostname cmd in main function
 3. set locale to en_CA, make it in the config
 4. set timezone to Toronto, make it in the config
