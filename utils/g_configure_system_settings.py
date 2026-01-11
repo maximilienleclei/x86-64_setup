@@ -85,4 +85,4 @@ WantedBy=default.target
 
     # Fix ownership (skip if live system)
     if root:
-        run_cmd(f"arch-chroot {root} chown {username}:{username} {service_path}")
+        run_cmd(f"arch-chroot {root} chown {username}:{username} /home/{username}/.config/systemd/user/maestral.service")

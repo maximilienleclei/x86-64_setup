@@ -32,6 +32,7 @@ extra = [
     "bluez",
     "bubblewrap",
     "cachyos-gaming-meta",
+    "cachyos-settings",
     "claude-code",
     "dolphin",
     "efibootmgr",
@@ -62,3 +63,4 @@ title = "Brave Browser"
 name = "proton-pass-bin"
 title = "Proton Pass"
 
+[packages.sandboxed.Steam]
