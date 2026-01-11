@@ -7,6 +7,8 @@ def f_install_non_core_packages(extra_packages: list[str], sandboxed_packages: d
     paru_install_packages(extra_packages, username, root=root)
     # Install sandboxed applications
     install_sandboxed_packages(sandboxed_packages, username, root=root)
+    # Setup venv with maestral
+    setup_venv_maestral(username, root=root)
 
 
 def paru_install_packages(packages: list[str], username: str, root: str = "/mnt", needed: bool = False):
@@ -54,10 +56,26 @@ def wrap_dot_desktop_files(package_name: str, sandbox_key: str, username: str, r
         run_cmd(f"mkdir -p {root}/home/{username}/.local/share/applications")
         # Copy .desktop file to user directory
         run_cmd(f"cp {root}{dot_desktop_path} {root}{user_dot_desktop}")
-        # Build bwrap command
-        bwrap = f"bwrap --dev-bind / / --proc /proc --bind /home/{username}/sandboxed/{sandbox_key.lower()} /home/{username}"
+        # Build bwrap command with sandboxed home but real Downloads folder
+        bwrap = f"bwrap --dev-bind / / --proc /proc --bind /home/{username}/sandboxed/{sandbox_key.lower()} /home/{username} --bind /home/{username}/Downloads /home/{username}/Downloads"
         # Modify Exec= line to use bwrap
         run_cmd(f"sed -i 's|^Exec=|Exec={bwrap} |' {root}{user_dot_desktop}")
         # Fix ownership (skip if live system)
         if root:
             run_cmd(f"arch-chroot {root} chown -R {username}:{username} /home/{username}/.local")
+
+
+def setup_venv_maestral(username: str, root: str = "/mnt"):
+    """Create venv and install maestral packages."""
+    # Create venv
+    if root:
+        run_cmd(f"arch-chroot {root} su - {username} -c 'python -m venv /home/{username}/venv'")
+    else:
+        run_cmd(f"su - {username} -c 'python -m venv /home/{username}/venv'")
+    # Install maestral packages
+    if root:
+        run_cmd(f"arch-chroot {root} su - {username} -c '/home/{username}/venv/bin/pip install maestral==1.9.6 maestral_qt==1.9.5'")
+    else:
+        run_cmd(f"su - {username} -c '/home/{username}/venv/bin/pip install maestral==1.9.6 maestral_qt==1.9.5'")
+    # Create sandbox directory for maestral
+    setup_sandbox_dir(username, "maestral", root=root)

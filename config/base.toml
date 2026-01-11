@@ -8,6 +8,8 @@ persisting_dirs = [
     "/var/lib/containers",
     "/var/lib/NetworkManager",
     "~/.cache/paru/clone",
+    "~/.cache/pip",
+    "~/.claude",
     "~/.ssh",
     "~/sandboxed",
     "~/Downloads",
