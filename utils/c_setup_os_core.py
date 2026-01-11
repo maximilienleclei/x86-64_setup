@@ -4,7 +4,7 @@ from utils.shell import run_cmd
 logger = logging.getLogger(__name__)
 
 
-def setup_os_core(packages: list[str], root: str = "/mnt", is_live_iso: bool = True):
+def c_setup_os_core(packages: list[str], root: str = "/mnt", is_live_iso: bool = True):
     """Setup OS core via pacstrap. is_live_iso=True for install from ISO, False for rebuild."""
     if is_live_iso:
         run_cmd("pacman -Syy")

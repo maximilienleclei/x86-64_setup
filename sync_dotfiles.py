@@ -1,0 +1,48 @@
+import logging
+from contextlib import contextmanager
+from pathlib import Path
+from utils.shell import run_cmd
+from config.loader import load_config
+from config.utils import detect_hostname
+
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
+
+PROJECT_ROOT = Path(__file__).parent
+CLEAN_MOUNT = "/mnt/clean"
+
+
+@contextmanager
+def mount_clean():
+    """Mount @clean subvolume for updates."""
+    run_cmd(f"mkdir -p {CLEAN_MOUNT}")
+    run_cmd(f"mount -o subvol=@clean /dev/mapper/root {CLEAN_MOUNT}")
+    try:
+        yield CLEAN_MOUNT
+    finally:
+        run_cmd(f"umount {CLEAN_MOUNT}")
+
+
+if __name__ == "__main__":
+    hostname = detect_hostname()
+    config = load_config(hostname)
+
+    logger.info(f"Syncing dotfiles for {config.username} ({hostname})")
+
+    dotfiles_dir = PROJECT_ROOT / "dotfiles"
+
+    def rsync_to_home(home_path: str):
+        # Sync dotfiles/all/ to home
+        run_cmd(f"rsync -av --delete {dotfiles_dir}/all/ {home_path}/")
+        # Sync hostname-specific dotfiles (overwrites if exists)
+        host_dotfiles = dotfiles_dir / hostname
+        if host_dotfiles.exists():
+            run_cmd(f"rsync -av --delete {host_dotfiles}/ {home_path}/")
+
+    # Sync to live home
+    rsync_to_home(f"/home/{config.username}")
+    # Sync to @clean home via mount
+    with mount_clean() as clean:
+        rsync_to_home(f"{clean}/home/{config.username}")
+
+    logger.info("Dotfiles synced successfully")

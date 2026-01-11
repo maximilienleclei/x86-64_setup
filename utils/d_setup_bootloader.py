@@ -1,10 +1,11 @@
 from pathlib import Path
-from utils.shell import run_cmd, get_partition
+from utils.shell import run_cmd
+from utils.misc import get_partition
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def setup_bootloader(main_disk: str, kernel: str, root: str = "/mnt", install_bootctl: bool = True):
+def d_setup_bootloader(main_disk: str, kernel: str, root: str = "/mnt", install_bootctl: bool = True):
     """Setup bootloader. install_bootctl=False for rebuild (already installed)."""
     if install_bootctl:
         run_cmd(f"arch-chroot {root} bootctl install")

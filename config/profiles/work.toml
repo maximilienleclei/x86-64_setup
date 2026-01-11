@@ -1,3 +1,9 @@
+[packages]
+extra = [
+    "python",
+    "python-pip",
+]
+
 
 [packages.sandboxed.vscode]
 name = "visual-studio-code-bin"

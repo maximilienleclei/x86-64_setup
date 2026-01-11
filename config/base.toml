@@ -7,7 +7,7 @@ persisting_dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
-    "~/.local/share/applications/",
+    "~/.cache/paru/clone",
     "~/.ssh",
     "~/sandboxed",
     "~/Downloads",

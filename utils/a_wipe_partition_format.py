@@ -3,12 +3,12 @@ import getpass
 import tempfile
 import os
 from utils.shell import run_cmd
-from utils.shell import get_partition
+from utils.misc import get_partition
 
 logger = logging.getLogger(__name__)
 
 
-def wipe_partition_format(main_disk: str):
+def a_wipe_partition_format(main_disk: str):
     run_cmd(f"wipefs -af {main_disk}") # Wipe disk
     partition(main_disk)
     run_cmd(f"mkfs.fat -F 32 {get_partition(main_disk, 1)}") # Format boot partition
