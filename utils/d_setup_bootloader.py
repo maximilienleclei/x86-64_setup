@@ -18,7 +18,7 @@ def d_setup_bootloader(main_disk: str, kernel: str, root: str = "/mnt", install_
 
 
 def configure_loader(root: str = "/mnt"):
-    loader_conf = """default cachyos.conf
+    loader_conf = """default arch.conf
 timeout 10
 console-mode max
 editor no
@@ -29,12 +29,12 @@ editor no
 def create_boot_entry(main_disk: str, kernel: str, root: str = "/mnt"):
     luks_uuid = run_cmd(f"blkid -s UUID -o value {get_partition(main_disk, 2)}").stdout.strip()
 
-    boot_entry = f"""title   CachyOS
+    boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
 initrd  /initramfs-{kernel}.img
 options cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw
 """
-    run_cmd(f'echo "{boot_entry}" > {root}/boot/loader/entries/cachyos.conf')
+    run_cmd(f'echo "{boot_entry}" > {root}/boot/loader/entries/arch.conf')
 
 
 def install_impermanence_hooks(root: str = "/mnt"):

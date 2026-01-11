@@ -34,6 +34,6 @@ if __name__ == "__main__":
         f_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
         g_configure_system_settings(config.hostname, config.username)
         h_setup_persistence(config.persisting_dirs, config.username)
-        logger.info("CachyOS installation complete!")
+        logger.info("Arch installation complete!")
     finally:
         z_cleanup_install(config.main_disk)
