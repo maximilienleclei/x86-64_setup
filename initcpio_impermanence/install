@@ -5,6 +5,8 @@ build() {
     add_binary btrfs
     # Without: can't parse nested subvolumes output, fails to clean up properly
     add_binary awk
+    # Without: the hook script can't execute, no impermanence at all
+    add_binary bash
     # Without: the hook script doesn't run, no impermanence at all
     add_runscript
 }
