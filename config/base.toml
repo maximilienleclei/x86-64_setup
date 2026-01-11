@@ -46,9 +46,9 @@ title = "Brave Browser"
 name = "proton-pass-bin"
 title = "Proton Pass"
 
-[persist]
-dirs = [
+persisting_dirs = [
     "/etc/NetworkManager/system-connections",
+    "/var/cache/pacman/pkg",  # Persist pacman cache for patched kernel binaries
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
@@ -57,5 +57,4 @@ dirs = [
     "~/sandboxed",
     "~/Downloads",
 ]
-files = ["/etc/machine-id"]
 

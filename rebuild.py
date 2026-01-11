@@ -72,7 +72,7 @@ def rebuild_clean(config):
     setup_bootloader(config.main_disk, config.kernel, root=REBUILD_MOUNT, install_bootctl=False)
     configure_system(
         config.username, config.password_hash, config.packages.extra,
-        config.hostname, config.persist.dirs, config.packages.sandboxed,
+        config.hostname, config.persisting_dirs, config.packages.sandboxed,
         root=REBUILD_MOUNT
     )
 

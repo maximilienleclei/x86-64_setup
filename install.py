@@ -20,7 +20,7 @@ if __name__ == "__main__":
         create_mount_subvolumes(config.main_disk)
         setup_os_core(config.packages.core)
         setup_bootloader(config.main_disk, config.kernel)
-        configure_system(config.username, config.password_hash, config.packages.extra, config.hostname, config.persist.dirs, config.packages.sandboxed)
+        configure_system(config.username, config.password_hash, config.packages.extra, config.hostname, config.persisting_dirs, config.packages.sandboxed)
     except BaseException:
         cleanup_install(config.main_disk)
         raise

@@ -3,11 +3,6 @@ from config.utils import detect_hostname
 
 
 @dataclass
-class PersistConfig:
-    dirs: list[str]
-    files: list[str]
-
-@dataclass
 class SandboxedPackage:
     name: str | None = None
     title: str | None = None
@@ -34,7 +29,7 @@ class Config:
     username: str
     password_hash: str
     main_disk: str
-    persist: PersistConfig
+    persisting_dirs: list[str]
     packages: PackagesConfig
     hostname: str = field(init=False)
 
@@ -45,5 +40,4 @@ class Config:
 
     def __post_init__(self):
         self.hostname = detect_hostname()
-        self.persist = PersistConfig(**self.persist)
         self.packages = PackagesConfig(**self.packages)
