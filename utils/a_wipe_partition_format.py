@@ -9,11 +9,11 @@ logger = logging.getLogger(__name__)
 
 
 def a_wipe_partition_format(main_disk: str):
-    run_cmd(f"wipefs -af {main_disk}") # Wipe disk
+    run_cmd(f"wipefs -af {main_disk}")
     partition(main_disk)
-    run_cmd(f"mkfs.fat -F 32 {get_partition(main_disk, 1)}") # Format boot partition
+    run_cmd(f"mkfs.fat -F 32 {get_partition(main_disk, 1)}")
     setup_luks(main_disk)
-    run_cmd("mkfs.btrfs /dev/mapper/root") # Format OS partition
+    run_cmd("mkfs.btrfs /dev/mapper/root")
 
 
 def partition(main_disk: str):
@@ -33,7 +33,6 @@ def setup_luks(main_disk: str):
         logger.error("Passphrases do not match")
         exit(1)
 
-    # Use temporary key file to prevent password exposure in process list
     tmpkey = None
     try:
         tmpkey = tempfile.NamedTemporaryFile(mode='w', delete=False)

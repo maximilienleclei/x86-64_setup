@@ -5,45 +5,41 @@ from utils.misc import get_partition
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def d_setup_bootloader(main_disk: str, kernel: str, root: str = "/mnt", install_bootctl: bool = True):
-    """Setup bootloader. install_bootctl=False for rebuild (already installed)."""
-    if install_bootctl:
-        run_cmd(f"arch-chroot {root} bootctl install")
-
-    configure_loader(root)
-    create_boot_entry(main_disk, kernel, root)
-    install_impermanence_hooks(root)
-    configure_mkinitcpio(root)
-    run_cmd(f"arch-chroot {root} mkinitcpio -P")
+def e_setup_bootloader(main_disk: str, kernel: str, install_bootctl: bool = True):
+    run_cmd(f"arch-chroot /mnt/build bootctl install")
+    configure_loader()
+    create_boot_entry(main_disk, kernel)
+    install_impermanence_hooks()
+    configure_mkinitcpio()
+    run_cmd(f"arch-chroot /mnt/build mkinitcpio -P")
 
 
-def configure_loader(root: str = "/mnt"):
+def configure_loader():
     loader_conf = """default arch.conf
 timeout 10
 console-mode max
 editor no
 """
-    run_cmd(f'echo "{loader_conf}" > {root}/boot/loader/loader.conf')
+    run_cmd(f'echo "{loader_conf}" > /mnt/build/boot/loader/loader.conf')
 
 
-def create_boot_entry(main_disk: str, kernel: str, root: str = "/mnt"):
+def create_boot_entry(main_disk: str, kernel: str):
     luks_uuid = run_cmd(f"blkid -s UUID -o value {get_partition(main_disk, 2)}").stdout.strip()
-
     boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
 initrd  /initramfs-{kernel}.img
 options cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw
 """
-    run_cmd(f'echo "{boot_entry}" > {root}/boot/loader/entries/arch.conf')
+    run_cmd(f'echo "{boot_entry}" > /mnt/build/boot/loader/entries/arch.conf')
 
 
-def install_impermanence_hooks(root: str = "/mnt"):
+def install_impermanence_hooks():
     hooks_dir = PROJECT_ROOT / "initcpio_impermanence"
-    run_cmd(f"cp {hooks_dir}/hook {root}/usr/lib/initcpio/hooks/impermanence")
-    run_cmd(f"cp {hooks_dir}/install {root}/usr/lib/initcpio/install/impermanence")
+    run_cmd(f"cp {hooks_dir}/hook /mnt/build/usr/lib/initcpio/hooks/impermanence")
+    run_cmd(f"cp {hooks_dir}/install /mnt/build/usr/lib/initcpio/install/impermanence")
 
 
-def configure_mkinitcpio(root: str = "/mnt"):
+def configure_mkinitcpio():
     hooks = (
         "base "              # Core initramfs, provides busybox/utilities
         "udev "              # Device manager, discovers hardware
@@ -53,4 +49,4 @@ def configure_mkinitcpio(root: str = "/mnt"):
         "impermanence "      # Our custom hook (restores @ from @clean)
         "filesystems"        # Mounts root filesystem (must be after impermanence)
     )
-    run_cmd(f"sed -i 's/^HOOKS=.*/HOOKS=({hooks})/' {root}/etc/mkinitcpio.conf")
+    run_cmd(f"sed -i 's/^HOOKS=.*/HOOKS=({hooks})/' /mnt/build/etc/mkinitcpio.conf")

@@ -19,9 +19,6 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 PROJECT_ROOT = Path(__file__).parent
-CLEAN_MOUNT = "/mnt/clean"
-REBUILD_MOUNT = "/mnt/rebuild"
-BTRFS_ROOT = "/mnt/btrfs_root"
 
 if __name__ == "__main__":
     hostname = detect_hostname()
@@ -29,12 +26,12 @@ if __name__ == "__main__":
     config = load_config(hostname)
 
     try:
-        b_create_mount_subvolumes_rebuild(config.main_disk, btrfs_root=BTRFS_ROOT, rebuild_mount=REBUILD_MOUNT)
-        c_setup_os_core(config.packages.core, root=REBUILD_MOUNT, is_live_iso=False)
-        d_setup_bootloader(config.main_disk, config.kernel, root=REBUILD_MOUNT, install_bootctl=False)
-        e_setup_user(config.username, config.password_hash, root=REBUILD_MOUNT)
-        f_setup_persistence(config.persisting_dirs, config.username, root=REBUILD_MOUNT)
-        g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username, root=REBUILD_MOUNT)
-        h_configure_system_settings(config.hostname, config.username, root=REBUILD_MOUNT)
+        b_create_mount_subvolumes_rebuild(config.main_disk)
+        c_setup_os_core(config.packages.core, is_live_iso=False)
+        d_setup_bootloader(config.main_disk, config.kernel, install_bootctl=False)
+        e_setup_user(config.username, config.password_hash)
+        f_setup_persistence(config.persisting_dirs, config.username)
+        g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
+        h_configure_system_settings(config.hostname, config.username)
     finally:
         z_cleanup_rebuild()
