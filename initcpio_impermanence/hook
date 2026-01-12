@@ -11,8 +11,15 @@ run_hook() {
     mount -t btrfs -o subvol=/ /dev/mapper/root /btrfs-root
     cd /btrfs-root
 
-    msg "impermanence: deleting old @ subvolume..."
-    [ -d "@" ] && btrfs subvolume delete @
+    if [ -d "@" ]; then
+        msg "impermanence: deleting nested subvolumes in @..."
+        # List subvolumes under @, sort by path depth (deepest first), then delete
+        btrfs subvolume list -o @ | awk '{print $NF}' | sort -r | while read subvol; do
+            btrfs subvolume delete "$subvol"
+        done
+        msg "impermanence: deleting old @ subvolume..."
+        btrfs subvolume delete @
+    fi
 
     msg "impermanence: restoring @ from @clean snapshot..."
     btrfs subvolume snapshot @clean @
