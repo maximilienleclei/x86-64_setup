@@ -3,11 +3,11 @@ from pathlib import Path
 from config.loader import load_config
 from config.utils import detect_hostname
 from utils import (
-    b_create_mount_subvolumes_rebuild,
-    c_setup_os_core,
-    d_setup_bootloader,
-    e_setup_user,
-    f_setup_persistence,
+    b_create_mount_subvolumes,
+    c_setup_persistence,
+    d_setup_os_core,
+    e_setup_bootloader,
+    f_setup_user,
     g_install_non_core_packages,
     h_configure_system_settings,
     z_cleanup_rebuild,
@@ -26,11 +26,11 @@ if __name__ == "__main__":
     config = load_config(hostname)
 
     try:
-        b_create_mount_subvolumes_rebuild(config.main_disk)
-        c_setup_os_core(config.packages.core, is_live_iso=False)
-        d_setup_bootloader(config.main_disk, config.kernel, install_bootctl=False)
-        e_setup_user(config.username, config.password_hash)
-        f_setup_persistence(config.persisting_dirs, config.username)
+        b_create_mount_subvolumes(config.main_disk, mode="rebuild")
+        d_setup_os_core(config.packages.core, mode="rebuild")
+        e_setup_bootloader(config.main_disk, config.kernel)
+        f_setup_user(config.username, config.password_hash)
+        c_setup_persistence(config.persisting_dirs, config.username)
         g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
         h_configure_system_settings(config.hostname, config.username)
     finally:

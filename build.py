@@ -1,11 +1,11 @@
 import logging
 from utils import (
     a_wipe_partition_format,
-    b_create_mount_subvolumes_install,
-    c_setup_os_core,
-    d_setup_bootloader,
-    e_setup_user,
-    f_setup_persistence,
+    b_create_mount_subvolumes,
+    c_setup_persistence,
+    d_setup_os_core,
+    e_setup_bootloader,
+    f_setup_user,
     g_install_non_core_packages,
     h_configure_system_settings,
     z_cleanup_install,
@@ -27,11 +27,11 @@ if __name__ == "__main__":
 
     try:
         a_wipe_partition_format(config.main_disk)
-        b_create_mount_subvolumes_install(config.main_disk)
-        c_setup_os_core(config.packages.core)
-        d_setup_bootloader(config.main_disk, config.kernel)
-        e_setup_user(config.username, config.password_hash)
-        f_setup_persistence(config.persisting_dirs, config.username)
+        b_create_mount_subvolumes(config.main_disk, mode="install")
+        d_setup_os_core(config.packages.core)
+        e_setup_bootloader(config.main_disk, config.kernel)
+        f_setup_user(config.username, config.password_hash)
+        c_setup_persistence(config.persisting_dirs, config.username)
         g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
         h_configure_system_settings(config.hostname, config.username)
         logger.info("Arch installation complete!")
