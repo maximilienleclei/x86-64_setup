@@ -13,6 +13,7 @@ persisting_dirs = [
     "~/.ssh",
     "~/sandboxed",
     "~/Downloads",
+    "~/Dropbox",
 ]
 
 [packages]
