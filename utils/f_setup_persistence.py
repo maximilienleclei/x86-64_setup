@@ -1,7 +1,7 @@
 from utils.shell import run_cmd
 
 
-def h_setup_persistence(persisting_dirs: list[str], username: str, root: str = "/mnt"):
+def f_setup_persistence(persisting_dirs: list[str], username: str, root: str = "/mnt"):
     # Create persist directories
     setup_persistence(persisting_dirs, username, root)
     # Generate and install mount script and systemd service
@@ -37,7 +37,11 @@ def generate_persist_mount_script(persisting_dirs: list[str], username: str, roo
 
         # Create mount command for this directory
         persist_path = f"/persist{expanded_path}"
-        mount_commands.append(f'[ -d "{persist_path}" ] && mount --bind "{persist_path}" "{expanded_path}"')
+        mount_cmd = f'[ -d "{persist_path}" ] && mkdir -p "{expanded_path}" && mount --bind "{persist_path}" "{expanded_path}"'
+        # Only change ownership for home directories
+        if expanded_path.startswith("/home/"):
+            mount_cmd += f' && chown {username}:{username} "{expanded_path}"'
+        mount_commands.append(mount_cmd)
 
     # Build the full script
     script = """#!/bin/bash

@@ -2,7 +2,7 @@ from pathlib import Path
 from utils.shell import run_cmd
 
 
-def f_install_non_core_packages(extra_packages: list[str], sandboxed_packages: dict, username: str, root: str = "/mnt"):
+def g_install_non_core_packages(extra_packages: list[str], sandboxed_packages: dict, username: str, root: str = "/mnt"):
     # Install extra packages
     paru_install_packages(extra_packages, username, root=root)
     # Install sandboxed applications

@@ -7,9 +7,9 @@ from utils import (
     c_setup_os_core,
     d_setup_bootloader,
     e_setup_user,
-    f_install_non_core_packages,
-    g_configure_system_settings,
-    h_setup_persistence,
+    f_setup_persistence,
+    g_install_non_core_packages,
+    h_configure_system_settings,
     z_cleanup_rebuild,
 )
 
@@ -33,8 +33,8 @@ if __name__ == "__main__":
         c_setup_os_core(config.packages.core, root=REBUILD_MOUNT, is_live_iso=False)
         d_setup_bootloader(config.main_disk, config.kernel, root=REBUILD_MOUNT, install_bootctl=False)
         e_setup_user(config.username, config.password_hash, root=REBUILD_MOUNT)
-        f_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username, root=REBUILD_MOUNT)
-        g_configure_system_settings(config.hostname, config.username, root=REBUILD_MOUNT)
-        h_setup_persistence(config.persisting_dirs, config.username, root=REBUILD_MOUNT)
+        f_setup_persistence(config.persisting_dirs, config.username, root=REBUILD_MOUNT)
+        g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username, root=REBUILD_MOUNT)
+        h_configure_system_settings(config.hostname, config.username, root=REBUILD_MOUNT)
     finally:
         z_cleanup_rebuild()

@@ -4,7 +4,7 @@ from utils.shell import run_cmd
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def g_configure_system_settings(hostname: str, username: str, root: str = "/mnt"):
+def h_configure_system_settings(hostname: str, username: str, root: str = "/mnt"):
     enable_services(root)
     # Set system hostname
     run_cmd(f"echo {hostname} > {root}/etc/hostname")

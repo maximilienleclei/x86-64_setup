@@ -5,9 +5,9 @@ from utils import (
     c_setup_os_core,
     d_setup_bootloader,
     e_setup_user,
-    f_install_non_core_packages,
-    g_configure_system_settings,
-    h_setup_persistence,
+    f_setup_persistence,
+    g_install_non_core_packages,
+    h_configure_system_settings,
     z_cleanup_install,
 )
 from config.loader import load_config
@@ -31,9 +31,9 @@ if __name__ == "__main__":
         c_setup_os_core(config.packages.core)
         d_setup_bootloader(config.main_disk, config.kernel)
         e_setup_user(config.username, config.password_hash)
-        f_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
-        g_configure_system_settings(config.hostname, config.username)
-        h_setup_persistence(config.persisting_dirs, config.username)
+        f_setup_persistence(config.persisting_dirs, config.username)
+        g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
+        h_configure_system_settings(config.hostname, config.username)
         logger.info("Arch installation complete!")
     finally:
         z_cleanup_install(config.main_disk)
