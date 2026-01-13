@@ -2,4 +2,11 @@ main_disk = "/dev/nvme0n1"
 profiles = ["standard_computer", "low_perf"]
 
 [packages]
-core = ["linux-cachyos-lts"]
+core = [
+    "intel-ucode",
+    "linux-cachyos-lts",
+    "linux-firmware-intel",    # CPU microcode and Iris Plus 640 graphics
+    "linux-firmware-broadcom", # Wi-Fi and Bluetooth (BCM4350)
+    "linux-firmware-cirrus",   # Audio chip (CS8409) initialization
+    "linux-firmware-other"     # Miscellaneous sensors and internal components
+]

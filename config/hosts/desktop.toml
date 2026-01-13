@@ -7,7 +7,12 @@ persisting_dirs = [
     "~/.local/share/jellyfin",
 ]
 [packages]
-core = ["linux-cachyos"]
+core = [
+    "amd-ucode",
+    "linux-cachyos",
+    "linux-firmware-amdgpu",
+    "linux-firmware-realtek",
+]
 extra = [
     "jellyfin-server",
     "jellyfin-web",

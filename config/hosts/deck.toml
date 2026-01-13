@@ -2,4 +2,11 @@ main_disk = "/dev/nvme0n1"
 profiles = ["low_perf", "mid_perf"]
 
 [packages]
-core = ["linux-cachyos-deckify"]
+core = [
+    "amd-ucode",
+    "linux-cachyos-deckify",
+    "linux-firmware-amdgpu",  # APU Graphics (Van Gogh)
+    "linux-firmware-cirrus",  # Speaker amplifiers (CS35L41)
+    "linux-firmware-other"    # Gyro, IMU, and trackpad controllers
+    "linux-firmware-realtek", # RTL8822CE
+] 

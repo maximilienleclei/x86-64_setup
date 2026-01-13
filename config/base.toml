@@ -33,7 +33,6 @@ core = [
     "base-devel",            # Without: can't build AUR packages (no fakeroot, make, gcc)
     "btrfs-progs",           # Without: can't manage btrfs, no snapshots/subvolumes
     "cryptsetup",            # Without: can't unlock LUKS, boot fails
-    "linux-firmware",        # Without: WiFi/Bluetooth/GPU won't work
     "mkinitcpio",            # Without: can't create initramfs, boot fails
     "paru",                  # AUR helper, needed to install extra packages
     "sudo",                  # Without: paru can't elevate privileges, package installs fail
