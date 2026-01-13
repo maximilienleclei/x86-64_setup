@@ -11,17 +11,6 @@ class SandboxedPackage:
 class PackagesConfig:
     core: list[str]
     extra: list[str]
-    sandboxed: dict[str, SandboxedPackage] | None = None
-
-    def __post_init__(self):
-        if self.sandboxed:
-            self.sandboxed = {
-                key: SandboxedPackage(
-                    name=value.get('name') or key.lower(),
-                    title=value.get('title') or key
-                )
-                for key, value in self.sandboxed.items()
-            }
 
 
 @dataclass

@@ -1,12 +1,17 @@
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 profiles = ["standard_computer", "low_perf", "mid_perf", "high_perf"]
-
+persisting_dirs = [
+    "~/.cache/qBittorrent",
+    "~/.config/jellyfin",
+    "~/.config/qBittorrent",
+    "~/.local/share/jellyfin",
+]
 [packages]
 core = ["linux-cachyos"]
-extra = ["rocm-core"]
+extra = [
+    "jellyfin-server",
+    "jellyfin-web",
+    "qbittorrent-git",
+]
 
-[packages.sandboxed.Jellyfin]
-name = "jellyfin-server"
 
-[packages.sandboxed.qBittorrent]
-name = "qbittorrent-git"

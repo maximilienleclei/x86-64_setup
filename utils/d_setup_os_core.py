@@ -12,6 +12,8 @@ def d_setup_os_core(packages: list[str], mode: str = "install"):
     copy_package_configs()
     run_cmd(f"pacstrap -C /mnt/build/etc/pacman.conf /mnt/build {' '.join(packages)}")
     run_cmd("genfstab -U /mnt/build | grep -v 'bind' >> /mnt/build/etc/fstab")
+    # Fix subvolume reference: fstab generated with @build, but root should use @ after snapshot
+    run_cmd("sed -i 's/subvol=@build/subvol=@/g' /mnt/build/etc/fstab")
 
 
 def configure_cachyos_package_repos():

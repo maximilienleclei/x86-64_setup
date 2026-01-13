@@ -16,7 +16,6 @@ def mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str):
         run_cmd(f"mkdir -p /mnt/build/persist{dir_path}")
         run_cmd(f"mkdir -p /mnt/build/{dir_path}")
         run_cmd(f"mount --bind /mnt/build/persist/{dir_path} /mnt/build/{dir_path}")
-    run_cmd(f"chown -R {username}:{username} /mnt/build/home/{username}")
     
 
 def generate_persist_mount_script(persisting_dirs: list[str], username: str):
@@ -63,10 +62,8 @@ def install_persist_mount_service():
 Description=Mount persisting directories
 # Don't auto-add default shutdown dependencies (we don't need them)
 DefaultDependencies=no
-# Run after filesystem prep is done (LUKS unlocked, drives recognized)
-After=local-fs-pre.target
-# Run before main filesystem mounting target (so bind mounts happen early)
-Before=local-fs.target
+# Run after all filesystems in fstab are mounted (including /persist)
+After=local-fs.target
 
 [Service]
 # Run script once and exit (not a daemon that stays running)

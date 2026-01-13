@@ -7,11 +7,21 @@ persisting_dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
+    "~/.cache/BraveSoftware",
+    "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
-    "~/.claude",
+    "~/.cache/maestral",
+    "~/.cache/fontconfig",
+    "~/.claude/",
+    "~/.config/BraveSoftware",
+    "~/.config/maestral",
+    "~/.local/share/kwalletd",
+    "~/.local/share/maestral",
+    "~/.local/share/Steam",
+    "~/.pki",
     "~/.ssh",
-    "~/sandboxed",
+    "~/.steam",
     "~/Downloads",
     "~/Dropbox",
 ]
@@ -31,7 +41,7 @@ core = [
 
 extra = [
     "bluez",
-    "bubblewrap",
+    "brave-bin",
     "cachyos-gaming-meta",
     "cachyos-settings",
     "claude-code",
@@ -45,23 +55,15 @@ extra = [
     "konsole",
     "networkmanager",
     "plasma-meta",
+    "proton-pass-bin",
     "proton-vpn-gtk-app",
     "python",
     "python-pip",
     "sddm",
+    "steam",
     "tailscale",
     "tmux",
     "tree",
     "unzip",
     "xdg-dbus-proxy",
 ]
-
-[packages.sandboxed.brave]
-name = "brave-bin"
-title = "Brave Browser"
-
-[packages.sandboxed.proton_pass]
-name = "proton-pass-bin"
-title = "Proton Pass"
-
-[packages.sandboxed.Steam]

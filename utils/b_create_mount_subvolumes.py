@@ -6,18 +6,21 @@ logger = logging.getLogger(__name__)
 
 
 def b_create_mount_subvolumes(main_disk: str, mode: str = "install"):
+    # Mount btrfs root to create/recreate subvolumes
+    run_cmd("mkdir -p /mnt/btrfs_root/")
+    run_cmd("mount /dev/mapper/root /mnt/btrfs_root")
 
     if mode == "install":
-        run_cmd("mkdir -p /mnt/btrfs_root/")
-        run_cmd("mount /dev/mapper/root /mnt/btrfs_root")
-
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@")
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@clean")
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@build")
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@persist")
+    elif mode == "rebuild":
+        # Recreate @build for rebuild (it was deleted in cleanup)
+        run_cmd("btrfs subvolume create /mnt/btrfs_root/@build")
 
-        run_cmd("umount /mnt/btrfs_root")
-        run_cmd("rm -r /mnt/btrfs_root/")
+    run_cmd("umount /mnt/btrfs_root")
+    run_cmd("rm -r /mnt/btrfs_root/")
 
     run_cmd("mkdir -p /mnt/build/")
     run_cmd("mount -o compress=zstd:1,discard=async,noatime,subvol=@build /dev/mapper/root /mnt/build")

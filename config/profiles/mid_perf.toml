@@ -1,3 +1,10 @@
-[packages.sandboxed.Cemu]
-[packages.sandboxed.Ryujinx]
-[packages.sandboxed.PCSX2]
+persisting_dirs = [
+    "~/.cache/Cemu",
+    "~/.config/Cemu",
+    "~/.config/PCSX2",
+    "~/.local/share/Cemu",
+    "~/Ryujinx",
+]
+
+[packages]
+extra = ["cemu", "ryujinx", "pcsx2"]

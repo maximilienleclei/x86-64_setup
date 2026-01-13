@@ -24,7 +24,13 @@ editor no
 
 
 def create_boot_entry(main_disk: str, kernel: str):
-    luks_uuid = run_cmd(f"blkid -s UUID -o value {get_partition(main_disk, 2)}").stdout.strip()
+    # Get LUKS UUID by writing to temp file then reading it
+    partition = get_partition(main_disk, 2)
+    run_cmd(f"blkid -s UUID -o value {partition} > /tmp/luks_uuid")
+    with open("/tmp/luks_uuid") as f:
+        luks_uuid = f.read().strip()
+    run_cmd("rm /tmp/luks_uuid")
+
     boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
 initrd  /initramfs-{kernel}.img

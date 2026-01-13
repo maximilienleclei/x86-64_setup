@@ -1,0 +1,9 @@
+[user]
+	name = Maximilien Le Clei
+	email = maximilien@leclei.net
+
+[core]
+	editor = emacs
+
+[init]
+	defaultBranch = main

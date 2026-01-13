@@ -21,6 +21,7 @@ def mount_clean():
         yield CLEAN_MOUNT
     finally:
         run_cmd(f"umount {CLEAN_MOUNT}")
+        run_cmd(f"rm -r {CLEAN_MOUNT}")
 
 
 if __name__ == "__main__":

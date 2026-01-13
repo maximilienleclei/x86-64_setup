@@ -1,2 +1,8 @@
-[packages.sandboxed.RPCS3]
-name = "rpcs3-bin"
+persisting_dirs = [
+    "~/.local/share/shadPS4"
+]
+
+[packages]
+extra = ["rpcs3-bin"]
+
+

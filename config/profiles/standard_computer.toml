@@ -1,8 +1,18 @@
-[packages.sandboxed.Discord]
 
-[packages.sandboxed.Slack]
-name = "slack-desktop"
+persisting_dirs = [
+    "~/.cache/containers/",
+    "~/.cache/Microsoft",
+    "~/.config/Code",
+    "~/.config/discord",
+    "~/.config/Slack",
+    "~/.local/share/containers/",
+    "~/.vscode",
+]
 
-[packages.sandboxed.vscode]
-name = "visual-studio-code-bin"
-title = "Visual Studio Code"
+[packages]
+extra = [
+    "discord",
+    "podman",
+    "slack-desktop",
+    "visual-studio-code-bin",
+]

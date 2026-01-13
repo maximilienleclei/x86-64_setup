@@ -59,9 +59,6 @@ def setup_maestral_service(username: str):
     systemd_user_dir = f"/mnt/build/home/{username}/.config/systemd/user"
     run_cmd(f"mkdir -p {systemd_user_dir}")
 
-    # Build bwrap command for maestral (isolated home, no special binds)
-    bwrap = f"bwrap --dev-bind / / --proc /proc --bind /home/{username}/sandboxed/maestral /home/{username}"
-
     # Create systemd user service file
     service_content = f"""[Unit]
 Description=Maestral Dropbox client with Qt GUI
@@ -70,7 +67,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart={bwrap} /home/{username}/venv/bin/maestral_qt
+ExecStart=/home/{username}/venv/bin/maestral_qt
 Restart=on-failure
 RestartSec=5
 

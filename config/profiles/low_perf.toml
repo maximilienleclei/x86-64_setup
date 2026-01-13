@@ -1,7 +1,6 @@
-[packages.sandboxed.DuckStation]
-name = "duckstation-qt-bin"
+persisting_dirs = [
+    "~/.local/share/duckstation",
+]
 
-[packages.sandboxed.melonDS]
-
-[packages.sandboxed.mGBA]
-name = "mgba-highscore-git"
+[packages]
+extra = ["duckstation-qt-bin", "mgba-highscore-git"]

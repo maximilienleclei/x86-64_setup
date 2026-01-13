@@ -10,7 +10,7 @@
   |-------------|-----------------------|---------------------------------------------|
   | scx_lavd    | Gaming/Responsiveness | scxctl enable scx_lavd --performance        |
   | scx_bpfland | Desktop/Interactive   | scxctl enable scx_bpfland -m performance -w |
-  | scx_p2dq    | Server workloads      | scxctl enable scx_p2dq                      |
+                 |
 
   Why it matters: Modern schedulers dramatically improve responsiveness and game performance.
 
@@ -41,27 +41,16 @@
   COMPATIBILITY MUST-KNOWS
 
   ✅ Auto-Handled by CachyOS:
-  - Dual GPU (PRIME Offload works automatically)
-  - T2 MacBook support (kernel built-in)
   - Handheld quirks (with deckify kernel)
-  - ASUS/Gaming HW (patches included)
 
   ⚠️ Manual Configuration Needed:
   - Hardware acceleration in Chrome/Brave (flags in ~/.config/chrome-flags.conf)
   - sched-ext scheduler selection
-  - Repository tier selection based on CPU
 
   ---
   QUICK OPTIMIZATION CHECKLIST FOR MULTI-DEVICE SETUP
 
-  During Installation:
-  - Choose linux-cachyos kernel (or -lts for stability)
-  - Select Btrfs filesystem for all devices
-  - Use systemd-boot (UEFI) or Limine (BIOS)
-  - Note CPU architecture per device for repository config
 
-  Post-Installation (First Boot):
-  - Configure repository tier: v3, v4, or znver4 based on CPU
   - Install schedulers: sudo pacman -S scx-scheds scx-tools
   - Enable ADIOS I/O scheduler for NVMe drives
   - (AMD) Set P-State to passive mode
@@ -69,79 +58,17 @@
   For Gaming/Performance:
   - Set scx_lavd scheduler: scxctl enable scx_lavd --performance
   - Enable shader cache environment variables
-  - Install cachyos-gaming-meta if needed
-
-  ---
-  Most Important Files to Reference
-
-  1. features/kernel.mdx - All kernel variants explained
-  2. configuration/general_system_tweaks.mdx - Scheduler + I/O tweaks
-  3. configuration/gaming.mdx - Gaming-specific optimizations + Proton config
-  4. configuration/enabling_hardware_acceleration_in_google_chrome.mdx - Browser GPU acceleration
-  5. features/optimized_repos.mdx - CPU architecture tier selection
 
   ---
   Bottom Line: CachyOS ships with excellent defaults. For maximum performance across multiple devices, standardize on:
-  - Kernel: linux-cachyos
   - Scheduler: scx_lavd
-  - Filesystem: Btrfs
-  - Repository: Your highest CPU tier (v3/v4/znver4)
-  - Boot: systemd-boot (UEFI) or Limine
 
-  These choices give you 95% of the performance gains with minimal ongoing management.
 
-> wont look at this wiki again for a while, any last thing to know? 
-
-● Yes, a few critical things to lock in before you go:
-
-  ---
-  Before You Start Pacstrap
-
-  1. Write Down Per Device:
-    - Firmware mode (BIOS vs UEFI)
-    - Motherboard model (especially if MSI - affects boot manager choice)
-    - CPU model (determines repo tier: v3, v4, or znver4)
-    - GPU type (for driver/acceleration setup)
-  2. Decisions to Make Now (Hard to Change Later):
-    - Filesystem: Use Btrfs (CachyOS default) for all devices
-    - Kernel: linux-cachyos (or -lts if any old/mixed hardware)
-    - Boot Manager: systemd-boot (UEFI) or Limine (BIOS) — avoid GRUB unless you need encrypted /boot
-    - Partition scheme: Keep consistent across devices (makes management easier)
-  3. Gotchas to Avoid:
-    - ⚠️ Intel 12th Gen reports AVX-512 support but CAN'T run it — don't force v4
-    - ⚠️ MSI boards: Use systemd-boot or Limine (not GRUB/rEFInd quirks)
-    - ⚠️ Real-time kernel (linux-cachyos-rt-bore) actually hurts gaming performance
-    - ⚠️ Hardened kernel kills performance — avoid for gaming/performance
-
-  ---
-  Post-Install (Day One)
-
-  After first boot:
-  1. Configure your repository tier in /etc/pacman.conf (v3/v4/znver4 based on CPU)
   2. Install scheduler packages: sudo pacman -S scx-scheds scx-tools
   3. That's it — you're optimized
 
-  ---
-  One-Line Summary
 
-  For pacstrap: Btrfs + linux-cachyos + systemd-boot (UEFI) or Limine (BIOS) + consistent partitions across devices = 99% of success.
 
-  Good luck with the multi-device install!
-
-> /export wiki.txt 
-  ⎿  Conversation exported to: wiki.txt
-
-> what about 
-CachyOS Settings
-
-Alongside our optimized kernels and repositories, we also provide settings 
-that further improve the desktop experience, ? does that come by default 
-with the kernel? 
-
-● Read(features/cachyos_settings.mdx)
-  ⎿  Read 124 lines
-
-> any other packages I should be aware of? 
 
 ● A few meta-packages and essentials worth knowing:
 
@@ -151,28 +78,16 @@ with the kernel?
   sudo pacman -S networkmanager          # Network management
   sudo pacman -S linux-headers           # For kernel module building
 
-  Kernel & Boot Management
-
-  sudo pacman -S cachyos-kernel-manager  # GUI for switching kernels
-  # You'll also need boot loader:
-  # systemd-boot (comes with systemd, already installed)
-  # OR grub, rEFInd, Limine (install as needed)
-
   Performance Packages (Covered Earlier)
 
   sudo pacman -S scx-scheds scx-tools    # Schedulers (important)
   sudo pacman -S gamemode                # Auto performance mode for games
-
-  Gaming (Optional, If Applicable)
 
 
   GPU Drivers (Device-Specific)
 
   # AMD GPU
   sudo pacman -S mesa vulkan-radeon
-
-  # NVIDIA
-  sudo pacman -S nvidia nvidia-utils
 
   # Intel
   sudo pacman -S intel-media-driver

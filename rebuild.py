@@ -10,7 +10,7 @@ from utils import (
     f_setup_user,
     g_install_non_core_packages,
     h_configure_system_settings,
-    z_cleanup_rebuild,
+    z_cleanup,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,8 @@ if __name__ == "__main__":
         e_setup_bootloader(config.main_disk, config.kernel)
         f_setup_user(config.username, config.password_hash)
         c_setup_persistence(config.persisting_dirs, config.username)
-        g_install_non_core_packages(config.packages.extra, config.packages.sandboxed, config.username)
+        g_install_non_core_packages(config.packages.extra, config.username)
         h_configure_system_settings(config.hostname, config.username)
+        logger.info("Arch rebuild complete!")
     finally:
-        z_cleanup_rebuild()
+        z_cleanup()
