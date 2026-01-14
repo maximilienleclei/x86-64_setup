@@ -7,12 +7,16 @@ persisting_dirs = [
     "~/.config/Slack",
     "~/.local/share/containers/",
     "~/.vscode",
+    "~/neo_together",
 ]
 
 [packages]
 extra = [
     "discord",
+    "nodejs",
+    "npm",
     "podman",
+    "podman-compose",
     "slack-desktop",
     "visual-studio-code-bin",
 ]
