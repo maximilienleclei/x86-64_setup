@@ -7,6 +7,17 @@ core = [
     "linux-cachyos-deckify",
     "linux-firmware-amdgpu",  # APU Graphics (Van Gogh)
     "linux-firmware-cirrus",  # Speaker amplifiers (CS35L41)
-    "linux-firmware-other"    # Gyro, IMU, and trackpad controllers
+    "linux-firmware-other",   # Gyro, IMU, and trackpad controllers
     "linux-firmware-realtek", # RTL8822CE
-] 
+]
+
+extra = [
+    "vulkan-radeon",          # RADV Vulkan driver for AMD APU (Van Gogh RDNA 2)
+]
+
+[[storage]]
+type = "folder"
+label = 29
+# disk_name = "Unknown"
+# disk_nickname = "Unknown"
+# purpose = "Play"

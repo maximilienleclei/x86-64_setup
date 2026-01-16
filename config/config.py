@@ -12,6 +12,24 @@ class PackagesConfig:
     core: list[str]
     extra: list[str]
 
+@dataclass
+class FolderStorageConfig:
+    label: int
+    mount_point: str = field(init=False)
+
+    def __post_init__(self):
+        self.mount_point = f"/{self.label}"
+
+@dataclass
+class VolumeStorageConfig:
+    label: int
+    path: str
+    filesystem: str
+    mount_point: str = field(init=False)
+
+    def __post_init__(self):
+        self.mount_point = f"/{self.label}"
+
 
 @dataclass
 class Config:
@@ -20,6 +38,7 @@ class Config:
     main_disk: str
     persisting_dirs: list[str]
     packages: PackagesConfig
+    storage: list[FolderStorageConfig | VolumeStorageConfig] = field(default_factory=list)
     hostname: str = field(init=False)
 
     # Extracts kernel package name from core packages for bootloader config
@@ -30,3 +49,8 @@ class Config:
     def __post_init__(self):
         self.hostname = detect_hostname()
         self.packages = PackagesConfig(**self.packages)
+        self.storage = [
+            FolderStorageConfig(**{k: v for k, v in s.items() if k != 'type'}) if s.get('type') == 'folder'
+            else VolumeStorageConfig(**{k: v for k, v in s.items() if k != 'type'})
+            for s in self.storage
+        ]

@@ -10,3 +10,14 @@ core = [
     "linux-firmware-cirrus",   # Audio chip (CS8409) initialization
     "linux-firmware-other"     # Miscellaneous sensors and internal components
 ]
+
+extra = [
+    "intel-media-driver",      # Intel GPU hardware acceleration for video decode/encode
+]
+
+[[storage]]
+type = "folder"
+label = 56
+# disk_name = "Unknown"
+# disk_nickname = "Unknown"
+# purpose = "Play"

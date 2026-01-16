@@ -17,6 +17,68 @@ extra = [
     "jellyfin-server",
     "jellyfin-web",
     "qbittorrent-git",
+    "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
 
+[[storage]]
+type = "folder"
+label = 47
+# disk_name = "KINGSTON_SNV3S2000G"
+# disk_nickname = "2.0TB_NVME_SSD"
+# purpose = "Play"
 
+[[storage]]
+type = "volume"
+label = 82
+path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G-part1"
+filesystem = "ext4"
+# disk_name = "KINGSTON_SNV3S1000G"
+# disk_nickname = "1.0TB_NVME_SSD"
+# purpose = "Play"
+
+# Windows partition - let Windows handle mounting
+# [[storage]]
+# type = "volume"
+# label = 61
+# path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G-part2"
+# filesystem = "ntfs"
+# disk_name = "KINGSTON_SNV3S1000G"
+# disk_nickname = "1.0TB_NVME_SSD"
+# purpose = "Play"
+
+[[storage]]
+type = "volume"
+label = 15
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188-part1"
+filesystem = "ext4"
+# disk_name = "ST8000DM004-2U9188"
+# disk_nickname = "8.0TB_SATA_HDD"
+# purpose = "Play"
+
+[[storage]]
+type = "volume"
+label = 73
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_2-part1"
+filesystem = "ext4"
+# disk_name = "ST8000DM004-2U9188"
+# disk_nickname = "8.0TB_SATA_HDD"
+# purpose = "Watch"
+
+# Windows SSDs - let Windows handle mounting
+# [[storage]]
+# type = "volume"
+# label = 76
+# path = "/dev/disk/by-id/ata-KINGSTON_SA400S37240G-part1"
+# filesystem = "ntfs"
+# disk_name = "KINGSTON_SA400S37240G"
+# disk_nickname = "240GB_SATA_SSD"
+# purpose = "Play"
+
+# [[storage]]
+# type = "volume"
+# label = 34
+# path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G-part1"
+# filesystem = "ntfs"
+# disk_name = "KINGSTON_SA400S37480G"
+# disk_nickname = "480GB_SATA_SSD"
+# purpose = "Play"

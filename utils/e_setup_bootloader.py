@@ -5,10 +5,10 @@ from utils.misc import get_partition
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def e_setup_bootloader(main_disk: str, kernel: str):
+def e_setup_bootloader(main_disk: str, kernel: str, hostname: str = None):
     run_cmd(f"arch-chroot /mnt/build bootctl install")
     configure_loader()
-    create_boot_entry(main_disk, kernel)
+    create_boot_entry(main_disk, kernel, hostname)
     install_impermanence_hooks()
     configure_mkinitcpio()
     run_cmd(f"arch-chroot /mnt/build mkinitcpio -P")
@@ -23,7 +23,7 @@ editor no
     run_cmd(f'echo "{loader_conf}" > /mnt/build/boot/loader/loader.conf')
 
 
-def create_boot_entry(main_disk: str, kernel: str):
+def create_boot_entry(main_disk: str, kernel: str, hostname: str = None):
     # Get LUKS UUID by writing to temp file then reading it
     partition = get_partition(main_disk, 2)
     run_cmd(f"blkid -s UUID -o value {partition} > /tmp/luks_uuid")
@@ -31,10 +31,17 @@ def create_boot_entry(main_disk: str, kernel: str):
         luks_uuid = f.read().strip()
     run_cmd("rm /tmp/luks_uuid")
 
+    # Base kernel options
+    options = f"cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw"
+
+    # Add AMD-specific optimizations for AMD hosts
+    if hostname in ["desktop", "deck"]:
+        options += " amd-pstate=passive"
+
     boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
 initrd  /initramfs-{kernel}.img
-options cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw
+options {options}
 """
     run_cmd(f'echo "{boot_entry}" > /mnt/build/boot/loader/entries/arch.conf')
 

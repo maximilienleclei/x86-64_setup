@@ -1,11 +1,28 @@
 import logging
+import subprocess
 from utils.shell import run_cmd
 
 logger = logging.getLogger(__name__)
 
 
-def d_setup_os_core(packages: list[str], mode: str = "install"):
+# Check if CachyOS repos are already in pacman.conf (e.g., running from CachyOS live ISO)
+def cachyos_repos_already_configured():
+    result = subprocess.run(["grep", "-q", r"\[cachyos", "/etc/pacman.conf"])
+    return result.returncode == 0
+
+
+def enable_zram_swap():
+    """Add extra zram swap for low-RAM systems running from live ISO."""
+    # zramctl --find creates a new device, sets size, and outputs the path
+    # We pipe it to mkswap and swapon in one command
+    run_cmd("modprobe zram")
+    run_cmd("device=$(zramctl --find --size 8G) && mkswap $device && swapon $device")
+
+
+def d_setup_os_core(packages: list[str], hostname: str = "", mode: str = "install"):
     if mode == "install":
+        if hostname == "laptop":
+            enable_zram_swap()
         run_cmd("pacman -Syy")
         configure_cachyos_package_repos()
 
@@ -17,7 +34,11 @@ def d_setup_os_core(packages: list[str], mode: str = "install"):
 
 
 def configure_cachyos_package_repos():
-    """Download and install CachyOS repos (only needed on live ISO)."""
+    """Download and install CachyOS repos (only needed on vanilla Arch live ISO)."""
+    # Skip if already on CachyOS - repos are already configured
+    if cachyos_repos_already_configured():
+        logger.info("CachyOS repos already configured, skipping setup")
+        return
     run_cmd("curl https://mirror.cachyos.org/cachyos-repo.tar.xz -o /tmp/cachyos-repo.tar.xz")
     run_cmd("tar xvf /tmp/cachyos-repo.tar.xz -C /tmp")
     run_cmd("yes | (cd /tmp/cachyos-repo && ./cachyos-repo.sh --install)")

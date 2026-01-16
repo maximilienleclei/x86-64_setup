@@ -7,6 +7,7 @@ from utils.e_setup_bootloader import e_setup_bootloader
 from utils.f_setup_user import f_setup_user
 from utils.g_install_non_core_packages import g_install_non_core_packages
 from utils.h_configure_system_settings import h_configure_system_settings
+from utils.i_setup_storage import i_setup_storage
 from utils.z_cleanup import z_cleanup
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "f_setup_user",
     "g_install_non_core_packages",
     "h_configure_system_settings",
+    "i_setup_storage",
     "z_cleanup",
 ]

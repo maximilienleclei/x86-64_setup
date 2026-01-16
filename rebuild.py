@@ -10,6 +10,7 @@ from utils import (
     f_setup_user,
     g_install_non_core_packages,
     h_configure_system_settings,
+    i_setup_storage,
     z_cleanup,
 )
 
@@ -27,12 +28,13 @@ if __name__ == "__main__":
 
     try:
         b_create_mount_subvolumes(config.main_disk, mode="rebuild")
-        d_setup_os_core(config.packages.core, mode="rebuild")
-        e_setup_bootloader(config.main_disk, config.kernel)
+        d_setup_os_core(config.packages.core, config.hostname, mode="rebuild")
+        e_setup_bootloader(config.main_disk, config.kernel, config.hostname)
         f_setup_user(config.username, config.password_hash)
         c_setup_persistence(config.persisting_dirs, config.username)
         g_install_non_core_packages(config.packages.extra, config.username)
         h_configure_system_settings(config.hostname, config.username)
+        i_setup_storage(config.storage, config.username)
         logger.info("Arch rebuild complete!")
     finally:
         z_cleanup()

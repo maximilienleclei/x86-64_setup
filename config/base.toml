@@ -47,6 +47,7 @@ extra = [
     "dolphin",
     "efibootmgr",
     "emacs",
+    "gamemode",             # Auto-applies performance optimizations when games launch
     "gendesk",
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
@@ -58,6 +59,8 @@ extra = [
     "proton-vpn-gtk-app",
     "python",
     "python-pip",
+    "scx-scheds",           # Modern CPU schedulers (scx_lavd) for better responsiveness
+    "scx-tools",            # Tools to manage sched-ext schedulers (scxctl)
     "sddm",
     "steam",
     "tailscale",
@@ -66,3 +69,30 @@ extra = [
     "unzip",
     "xdg-dbus-proxy",
 ]
+
+[[storage]]
+type = "volume"
+label = 63
+path = "/dev/disk/by-id/usb-Portable_SSD-part1"
+filesystem = "ext4"
+# disk_name = "Portable_SSD"
+# disk_nickname = "2.0TB_USB_SSD"
+# purpose = "Play"
+
+[[storage]]
+type = "volume"
+label = 91
+path = "/dev/disk/by-id/usb-One_Touch_w_PW-part1"
+filesystem = "ext4"
+# disk_name = "One_Touch_w_PW"
+# disk_nickname = "2.0TB_USB_HDD"
+# purpose = "Play"
+
+[[storage]]
+type = "volume"
+label = 28
+path = "/dev/disk/by-id/usb-MassStorageClass-part1"
+filesystem = "ext4"
+# disk_name = "MassStorageClass"
+# disk_nickname = "512GB_MicroSD"
+# purpose = "Play"
