@@ -39,26 +39,27 @@ core = [
 ]
 
 extra = [
-    "bluez",
+    "bluez",                # Bluetooth
     "brave-bin",
-    "cachyos-gaming-meta",
+    "cachyos-gaming-meta",  # Useful gaming resources
     "cachyos-settings",
     "claude-code",
     "dolphin",
-    "efibootmgr",
+    "efibootmgr",           # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     "gamemode",             # Auto-applies performance optimizations when games launch
-    "gendesk",
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
     "kate",
     "konsole",
-    "networkmanager",
-    "plasma-meta",
+    "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
+    "plasma-meta",          # Without: no desktop environment (no GUI)
     "proton-pass-bin",
     "proton-vpn-gtk-app",
     "python",
+    "python-dbus",
     "python-pip",
+    "rsync",
     "scx-scheds",           # Modern CPU schedulers (scx_lavd) for better responsiveness
     "scx-tools",            # Tools to manage sched-ext schedulers (scxctl)
     "sddm",
@@ -67,14 +68,15 @@ extra = [
     "tmux",
     "tree",
     "unzip",
-    "xdg-dbus-proxy",
+    "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
 [[storage]]
 type = "volume"
 label = 63
-path = "/dev/disk/by-id/usb-Portable_SSD-part1"
-filesystem = "ext4"
+path = "/dev/disk/by-id/usb-SanDisk_Portable_SSD_323431324337343032373832-0:0-part1"
+filesystem = "btrfs"
+mount_options = "rw,noatime,compress=zstd:3,discard=async,space_cache=v2"
 # disk_name = "Portable_SSD"
 # disk_nickname = "2.0TB_USB_SSD"
 # purpose = "Play"
@@ -82,7 +84,7 @@ filesystem = "ext4"
 [[storage]]
 type = "volume"
 label = 91
-path = "/dev/disk/by-id/usb-One_Touch_w_PW-part1"
+path = "/dev/disk/by-id/usb-Seagate_One_Touch_w_PW_00000000NAE3M9PS-0:0-part1"
 filesystem = "ext4"
 # disk_name = "One_Touch_w_PW"
 # disk_nickname = "2.0TB_USB_HDD"
@@ -91,7 +93,7 @@ filesystem = "ext4"
 [[storage]]
 type = "volume"
 label = 28
-path = "/dev/disk/by-id/usb-MassStorageClass-part1"
+path = "/dev/disk/by-id/usb-Generic_MassStorageClass_000000001536-0:1-part1"
 filesystem = "ext4"
 # disk_name = "MassStorageClass"
 # disk_nickname = "512GB_MicroSD"
