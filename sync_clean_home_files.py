@@ -28,17 +28,17 @@ if __name__ == "__main__":
     hostname = detect_hostname()
     config = load_config(hostname)
 
-    logger.info(f"Syncing dotfiles for {config.username} ({hostname})")
+    logger.info(f"Syncing clean home files for {config.username} ({hostname})")
 
-    dotfiles_dir = PROJECT_ROOT / "dotfiles"
+    clean_home_files_dir = PROJECT_ROOT / "clean_home_files"
 
     def rsync_to_home(home_path: str):
-        # Sync dotfiles/all/ to home
-        run_cmd(f"rsync -av --delete {dotfiles_dir}/all/ {home_path}/")
-        # Sync hostname-specific dotfiles (overwrites if exists)
-        host_dotfiles = dotfiles_dir / hostname
-        if host_dotfiles.exists():
-            run_cmd(f"rsync -av --delete {host_dotfiles}/ {home_path}/")
+        # Sync clean_home_files/all/ to home
+        run_cmd(f"rsync -av --delete {clean_home_files_dir}/all/ {home_path}/")
+        # Sync hostname-specific clean home files (overwrites if exists)
+        host_clean_home_files = clean_home_files_dir / hostname
+        if host_clean_home_files.exists():
+            run_cmd(f"rsync -av --delete {host_clean_home_files}/ {home_path}/")
 
     # Sync to live home
     rsync_to_home(f"/home/{config.username}")
@@ -46,4 +46,4 @@ if __name__ == "__main__":
     with mount_clean() as clean:
         rsync_to_home(f"{clean}/home/{config.username}")
 
-    logger.info("Dotfiles synced successfully")
+    logger.info("Clean home files synced successfully")

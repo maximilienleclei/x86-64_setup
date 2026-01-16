@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Enable Night Color
+Comment=Activate KDE Night Color on login via DBus
+Exec=/home/maximilienleclei/.local/bin/enable-nightcolor.py
+X-KDE-autostart-after=panel

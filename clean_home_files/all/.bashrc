@@ -145,23 +145,26 @@ alias ee='e ~/.emacs'  # Expand variables in aliases
 alias eb='e ~/.bashrc'
 alias rb='source ~/.bashrc'
 
-if [ "$HOSTNAME" == "rorqual1" ]; then
+# Set paths based on hostname
+if [ "$HOSTNAME" == "rorqual1" ] || [ "$HOSTNAME" == "ginkgo.criugm.qc.ca" ]; then
     export AI_RESEARCH_PATH=/scratch/mleclei/Dropbox/repos/maximilienleclei/ai_research/
     source /scratch/mleclei/venv/bin/activate
+elif [ "$HOSTNAME" == "desktop" ] || [ "$HOSTNAME" == "laptop" ]; then
+    export AI_RESEARCH_PATH=~/Dropbox/repos/maximilienleclei/ai_research/
+    source ~/venv/bin/activate
+elif [ "$HOSTNAME" == "deck" ]; then
+    source ~/venv/bin/activate
+fi
+
+# Load modules for specific hosts
+if [ "$HOSTNAME" == "rorqual1" ]; then
     module load apptainer
 fi
 
-if [ "$HOSTNAME" == "ginkgo.criugm.qc.ca" ]; then
-    export AI_RESEARCH_PATH=/scratch/mleclei/Dropbox/repos/maximilienleclei/ai_research/
-    source /scratch/mleclei/venv/bin/activate
+# Change to research directory if set
+if [ -n "$AI_RESEARCH_PATH" ]; then
+    cd ${AI_RESEARCH_PATH}
 fi
-
-if [ "$HOSTNAME" == "desktop" ]; then
-    export AI_RESEARCH_PATH=~/Dropbox/repos/maximilienleclei/ai_research/
-    source ~/venv/bin/activate    
-fi
-
-cd ${AI_RESEARCH_PATH}
 
 # # Auto-start SSH Agent
 # # Check if the agent is already running

@@ -17,9 +17,9 @@ CornerBarrier=false
 
 [NightColor]
 Active=true
-Mode=1
+Mode=2
 EveningBeginFixed=1800
 MorningBeginFixed=700
 TemperatureDay=6500
-TemperatureNight=2000
+TemperatureNight=2500
 TransitionTime=30
