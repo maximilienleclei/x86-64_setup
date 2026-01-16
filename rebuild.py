@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 from config.loader import load_config
 from config.utils import detect_hostname
@@ -11,6 +12,7 @@ from utils import (
     g_install_non_core_packages,
     h_configure_system_settings,
     i_setup_storage,
+    j_setup_audio_driver,
     z_cleanup,
 )
 
@@ -22,6 +24,11 @@ logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(me
 PROJECT_ROOT = Path(__file__).parent
 
 if __name__ == "__main__":
+
+    if os.geteuid() != 0:                                                                                                                                 
+        logger.error("This script must be run with sudo")                                                                                                 
+        sys.exit(1)
+
     hostname = detect_hostname()
     logger.info(f"Detected hostname: {hostname}")
     config = load_config(hostname)
@@ -34,6 +41,7 @@ if __name__ == "__main__":
         c_setup_persistence(config.persisting_dirs, config.username)
         g_install_non_core_packages(config.packages.extra, config.username)
         h_configure_system_settings(config.hostname, config.username)
+        j_setup_audio_driver(config.hostname)
         i_setup_storage(config.storage, config.username)
         logger.info("Arch rebuild complete!")
     finally:
