@@ -13,7 +13,7 @@ def h_configure_system_settings(hostname: str, username: str):
     setup_io_scheduler()
     setup_cpu_scheduler(hostname)
     setup_amd_env_vars(hostname)
-    copy_dotfiles(username, hostname)
+    copy_clean_home_files(username, hostname)
     # Setup maestral_qt systemd user service
     setup_maestral_service(username)
 
@@ -66,11 +66,10 @@ Description=scx_lavd CPU Scheduler
 After=multi-user.target
 
 [Service]
-Type=simple
-ExecStart=/usr/bin/scxctl enable scx_lavd --performance
-ExecStop=/usr/bin/scxctl disable
-Restart=on-failure
-RestartSec=5
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/scxctl start --sched lavd --mode gaming
+ExecStop=/usr/bin/scxctl stop
 
 [Install]
 WantedBy=multi-user.target
@@ -87,10 +86,10 @@ WantedBy=multi-user.target
         # ENV{{POWER_SUPPLY_ONLINE}}=="1" means AC plugged in
         # ENV{{POWER_SUPPLY_ONLINE}}=="0" means AC unplugged
         udev_rules = '''# Enable scx_lavd when AC adapter is plugged in
-SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", RUN+="/usr/bin/scxctl enable scx_lavd --performance"
+SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", RUN+="/usr/bin/scxctl start --sched lavd --mode gaming"
 
 # Disable scx_lavd when AC adapter is unplugged
-SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", RUN+="/usr/bin/scxctl disable"
+SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", RUN+="/usr/bin/scxctl stop"
 '''
         run_cmd(f"echo '{udev_rules}' > /mnt/build/etc/udev/rules.d/70-scx-power.rules")
 
@@ -125,15 +124,15 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
     run_cmd(f"echo '{env_vars}' > /mnt/build/etc/environment.d/10-gpu.conf")
 
 
-def copy_dotfiles(username: str, hostname: str):
-    dotfiles_dir = PROJECT_ROOT / "dotfiles"
+def copy_clean_home_files(username: str, hostname: str):
+    clean_home_files_dir = PROJECT_ROOT / "clean_home_files"
     user_home = f"/mnt/build/home/{username}"
-    # Copy dotfiles for all machines
-    run_cmd(f"cp -r {dotfiles_dir}/all/. {user_home}/")
-    # Copy hostname-specific dotfiles (overwrites if exists)
-    host_dotfiles = dotfiles_dir / hostname
-    if host_dotfiles.exists():
-        run_cmd(f"cp -r {host_dotfiles}/. {user_home}/")
+    # Copy clean home files for all machines
+    run_cmd(f"cp -r {clean_home_files_dir}/all/. {user_home}/")
+    # Copy hostname-specific clean home files (overwrites if exists)
+    host_clean_home_files = clean_home_files_dir / hostname
+    if host_clean_home_files.exists():
+        run_cmd(f"cp -r {host_clean_home_files}/. {user_home}/")
     # Fix ownership
     run_cmd(f"arch-chroot /mnt/build chown -R {username}:{username} /home/{username}")
 
@@ -147,8 +146,8 @@ def setup_maestral_service(username: str):
     # Create systemd user service file
     service_content = f"""[Unit]
 Description=Maestral Dropbox client with Qt GUI
-After=network-online.target
-Wants=network-online.target
+After=plasma-core.target
+PartOf=graphical-session.target
 
 [Service]
 Type=simple
@@ -157,7 +156,7 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=plasma-workspace.target
 """
 
     service_path = f"{systemd_user_dir}/maestral.service"
