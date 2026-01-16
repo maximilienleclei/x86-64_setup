@@ -8,6 +8,7 @@ from utils.f_setup_user import f_setup_user
 from utils.g_install_non_core_packages import g_install_non_core_packages
 from utils.h_configure_system_settings import h_configure_system_settings
 from utils.i_setup_storage import i_setup_storage
+from utils.j_setup_audio_driver import j_setup_audio_driver
 from utils.z_cleanup import z_cleanup
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "g_install_non_core_packages",
     "h_configure_system_settings",
     "i_setup_storage",
+    "j_setup_audio_driver",
     "z_cleanup",
 ]
