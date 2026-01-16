@@ -30,8 +30,9 @@ label = 47
 [[storage]]
 type = "volume"
 label = 82
-path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G-part1"
-filesystem = "ext4"
+path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
+filesystem = "btrfs"
+mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
 # disk_name = "KINGSTON_SNV3S1000G"
 # disk_nickname = "1.0TB_NVME_SSD"
 # purpose = "Play"
@@ -49,7 +50,7 @@ filesystem = "ext4"
 [[storage]]
 type = "volume"
 label = 15
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188-part1"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1"
 filesystem = "ext4"
 # disk_name = "ST8000DM004-2U9188"
 # disk_nickname = "8.0TB_SATA_HDD"
@@ -58,7 +59,7 @@ filesystem = "ext4"
 [[storage]]
 type = "volume"
 label = 73
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_2-part1"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2"
 filesystem = "ext4"
 # disk_name = "ST8000DM004-2U9188"
 # disk_nickname = "8.0TB_SATA_HDD"
