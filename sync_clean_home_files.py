@@ -1,4 +1,6 @@
 import logging
+import os
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from utils.shell import run_cmd
@@ -25,6 +27,11 @@ def mount_clean():
 
 
 if __name__ == "__main__":
+
+    if os.geteuid() != 0:                                                                                                                                 
+        logger.error("This script must be run with sudo")                                                                                                 
+        sys.exit(1)
+
     hostname = detect_hostname()
     config = load_config(hostname)
 
@@ -34,11 +41,11 @@ if __name__ == "__main__":
 
     def rsync_to_home(home_path: str):
         # Sync clean_home_files/all/ to home
-        run_cmd(f"rsync -av --delete {clean_home_files_dir}/all/ {home_path}/")
+        run_cmd(f"rsync -av {clean_home_files_dir}/all/ {home_path}/")
         # Sync hostname-specific clean home files (overwrites if exists)
         host_clean_home_files = clean_home_files_dir / hostname
         if host_clean_home_files.exists():
-            run_cmd(f"rsync -av --delete {host_clean_home_files}/ {home_path}/")
+            run_cmd(f"rsync -av {host_clean_home_files}/ {home_path}/")
 
     # Sync to live home
     rsync_to_home(f"/home/{config.username}")
