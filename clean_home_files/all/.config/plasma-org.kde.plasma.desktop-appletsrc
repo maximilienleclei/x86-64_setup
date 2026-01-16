@@ -1,0 +1,10 @@
+# Minimal KDE Plasma panel config to prevent any icons from being pinned to the taskbar
+
+[Containments][1]  # Panel container - ID can be any number
+plugin=org.kde.panel  # This makes it a panel (taskbar)
+
+[Containments][1][Applets][2]  # Applet with ID 2 inside panel 1
+plugin=org.kde.plasma.icontasks  # This is the Icon Tasks widget (shows running apps)
+
+[Containments][1][Applets][2][Configuration][General]  # Configuration section for Icon Tasks
+launchers=  # Empty = no pinned icons (this is the key line!)
