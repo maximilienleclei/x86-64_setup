@@ -18,17 +18,18 @@ class FolderStorageConfig:
     mount_point: str = field(init=False)
 
     def __post_init__(self):
-        self.mount_point = f"/{self.label}"
+        self.mount_point = f"/storage/{self.label}"
 
 @dataclass
 class VolumeStorageConfig:
     label: int
     path: str
     filesystem: str
+    mount_options: str | None = None
     mount_point: str = field(init=False)
 
     def __post_init__(self):
-        self.mount_point = f"/{self.label}"
+        self.mount_point = f"/storage/{self.label}"
 
 
 @dataclass
@@ -49,8 +50,10 @@ class Config:
     def __post_init__(self):
         self.hostname = detect_hostname()
         self.packages = PackagesConfig(**self.packages)
+        # Filter out documentation fields that aren't part of the dataclass
+        doc_fields = {'type', 'disk_name', 'disk_nickname', 'purpose'}
         self.storage = [
-            FolderStorageConfig(**{k: v for k, v in s.items() if k != 'type'}) if s.get('type') == 'folder'
-            else VolumeStorageConfig(**{k: v for k, v in s.items() if k != 'type'})
+            FolderStorageConfig(**{k: v for k, v in s.items() if k not in doc_fields}) if s.get('type') == 'folder'
+            else VolumeStorageConfig(**{k: v for k, v in s.items() if k not in doc_fields})
             for s in self.storage
         ]
