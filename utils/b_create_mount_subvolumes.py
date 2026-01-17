@@ -16,7 +16,9 @@ def b_create_mount_subvolumes(main_disk: str, mode: str = "install"):
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@build")
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@persist")
     elif mode == "rebuild":
-        # Recreate @build for rebuild (it was deleted in cleanup)
+        # Delete @build if it exists (in case previous rebuild was interrupted)
+        run_cmd("btrfs subvolume delete -R /mnt/btrfs_root/@build", exit_on_non_zero_returncode=False)
+        # Recreate @build for rebuild
         run_cmd("btrfs subvolume create /mnt/btrfs_root/@build")
 
     run_cmd("umount /mnt/btrfs_root")
