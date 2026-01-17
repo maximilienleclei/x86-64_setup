@@ -163,9 +163,18 @@ def configure_optimal_mirrorlist(pacman_conf_path: str):
     # while keeping generic [cachyos] as fallback for packages without v3/v4 variants (e.g., paru)
     if arch_suffix:
         repo_name = f"cachyos-{arch_suffix}"
-        # Insert the v3/v4 repo section before the existing [cachyos] section
-        # The [cachyos] section keeps its existing Include line pointing to cachyos-mirrorlist
-        run_cmd(
-            f"sed -i '/^\\[cachyos\\]/i [{repo_name}]\\nInclude = /etc/pacman.d/{mirrorlist}\\n' {pacman_conf_path}"
+        # Check if the repo already exists to avoid duplicates
+        import subprocess
+        result = subprocess.run(
+            ["grep", "-q", f"^\\[{repo_name}\\]", pacman_conf_path],
+            capture_output=True
         )
-        logger.info(f"Added [{repo_name}] repo before [cachyos] for optimized packages")
+        if result.returncode != 0:
+            # Insert the v3/v4 repo section before the existing [cachyos] section
+            # The [cachyos] section keeps its existing Include line pointing to cachyos-mirrorlist
+            run_cmd(
+                f"sed -i '/^\\[cachyos\\]/i [{repo_name}]\\nInclude = /etc/pacman.d/{mirrorlist}\\n' {pacman_conf_path}"
+            )
+            logger.info(f"Added [{repo_name}] repo before [cachyos] for optimized packages")
+        else:
+            logger.info(f"[{repo_name}] repo already exists in pacman.conf, skipping")
