@@ -3,4 +3,4 @@ persisting_dirs = [
 ]
 
 [packages]
-extra = ["duckstation-qt-bin", "mgba-highscore-git"]
+extra = ["duckstation-qt-bin", "mgba-qt"]

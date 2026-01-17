@@ -7,4 +7,4 @@ persisting_dirs = [
 ]
 
 [packages]
-extra = ["cemu", "ryujinx", "pcsx2"]
+extra = ["cemu", "dolphin-emu", "ryujinx", "pcsx2"]
