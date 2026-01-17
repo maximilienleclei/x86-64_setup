@@ -1,0 +1,57 @@
+[
+  {
+    "data": [
+      {
+        "allowDdcCi": true,
+        "allowSdrSoftwareBrightness": false,
+        "autoRotation": "InTabletMode",
+        "brightness": 1,
+        "colorPowerTradeoff": "PreferEfficiency",
+        "colorProfileSource": "sRGB",
+        "connectorName": "eDP-1",
+        "detectedDdcCi": false,
+        "edidHash": "40af948f0f0c31110555a34aa2756c03",
+        "edidIdentifier": "APP 41012 0 37 2015 0",
+        "edrPolicy": "always",
+        "highDynamicRange": false,
+        "iccProfilePath": "",
+        "maxBitsPerColor": 0,
+        "mode": {
+          "height": 1600,
+          "refreshRate": 60001,
+          "width": 2560
+        },
+        "overscan": 0,
+        "rgbRange": "Automatic",
+        "scale": 3,
+        "sdrBrightness": 200,
+        "sdrGamutWideness": 0,
+        "transform": "Normal",
+        "uuid": "d143a899-619d-40d5-95ed-c884df740361",
+        "vrrPolicy": "Never",
+        "wideColorGamut": false
+      }
+    ],
+    "name": "outputs"
+  },
+  {
+    "data": [
+      {
+        "lidClosed": false,
+        "outputs": [
+          {
+            "enabled": true,
+            "outputIndex": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "priority": 0,
+            "replicationSource": ""
+          }
+        ]
+      }
+    ],
+    "name": "setups"
+  }
+]
