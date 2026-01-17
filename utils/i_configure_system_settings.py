@@ -13,6 +13,7 @@ def h_configure_system_settings(hostname: str, username: str):
     setup_io_scheduler()
     setup_cpu_scheduler(hostname)
     setup_amd_env_vars(hostname)
+    setup_tlp_power_management(hostname)
     copy_clean_home_files(username, hostname)
     # Setup maestral_qt systemd user service
     setup_maestral_service(username)
@@ -122,6 +123,117 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
         return
 
     run_cmd(f"echo '{env_vars}' > /mnt/build/etc/environment.d/10-gpu.conf")
+
+
+def setup_tlp_power_management(hostname: str):
+    """Configure TLP power management for laptop to prevent battery voltage sag."""
+    if hostname != "laptop":
+        return
+
+    # Create TLP config directory
+    run_cmd(f"mkdir -p /mnt/build/etc/tlp.d")
+
+    # TLP configuration with aggressive battery saving to prevent voltage sag
+    # This config prioritizes preventing sudden power draw spikes over performance
+    tlp_config = """# TLP Battery Sag Prevention Configuration
+# Prevents high power draw that causes voltage sag on aging batteries
+
+# CPU Settings - Aggressive power limiting on battery
+# ===================================================
+
+# CPU frequency scaling governor
+# AC: performance for responsiveness
+# Battery: powersave to minimize power draw
+CPU_SCALING_GOVERNOR_ON_AC=schedutil
+CPU_SCALING_GOVERNOR_ON_BAT=powersave
+
+# CPU energy/performance policy (HWP.EPP)
+# AC: balance_performance
+# Battery: power - prioritizes power saving over performance
+CPU_ENERGY_PERF_POLICY_ON_AC=balance_performance
+CPU_ENERGY_PERF_POLICY_ON_BAT=power
+
+# Disable CPU turbo boost on battery to prevent power spikes
+# This is CRITICAL for preventing voltage sag
+CPU_BOOST_ON_AC=1
+CPU_BOOST_ON_BAT=0
+
+# Limit maximum CPU frequency on battery to reduce power draw
+# 0 = no limit on AC, 60 = 60% of max freq on battery
+# Adjust the percentage based on your needs (lower = less power draw)
+CPU_SCALING_MAX_FREQ_ON_AC=0
+CPU_SCALING_MAX_FREQ_ON_BAT=60
+
+# Minimum CPU frequency - allow CPU to go to lowest state on battery
+CPU_SCALING_MIN_FREQ_ON_AC=0
+CPU_SCALING_MIN_FREQ_ON_BAT=0
+
+# Platform Profile (modern Intel/AMD systems)
+PLATFORM_PROFILE_ON_AC=balanced
+PLATFORM_PROFILE_ON_BAT=low-power
+
+# Runtime Power Management
+# ========================
+
+# Enable aggressive runtime PM for all PCI(e) devices on battery
+RUNTIME_PM_ON_AC=on
+RUNTIME_PM_ON_BAT=auto
+
+# PCI Express Active State Power Management (ASPM)
+# Allows PCIe devices to enter low power states
+PCIE_ASPM_ON_AC=default
+PCIE_ASPM_ON_BAT=powersupersave
+
+# Disk Settings
+# =============
+
+# Enable laptop mode (reduces disk writes/flushes)
+DISK_IDLE_SECS_ON_AC=0
+DISK_IDLE_SECS_ON_BAT=2
+
+# NVMe power saving
+AHCI_RUNTIME_PM_ON_AC=on
+AHCI_RUNTIME_PM_ON_BAT=auto
+
+# Radio Devices (WiFi, Bluetooth)
+# ================================
+
+# WiFi power saving mode
+# AC: off for performance
+# Battery: on to reduce power draw
+WIFI_PWR_ON_AC=off
+WIFI_PWR_ON_BAT=on
+
+# Disable Wake-on-LAN to save power
+WOL_DISABLE=Y
+
+# USB Settings
+# ============
+
+# USB autosuspend - allows USB devices to enter low power mode when idle
+# 1 second timeout on battery for aggressive power saving
+USB_AUTOSUSPEND=1
+USB_AUTOSUSPEND_DISABLE_ON_SHUTDOWN=0
+
+# Sound Settings
+# ==============
+
+# Audio power saving
+SOUND_POWER_SAVE_ON_AC=0
+SOUND_POWER_SAVE_ON_BAT=1
+SOUND_POWER_SAVE_CONTROLLER=Y
+
+# Battery Thresholds (if supported by hardware)
+# ==============================================
+
+# Some laptops support charge thresholds to preserve battery health
+# Uncomment and adjust if your laptop supports this feature
+# START_CHARGE_THRESH_BAT0=75
+# STOP_CHARGE_THRESH_BAT0=80
+"""
+
+    # Write TLP configuration
+    run_cmd(f"cat > /mnt/build/etc/tlp.d/01-battery-sag-prevention.conf << 'EOF'\n{tlp_config}EOF")
 
 
 def copy_clean_home_files(username: str, hostname: str):

@@ -13,6 +13,8 @@ core = [
 
 extra = [
     "intel-media-driver",      # Intel GPU hardware acceleration for video decode/encode
+    "tlp",                     # Advanced power management
+    "tlp-rdw",                 # TLP radio device wizard for better Wi-Fi/Bluetooth power management
 ]
 
 [[storage]]
