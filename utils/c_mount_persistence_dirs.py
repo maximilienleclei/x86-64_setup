@@ -1,10 +1,13 @@
 from utils.shell import run_cmd
 
 
-def c_setup_persistence(persisting_dirs: list[str], username: str):
+def c_mount_persistence_dirs(persisting_dirs: list[str], username: str):
+    """
+    Phase 1 of persistence setup: Create directories and bind mount them.
+    This runs BEFORE d_setup_os_core so pacman cache is available during pacstrap.
+    """
     mkdir_bind_persistence_dirs(persisting_dirs, username)
     generate_persist_mount_script(persisting_dirs, username)
-    install_persist_mount_service()
 
 
 def mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str):
@@ -16,7 +19,7 @@ def mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str):
         run_cmd(f"mkdir -p /mnt/build/persist{dir_path}")
         run_cmd(f"mkdir -p /mnt/build/{dir_path}")
         run_cmd(f"mount --bind /mnt/build/persist/{dir_path} /mnt/build/{dir_path}")
-    
+
 
 def generate_persist_mount_script(persisting_dirs: list[str], username: str):
     mount_commands = []
@@ -54,33 +57,3 @@ echo 'Persisting directories mounted and ownership verified.'
     with open(path, "w") as f:
         f.write(script_content)
     run_cmd(f"chmod +x '{path}'")
-
-
-def install_persist_mount_service():
-
-    service_content = """[Unit]
-Description=Mount persisting directories
-# Don't auto-add default shutdown dependencies (we don't need them)
-DefaultDependencies=no
-# Run after all filesystems in fstab are mounted (including /persist)
-After=local-fs.target
-
-[Service]
-# Run script once and exit (not a daemon that stays running)
-Type=oneshot
-# The script to run
-ExecStart=/usr/local/bin/mount-persisting-dirs.sh
-# Keep service marked as active even after it finishes
-RemainAfterExit=yes
-
-[Install]
-# Enable this service when something wants the filesystem target
-WantedBy=local-fs.target
-"""
-
-    run_cmd("mkdir -p /mnt/build/etc/systemd/system")
-    service_path = "/mnt/build/etc/systemd/system/mount-persisting-dirs.service"
-    with open(service_path, "w") as f:
-        f.write(service_content)
-
-    run_cmd(f"arch-chroot /mnt/build systemctl enable mount-persisting-dirs.service")
