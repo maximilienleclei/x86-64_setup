@@ -11,8 +11,13 @@ def g_install_non_core_packages(extra_packages: list[str], username: str):
 
 
 def mount_persiting_paru_pip_cache(username: str):
+    # Create persist directories first (source for bind mount)
+    run_cmd(f"mkdir -p /mnt/build/persist/home/{username}/.cache/paru/clone")
+    run_cmd(f"mkdir -p /mnt/build/persist/home/{username}/.cache/pip")
+    # Create build directories (target for bind mount)
     run_cmd(f"mkdir -p /mnt/build/home/{username}/.cache/paru/clone")
     run_cmd(f"mkdir -p /mnt/build/home/{username}/.cache/pip")
+    # Bind mount persist to build
     run_cmd(f"mount --bind /mnt/build/persist/home/{username}/.cache/paru/clone /mnt/build/home/{username}/.cache/paru/clone")
     run_cmd(f"mount --bind /mnt/build/persist/home/{username}/.cache/pip /mnt/build/home/{username}/.cache/pip")
     
