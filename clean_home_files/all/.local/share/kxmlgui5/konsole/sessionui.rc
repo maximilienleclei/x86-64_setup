@@ -1,0 +1,7 @@
+<!DOCTYPE kpartgui>
+<kpartgui name="session" version="1">
+ <ActionProperties scheme="Default">
+  <Action name="edit_copy" shortcut="Ctrl+C"/>
+  <Action name="edit_paste" shortcut="Ctrl+V"/>
+ </ActionProperties>
+</kpartgui>
