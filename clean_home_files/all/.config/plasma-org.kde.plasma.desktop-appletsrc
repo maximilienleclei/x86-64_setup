@@ -1,10 +1,46 @@
-# Minimal KDE Plasma panel config to prevent any icons from being pinned to the taskbar
+[Containments][5]
+activityId=
+formfactor=2
+immutability=1
+lastScreen=0
+location=4
+plugin=org.kde.panel
+wallpaperplugin=org.kde.image
 
-[Containments][1]  # Panel container - ID can be any number
-plugin=org.kde.panel  # This makes it a panel (taskbar)
+[Containments][5][Applets][6]
+immutability=1
+plugin=org.kde.plasma.kickoff
 
-[Containments][1][Applets][2]  # Applet with ID 2 inside panel 1
-plugin=org.kde.plasma.icontasks  # This is the Icon Tasks widget (shows running apps)
+[Containments][5][Applets][7]
+immutability=1
+plugin=org.kde.plasma.pager
 
-[Containments][1][Applets][2][Configuration][General]  # Configuration section for Icon Tasks
-launchers=  # Empty = no pinned icons (this is the key line!)
+[Containments][5][Applets][8]
+immutability=1
+plugin=org.kde.plasma.icontasks
+
+[Containments][5][Applets][8][Configuration][General]
+launchers=
+
+[Containments][5][Applets][9]
+immutability=1
+plugin=org.kde.plasma.marginsseparator
+
+[Containments][5][Applets][10]
+immutability=1
+plugin=org.kde.plasma.systemtray
+
+[Containments][5][Applets][24]
+immutability=1
+plugin=org.kde.plasma.digitalclock
+
+[Containments][5][Applets][25]
+immutability=1
+plugin=org.kde.plasma.showdesktop
+
+[Containments][5][General]
+AppletOrder=6;7;8;9;10;24;25
+
+[ScreenMapping]
+itemsOnDisabledScreens=
+screenMapping=
