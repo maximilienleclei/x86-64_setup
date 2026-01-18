@@ -5,7 +5,7 @@ PROJECT_ROOT = Path(__file__).parent.parent
 
 
 def i_configure_system_settings(hostname: str, username: str):
-    enable_services()
+    enable_services(hostname)
     # Set system hostname
     run_cmd(f"echo {hostname} > /mnt/build/etc/hostname")
     set_locale()
@@ -19,7 +19,7 @@ def i_configure_system_settings(hostname: str, username: str):
     setup_maestral_service(username)
 
 
-def enable_services():
+def enable_services(hostname: str):
     # Display manager - provides login screen
     run_cmd(f"arch-chroot /mnt/build systemctl enable sddm")
     # Network manager - provides network connectivity
