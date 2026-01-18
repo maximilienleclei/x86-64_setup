@@ -19,7 +19,5 @@ extra = [
 
 [[storage]]
 type = "folder"
-label = 56
+label = "56~256GB-NVME-SSD"
 disk_name = "APPLE_SSD_AP0256J"
-disk_nickname = "256GB_NVME_SSD"
-purpose = "Play"

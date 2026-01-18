@@ -22,20 +22,27 @@ extra = [
 
 [[storage]]
 type = "folder"
-label = 47
-# disk_name = "KINGSTON_SNV3S2000G"
-# disk_nickname = "2.0TB_NVME_SSD"
-# purpose = "Play"
+label = "47~2TB-NVME-SSD"
+disk_name = "KINGSTON_SNV3S2000G"
 
 [[storage]]
 type = "volume"
-label = 82
+label = "82~1TB-NVME-SSD"
 path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
 filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
-# disk_name = "KINGSTON_SNV3S1000G"
-# disk_nickname = "1.0TB_NVME_SSD"
-# purpose = "Play"
+
+[[storage]]
+type = "volume"
+label = "15~8.0TB_SATA_HDD"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1"
+filesystem = "ext4"
+
+[[storage]]
+type = "volume"
+label = "73~8.0TB_SATA_HDD"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2"
+filesystem = "ext4"
 
 # Windows partition - let Windows handle mounting
 # [[storage]]
@@ -46,24 +53,6 @@ mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
 # disk_name = "KINGSTON_SNV3S1000G"
 # disk_nickname = "1.0TB_NVME_SSD"
 # purpose = "Play"
-
-[[storage]]
-type = "volume"
-label = 15
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1"
-filesystem = "ext4"
-# disk_name = "ST8000DM004-2U9188"
-# disk_nickname = "8.0TB_SATA_HDD"
-# purpose = "Play"
-
-[[storage]]
-type = "volume"
-label = 73
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2"
-filesystem = "ext4"
-# disk_name = "ST8000DM004-2U9188"
-# disk_nickname = "8.0TB_SATA_HDD"
-# purpose = "Watch"
 
 # Windows SSDs - let Windows handle mounting
 # [[storage]]
