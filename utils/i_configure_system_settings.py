@@ -10,8 +10,6 @@ def i_configure_system_settings(hostname: str, username: str):
     run_cmd(f"echo {hostname} > /mnt/build/etc/hostname")
     set_locale()
     set_timezone()
-    setup_io_scheduler()
-    setup_cpu_scheduler(hostname)
     setup_amd_env_vars(hostname)
     setup_tlp_power_management(hostname)
     copy_clean_home_files(username, hostname)
@@ -49,41 +47,8 @@ def set_timezone():
     run_cmd(f"arch-chroot /mnt/build hwclock --systohc")
 
 
-def setup_io_scheduler():
-    """Set ADIOS I/O scheduler for NVMe drives via udev rule."""
-    # Create udev rules directory if it doesn't exist
-    run_cmd(f"mkdir -p /mnt/build/etc/udev/rules.d")
-
-    # Create udev rule to set ADIOS scheduler for NVMe devices
-    # KERNEL=="nvme*n*" matches nvme0n1, nvme1n1, etc.
-    # ACTION=="add|change" triggers on device add or change events
-    # ATTR{queue/scheduler}="adios" sets the I/O scheduler
-    udev_rule = 'ACTION=="add|change", KERNEL=="nvme*n*", ATTR{queue/scheduler}="adios"\n'
-
-    run_cmd(f"echo '{udev_rule}' > /mnt/build/etc/udev/rules.d/60-ioschedulers.conf")
 
 
-def setup_cpu_scheduler(hostname: str):
-    """Enable scx_lavd CPU scheduler. Desktop/deck: always on. Laptop: uses default scheduler."""
-    if hostname in ["desktop", "deck"]:
-        # Always-on systemd service for desktop and deck
-        service_content = """[Unit]
-Description=scx_lavd CPU Scheduler
-After=multi-user.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/bin/scxctl start --sched lavd --mode gaming
-ExecStop=/usr/bin/scxctl stop
-
-[Install]
-WantedBy=multi-user.target
-"""
-        run_cmd(f"echo '{service_content}' > /mnt/build/etc/systemd/system/scx_scheduler.service")
-        run_cmd(f"arch-chroot /mnt/build systemctl enable scx_scheduler.service")
-
-    # Laptop: No special scheduler setup, uses default kernel scheduler
 
 
 def setup_amd_env_vars(hostname: str):

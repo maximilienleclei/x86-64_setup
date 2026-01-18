@@ -60,8 +60,6 @@ extra = [
     "python-dbus",
     "python-pip",
     "rsync",
-    "scx-scheds",           # Modern CPU schedulers (scx_lavd) for better responsiveness
-    "scx-tools",            # Tools to manage sched-ext schedulers (scxctl)
     "sddm",
     "steam",
     "tailscale",

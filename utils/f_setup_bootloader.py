@@ -34,10 +34,6 @@ def create_boot_entry(main_disk: str, kernel: str, hostname: str = None):
     # Base kernel options
     options = f"cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw"
 
-    # Add AMD-specific optimizations for AMD hosts
-    if hostname in ["desktop", "deck"]:
-        options += " amd-pstate=passive"
-
     boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
 initrd  /initramfs-{kernel}.img
