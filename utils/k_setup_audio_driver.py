@@ -1,7 +1,7 @@
 from utils.shell import run_cmd
 
 
-def j_setup_audio_driver(hostname: str):
+def k_setup_audio_driver(hostname: str):
     """Build and install CS8409 audio driver for MacBook laptops."""
     if hostname != "laptop":
         # Only needed for MacBook laptops

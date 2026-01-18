@@ -2,7 +2,7 @@ from pathlib import Path
 from utils.shell import run_cmd
 
 
-def g_install_non_core_packages(extra_packages: list[str], username: str):
+def h_install_non_core_packages(extra_packages: list[str], username: str):
     mount_persiting_paru_pip_cache(username)
     run_cmd(f"arch-chroot /mnt/build chown -R {username}:{username} /home/{username}")
     paru_install_packages(extra_packages, username)

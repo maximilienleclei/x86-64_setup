@@ -18,7 +18,7 @@ class FolderStorageConfig:
     mount_point: str = field(init=False)
 
     def __post_init__(self):
-        self.mount_point = f"/storage/{self.label}"
+        self.mount_point = f"~/{self.label}"
 
 @dataclass
 class VolumeStorageConfig:
@@ -29,7 +29,7 @@ class VolumeStorageConfig:
     mount_point: str = field(init=False)
 
     def __post_init__(self):
-        self.mount_point = f"/storage/{self.label}"
+        self.mount_point = f"~/{self.label}"
 
 
 @dataclass

@@ -5,7 +5,7 @@ from utils.misc import get_partition
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def e_setup_bootloader(main_disk: str, kernel: str, hostname: str = None):
+def f_setup_bootloader(main_disk: str, kernel: str, hostname: str = None):
     run_cmd(f"arch-chroot /mnt/build bootctl install")
     configure_loader()
     create_boot_entry(main_disk, kernel, hostname)

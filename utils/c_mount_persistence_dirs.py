@@ -32,7 +32,7 @@ def generate_persist_mount_script(persisting_dirs: list[str], username: str):
             expanded_path = dir_path
 
         persist_path = f"/persist{expanded_path}"
-        mount_cmd = f'[ -d "{persist_path}" ] && mkdir -p "{expanded_path}" && mount --bind "{persist_path}" "{expanded_path}"'
+        mount_cmd = f'mkdir -p "{persist_path}" "{expanded_path}" && mount --bind "{persist_path}" "{expanded_path}"'
         mount_commands.append(mount_cmd)
 
     script_content = f"""#!/bin/bash

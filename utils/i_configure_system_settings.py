@@ -4,7 +4,7 @@ from utils.shell import run_cmd
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def h_configure_system_settings(hostname: str, username: str):
+def i_configure_system_settings(hostname: str, username: str):
     enable_services()
     # Set system hostname
     run_cmd(f"echo {hostname} > /mnt/build/etc/hostname")
@@ -26,6 +26,11 @@ def enable_services():
     run_cmd(f"arch-chroot /mnt/build systemctl enable NetworkManager")
     # Bluetooth daemon
     run_cmd(f"arch-chroot /mnt/build systemctl enable bluetooth")
+    # TLP power management for laptop only
+    if hostname == "laptop":
+        run_cmd(f"arch-chroot /mnt/build systemctl enable tlp.service")
+        # Mask systemd-rfkill services (conflicts with TLP's radio device management)
+        run_cmd(f"arch-chroot /mnt/build systemctl mask systemd-rfkill.service systemd-rfkill.socket")
 
 
 def set_locale():
@@ -59,7 +64,7 @@ def setup_io_scheduler():
 
 
 def setup_cpu_scheduler(hostname: str):
-    """Enable scx_lavd CPU scheduler. Desktop/deck: always on. Laptop: only when plugged in."""
+    """Enable scx_lavd CPU scheduler. Desktop/deck: always on. Laptop: uses default scheduler."""
     if hostname in ["desktop", "deck"]:
         # Always-on systemd service for desktop and deck
         service_content = """[Unit]
@@ -78,21 +83,7 @@ WantedBy=multi-user.target
         run_cmd(f"echo '{service_content}' > /mnt/build/etc/systemd/system/scx_scheduler.service")
         run_cmd(f"arch-chroot /mnt/build systemctl enable scx_scheduler.service")
 
-    elif hostname == "laptop":
-        # Udev rules for laptop: enable when AC plugged in, disable when unplugged
-        run_cmd(f"mkdir -p /mnt/build/etc/udev/rules.d")
-
-        # Trigger on AC power subsystem changes
-        # SUBSYSTEM=="power_supply" matches AC adapter events
-        # ENV{{POWER_SUPPLY_ONLINE}}=="1" means AC plugged in
-        # ENV{{POWER_SUPPLY_ONLINE}}=="0" means AC unplugged
-        udev_rules = '''# Enable scx_lavd when AC adapter is plugged in
-SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="1", RUN+="/usr/bin/scxctl start --sched lavd --mode gaming"
-
-# Disable scx_lavd when AC adapter is unplugged
-SUBSYSTEM=="power_supply", ENV{POWER_SUPPLY_ONLINE}=="0", RUN+="/usr/bin/scxctl stop"
-'''
-        run_cmd(f"echo '{udev_rules}' > /mnt/build/etc/udev/rules.d/70-scx-power.rules")
+    # Laptop: No special scheduler setup, uses default kernel scheduler
 
 
 def setup_amd_env_vars(hostname: str):
@@ -159,10 +150,10 @@ CPU_BOOST_ON_AC=1
 CPU_BOOST_ON_BAT=0
 
 # Limit maximum CPU frequency on battery to reduce power draw
-# 0 = no limit on AC, 60 = 60% of max freq on battery
-# Adjust the percentage based on your needs (lower = less power draw)
+# 0 = no limit on AC, value in kHz on battery
+# i5-7360U: 2.3 GHz base, 60% = 1.38 GHz = 1380000 kHz
 CPU_SCALING_MAX_FREQ_ON_AC=0
-CPU_SCALING_MAX_FREQ_ON_BAT=60
+CPU_SCALING_MAX_FREQ_ON_BAT=1380000
 
 # Minimum CPU frequency - allow CPU to go to lowest state on battery
 CPU_SCALING_MIN_FREQ_ON_AC=0

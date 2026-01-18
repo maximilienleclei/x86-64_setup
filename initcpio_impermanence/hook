@@ -11,6 +11,14 @@ run_hook() {
     mount -t btrfs -o subvol=/ /dev/mapper/root /btrfs-root
     cd /btrfs-root
 
+    # Factory reset: wipe @persist if flag is set
+    if [ -f "@persist/WIPE" ]; then
+        msg "impermanence: WIPE requested, wiping @persist..."
+        btrfs subvolume delete -R @persist
+        btrfs subvolume create @persist
+        msg "impermanence: @persist wiped"
+    fi
+
     if [ -d "@" ]; then
         msg "impermanence: deleting @ subvolume and nested subvolumes..."
         btrfs subvolume delete -R @
