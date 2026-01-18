@@ -14,8 +14,7 @@ core = [
     "linux-firmware-realtek",
 ]
 extra = [
-    "jellyfin-server",
-    "jellyfin-web",
+    "jellyfin-desktop",
     "qbittorrent-git",
     "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
