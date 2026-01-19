@@ -1,3 +1,4 @@
+storage_letter = "O"
 main_disk = "/dev/nvme0n1"
 profiles = ["low_perf", "mid_perf"]
 
@@ -14,7 +15,3 @@ core = [
 extra = [
     "vulkan-radeon",          # RADV Vulkan driver for AMD APU (Van Gogh RDNA 2)
 ]
-
-[[storage]]
-type = "folder"
-label = "29~512GB-NVME-SSD"

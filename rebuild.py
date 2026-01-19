@@ -45,7 +45,7 @@ if __name__ == "__main__":
         g_setup_user(config.username, config.password_hash)
         h_install_non_core_packages(config.packages.extra, config.username)
         i_configure_system_settings(config.hostname, config.username)
-        j_setup_storage(config.storage, config.username)
+        j_setup_storage(config.volume_storage, config.storage_letter, config.username)
         k_setup_audio_driver(config.hostname)
         success = True
         logger.info("Arch rebuild complete!")

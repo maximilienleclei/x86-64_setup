@@ -1,3 +1,4 @@
+storage_letter = "N"
 main_disk = "/dev/nvme0n1"
 profiles = ["standard_computer", "low_perf"]
 
@@ -16,8 +17,3 @@ extra = [
     "tlp",                     # Advanced power management
     "tlp-rdw",                 # TLP radio device wizard for better Wi-Fi/Bluetooth power management
 ]
-
-[[storage]]
-type = "folder"
-label = "56~256GB-NVME-SSD"
-disk_name = "APPLE_SSD_AP0256J"

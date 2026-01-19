@@ -1,3 +1,4 @@
+storage_letter = "K"
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 profiles = ["standard_computer", "low_perf", "mid_perf", "high_perf"]
 persisting_dirs = [
@@ -19,33 +20,23 @@ extra = [
     "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
 
-[[storage]]
-type = "folder"
-label = "47~2TB-NVME-SSD"
-disk_name = "KINGSTON_SNV3S2000G"
-
-[[storage]]
-type = "volume"
-label = "82~1TB-NVME-SSD"
+[[volume_storage]]
+label = "L"
 path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
 filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
 
-[[storage]]
-type = "volume"
-label = "15~8.0TB_SATA_HDD"
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1"
+[[volume_storage]]
+label = "G"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1" # 7TB
 filesystem = "ext4"
 
-[[storage]]
-type = "volume"
-label = "73~8.0TB_SATA_HDD"
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2"
-filesystem = "ext4"
+# [[volume_storage]]
+# label = "M"
+# path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2" # 1TB
+# filesystem = "ntfs"
 
-# Windows partition - let Windows handle mounting
-# [[storage]]
-# type = "volume"
+# [[volume_storage]]
 # label = 61
 # path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G-part2"
 # filesystem = "ntfs"
@@ -53,21 +44,12 @@ filesystem = "ext4"
 # disk_nickname = "1.0TB_NVME_SSD"
 # purpose = "Play"
 
-# Windows SSDs - let Windows handle mounting
-# [[storage]]
-# type = "volume"
-# label = 76
+# [[volume_storage]]
+# label = E
 # path = "/dev/disk/by-id/ata-KINGSTON_SA400S37240G-part1"
 # filesystem = "ntfs"
-# disk_name = "KINGSTON_SA400S37240G"
-# disk_nickname = "240GB_SATA_SSD"
-# purpose = "Play"
 
-# [[storage]]
-# type = "volume"
-# label = 34
+# [[volume_storage]]
+# label = D
 # path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G-part1"
 # filesystem = "ntfs"
-# disk_name = "KINGSTON_SA400S37480G"
-# disk_nickname = "480GB_SATA_SSD"
-# purpose = "Play"

@@ -69,24 +69,18 @@ extra = [
     "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
-[[storage]]
-type = "volume"
-label = "63~2TB-USB-SSD"
+[[volume_storage]]
+label = "H"
 path = "/dev/disk/by-id/usb-SanDisk_Portable_SSD_323431324337343032373832-0:0-part1"
 filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:3,discard=async,space_cache=v2"
 
-[[storage]]
-type = "volume"
-label = "91~2TB-USB-HDD"
+[[volume_storage]]
+label = "I"
 path = "/dev/disk/by-id/usb-Seagate_One_Touch_w_PW_00000000NAE3M9PS-0:0-part1"
 filesystem = "ext4"
-# disk_name = "One_Touch_w_PW"
-# disk_nickname = "2.0TB_USB_HDD"
-# purpose = "Play"
 
-[[storage]]
-type = "volume"
-label = "28~512GB-MicroSD"
+[[volume_storage]]
+label = "J"
 path = "/dev/disk/by-id/usb-Generic_MassStorageClass_000000001536-0:1-part1"
 filesystem = "ext4"
