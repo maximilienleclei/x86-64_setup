@@ -11,6 +11,12 @@ run_hook() {
     mount -t btrfs -o subvol=/ /dev/mapper/root /btrfs-root
     cd /btrfs-root
 
+    # Clean up any leftover @.old from interrupted previous boot
+    if [ -d "@.old" ]; then
+        msg "impermanence: cleaning up leftover @.old from interrupted boot..."
+        btrfs subvolume delete -R @.old
+    fi
+
     # Factory reset: wipe @persist if flag is set
     if [ -f "@persist/WIPE" ]; then
         msg "impermanence: WIPE requested, wiping @persist..."
@@ -19,13 +25,21 @@ run_hook() {
         msg "impermanence: @persist wiped"
     fi
 
+    # Atomically restore @ from @clean using rename-then-delete pattern
+    # This ensures @ always exists during the transition (critical for boot safety)
     if [ -d "@" ]; then
-        msg "impermanence: deleting @ subvolume and nested subvolumes..."
-        btrfs subvolume delete -R @
+        msg "impermanence: renaming old @ to @.old..."
+        mv @ @.old
     fi
 
     msg "impermanence: restoring @ from @clean snapshot..."
     btrfs subvolume snapshot @clean @
+
+    # Delete old @.old only after new @ exists
+    if [ -d "@.old" ]; then
+        msg "impermanence: deleting old @.old subvolume..."
+        btrfs subvolume delete -R @.old
+    fi
 
     msg "impermanence: copying machine-id from @persist..."
     if [ -f "@persist/etc/machine-id" ]; then
