@@ -12,6 +12,7 @@ def i_configure_system_settings(hostname: str, username: str):
     set_timezone()
     setup_amd_env_vars(hostname)
     setup_tlp_power_management(hostname)
+    setup_io_scheduler(hostname)
     copy_clean_home_files(username, hostname)
     # Setup maestral_qt systemd user service
     setup_maestral_service(username)
@@ -116,9 +117,10 @@ CPU_BOOST_ON_BAT=0
 
 # Limit maximum CPU frequency on battery to reduce power draw
 # 0 = no limit on AC, value in kHz on battery
-# i5-7360U: 2.3 GHz base, 60% = 1.38 GHz = 1380000 kHz
+# i5-7360U: 2.3 GHz base
 CPU_SCALING_MAX_FREQ_ON_AC=0
-CPU_SCALING_MAX_FREQ_ON_BAT=1380000
+CPU_SCALING_MAX_FREQ_ON_BAT=2070000
+# CPU_SCALING_MAX_FREQ_ON_BAT=1380000  # 60% - conservative
 
 # Minimum CPU frequency - allow CPU to go to lowest state on battery
 CPU_SCALING_MIN_FREQ_ON_AC=0
@@ -190,6 +192,24 @@ SOUND_POWER_SAVE_CONTROLLER=Y
 
     # Write TLP configuration
     run_cmd(f"cat > /mnt/build/etc/tlp.d/01-battery-sag-prevention.conf << 'EOF'\n{tlp_config}EOF")
+
+
+def setup_io_scheduler(hostname: str):
+    """Configure IO scheduler for HDDs to prevent latency spikes during heavy writes."""
+    # Create udev rules directory
+    run_cmd(f"mkdir -p /mnt/build/etc/udev/rules.d")
+
+    # Only apply to desktop (where the 7.3TB Seagate HDD is located)
+    if hostname == "desktop":
+        # Udev rule to set kyber scheduler for the Seagate ST8000DM004 HDD
+        # Kyber prevents latency spikes during heavy write loads (e.g., Steam downloads)
+        udev_rule = """# IO Scheduler configuration for HDDs
+# Set kyber scheduler for Seagate ST8000DM004 (7.3TB HDD)
+# Kyber prevents latency spikes during heavy write loads (e.g., Steam downloads)
+
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{device/model}=="ST8000DM004-2U91", ATTR{queue/scheduler}="kyber"
+"""
+        run_cmd(f"cat > /mnt/build/etc/udev/rules.d/60-io-scheduler.conf << 'EOF'\n{udev_rule}EOF")
 
 
 def copy_clean_home_files(username: str, hostname: str):
