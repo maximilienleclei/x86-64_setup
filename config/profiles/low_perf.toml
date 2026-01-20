@@ -1,4 +1,5 @@
 persisting_dirs = [
+    "~/.config/mgba",
     "~/.local/share/duckstation",
 ]
 

@@ -1,9 +1,13 @@
 persisting_dirs = [
     "~/.cache/Cemu",
+    "~/.cache/dolphin-emu",
+    "~/.cache/PCSX2",
     "~/.config/Cemu",
+    "~/.config/dolphin-emu",
     "~/.config/PCSX2",
+    "~/.config/Ryujinx",
     "~/.local/share/Cemu",
-    "~/Ryujinx",
+    "~/.local/share/dolphin-emu",
 ]
 
 [packages]

@@ -1,5 +1,8 @@
 persisting_dirs = [
-    "~/.local/share/shadPS4"
+    "~/.cache/rpcs3",
+    "~/.config/rpcs3",
+    "~/.config/shadps4",
+    "~/.local/share/shadps4",
 ]
 
 [packages]
