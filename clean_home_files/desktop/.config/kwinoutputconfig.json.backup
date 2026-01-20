@@ -1,127 +1,177 @@
 [
-  {
-    "name": "outputs",
-    "data": [
-      {
-        "connectorName": "HDMI-A-1",
-        "edidIdentifier": "BNQ 32562 21573 25 2016 0",
-        "edidHash": "47865177a8d17150ab5e1b3581800bc6",
-        "uuid": "3d480d04-0baf-47b2-88c3-4441ae223211",
-        "mode": { "width": 1920, "height": 1080, "refreshRate": 60000 },
-        "scale": 1.5,
-        "transform": "Normal",
-        "overscan": 0,
-        "brightness": 1,
-        "sdrBrightness": 200,
-        "highDynamicRange": false,
-        "wideColorGamut": false,
-        "maxBitsPerColor": 0,
-        "vrrPolicy": "Never",
-        "rgbRange": "Automatic",
-        "colorProfileSource": "sRGB",
-        "colorPowerTradeoff": "PreferEfficiency",
-        "edrPolicy": "always",
-        "iccProfilePath": "",
-        "allowDdcCi": true,
-        "allowSdrSoftwareBrightness": true,
-        "autoRotation": "InTabletMode",
-        "detectedDdcCi": false,
-        "sdrGamutWideness": 0
-      },
-      {
-        "connectorName": "DP-1",
-        "edidIdentifier": "AOC 45862 5404 12 2025 0",
-        "edidHash": "9a94ef564c27de26bcfb8e0e49adeb50",
-        "uuid": "e2b2d78d-d6a2-4b54-b594-c5b71546ebb4",
-        "mode": { "width": 2560, "height": 1440, "refreshRate": 180002 },
-        "scale": 2,
-        "transform": "Normal",
-        "overscan": 0,
-        "brightness": 1,
-        "sdrBrightness": 890,
-        "maxPeakBrightnessOverride": 1090,
-        "highDynamicRange": true,
-        "wideColorGamut": true,
-        "maxBitsPerColor": 10,
-        "vrrPolicy": "Automatic",
-        "rgbRange": "Automatic",
-        "colorProfileSource": "sRGB",
-        "colorPowerTradeoff": "PreferAccuracy",
-        "edrPolicy": "always",
-        "iccProfilePath": "",
-        "allowDdcCi": true,
-        "allowSdrSoftwareBrightness": true,
-        "autoRotation": "InTabletMode",
-        "detectedDdcCi": false,
-        "sdrGamutWideness": 0
-      },
-      {
-        "connectorName": "DP-2",
-        "edidIdentifier": "SNY 58373 16843009 1 2021 0",
-        "edidHash": "8c71fdab59b42882d7fe5b0fbce22c2a",
-        "uuid": "d48c2e41-8e8f-4bde-9ef9-c20ee76a01f8",
-        "mode": { "width": 3840, "height": 2160, "refreshRate": 120000 },
-        "scale": 3,
-        "transform": "Normal",
-        "overscan": 0,
-        "brightness": 1,
-        "sdrBrightness": 1400,
-        "maxPeakBrightnessOverride": 1950,
-        "highDynamicRange": true,
-        "wideColorGamut": true,
-        "maxBitsPerColor": 10,
-        "vrrPolicy": "Automatic",
-        "rgbRange": "Automatic",
-        "colorProfileSource": "sRGB",
-        "colorPowerTradeoff": "PreferAccuracy",
-        "edrPolicy": "always",
-        "iccProfilePath": "",
-        "allowDdcCi": true,
-        "allowSdrSoftwareBrightness": true,
-        "autoRotation": "InTabletMode",
-        "detectedDdcCi": false,
-        "sdrGamutWideness": 0
-      },
-      {
-        "connectorName": "HDMI-A-2",
-        "edidIdentifier": "GSM 22672 16843009 10 2011 0",
-        "edidHash": "5bd48e4b8563dd6ce51fb619df64f124",
-        "uuid": "2f58c5ca-54cb-4634-a159-0191a3e88454",
-        "mode": { "width": 1920, "height": 1080, "refreshRate": 60000 },
-        "scale": 1.5,
-        "transform": "Normal",
-        "overscan": 0,
-        "brightness": 1,
-        "sdrBrightness": 200,
-        "highDynamicRange": false,
-        "wideColorGamut": false,
-        "maxBitsPerColor": 0,
-        "vrrPolicy": "Never",
-        "rgbRange": "Automatic",
-        "colorProfileSource": "sRGB",
-        "colorPowerTradeoff": "PreferEfficiency",
-        "edrPolicy": "always",
-        "iccProfilePath": "",
-        "allowDdcCi": true,
-        "allowSdrSoftwareBrightness": true,
-        "autoRotation": "InTabletMode",
-        "detectedDdcCi": false,
-        "sdrGamutWideness": 0
-      }
-    ]
-  },
-  {
-    "name": "setups",
-    "data": [
-      {
-        "lidClosed": false,
-        "outputs": [
-          { "outputIndex": 0, "enabled": true, "position": { "x": 3840, "y": 0 }, "priority": 3, "replicationSource": "" },
-          { "outputIndex": 1, "enabled": true, "position": { "x": 2560, "y": 0 }, "priority": 0, "replicationSource": "" },
-          { "outputIndex": 2, "enabled": true, "position": { "x": 0, "y": 0 }, "priority": 1, "replicationSource": "" },
-          { "outputIndex": 3, "enabled": true, "position": { "x": 1280, "y": 0 }, "priority": 2, "replicationSource": "" }
-        ]
-      }
-    ]
-  }
+    {
+        "data": [
+            {
+                "allowDdcCi": true,
+                "allowSdrSoftwareBrightness": false,
+                "autoRotation": "InTabletMode",
+                "brightness": 1,
+                "colorPowerTradeoff": "PreferEfficiency",
+                "colorProfileSource": "sRGB",
+                "connectorName": "HDMI-A-1",
+                "detectedDdcCi": true,
+                "edidHash": "47865177a8d17150ab5e1b3581800bc6",
+                "edidIdentifier": "BNQ 32562 21573 25 2016 0",
+                "edrPolicy": "always",
+                "highDynamicRange": false,
+                "iccProfilePath": "",
+                "maxBitsPerColor": 0,
+                "mode": {
+                    "height": 1080,
+                    "refreshRate": 60000,
+                    "width": 1920
+                },
+                "overscan": 0,
+                "rgbRange": "Automatic",
+                "scale": 1,
+                "sdrBrightness": 200,
+                "sdrGamutWideness": 0,
+                "transform": "Normal",
+                "uuid": "67d17dcf-47b4-4eb1-b50b-5ed08058d1ca",
+                "vrrPolicy": "Never",
+                "wideColorGamut": false
+            },
+            {
+                "allowDdcCi": true,
+                "allowSdrSoftwareBrightness": false,
+                "autoRotation": "InTabletMode",
+                "brightness": 0.2,
+                "colorPowerTradeoff": "PreferEfficiency",
+                "colorProfileSource": "sRGB",
+                "connectorName": "DP-1",
+                "detectedDdcCi": true,
+                "edidHash": "9a94ef564c27de26bcfb8e0e49adeb50",
+                "edidIdentifier": "AOC 45862 5404 12 2025 0",
+                "edrPolicy": "always",
+                "highDynamicRange": false,
+                "iccProfilePath": "",
+                "maxBitsPerColor": 0,
+                "mode": {
+                    "height": 1440,
+                    "refreshRate": 180002,
+                    "width": 2560
+                },
+                "overscan": 0,
+                "rgbRange": "Automatic",
+                "scale": 1,
+                "sdrBrightness": 500,
+                "sdrGamutWideness": 0,
+                "transform": "Normal",
+                "uuid": "8bf912de-71fe-4db0-8088-73784057f1e4",
+                "vrrPolicy": "Never",
+                "wideColorGamut": false
+            },
+            {
+                "allowDdcCi": true,
+                "allowSdrSoftwareBrightness": true,
+                "autoRotation": "InTabletMode",
+                "brightness": 1,
+                "colorPowerTradeoff": "PreferEfficiency",
+                "colorProfileSource": "sRGB",
+                "connectorName": "DP-2",
+                "detectedDdcCi": false,
+                "edidHash": "8c71fdab59b42882d7fe5b0fbce22c2a",
+                "edidIdentifier": "SNY 58373 16843009 1 2021 0",
+                "edrPolicy": "always",
+                "highDynamicRange": false,
+                "iccProfilePath": "",
+                "maxBitsPerColor": 0,
+                "mode": {
+                    "height": 2160,
+                    "refreshRate": 120000,
+                    "width": 3840
+                },
+                "overscan": 0,
+                "rgbRange": "Automatic",
+                "scale": 1,
+                "sdrBrightness": 500,
+                "sdrGamutWideness": 0,
+                "transform": "Normal",
+                "uuid": "7b246e75-93a0-4452-a89a-f464c47fa32a",
+                "vrrPolicy": "Never",
+                "wideColorGamut": false
+            },
+            {
+                "allowDdcCi": true,
+                "allowSdrSoftwareBrightness": false,
+                "autoRotation": "InTabletMode",
+                "brightness": 1,
+                "colorPowerTradeoff": "PreferEfficiency",
+                "colorProfileSource": "sRGB",
+                "connectorName": "HDMI-A-2",
+                "detectedDdcCi": true,
+                "edidHash": "5bd48e4b8563dd6ce51fb619df64f124",
+                "edidIdentifier": "GSM 22672 16843009 10 2011 0",
+                "edrPolicy": "always",
+                "highDynamicRange": false,
+                "iccProfilePath": "",
+                "maxBitsPerColor": 0,
+                "mode": {
+                    "height": 1080,
+                    "refreshRate": 60000,
+                    "width": 1920
+                },
+                "overscan": 0,
+                "rgbRange": "Automatic",
+                "scale": 1,
+                "sdrBrightness": 200,
+                "sdrGamutWideness": 0,
+                "transform": "Normal",
+                "uuid": "a7983aa3-bb23-4c9e-bec6-6a31578e93a4",
+                "vrrPolicy": "Never",
+                "wideColorGamut": false
+            }
+        ],
+        "name": "outputs"
+    },
+    {
+        "data": [
+            {
+                "lidClosed": false,
+                "outputs": [
+                    {
+                        "enabled": true,
+                        "outputIndex": 0,
+                        "position": {
+                            "x": 0,
+                            "y": 0
+                        },
+                        "priority": 0,
+                        "replicationSource": ""
+                    },
+                    {
+                        "enabled": true,
+                        "outputIndex": 1,
+                        "position": {
+                            "x": 1920,
+                            "y": 0
+                        },
+                        "priority": 1,
+                        "replicationSource": ""
+                    },
+                    {
+                        "enabled": true,
+                        "outputIndex": 2,
+                        "position": {
+                            "x": 4480,
+                            "y": 0
+                        },
+                        "priority": 2,
+                        "replicationSource": ""
+                    },
+                    {
+                        "enabled": true,
+                        "outputIndex": 3,
+                        "position": {
+                            "x": 8320,
+                            "y": 0
+                        },
+                        "priority": 3,
+                        "replicationSource": ""
+                    }
+                ]
+            }
+        ],
+        "name": "setups"
+    }
 ]
