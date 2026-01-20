@@ -90,7 +90,11 @@ WantedBy=default.target
 
     service_path = home / ".config/systemd/user/jellyfin.service"
     write_file(service_path, service_content)
-    chroot(f"chown {username}:{username} /home/{username}/.config/systemd/user/jellyfin.service")
 
-    # Enable the service to start on login
-    chroot_user("systemctl --user enable jellyfin.service", username)
+    # Enable by creating symlink manually (systemctl --user enable doesn't work in chroot)
+    wants_dir = home / ".config/systemd/user/default.target.wants"
+    wants_dir.mkdir(parents=True, exist_ok=True)
+    symlink_path = wants_dir / "jellyfin.service"
+    symlink_path.symlink_to("../jellyfin.service")
+
+    chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
