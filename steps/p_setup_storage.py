@@ -1,0 +1,107 @@
+import logging
+from typing import TYPE_CHECKING
+from utils.shell import run_cmd, chroot, write_file, build_path
+
+if TYPE_CHECKING:
+    from config.config import VolumeStorageConfig
+
+logger = logging.getLogger(__name__)
+
+
+def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter: str | None, username: str) -> None:
+    """
+    Creates mount point directories and sets up auto-mounting for volumes.
+    All mount points are owned by the user for home-like access.
+    """
+    storage_mount_points: list[str] = []
+    usb_devices: list[tuple[str, str]] = []
+
+    # Handle @storage subvolume mount if storage_letter is set
+    if storage_letter:
+        mount_point = f"/home/{username}/Storage/{storage_letter}"
+        chroot(f"mkdir -p {mount_point}")
+        chroot(f"chown {username}:{username} {mount_point}")
+        storage_mount_points.append(mount_point)
+
+        # Add fstab entry for @storage subvolume
+        mount_options = "compress=zstd:1,discard=async,noatime,subvol=@storage"
+        fstab_entry = f"/dev/mapper/root {mount_point} btrfs {mount_options} 0 0\n"
+        _append_to_fstab(fstab_entry)
+
+    for storage in volume_storage:
+        mount_point = _expand_mount_point(storage.mount_point, username)
+
+        chroot(f"mkdir -p {mount_point}")
+        chroot(f"chown {username}:{username} {mount_point}")
+        storage_mount_points.append(mount_point)
+
+        # Build mount options
+        base_options = "nofail,x-systemd.device-timeout=1,x-systemd.unmount-timeout=5"
+        if storage.mount_options:
+            mount_options = f"{storage.mount_options},{base_options}"
+        else:
+            mount_options = f"defaults,{base_options}"
+
+        fstab_entry = f"{storage.path} {mount_point} {storage.filesystem} {mount_options} 0 2\n"
+        _append_to_fstab(fstab_entry)
+
+        # Track USB devices for udev rules
+        if storage.path.startswith("/dev/disk/by-id/usb-"):
+            serial = storage.path.replace("/dev/disk/by-id/usb-", "").replace("-part1", "")
+            mount_unit = mount_point.replace("/", "-")[1:] + ".mount"
+            usb_devices.append((serial, mount_unit))
+
+    _create_ownership_service(storage_mount_points, username)
+    _create_usb_udev_rules(usb_devices)
+
+
+def _expand_mount_point(mount_point: str, username: str) -> str:
+    """Expand ~ to /home/username at the start of the path."""
+    if mount_point.startswith("~/"):
+        return mount_point.replace("~/", f"/home/{username}/", 1)
+    return mount_point
+
+
+def _append_to_fstab(entry: str) -> None:
+    """Append an entry to /etc/fstab."""
+    fstab_path = build_path("/etc/fstab")
+    with open(fstab_path, "a") as f:
+        f.write(entry)
+    logger.info(f"\033[92m✓\033[0m appended to fstab: {entry.strip()}")
+
+
+def _create_ownership_service(mount_points: list[str], username: str) -> None:
+    """Create systemd service to fix ownership after boot."""
+    if not mount_points:
+        return
+
+    mount_points_str = " ".join(mount_points)
+    service_content = f"""[Unit]
+Description=Fix storage directory ownership
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/chown {username}:{username} {mount_points_str}
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+    service_path = build_path("/etc/systemd/system/fix-storage-ownership.service")
+    write_file(service_path, service_content)
+    chroot("systemctl enable fix-storage-ownership.service")
+
+
+def _create_usb_udev_rules(usb_devices: list[tuple[str, str]]) -> None:
+    """Create udev rules to auto-mount USB devices on insertion."""
+    if not usb_devices:
+        return
+
+    rules = "# Auto-mount USB storage devices on insertion\n"
+    for serial, mount_unit in usb_devices:
+        rules += f'ACTION=="add", SUBSYSTEM=="block", ENV{{ID_FS_UUID}}=="*", ENV{{ID_SERIAL}}=="{serial}", ENV{{DEVTYPE}}=="partition", RUN+="/usr/bin/systemctl start {mount_unit}"\n'
+
+    udev_path = build_path("/etc/udev/rules.d/99-usb-automount.rules")
+    write_file(udev_path, rules)

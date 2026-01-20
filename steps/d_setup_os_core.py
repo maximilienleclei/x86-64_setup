@@ -1,45 +1,52 @@
 import logging
-from utils.shell import run_cmd
+from utils.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
+from utils.hosts import get_host_config, DesktopConfig
 
 logger = logging.getLogger(__name__)
 
 
-def d_setup_os_core(packages: list[str], hostname: str):
-    copy_package_configs(hostname)
+def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
+    """Install base system via pacstrap with host-specific pacman configuration."""
+    _copy_package_configs(hostname)
     # Clear boot partition to avoid file conflicts from previous installs
-    run_cmd("rm -rf /mnt/build/boot/*")
+    run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
     # Use yes to automatically accept default choices (1) for provider selection prompts
-    run_cmd(f"yes 1 | pacstrap -C /mnt/build/etc/pacman.conf /mnt/build {' '.join(packages)}")
-    run_cmd("genfstab -U /mnt/build | grep -v 'bind' >> /mnt/build/etc/fstab")
+    run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
+    run_cmd(f"genfstab -U {BUILD_ROOT} | grep -v 'bind' >> {BUILD_ROOT}/etc/fstab")
     # Fix subvolume reference: fstab generated with @build, but root should use @ after snapshot
-    run_cmd("sed -i 's/subvol=@build/subvol=@/g' /mnt/build/etc/fstab")
+    run_cmd(f"sed -i 's/subvol=@build/subvol=@/g' {BUILD_ROOT}/etc/fstab")
 
 
-def copy_package_configs(hostname: str):
+def _copy_package_configs(hostname: HostName) -> None:
     """Copy package manager configs to the build target."""
-    run_cmd("mkdir -p /mnt/build/etc/pacman.d")
-    run_cmd("mkdir -p /mnt/build/usr/share/pacman/keyrings")
+    run_cmd(f"mkdir -p {BUILD_ROOT}/etc/pacman.d")
+    run_cmd(f"mkdir -p {BUILD_ROOT}/usr/share/pacman/keyrings")
+
     # Mirrorlists for CachyOS and Arch
-    run_cmd("cp /etc/pacman.d/cachyos* /mnt/build/etc/pacman.d/")
-    run_cmd("cp /etc/pacman.d/mirrorlist /mnt/build/etc/pacman.d/")
+    run_cmd(f"cp /etc/pacman.d/cachyos* {BUILD_ROOT}/etc/pacman.d/")
+    run_cmd(f"cp /etc/pacman.d/mirrorlist {BUILD_ROOT}/etc/pacman.d/")
+
     # Keyrings for package signature verification
-    run_cmd("cp /usr/share/pacman/keyrings/cachyos* /mnt/build/usr/share/pacman/keyrings/")
-    run_cmd("cp -a /etc/pacman.d/gnupg /mnt/build/etc/pacman.d/")
+    run_cmd(f"cp /usr/share/pacman/keyrings/cachyos* {BUILD_ROOT}/usr/share/pacman/keyrings/")
+    run_cmd(f"cp -a /etc/pacman.d/gnupg {BUILD_ROOT}/etc/pacman.d/")
+
     # DNS resolution
-    run_cmd("cp /etc/resolv.conf /mnt/build/etc/resolv.conf")
+    run_cmd(f"cp /etc/resolv.conf {BUILD_ROOT}/etc/resolv.conf")
+
     # Generate and write pacman.conf
-    pacman_conf = generate_pacman_conf(hostname)
-    with open("/mnt/build/etc/pacman.conf", "w") as f:
-        f.write(pacman_conf)
+    pacman_conf = _generate_pacman_conf(hostname)
+    write_file(build_path("/etc/pacman.conf"), pacman_conf)
     logger.info(f"Generated pacman.conf for {hostname}")
 
 
-def generate_pacman_conf(hostname: str) -> str:
+def _generate_pacman_conf(hostname: HostName) -> str:
     """Generate pacman.conf with correct CachyOS repo order for the host."""
+    host = get_host_config(hostname)
+
     # Desktop (Zen 4): znver4 > v4 > v3 > generic > Arch
     # Other hosts: v3 > generic > Arch
     desktop_only = ""
-    if hostname == "desktop":
+    if isinstance(host, DesktopConfig):
         desktop_only = """
 # CachyOS Zen 4 optimized repos
 [cachyos-znver4]

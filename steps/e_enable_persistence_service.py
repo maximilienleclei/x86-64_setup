@@ -1,15 +1,16 @@
-from utils.shell import run_cmd
+from utils.shell import chroot, write_file, build_path
 
 
-def e_enable_persistence_service():
+def e_enable_persistence_service() -> None:
     """
     Phase 2 of persistence setup: Enable systemd service.
     This runs AFTER d_setup_os_core because it requires systemd to be installed.
     """
-    install_persist_mount_service()
+    _install_persist_mount_service()
 
 
-def install_persist_mount_service():
+def _install_persist_mount_service() -> None:
+    """Create and enable the mount-persisting-dirs systemd service."""
     service_content = """[Unit]
 Description=Mount persisting directories
 # Don't auto-add default shutdown dependencies (we don't need them)
@@ -30,9 +31,6 @@ RemainAfterExit=yes
 WantedBy=local-fs.target
 """
 
-    run_cmd("mkdir -p /mnt/build/etc/systemd/system")
-    service_path = "/mnt/build/etc/systemd/system/mount-persisting-dirs.service"
-    with open(service_path, "w") as f:
-        f.write(service_content)
-
-    run_cmd(f"arch-chroot /mnt/build systemctl enable mount-persisting-dirs.service")
+    service_path = build_path("/etc/systemd/system/mount-persisting-dirs.service")
+    write_file(service_path, service_content)
+    chroot("systemctl enable mount-persisting-dirs.service")

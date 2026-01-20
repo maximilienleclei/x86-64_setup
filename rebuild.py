@@ -4,17 +4,23 @@ import sys
 from pathlib import Path
 from config.loader import load_config
 from config.utils import detect_hostname
-from utils import (
+from steps import (
     b_create_mount_subvolumes,
     c_mount_persistence_dirs,
     d_setup_os_core,
     e_enable_persistence_service,
     f_setup_bootloader,
     g_setup_user,
-    h_install_non_core_packages,
-    i_configure_system_settings,
-    j_setup_storage,
-    k_setup_audio_driver,
+    h_install_packages,
+    i_enable_services,
+    j_configure_locale,
+    k_configure_gpu,
+    l_configure_power,
+    m_copy_home_files,
+    n_setup_apps,
+    o_configure_desktop,
+    p_setup_storage,
+    q_setup_audio_driver,
     z_cleanup,
 )
 
@@ -41,12 +47,18 @@ if __name__ == "__main__":
         c_mount_persistence_dirs(config.persisting_dirs, config.username)
         d_setup_os_core(config.packages.core, config.hostname)
         e_enable_persistence_service()
-        f_setup_bootloader(config.main_disk, config.kernel, config.hostname)
+        f_setup_bootloader(config.main_disk, config.kernel)
         g_setup_user(config.username, config.password_hash)
-        h_install_non_core_packages(config.packages.extra, config.username)
-        i_configure_system_settings(config.hostname, config.username)
-        j_setup_storage(config.volume_storage, config.storage_letter, config.username)
-        k_setup_audio_driver(config.hostname)
+        h_install_packages(config.packages.extra, config.username)
+        i_enable_services(config.hostname)
+        j_configure_locale(config.hostname)
+        k_configure_gpu(config.hostname)
+        l_configure_power(config.hostname)
+        m_copy_home_files(config.username, config.hostname)
+        n_setup_apps(config.username)
+        o_configure_desktop(config.username)
+        p_setup_storage(config.volume_storage, config.storage_letter, config.username)
+        q_setup_audio_driver(config.hostname)
         success = True
         logger.info("Arch rebuild complete!")
     finally:

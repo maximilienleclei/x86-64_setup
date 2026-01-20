@@ -1,0 +1,64 @@
+import os
+import signal
+from pathlib import Path
+from utils.shell import run_cmd
+
+
+def z_cleanup(main_disk: str | None = None, success: bool = False) -> None:
+    """
+    Cleanup after build/rebuild.
+
+    Args:
+        main_disk: If provided, close LUKS and probe partitions
+        success: If True, promote @build to @clean. If False, preserve existing @clean.
+    """
+    # Ignore SIGINT during cleanup to prevent partial cleanup
+    original_sigint = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    build_root = Path("/mnt/build")
+    btrfs_root = Path("/mnt/btrfs_root")
+
+    try:
+        # Unmount build environment
+        run_cmd(f"umount -R {build_root}", exit_on_non_zero_returncode=False)
+        if build_root.exists():
+            run_cmd(f"rm -r {build_root}")
+
+        # Handle subvolume finalization
+        btrfs_root.mkdir(parents=True, exist_ok=True)
+        run_cmd(f"mount /dev/mapper/root {btrfs_root}")
+        run_cmd(f"mount --make-rprivate {btrfs_root}")
+
+        if success:
+            _promote_build_to_clean(btrfs_root)
+
+        # Always delete @build (it's either been promoted or is a failed attempt)
+        build_subvol = btrfs_root / "@build"
+        if build_subvol.exists():
+            run_cmd(f"btrfs subvolume delete -R {build_subvol}")
+
+        run_cmd(f"umount -R {btrfs_root}")
+        run_cmd(f"rm -r {btrfs_root}")
+
+        if main_disk:
+            run_cmd("cryptsetup close root", exit_on_non_zero_returncode=False)
+            run_cmd(f"partprobe {main_disk}", exit_on_non_zero_returncode=False)
+    finally:
+        signal.signal(signal.SIGINT, original_sigint)
+
+
+def _promote_build_to_clean(btrfs_root: Path) -> None:
+    """Atomically promote @build to @clean using rename-then-delete pattern."""
+    clean_subvol = btrfs_root / "@clean"
+    clean_old_subvol = btrfs_root / "@clean.old"
+    build_subvol = btrfs_root / "@build"
+
+    # Step 1: Rename old @clean to @clean.old (atomic operation)
+    if clean_subvol.exists():
+        run_cmd(f"mv {clean_subvol} {clean_old_subvol}")
+
+    # Step 2: Create new @clean from @build
+    run_cmd(f"btrfs subvolume snapshot {build_subvol} {clean_subvol}")
+
+    # Step 3: Delete old @clean.old if it exists (now safe - new @clean exists)
+    if clean_old_subvol.exists():
+        run_cmd(f"btrfs subvolume delete -R -c {clean_old_subvol}")
