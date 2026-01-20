@@ -36,7 +36,10 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         storage_mount_points.append(mount_point)
 
         # Build mount options
+        is_usb = storage.path.startswith("/dev/disk/by-id/usb-")
         base_options = "nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5"
+        if is_usb:
+            base_options += ",x-systemd.automount"
         if storage.mount_options:
             mount_options = f"{storage.mount_options},{base_options}"
         else:
