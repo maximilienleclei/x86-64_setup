@@ -80,7 +80,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/jellyfin --datadir /home/{username}/.local/share/jellyfin --configdir /home/{username}/.config/jellyfin --cachedir /home/{username}/.cache/jellyfin
+ExecStart=/usr/bin/jellyfin --webdir /usr/share/jellyfin/web --datadir /home/{username}/.local/share/jellyfin --configdir /home/{username}/.config/jellyfin --cachedir /home/{username}/.cache/jellyfin
 Restart=on-failure
 RestartSec=5
 
