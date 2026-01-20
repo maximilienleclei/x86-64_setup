@@ -118,6 +118,42 @@ chroot_user("paru -S package", username)
 run_cmd("arch-chroot /mnt/build systemctl enable foo")
 ```
 
+### Keep Functions and Files Small
+Split large functions into smaller, focused helpers. If a function exceeds ~40 lines or does multiple distinct things, break it up:
+```python
+# GOOD - split into focused helpers
+def _generate_cleanup_section(paths: list[str]) -> str:
+    """Generate cleanup bash code."""
+    ...
+
+def _generate_mount_commands(paths: list[str]) -> str:
+    """Generate mount commands."""
+    ...
+
+def _generate_script(paths: list[str], username: str) -> None:
+    """Assemble and write the full script."""
+    script = f"""#!/bin/bash
+{_generate_cleanup_section(paths)}
+{_generate_mount_commands(paths)}
+"""
+    write_file(build_path("/usr/local/bin/script.sh"), script)
+
+# BAD - one massive function doing everything
+def _generate_script(paths: list[str], username: str) -> None:
+    # 100+ lines of mixed concerns...
+```
+
+Similarly, if a step file grows beyond ~200 lines, consider splitting into multiple steps or extracting shared logic to `utils/`.
+
+When splitting a step file, rename subsequent files to maintain alphabetical order. For example, if `d_setup_os_core.py` needs to split:
+1. Keep first half as `d_setup_os_core.py`
+2. Create `e_setup_os_extras.py` for second half
+3. Rename `e_enable_persistence_service.py` → `f_enable_persistence_service.py`
+4. Continue renaming: `f_` → `g_`, `g_` → `h_`, etc.
+5. Update `__init__.py` exports and orchestrator calls
+
+Don't be afraid to do this - maintaining clear, focused steps is worth the rename churn.
+
 ## Testing Changes
 
 After modifying steps:
