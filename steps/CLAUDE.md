@@ -23,7 +23,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | `j_configure_locale` | Localization | hostname, locale (en_CA.UTF-8), timezone (America/Toronto) |
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
 | `l_configure_power` | Power management | TLP config (laptop), IO scheduler udev rules (desktop) |
-| `m_copy_home_files` | Dotfiles | Copy from clean_home_files/{all,hostname}/ |
+| `m_copy_home_files` | Dotfiles | Copy from home_files/{all,hostname}/ |
 | `n_setup_apps` | App setup | Maestral venv + service, ShadPS4 AppImage |
 | `o_configure_desktop` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |

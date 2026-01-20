@@ -19,7 +19,7 @@ arch/
 │   ├── hosts.py      # Host strategy pattern (DesktopConfig, LaptopConfig, DeckConfig)
 │   └── misc.py       # Partition path helper
 ├── steps/            # Installation steps (a-z ordering)
-├── clean_home_files/ # Pre-configured dotfiles per host
+├── home_files/       # Pre-configured dotfiles per host
 ├── initcpio_impermanence/  # Custom initramfs hooks
 └── patches/          # Kernel patches
 ```
