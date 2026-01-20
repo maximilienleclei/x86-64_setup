@@ -37,7 +37,7 @@ class DesktopConfig:
     name: str = "desktop"
     needs_tlp: bool = False
     needs_audio_driver: bool = False
-    default_session: str = "plasma.desktop"
+    default_session: str = "/usr/share/wayland-sessions/plasma.desktop"
 
     @property
     def gpu_env_vars(self) -> str:
@@ -65,7 +65,7 @@ class LaptopConfig:
     name: str = "laptop"
     needs_tlp: bool = True
     needs_audio_driver: bool = True  # CS8409 driver for MacBook
-    default_session: str = "plasma.desktop"
+    default_session: str = "/usr/share/wayland-sessions/plasma.desktop"
 
     @property
     def gpu_env_vars(self) -> str:
@@ -166,7 +166,7 @@ class DeckConfig:
     name: str = "deck"
     needs_tlp: bool = False
     needs_audio_driver: bool = False
-    default_session: str = "gamemode.desktop"
+    default_session: str = "/usr/share/wayland-sessions/gamemode.desktop"
 
     @property
     def gpu_env_vars(self) -> str:

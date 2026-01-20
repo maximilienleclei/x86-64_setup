@@ -31,14 +31,80 @@ def _mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str) -> N
         run_cmd(f"mount --bind {persist_path} {build_path_dir}")
 
 
+def _generate_cleanup_bash_section(expanded_paths: list[str]) -> str:
+    """Generate the bash cleanup functions and invocation."""
+    dirs_array = "\n".join(f'    "{path}"' for path in expanded_paths)
+
+    return f"""# Current directories (embedded at build time)
+CURRENT_DIRS=(
+{dirs_array}
+)
+
+# Check if path is a configured directory
+is_configured() {{
+    local path="$1"
+    for configured in "${{CURRENT_DIRS[@]}}"; do
+        [[ "$path" == "$configured" ]] && return 0
+    done
+    return 1
+}}
+
+# Check if path is an ancestor of any configured directory
+is_ancestor_of_configured() {{
+    local path="$1"
+    for configured in "${{CURRENT_DIRS[@]}}"; do
+        [[ "$configured" == "$path"/* ]] && return 0
+    done
+    return 1
+}}
+
+# Recursively clean unconfigured directories
+cleanup_recursive() {{
+    local persist_path="$1"
+    local logical_path="${{persist_path#/persist}}"
+
+    # If this exact path is configured, keep it entirely
+    if is_configured "$logical_path"; then
+        return
+    fi
+
+    # If this is an ancestor of a configured path, recurse into children
+    if is_ancestor_of_configured "$logical_path"; then
+        for child in "$persist_path"/*; do
+            [[ -e "$child" ]] && cleanup_recursive "$child"
+        done
+        return
+    fi
+
+    # Not configured and not an ancestor - delete it
+    echo "Removing unconfigured directory: $persist_path"
+    rm -rf "$persist_path"
+}}
+
+# Clean up any directories in /persist that aren't in current config
+if [[ ${{#CURRENT_DIRS[@]}} -eq 0 ]]; then
+    echo "ERROR: No directories configured - refusing to clean (would wipe everything)"
+    exit 1
+fi
+
+echo "Cleaning unconfigured directories from /persist..."
+for item in /persist/*; do
+    [[ -e "$item" ]] && cleanup_recursive "$item"
+done"""
+
+
+def _generate_mount_commands(expanded_paths: list[str]) -> str:
+    """Generate the bash mount commands for each persisting directory."""
+    commands = []
+    for expanded in expanded_paths:
+        persist_path = f"/persist{expanded}"
+        commands.append(f'mkdir -p "{persist_path}" "{expanded}" && mount --bind "{persist_path}" "{expanded}"')
+    return "\n".join(commands)
+
+
 def _generate_persist_mount_script(persisting_dirs: list[str], username: str) -> None:
     """Generate the runtime script that mounts persisting directories after boot."""
-    mount_commands = []
-    for dir_path in persisting_dirs:
-        expanded = _expand_path(dir_path, username)
-        persist_path = f"/persist{expanded}"
-        mount_cmd = f'mkdir -p "{persist_path}" "{expanded}" && mount --bind "{persist_path}" "{expanded}"'
-        mount_commands.append(mount_cmd)
+    expanded_paths = [_expand_path(dir_path, username) for dir_path in persisting_dirs]
 
     script_content = f"""#!/bin/bash
 set -e
@@ -49,7 +115,10 @@ if ! mountpoint -q /persist; then
     exit 1
 fi
 
-{chr(10).join(mount_commands)}
+{_generate_cleanup_bash_section(expanded_paths)}
+
+# Mount persisting directories
+{_generate_mount_commands(expanded_paths)}
 
 # Simplify ownership: Fix the entire home directory in one go
 chown -R {username}:{username} /home/{username}
