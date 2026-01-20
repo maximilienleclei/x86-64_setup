@@ -1,20 +1,28 @@
-from utils.shell import chroot, write_file, build_path
+from utils.hosts import get_host_config, HostConfig
+from utils.shell import chroot, write_file, build_path, HostName
 
 
-def o_configure_desktop(username: str) -> None:
+def o_configure_desktop(username: str, hostname: HostName) -> None:
     """Configure desktop environment settings (KDE, gamemode session)."""
+    host = get_host_config(hostname)
     _setup_kde_settings(username)
     _setup_gamemode_session()
-    _setup_sddm_default_session()
+    _setup_sddm_default_session(username, host)
 
 
-def _setup_sddm_default_session() -> None:
-    """Configure SDDM to use Plasma as the default session."""
-    sddm_config = """[General]
-DefaultSession=plasma.desktop
+def _setup_sddm_default_session(username: str, host: HostConfig) -> None:
+    """Configure SDDM default session via state file.
+
+    SDDM uses /var/lib/sddm/state.conf to remember the last selected session.
+    On an immutable system where this file gets wiped on boot, we bake the
+    desired default into the golden image.
+    """
+    state_content = f"""[Last]
+User={username}
+Session={host.default_session}
 """
-    config_path = build_path("/etc/sddm.conf.d/default-session.conf")
-    write_file(config_path, sddm_config)
+    state_path = build_path("/var/lib/sddm/state.conf")
+    write_file(state_path, state_content)
 
 
 def _setup_kde_settings(username: str) -> None:

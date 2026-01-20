@@ -57,7 +57,7 @@ if __name__ == "__main__":
         l_configure_power(config.hostname)
         m_copy_home_files(config.username, config.hostname)
         n_setup_apps(config.username)
-        o_configure_desktop(config.username)
+        o_configure_desktop(config.username, config.hostname)
         p_setup_storage(config.volume_storage, config.storage_letter, config.username)
         q_setup_audio_driver(config.hostname)
         success = True
