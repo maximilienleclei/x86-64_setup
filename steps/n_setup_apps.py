@@ -1,10 +1,16 @@
-from utils.shell import chroot, chroot_user, write_file, user_home
+from utils.shell import chroot, chroot_user, write_file, user_home, HostName
+from utils.hosts import get_host_config, DesktopConfig
 
 
-def n_setup_apps(username: str) -> None:
-    """Setup application-specific configurations (maestral, shadps4)."""
+def n_setup_apps(username: str, hostname: HostName) -> None:
+    """Setup application-specific configurations (maestral, shadps4, jellyfin)."""
+    host = get_host_config(hostname)
+
     _setup_maestral(username)
     _setup_shadps4(username)
+
+    if isinstance(host, DesktopConfig):
+        _setup_jellyfin(username)
 
 
 def _setup_maestral(username: str) -> None:
@@ -61,3 +67,30 @@ Categories=Game;Emulator;
     desktop_path = home / ".local/share/applications/shadps4.desktop"
     write_file(desktop_path, desktop_content)
     chroot(f"chown -R {username}:{username} /home/{username}/.local")
+
+
+def _setup_jellyfin(username: str) -> None:
+    """Setup Jellyfin media server as a systemd user service."""
+    home = user_home(username)
+
+    # Create systemd user service for Jellyfin server
+    service_content = f"""[Unit]
+Description=Jellyfin Media Server
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/jellyfin --datadir /home/{username}/.local/share/jellyfin --configdir /home/{username}/.config/jellyfin --cachedir /home/{username}/.cache/jellyfin
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+"""
+
+    service_path = home / ".config/systemd/user/jellyfin.service"
+    write_file(service_path, service_content)
+    chroot(f"chown {username}:{username} /home/{username}/.config/systemd/user/jellyfin.service")
+
+    # Enable the service to start on login
+    chroot_user("systemctl --user enable jellyfin.service", username)

@@ -2,6 +2,7 @@ storage_letter = "K"
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 profiles = ["standard_computer", "low_perf", "mid_perf", "high_perf"]
 persisting_dirs = [
+    "~/.cache/jellyfin",
     "~/.cache/qBittorrent",
     "~/.config/jellyfin",
     "~/.config/qBittorrent",
@@ -15,7 +16,7 @@ core = [
     "linux-firmware-realtek",
 ]
 extra = [
-    "jellyfin-desktop",
+    "jellyfin-server",     # Jellyfin media server (runs as user service)
     "qbittorrent-git",
     "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
