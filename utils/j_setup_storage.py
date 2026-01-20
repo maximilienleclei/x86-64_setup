@@ -47,7 +47,8 @@ def j_setup_storage(volume_storage: list, storage_letter: str | None, username: 
         # Add to fstab
         # nofail: don't fail boot if device is missing
         # x-systemd.device-timeout=1: fail quickly if device not present
-        base_options = "nofail,x-systemd.device-timeout=1"
+        # x-systemd.unmount-timeout=5: don't wait 90s during shutdown if busy
+        base_options = "nofail,x-systemd.device-timeout=1,x-systemd.unmount-timeout=5"
 
         if storage.mount_options:
             mount_options = f"{storage.mount_options},{base_options}"

@@ -47,7 +47,7 @@ extra = [
     "dolphin",
     "efibootmgr",           # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
-    "gamemode",             # Auto-applies performance optimizations when games launch
+    "gamescope",
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
     "kate",

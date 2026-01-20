@@ -16,6 +16,8 @@ def i_configure_system_settings(hostname: str, username: str):
     copy_clean_home_files(username, hostname)
     # Setup maestral_qt systemd user service
     setup_maestral_service(username)
+    setup_kde_settings(username)
+    setup_gamemode_session(username)
 
 
 def enable_services(hostname: str):
@@ -253,3 +255,45 @@ WantedBy=plasma-workspace.target
 
     # Fix ownership
     run_cmd(f"arch-chroot /mnt/build chown {username}:{username} /home/{username}/.config/systemd/user/maestral.service")
+
+
+def setup_kde_settings(username: str):
+    """Configure KDE Plasma settings."""
+    # Dark mode
+    run_cmd(f"arch-chroot /mnt/build sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
+    run_cmd(f"arch-chroot /mnt/build sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
+
+
+def setup_gamemode_session(username: str):
+    """Create standalone gamescope session for SDDM (Steam Deck-style gaming mode)."""
+
+    # Create the gamemode startup script
+    run_cmd(f"mkdir -p /mnt/build/usr/local/bin")
+
+    gamemode_script = """#!/bin/bash
+# Gamemode session - launches gamescope with Steam in Big Picture mode
+# This runs as a standalone session (no KDE)
+
+# Launch gamescope with Steam in gamepad UI mode
+# -e: Enable Steam integration
+# -f: Fullscreen mode
+# --: Everything after this is the command to run inside gamescope
+exec gamescope -e -f -- steam -gamepadui -steamos3 -steamdeck
+"""
+
+    run_cmd(f"cat > /mnt/build/usr/local/bin/gamemode-session << 'EOF'\n{gamemode_script}EOF")
+    run_cmd(f"chmod +x /mnt/build/usr/local/bin/gamemode-session")
+
+    # Create SDDM session file (so it appears in session selector)
+    run_cmd(f"mkdir -p /mnt/build/usr/share/wayland-sessions")
+
+    session_desktop = """[Desktop Entry]
+Type=Application
+Name=Gaming Mode
+Comment=Steam Deck-style gaming mode with gamescope
+Exec=/usr/local/bin/gamemode-session
+TryExec=/usr/local/bin/gamemode-session
+DesktopNames=gamescope
+"""
+
+    run_cmd(f"cat > /mnt/build/usr/share/wayland-sessions/gamemode.desktop << 'EOF'\n{session_desktop}EOF")

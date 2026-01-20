@@ -39,7 +39,7 @@ if __name__ == "__main__":
     try:
         b_create_mount_subvolumes(config.main_disk, mode="rebuild")
         c_mount_persistence_dirs(config.persisting_dirs, config.username)
-        d_setup_os_core(config.packages.core, config.hostname, mode="rebuild")
+        d_setup_os_core(config.packages.core, config.hostname)
         e_enable_persistence_service()
         f_setup_bootloader(config.main_disk, config.kernel, config.hostname)
         g_setup_user(config.username, config.password_hash)
