@@ -34,10 +34,6 @@ def _setup_kde_settings(username: str) -> None:
     # Disable auto-suspend (don't sleep after idle time)
     chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0")
 
-    # Konsole: Ctrl+C copies if selection exists, otherwise sends SIGINT; Ctrl+V pastes
-    chroot(f"sudo -u {username} kwriteconfig6 --file konsolerc --group Shortcuts --key edit_copy_contextual 'Ctrl+C'")
-    chroot(f"sudo -u {username} kwriteconfig6 --file konsolerc --group Shortcuts --key edit_paste 'Ctrl+V'")
-
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
