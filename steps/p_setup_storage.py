@@ -53,6 +53,7 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
 
     _create_ownership_service(storage_mount_points, username)
     _create_usb_udev_rules(usb_devices)
+    _configure_udisks2()
 
 
 def _expand_mount_point(mount_point: str, username: str) -> str:
@@ -105,3 +106,18 @@ def _create_usb_udev_rules(usb_devices: list[tuple[str, str]]) -> None:
 
     udev_path = build_path("/etc/udev/rules.d/99-usb-automount.rules")
     write_file(udev_path, rules)
+
+
+def _configure_udisks2() -> None:
+    """Configure udisks2 to not power off USB drives on eject.
+
+    Prevents ejecting one drive from disconnecting other drives
+    on the same USB hub/controller. The drive will unmount but
+    stay powered - safe to physically remove after unmount.
+    """
+    # Udev rule to disable power-off for USB storage devices
+    rule = '# Disable power-off on eject for USB drives (prevents hub-sharing issues)\n'
+    rule += 'SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{UDISKS_CAN_POWER_OFF}="0"\n'
+
+    rule_path = build_path("/etc/udev/rules.d/99-usb-no-poweroff.rules")
+    write_file(rule_path, rule)
