@@ -23,6 +23,9 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
 
+    # Disable auto-suspend (don't sleep after idle time)
+    chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0")
+
 
 def _setup_gamemode_session() -> None:
     """Create standalone gamescope session for SDDM (Steam Deck-style gaming mode)."""
