@@ -1,0 +1,3 @@
+#!/bin/bash
+# 3 monitors without Sony TV (LG, AOC, BenQ)
+kscreen-doctor output.DP-2.disable output.DP-1.enable output.HDMI-A-1.enable output.HDMI-A-2.enable
