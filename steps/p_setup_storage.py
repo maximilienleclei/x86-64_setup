@@ -36,7 +36,7 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         storage_mount_points.append(mount_point)
 
         # Build mount options
-        base_options = "nofail,x-systemd.device-timeout=1,x-systemd.unmount-timeout=5"
+        base_options = "nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5"
         if storage.mount_options:
             mount_options = f"{storage.mount_options},{base_options}"
         else:
