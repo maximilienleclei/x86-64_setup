@@ -38,6 +38,9 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file konsolerc --group Shortcuts --key edit_copy_contextual 'Ctrl+C'")
     chroot(f"sudo -u {username} kwriteconfig6 --file konsolerc --group Shortcuts --key edit_paste 'Ctrl+V'")
 
+    # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
+    chroot(f"sudo -u {username} balooctl6 disable")
+
 
 def _setup_gamemode_session() -> None:
     """Create standalone gamescope session for SDDM (Steam Deck-style gaming mode)."""
