@@ -192,3 +192,5 @@ if command -v tmux &> /dev/null; then
         echo "Maestral is running."
     fi
 fi
+
+export PYTHONDONTWRITEBYTECODE=1
