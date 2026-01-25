@@ -1,4 +1,4 @@
-from utils.hosts import get_host_config, HostConfig
+from utils.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, LaptopConfig
 from utils.shell import chroot, write_file, build_path, HostName
 
 
@@ -6,7 +6,7 @@ def o_configure_desktop(username: str, hostname: HostName) -> None:
     """Configure desktop environment settings (KDE, gamemode session)."""
     host = get_host_config(hostname)
     _setup_kde_settings(username)
-    _setup_gamemode_session()
+    _setup_gamemode_sessions(host)
     _setup_sddm_default_session(username, host)
 
 
@@ -38,30 +38,96 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} balooctl6 disable")
 
 
-def _setup_gamemode_session() -> None:
-    """Create standalone gamescope session for SDDM (Steam Deck-style gaming mode)."""
-    gamemode_script = """#!/bin/bash
-# Gamemode session - launches gamescope with Steam in Big Picture mode
-# This runs as a standalone session (no KDE)
+def _setup_gamemode_sessions(host: HostConfig) -> None:
+    """Create gamescope session(s) for SDDM based on host type."""
+    if isinstance(host, DesktopConfig):
+        _setup_desktop_gamemode_sessions()
+    elif isinstance(host, LaptopConfig):
+        _setup_laptop_gamemode_session()
+    elif isinstance(host, DeckConfig):
+        _setup_deck_gamemode_session()
 
-# Launch gamescope with Steam in gamepad UI mode
-# -e: Enable Steam integration
-# -f: Fullscreen mode
-exec gamescope -e -f -- steam -gamepadui -steamos3 -steamdeck
+
+def _setup_desktop_gamemode_sessions() -> None:
+    """Create two gamescope sessions for desktop: AOC (DP-1) and TV (DP-2)."""
+    # Session for AOC monitor (DP-1, 2560x1440 180Hz)
+    aoc_script = """#!/bin/bash
+# Gaming Mode (AOC) - gamescope on DP-1
+# -e: Steam integration
+# -O: Prefer output connector
+# --hdr-enabled: HDR support
+# --adaptive-sync: VRR support
+exec gamescope -e -O DP-1 --hdr-enabled --adaptive-sync -- steam -gamepadui -steamos3
 """
+    write_file(build_path("/usr/local/bin/gamemode-aoc"), aoc_script, mode=0o755)
 
-    script_path = build_path("/usr/local/bin/gamemode-session")
-    write_file(script_path, gamemode_script, mode=0o755)
+    aoc_desktop = """[Desktop Entry]
+Type=Application
+Name=Gaming Mode (AOC)
+Comment=Gamescope on AOC monitor (DP-1)
+Exec=/usr/local/bin/gamemode-aoc
+TryExec=/usr/local/bin/gamemode-aoc
+DesktopNames=gamescope
+"""
+    write_file(build_path("/usr/share/wayland-sessions/gamemode-aoc.desktop"), aoc_desktop)
 
-    # Create SDDM session file (so it appears in session selector)
+    # Session for Sony TV (DP-2, 3840x2160 120Hz)
+    tv_script = """#!/bin/bash
+# Gaming Mode (TV) - gamescope on DP-2
+# -e: Steam integration
+# -O: Prefer output connector
+# --hdr-enabled: HDR support
+# --adaptive-sync: VRR support
+exec gamescope -e -O DP-2 --hdr-enabled --adaptive-sync -- steam -gamepadui -steamos3
+"""
+    write_file(build_path("/usr/local/bin/gamemode-tv"), tv_script, mode=0o755)
+
+    tv_desktop = """[Desktop Entry]
+Type=Application
+Name=Gaming Mode (TV)
+Comment=Gamescope on Sony TV (DP-2)
+Exec=/usr/local/bin/gamemode-tv
+TryExec=/usr/local/bin/gamemode-tv
+DesktopNames=gamescope
+"""
+    write_file(build_path("/usr/share/wayland-sessions/gamemode-tv.desktop"), tv_desktop)
+
+
+def _setup_laptop_gamemode_session() -> None:
+    """Create gamescope session for laptop on native display."""
+    gamemode_script = """#!/bin/bash
+# Gaming Mode - gamescope on native display
+# -e: Steam integration
+exec gamescope -e -- steam -gamepadui -steamos3
+"""
+    write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
+
     session_desktop = """[Desktop Entry]
 Type=Application
 Name=Gaming Mode
-Comment=Steam Deck-style gaming mode with gamescope
+Comment=Gamescope gaming mode
 Exec=/usr/local/bin/gamemode-session
 TryExec=/usr/local/bin/gamemode-session
 DesktopNames=gamescope
 """
+    write_file(build_path("/usr/share/wayland-sessions/gamemode.desktop"), session_desktop)
 
-    session_path = build_path("/usr/share/wayland-sessions/gamemode.desktop")
-    write_file(session_path, session_desktop)
+
+def _setup_deck_gamemode_session() -> None:
+    """Create gamescope session for Steam Deck with full SteamOS flags."""
+    gamemode_script = """#!/bin/bash
+# Gaming Mode - Steam Deck gamescope session
+# -e: Steam integration
+exec gamescope -e -- steam -gamepadui -steamos3 -steamdeck
+"""
+    write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
+
+    session_desktop = """[Desktop Entry]
+Type=Application
+Name=Gaming Mode
+Comment=Steam Deck gaming mode with gamescope
+Exec=/usr/local/bin/gamemode-session
+TryExec=/usr/local/bin/gamemode-session
+DesktopNames=gamescope
+"""
+    write_file(build_path("/usr/share/wayland-sessions/gamemode.desktop"), session_desktop)
