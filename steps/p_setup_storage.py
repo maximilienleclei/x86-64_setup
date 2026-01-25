@@ -79,14 +79,17 @@ def _create_ownership_service(mount_points: list[str], username: str) -> None:
     if not mount_points:
         return
 
-    mount_points_str = " ".join(mount_points)
+    # Touch each mount point first to trigger automount, then chown
+    touch_cmds = " ".join(f"ls {mp} 2>/dev/null;" for mp in mount_points)
+    chown_cmds = " ".join(f"chown {username}:{username} {mp} 2>/dev/null;" for mp in mount_points)
+
     service_content = f"""[Unit]
 Description=Fix storage directory ownership
 After=local-fs.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/chown {username}:{username} {mount_points_str}
+ExecStart=/bin/bash -c '{touch_cmds} {chown_cmds}'
 RemainAfterExit=yes
 
 [Install]
