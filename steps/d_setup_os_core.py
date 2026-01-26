@@ -12,7 +12,16 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
-    run_cmd(f"genfstab -U {BUILD_ROOT} | grep -v 'bind' >> {BUILD_ROOT}/etc/fstab")
+    # Filter genfstab to only include core mounts (/, /persist, /boot)
+    # During build, bind mounts exist from /persist/path to /path for persisting dirs.
+    # genfstab misreports these as btrfs subvolume mounts (subvol=@persist) instead of bind mounts.
+    # If included in fstab, they'd mount the entire @persist subvolume to each path.
+    # The mount-persisting-dirs.sh service handles these correctly as bind mounts at runtime.
+    run_cmd(
+        f"genfstab -U {BUILD_ROOT} | "
+        f"awk 'NF==0 || /^#/ || $2==\"/\" || $2==\"/persist\" || $2==\"/boot\"' "
+        f">> {BUILD_ROOT}/etc/fstab"
+    )
     # Fix subvolume reference: fstab generated with @build, but root should use @ after snapshot
     run_cmd(f"sed -i 's/subvol=@build/subvol=@/g' {BUILD_ROOT}/etc/fstab")
 
