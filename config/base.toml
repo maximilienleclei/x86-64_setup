@@ -12,19 +12,19 @@ persisting_dirs = [
     "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
-    "~/.cache/maestral",
     "~/.cache/fontconfig",
+    "~/.cache/Nextcloud",
     "~/.claude/",
     "~/.config/BraveSoftware",
-    "~/.config/maestral",
+    "~/.config/Nextcloud",
     "~/.local/share/kwalletd",
-    "~/.local/share/maestral",
+    "~/.local/share/Nextcloud",
     "~/.local/share/Steam",
     "~/.pki",
     "~/.ssh",
     "~/.steam",
     "~/Downloads",
-    "~/Dropbox",
+    "~/Nextcloud",
 ]
 
 [packages]
@@ -54,6 +54,7 @@ extra = [
     "kate",
     "konsole",
     "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
+    "nextcloud-client",
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "proton-pass-bin",
     "proton-vpn-gtk-app",

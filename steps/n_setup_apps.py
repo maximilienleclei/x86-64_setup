@@ -1,45 +1,15 @@
-from utils.shell import chroot, chroot_user, write_file, user_home, HostName
+from utils.shell import chroot, write_file, user_home, HostName
 from utils.hosts import get_host_config, DesktopConfig
 
 
 def n_setup_apps(username: str, hostname: HostName) -> None:
-    """Setup application-specific configurations (maestral, shadps4, jellyfin)."""
+    """Setup application-specific configurations (shadps4, jellyfin)."""
     host = get_host_config(hostname)
 
-    _setup_maestral(username)
     _setup_shadps4(username)
 
     if isinstance(host, DesktopConfig):
         _setup_jellyfin(username)
-
-
-def _setup_maestral(username: str) -> None:
-    """Create venv, install maestral, and setup systemd user service."""
-    home = user_home(username)
-
-    # Create venv and install maestral packages
-    chroot_user(f"python -m venv /home/{username}/venv", username)
-    chroot_user(f"/home/{username}/venv/bin/pip install maestral==1.9.5 maestral_qt==1.9.5", username)
-
-    # Create systemd user service for maestral_qt
-    service_content = f"""[Unit]
-Description=Maestral Dropbox client with Qt GUI
-After=plasma-core.target
-PartOf=graphical-session.target
-
-[Service]
-Type=simple
-ExecStart=/home/{username}/venv/bin/maestral_qt
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=plasma-workspace.target
-"""
-
-    service_path = home / ".config/systemd/user/maestral.service"
-    write_file(service_path, service_content)
-    chroot(f"chown {username}:{username} /home/{username}/.config/systemd/user/maestral.service")
 
 
 def _setup_shadps4(username: str) -> None:

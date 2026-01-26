@@ -147,13 +147,9 @@ alias rb='source ~/.bashrc'
 
 # Set paths based on hostname
 if [ "$HOSTNAME" == "rorqual1" ] || [ "$HOSTNAME" == "ginkgo.criugm.qc.ca" ]; then
-    export AI_RESEARCH_PATH=/scratch/mleclei/Dropbox/repos/maximilienleclei/ai_research/
-    source /scratch/mleclei/venv/bin/activate
+    export AI_RESEARCH_PATH=/scratch/mleclei/Nextcloud/repos/maximilienleclei/ai_research/
 elif [ "$HOSTNAME" == "desktop" ] || [ "$HOSTNAME" == "laptop" ]; then
-    export AI_RESEARCH_PATH=~/Dropbox/repos/maximilienleclei/ai_research/
-    source ~/venv/bin/activate
-elif [ "$HOSTNAME" == "deck" ]; then
-    source ~/venv/bin/activate
+    export AI_RESEARCH_PATH=~/Nextcloud/repos/maximilienleclei/ai_research/
 fi
 
 # Load modules for specific hosts
@@ -177,20 +173,5 @@ fi
 # if [[ -z "$SSH_AUTH_SOCK" ]]; then
 #     export SSH_AUTH_SOCK=$(find /tmp/ssh-* -name agent.* -print -quit)
 # fi
-
-# Auto-start Maestral in a detached tmux session if not already running
-if command -v tmux &> /dev/null; then
-    if ! tmux has-session -t maestral 2>/dev/null; then
-        echo "Starting Maestral in background..."
-
-        # 1. Create a new detached session
-        tmux new-session -d -s maestral
-
-        # 3. Start Maestral
-        tmux send-keys -t maestral "maestral start" C-m
-    else
-        echo "Maestral is running."
-    fi
-fi
 
 export PYTHONDONTWRITEBYTECODE=1

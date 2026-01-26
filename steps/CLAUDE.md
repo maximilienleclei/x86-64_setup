@@ -24,7 +24,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
 | `l_configure_power` | Power management | TLP config (laptop), IO scheduler udev rules (desktop) |
 | `m_copy_home_files` | Dotfiles | Copy from home_files/{all,hostname}/ |
-| `n_setup_apps` | App setup | Maestral venv + service, ShadPS4 AppImage |
+| `n_setup_apps` | App setup | ShadPS4 AppImage, Jellyfin service |
 | `o_configure_desktop` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |
 | `q_setup_audio_driver` | Audio (laptop) | Build CS8409 MacBook audio driver |
