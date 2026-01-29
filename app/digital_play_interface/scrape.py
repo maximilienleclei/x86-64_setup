@@ -10,15 +10,19 @@ from playwright.sync_api import sync_playwright
 
 from database import (
     init_db,
-    start_scrape_run,
-    finalize_scrape_run,
+    rotate_source,
     get_or_create_game,
     add_ranking,
     get_ranking_changes,
+    get_sources_summary,
 )
 from scrapers import normalize_title
 from scrapers.backloggd import BackloggdRatingScraper, BackloggdPopularityScraper
 from scrapers.gamalytic import GamalyticPopularityScraper, GamalyticRevenueScraper
+from scrapers.grouvee import GrouveeScraper
+from scrapers.hltb import HLTBCompletedScraper, HLTBReviewsScraper, HLTBRatingScraper
+from scrapers.steamdb import SteamDBRatingScraper, SteamDBReviewsScraper, SteamDBPeakScraper
+from scrapers.steam250 import Steam250Top250Scraper, Steam250ReviewsScraper
 
 # Cache file for scraper data (plays counts, etc.)
 CACHE_FILE = Path(__file__).parent / "scraper_cache.json"
@@ -44,6 +48,15 @@ SCRAPERS = [
     BackloggdPopularityScraper,
     GamalyticPopularityScraper,
     GamalyticRevenueScraper,
+    GrouveeScraper,
+    HLTBCompletedScraper,
+    HLTBReviewsScraper,
+    HLTBRatingScraper,
+    SteamDBRatingScraper,
+    SteamDBReviewsScraper,
+    SteamDBPeakScraper,
+    Steam250Top250Scraper,
+    Steam250ReviewsScraper,
     # Add more scrapers here as they're implemented
 ]
 
@@ -58,13 +71,9 @@ def run_scrape(scraper_ids: list[str] | None = None):
     # Initialize
     conn = init_db()
     cache = load_cache()
-    run_id = start_scrape_run(conn)
+    scraped_sources = []
 
-    print(f"Started scrape run #{run_id}")
     print("=" * 60)
-
-    success = True
-    scraped_any = False
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -80,67 +89,78 @@ def run_scrape(scraper_ids: list[str] | None = None):
             if scraper_ids and scraper_class.SOURCE_ID not in scraper_ids:
                 continue
 
-            print(f"\n[{scraper_class.SOURCE_ID}]")
+            source_id = scraper_class.SOURCE_ID
+            print(f"\n[{source_id}]")
 
             try:
                 scraper = scraper_class(page, cache)
                 games = scraper.scrape()
 
-                # Store in database
-                for game in games:
-                    normalized = normalize_title(game.title)
-                    game_id = get_or_create_game(conn, game.title, normalized)
-                    add_ranking(
-                        conn,
-                        game_id=game_id,
-                        source=scraper_class.SOURCE_ID,
-                        rank=game.rank,
-                        scrape_run_id=run_id,
-                        rating=game.rating,
-                        plays=game.plays,
-                        copies_sold=game.copies_sold,
-                        revenue=game.revenue
-                    )
+                if games:
+                    # Rotate this source's data (delete previous, move current to previous)
+                    rotate_source(conn, source_id)
 
-                print(f"  Stored {len(games)} games in database")
-                scraped_any = True
+                    # Store new rankings
+                    for game in games:
+                        normalized = normalize_title(game.title)
+                        game_id = get_or_create_game(conn, game.title, normalized)
+                        add_ranking(
+                            conn,
+                            game_id=game_id,
+                            source=source_id,
+                            rank=game.rank,
+                            rating=game.rating,
+                            plays=game.plays,
+                            copies_sold=game.copies_sold,
+                            revenue=game.revenue
+                        )
+
+                    print(f"  Stored {len(games)} games")
+                    scraped_sources.append(source_id)
+                else:
+                    print(f"  No games found")
 
             except Exception as e:
                 print(f"  Error: {e}")
-                success = False
+                import traceback
+                traceback.print_exc()
 
             # Save cache after each scraper
             save_cache(cache)
 
         browser.close()
 
-    # Only finalize if we successfully scraped something
-    if scraped_any and success:
-        finalize_scrape_run(conn, run_id)
-        print("\nScrape finalized - rotated current/previous.")
-    elif scraped_any:
-        print("\nScrape had errors - not replacing previous data.")
-    else:
-        print("\nNo data scraped.")
+    # Show ranking changes for scraped sources
+    if scraped_sources:
+        print("\n" + "=" * 60)
+        print("RANKING CHANGES")
+        print("=" * 60)
 
-    # Show ranking changes
+        for source in scraped_sources:
+            changes = get_ranking_changes(conn, source)
+            if changes:
+                shown = 0
+                for change in changes[:10]:  # Top 10 per source
+                    if change.direction == "new":
+                        print(f"  NEW: {change.game_title} ({change.source}) at #{change.new_rank}")
+                    elif change.direction == "removed":
+                        print(f"  REMOVED: {change.game_title} ({change.source}) was #{change.old_rank}")
+                    elif change.direction == "up":
+                        print(f"  ↑ {change.game_title} ({change.source}): #{change.old_rank} → #{change.new_rank} (+{change.change_amount})")
+                    elif change.direction == "down":
+                        print(f"  ↓ {change.game_title} ({change.source}): #{change.old_rank} → #{change.new_rank} ({change.change_amount})")
+                    shown += 1
+                if len(changes) > shown:
+                    print(f"  ... and {len(changes) - shown} more changes")
+            else:
+                print(f"  {source}: No previous data to compare (first run)")
+
+    # Show database summary
     print("\n" + "=" * 60)
-    print("RANKING CHANGES")
+    print("DATABASE SUMMARY")
     print("=" * 60)
-
-    changes = get_ranking_changes(conn)
-    if not changes:
-        print("No previous data to compare (first run)")
-    else:
-        for change in changes[:20]:  # Top 20 changes
-            if change.direction == "new":
-                print(f"  NEW: {change.game_title} ({change.source}) at #{change.new_rank}")
-            elif change.direction == "removed":
-                print(f"  REMOVED: {change.game_title} ({change.source}) was #{change.old_rank}")
-            elif change.direction == "up":
-                print(f"  ↑ {change.game_title} ({change.source}): #{change.old_rank} → #{change.new_rank} (+{change.change_amount})")
-            elif change.direction == "down":
-                print(f"  ↓ {change.game_title} ({change.source}): #{change.old_rank} → #{change.new_rank} ({change.change_amount})")
+    for src in get_sources_summary(conn):
+        print(f"  {src['source']}: {src['game_count']} games")
 
     conn.close()
     print("\nDone!")

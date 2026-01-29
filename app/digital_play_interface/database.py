@@ -47,13 +47,6 @@ def init_db(db_path: Path = DB_FILE) -> sqlite3.Connection:
             normalized_title TEXT NOT NULL UNIQUE
         );
 
-        CREATE TABLE IF NOT EXISTS scrape_runs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT NOT NULL,
-            is_current INTEGER DEFAULT 0,
-            is_previous INTEGER DEFAULT 0
-        );
-
         CREATE TABLE IF NOT EXISTS rankings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             game_id INTEGER NOT NULL,
@@ -63,15 +56,15 @@ def init_db(db_path: Path = DB_FILE) -> sqlite3.Connection:
             plays INTEGER,
             copies_sold INTEGER,
             revenue INTEGER,
-            scrape_run_id INTEGER NOT NULL,
+            is_current INTEGER DEFAULT 1,
+            scraped_at TEXT NOT NULL,
             FOREIGN KEY (game_id) REFERENCES games(id),
-            FOREIGN KEY (scrape_run_id) REFERENCES scrape_runs(id),
-            UNIQUE(game_id, source, scrape_run_id)
+            UNIQUE(game_id, source, is_current)
         );
 
         CREATE INDEX IF NOT EXISTS idx_rankings_game ON rankings(game_id);
         CREATE INDEX IF NOT EXISTS idx_rankings_source ON rankings(source);
-        CREATE INDEX IF NOT EXISTS idx_rankings_run ON rankings(scrape_run_id);
+        CREATE INDEX IF NOT EXISTS idx_rankings_current ON rankings(is_current);
         CREATE INDEX IF NOT EXISTS idx_games_normalized ON games(normalized_title);
     """)
 
@@ -79,55 +72,18 @@ def init_db(db_path: Path = DB_FILE) -> sqlite3.Connection:
     return conn
 
 
-def start_scrape_run(conn: sqlite3.Connection) -> int:
+def rotate_source(conn: sqlite3.Connection, source: str):
     """
-    Start a new scrape run. Creates a pending run (not yet current).
-    Call finalize_scrape_run() after successful scrape to make it current.
-    Returns the new scrape_run_id.
-    """
-    cursor = conn.cursor()
-
-    timestamp = datetime.now().isoformat()
-    cursor.execute("INSERT INTO scrape_runs (timestamp, is_current, is_previous) VALUES (?, 0, 0)", (timestamp,))
-    run_id = cursor.lastrowid
-
-    conn.commit()
-    return run_id
-
-
-def finalize_scrape_run(conn: sqlite3.Connection, run_id: int):
-    """
-    Finalize a scrape run after successful completion.
-    Rotates current -> previous, deletes old previous, marks this run as current.
+    Rotate rankings for a specific source: delete previous, move current to previous.
+    Call this before adding new rankings for a source.
     """
     cursor = conn.cursor()
 
-    # Get current and previous run ids
-    cursor.execute("SELECT id FROM scrape_runs WHERE is_current = 1")
-    current_row = cursor.fetchone()
-    cursor.execute("SELECT id FROM scrape_runs WHERE is_previous = 1")
-    previous_row = cursor.fetchone()
+    # Delete previous rankings for this source
+    cursor.execute("DELETE FROM rankings WHERE source = ? AND is_current = 0", (source,))
 
-    # Delete old previous run and its rankings
-    if previous_row:
-        cursor.execute("DELETE FROM rankings WHERE scrape_run_id = ?", (previous_row['id'],))
-        cursor.execute("DELETE FROM scrape_runs WHERE id = ?", (previous_row['id'],))
-
-    # Move current to previous
-    if current_row:
-        cursor.execute("UPDATE scrape_runs SET is_current = 0, is_previous = 1 WHERE id = ?",
-                      (current_row['id'],))
-
-    # Mark new run as current
-    cursor.execute("UPDATE scrape_runs SET is_current = 1 WHERE id = ?", (run_id,))
-
-    # Delete any orphaned runs (not current, not previous, not the new one)
-    cursor.execute("""
-        DELETE FROM rankings WHERE scrape_run_id IN (
-            SELECT id FROM scrape_runs WHERE is_current = 0 AND is_previous = 0
-        )
-    """)
-    cursor.execute("DELETE FROM scrape_runs WHERE is_current = 0 AND is_previous = 0")
+    # Move current to previous for this source
+    cursor.execute("UPDATE rankings SET is_current = 0 WHERE source = ? AND is_current = 1", (source,))
 
     conn.commit()
 
@@ -153,62 +109,47 @@ def add_ranking(
     game_id: int,
     source: str,
     rank: int,
-    scrape_run_id: int,
     rating: float | None = None,
     plays: int | None = None,
     copies_sold: int | None = None,
     revenue: int | None = None
 ):
-    """Add a ranking entry for a game."""
+    """Add a ranking entry for a game (always as current)."""
+    timestamp = datetime.now().isoformat()
     conn.execute("""
-        INSERT OR REPLACE INTO rankings (game_id, source, rank, rating, plays, copies_sold, revenue, scrape_run_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (game_id, source, rank, rating, plays, copies_sold, revenue, scrape_run_id))
+        INSERT OR REPLACE INTO rankings (game_id, source, rank, rating, plays, copies_sold, revenue, is_current, scraped_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+    """, (game_id, source, rank, rating, plays, copies_sold, revenue, timestamp))
     conn.commit()
 
 
 def get_ranking_changes(conn: sqlite3.Connection, source: str | None = None) -> list[RankingChange]:
     """
-    Get ranking changes between previous and current scrape runs.
-    Optionally filter by source.
+    Get ranking changes between previous and current for specified source(s).
     """
     cursor = conn.cursor()
 
-    # Get current and previous run IDs
-    cursor.execute("SELECT id FROM scrape_runs WHERE is_current = 1")
-    current_row = cursor.fetchone()
-    cursor.execute("SELECT id FROM scrape_runs WHERE is_previous = 1")
-    previous_row = cursor.fetchone()
-
-    if not current_row:
-        return []
-
-    current_run_id = current_row['id']
-    previous_run_id = previous_row['id'] if previous_row else None
-
     source_filter = "AND r.source = ?" if source else ""
-    params_current = [current_run_id] + ([source] if source else [])
-    params_previous = [previous_run_id] + ([source] if source else []) if previous_run_id else []
 
     # Get current rankings
+    params_current = [source] if source else []
     cursor.execute(f"""
         SELECT g.title, r.source, r.rank
         FROM rankings r
         JOIN games g ON r.game_id = g.id
-        WHERE r.scrape_run_id = ? {source_filter}
+        WHERE r.is_current = 1 {source_filter}
     """, params_current)
     current_rankings = {(row['title'], row['source']): row['rank'] for row in cursor.fetchall()}
 
     # Get previous rankings
-    previous_rankings = {}
-    if previous_run_id:
-        cursor.execute(f"""
-            SELECT g.title, r.source, r.rank
-            FROM rankings r
-            JOIN games g ON r.game_id = g.id
-            WHERE r.scrape_run_id = ? {source_filter}
-        """, params_previous)
-        previous_rankings = {(row['title'], row['source']): row['rank'] for row in cursor.fetchall()}
+    params_previous = [source] if source else []
+    cursor.execute(f"""
+        SELECT g.title, r.source, r.rank
+        FROM rankings r
+        JOIN games g ON r.game_id = g.id
+        WHERE r.is_current = 0 {source_filter}
+    """, params_previous)
+    previous_rankings = {(row['title'], row['source']): row['rank'] for row in cursor.fetchall()}
 
     # Calculate changes
     changes = []
@@ -243,29 +184,43 @@ def get_current_rankings(conn: sqlite3.Connection, source: str | None = None) ->
     params = [source] if source else []
 
     cursor.execute(f"""
-        SELECT g.title, g.normalized_title, r.source, r.rank, r.rating, r.plays
+        SELECT g.title, g.normalized_title, r.source, r.rank, r.rating, r.plays, r.scraped_at
         FROM rankings r
         JOIN games g ON r.game_id = g.id
-        JOIN scrape_runs sr ON r.scrape_run_id = sr.id
-        WHERE sr.is_current = 1 {source_filter}
+        WHERE r.is_current = 1 {source_filter}
         ORDER BY r.source, r.rank
     """, params)
 
     return [dict(row) for row in cursor.fetchall()]
 
 
-def get_game_history(conn: sqlite3.Connection, normalized_title: str) -> list[dict]:
-    """Get ranking history for a specific game across all scrape runs."""
+def get_sources_summary(conn: sqlite3.Connection) -> list[dict]:
+    """Get summary of all sources with their current game counts and last scraped time."""
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT sr.timestamp, r.source, r.rank, r.rating, r.plays,
-               sr.is_current, sr.is_previous
+        SELECT source,
+               COUNT(*) as game_count,
+               MAX(scraped_at) as last_scraped
+        FROM rankings
+        WHERE is_current = 1
+        GROUP BY source
+        ORDER BY source
+    """)
+
+    return [dict(row) for row in cursor.fetchall()]
+
+
+def get_game_rankings(conn: sqlite3.Connection, normalized_title: str) -> list[dict]:
+    """Get current rankings for a specific game across all sources."""
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT r.source, r.rank, r.rating, r.plays, r.copies_sold, r.revenue, r.scraped_at
         FROM rankings r
         JOIN games g ON r.game_id = g.id
-        JOIN scrape_runs sr ON r.scrape_run_id = sr.id
-        WHERE g.normalized_title = ?
-        ORDER BY sr.timestamp DESC, r.source
+        WHERE g.normalized_title = ? AND r.is_current = 1
+        ORDER BY r.source
     """, (normalized_title,))
 
     return [dict(row) for row in cursor.fetchall()]
@@ -281,7 +236,11 @@ if __name__ == "__main__":
     cursor.execute("SELECT COUNT(*) as count FROM games")
     print(f"Games in database: {cursor.fetchone()['count']}")
 
-    cursor.execute("SELECT COUNT(*) as count FROM scrape_runs")
-    print(f"Scrape runs: {cursor.fetchone()['count']}")
+    cursor.execute("SELECT COUNT(*) as count FROM rankings WHERE is_current = 1")
+    print(f"Current rankings: {cursor.fetchone()['count']}")
+
+    print("\nSources:")
+    for src in get_sources_summary(conn):
+        print(f"  {src['source']}: {src['game_count']} games (last: {src['last_scraped']})")
 
     conn.close()

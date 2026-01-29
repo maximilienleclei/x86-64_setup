@@ -11,19 +11,33 @@ The launcher will display games in a grid with colored indicators showing which 
 ## Current State
 
 ### Completed
-- Database schema with historical tracking (current + previous scrape runs)
+- Database schema with per-source historical tracking (current + previous per source)
 - Scraper framework with modular per-source scrapers
-- Working scrapers:
-  - **Backloggd (Rating)**: Top-rated games, filtered by 3K+ plays, captures rating (e.g., 4.63/5) and play count
-  - **Backloggd (Popularity)**: Most-played games, captures rating and play count
-  - **Gamalytic (Popularity)**: Games sorted by copies sold, captures copies_sold and revenue
-  - **Gamalytic (Revenue)**: Games sorted by revenue, captures copies_sold and revenue
-- Title normalization for cross-source matching (Roman numerals → Arabic, apostrophe variants, edition suffixes)
+- 13 working scrapers across 7 websites
+- Title normalization for cross-source matching
 - Caching system to avoid re-fetching data
+
+### Working Scrapers
+
+| Source | Scraper ID | Description | Games |
+|--------|-----------|-------------|-------|
+| Backloggd | `backloggd_rating` | Top-rated games (3K+ plays filter) | 200 |
+| Backloggd | `backloggd_popularity` | Most-played games | 200 |
+| Gamalytic | `gamalytic_popularity` | Games by copies sold | 200 |
+| Gamalytic | `gamalytic_revenue` | Games by revenue | 200 |
+| Grouvee | `grouvee` | Top 250 rated games | 200 |
+| HLTB | `hltb_completed` | Most completed games | 50 |
+| HLTB | `hltb_reviews` | Most reviewed games | 50 |
+| HLTB | `hltb_rating` | Best rated (300+ completions filter) | ~43 |
+| SteamDB | `steamdb_rating` | Top rated (10K+ reviews filter) | ~160 |
+| SteamDB | `steamdb_reviews` | Most reviewed games | 200 |
+| SteamDB | `steamdb_peak` | Highest peak players | 200 |
+| Steam250 | `steam250_top250` | Top 250 rated | 200 |
+| Steam250 | `steam250_reviews` | Most reviewed | 200 |
 
 ### Not Yet Implemented
 - Game launcher UI (planned: Python + PyQt6, controller support via InputPlumber)
-- Additional scrapers: Steam250, SteamDB, Grouvee, HLTB, Wikipedia
+- Wikipedia scraper (best-selling games)
 - Cover art fetching (likely SteamGridDB)
 - Game launch configuration (mapping games to Steam IDs, Flatpak apps, etc.)
 
@@ -32,11 +46,15 @@ The launcher will display games in a grid with colored indicators showing which 
 ```
 video_games/
 ├── scrape.py              # Main scraper runner
-├── database.py            # SQLite database with games, rankings, scrape_runs
+├── database.py            # SQLite database with per-source rotation
 ├── scrapers/
 │   ├── __init__.py        # BaseScraper, ScrapedGame, normalize_title()
 │   ├── backloggd.py       # Backloggd Rating & Popularity scrapers
-│   └── gamalytic.py       # Gamalytic Popularity & Revenue scrapers
+│   ├── gamalytic.py       # Gamalytic Popularity & Revenue scrapers
+│   ├── grouvee.py         # Grouvee Top 250 scraper
+│   ├── hltb.py            # HLTB Completed, Reviews & Rating scrapers
+│   ├── steamdb.py         # SteamDB Rating, Reviews & Peak scrapers
+│   └── steam250.py        # Steam250 Top 250 & Reviews scrapers
 ├── scraper_cache.json     # Cached data (play counts, ratings) to speed up re-scrapes
 ├── games.db               # SQLite database
 └── launcher/              # (Not yet created) Game launcher UI
@@ -46,20 +64,28 @@ video_games/
 
 ```sql
 games (
-    id, title, normalized_title UNIQUE
-)
-
-scrape_runs (
-    id, timestamp, is_current, is_previous
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    normalized_title TEXT NOT NULL UNIQUE
 )
 
 rankings (
-    id, game_id, source, rank, rating, plays, copies_sold, revenue, scrape_run_id
-    UNIQUE(game_id, source, scrape_run_id)
+    id INTEGER PRIMARY KEY,
+    game_id INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    rating REAL,
+    plays INTEGER,
+    copies_sold INTEGER,
+    revenue INTEGER,
+    is_current INTEGER DEFAULT 1,  -- 1=current, 0=previous
+    scraped_at TEXT NOT NULL,
+    UNIQUE(game_id, source, is_current)
 )
 ```
 
-- Only **two scrape runs** are kept: current and previous (for tracking ranking changes)
+- **Per-source rotation**: Each source maintains its own current/previous independently
+- Running a scraper only affects that source's data, not others
 - Each source fills only its relevant columns (e.g., Backloggd fills `rating`/`plays`, Gamalytic fills `copies_sold`/`revenue`)
 - Games are matched across sources via `normalized_title`
 
@@ -69,26 +95,35 @@ rankings (
 # Activate the virtual environment
 source ~/video_games_venv/bin/activate
 
-# Run all scrapers
-python scrape.py
+# Run specific scrapers (recommended)
+python scrape.py backloggd_rating
+python scrape.py steamdb_rating steamdb_reviews steamdb_peak
 
-# Run specific scrapers
-python scrape.py backloggd_rating backloggd_popularity
-python scrape.py gamalytic_popularity gamalytic_revenue
+# Run all scrapers (takes a while)
+python scrape.py
+```
+
+**Note**: SteamDB has Cloudflare protection. Run each SteamDB scraper in separate invocations:
+```bash
+python scrape.py steamdb_rating
+python scrape.py steamdb_reviews
+python scrape.py steamdb_peak
 ```
 
 Available scraper IDs:
-- `backloggd_rating`
-- `backloggd_popularity`
-- `gamalytic_popularity`
-- `gamalytic_revenue`
+- `backloggd_rating`, `backloggd_popularity`
+- `gamalytic_popularity`, `gamalytic_revenue`
+- `grouvee`
+- `hltb_completed`, `hltb_reviews`, `hltb_rating`
+- `steamdb_rating`, `steamdb_reviews`, `steamdb_peak`
+- `steam250_top250`, `steam250_reviews`
 
 ## Adding a New Scraper
 
-1. Create a new file in `scrapers/` (e.g., `scrapers/steam250.py`)
+1. Create a new file in `scrapers/` (e.g., `scrapers/wikipedia.py`)
 2. Subclass `BaseScraper` and implement:
-   - `SOURCE_ID`: unique identifier (e.g., `"steam250_top250"`)
-   - `SOURCE_NAME`: display name (e.g., `"Steam250 (Top 250)"`)
+   - `SOURCE_ID`: unique identifier (e.g., `"wikipedia_bestselling"`)
+   - `SOURCE_NAME`: display name (e.g., `"Wikipedia (Best Selling)"`)
    - `SOURCE_COLOR`: hex color for UI (e.g., `"#4CAF50"`)
    - `scrape()`: returns `list[ScrapedGame]`
 3. Import and add to `SCRAPERS` list in `scrape.py`
@@ -97,14 +132,14 @@ Example:
 ```python
 from . import BaseScraper, ScrapedGame
 
-class Steam250Scraper(BaseScraper):
-    SOURCE_ID = "steam250_top250"
-    SOURCE_NAME = "Steam250 (Top 250)"
+class WikipediaScraper(BaseScraper):
+    SOURCE_ID = "wikipedia_bestselling"
+    SOURCE_NAME = "Wikipedia (Best Selling)"
     SOURCE_COLOR = "#4CAF50"
 
     def scrape(self) -> list[ScrapedGame]:
         # ... scraping logic ...
-        return [ScrapedGame(title="Game Name", rank=1, rating=97.5)]
+        return [ScrapedGame(title="Game Name", rank=1)]
 ```
 
 ## Title Normalization
@@ -124,22 +159,28 @@ Example:
 "The Witcher 3: Wild Hunt"    → "the witcher 3: wild hunt"
 ```
 
-## Scrape Run Lifecycle
+## Per-Source Rotation
 
-1. `start_scrape_run()` creates a new pending run
-2. Scrapers run and store rankings with that run ID
-3. On success, `finalize_scrape_run()`:
-   - Deletes old previous run
-   - Moves current → previous
-   - Marks new run as current
-4. On failure, previous data is preserved
+When you run a scraper:
+1. `rotate_source(source)` is called:
+   - Deletes previous data for that source
+   - Moves current → previous for that source
+2. New rankings are inserted as current
+3. Other sources are unaffected
+
+This allows running scrapers independently without losing data from other sources.
 
 ## Key Design Decisions
 
 - **200 games max per source**: Keeps the database focused on top games
-- **3K plays minimum for Backloggd Rating**: Filters out games with too few ratings to be meaningful
+- **Per-source rotation**: Run scrapers independently without data loss
+- **Filtering by engagement**:
+  - Backloggd Rating: 3K+ plays minimum
+  - HLTB Rating: 300+ completions minimum
+  - SteamDB Rating: 10K+ reviews minimum
 - **Gamalytic uses CSV export**: The web UI uses virtual scrolling, so we copy CSV to clipboard page-by-page
 - **Clipboard permissions**: Browser context needs `clipboard-read` and `clipboard-write` for Gamalytic
+- **SteamDB Cloudflare**: Creates fresh browser context per scraper to avoid blocking
 - **First-seen title wins**: Display title comes from whichever source scraped the game first
 
 ## Planned Launcher Features
