@@ -24,11 +24,11 @@ launcher/
 │   ├── database.py         # LauncherDB - read-only access to games.db
 │   ├── models.py           # Game, Ranking, Source dataclasses
 │   ├── sources.py          # Source registry (colors, names for 14 sources)
-│   └── cover_art.py        # CoverArtManager - lazy loading for heroes + icons
+│   └── cover_art.py        # CoverArtManager - lazy loading for heroes, icons, logos
 └── ui/                     # Presentation layer (PyQt6)
     ├── themes.py           # Steam dark theme constants + stylesheet
     ├── widgets/
-    │   ├── game_detail.py  # GameDetail (hero banner, rankings table)
+    │   ├── game_detail.py  # GameDetail (hero with logo overlay, blurred section, rankings)
     │   ├── sidebar.py      # Sidebar (search, source filter, game list with dots/icons)
     │   └── cover_picker.py # CoverPickerDialog (tabbed: heroes + icons)
     └── desktop/
@@ -46,7 +46,7 @@ launcher/
 | `Source` | models.py | Source metadata (id, name, color) |
 | `LauncherDB` | database.py | Read-only DB access, `get_all_games()`, `search_games(query)` |
 | `Config` | config.py | Persisted settings including `steamgriddb_api_key` |
-| `CoverArtManager` | cover_art.py | Lazy loading for heroes + icons with LRU cache |
+| `CoverArtManager` | cover_art.py | Lazy loading for heroes, icons, and logos with LRU cache |
 
 ### UI Widgets
 
@@ -73,17 +73,24 @@ Each game row shows a 4x4 grid of dots (14 sources) indicating which rankings th
 1. **Startup**: `DesktopMainWindow.__init__()` loads games from `LauncherDB` (instant, no art loading)
 2. **Display**: Games sorted by source_count (desc), shown in Sidebar
 3. **Visible icons**: `visible_games_changed` signal triggers lazy loading of visible icons
-4. **Selection**: Click in sidebar → loads hero on-demand → updates detail panel
+4. **Selection**: Click in sidebar → loads hero + logo on-demand → updates detail panel with blurred background
 5. **Source filter**: Dropdown filters to games in that source, sorted by rank
 
 ## Art Assets (SteamGridDB)
 
-Two types of art from SteamGridDB:
+Three types of art from SteamGridDB:
 
 | Type | Location | Usage |
 |------|----------|-------|
-| Heroes | `art/covers/{hash}.jpg` | Wide banners in detail panel (200px height) |
+| Heroes | `art/covers/{hash}.jpg` | Wide banners in detail panel (480px total height) |
+| Logos | `art/logos/{hash}.png` | Game logos overlaid on hero clear section |
 | Icons | `art/icons/{hash}.png` | Small icons in sidebar list (24px) |
+
+### Detail Panel Hero Layout
+
+The hero section in the detail panel has two parts:
+- **Clear section** (280px): Shows the hero image with logo overlay
+- **Blurred section** (200px): Shows blurred hero with darkening gradient, content (button, rankings) overlays this section with transparency
 
 ### Lazy Loading Strategy
 
@@ -91,6 +98,13 @@ Two types of art from SteamGridDB:
 - Loaded on-demand when a game is selected
 - Only 1 hero in memory at a time
 - Previous hero evicted when switching games
+- Blurred version generated at load time
+
+**Logos:**
+- Loaded on-demand when a game is selected
+- Only 1 logo in memory at a time
+- Previous logo evicted when switching games
+- Positioned in lower part of hero clear section
 
 **Icons:**
 - Loaded on-demand for visible list items

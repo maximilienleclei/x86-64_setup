@@ -1,14 +1,14 @@
-"""Steam-like dark theme for the launcher."""
+"""Dark grey theme for the launcher."""
 
-# Steam color palette
-STEAM_DARK_BG = "#1b2838"           # Main background
-STEAM_DARK_BG_LIGHT = "#2a475e"     # Lighter panels
-STEAM_DARK_BG_HOVER = "#3d6a89"     # Hover state
-STEAM_DARK_BG_SELECTED = "#4b7b9c"  # Selected state
-STEAM_TEXT = "#c7d5e0"              # Primary text
-STEAM_TEXT_DIM = "#8f98a0"          # Secondary text
-STEAM_ACCENT = "#66c0f4"            # Accent blue
-STEAM_BORDER = "#344654"            # Border color
+# Grey color palette
+STEAM_DARK_BG = "#1a1a1a"           # Main background
+STEAM_DARK_BG_LIGHT = "#2d2d2d"     # Lighter panels
+STEAM_DARK_BG_HOVER = "#383838"     # Hover state
+STEAM_DARK_BG_SELECTED = "#585858"  # Selected state
+STEAM_TEXT = "#e0e0e0"              # Primary text
+STEAM_TEXT_DIM = "#909090"          # Secondary text
+STEAM_ACCENT = "#a0a0a0"            # Accent grey
+STEAM_BORDER = "#383838"            # Border color
 
 # Widget dimensions
 COVER_WIDTH = 150

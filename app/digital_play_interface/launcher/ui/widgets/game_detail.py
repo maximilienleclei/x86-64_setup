@@ -1,20 +1,209 @@
-"""Game detail panel showing hero banner and rankings."""
+"""Game detail panel showing hero banner with logo and rankings."""
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF
+from PyQt6.QtGui import QPixmap, QPainter, QBrush, QColor, QLinearGradient
 from PyQt6.QtWidgets import (
-    QFrame, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem,
-    QHeaderView, QWidget, QHBoxLayout, QPushButton, QScrollArea,
+    QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem,
+    QHeaderView, QHBoxLayout, QPushButton, QScrollArea, QGraphicsScene,
+    QGraphicsPixmapItem, QGraphicsBlurEffect,
 )
 
 from ...core.models import Game
 from ...core.sources import get_source_name, get_source_color
 from ..themes import (
-    STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
+    STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
 )
 
-# Hero banner dimensions
-HERO_HEIGHT = 200
+# Hero dimensions - taller to show more of the image
+HERO_CLEAR_HEIGHT = 280  # Clear/visible portion (logo goes here)
+HERO_BLUR_HEIGHT = 200   # Blurred portion (content overlays this)
+HERO_TOTAL_HEIGHT = HERO_CLEAR_HEIGHT + HERO_BLUR_HEIGHT
+BLUR_RADIUS = 30
+
+
+def blur_pixmap(pixmap: QPixmap, radius: int = BLUR_RADIUS) -> QPixmap:
+    """Create a blurred version of a pixmap using QGraphicsBlurEffect."""
+    if pixmap.isNull():
+        return pixmap
+
+    scene = QGraphicsScene()
+    item = QGraphicsPixmapItem(pixmap)
+    effect = QGraphicsBlurEffect()
+    effect.setBlurRadius(radius)
+    effect.setBlurHints(QGraphicsBlurEffect.BlurHint.QualityHint)
+    item.setGraphicsEffect(effect)
+    scene.addItem(item)
+
+    result = QPixmap(pixmap.size())
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    scene.render(painter)
+    painter.end()
+    return result
+
+
+class HeroBackgroundWidget(QWidget):
+    """Widget that paints hero as background (clear top + blurred bottom) with content overlay."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hero_pixmap: QPixmap | None = None
+        self._hero_blurred: QPixmap | None = None
+        self._logo_pixmap: QPixmap | None = None
+        self._scaled_hero: QPixmap | None = None
+        self._scaled_blurred: QPixmap | None = None
+        self._last_width = 0
+
+    def set_hero(self, pixmap: QPixmap | None):
+        """Set the hero image."""
+        self._hero_pixmap = pixmap
+        if pixmap and not pixmap.isNull():
+            self._hero_blurred = blur_pixmap(pixmap)
+        else:
+            self._hero_blurred = None
+        self._scaled_hero = None
+        self._scaled_blurred = None
+        self._last_width = 0
+        self.update()
+
+    def set_logo(self, pixmap: QPixmap | None):
+        """Set the logo image."""
+        self._logo_pixmap = pixmap
+        self.update()
+
+    def clear(self):
+        """Clear all images."""
+        self._hero_pixmap = None
+        self._hero_blurred = None
+        self._logo_pixmap = None
+        self._scaled_hero = None
+        self._scaled_blurred = None
+        self.update()
+
+    def _prepare_scaled_images(self, width: int):
+        """Prepare scaled versions of hero images for current width."""
+        if not self._hero_pixmap or self._hero_pixmap.isNull():
+            self._scaled_hero = None
+            self._scaled_blurred = None
+            return
+
+        # Scale hero to fill width while maintaining aspect ratio
+        scaled = self._hero_pixmap.scaledToWidth(
+            width, Qt.TransformationMode.SmoothTransformation
+        )
+
+        # If image is shorter than total height, scale to height instead
+        if scaled.height() < HERO_TOTAL_HEIGHT:
+            scaled = self._hero_pixmap.scaledToHeight(
+                HERO_TOTAL_HEIGHT, Qt.TransformationMode.SmoothTransformation
+            )
+
+        self._scaled_hero = scaled
+
+        # Scale blurred version the same way
+        if self._hero_blurred and not self._hero_blurred.isNull():
+            blurred = self._hero_blurred.scaledToWidth(
+                width, Qt.TransformationMode.SmoothTransformation
+            )
+            if blurred.height() < HERO_TOTAL_HEIGHT:
+                blurred = self._hero_blurred.scaledToHeight(
+                    HERO_TOTAL_HEIGHT, Qt.TransformationMode.SmoothTransformation
+                )
+            self._scaled_blurred = blurred
+
+    def paintEvent(self, event):
+        """Draw the hero background with clear top and blurred bottom sections."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        width = self.width()
+        height = self.height()
+
+        # Fill entire background with dark color first
+        painter.fillRect(0, 0, width, height, QColor(STEAM_DARK_BG))
+
+        # Only draw hero in the hero zone (top HERO_TOTAL_HEIGHT pixels)
+        hero_zone_height = min(HERO_TOTAL_HEIGHT, height)
+
+        if not self._hero_pixmap or self._hero_pixmap.isNull():
+            # Draw placeholder in hero zone
+            painter.fillRect(0, 0, width, hero_zone_height, QColor(STEAM_DARK_BG_LIGHT))
+            painter.setPen(QColor(STEAM_TEXT_DIM))
+            painter.drawText(
+                0, 0, width, hero_zone_height,
+                Qt.AlignmentFlag.AlignCenter, "No hero image"
+            )
+        else:
+            # Prepare scaled images if width changed
+            if width != self._last_width:
+                self._prepare_scaled_images(width)
+                self._last_width = width
+
+            if self._scaled_hero:
+                # Calculate source rect (center crop)
+                src_width = self._scaled_hero.width()
+                src_height = self._scaled_hero.height()
+                x_offset = max(0, (src_width - width) // 2)
+                y_offset = max(0, (src_height - HERO_TOTAL_HEIGHT) // 2)
+
+                # Draw clear section (top)
+                clear_height = min(HERO_CLEAR_HEIGHT, hero_zone_height)
+                clear_src = QRectF(x_offset, y_offset, width, clear_height)
+                clear_dst = QRectF(0, 0, width, clear_height)
+                painter.drawPixmap(clear_dst, self._scaled_hero, clear_src)
+
+                # Draw blurred section (bottom of hero zone)
+                if hero_zone_height > HERO_CLEAR_HEIGHT and self._scaled_blurred:
+                    blur_height = min(HERO_BLUR_HEIGHT, hero_zone_height - HERO_CLEAR_HEIGHT)
+                    blur_src = QRectF(x_offset, y_offset + HERO_CLEAR_HEIGHT, width, blur_height)
+                    blur_dst = QRectF(0, HERO_CLEAR_HEIGHT, width, blur_height)
+                    painter.drawPixmap(blur_dst, self._scaled_blurred, blur_src)
+
+                    # Add darkening gradient over blurred section for better readability
+                    gradient = QLinearGradient(0, HERO_CLEAR_HEIGHT, 0, HERO_TOTAL_HEIGHT)
+                    gradient.setColorAt(0, QColor(0, 0, 0, 120))
+                    gradient.setColorAt(1, QColor(0, 0, 0, 200))
+                    painter.fillRect(0, HERO_CLEAR_HEIGHT, width, blur_height, QBrush(gradient))
+
+        # Draw logo on clear section
+        if self._logo_pixmap and not self._logo_pixmap.isNull():
+            # Scale logo to fit nicely (max 60% width, max 140px height)
+            max_logo_width = int(width * 0.6)
+            max_logo_height = 140
+            logo_scaled = self._logo_pixmap.scaled(
+                max_logo_width, max_logo_height,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+            # Position logo in lower part of clear section
+            logo_x = (width - logo_scaled.width()) // 2
+            logo_y = HERO_CLEAR_HEIGHT - logo_scaled.height() - 30
+            if logo_y > 10:  # Make sure logo isn't too high
+                painter.drawPixmap(logo_x, logo_y, logo_scaled)
+
+
+class ContentOverlayWidget(QWidget):
+    """Widget that paints a gradient background from transparent to semi-opaque."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        # Gradient from transparent at top to fully opaque by 20%
+        # Using grey tones matching STEAM_DARK_BG (#1a1a1a = rgb(26, 26, 26))
+        gradient = QLinearGradient(0, 0, 0, self.height())
+        gradient.setColorAt(0, QColor(26, 26, 26, 0))       # Fully transparent at top
+        gradient.setColorAt(0.2, QColor(26, 26, 26, 255))   # Fully opaque at 20%
+        gradient.setColorAt(1, QColor(26, 26, 26, 255))     # Stay opaque
+
+        painter.fillRect(self.rect(), QBrush(gradient))
 
 
 class GameDetail(QScrollArea):
@@ -30,47 +219,34 @@ class GameDetail(QScrollArea):
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-        # Container widget
-        container = QWidget()
-        self.setWidget(container)
+        # Container with hero background
+        self.container = HeroBackgroundWidget()
+        self.setWidget(self.container)
 
-        # Layout
-        layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        # Main layout for positioning
+        main_layout = QVBoxLayout(self.container)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
-        # Hero banner
-        self.hero_label = QLabel()
-        self.hero_label.setMinimumHeight(HERO_HEIGHT)
-        self.hero_label.setMaximumHeight(HERO_HEIGHT)
-        self.hero_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.hero_label.setStyleSheet(f"background-color: {STEAM_DARK_BG_LIGHT};")
-        self.hero_label.setScaledContents(False)
-        layout.addWidget(self.hero_label)
+        # Spacer to push content to blur zone
+        main_layout.addSpacing(HERO_CLEAR_HEIGHT)
 
-        # Content below hero
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(16, 16, 16, 16)
-        content_layout.setSpacing(12)
+        # Content overlay with gradient background
+        self.content_overlay = ContentOverlayWidget()
+        main_layout.addWidget(self.content_overlay, 1)  # stretch factor 1
 
-        # Title
-        self.title_label = QLabel("Select a game")
-        self.title_label.setStyleSheet(f"color: {STEAM_TEXT}; font-size: 24px; font-weight: bold;")
-        self.title_label.setWordWrap(True)
-        content_layout.addWidget(self.title_label)
+        # Layout inside content overlay
+        layout = QVBoxLayout(self.content_overlay)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
 
-        # Source count
-        self.source_count_label = QLabel("")
-        self.source_count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; font-size: 14px;")
-        content_layout.addWidget(self.source_count_label)
-
-        # Change art button
+        # Change art button row
+        btn_row = QHBoxLayout()
         self.change_cover_btn = QPushButton("Change Art")
         self.change_cover_btn.setFixedWidth(120)
         self.change_cover_btn.setStyleSheet(f"""
             QPushButton {{
-                background-color: {STEAM_DARK_BG_LIGHT};
+                background-color: rgba(45, 45, 45, 0.8);
                 color: {STEAM_TEXT};
                 border: none;
                 border-radius: 4px;
@@ -78,19 +254,32 @@ class GameDetail(QScrollArea):
                 font-size: 12px;
             }}
             QPushButton:hover {{
-                background-color: {STEAM_DARK_BG_HOVER};
+                background-color: rgba(64, 64, 64, 0.9);
             }}
         """)
         self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
         self.change_cover_btn.hide()
-        content_layout.addWidget(self.change_cover_btn)
+        btn_row.addWidget(self.change_cover_btn)
+
+        # Source count (smaller, beside button)
+        self.source_count_label = QLabel("")
+        self.source_count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; font-size: 12px; background: transparent;")
+        btn_row.addWidget(self.source_count_label)
+        btn_row.addStretch()
+        layout.addLayout(btn_row)
 
         # Rankings section header
         rankings_header = QLabel("Rankings")
-        rankings_header.setStyleSheet(f"color: {STEAM_TEXT}; font-size: 16px; font-weight: bold; margin-top: 16px;")
-        content_layout.addWidget(rankings_header)
+        rankings_header.setStyleSheet(f"""
+            color: {STEAM_TEXT};
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 8px;
+            background: transparent;
+        """)
+        layout.addWidget(rankings_header)
 
-        # Rankings table (no internal scroll - parent ScrollArea handles it)
+        # Rankings table with transparent background
         self.rankings_table = QTableWidget()
         self.rankings_table.setColumnCount(2)
         self.rankings_table.setHorizontalHeaderLabels(["Rank", "Source"])
@@ -101,10 +290,29 @@ class GameDetail(QScrollArea):
         self.rankings_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.rankings_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.rankings_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content_layout.addWidget(self.rankings_table)
+        # Make table transparent
+        self.rankings_table.setStyleSheet(f"""
+            QTableWidget {{
+                background-color: transparent;
+                border: none;
+            }}
+            QTableWidget::item {{
+                background-color: transparent;
+                color: {STEAM_TEXT};
+                padding: 4px;
+            }}
+            QHeaderView::section {{
+                background-color: rgba(0, 0, 0, 0.3);
+                color: {STEAM_TEXT};
+                border: none;
+                padding: 6px;
+                font-weight: bold;
+            }}
+        """)
+        self.rankings_table.viewport().setStyleSheet("background-color: transparent;")
+        layout.addWidget(self.rankings_table)
 
-        content_layout.addStretch()
-        layout.addWidget(content)
+        layout.addStretch()
 
     def set_game(self, game: Game | None):
         """Display details for a game."""
@@ -114,13 +322,11 @@ class GameDetail(QScrollArea):
             self._show_empty()
             return
 
-        # Update title
-        self.title_label.setText(game.title)
+        # Update source count
         self.source_count_label.setText(f"Appears in {game.source_count} ranking sources")
 
-        # Clear hero
-        self.hero_label.clear()
-        self.hero_label.setStyleSheet(f"background-color: {STEAM_DARK_BG_LIGHT};")
+        # Clear hero and logo (will be set by main window)
+        self.container.clear()
 
         # Show button
         self.change_cover_btn.show()
@@ -130,9 +336,8 @@ class GameDetail(QScrollArea):
 
     def _show_empty(self):
         """Show empty state."""
-        self.title_label.setText("Select a game")
         self.source_count_label.setText("")
-        self.hero_label.clear()
+        self.container.clear()
         self.change_cover_btn.hide()
         self.rankings_table.setRowCount(0)
 
@@ -157,7 +362,7 @@ class GameDetail(QScrollArea):
 
         self.rankings_table.resizeRowsToContents()
 
-        # Size table to fit all rows (no internal scroll)
+        # Size table to fit all rows
         total_height = self.rankings_table.horizontalHeader().height()
         for row in range(self.rankings_table.rowCount()):
             total_height += self.rankings_table.rowHeight(row)
@@ -166,6 +371,7 @@ class GameDetail(QScrollArea):
     def _create_source_cell(self, source_id: str) -> QWidget:
         """Create a cell widget with color dot and source name."""
         widget = QWidget()
+        widget.setStyleSheet("background: transparent;")
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(4, 2, 4, 2)
         layout.setSpacing(8)
@@ -177,7 +383,7 @@ class GameDetail(QScrollArea):
         layout.addWidget(dot)
 
         name = QLabel(get_source_name(source_id))
-        name.setStyleSheet(f"color: {STEAM_TEXT};")
+        name.setStyleSheet(f"color: {STEAM_TEXT}; background: transparent;")
         layout.addWidget(name)
         layout.addStretch()
 
@@ -185,20 +391,8 @@ class GameDetail(QScrollArea):
 
     def set_hero(self, pixmap: QPixmap):
         """Set hero banner for current game."""
-        if pixmap and not pixmap.isNull():
-            # Scale to fit width while maintaining aspect ratio
-            label_width = self.hero_label.width()
-            if label_width < 100:
-                label_width = 800  # Default width
+        self.container.set_hero(pixmap)
 
-            scaled = pixmap.scaledToWidth(
-                label_width,
-                Qt.TransformationMode.SmoothTransformation
-            )
-
-            # Crop height if needed
-            if scaled.height() > HERO_HEIGHT:
-                y = (scaled.height() - HERO_HEIGHT) // 2
-                scaled = scaled.copy(0, y, scaled.width(), HERO_HEIGHT)
-
-            self.hero_label.setPixmap(scaled)
+    def set_logo(self, pixmap: QPixmap):
+        """Set logo for current game."""
+        self.container.set_logo(pixmap)

@@ -35,6 +35,13 @@ def get_icons_dir() -> Path:
     return icons_dir
 
 
+def get_logos_dir() -> Path:
+    """Get directory for game logos."""
+    logos_dir = get_art_dir() / "logos"
+    logos_dir.mkdir(parents=True, exist_ok=True)
+    return logos_dir
+
+
 class Config:
     """Launcher configuration."""
 

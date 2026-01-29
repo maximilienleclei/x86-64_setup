@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 
 from ...core.models import Game
 from ...core.sources import get_source_color, get_source_name, SOURCES
-from ..themes import STEAM_TEXT_DIM, STEAM_TEXT
+from ..themes import STEAM_TEXT_DIM, STEAM_TEXT, STEAM_DARK_BG_HOVER, STEAM_DARK_BG_SELECTED
 
 log = logging.getLogger("launcher.sidebar")
 
@@ -38,9 +38,9 @@ class GameItemDelegate(QStyledItemDelegate):
 
         # Draw selection/hover background
         if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, option.palette.highlight())
+            painter.fillRect(option.rect, QColor(STEAM_DARK_BG_SELECTED))
         elif option.state & QStyle.StateFlag.State_MouseOver:
-            painter.fillRect(option.rect, QColor("#3d6a89"))
+            painter.fillRect(option.rect, QColor(STEAM_DARK_BG_HOVER))
 
         game = index.data(Qt.ItemDataRole.UserRole)
         if not game:
@@ -126,6 +126,7 @@ class Sidebar(QFrame):
         # Source filter dropdown
         self.source_filter = QComboBox()
         self.source_filter.addItem("All Sources", None)
+        self.source_filter.addItem("A-Z (Alphabetical)", "__alphabetical__")
         for source_id in SOURCES.keys():
             self.source_filter.addItem(get_source_name(source_id), source_id)
         self.source_filter.currentIndexChanged.connect(self._on_source_filter_changed)
@@ -162,7 +163,10 @@ class Sidebar(QFrame):
         query = self.search_box.text().lower().strip()
 
         # Filter and sort games
-        if source_filter:
+        if source_filter == "__alphabetical__":
+            # Show all, sorted alphabetically by title
+            games_to_show = sorted(self.games, key=lambda g: g.title.lower())
+        elif source_filter:
             # Filter to games in this source, sort by rank in that source
             filtered = []
             for game in self.games:
@@ -198,7 +202,12 @@ class Sidebar(QFrame):
         visible = self.game_list.count()
         total = len(self.games)
 
-        if self._current_source_filter:
+        if self._current_source_filter == "__alphabetical__":
+            if visible == total:
+                self.count_label.setText(f"{total} games (A-Z)")
+            else:
+                self.count_label.setText(f"{visible} of {total} games (A-Z)")
+        elif self._current_source_filter:
             source_name = get_source_name(self._current_source_filter)
             self.count_label.setText(f"{visible} games in {source_name}")
         elif visible == total:

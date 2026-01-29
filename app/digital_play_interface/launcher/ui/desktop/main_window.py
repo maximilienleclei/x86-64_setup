@@ -95,6 +95,12 @@ class DesktopMainWindow(QMainWindow):
         # Cover manager signals
         self.cover_manager.cover_loaded.connect(self._on_hero_loaded)
         self.cover_manager.icon_loaded.connect(self._on_icon_loaded)
+        self.cover_manager.logo_loaded.connect(self._on_logo_loaded)
+        self.cover_manager.sync_progress.connect(self._on_sync_progress)
+        self.cover_manager.sync_finished.connect(self._on_sync_finished)
+
+        # Start art sync in background
+        self.cover_manager.start_sync(self.games)
 
     def _on_hero_loaded(self, game_id: int, pixmap: QPixmap):
         """Handle hero loaded/fetched."""
@@ -105,6 +111,23 @@ class DesktopMainWindow(QMainWindow):
     def _on_icon_loaded(self, game_id: int, pixmap: QPixmap):
         """Handle icon loaded/fetched."""
         self.sidebar.set_game_icon(game_id, pixmap)
+
+    def _on_logo_loaded(self, game_id: int, pixmap: QPixmap):
+        """Handle logo loaded/fetched."""
+        if (self.game_detail.current_game and
+            self.game_detail.current_game.id == game_id):
+            self.game_detail.set_logo(pixmap)
+
+    def _on_sync_progress(self, current: int, total: int, game_title: str):
+        """Handle art sync progress."""
+        self.setWindowTitle(f"Game Library - Syncing art ({current}/{total})")
+
+    def _on_sync_finished(self, heroes: int, icons: int, logos: int):
+        """Handle art sync completion."""
+        self.setWindowTitle("Game Library")
+        total = heroes + icons + logos
+        if total > 0:
+            log.info(f"Art sync complete: {heroes} heroes, {icons} icons, {logos} logos downloaded")
 
     def _on_visible_games_changed(self, visible_games: list):
         """Load icons for visible games."""
@@ -123,11 +146,17 @@ class DesktopMainWindow(QMainWindow):
         if hero:
             self.game_detail.set_hero(hero)
 
+        # Load logo (lazy - evicts previous)
+        logo = self.cover_manager.load_logo(game)
+        if logo:
+            self.game_detail.set_logo(logo)
+
     def _on_change_art(self, game: Game):
         """Open art picker dialog for a game."""
         dialog = CoverPickerDialog(game, self)
         dialog.hero_selected.connect(lambda pixmap: self._on_hero_changed(game, pixmap))
         dialog.icon_selected.connect(lambda pixmap: self._on_icon_changed(game, pixmap))
+        dialog.logo_selected.connect(lambda pixmap: self._on_logo_changed(game, pixmap))
         dialog.exec()
 
     def _on_hero_changed(self, game: Game, pixmap: QPixmap):
@@ -141,6 +170,13 @@ class DesktopMainWindow(QMainWindow):
         """Handle icon selection from picker."""
         self.cover_manager.set_icon(game, pixmap)
         self.sidebar.set_game_icon(game.id, pixmap)
+
+    def _on_logo_changed(self, game: Game, pixmap: QPixmap):
+        """Handle logo selection from picker."""
+        self.cover_manager.set_logo(game, pixmap)
+        if (self.game_detail.current_game and
+            self.game_detail.current_game.id == game.id):
+            self.game_detail.set_logo(pixmap)
 
     def closeEvent(self, event):
         """Clean up on close."""

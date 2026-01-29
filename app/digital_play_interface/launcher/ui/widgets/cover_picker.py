@@ -8,9 +8,10 @@ from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QWidget, QGridLayout, QFrame, QProgressBar, QTabWidget,
+    QLineEdit,
 )
 
-from ...core.config import Config, get_covers_dir, get_icons_dir
+from ...core.config import Config, get_covers_dir, get_icons_dir, get_logos_dir
 from ...core.models import Game
 from ..themes import (
     STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
@@ -28,7 +29,7 @@ class ArtFetchThread(QThread):
         super().__init__(parent)
         self.game_title = game_title
         self.api_key = api_key
-        self.art_type = art_type  # "heroes" or "icons"
+        self.art_type = art_type  # "heroes", "icons", or "logos"
 
     def run(self):
         import requests
@@ -65,13 +66,13 @@ class ArtFetchThread(QThread):
                 self.error.emit(f"No {self.art_type} found", self.art_type)
                 return
 
-            # Fetch previews (use full URL for icons, thumb for heroes)
+            # Fetch previews (use full URL for icons/logos, thumb for heroes)
             items = []
             for item in data["data"][:20]:
                 url = item.get("url", "")
-                # For icons, fetch full image since they're small
+                # For icons/logos, fetch full image since they're small
                 # For heroes, use thumbnail to save bandwidth
-                preview_url = url if self.art_type == "icons" else item.get("thumb", url)
+                preview_url = url if self.art_type in ("icons", "logos") else item.get("thumb", url)
 
                 try:
                     preview_response = requests.get(preview_url, timeout=10)
@@ -215,12 +216,12 @@ class ArtTab(QWidget):
                 padding: 8px 16px;
                 font-weight: bold;
             }}
-            QPushButton:hover {{ background-color: #7fcff9; }}
+            QPushButton:hover {{ background-color: #b8b8b8; }}
             QPushButton:disabled {{ background-color: {STEAM_DARK_BG_LIGHT}; color: {STEAM_TEXT_DIM}; }}
         """)
         layout.addWidget(self.confirm_btn)
 
-    def start_fetch(self):
+    def start_fetch(self, search_title: str | None = None):
         """Start fetching art."""
         api_key = self.config.steamgriddb_api_key
         if not api_key:
@@ -228,10 +229,33 @@ class ArtTab(QWidget):
             self.progress_bar.hide()
             return
 
-        self._fetch_thread = ArtFetchThread(self.game.title, api_key, self.art_type)
+        title = search_title or self.game.title
+        self._fetch_thread = ArtFetchThread(title, api_key, self.art_type)
         self._fetch_thread.art_ready.connect(self._on_art_ready)
         self._fetch_thread.error.connect(self._on_error)
         self._fetch_thread.start()
+
+    def search_with_title(self, title: str):
+        """Clear current results and search with a new title."""
+        # Stop any running fetch
+        self.stop()
+
+        # Clear current options
+        for option in self.options:
+            self.grid_layout.removeWidget(option)
+            option.deleteLater()
+        self.options.clear()
+        self.selected_url = None
+        self.confirm_btn.setEnabled(False)
+
+        # Reset UI state
+        self.status_label.setText("Loading...")
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.show()
+        self.scroll_area.hide()
+
+        # Start new fetch
+        self.start_fetch(title)
 
     def _on_art_ready(self, items: list, game_id: int, art_type: str):
         if art_type != self.art_type:
@@ -276,8 +300,10 @@ class ArtTab(QWidget):
                 hash_name = hashlib.md5(self.game.normalized_title.encode()).hexdigest()
                 if self.art_type == "heroes":
                     path = get_covers_dir() / f"{hash_name}.jpg"
-                else:
+                elif self.art_type == "icons":
                     path = get_icons_dir() / f"{hash_name}.png"
+                else:  # logos
+                    path = get_logos_dir() / f"{hash_name}.png"
                 path.write_bytes(response.content)
 
                 pixmap = QPixmap()
@@ -299,10 +325,11 @@ class ArtTab(QWidget):
 
 
 class CoverPickerDialog(QDialog):
-    """Dialog for picking hero banner and icon separately."""
+    """Dialog for picking hero banner, icon, and logo separately."""
 
     hero_selected = pyqtSignal(QPixmap)
     icon_selected = pyqtSignal(QPixmap)
+    logo_selected = pyqtSignal(QPixmap)
 
     def __init__(self, game: Game, parent=None):
         super().__init__(parent)
@@ -334,6 +361,45 @@ class CoverPickerDialog(QDialog):
         layout.setSpacing(8)
         layout.setContentsMargins(8, 8, 8, 8)
 
+        # Search bar
+        search_row = QHBoxLayout()
+        search_label = QLabel("Search:")
+        search_label.setStyleSheet(f"color: {STEAM_TEXT};")
+        search_row.addWidget(search_label)
+
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Enter game name to search...")
+        self.search_input.setText(self.game.title)
+        self.search_input.setStyleSheet(f"""
+            QLineEdit {{
+                background-color: {STEAM_DARK_BG_LIGHT};
+                color: {STEAM_TEXT};
+                border: 1px solid {STEAM_DARK_BG_HOVER};
+                border-radius: 4px;
+                padding: 8px;
+            }}
+            QLineEdit:focus {{
+                border-color: {STEAM_ACCENT};
+            }}
+        """)
+        self.search_input.returnPressed.connect(self._on_search)
+        search_row.addWidget(self.search_input, 1)
+
+        search_btn = QPushButton("Search")
+        search_btn.clicked.connect(self._on_search)
+        search_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {STEAM_DARK_BG_LIGHT};
+                color: {STEAM_TEXT};
+                border: none;
+                border-radius: 4px;
+                padding: 8px 16px;
+            }}
+            QPushButton:hover {{ background-color: {STEAM_DARK_BG_HOVER}; }}
+        """)
+        search_row.addWidget(search_btn)
+        layout.addLayout(search_row)
+
         # Tabs
         self.tabs = QTabWidget()
 
@@ -346,6 +412,11 @@ class CoverPickerDialog(QDialog):
         self.icon_tab = ArtTab(self.game, "icons", 128, 128, 4)
         self.icon_tab.art_confirmed.connect(self._on_art_confirmed)
         self.tabs.addTab(self.icon_tab, "Icons")
+
+        # Logos tab
+        self.logo_tab = ArtTab(self.game, "logos", 200, 80, 3)
+        self.logo_tab.art_confirmed.connect(self._on_art_confirmed)
+        self.tabs.addTab(self.logo_tab, "Logos")
 
         layout.addWidget(self.tabs)
 
@@ -367,14 +438,28 @@ class CoverPickerDialog(QDialog):
     def _start_fetch(self):
         self.hero_tab.start_fetch()
         self.icon_tab.start_fetch()
+        self.logo_tab.start_fetch()
+
+    def _on_search(self):
+        """Handle search button click or Enter press."""
+        search_term = self.search_input.text().strip()
+        if not search_term:
+            return
+
+        self.hero_tab.search_with_title(search_term)
+        self.icon_tab.search_with_title(search_term)
+        self.logo_tab.search_with_title(search_term)
 
     def _on_art_confirmed(self, pixmap: QPixmap, art_type: str):
         if art_type == "heroes":
             self.hero_selected.emit(pixmap)
-        else:
+        elif art_type == "icons":
             self.icon_selected.emit(pixmap)
+        else:  # logos
+            self.logo_selected.emit(pixmap)
 
     def closeEvent(self, event):
         self.hero_tab.stop()
         self.icon_tab.stop()
+        self.logo_tab.stop()
         super().closeEvent(event)
