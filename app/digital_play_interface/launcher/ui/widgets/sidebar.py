@@ -1,0 +1,287 @@
+"""Sidebar widget with search and game list."""
+
+import logging
+
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
+from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QPen
+from PyQt6.QtWidgets import (
+    QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
+)
+
+from ...core.models import Game
+from ...core.sources import get_source_color, get_source_name, SOURCES
+from ..themes import STEAM_TEXT_DIM, STEAM_TEXT
+
+log = logging.getLogger("launcher.sidebar")
+
+# Icon size in sidebar
+ICON_SIZE = 24
+DOT_SIZE = 3
+DOT_SPACING = 1
+DOT_MARGIN = 4
+DOTS_PER_ROW = 4  # 14 sources in 4 columns (4 rows)
+
+
+class GameItemDelegate(QStyledItemDelegate):
+    """Custom delegate to draw source color dots before game icon."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        # Fixed order for consistent dot positions
+        self._source_order = list(SOURCES.keys())
+        self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index):
+        """Paint item with source dots, icon, and title."""
+        painter.save()
+
+        # Draw selection/hover background
+        if option.state & QStyle.StateFlag.State_Selected:
+            painter.fillRect(option.rect, option.palette.highlight())
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            painter.fillRect(option.rect, QColor("#3d6a89"))
+
+        game = index.data(Qt.ItemDataRole.UserRole)
+        if not game:
+            painter.restore()
+            return
+
+        rect = option.rect
+        y_center = rect.center().y()
+
+        # Draw source dots in 4x4 grid
+        source_ids = game.source_ids
+        dot_start_x = rect.left() + DOT_MARGIN
+        cell_size = DOT_SIZE + DOT_SPACING
+        grid_height = self._num_rows * cell_size
+        grid_top = y_center - grid_height // 2
+
+        for i, source_id in enumerate(self._source_order):
+            row = i // DOTS_PER_ROW
+            col = i % DOTS_PER_ROW
+            dot_x = dot_start_x + col * cell_size
+            dot_y = grid_top + row * cell_size
+
+            if source_id in source_ids:
+                color = QColor(get_source_color(source_id))
+                painter.setBrush(QBrush(color))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(dot_x, int(dot_y), DOT_SIZE, DOT_SIZE)
+
+        # Calculate dots column width
+        dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
+
+        # Draw icon
+        icon = index.data(Qt.ItemDataRole.DecorationRole)
+        icon_x = rect.left() + dots_width
+        icon_y = y_center - ICON_SIZE // 2
+        if icon and not icon.isNull():
+            icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
+
+        # Draw title
+        text = index.data(Qt.ItemDataRole.DisplayRole)
+        text_x = icon_x + ICON_SIZE + 8
+        text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
+        painter.setPen(QColor(STEAM_TEXT))
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
+
+        painter.restore()
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
+        """Return size hint for item."""
+        return QSize(option.rect.width(), ICON_SIZE + 8)
+
+
+class Sidebar(QFrame):
+    """Left sidebar with search box, source filter, and game list."""
+
+    game_selected = pyqtSignal(Game)
+    visible_games_changed = pyqtSignal(list)  # list of visible Game objects
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("sidebar_frame")
+        self.games: list[Game] = []
+        self._game_items: dict[int, QListWidgetItem] = {}
+        self._game_icons: dict[int, QIcon] = {}
+        self._current_source_filter: str | None = None
+        self._scroll_timer: QTimer | None = None
+
+        self.setMinimumWidth(250)
+        self.setMaximumWidth(400)
+
+        # Layout
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # Search box
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText("Search games...")
+        self.search_box.textChanged.connect(self._on_search_changed)
+        self.search_box.setContentsMargins(8, 8, 8, 8)
+        layout.addWidget(self.search_box)
+
+        # Source filter dropdown
+        self.source_filter = QComboBox()
+        self.source_filter.addItem("All Sources", None)
+        for source_id in SOURCES.keys():
+            self.source_filter.addItem(get_source_name(source_id), source_id)
+        self.source_filter.currentIndexChanged.connect(self._on_source_filter_changed)
+        self.source_filter.setContentsMargins(8, 0, 8, 8)
+        layout.addWidget(self.source_filter)
+
+        # Game count label
+        self.count_label = QLabel("0 games")
+        self.count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; padding: 8px;")
+        layout.addWidget(self.count_label)
+
+        # Game list with icons and source dots
+        self.game_list = QListWidget()
+        self.game_list.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.game_list.setItemDelegate(GameItemDelegate(self.game_list))
+        self.game_list.setMouseTracking(True)  # For hover effects
+        self.game_list.itemClicked.connect(self._on_item_clicked)
+        self.game_list.verticalScrollBar().valueChanged.connect(self._on_scroll)
+        layout.addWidget(self.game_list)
+
+    def set_games(self, games: list[Game]):
+        """Set the game list."""
+        log.info(f"Sidebar.set_games: received {len(games)} games")
+        self.games = games
+        self._game_icons: dict[int, QIcon] = {}
+        self._rebuild_list()
+
+    def _rebuild_list(self):
+        """Rebuild the game list with current filter and sort."""
+        self._game_items.clear()
+        self.game_list.clear()
+
+        source_filter = self._current_source_filter
+        query = self.search_box.text().lower().strip()
+
+        # Filter and sort games
+        if source_filter:
+            # Filter to games in this source, sort by rank in that source
+            filtered = []
+            for game in self.games:
+                ranking = game.get_ranking(source_filter)
+                if ranking:
+                    filtered.append((game, ranking.rank))
+            filtered.sort(key=lambda x: x[1])  # Sort by rank
+            games_to_show = [g for g, _ in filtered]
+            log.debug(f"Sidebar._rebuild_list: filtered to {len(games_to_show)} games for source {source_filter}")
+        else:
+            # Show all, sorted by source count then title
+            games_to_show = sorted(self.games, key=lambda g: (-g.source_count, g.title.lower()))
+
+        for game in games_to_show:
+            # Apply search filter
+            if query and query not in game.normalized_title:
+                continue
+
+            item = QListWidgetItem(game.title)
+            item.setData(Qt.ItemDataRole.UserRole, game)
+            if game.id in self._game_icons:
+                item.setIcon(self._game_icons[game.id])
+            self._game_items[game.id] = item
+            self.game_list.addItem(item)
+
+        log.debug(f"Sidebar._rebuild_list: showing {self.game_list.count()} games")
+        self._update_count()
+        # Emit visible games after a short delay (let UI settle)
+        QTimer.singleShot(100, self._emit_visible_games)
+
+    def _update_count(self):
+        """Update the game count label."""
+        visible = self.game_list.count()
+        total = len(self.games)
+
+        if self._current_source_filter:
+            source_name = get_source_name(self._current_source_filter)
+            self.count_label.setText(f"{visible} games in {source_name}")
+        elif visible == total:
+            self.count_label.setText(f"{total} games")
+        else:
+            self.count_label.setText(f"{visible} of {total} games")
+
+    def _on_source_filter_changed(self, index: int):
+        """Handle source filter selection."""
+        self._current_source_filter = self.source_filter.currentData()
+        self._rebuild_list()
+
+    def _on_search_changed(self, text: str):
+        """Handle search text changes."""
+        self._rebuild_list()
+
+    def _on_item_clicked(self, item: QListWidgetItem):
+        """Handle list item click."""
+        game = item.data(Qt.ItemDataRole.UserRole)
+        if game:
+            self.game_selected.emit(game)
+
+    def select_game(self, game: Game | None):
+        """Select a game in the list."""
+        if game and game.id in self._game_items:
+            item = self._game_items[game.id]
+            self.game_list.setCurrentItem(item)
+            self.game_list.scrollToItem(item)
+        else:
+            self.game_list.clearSelection()
+
+    def clear_search(self):
+        """Clear the search box."""
+        self.search_box.clear()
+
+    def set_game_icon(self, game_id: int, pixmap: QPixmap):
+        """Set icon for a game in the list."""
+        # Scale pixmap to icon size
+        scaled = pixmap.scaled(
+            ICON_SIZE, ICON_SIZE,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation
+        )
+        icon = QIcon(scaled)
+        self._game_icons[game_id] = icon
+
+        # Update item if it exists
+        if game_id in self._game_items:
+            self._game_items[game_id].setIcon(icon)
+
+    def _on_scroll(self):
+        """Handle scroll events - debounce and emit visible games."""
+        # Cancel pending timer
+        if self._scroll_timer is not None:
+            self._scroll_timer.stop()
+
+        # Start new timer - only emit after scrolling stops for 150ms
+        self._scroll_timer = QTimer()
+        self._scroll_timer.setSingleShot(True)
+        self._scroll_timer.timeout.connect(self._emit_visible_games)
+        self._scroll_timer.start(150)
+
+    def _emit_visible_games(self):
+        """Emit signal with currently visible games."""
+        visible_games = []
+        viewport = self.game_list.viewport()
+        if not viewport:
+            return
+
+        # Get visible rect
+        visible_rect = viewport.rect()
+
+        # Find visible items
+        for i in range(self.game_list.count()):
+            item = self.game_list.item(i)
+            item_rect = self.game_list.visualItemRect(item)
+
+            # Check if item is visible
+            if item_rect.intersects(visible_rect):
+                game = item.data(Qt.ItemDataRole.UserRole)
+                if game:
+                    visible_games.append(game)
+
+        if visible_games:
+            log.debug(f"Sidebar._emit_visible_games: {len(visible_games)} games visible")
+            self.visible_games_changed.emit(visible_games)

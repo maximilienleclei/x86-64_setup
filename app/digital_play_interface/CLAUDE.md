@@ -16,6 +16,11 @@ The launcher will display games in a grid with colored indicators showing which 
 - 14 working scrapers across 8 websites
 - Title normalization for cross-source matching
 - Caching system to avoid re-fetching data
+- **Launcher UI** (PyQt6) with:
+  - Sidebar with search, source filter, and game list with source color dots
+  - Detail panel with hero banners and rankings table
+  - Lazy loading for art (heroes and icons from SteamGridDB)
+  - Art picker for customizing game artwork
 
 ### Working Scrapers
 
@@ -37,9 +42,9 @@ The launcher will display games in a grid with colored indicators showing which 
 | Wikipedia | `wikipedia_bestselling` | Best-selling games (copies sold) | 50 |
 
 ### Not Yet Implemented
-- Game launcher UI (planned: Python + PyQt6, controller support via InputPlumber)
-- Cover art fetching (likely SteamGridDB)
-- Game launch configuration (mapping games to Steam IDs, Flatpak apps, etc.)
+- Game launching (mapping games to Steam IDs, Flatpak apps, launch commands)
+- Big Picture mode with controller support (InputPlumber DBus)
+- Gamescope integration for Steam Deck
 
 ## Architecture
 
@@ -58,7 +63,10 @@ video_games/
 │   └── wikipedia.py       # Wikipedia Best-Selling scraper
 ├── scraper_cache.json     # Cached data (play counts, ratings) to speed up re-scrapes
 ├── games.db               # SQLite database
-└── launcher/              # (Not yet created) Game launcher UI
+├── art/                   # Downloaded artwork (gitignored)
+│   ├── covers/            # Hero banners
+│   └── icons/             # Game icons
+└── launcher/              # PyQt6 game library UI (see launcher/CLAUDE.md)
 ```
 
 ## Database Schema
@@ -185,11 +193,23 @@ This allows running scrapers independently without losing data from other source
 - **SteamDB Cloudflare**: Creates fresh browser context per scraper to avoid blocking
 - **First-seen title wins**: Display title comes from whichever source scraped the game first
 
-## Planned Launcher Features
+## Launcher
 
-- Grid UI with game cover art
-- Colored dots per source a game appears on
-- Detail view showing rankings across all sources
+The launcher is a PyQt6 application. See `launcher/CLAUDE.md` for full documentation.
+
+```bash
+source ~/video_games_venv/bin/activate
+python -m launcher.main
+```
+
+### Implemented Features
+- Sidebar with search box and source filter dropdown
+- Source color dots (4x4 grid) showing which rankings each game appears in
+- Detail view with hero banner and rankings table
+- Lazy loading for artwork (instant startup, loads on-demand)
+- SteamGridDB integration for fetching/changing art
+
+### Not Yet Implemented
+- Game launching (map games to Steam IDs, Flatpak apps, commands)
 - Controller navigation via InputPlumber (DBus)
-- Launch games with gamescope (when in game mode) or directly (KDE desktop)
-- XDG-compliant config in `~/.config/`
+- Big Picture mode for Steam Deck / gamescope

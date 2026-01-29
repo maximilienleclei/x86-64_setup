@@ -28,5 +28,5 @@ games.db
 scraper_cache.json
 games_cache.json
 
-# Cached artwork
-launcher/cache/
+# Downloaded artwork
+art/
