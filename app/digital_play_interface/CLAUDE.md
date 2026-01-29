@@ -13,7 +13,7 @@ The launcher will display games in a grid with colored indicators showing which 
 ### Completed
 - Database schema with per-source historical tracking (current + previous per source)
 - Scraper framework with modular per-source scrapers
-- 13 working scrapers across 7 websites
+- 14 working scrapers across 8 websites
 - Title normalization for cross-source matching
 - Caching system to avoid re-fetching data
 
@@ -34,10 +34,10 @@ The launcher will display games in a grid with colored indicators showing which 
 | SteamDB | `steamdb_peak` | Highest peak players | 200 |
 | Steam250 | `steam250_top250` | Top 250 rated | 200 |
 | Steam250 | `steam250_reviews` | Most reviewed | 200 |
+| Wikipedia | `wikipedia_bestselling` | Best-selling games (copies sold) | 50 |
 
 ### Not Yet Implemented
 - Game launcher UI (planned: Python + PyQt6, controller support via InputPlumber)
-- Wikipedia scraper (best-selling games)
 - Cover art fetching (likely SteamGridDB)
 - Game launch configuration (mapping games to Steam IDs, Flatpak apps, etc.)
 
@@ -54,7 +54,8 @@ video_games/
 │   ├── grouvee.py         # Grouvee Top 250 scraper
 │   ├── hltb.py            # HLTB Completed, Reviews & Rating scrapers
 │   ├── steamdb.py         # SteamDB Rating, Reviews & Peak scrapers
-│   └── steam250.py        # Steam250 Top 250 & Reviews scrapers
+│   ├── steam250.py        # Steam250 Top 250 & Reviews scrapers
+│   └── wikipedia.py       # Wikipedia Best-Selling scraper
 ├── scraper_cache.json     # Cached data (play counts, ratings) to speed up re-scrapes
 ├── games.db               # SQLite database
 └── launcher/              # (Not yet created) Game launcher UI
@@ -117,6 +118,7 @@ Available scraper IDs:
 - `hltb_completed`, `hltb_reviews`, `hltb_rating`
 - `steamdb_rating`, `steamdb_reviews`, `steamdb_peak`
 - `steam250_top250`, `steam250_reviews`
+- `wikipedia_bestselling`
 
 ## Adding a New Scraper
 

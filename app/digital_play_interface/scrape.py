@@ -23,6 +23,7 @@ from scrapers.grouvee import GrouveeScraper
 from scrapers.hltb import HLTBCompletedScraper, HLTBReviewsScraper, HLTBRatingScraper
 from scrapers.steamdb import SteamDBRatingScraper, SteamDBReviewsScraper, SteamDBPeakScraper
 from scrapers.steam250 import Steam250Top250Scraper, Steam250ReviewsScraper
+from scrapers.wikipedia import WikipediaBestSellingScraper
 
 # Cache file for scraper data (plays counts, etc.)
 CACHE_FILE = Path(__file__).parent / "scraper_cache.json"
@@ -57,6 +58,7 @@ SCRAPERS = [
     SteamDBPeakScraper,
     Steam250Top250Scraper,
     Steam250ReviewsScraper,
+    WikipediaBestSellingScraper,
     # Add more scrapers here as they're implemented
 ]
 
