@@ -13,6 +13,23 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
+# Cache file for storing plays counts and other metadata
+CACHE_FILE = Path(__file__).parent / "games_cache.json"
+
+
+def load_cache() -> dict:
+    """Load the games cache from disk."""
+    if CACHE_FILE.exists():
+        with open(CACHE_FILE) as f:
+            return json.load(f)
+    return {"backloggd_plays": {}}
+
+
+def save_cache(cache: dict):
+    """Save the games cache to disk."""
+    with open(CACHE_FILE, "w") as f:
+        json.dump(cache, f, indent=2)
+
 
 def scrape_steam250_top250(page):
     """Scrape Steam250 Top 250 games."""
@@ -73,9 +90,55 @@ def scrape_steam250_reviews(page):
     return games
 
 
-def scrape_backloggd(page, sort_type="rating"):
-    """Scrape Backloggd games by rating or popularity."""
-    print(f"Scraping Backloggd ({sort_type})...")
+def parse_plays_count(plays_text: str) -> int:
+    """Parse plays count from text like '73K' or '1.2K' to integer."""
+    plays_text = plays_text.strip().upper()
+    multiplier = 1
+    if plays_text.endswith('K'):
+        multiplier = 1000
+        plays_text = plays_text[:-1]
+    elif plays_text.endswith('M'):
+        multiplier = 1000000
+        plays_text = plays_text[:-1]
+    try:
+        return int(float(plays_text) * multiplier)
+    except ValueError:
+        return 0
+
+
+def get_backloggd_game_stats(page, game_url: str) -> dict:
+    """Fetch plays count and rating from a Backloggd game detail page."""
+    stats = {"plays": 0, "rating": None}
+    try:
+        page.goto(f"https://backloggd.com{game_url}", wait_until="domcontentloaded", timeout=30000)
+        time.sleep(1)
+
+        stats_text = page.inner_text('body')
+
+        # Look for "Plays: XXK" pattern
+        plays_match = re.search(r'Plays[:\s]+(\d+\.?\d*[KkMm]?)', stats_text)
+        if plays_match:
+            stats["plays"] = parse_plays_count(plays_match.group(1))
+
+        # Look for "Avg Rating: X.X" or similar pattern
+        rating_match = re.search(r'(?:Avg\s*)?Rating[:\s]+(\d+\.?\d*)\s*(?:/\s*5)?', stats_text, re.IGNORECASE)
+        if rating_match:
+            stats["rating"] = float(rating_match.group(1))
+
+        return stats
+    except Exception as e:
+        print(f"    Error fetching stats for {game_url}: {e}")
+        return stats
+
+
+def scrape_backloggd(page, sort_type="rating", min_plays=3000, cache=None):
+    """Scrape Backloggd games by rating or popularity, filtering by minimum plays."""
+    print(f"Scraping Backloggd ({sort_type}, min {min_plays} plays)...")
+
+    if cache is None:
+        cache = load_cache()
+
+    plays_cache = cache.setdefault("backloggd_plays", {})
 
     if sort_type == "rating":
         base_url = "https://backloggd.com/games/lib/rating/category:main_game/"
@@ -83,31 +146,79 @@ def scrape_backloggd(page, sort_type="rating"):
         base_url = "https://backloggd.com/games/lib/popular/category:main_game/"
 
     try:
-        games = []
+        candidates = []  # (title, url) pairs
         seen = set()
         max_pages = 5  # Get top ~300 games (60 per page)
 
+        # First pass: collect game URLs
         for page_num in range(1, max_pages + 1):
             url = f"{base_url}?page={page_num}" if page_num > 1 else base_url
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
             time.sleep(2)
 
-            # Get game titles from div.game-text-centered
-            elements = page.query_selector_all('div.game-text-centered')
+            # Get game cards with links
+            game_cards = page.query_selector_all('a[href^="/games/"]')
 
-            for el in elements:
+            for card in game_cards:
                 try:
-                    title = el.inner_text().strip()
-                    if title and title not in seen:
+                    href = card.get_attribute('href')
+                    # Skip non-game links
+                    if not href or '/games/lib/' in href or href == '/games/':
+                        continue
+
+                    title_el = card.query_selector('div.game-text-centered')
+                    if title_el:
+                        title = title_el.inner_text().strip()
+                    else:
+                        # Try getting title from the card itself
+                        title = card.inner_text().strip()
+
+                    if title and title not in seen and href not in seen:
                         seen.add(title)
-                        games.append({
-                            "rank": len(games) + 1,
-                            "title": title
-                        })
+                        seen.add(href)
+                        candidates.append((title, href))
                 except:
                     continue
 
-        print(f"  Found {len(games)} games")
+        print(f"  Found {len(candidates)} candidates, checking plays count...")
+
+        # Second pass: filter by plays count (using cache when available)
+        games = []
+        cache_hits = 0
+        cache_misses = 0
+
+        for title, game_url in candidates:
+            # Check cache first
+            if game_url in plays_cache and isinstance(plays_cache[game_url], dict):
+                stats = plays_cache[game_url]
+                cache_hits += 1
+            else:
+                stats = get_backloggd_game_stats(page, game_url)
+                plays_cache[game_url] = stats
+                cache_misses += 1
+                # Save cache periodically
+                if cache_misses % 10 == 0:
+                    save_cache(cache)
+
+            plays = stats.get("plays", 0)
+            rating = stats.get("rating")
+
+            if plays >= min_plays:
+                games.append({
+                    "rank": len(games) + 1,
+                    "title": title,
+                    "plays": plays,
+                    "rating": rating
+                })
+                rating_str = f", rating {rating}" if rating else ""
+                print(f"    ✓ {title}: {plays:,} plays{rating_str}")
+            else:
+                print(f"    ✗ {title}: {plays:,} plays (below {min_plays})")
+
+        # Save final cache
+        save_cache(cache)
+        print(f"  Cache stats: {cache_hits} hits, {cache_misses} misses")
+        print(f"  Final count: {len(games)} games with >= {min_plays} plays")
         return games
     except Exception as e:
         print(f"  Error: {e}")

@@ -21,6 +21,12 @@ build/
 # Project specific
 debug_html/
 *.xlsx
+*.csv
+
+# Database and cache
+games.db
+scraper_cache.json
+games_cache.json
 
 # Cached artwork
 launcher/cache/
