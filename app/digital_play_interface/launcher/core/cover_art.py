@@ -449,12 +449,17 @@ class CoverArtManager(QObject):
         self._sync_thread = ArtSyncThread(games, api_key)
         self._sync_thread.progress.connect(self.sync_progress.emit)
         self._sync_thread.finished_sync.connect(self._on_sync_finished)
+        # Clean up thread reference after QThread fully finishes (not just when run() emits signal)
+        self._sync_thread.finished.connect(self._on_sync_thread_finished)
         self._sync_thread.start()
         log.info("CoverArtManager: Started art sync")
 
     def _on_sync_finished(self, heroes: int, icons: int, logos: int):
-        """Handle sync completion."""
+        """Handle sync completion signal (emitted during run())."""
         self.sync_finished.emit(heroes, icons, logos)
+
+    def _on_sync_thread_finished(self):
+        """Clean up thread after QThread fully finishes."""
         self._sync_thread = None
 
     def stop(self):

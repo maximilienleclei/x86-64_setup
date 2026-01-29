@@ -65,8 +65,8 @@ class DesktopMainWindow(QMainWindow):
         self.game_detail = GameDetail()
         self.splitter.addWidget(self.game_detail)
 
-        # Set splitter sizes (sidebar: 300, detail: stretch)
-        self.splitter.setSizes([300, 900])
+        # Set splitter sizes (sidebar: 250 minimum, detail: stretch)
+        self.splitter.setSizes([250, 950])
         self.splitter.setStretchFactor(0, 0)  # Sidebar doesn't stretch
         self.splitter.setStretchFactor(1, 1)  # Detail stretches
 
@@ -82,6 +82,11 @@ class DesktopMainWindow(QMainWindow):
         # Update sidebar
         self.sidebar.set_games(self.games)
         log.info("DesktopMainWindow: games set in sidebar")
+
+        # Select first game by default
+        if self.games:
+            self.sidebar.select_game(self.games[0])
+            self._on_game_selected(self.games[0])
 
     def _connect_signals(self):
         """Connect widget signals."""

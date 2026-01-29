@@ -55,6 +55,7 @@ class HeroBackgroundWidget(QWidget):
         self._scaled_hero: QPixmap | None = None
         self._scaled_blurred: QPixmap | None = None
         self._last_width = 0
+        self._last_dpr = 1.0
 
     def set_hero(self, pixmap: QPixmap | None):
         """Set the hero image."""
@@ -66,6 +67,7 @@ class HeroBackgroundWidget(QWidget):
         self._scaled_hero = None
         self._scaled_blurred = None
         self._last_width = 0
+        self._last_dpr = 1.0
         self.update()
 
     def set_logo(self, pixmap: QPixmap | None):
@@ -80,37 +82,45 @@ class HeroBackgroundWidget(QWidget):
         self._logo_pixmap = None
         self._scaled_hero = None
         self._scaled_blurred = None
+        self._last_dpr = 1.0
         self.update()
 
-    def _prepare_scaled_images(self, width: int):
-        """Prepare scaled versions of hero images for current width."""
+    def _prepare_scaled_images(self, width: int, dpr: float):
+        """Prepare scaled versions of hero images for current width and device pixel ratio."""
         if not self._hero_pixmap or self._hero_pixmap.isNull():
             self._scaled_hero = None
             self._scaled_blurred = None
             return
 
+        # Scale to physical pixels for sharp rendering on HiDPI displays
+        physical_width = int(width * dpr)
+        physical_height = int(HERO_TOTAL_HEIGHT * dpr)
+
         # Scale hero to fill width while maintaining aspect ratio
         scaled = self._hero_pixmap.scaledToWidth(
-            width, Qt.TransformationMode.SmoothTransformation
+            physical_width, Qt.TransformationMode.SmoothTransformation
         )
 
         # If image is shorter than total height, scale to height instead
-        if scaled.height() < HERO_TOTAL_HEIGHT:
+        if scaled.height() < physical_height:
             scaled = self._hero_pixmap.scaledToHeight(
-                HERO_TOTAL_HEIGHT, Qt.TransformationMode.SmoothTransformation
+                physical_height, Qt.TransformationMode.SmoothTransformation
             )
 
+        # Set device pixel ratio so Qt knows this is a HiDPI image
+        scaled.setDevicePixelRatio(dpr)
         self._scaled_hero = scaled
 
         # Scale blurred version the same way
         if self._hero_blurred and not self._hero_blurred.isNull():
             blurred = self._hero_blurred.scaledToWidth(
-                width, Qt.TransformationMode.SmoothTransformation
+                physical_width, Qt.TransformationMode.SmoothTransformation
             )
-            if blurred.height() < HERO_TOTAL_HEIGHT:
+            if blurred.height() < physical_height:
                 blurred = self._hero_blurred.scaledToHeight(
-                    HERO_TOTAL_HEIGHT, Qt.TransformationMode.SmoothTransformation
+                    physical_height, Qt.TransformationMode.SmoothTransformation
                 )
+            blurred.setDevicePixelRatio(dpr)
             self._scaled_blurred = blurred
 
     def paintEvent(self, event):
@@ -137,28 +147,38 @@ class HeroBackgroundWidget(QWidget):
                 Qt.AlignmentFlag.AlignCenter, "No hero image"
             )
         else:
-            # Prepare scaled images if width changed
-            if width != self._last_width:
-                self._prepare_scaled_images(width)
+            # Get device pixel ratio for HiDPI support
+            dpr = self.devicePixelRatioF()
+
+            # Prepare scaled images if width or DPR changed
+            if width != self._last_width or dpr != self._last_dpr:
+                self._prepare_scaled_images(width, dpr)
                 self._last_width = width
+                self._last_dpr = dpr
 
             if self._scaled_hero:
-                # Calculate source rect (center crop)
+                # Calculate physical pixel dimensions for source rects
+                physical_width = int(width * dpr)
+                physical_total_height = int(HERO_TOTAL_HEIGHT * dpr)
+                physical_clear_height = int(HERO_CLEAR_HEIGHT * dpr)
+
+                # Calculate source rect (center crop) - all in physical pixels
                 src_width = self._scaled_hero.width()
                 src_height = self._scaled_hero.height()
-                x_offset = max(0, (src_width - width) // 2)
-                y_offset = max(0, (src_height - HERO_TOTAL_HEIGHT) // 2)
+                x_offset = max(0, (src_width - physical_width) // 2)
+                y_offset = max(0, (src_height - physical_total_height) // 2)
 
                 # Draw clear section (top)
+                # Source rect in physical pixels, dest rect in logical pixels
                 clear_height = min(HERO_CLEAR_HEIGHT, hero_zone_height)
-                clear_src = QRectF(x_offset, y_offset, width, clear_height)
+                clear_src = QRectF(x_offset, y_offset, physical_width, int(clear_height * dpr))
                 clear_dst = QRectF(0, 0, width, clear_height)
                 painter.drawPixmap(clear_dst, self._scaled_hero, clear_src)
 
                 # Draw blurred section (bottom of hero zone)
                 if hero_zone_height > HERO_CLEAR_HEIGHT and self._scaled_blurred:
                     blur_height = min(HERO_BLUR_HEIGHT, hero_zone_height - HERO_CLEAR_HEIGHT)
-                    blur_src = QRectF(x_offset, y_offset + HERO_CLEAR_HEIGHT, width, blur_height)
+                    blur_src = QRectF(x_offset, y_offset + physical_clear_height, physical_width, int(blur_height * dpr))
                     blur_dst = QRectF(0, HERO_CLEAR_HEIGHT, width, blur_height)
                     painter.drawPixmap(blur_dst, self._scaled_blurred, blur_src)
 
@@ -170,19 +190,25 @@ class HeroBackgroundWidget(QWidget):
 
         # Draw logo on clear section
         if self._logo_pixmap and not self._logo_pixmap.isNull():
+            # Get device pixel ratio for HiDPI support
+            dpr = self.devicePixelRatioF()
+
             # Scale logo to fit nicely (max 60% width, max 140px height)
-            max_logo_width = int(width * 0.6)
-            max_logo_height = 140
+            # Use physical pixels for sharp rendering
+            max_logo_width = int(width * 0.6 * dpr)
+            max_logo_height = int(140 * dpr)
             logo_scaled = self._logo_pixmap.scaled(
                 max_logo_width, max_logo_height,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation
             )
-            # Position logo in lower part of clear section
-            logo_x = (width - logo_scaled.width()) // 2
-            logo_y = HERO_CLEAR_HEIGHT - logo_scaled.height() - 30
+            logo_scaled.setDevicePixelRatio(dpr)
+
+            # Position logo in lower part of clear section (in logical coordinates)
+            logo_x = (width - logo_scaled.width() / dpr) / 2
+            logo_y = HERO_CLEAR_HEIGHT - logo_scaled.height() / dpr - 30
             if logo_y > 10:  # Make sure logo isn't too high
-                painter.drawPixmap(logo_x, logo_y, logo_scaled)
+                painter.drawPixmap(int(logo_x), int(logo_y), logo_scaled)
 
 
 class ContentOverlayWidget(QWidget):

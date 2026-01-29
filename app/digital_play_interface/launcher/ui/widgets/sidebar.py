@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QPen
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel,
-    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox, QApplication,
 )
 
 from ...core.models import Game
@@ -245,12 +245,20 @@ class Sidebar(QFrame):
 
     def set_game_icon(self, game_id: int, pixmap: QPixmap):
         """Set icon for a game in the list."""
-        # Scale pixmap to icon size
+        # Get device pixel ratio for HiDPI support
+        dpr = 1.0
+        screen = QApplication.primaryScreen()
+        if screen:
+            dpr = screen.devicePixelRatio()
+
+        # Scale pixmap to physical pixel size for sharp rendering
+        physical_size = int(ICON_SIZE * dpr)
         scaled = pixmap.scaled(
-            ICON_SIZE, ICON_SIZE,
+            physical_size, physical_size,
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation
         )
+        scaled.setDevicePixelRatio(dpr)
         icon = QIcon(scaled)
         self._game_icons[game_id] = icon
 
