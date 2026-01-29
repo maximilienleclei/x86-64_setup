@@ -11,10 +11,14 @@ from PyQt6.QtWidgets import (
 from ...core.database import LauncherDB
 from ...core.models import Game
 from ...core.cover_art import CoverArtManager
+from ...core.navigation import NavigationManager, FocusPanel
+from ...core.process import ProcessManager, LaunchConfig
+from ...core.game_config import GameConfigManager
 from ..themes import get_dark_stylesheet
 from ..widgets.sidebar import Sidebar
 from ..widgets.game_detail import GameDetail
 from ..widgets.cover_picker import CoverPickerDialog
+from ..widgets.game_setup_dialog import GameSetupDialog
 
 log = logging.getLogger("launcher.main_window")
 
@@ -28,11 +32,19 @@ class DesktopMainWindow(QMainWindow):
         self.db = LauncherDB()
         self.games: list[Game] = []
         self.cover_manager = CoverArtManager()
+        self.navigation = NavigationManager(self)
+        self.process_manager = ProcessManager(self)
+        self.game_config_manager = GameConfigManager()
+        self._selected_game: Game | None = None
+        self._pending_game: Game | None = None  # Game waiting for detail load
+        self._detail_timer: QTimer | None = None  # Debounce timer for detail panel
+        self._controller_scrolling: bool = False  # True when holding a direction
 
         self._setup_window()
         self._setup_ui()
         self._load_games()
         self._connect_signals()
+        self._setup_navigation()
         log.info("DesktopMainWindow: initialization complete")
 
     def _setup_window(self):
@@ -96,6 +108,8 @@ class DesktopMainWindow(QMainWindow):
 
         # Detail panel signals
         self.game_detail.change_cover_requested.connect(self._on_change_art)
+        self.game_detail.play_requested.connect(self._on_play_game)
+        self.game_detail.setup_requested.connect(self._on_setup_game)
 
         # Cover manager signals
         self.cover_manager.cover_loaded.connect(self._on_hero_loaded)
@@ -106,6 +120,28 @@ class DesktopMainWindow(QMainWindow):
 
         # Start art sync in background
         self.cover_manager.start_sync(self.games)
+
+        # Process manager signals
+        self.process_manager.game_started.connect(self._on_game_started)
+        self.process_manager.game_stopped.connect(self._on_game_stopped)
+        self.process_manager.ready_to_show.connect(self._on_ready_to_show)
+
+        # Navigation signals
+        self.navigation.select_pressed.connect(self._on_nav_select)
+        self.navigation.back_pressed.connect(self._on_nav_back)
+        self.navigation.start_pressed.connect(self._on_nav_start)
+        self.navigation.focus_changed.connect(self._on_focus_changed)
+        self.navigation.source_filter_prev.connect(self._on_source_filter_prev)
+        self.navigation.source_filter_next.connect(self._on_source_filter_next)
+        self.navigation.scrolling_started.connect(self._on_scrolling_started)
+        self.navigation.direction_released.connect(self._on_direction_released)
+        self.navigation.controller_status.connect(self._on_controller_status)
+
+    def _setup_navigation(self):
+        """Set up gamepad navigation."""
+        self.navigation.set_sidebar_list(self.sidebar.game_list)
+        self.navigation.start()
+        log.info("Navigation manager initialized")
 
     def _on_hero_loaded(self, game_id: int, pixmap: QPixmap):
         """Handle hero loaded/fetched."""
@@ -143,8 +179,38 @@ class DesktopMainWindow(QMainWindow):
 
     def _on_game_selected(self, game: Game):
         """Handle game selection from sidebar."""
-        log.debug(f"DesktopMainWindow: game selected: {game.title}")
+        self._selected_game = game
+        self._pending_game = game
+
+        # If controller is scrolling, don't load yet - wait for direction release
+        if self._controller_scrolling:
+            return
+
+        # Mouse click or other selection - load immediately
+        self._load_detail_for_pending_game()
+
+    def _on_scrolling_started(self):
+        """Handle controller navigation starting."""
+        self._controller_scrolling = True
+
+    def _on_direction_released(self):
+        """Handle controller direction released - load pending game immediately."""
+        self._controller_scrolling = False
+        if self._pending_game:
+            self._load_detail_for_pending_game()
+
+    def _load_detail_for_pending_game(self):
+        """Load detail panel for the pending game (called after debounce)."""
+        game = self._pending_game
+        if not game:
+            return
+
+        log.debug(f"DesktopMainWindow: loading detail for: {game.title}")
         self.game_detail.set_game(game)
+
+        # Update play/setup button state
+        is_configured = self.game_config_manager.has_config(game.normalized_title)
+        self.game_detail.set_game_configured(is_configured)
 
         # Load hero (lazy - evicts previous)
         hero = self.cover_manager.load_hero(game)
@@ -183,8 +249,118 @@ class DesktopMainWindow(QMainWindow):
             self.game_detail.current_game.id == game.id):
             self.game_detail.set_logo(pixmap)
 
+    # --- Game launching handlers ---
+
+    def _on_play_game(self, game: Game):
+        """Handle play button click - launch the game."""
+        config = self.game_config_manager.get_config(game.normalized_title)
+        if not config:
+            log.warning(f"No config for game: {game.title}")
+            return
+
+        try:
+            command = config.get_launch_command()
+            launch_config = LaunchConfig(
+                command=command,
+                working_dir=config.working_directory,
+                use_gamescope=config.use_gamescope,
+                gamescope_args=config.gamescope_args,
+            )
+            if self.process_manager.launch_game(game.title, launch_config):
+                log.info(f"Launching game: {game.title}")
+        except ValueError as e:
+            log.error(f"Failed to launch {game.title}: {e}")
+
+    def _on_setup_game(self, game: Game):
+        """Handle setup button click - open setup dialog."""
+        dialog = GameSetupDialog(game, self.game_config_manager, self)
+        dialog.config_saved.connect(self._on_game_config_saved)
+        dialog.exec()
+
+    def _on_game_config_saved(self, normalized_title: str, config):
+        """Handle game config saved/removed."""
+        # Update play button if this is the currently selected game
+        if self._selected_game and self._selected_game.normalized_title == normalized_title:
+            is_configured = config is not None
+            self.game_detail.set_game_configured(is_configured)
+            log.info(f"Game config {'saved' if is_configured else 'removed'}: {normalized_title}")
+
+    # --- Navigation handlers ---
+
+    def _on_nav_select(self):
+        """Handle select/confirm from gamepad."""
+        # If in sidebar, this could launch or show detail
+        log.debug("Navigation: select pressed")
+
+    def _on_nav_back(self):
+        """Handle back from gamepad."""
+        # Switch focus to sidebar
+        self.navigation.set_focus(FocusPanel.SIDEBAR)
+
+    def _on_nav_start(self):
+        """Handle start button - launch selected game."""
+        if self._selected_game:
+            if self.game_config_manager.has_config(self._selected_game.normalized_title):
+                self._on_play_game(self._selected_game)
+            else:
+                self._on_setup_game(self._selected_game)
+
+    def _on_focus_changed(self, panel: FocusPanel):
+        """Handle focus change between panels."""
+        # Focus is indicated by which panel responds to input
+        # No visual change needed - the list selection is the visual indicator
+        log.debug(f"Focus changed to: {panel.name}")
+
+    def _on_source_filter_prev(self):
+        """Cycle to previous source filter (LB)."""
+        combo = self.sidebar.source_filter
+        current = combo.currentIndex()
+        if current > 0:
+            combo.setCurrentIndex(current - 1)
+        else:
+            combo.setCurrentIndex(combo.count() - 1)  # Wrap to end
+
+    def _on_source_filter_next(self):
+        """Cycle to next source filter (RB)."""
+        combo = self.sidebar.source_filter
+        current = combo.currentIndex()
+        if current < combo.count() - 1:
+            combo.setCurrentIndex(current + 1)
+        else:
+            combo.setCurrentIndex(0)  # Wrap to beginning
+
+    def _on_controller_status(self, connected: bool, name: str):
+        """Handle controller connection status change."""
+        if connected:
+            log.info(f"Controller connected: {name}")
+        else:
+            log.info("Controller disconnected")
+
+    # --- Process manager handlers ---
+
+    def _on_game_started(self, title: str):
+        """Handle game started."""
+        log.info(f"Game started: {title}")
+        # Optionally minimize launcher
+        # self.showMinimized()
+
+    def _on_game_stopped(self, title: str):
+        """Handle game stopped."""
+        log.info(f"Game stopped: {title}")
+
+    def _on_ready_to_show(self):
+        """Handle kill combo - show launcher."""
+        log.info("Kill combo triggered - showing launcher")
+        self.showNormal()
+        self.activateWindow()
+        self.raise_()
+
     def closeEvent(self, event):
         """Clean up on close."""
+        if self._detail_timer:
+            self._detail_timer.stop()
+        self.navigation.stop()
+        self.process_manager.cleanup()
         self.cover_manager.stop()
         self.db.close()
         super().closeEvent(event)

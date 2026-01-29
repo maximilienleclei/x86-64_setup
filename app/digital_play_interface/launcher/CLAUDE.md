@@ -189,11 +189,123 @@ Logging is configured in `main.py` with timestamps. Key loggers:
 1. Add property to `Config` class in `core/config.py`
 2. Properties auto-save via setter
 
+## Controller Support
+
+The launcher supports gamepad navigation using SDL2 and a kill-combo monitor using evdev.
+
+### Architecture
+
+```
+core/
+├── gamepad.py      # SDL2-based controller input for UI navigation
+├── game_monitor.py # evdev-based background monitor for kill combo
+├── navigation.py   # Focus management and navigation signals
+└── process.py      # Game process launching and management
+```
+
+### Controller Navigation
+
+| Input | Action |
+|-------|--------|
+| D-pad / Left stick | Navigate game list (hold for fast scroll) |
+| A / Cross | Select / Confirm |
+| B / Circle | Back |
+| Start | Launch game (or open Setup if not configured) |
+| LB / L1 | Previous source filter |
+| RB / R1 | Next source filter |
+
+### Kill Combo (L3 + R3 + L2 + R2)
+
+While a game is running, press and hold **L3 + R3 + L2 + R2** simultaneously to:
+1. Kill the running game process
+2. Return to the launcher
+
+This works even when the game has focus because evdev reads input in the background.
+
+### Dependencies
+
+```bash
+# Desktop (includes bundled SDL2)
+pip install pysdl2 pysdl2-dll evdev
+
+# Steam Deck (use system SDL2)
+sudo pacman -S sdl2
+pip install pysdl2 evdev
+```
+
+### Key Classes
+
+| Class | File | Purpose |
+|-------|------|---------|
+| `GamepadManager` | gamepad.py | SDL2 controller reader, emits `GamepadAction` signals |
+| `GameMonitor` | game_monitor.py | evdev background monitor for kill combo |
+| `NavigationManager` | navigation.py | Focus management, connects gamepad to UI |
+| `ProcessManager` | process.py | Game launching/killing, integrates kill combo |
+
+### Signals
+
+| Class | Signal | Description |
+|-------|--------|-------------|
+| `NavigationManager` | `select_pressed()` | A/Cross button pressed |
+| `NavigationManager` | `back_pressed()` | B/Circle button pressed |
+| `NavigationManager` | `start_pressed()` | Start button pressed |
+| `NavigationManager` | `focus_changed(FocusPanel)` | Focus moved between panels |
+| `ProcessManager` | `game_started(str)` | Game launched (title) |
+| `ProcessManager` | `game_stopped(str)` | Game exited (title) |
+| `ProcessManager` | `ready_to_show()` | Kill combo triggered |
+
+## Game Launching
+
+Games can be configured for launching via the Setup dialog. Until configured, games show a grey "Setup" button; once configured, they show a green "Play" button.
+
+### Launch Types
+
+| Type | Description |
+|------|-------------|
+| Steam | Launch via Steam App ID (e.g., `steam steam://rungameid/730`) |
+| Flatpak | Launch Flatpak app (e.g., `flatpak run com.example.Game`) |
+| Executable | Run native Linux or Windows (via Proton) executable |
+| Custom | Run any shell command |
+
+### Per-Game Configuration
+
+Configs stored in `~/.config/video_games_launcher/game_configs.json`:
+
+```json
+{
+  "counter-strike 2": {
+    "launch_type": "steam",
+    "steam_app_id": 730
+  },
+  "some windows game": {
+    "launch_type": "executable",
+    "executable_path": "/path/to/game.exe",
+    "proton_prefix": "/home/user/.steam/steam/steamapps/compatdata/12345",
+    "proton_version": "GE-Proton8-25"
+  }
+}
+```
+
+### Key Classes
+
+| Class | File | Purpose |
+|-------|------|---------|
+| `GameLaunchConfig` | game_config.py | Per-game launch configuration |
+| `GameConfigManager` | game_config.py | Load/save game configs |
+| `GameSetupDialog` | game_setup_dialog.py | UI for configuring game launches |
+
+### Signals
+
+| Widget | Signal | Description |
+|--------|--------|-------------|
+| `GameDetail` | `play_requested(Game)` | Play button clicked |
+| `GameDetail` | `setup_requested(Game)` | Setup button clicked |
+| `GameSetupDialog` | `config_saved(str, config)` | Config saved/removed |
+
 ## Future Work (Not Implemented)
 
-- **Game Launching**: Map games to Steam IDs, Flatpak apps, or custom commands
-- **Big Picture Mode**: Fullscreen controller UI with InputPlumber DBus integration
-- **Gamescope Integration**: Launch with gamescope for Steam Deck
+- **Big Picture Mode**: Fullscreen controller UI
+- **Steam library import**: Auto-detect installed Steam games
 
 ## Dependencies
 

@@ -1,6 +1,7 @@
 """Sidebar widget with search and game list."""
 
 import logging
+import time
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QPen
@@ -107,6 +108,7 @@ class Sidebar(QFrame):
         self._game_icons: dict[int, QIcon] = {}
         self._current_source_filter: str | None = None
         self._scroll_timer: QTimer | None = None
+        self._last_icon_load_time: float = 0  # For throttling icon loads
 
         self.setMinimumWidth(250)
         self.setMaximumWidth(400)
@@ -125,7 +127,11 @@ class Sidebar(QFrame):
 
         # Source filter dropdown
         self.source_filter = QComboBox()
-        self.source_filter.addItem("All Sources", None)
+        self.source_filter.addItem("Most Sources", None)
+        self.source_filter.addItem("Top 5", "__top_5__")
+        self.source_filter.addItem("Top 5-10", "__top_5_10__")
+        self.source_filter.addItem("Top 10-25", "__top_10_25__")
+        self.source_filter.addItem("Top 25-50", "__top_25_50__")
         self.source_filter.addItem("A-Z (Alphabetical)", "__alphabetical__")
         for source_id in SOURCES.keys():
             self.source_filter.addItem(get_source_name(source_id), source_id)
@@ -166,6 +172,22 @@ class Sidebar(QFrame):
         if source_filter == "__alphabetical__":
             # Show all, sorted alphabetically by title
             games_to_show = sorted(self.games, key=lambda g: g.title.lower())
+        elif source_filter == "__top_5__":
+            # Games with best rank 1-5, sorted by best rank
+            filtered = [g for g in self.games if g.best_rank <= 5]
+            games_to_show = sorted(filtered, key=lambda g: (g.best_rank, g.title.lower()))
+        elif source_filter == "__top_5_10__":
+            # Games with best rank 6-10 (not in top 5 of any), sorted by best rank
+            filtered = [g for g in self.games if 6 <= g.best_rank <= 10]
+            games_to_show = sorted(filtered, key=lambda g: (g.best_rank, g.title.lower()))
+        elif source_filter == "__top_10_25__":
+            # Games with best rank 11-25 (not in top 10 of any), sorted by best rank
+            filtered = [g for g in self.games if 11 <= g.best_rank <= 25]
+            games_to_show = sorted(filtered, key=lambda g: (g.best_rank, g.title.lower()))
+        elif source_filter == "__top_25_50__":
+            # Games with best rank 26-50 (not in top 25 of any), sorted by best rank
+            filtered = [g for g in self.games if 26 <= g.best_rank <= 50]
+            games_to_show = sorted(filtered, key=lambda g: (g.best_rank, g.title.lower()))
         elif source_filter:
             # Filter to games in this source, sort by rank in that source
             filtered = []
@@ -202,11 +224,17 @@ class Sidebar(QFrame):
         visible = self.game_list.count()
         total = len(self.games)
 
-        if self._current_source_filter == "__alphabetical__":
-            if visible == total:
-                self.count_label.setText(f"{total} games (A-Z)")
-            else:
-                self.count_label.setText(f"{visible} of {total} games (A-Z)")
+        filter_labels = {
+            "__alphabetical__": "A-Z",
+            "__top_5__": "Top 5",
+            "__top_5_10__": "Top 5-10",
+            "__top_10_25__": "Top 10-25",
+            "__top_25_50__": "Top 25-50",
+        }
+
+        if self._current_source_filter in filter_labels:
+            label = filter_labels[self._current_source_filter]
+            self.count_label.setText(f"{visible} games ({label})")
         elif self._current_source_filter:
             source_name = get_source_name(self._current_source_filter)
             self.count_label.setText(f"{visible} games in {source_name}")
@@ -267,16 +295,21 @@ class Sidebar(QFrame):
             self._game_items[game_id].setIcon(icon)
 
     def _on_scroll(self):
-        """Handle scroll events - debounce and emit visible games."""
-        # Cancel pending timer
+        """Handle scroll events - load icons immediately (throttled) and after settling."""
+        # Emit immediately if enough time has passed (throttle to 50ms)
+        now = time.time()
+        if now - self._last_icon_load_time >= 0.05:  # 50ms throttle
+            self._last_icon_load_time = now
+            self._emit_visible_games()
+
+        # Also emit after scrolling stops to catch anything missed
         if self._scroll_timer is not None:
             self._scroll_timer.stop()
 
-        # Start new timer - only emit after scrolling stops for 150ms
         self._scroll_timer = QTimer()
         self._scroll_timer.setSingleShot(True)
         self._scroll_timer.timeout.connect(self._emit_visible_games)
-        self._scroll_timer.start(150)
+        self._scroll_timer.start(100)  # Final check after 100ms
 
     def _emit_visible_games(self):
         """Emit signal with currently visible games."""

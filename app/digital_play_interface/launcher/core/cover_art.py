@@ -4,12 +4,34 @@ import hashlib
 import logging
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal, QObject
+from PyQt6.QtCore import QThread, QRunnable, QThreadPool, pyqtSignal, QObject
 from PyQt6.QtGui import QPixmap
 
 from .config import get_covers_dir, get_icons_dir, get_logos_dir, Config
 
 log = logging.getLogger("launcher.cover_art")
+
+
+class DiskLoadSignals(QObject):
+    """Signals for DiskLoader runnable."""
+    loaded = pyqtSignal(int, str, object)  # game_id, art_type, QPixmap
+
+
+class DiskLoader(QRunnable):
+    """Loads an image from disk in a background thread."""
+
+    def __init__(self, game_id: int, path: Path, art_type: str):
+        super().__init__()
+        self.game_id = game_id
+        self.path = path
+        self.art_type = art_type
+        self.signals = DiskLoadSignals()
+
+    def run(self):
+        if self.path.exists():
+            pixmap = QPixmap(str(self.path))
+            if not pixmap.isNull():
+                self.signals.loaded.emit(self.game_id, self.art_type, pixmap)
 
 
 class SingleArtFetcher(QThread):

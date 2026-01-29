@@ -1,11 +1,11 @@
 """Game detail panel showing hero banner with logo and rankings."""
 
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF
-from PyQt6.QtGui import QPixmap, QPainter, QBrush, QColor, QLinearGradient
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QSize
+from PyQt6.QtGui import QPixmap, QPainter, QBrush, QColor, QLinearGradient, QIcon
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem,
     QHeaderView, QHBoxLayout, QPushButton, QScrollArea, QGraphicsScene,
-    QGraphicsPixmapItem, QGraphicsBlurEffect,
+    QGraphicsPixmapItem, QGraphicsBlurEffect, QStyle,
 )
 
 from ...core.models import Game
@@ -13,6 +13,12 @@ from ...core.sources import get_source_name, get_source_color
 from ..themes import (
     STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
 )
+
+# Button colors
+PLAY_BUTTON_GREEN = "#2e7d32"
+PLAY_BUTTON_GREEN_HOVER = "#388e3c"
+SETUP_BUTTON_GREY = "#4a4a4a"
+SETUP_BUTTON_GREY_HOVER = "#5a5a5a"
 
 # Hero dimensions - taller to show more of the image
 HERO_CLEAR_HEIGHT = 280  # Clear/visible portion (logo goes here)
@@ -236,11 +242,14 @@ class GameDetail(QScrollArea):
     """Right panel showing details for the selected game."""
 
     change_cover_requested = pyqtSignal(Game)
+    play_requested = pyqtSignal(Game)
+    setup_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("detail_frame")
         self.current_game: Game | None = None
+        self._game_configured: bool = False
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -266,8 +275,19 @@ class GameDetail(QScrollArea):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
 
-        # Change art button row
+        # Button row (play/setup + change art)
         btn_row = QHBoxLayout()
+
+        # Play/Setup button (changes based on config)
+        self.play_btn = QPushButton()
+        self.play_btn.setFixedWidth(120)
+        self.play_btn.setIconSize(QSize(16, 16))
+        self.play_btn.clicked.connect(self._on_play_clicked)
+        self.play_btn.hide()
+        self._update_play_button_style(False)  # Default to setup mode
+        btn_row.addWidget(self.play_btn)
+
+        # Change art button
         self.change_cover_btn = QPushButton("Change Art")
         self.change_cover_btn.setFixedWidth(120)
         self.change_cover_btn.setStyleSheet(f"""
@@ -354,7 +374,8 @@ class GameDetail(QScrollArea):
         # Clear hero and logo (will be set by main window)
         self.container.clear()
 
-        # Show button
+        # Show buttons
+        self.play_btn.show()
         self.change_cover_btn.show()
 
         # Update rankings table
@@ -364,6 +385,7 @@ class GameDetail(QScrollArea):
         """Show empty state."""
         self.source_count_label.setText("")
         self.container.clear()
+        self.play_btn.hide()
         self.change_cover_btn.hide()
         self.rankings_table.setRowCount(0)
 
@@ -371,6 +393,60 @@ class GameDetail(QScrollArea):
         """Handle change art button click."""
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
+
+    def _on_play_clicked(self):
+        """Handle play/setup button click."""
+        if not self.current_game:
+            return
+        if self._game_configured:
+            self.play_requested.emit(self.current_game)
+        else:
+            self.setup_requested.emit(self.current_game)
+
+    def set_game_configured(self, configured: bool):
+        """Update the play button based on whether game has launch config."""
+        self._game_configured = configured
+        self._update_play_button_style(configured)
+
+    def _update_play_button_style(self, configured: bool):
+        """Update play button appearance based on config state."""
+        if configured:
+            # Green play button
+            self.play_btn.setText("  Play")
+            self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
+            self.play_btn.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {PLAY_BUTTON_GREEN};
+                    color: white;
+                    border: none;
+                    border-radius: 4px;
+                    padding: 8px 16px;
+                    font-size: 12px;
+                    font-weight: bold;
+                    text-align: left;
+                }}
+                QPushButton:hover {{
+                    background-color: {PLAY_BUTTON_GREEN_HOVER};
+                }}
+            """)
+        else:
+            # Grey setup button
+            self.play_btn.setText("  Setup")
+            self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
+            self.play_btn.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {SETUP_BUTTON_GREY};
+                    color: {STEAM_TEXT};
+                    border: none;
+                    border-radius: 4px;
+                    padding: 8px 16px;
+                    font-size: 12px;
+                    text-align: left;
+                }}
+                QPushButton:hover {{
+                    background-color: {SETUP_BUTTON_GREY_HOVER};
+                }}
+            """)
 
     def _populate_rankings(self, game: Game):
         """Populate the rankings table."""
