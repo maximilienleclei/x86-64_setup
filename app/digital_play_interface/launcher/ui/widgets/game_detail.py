@@ -305,7 +305,7 @@ class GameDetail(QScrollArea):
         self.setup_btn = QPushButton("  Setup")
         self.setup_btn.setFixedWidth(90)
         self.setup_btn.setIconSize(QSize(16, 16))
-        self.setup_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
+        self.setup_btn.setIcon(QIcon.fromTheme("configure"))
         self.setup_btn.clicked.connect(self._on_setup_clicked)
         self.setup_btn.hide()
         btn_row.addWidget(self.setup_btn)
