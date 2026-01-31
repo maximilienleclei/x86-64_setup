@@ -616,26 +616,36 @@ class GameDetail(QScrollArea):
         else:
             self._clear_all_focus_styles()
 
-    def navigate_button(self, delta: int):
+    def navigate_button(self, delta: int) -> bool:
         """Navigate between buttons.
 
         Args:
             delta: -1 for previous, +1 for next
+
+        Returns:
+            True if navigation occurred, False if at boundary (first/last button)
         """
         visible = self._get_visible_buttons()
         if not visible:
-            return
+            return False
+
+        old_index = self._focused_button_index
+
+        # Check if we're at the boundary
+        new_index = self._focused_button_index + delta
+        if new_index < 0 or new_index >= len(visible):
+            return False  # At boundary, can't navigate
 
         # Clear current focus
-        if 0 <= self._focused_button_index < len(visible):
-            self._clear_focus_style(visible[self._focused_button_index])
+        if 0 <= old_index < len(visible):
+            self._clear_focus_style(visible[old_index])
 
         # Move to next/prev button
-        self._focused_button_index += delta
-        self._focused_button_index = max(0, min(len(visible) - 1, self._focused_button_index))
+        self._focused_button_index = new_index
 
         # Apply focus to new button
         self._apply_focus_style(visible[self._focused_button_index])
+        return True
 
     def activate_focused_button(self):
         """Click the currently focused button."""

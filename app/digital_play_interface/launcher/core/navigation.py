@@ -138,28 +138,31 @@ class NavigationManager(QObject):
         if self._current_focus == FocusPanel.SIDEBAR and self._sidebar_list:
             self.scrolling_started.emit()
             self._move_list_selection(-1)
-        elif self._current_focus == FocusPanel.DETAIL and self._detail_panel:
-            # Navigate to previous button (left)
-            self._detail_panel.navigate_button(-1)
+        # Up does nothing in detail panel (buttons are horizontal)
 
     def _navigate_down(self):
         """Navigate down in current panel."""
         if self._current_focus == FocusPanel.SIDEBAR and self._sidebar_list:
             self.scrolling_started.emit()
             self._move_list_selection(1)
-        elif self._current_focus == FocusPanel.DETAIL and self._detail_panel:
-            # Navigate to next button (right)
-            self._detail_panel.navigate_button(1)
+        # Down does nothing in detail panel (buttons are horizontal)
 
     def _navigate_left(self):
-        """Navigate left - switch to sidebar."""
+        """Navigate left - previous button in detail, or switch to sidebar."""
         if self._current_focus == FocusPanel.DETAIL:
-            self.set_focus(FocusPanel.SIDEBAR)
+            if self._detail_panel:
+                # Try to navigate to previous button
+                if not self._detail_panel.navigate_button(-1):
+                    # At first button, switch to sidebar
+                    self.set_focus(FocusPanel.SIDEBAR)
 
     def _navigate_right(self):
-        """Navigate right - switch to detail."""
+        """Navigate right - switch to detail, or next button in detail."""
         if self._current_focus == FocusPanel.SIDEBAR:
             self.set_focus(FocusPanel.DETAIL)
+        elif self._current_focus == FocusPanel.DETAIL and self._detail_panel:
+            # Navigate to next button (stays in detail even at last button)
+            self._detail_panel.navigate_button(1)
 
     def _move_list_selection(self, delta: int):
         """Move selection in sidebar list."""
