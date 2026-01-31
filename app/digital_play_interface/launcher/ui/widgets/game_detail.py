@@ -12,6 +12,7 @@ from ...core.models import Game
 from ...core.sources import get_source_name, get_source_color
 from ...core.nextcloud import SyncStatus
 from .nextcloud_status import NextcloudStatusIndicator
+from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 from ..themes import (
     STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
 )
@@ -246,8 +247,6 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     play_requested = pyqtSignal(Game)
     setup_requested = pyqtSignal(Game)
-    backup_requested = pyqtSignal(Game)
-    restore_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -271,6 +270,10 @@ class GameDetail(QScrollArea):
         self.nextcloud_indicator = NextcloudStatusIndicator(self.container)
         self.nextcloud_indicator.move(10, 10)  # Will be repositioned on resize
         self.nextcloud_indicator.raise_()
+
+        self.ludusavi_indicator = LudusaviStatusIndicator(self.container)
+        self.ludusavi_indicator.move(10, 38)  # Below Nextcloud indicator
+        self.ludusavi_indicator.raise_()
 
         # Main layout for positioning
         main_layout = QVBoxLayout(self.container)
@@ -351,22 +354,6 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
 
-        # Backup button
-        self.backup_btn = QPushButton("Backup")
-        self.backup_btn.setFixedWidth(80)
-        self.backup_btn.setStyleSheet(self._secondary_btn_style)
-        self.backup_btn.clicked.connect(self._on_backup_clicked)
-        self.backup_btn.hide()
-        btn_row.addWidget(self.backup_btn)
-
-        # Restore button
-        self.restore_btn = QPushButton("Restore")
-        self.restore_btn.setFixedWidth(80)
-        self.restore_btn.setStyleSheet(self._secondary_btn_style)
-        self.restore_btn.clicked.connect(self._on_restore_clicked)
-        self.restore_btn.hide()
-        btn_row.addWidget(self.restore_btn)
-
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
@@ -375,8 +362,6 @@ class GameDetail(QScrollArea):
             self.play_btn,
             self.setup_btn,
             self.change_cover_btn,
-            self.backup_btn,
-            self.restore_btn,
         ]
 
         # Links section header with + button
@@ -507,8 +492,6 @@ class GameDetail(QScrollArea):
         self.play_btn.show()
         self.setup_btn.show()
         self.change_cover_btn.show()
-        self.backup_btn.show()
-        self.restore_btn.show()
         self.add_link_btn.show()
 
         # Update links section
@@ -524,8 +507,6 @@ class GameDetail(QScrollArea):
         self.play_btn.hide()
         self.setup_btn.hide()
         self.change_cover_btn.hide()
-        self.backup_btn.hide()
-        self.restore_btn.hide()
         self.add_link_btn.hide()
         self.rankings_table.setRowCount(0)
         self._clear_links_section()
@@ -544,16 +525,6 @@ class GameDetail(QScrollArea):
         """Handle setup button click."""
         if self.current_game:
             self.setup_requested.emit(self.current_game)
-
-    def _on_backup_clicked(self):
-        """Handle backup button click."""
-        if self.current_game:
-            self.backup_requested.emit(self.current_game)
-
-    def _on_restore_clicked(self):
-        """Handle restore button click."""
-        if self.current_game:
-            self.restore_requested.emit(self.current_game)
 
     def set_game_configured(self, configured: bool):
         """Update the play button based on whether game has launch config."""
@@ -795,19 +766,25 @@ class GameDetail(QScrollArea):
         for btn in self._buttons:
             self._clear_focus_style(btn)
 
-    # --- Nextcloud status ---
+    # --- Status indicators ---
 
     def set_nextcloud_status(self, status: SyncStatus):
         """Update Nextcloud sync status indicator."""
         self.nextcloud_indicator.set_status(status)
 
+    def set_ludusavi_status(self, status: LudusaviStatus):
+        """Update Ludusavi backup status indicator."""
+        self.ludusavi_indicator.set_status(status)
+
     def resizeEvent(self, event):
-        """Handle resize to reposition Nextcloud indicator."""
+        """Handle resize to reposition status indicators."""
         super().resizeEvent(event)
-        # Position indicator in top-left of the visible area
+        # Position indicators in top-left of the visible area
         margin = 12
         self.nextcloud_indicator.move(margin, margin)
         self.nextcloud_indicator.raise_()
+        self.ludusavi_indicator.move(margin, margin + 28)
+        self.ludusavi_indicator.raise_()
 
     # --- Links section methods ---
 

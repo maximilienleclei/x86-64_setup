@@ -29,6 +29,7 @@ from ..widgets.cover_picker import CoverPickerDialog
 from ..widgets.game_setup_dialog import GameSetupDialog
 from ..widgets.ludusavi_progress_dialog import LudusaviProgressDialog, OperationType
 from ..widgets.ludusavi_settings_dialog import LudusaviSettingsDialog
+from ..widgets.ludusavi_status import LudusaviStatus
 
 log = logging.getLogger("launcher.main_window")
 
@@ -53,6 +54,7 @@ class DesktopMainWindow(QMainWindow):
         self._pending_game: Game | None = None  # Game waiting for detail load
         self._detail_timer: QTimer | None = None  # Debounce timer for detail panel
         self._controller_scrolling: bool = False  # True when holding a direction
+        self._last_backup_game: str | None = None  # Last game that failed backup (for retry)
 
         self._setup_window()
         self._setup_ui()
@@ -131,8 +133,7 @@ class DesktopMainWindow(QMainWindow):
         self.game_detail.change_cover_requested.connect(self._on_change_art)
         self.game_detail.play_requested.connect(self._on_play_game)
         self.game_detail.setup_requested.connect(self._on_setup_game)
-        self.game_detail.backup_requested.connect(self._on_backup_game)
-        self.game_detail.restore_requested.connect(self._on_restore_game)
+        self.game_detail.ludusavi_indicator.retry_requested.connect(self._on_ludusavi_retry)
 
         # Cover manager signals
         self.cover_manager.cover_loaded.connect(self._on_hero_loaded)
@@ -412,16 +413,30 @@ class DesktopMainWindow(QMainWindow):
     def _on_game_stopped(self, title: str):
         """Handle game stopped."""
         log.info(f"Game stopped: {title}")
+        self._run_auto_backup(title)
 
-        # Auto-backup saves after game closes
-        if self.config.ludusavi_auto_backup:
-            log.info(f"Auto-backup triggered for: {title}")
-            # Run backup in background (no dialog for auto-backup)
-            result = self.ludusavi_manager.backup_game(title)
-            if result.success:
-                log.info(f"Auto-backup complete for {title}: {result.games_processed} games processed")
-            else:
-                log.warning(f"Auto-backup failed for {title}: {result.error_message}")
+    def _run_auto_backup(self, title: str):
+        """Run auto-backup for a game and update status indicator."""
+        if not self.config.ludusavi_auto_backup:
+            return
+
+        log.info(f"Auto-backup triggered for: {title}")
+        self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+
+        result = self.ludusavi_manager.backup_game(title)
+        if result.success:
+            log.info(f"Auto-backup complete for {title}: {result.games_processed} games processed")
+            self.game_detail.set_ludusavi_status(LudusaviStatus.SYNCED)
+            self._last_backup_game = None
+        else:
+            log.warning(f"Auto-backup failed for {title}: {result.error_message}")
+            self.game_detail.set_ludusavi_status(LudusaviStatus.FAILED)
+            self._last_backup_game = title  # Store for retry
+
+    def _on_ludusavi_retry(self):
+        """Handle retry request from Ludusavi indicator."""
+        if hasattr(self, '_last_backup_game') and self._last_backup_game:
+            self._run_auto_backup(self._last_backup_game)
 
     def _on_ready_to_show(self):
         """Handle kill combo - show launcher."""
@@ -431,36 +446,6 @@ class DesktopMainWindow(QMainWindow):
         self.raise_()
 
     # --- Ludusavi handlers ---
-
-    def _on_backup_game(self, game: Game):
-        """Handle per-game backup request."""
-        dialog = LudusaviProgressDialog(
-            OperationType.BACKUP_GAME,
-            self.ludusavi_manager,
-            game_title=game.title,
-            parent=self,
-        )
-        dialog.exec()
-        result = dialog.get_result()
-        if result and result.success:
-            log.info(f"Backup complete for {game.title}")
-        elif result and result.error_message:
-            log.warning(f"Backup failed for {game.title}: {result.error_message}")
-
-    def _on_restore_game(self, game: Game):
-        """Handle per-game restore request."""
-        dialog = LudusaviProgressDialog(
-            OperationType.RESTORE_GAME,
-            self.ludusavi_manager,
-            game_title=game.title,
-            parent=self,
-        )
-        dialog.exec()
-        result = dialog.get_result()
-        if result and result.success:
-            log.info(f"Restore complete for {game.title}")
-        elif result and result.error_message:
-            log.warning(f"Restore failed for {game.title}: {result.error_message}")
 
     def _on_backup_all(self):
         """Handle backup all saves menu action."""
@@ -499,6 +484,9 @@ class DesktopMainWindow(QMainWindow):
 
     def run_startup_restore(self) -> bool:
         """Run restore on startup if enabled. Returns True if restore was performed."""
+        # Set initial Ludusavi status to synced (assume saves are in sync)
+        self.game_detail.set_ludusavi_status(LudusaviStatus.SYNCED)
+
         if not self.config.ludusavi_restore_on_startup:
             log.debug("Startup restore disabled")
             return False
@@ -518,6 +506,7 @@ class DesktopMainWindow(QMainWindow):
         result = dialog.get_result()
         if result and result.success:
             log.info(f"Startup restore complete: {result.games_processed} games")
+            self.game_detail.set_ludusavi_status(LudusaviStatus.SYNCED)
             return True
         elif result and result.error_message:
             log.warning(f"Startup restore: {result.error_message}")
