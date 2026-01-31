@@ -133,6 +133,7 @@ class Sidebar(QFrame):
         self._current_source_filter: str | None = None
         self._scroll_timer: QTimer | None = None
         self._last_icon_load_time: float = 0  # For throttling icon loads
+        self._initial_load_done: bool = False  # Track if first icon load completed
 
         self.setMinimumWidth(250)
         self.setMaximumWidth(400)
@@ -220,6 +221,7 @@ class Sidebar(QFrame):
         """Rebuild the game list with current filter and sort."""
         self._game_items.clear()
         self.game_list.clear()
+        self._initial_load_done = False  # Reset for new list
 
         source_filter = self._current_source_filter
         query = self.search_box.text().lower().strip()
@@ -375,19 +377,29 @@ class Sidebar(QFrame):
         if not viewport:
             return
 
-        # Get visible rect
-        visible_rect = viewport.rect()
+        # On initial load, load more items to avoid visibility detection issues
+        if not self._initial_load_done:
+            self._initial_load_done = True
+            # Load first 30 items (more than any viewport would show)
+            for i in range(min(30, self.game_list.count())):
+                item = self.game_list.item(i)
+                if item:
+                    game = item.data(Qt.ItemDataRole.UserRole)
+                    if game:
+                        visible_games.append(game)
+        else:
+            # Normal visibility detection for scroll events
+            visible_rect = viewport.rect()
 
-        # Find visible items
-        for i in range(self.game_list.count()):
-            item = self.game_list.item(i)
-            item_rect = self.game_list.visualItemRect(item)
+            for i in range(self.game_list.count()):
+                item = self.game_list.item(i)
+                item_rect = self.game_list.visualItemRect(item)
 
-            # Check if item is visible
-            if item_rect.intersects(visible_rect):
-                game = item.data(Qt.ItemDataRole.UserRole)
-                if game:
-                    visible_games.append(game)
+                # Check if item is visible
+                if item_rect.intersects(visible_rect):
+                    game = item.data(Qt.ItemDataRole.UserRole)
+                    if game:
+                        visible_games.append(game)
 
         if visible_games:
             log.debug(f"Sidebar._emit_visible_games: {len(visible_games)} games visible")
