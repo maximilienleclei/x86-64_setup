@@ -127,14 +127,13 @@ class Sidebar(QFrame):
 
         # Layout
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout.setContentsMargins(8, 8, 8, 0)  # Left, top, right padding; no bottom (list goes to edge)
+        layout.setSpacing(8)
 
         # Search box
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search games...")
         self.search_box.textChanged.connect(self._on_search_changed)
-        self.search_box.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(self.search_box)
 
         # Source filter dropdown
@@ -148,7 +147,6 @@ class Sidebar(QFrame):
         for source_id in SOURCES.keys():
             self.source_filter.addItem(get_source_name(source_id), source_id)
         self.source_filter.currentIndexChanged.connect(self._on_source_filter_changed)
-        self.source_filter.setContentsMargins(8, 0, 8, 8)
         layout.addWidget(self.source_filter)
 
         # Game count label
