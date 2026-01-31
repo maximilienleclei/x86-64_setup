@@ -254,6 +254,7 @@ class GameDetail(QScrollArea):
         self.current_game: Game | None = None
         self._game_configured: bool = False
         self._focused_button_index: int = 0
+        self._button_focus_active: bool = False  # True when controller focus is on buttons
         self._buttons: list[QPushButton] = []  # Will be populated after buttons are created
 
         self.setWidgetResizable(True)
@@ -509,13 +510,34 @@ class GameDetail(QScrollArea):
 
     def _update_play_button_style(self, configured: bool):
         """Update play button appearance based on config state."""
-        if configured:
-            # Green play button (enabled)
+        # Check if play button is currently focused (controller navigation)
+        visible = self._get_visible_buttons()
+        is_focused = (self._button_focus_active and
+                      visible and
+                      0 <= self._focused_button_index < len(visible) and
+                      visible[self._focused_button_index] == self.play_btn)
+
+        if is_focused and configured:
+            # Focused green play button
             self.play_btn.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {PLAY_BUTTON_GREEN};
                     color: white;
-                    border: none;
+                    border: 2px solid #4a9eff;
+                    border-radius: 4px;
+                    padding: 8px 16px;
+                    font-size: 12px;
+                    font-weight: bold;
+                    text-align: left;
+                }}
+            """)
+        elif configured:
+            # Green play button (enabled) - transparent border to keep size consistent
+            self.play_btn.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {PLAY_BUTTON_GREEN};
+                    color: white;
+                    border: 2px solid transparent;
                     border-radius: 4px;
                     padding: 8px 16px;
                     font-size: 12px;
@@ -527,12 +549,12 @@ class GameDetail(QScrollArea):
                 }}
             """)
         else:
-            # Grey play button (disabled)
+            # Grey play button (disabled) - transparent border to keep size consistent
             self.play_btn.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {SETUP_BUTTON_GREY};
                     color: #666666;
-                    border: none;
+                    border: 2px solid transparent;
                     border-radius: 4px;
                     padding: 8px 16px;
                     font-size: 12px;
@@ -608,6 +630,7 @@ class GameDetail(QScrollArea):
         When focused=True, highlights the first visible button.
         When focused=False, clears all button highlights.
         """
+        self._button_focus_active = focused
         if focused:
             visible = self._get_visible_buttons()
             if visible:
@@ -676,7 +699,41 @@ class GameDetail(QScrollArea):
     def _clear_focus_style(self, button: QPushButton):
         """Clear the focused style from a button."""
         if button == self.play_btn:
-            self._update_play_button_style(self._game_configured)
+            # Set non-focused style directly (don't call _update_play_button_style
+            # as _focused_button_index may not be updated yet)
+            if self._game_configured:
+                self.play_btn.setStyleSheet(f"""
+                    QPushButton {{
+                        background-color: {PLAY_BUTTON_GREEN};
+                        color: white;
+                        border: 2px solid transparent;
+                        border-radius: 4px;
+                        padding: 8px 16px;
+                        font-size: 12px;
+                        font-weight: bold;
+                        text-align: left;
+                    }}
+                    QPushButton:hover {{
+                        background-color: {PLAY_BUTTON_GREEN_HOVER};
+                    }}
+                """)
+            else:
+                self.play_btn.setStyleSheet(f"""
+                    QPushButton {{
+                        background-color: {SETUP_BUTTON_GREY};
+                        color: #666666;
+                        border: 2px solid transparent;
+                        border-radius: 4px;
+                        padding: 8px 16px;
+                        font-size: 12px;
+                        font-weight: bold;
+                        text-align: left;
+                    }}
+                    QPushButton:disabled {{
+                        background-color: {SETUP_BUTTON_GREY};
+                        color: #666666;
+                    }}
+                """)
         else:
             button.setStyleSheet(self._secondary_btn_style)
 

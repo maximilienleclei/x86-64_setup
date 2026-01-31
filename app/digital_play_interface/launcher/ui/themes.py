@@ -4,7 +4,8 @@
 STEAM_DARK_BG = "#1a1a1a"           # Main background
 STEAM_DARK_BG_LIGHT = "#2d2d2d"     # Lighter panels
 STEAM_DARK_BG_HOVER = "#383838"     # Hover state
-STEAM_DARK_BG_SELECTED = "#585858"  # Selected state
+STEAM_DARK_BG_SELECTED = "#585858"  # Selected state (focused)
+STEAM_DARK_BG_SELECTED_DIM = "#404040"  # Selected state (unfocused/dimmed)
 STEAM_TEXT = "#e0e0e0"              # Primary text
 STEAM_TEXT_DIM = "#909090"          # Secondary text
 STEAM_ACCENT = "#a0a0a0"            # Accent grey
