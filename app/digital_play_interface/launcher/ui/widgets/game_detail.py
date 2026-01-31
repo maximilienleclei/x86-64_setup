@@ -342,8 +342,10 @@ class GameDetail(QScrollArea):
         self._update_play_button_style(False)
 
         # Change art button
-        self.change_cover_btn = QPushButton("Change Art")
-        self.change_cover_btn.setFixedWidth(100)
+        self.change_cover_btn = QPushButton("  Change Art")
+        self.change_cover_btn.setFixedWidth(120)
+        self.change_cover_btn.setIconSize(QSize(16, 16))
+        self.change_cover_btn.setIcon(QIcon.fromTheme("draw-brush"))
         self.change_cover_btn.setStyleSheet(self._secondary_btn_style)
         self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
         self.change_cover_btn.hide()
