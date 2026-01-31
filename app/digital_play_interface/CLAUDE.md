@@ -69,13 +69,16 @@ git commit -m "Add feature description"
 # 3. Push branch to remote (if applicable)
 git push -u origin feature/my-new-feature
 
-# 4. When done, merge to main
+# 4. ALWAYS let the user test before merging
+# 5. When approved, merge to main
 git checkout main
 git merge feature/my-new-feature
 
-# 5. Delete the branch after merging
+# 6. Delete the branch after merging
 git branch -d feature/my-new-feature
 ```
+
+**Important**: Always let the user test changes before merging to main. Do not merge without explicit approval.
 
 ### Commit Messages
 
