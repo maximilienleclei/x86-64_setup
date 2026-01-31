@@ -392,9 +392,9 @@ class DesktopMainWindow(QMainWindow):
 
     def _on_focus_changed(self, panel: FocusPanel):
         """Handle focus change between panels."""
-        # Focus is indicated by which panel responds to input
-        # No visual change needed - the list selection is the visual indicator
         log.debug(f"Focus changed to: {panel.name}")
+        # Dim sidebar selection when focus is on detail panel
+        self.sidebar.set_sidebar_focused(panel == FocusPanel.SIDEBAR)
 
     def _on_source_filter_prev(self):
         """Cycle to previous source filter (LB)."""

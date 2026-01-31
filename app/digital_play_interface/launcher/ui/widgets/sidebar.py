@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 
 from ...core.models import Game
 from ...core.sources import get_source_color, get_source_name, SOURCES
-from ..themes import STEAM_TEXT_DIM, STEAM_TEXT, STEAM_DARK_BG_HOVER, STEAM_DARK_BG_SELECTED
+from ..themes import STEAM_TEXT_DIM, STEAM_TEXT, STEAM_DARK_BG_HOVER, STEAM_DARK_BG_SELECTED, STEAM_DARK_BG_SELECTED_DIM
 
 log = logging.getLogger("launcher.sidebar")
 
@@ -35,14 +35,20 @@ class GameItemDelegate(QStyledItemDelegate):
         # Fixed order for consistent dot positions
         self._source_order = list(SOURCES.keys())
         self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
+        self._sidebar_focused = True  # Whether sidebar has focus (vs detail panel)
+
+    def set_sidebar_focused(self, focused: bool):
+        """Set whether the sidebar has focus (affects selection highlight)."""
+        self._sidebar_focused = focused
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index):
         """Paint item with source dots, icon, and title."""
         painter.save()
 
-        # Draw selection/hover background
+        # Draw selection/hover background (dimmed when sidebar not focused)
         if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, QColor(STEAM_DARK_BG_SELECTED))
+            color = STEAM_DARK_BG_SELECTED if self._sidebar_focused else STEAM_DARK_BG_SELECTED_DIM
+            painter.fillRect(option.rect, QColor(color))
         elif option.state & QStyle.StateFlag.State_MouseOver:
             painter.fillRect(option.rect, QColor(STEAM_DARK_BG_HOVER))
 
@@ -192,6 +198,13 @@ class Sidebar(QFrame):
                 break
         # Trigger repaint
         self.game_list.viewport().update()
+
+    def set_sidebar_focused(self, focused: bool):
+        """Set whether the sidebar has focus (dims selection when unfocused)."""
+        delegate = self.game_list.itemDelegate()
+        if isinstance(delegate, GameItemDelegate):
+            delegate.set_sidebar_focused(focused)
+            self.game_list.viewport().update()
 
     def _rebuild_list(self):
         """Rebuild the game list with current filter and sort."""
