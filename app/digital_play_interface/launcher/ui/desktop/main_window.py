@@ -21,6 +21,7 @@ from ...core.game_config import GameConfigManager
 from ...core.game_links import GameLinksManager
 from ...core.ludusavi import LudusaviManager
 from ...core.config import Config
+from ...core.nextcloud import NextcloudMonitor
 from ..themes import get_dark_stylesheet
 from ..widgets.sidebar import Sidebar
 from ..widgets.game_detail import GameDetail
@@ -48,6 +49,7 @@ class DesktopMainWindow(QMainWindow):
         self.game_config_manager = GameConfigManager()
         self.game_links_manager = GameLinksManager()
         self.ludusavi_manager = LudusaviManager(self.config)
+        self.nextcloud_monitor = NextcloudMonitor(parent=self)
         self._selected_game: Game | None = None
         self._pending_game: Game | None = None  # Game waiting for detail load
         self._detail_timer: QTimer | None = None  # Debounce timer for detail panel
@@ -59,6 +61,7 @@ class DesktopMainWindow(QMainWindow):
         self._load_games()
         self._connect_signals()
         self._setup_navigation()
+        self._setup_nextcloud_monitor()
         log.info("DesktopMainWindow: initialization complete")
 
     def _setup_window(self):
@@ -186,6 +189,17 @@ class DesktopMainWindow(QMainWindow):
         self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
         log.info("Navigation manager initialized")
+
+    def _setup_nextcloud_monitor(self):
+        """Set up Nextcloud sync status monitoring."""
+        self.nextcloud_monitor.status_changed.connect(self._on_nextcloud_status_changed)
+        self.nextcloud_monitor.start(poll_interval_ms=2000)  # Poll every 2 seconds
+        log.info("Nextcloud monitor started")
+
+    def _on_nextcloud_status_changed(self, status):
+        """Handle Nextcloud status change."""
+        self.game_detail.set_nextcloud_status(status)
+        log.debug(f"Nextcloud status: {status.name}")
 
     def _on_hero_loaded(self, game_id: int, pixmap: QPixmap):
         """Handle hero loaded/fetched."""
@@ -328,6 +342,7 @@ class DesktopMainWindow(QMainWindow):
 
                 # Clean up before exec (don't quit - we're replacing the process)
                 self.navigation.stop()
+                self.nextcloud_monitor.stop()
                 self.process_manager.cleanup()
                 self.cover_manager.stop()
                 self.db.close()
@@ -548,6 +563,7 @@ class DesktopMainWindow(QMainWindow):
         if self._detail_timer:
             self._detail_timer.stop()
         self.navigation.stop()
+        self.nextcloud_monitor.stop()
         self.process_manager.cleanup()
         self.cover_manager.stop()
         self.db.close()

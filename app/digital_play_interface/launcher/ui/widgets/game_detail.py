@@ -10,6 +10,8 @@ from PyQt6.QtWidgets import (
 
 from ...core.models import Game
 from ...core.sources import get_source_name, get_source_color
+from ...core.nextcloud import SyncStatus
+from .nextcloud_status import NextcloudStatusIndicator
 from ..themes import (
     STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
 )
@@ -263,6 +265,11 @@ class GameDetail(QScrollArea):
         # Container with hero background
         self.container = HeroBackgroundWidget()
         self.setWidget(self.container)
+
+        # Nextcloud status indicator (top-right of hero)
+        self.nextcloud_indicator = NextcloudStatusIndicator(self.container)
+        self.nextcloud_indicator.move(10, 10)  # Will be repositioned on resize
+        self.nextcloud_indicator.raise_()
 
         # Main layout for positioning
         main_layout = QVBoxLayout(self.container)
@@ -741,3 +748,17 @@ class GameDetail(QScrollArea):
         """Clear focus styles from all buttons."""
         for btn in self._buttons:
             self._clear_focus_style(btn)
+
+    # --- Nextcloud status ---
+
+    def set_nextcloud_status(self, status: SyncStatus):
+        """Update Nextcloud sync status indicator."""
+        self.nextcloud_indicator.set_status(status)
+
+    def resizeEvent(self, event):
+        """Handle resize to reposition Nextcloud indicator."""
+        super().resizeEvent(event)
+        # Position indicator in top-left of the visible area
+        margin = 12
+        self.nextcloud_indicator.move(margin, margin)
+        self.nextcloud_indicator.raise_()
