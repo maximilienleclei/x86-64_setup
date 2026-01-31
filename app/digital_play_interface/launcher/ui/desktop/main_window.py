@@ -22,6 +22,7 @@ from ...core.game_links import GameLinksManager
 from ...core.ludusavi import LudusaviManager
 from ...core.config import Config
 from ...core.nextcloud import NextcloudMonitor
+from ...core.save_sessions import SessionManager
 from ..themes import get_dark_stylesheet
 from ..widgets.sidebar import Sidebar
 from ..widgets.game_detail import GameDetail
@@ -30,6 +31,7 @@ from ..widgets.game_setup_dialog import GameSetupDialog
 from ..widgets.ludusavi_progress_dialog import LudusaviProgressDialog, OperationType
 from ..widgets.ludusavi_settings_dialog import LudusaviSettingsDialog
 from ..widgets.ludusavi_status import LudusaviStatus
+from ..widgets.save_conflict_dialog import SaveConflictDialog
 
 log = logging.getLogger("launcher.main_window")
 
@@ -49,6 +51,7 @@ class DesktopMainWindow(QMainWindow):
         self.game_config_manager = GameConfigManager()
         self.game_links_manager = GameLinksManager()
         self.ludusavi_manager = LudusaviManager(self.config)
+        self.session_manager = SessionManager(self.config)
         self.nextcloud_monitor = NextcloudMonitor(parent=self)
         self._selected_game: Game | None = None
         self._pending_game: Game | None = None  # Game waiting for detail load
@@ -294,6 +297,11 @@ class DesktopMainWindow(QMainWindow):
             log.warning(f"No config for game: {game.title}")
             return
 
+        # Check for save conflicts before launching
+        if not self._check_game_conflict(game.title):
+            log.info(f"Game launch cancelled due to conflict resolution: {game.title}")
+            return
+
         try:
             command = config.get_launch_command()
 
@@ -426,6 +434,10 @@ class DesktopMainWindow(QMainWindow):
         result = self.ludusavi_manager.backup_game(title)
         if result.success:
             log.info(f"Auto-backup complete for {title}: {result.games_processed} games processed")
+            # Create session snapshot for conflict tracking
+            session = self.session_manager.create_session(title)
+            if session:
+                log.info(f"Created session {session.session_id[:8]}... for {title}")
             self.game_detail.set_ludusavi_status(LudusaviStatus.SYNCED)
             self._last_backup_game = None
         else:
@@ -495,6 +507,9 @@ class DesktopMainWindow(QMainWindow):
             log.warning("Ludusavi not available, skipping startup restore")
             return False
 
+        # Check for save conflicts before restoring
+        conflicts_resolved = self._check_and_resolve_conflicts()
+
         log.info("Running startup restore...")
         dialog = LudusaviProgressDialog(
             OperationType.RESTORE_ALL,
@@ -511,6 +526,113 @@ class DesktopMainWindow(QMainWindow):
         elif result and result.error_message:
             log.warning(f"Startup restore: {result.error_message}")
         return False
+
+    def _check_and_resolve_conflicts(self) -> int:
+        """Check all games for save conflicts and show resolution dialogs.
+
+        Returns the number of conflicts resolved.
+        """
+        resolved_count = 0
+        games_with_backups = self.session_manager.get_games_with_backups()
+
+        for game_title in games_with_backups:
+            # Migrate legacy backups if needed
+            if not self.session_manager.has_session_tracking(game_title):
+                session = self.session_manager.migrate_existing_backup(game_title)
+                if session:
+                    log.info(f"Migrated legacy backup for {game_title}")
+
+            # Check for conflicts
+            conflict = self.session_manager.check_for_conflict(game_title)
+            if conflict is None:
+                continue
+
+            log.info(f"Save conflict detected for {game_title}")
+
+            # Show conflict resolution dialog
+            dialog = SaveConflictDialog(game_title, conflict, parent=self)
+            result = dialog.exec()
+
+            if result == SaveConflictDialog.DialogCode.Accepted:
+                chosen_id = dialog.get_chosen_session_id()
+                if chosen_id:
+                    # Determine which was discarded
+                    discarded_id = (
+                        conflict.backup_session.session_id
+                        if chosen_id == conflict.local_session.session_id
+                        else conflict.local_session.session_id
+                    )
+                    # Resolve the conflict
+                    self.session_manager.resolve_conflict(game_title, chosen_id, discarded_id)
+
+                    # If user chose backup, restore those files before Ludusavi restore
+                    if dialog.chose_backup():
+                        self.session_manager.restore_session_files(
+                            game_title,
+                            conflict.backup_session.session_id
+                        )
+
+                    resolved_count += 1
+                    log.info(f"Resolved conflict for {game_title}: kept {chosen_id[:8]}...")
+            else:
+                log.info(f"User cancelled conflict resolution for {game_title}")
+
+        return resolved_count
+
+    def _check_game_conflict(self, game_title: str) -> bool:
+        """Check for save conflict for a specific game before launching.
+
+        Returns True if game should launch, False if cancelled.
+        """
+        # Migrate legacy backup if needed
+        if not self.session_manager.has_session_tracking(game_title):
+            session = self.session_manager.migrate_existing_backup(game_title)
+            if session:
+                log.info(f"Migrated legacy backup for {game_title}")
+
+        # Check for conflict
+        conflict = self.session_manager.check_for_conflict(game_title)
+        if conflict is None:
+            return True  # No conflict, proceed with launch
+
+        log.info(f"Save conflict detected for {game_title} before launch")
+
+        # Show conflict resolution dialog
+        dialog = SaveConflictDialog(game_title, conflict, parent=self)
+        result = dialog.exec()
+
+        if result != SaveConflictDialog.DialogCode.Accepted:
+            return False  # User cancelled
+
+        chosen_id = dialog.get_chosen_session_id()
+        if not chosen_id:
+            return False
+
+        # Determine which was discarded
+        discarded_id = (
+            conflict.backup_session.session_id
+            if chosen_id == conflict.local_session.session_id
+            else conflict.local_session.session_id
+        )
+
+        # Resolve the conflict
+        self.session_manager.resolve_conflict(game_title, chosen_id, discarded_id)
+
+        # If user chose backup, restore those files
+        if dialog.chose_backup():
+            self.session_manager.restore_session_files(
+                game_title,
+                conflict.backup_session.session_id
+            )
+            # Run Ludusavi restore for this game to apply the saves
+            restore_result = self.ludusavi_manager.restore_game(game_title)
+            if restore_result.success:
+                log.info(f"Restored saves for {game_title} from backup session")
+            else:
+                log.warning(f"Failed to restore saves for {game_title}: {restore_result.error_message}")
+
+        log.info(f"Resolved conflict for {game_title}: kept {chosen_id[:8]}...")
+        return True  # Proceed with launch
 
     def closeEvent(self, event):
         """Clean up on close."""

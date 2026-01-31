@@ -26,7 +26,8 @@ launcher/
 │   ├── sources.py          # Source registry (colors, names for 14 sources)
 │   ├── cover_art.py        # CoverArtManager - lazy loading for heroes, icons, logos
 │   ├── game_links.py       # GameLinksManager - per-game links storage
-│   └── ludusavi.py         # LudusaviManager - save game backup/restore via Ludusavi
+│   ├── ludusavi.py         # LudusaviManager - save game backup/restore via Ludusavi
+│   └── save_sessions.py    # SessionManager - cross-machine sync conflict detection
 └── ui/                     # Presentation layer (PyQt6)
     ├── themes.py           # Steam dark theme constants + stylesheet
     ├── widgets/
@@ -35,7 +36,8 @@ launcher/
     │   ├── cover_picker.py # CoverPickerDialog (tabbed: heroes + icons)
     │   ├── links_dialog.py # LinksDialog - manage game links (wikis, guides, etc.)
     │   ├── ludusavi_progress_dialog.py  # Progress dialog for backup/restore
-    │   └── ludusavi_settings_dialog.py  # Ludusavi settings configuration
+    │   ├── ludusavi_settings_dialog.py  # Ludusavi settings configuration
+    │   └── save_conflict_dialog.py      # Save conflict resolution dialog
     └── desktop/
         └── main_window.py  # DesktopMainWindow (sidebar + detail + menu bar)
 ```
@@ -54,6 +56,7 @@ launcher/
 | `CoverArtManager` | cover_art.py | Lazy loading for heroes, icons, and logos with LRU cache |
 | `GameLinksManager` | game_links.py | Per-game links storage and persistence |
 | `LudusaviManager` | ludusavi.py | Save game backup/restore via Ludusavi CLI |
+| `SessionManager` | save_sessions.py | Cross-machine sync conflict detection |
 
 ### UI Widgets
 
@@ -65,6 +68,7 @@ launcher/
 | `LinksDialog` | links_dialog.py | `links_changed()` |
 | `LudusaviProgressDialog` | ludusavi_progress_dialog.py | `operation_finished(OperationResult)` |
 | `LudusaviSettingsDialog` | ludusavi_settings_dialog.py | `settings_changed()`, `backup_all_requested()`, `restore_all_requested()` |
+| `SaveConflictDialog` | save_conflict_dialog.py | `conflict_resolved(str, str)` |
 | `DesktopMainWindow` | main_window.py | Orchestrates sidebar + detail, handles art picker + links + Ludusavi |
 
 ## Sidebar Features
@@ -421,6 +425,68 @@ paru -S ludusavi
 # Or via cargo
 cargo install ludusavi
 ```
+
+## Save Session Tracking
+
+The launcher includes a git-like session tracking system for save game backups that detects and resolves conflicts when syncing across multiple machines via Nextcloud.
+
+### How It Works
+
+Each backup creates a session snapshot, forming a tree structure that enables conflict detection:
+
+1. **On game exit**: After Ludusavi backup, a session snapshot is created
+2. **On startup**: Before restoring, the system checks for diverged branches
+3. **On conflict**: User chooses which save to keep via dialog
+
+### Storage Structure
+
+Uses machine-specific files to avoid Nextcloud sync conflicts:
+
+```
+~/Nextcloud/video_games/backups/Game Name/
+├── sessions/
+│   ├── <session_id_1>/          # Save files snapshot
+│   │   └── drive-0/...
+│   ├── <session_id_2>/          # Save files snapshot
+│   │   └── drive-0/...
+├── current_<machine_id_A>.json  # Machine A's current session pointer
+├── current_<machine_id_B>.json  # Machine B's current session pointer
+├── history_<machine_id_A>.json  # Machine A's session history
+└── history_<machine_id_B>.json  # Machine B's session history
+```
+
+Each machine only writes to its own files, so Nextcloud never has to resolve conflicts. On startup, all machines' files are read and merged in memory to detect diverged branches.
+
+### Pruning Heuristic
+
+To conserve disk space, only two sessions are kept per game:
+- **Current session** (branch tip)
+- **Last synced session** (potential common ancestor for conflicts)
+
+Intermediate sessions are pruned immediately after a new backup.
+
+### Conflict Detection
+
+On startup, the system checks if local and backup sessions have diverged:
+- **Local is ancestor of backup** → Fast-forward, restore backup
+- **Backup is ancestor of local** → Local is ahead, skip restore
+- **Neither** → Divergence detected, show conflict dialog
+
+### Key Classes
+
+| Class | File | Purpose |
+|-------|------|---------|
+| `SaveSession` | save_sessions.py | Single session snapshot metadata |
+| `SessionTree` | save_sessions.py | Full session history with ancestry |
+| `ConflictInfo` | save_sessions.py | Conflict details (local, backup, ancestor) |
+| `SessionManager` | save_sessions.py | Core session tracking operations |
+| `SaveConflictDialog` | save_conflict_dialog.py | UI for conflict resolution |
+
+### Machine Identification
+
+- Reads from `/etc/machine-id` (Linux standard, stable across reboots)
+- Falls back to UUID persisted in `~/.config/video_games_launcher/machine_id`
+- Machine name from `socket.gethostname()`
 
 ## Exit After Launch (Memory Saving)
 
