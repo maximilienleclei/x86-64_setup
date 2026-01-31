@@ -3,8 +3,10 @@
 
 import sys
 import logging
+from pathlib import Path
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon
 
 from launcher.ui.desktop.main_window import DesktopMainWindow
 
@@ -35,6 +37,11 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Game Library")
     app.setApplicationDisplayName("Game Library")
+
+    # Set application icon
+    icon_path = Path(__file__).parent.parent / "icon.webp"
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
 
     log.info("Creating main window")
     window = DesktopMainWindow()
