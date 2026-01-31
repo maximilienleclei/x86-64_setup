@@ -372,10 +372,6 @@ class GameDetail(QScrollArea):
         self.restore_btn.hide()
         btn_row.addWidget(self.restore_btn)
 
-        # Source count (smaller, beside button)
-        self.source_count_label = QLabel("")
-        self.source_count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; font-size: 12px; background: transparent;")
-        btn_row.addWidget(self.source_count_label)
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
@@ -389,7 +385,9 @@ class GameDetail(QScrollArea):
             self.restore_btn,
         ]
 
-        # Rankings section header
+        # Rankings section header with source count
+        rankings_header_row = QHBoxLayout()
+        rankings_header_row.setSpacing(8)
         rankings_header = QLabel("Rankings")
         rankings_header.setStyleSheet(f"""
             color: {STEAM_TEXT};
@@ -398,7 +396,13 @@ class GameDetail(QScrollArea):
             margin-top: 8px;
             background: transparent;
         """)
-        layout.addWidget(rankings_header)
+        rankings_header_row.addWidget(rankings_header)
+
+        self.source_count_label = QLabel("")
+        self.source_count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; font-size: 12px; margin-top: 10px; background: transparent;")
+        rankings_header_row.addWidget(self.source_count_label)
+        rankings_header_row.addStretch()
+        layout.addLayout(rankings_header_row)
 
         # Rankings table with transparent background
         self.rankings_table = QTableWidget()
