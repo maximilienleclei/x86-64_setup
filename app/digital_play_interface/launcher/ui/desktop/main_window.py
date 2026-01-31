@@ -171,12 +171,12 @@ class DesktopMainWindow(QMainWindow):
     def _setup_nextcloud_monitor(self):
         """Set up Nextcloud sync status monitoring."""
         self.nextcloud_monitor.status_changed.connect(self._on_nextcloud_status_changed)
-        self.nextcloud_monitor.start(poll_interval_ms=2000)  # Poll every 2 seconds
+        self.nextcloud_monitor.start(poll_interval_ms=1000)  # Poll every 1 second
         log.info("Nextcloud monitor started")
 
     def _on_nextcloud_status_changed(self, status):
         """Handle Nextcloud status change."""
-        self.game_detail.set_nextcloud_status(status)
+        self.sidebar.set_nextcloud_status(status)
         log.debug(f"Nextcloud status: {status.name}")
 
     def _on_hero_loaded(self, game_id: int, pixmap: QPixmap):

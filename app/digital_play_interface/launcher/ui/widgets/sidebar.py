@@ -6,7 +6,7 @@ import time
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QPoint
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QPen
 from PyQt6.QtWidgets import (
-    QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel,
+    QFrame, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox, QApplication,
 )
 
@@ -24,6 +24,8 @@ class DropDownComboBox(QComboBox):
 
 from ...core.models import Game
 from ...core.sources import get_source_color, get_source_name, SOURCES
+from ...core.nextcloud import SyncStatus
+from .nextcloud_status import NextcloudStatusIndicator
 from ..themes import STEAM_TEXT_DIM, STEAM_TEXT, STEAM_DARK_BG_HOVER, STEAM_DARK_BG_SELECTED, STEAM_DARK_BG_SELECTED_DIM
 
 log = logging.getLogger("launcher.sidebar")
@@ -162,10 +164,21 @@ class Sidebar(QFrame):
         self.source_filter.currentIndexChanged.connect(self._on_source_filter_changed)
         layout.addWidget(self.source_filter)
 
-        # Game count label
+        # Status row: game count + Nextcloud indicator
+        status_row = QHBoxLayout()
+        status_row.setContentsMargins(8, 8, 8, 8)
+        status_row.setSpacing(8)
+
         self.count_label = QLabel("0 games")
-        self.count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; padding: 8px;")
-        layout.addWidget(self.count_label)
+        self.count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM};")
+        status_row.addWidget(self.count_label)
+
+        status_row.addStretch()
+
+        self.nextcloud_indicator = NextcloudStatusIndicator()
+        status_row.addWidget(self.nextcloud_indicator)
+
+        layout.addLayout(status_row)
 
         # Game list with icons and source dots
         self.game_list = QListWidget()
@@ -301,6 +314,10 @@ class Sidebar(QFrame):
             self.count_label.setText(f"{total} games")
         else:
             self.count_label.setText(f"{visible} of {total} games")
+
+    def set_nextcloud_status(self, status: SyncStatus):
+        """Update Nextcloud sync status indicator."""
+        self.nextcloud_indicator.set_status(status)
 
     def _on_source_filter_changed(self, index: int):
         """Handle source filter selection."""

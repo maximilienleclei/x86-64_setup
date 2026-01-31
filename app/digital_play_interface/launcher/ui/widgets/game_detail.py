@@ -10,8 +10,6 @@ from PyQt6.QtWidgets import (
 
 from ...core.models import Game
 from ...core.sources import get_source_name, get_source_color
-from ...core.nextcloud import SyncStatus
-from .nextcloud_status import NextcloudStatusIndicator
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 from ..themes import (
     STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
@@ -266,13 +264,8 @@ class GameDetail(QScrollArea):
         self.container = HeroBackgroundWidget()
         self.setWidget(self.container)
 
-        # Nextcloud status indicator (top-right of hero)
-        self.nextcloud_indicator = NextcloudStatusIndicator(self.container)
-        self.nextcloud_indicator.move(10, 10)  # Will be repositioned on resize
-        self.nextcloud_indicator.raise_()
-
         self.ludusavi_indicator = LudusaviStatusIndicator(self.container)
-        self.ludusavi_indicator.move(10, 38)  # Below Nextcloud indicator
+        self.ludusavi_indicator.move(12, HERO_CLEAR_HEIGHT - 36)  # Bottom-left of hero clear section
         self.ludusavi_indicator.raise_()
 
         # Main layout for positioning
@@ -768,22 +761,16 @@ class GameDetail(QScrollArea):
 
     # --- Status indicators ---
 
-    def set_nextcloud_status(self, status: SyncStatus):
-        """Update Nextcloud sync status indicator."""
-        self.nextcloud_indicator.set_status(status)
-
     def set_ludusavi_status(self, status: LudusaviStatus):
         """Update Ludusavi backup status indicator."""
         self.ludusavi_indicator.set_status(status)
 
     def resizeEvent(self, event):
-        """Handle resize to reposition status indicators."""
+        """Handle resize to reposition status indicator."""
         super().resizeEvent(event)
-        # Position indicators in top-left of the visible area
+        # Position indicator at bottom-left of hero clear section
         margin = 12
-        self.nextcloud_indicator.move(margin, margin)
-        self.nextcloud_indicator.raise_()
-        self.ludusavi_indicator.move(margin, margin + 28)
+        self.ludusavi_indicator.move(margin, HERO_CLEAR_HEIGHT - 36)
         self.ludusavi_indicator.raise_()
 
     # --- Links section methods ---
