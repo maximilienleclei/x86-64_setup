@@ -1,7 +1,7 @@
 """Nextcloud sync status indicator widget."""
 
 from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPainter, QColor, QBrush
+from PyQt6.QtGui import QPainter, QColor, QBrush, QFont, QPen
 from PyQt6.QtWidgets import QWidget
 
 from ...core.nextcloud import SyncStatus
@@ -26,9 +26,14 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Nextcloud: Unknown",
 }
 
+# Indicator dimensions
+INDICATOR_SIZE = 10
+TEXT_COLOR = "#c7d5e0"
+BG_COLOR = "rgba(0, 0, 0, 0.6)"
+
 
 class NextcloudStatusIndicator(QWidget):
-    """Small indicator showing Nextcloud sync status."""
+    """Indicator showing Nextcloud sync status with label."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -37,7 +42,7 @@ class NextcloudStatusIndicator(QWidget):
         self._pulse_direction = -1
         self._animation_timer_id = None
 
-        self.setFixedSize(16, 16)
+        self.setFixedSize(88, 24)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMouseTracking(True)
 
@@ -84,9 +89,14 @@ class NextcloudStatusIndicator(QWidget):
             self.update()
 
     def paintEvent(self, event):
-        """Draw the status indicator."""
+        """Draw the status indicator with label."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        # Draw background
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor(0, 0, 0, 153)))  # 60% opacity black
+        painter.drawRoundedRect(self.rect(), 4, 4)
 
         # Get color for current status
         color = QColor(STATUS_COLORS.get(self._status, "#9E9E9E"))
@@ -95,16 +105,20 @@ class NextcloudStatusIndicator(QWidget):
         if self._status == SyncStatus.SYNC:
             color.setAlphaF(self._pulse_opacity)
 
-        # Draw filled circle
-        painter.setPen(Qt.PenStyle.NoPen)
+        # Draw status circle on the left
         painter.setBrush(QBrush(color))
+        circle_x = 8
+        circle_y = (self.height() - INDICATOR_SIZE) // 2
+        painter.drawEllipse(circle_x, circle_y, INDICATOR_SIZE, INDICATOR_SIZE)
 
-        # Draw centered circle (leave 2px margin)
-        margin = 2
-        size = min(self.width(), self.height()) - margin * 2
-        x = (self.width() - size) // 2
-        y = (self.height() - size) // 2
-        painter.drawEllipse(x, y, size, size)
+        # Draw "Nextcloud" text
+        painter.setPen(QPen(QColor(TEXT_COLOR)))
+        font = QFont()
+        font.setPointSize(9)
+        painter.setFont(font)
+        text_x = circle_x + INDICATOR_SIZE + 6
+        painter.drawText(text_x, 0, self.width() - text_x, self.height(),
+                        Qt.AlignmentFlag.AlignVCenter, "Nextcloud")
 
     def sizeHint(self):
-        return QSize(16, 16)
+        return QSize(88, 24)
