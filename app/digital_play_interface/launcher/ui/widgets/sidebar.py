@@ -23,6 +23,9 @@ DOT_SPACING = 1
 DOT_MARGIN = 4
 DOTS_PER_ROW = 4  # 14 sources in 4 columns (4 rows)
 
+# Custom data role for configured status
+CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
+
 
 class GameItemDelegate(QStyledItemDelegate):
     """Custom delegate to draw source color dots before game icon."""
@@ -80,11 +83,13 @@ class GameItemDelegate(QStyledItemDelegate):
         if icon and not icon.isNull():
             icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
 
-        # Draw title
+        # Draw title (white if configured, grey if not)
         text = index.data(Qt.ItemDataRole.DisplayRole)
         text_x = icon_x + ICON_SIZE + 8
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
-        painter.setPen(QColor(STEAM_TEXT))
+        is_configured = index.data(CONFIGURED_ROLE)
+        text_color = STEAM_TEXT if is_configured else STEAM_TEXT_DIM
+        painter.setPen(QColor(text_color))
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
 
         painter.restore()
@@ -106,6 +111,7 @@ class Sidebar(QFrame):
         self.games: list[Game] = []
         self._game_items: dict[int, QListWidgetItem] = {}
         self._game_icons: dict[int, QIcon] = {}
+        self._configured_games: set[str] = set()  # Normalized titles of configured games
         self._current_source_filter: str | None = None
         self._scroll_timer: QTimer | None = None
         self._last_icon_load_time: float = 0  # For throttling icon loads
@@ -160,6 +166,33 @@ class Sidebar(QFrame):
         self._game_icons: dict[int, QIcon] = {}
         self._rebuild_list()
 
+    def set_configured_games(self, configured_titles: set[str]):
+        """Set which games are configured (by normalized title)."""
+        self._configured_games = configured_titles
+        # Update existing items
+        for game_id, item in self._game_items.items():
+            game = item.data(Qt.ItemDataRole.UserRole)
+            if game:
+                is_configured = game.normalized_title in self._configured_games
+                item.setData(CONFIGURED_ROLE, is_configured)
+        # Trigger repaint
+        self.game_list.viewport().update()
+
+    def set_game_configured(self, normalized_title: str, configured: bool):
+        """Update configuration status for a single game."""
+        if configured:
+            self._configured_games.add(normalized_title)
+        else:
+            self._configured_games.discard(normalized_title)
+        # Update the item if it exists
+        for game_id, item in self._game_items.items():
+            game = item.data(Qt.ItemDataRole.UserRole)
+            if game and game.normalized_title == normalized_title:
+                item.setData(CONFIGURED_ROLE, configured)
+                break
+        # Trigger repaint
+        self.game_list.viewport().update()
+
     def _rebuild_list(self):
         """Rebuild the game list with current filter and sort."""
         self._game_items.clear()
@@ -209,6 +242,7 @@ class Sidebar(QFrame):
 
             item = QListWidgetItem(game.title)
             item.setData(Qt.ItemDataRole.UserRole, game)
+            item.setData(CONFIGURED_ROLE, game.normalized_title in self._configured_games)
             if game.id in self._game_icons:
                 item.setIcon(self._game_icons[game.id])
             self._game_items[game.id] = item

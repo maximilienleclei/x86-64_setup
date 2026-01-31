@@ -3,9 +3,10 @@
 import logging
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QPixmap, QAction
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QSplitter, QFrame, QVBoxLayout,
+    QMenuBar, QMenu,
 )
 
 from ...core.database import LauncherDB
@@ -14,11 +15,17 @@ from ...core.cover_art import CoverArtManager
 from ...core.navigation import NavigationManager, FocusPanel
 from ...core.process import ProcessManager, LaunchConfig
 from ...core.game_config import GameConfigManager
+from ...core.game_links import GameLinksManager
+from ...core.ludusavi import LudusaviManager
+from ...core.config import Config
 from ..themes import get_dark_stylesheet
 from ..widgets.sidebar import Sidebar
 from ..widgets.game_detail import GameDetail
 from ..widgets.cover_picker import CoverPickerDialog
 from ..widgets.game_setup_dialog import GameSetupDialog
+from ..widgets.links_dialog import LinksDialog
+from ..widgets.ludusavi_progress_dialog import LudusaviProgressDialog, OperationType
+from ..widgets.ludusavi_settings_dialog import LudusaviSettingsDialog
 
 log = logging.getLogger("launcher.main_window")
 
@@ -31,16 +38,20 @@ class DesktopMainWindow(QMainWindow):
         log.info("DesktopMainWindow: initializing")
         self.db = LauncherDB()
         self.games: list[Game] = []
+        self.config = Config()
         self.cover_manager = CoverArtManager()
         self.navigation = NavigationManager(self)
         self.process_manager = ProcessManager(self)
         self.game_config_manager = GameConfigManager()
+        self.game_links_manager = GameLinksManager()
+        self.ludusavi_manager = LudusaviManager(self.config)
         self._selected_game: Game | None = None
         self._pending_game: Game | None = None  # Game waiting for detail load
         self._detail_timer: QTimer | None = None  # Debounce timer for detail panel
         self._controller_scrolling: bool = False  # True when holding a direction
 
         self._setup_window()
+        self._setup_menu_bar()
         self._setup_ui()
         self._load_games()
         self._connect_signals()
@@ -53,6 +64,27 @@ class DesktopMainWindow(QMainWindow):
         self.setMinimumSize(1200, 700)
         self.resize(1400, 900)
         self.setStyleSheet(get_dark_stylesheet())
+
+    def _setup_menu_bar(self):
+        """Set up the menu bar."""
+        menubar = self.menuBar()
+
+        # Saves menu
+        saves_menu = menubar.addMenu("Saves")
+
+        backup_all_action = QAction("Backup All Saves...", self)
+        backup_all_action.triggered.connect(self._on_backup_all)
+        saves_menu.addAction(backup_all_action)
+
+        restore_all_action = QAction("Restore All Saves...", self)
+        restore_all_action.triggered.connect(self._on_restore_all)
+        saves_menu.addAction(restore_all_action)
+
+        saves_menu.addSeparator()
+
+        settings_action = QAction("Settings...", self)
+        settings_action.triggered.connect(self._on_ludusavi_settings)
+        saves_menu.addAction(settings_action)
 
     def _setup_ui(self):
         """Set up the main UI layout."""
@@ -95,6 +127,11 @@ class DesktopMainWindow(QMainWindow):
         self.sidebar.set_games(self.games)
         log.info("DesktopMainWindow: games set in sidebar")
 
+        # Set configured games for visual indication
+        configured_titles = set(self.game_config_manager.get_all_configured_games())
+        self.sidebar.set_configured_games(configured_titles)
+        log.info(f"DesktopMainWindow: {len(configured_titles)} games configured")
+
         # Select first game by default
         if self.games:
             self.sidebar.select_game(self.games[0])
@@ -110,6 +147,9 @@ class DesktopMainWindow(QMainWindow):
         self.game_detail.change_cover_requested.connect(self._on_change_art)
         self.game_detail.play_requested.connect(self._on_play_game)
         self.game_detail.setup_requested.connect(self._on_setup_game)
+        self.game_detail.links_requested.connect(self._on_links)
+        self.game_detail.backup_requested.connect(self._on_backup_game)
+        self.game_detail.restore_requested.connect(self._on_restore_game)
 
         # Cover manager signals
         self.cover_manager.cover_loaded.connect(self._on_hero_loaded)
@@ -140,6 +180,7 @@ class DesktopMainWindow(QMainWindow):
     def _setup_navigation(self):
         """Set up gamepad navigation."""
         self.navigation.set_sidebar_list(self.sidebar.game_list)
+        self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
         log.info("Navigation manager initialized")
 
@@ -212,6 +253,10 @@ class DesktopMainWindow(QMainWindow):
         is_configured = self.game_config_manager.has_config(game.normalized_title)
         self.game_detail.set_game_configured(is_configured)
 
+        # Update link count
+        link_count = self.game_links_manager.get_link_count(game.normalized_title)
+        self.game_detail.set_link_count(link_count)
+
         # Load hero (lazy - evicts previous)
         hero = self.cover_manager.load_hero(game)
         if hero:
@@ -249,6 +294,18 @@ class DesktopMainWindow(QMainWindow):
             self.game_detail.current_game.id == game.id):
             self.game_detail.set_logo(pixmap)
 
+    def _on_links(self, game: Game):
+        """Open links dialog for a game."""
+        dialog = LinksDialog(game.title, game.normalized_title, self.game_links_manager, self)
+        dialog.links_changed.connect(lambda: self._on_links_changed(game))
+        dialog.exec()
+
+    def _on_links_changed(self, game: Game):
+        """Handle links changed - update button count."""
+        if self._selected_game and self._selected_game.id == game.id:
+            link_count = self.game_links_manager.get_link_count(game.normalized_title)
+            self.game_detail.set_link_count(link_count)
+
     # --- Game launching handlers ---
 
     def _on_play_game(self, game: Game):
@@ -260,12 +317,7 @@ class DesktopMainWindow(QMainWindow):
 
         try:
             command = config.get_launch_command()
-            launch_config = LaunchConfig(
-                command=command,
-                working_dir=config.working_directory,
-                use_gamescope=config.use_gamescope,
-                gamescope_args=config.gamescope_args,
-            )
+            launch_config = LaunchConfig(command=command)
             if self.process_manager.launch_game(game.title, launch_config):
                 log.info(f"Launching game: {game.title}")
         except ValueError as e:
@@ -279,11 +331,20 @@ class DesktopMainWindow(QMainWindow):
 
     def _on_game_config_saved(self, normalized_title: str, config):
         """Handle game config saved/removed."""
+        is_configured = config is not None
+
+        # Update sidebar to grey/ungrey the game
+        self.sidebar.set_game_configured(normalized_title, is_configured)
+
         # Update play button if this is the currently selected game
         if self._selected_game and self._selected_game.normalized_title == normalized_title:
-            is_configured = config is not None
             self.game_detail.set_game_configured(is_configured)
-            log.info(f"Game config {'saved' if is_configured else 'removed'}: {normalized_title}")
+
+        # Update Ludusavi config to pick up any new proton prefixes
+        if is_configured:
+            self.ludusavi_manager.ensure_config()
+
+        log.info(f"Game config {'saved' if is_configured else 'removed'}: {normalized_title}")
 
     # --- Navigation handlers ---
 
@@ -348,12 +409,115 @@ class DesktopMainWindow(QMainWindow):
         """Handle game stopped."""
         log.info(f"Game stopped: {title}")
 
+        # Auto-backup saves after game closes
+        if self.config.ludusavi_auto_backup:
+            log.info(f"Auto-backup triggered for: {title}")
+            # Run backup in background (no dialog for auto-backup)
+            result = self.ludusavi_manager.backup_game(title)
+            if result.success:
+                log.info(f"Auto-backup complete for {title}: {result.games_processed} games processed")
+            else:
+                log.warning(f"Auto-backup failed for {title}: {result.error_message}")
+
     def _on_ready_to_show(self):
         """Handle kill combo - show launcher."""
         log.info("Kill combo triggered - showing launcher")
         self.showNormal()
         self.activateWindow()
         self.raise_()
+
+    # --- Ludusavi handlers ---
+
+    def _on_backup_game(self, game: Game):
+        """Handle per-game backup request."""
+        dialog = LudusaviProgressDialog(
+            OperationType.BACKUP_GAME,
+            self.ludusavi_manager,
+            game_title=game.title,
+            parent=self,
+        )
+        dialog.exec()
+        result = dialog.get_result()
+        if result and result.success:
+            log.info(f"Backup complete for {game.title}")
+        elif result and result.error_message:
+            log.warning(f"Backup failed for {game.title}: {result.error_message}")
+
+    def _on_restore_game(self, game: Game):
+        """Handle per-game restore request."""
+        dialog = LudusaviProgressDialog(
+            OperationType.RESTORE_GAME,
+            self.ludusavi_manager,
+            game_title=game.title,
+            parent=self,
+        )
+        dialog.exec()
+        result = dialog.get_result()
+        if result and result.success:
+            log.info(f"Restore complete for {game.title}")
+        elif result and result.error_message:
+            log.warning(f"Restore failed for {game.title}: {result.error_message}")
+
+    def _on_backup_all(self):
+        """Handle backup all saves menu action."""
+        dialog = LudusaviProgressDialog(
+            OperationType.BACKUP_ALL,
+            self.ludusavi_manager,
+            parent=self,
+        )
+        dialog.exec()
+        result = dialog.get_result()
+        if result and result.success:
+            log.info(f"Backup all complete: {result.games_processed} games")
+        elif result and result.error_message:
+            log.warning(f"Backup all failed: {result.error_message}")
+
+    def _on_restore_all(self):
+        """Handle restore all saves menu action."""
+        dialog = LudusaviProgressDialog(
+            OperationType.RESTORE_ALL,
+            self.ludusavi_manager,
+            parent=self,
+        )
+        dialog.exec()
+        result = dialog.get_result()
+        if result and result.success:
+            log.info(f"Restore all complete: {result.games_processed} games")
+        elif result and result.error_message:
+            log.warning(f"Restore all failed: {result.error_message}")
+
+    def _on_ludusavi_settings(self):
+        """Handle Ludusavi settings menu action."""
+        dialog = LudusaviSettingsDialog(self.config, self)
+        dialog.backup_all_requested.connect(self._on_backup_all)
+        dialog.restore_all_requested.connect(self._on_restore_all)
+        dialog.exec()
+
+    def run_startup_restore(self) -> bool:
+        """Run restore on startup if enabled. Returns True if restore was performed."""
+        if not self.config.ludusavi_restore_on_startup:
+            log.debug("Startup restore disabled")
+            return False
+
+        if not LudusaviManager.is_available():
+            log.warning("Ludusavi not available, skipping startup restore")
+            return False
+
+        log.info("Running startup restore...")
+        dialog = LudusaviProgressDialog(
+            OperationType.RESTORE_ALL,
+            self.ludusavi_manager,
+            allow_skip=True,
+            parent=self,
+        )
+        dialog.exec()
+        result = dialog.get_result()
+        if result and result.success:
+            log.info(f"Startup restore complete: {result.games_processed} games")
+            return True
+        elif result and result.error_message:
+            log.warning(f"Startup restore: {result.error_message}")
+        return False
 
     def closeEvent(self, event):
         """Clean up on close."""

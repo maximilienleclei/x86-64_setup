@@ -38,6 +38,10 @@ def main():
 
     log.info("Creating main window")
     window = DesktopMainWindow()
+
+    # Run startup restore before showing window
+    window.run_startup_restore()
+
     window.show()
     log.info("Main window shown")
 

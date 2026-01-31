@@ -24,15 +24,20 @@ launcher/
 │   ├── database.py         # LauncherDB - read-only access to games.db
 │   ├── models.py           # Game, Ranking, Source dataclasses
 │   ├── sources.py          # Source registry (colors, names for 14 sources)
-│   └── cover_art.py        # CoverArtManager - lazy loading for heroes, icons, logos
+│   ├── cover_art.py        # CoverArtManager - lazy loading for heroes, icons, logos
+│   ├── game_links.py       # GameLinksManager - per-game links storage
+│   └── ludusavi.py         # LudusaviManager - save game backup/restore via Ludusavi
 └── ui/                     # Presentation layer (PyQt6)
     ├── themes.py           # Steam dark theme constants + stylesheet
     ├── widgets/
     │   ├── game_detail.py  # GameDetail (hero with logo overlay, blurred section, rankings)
     │   ├── sidebar.py      # Sidebar (search, source filter, game list with dots/icons)
-    │   └── cover_picker.py # CoverPickerDialog (tabbed: heroes + icons)
+    │   ├── cover_picker.py # CoverPickerDialog (tabbed: heroes + icons)
+    │   ├── links_dialog.py # LinksDialog - manage game links (wikis, guides, etc.)
+    │   ├── ludusavi_progress_dialog.py  # Progress dialog for backup/restore
+    │   └── ludusavi_settings_dialog.py  # Ludusavi settings configuration
     └── desktop/
-        └── main_window.py  # DesktopMainWindow (sidebar + detail)
+        └── main_window.py  # DesktopMainWindow (sidebar + detail + menu bar)
 ```
 
 ## Key Classes
@@ -45,17 +50,22 @@ launcher/
 | `Ranking` | models.py | Single ranking entry (source_id, rank, rating, plays, etc.) |
 | `Source` | models.py | Source metadata (id, name, color) |
 | `LauncherDB` | database.py | Read-only DB access, `get_all_games()`, `search_games(query)` |
-| `Config` | config.py | Persisted settings including `steamgriddb_api_key` |
+| `Config` | config.py | Persisted settings including `steamgriddb_api_key` and Ludusavi settings |
 | `CoverArtManager` | cover_art.py | Lazy loading for heroes, icons, and logos with LRU cache |
+| `GameLinksManager` | game_links.py | Per-game links storage and persistence |
+| `LudusaviManager` | ludusavi.py | Save game backup/restore via Ludusavi CLI |
 
 ### UI Widgets
 
 | Widget | File | Signals |
 |--------|------|---------|
 | `Sidebar` | sidebar.py | `game_selected(Game)`, `visible_games_changed(list)` |
-| `GameDetail` | game_detail.py | `change_cover_requested(Game)` |
+| `GameDetail` | game_detail.py | `change_cover_requested(Game)`, `links_requested(Game)`, `backup_requested(Game)`, `restore_requested(Game)` |
 | `CoverPickerDialog` | cover_picker.py | `hero_selected(QPixmap)`, `icon_selected(QPixmap)` |
-| `DesktopMainWindow` | main_window.py | Orchestrates sidebar + detail, handles art picker |
+| `LinksDialog` | links_dialog.py | `links_changed()` |
+| `LudusaviProgressDialog` | ludusavi_progress_dialog.py | `operation_finished(OperationResult)` |
+| `LudusaviSettingsDialog` | ludusavi_settings_dialog.py | `settings_changed()`, `backup_all_requested()`, `restore_all_requested()` |
+| `DesktopMainWindow` | main_window.py | Orchestrates sidebar + detail, handles art picker + links + Ludusavi |
 
 ## Sidebar Features
 
@@ -71,10 +81,12 @@ Each game row shows a 4x4 grid of dots (14 sources) indicating which rankings th
 ## Data Flow
 
 1. **Startup**: `DesktopMainWindow.__init__()` loads games from `LauncherDB` (instant, no art loading)
-2. **Display**: Games sorted by source_count (desc), shown in Sidebar
-3. **Visible icons**: `visible_games_changed` signal triggers lazy loading of visible icons
-4. **Selection**: Click in sidebar → loads hero + logo on-demand → updates detail panel with blurred background
-5. **Source filter**: Dropdown filters to games in that source, sorted by rank
+2. **Startup restore**: If enabled, `run_startup_restore()` syncs saves from Nextcloud before showing window
+3. **Display**: Games sorted by source_count (desc), shown in Sidebar
+4. **Visible icons**: `visible_games_changed` signal triggers lazy loading of visible icons
+5. **Selection**: Click in sidebar → loads hero + logo on-demand → updates detail panel with blurred background
+6. **Source filter**: Dropdown filters to games in that source, sorted by rank
+7. **Game exit**: If auto-backup enabled, saves are automatically backed up when game closes
 
 ## Art Assets (SteamGridDB)
 
@@ -302,6 +314,114 @@ Configs stored in `~/.config/video_games_launcher/game_configs.json`:
 | `GameDetail` | `setup_requested(Game)` | Setup button clicked |
 | `GameSetupDialog` | `config_saved(str, config)` | Config saved/removed |
 
+## Game Links
+
+Each game can have custom links to wikis, guides, forums, and other resources. Links are persisted across sessions.
+
+### Usage
+
+- Click the **Links** button in the detail panel to manage links
+- Add links with a title (e.g., "PCGamingWiki") and URL
+- Double-click a link to open it in the default browser
+- The button shows the link count: "Links (3)"
+
+### Persistence
+
+Links stored in `~/.config/video_games_launcher/game_links.json`:
+
+```json
+{
+  "the witcher 3: wild hunt": [
+    {"title": "PCGamingWiki", "url": "https://pcgamingwiki.com/wiki/The_Witcher_3"},
+    {"title": "Nexus Mods", "url": "https://nexusmods.com/witcher3"}
+  ]
+}
+```
+
+### Key Classes
+
+| Class | File | Purpose |
+|-------|------|---------|
+| `GameLink` | game_links.py | Single link dataclass (title, url) |
+| `GameLinksManager` | game_links.py | Load/save links per game |
+| `LinksDialog` | links_dialog.py | UI for managing game links |
+
+### Signals
+
+| Widget | Signal | Description |
+|--------|--------|-------------|
+| `GameDetail` | `links_requested(Game)` | Links button clicked |
+| `LinksDialog` | `links_changed()` | Links added/edited/deleted |
+
+## Ludusavi Save Backup
+
+The launcher integrates with [Ludusavi](https://github.com/mtkennerly/ludusavi) for save game backup and restore. This enables syncing save files across devices via Nextcloud.
+
+### Features
+
+- **Startup restore**: Automatically sync saves from Nextcloud when launcher starts
+- **Auto-backup on game exit**: Backup saves when a game closes
+- **Per-game backup/restore**: Buttons in the detail panel for manual operations
+- **Global backup/restore**: Menu items for backing up/restoring all games
+
+### Configuration
+
+Settings stored in `~/.config/video_games_launcher/config.json`:
+
+```json
+{
+  "ludusavi_backup_path": "~/Nextcloud/video_games/backups",
+  "ludusavi_auto_backup": true,
+  "ludusavi_restore_on_startup": true
+}
+```
+
+### Ludusavi Config
+
+The launcher auto-generates `~/.config/ludusavi/config.yaml` with:
+- Backup path pointing to Nextcloud folder
+- `~/.proton_prefixes` as additional Wine prefix root
+- Simple (non-zipped) backup format for easy Nextcloud sync
+- Single retention (current backup only)
+
+### Menu Bar
+
+The "Saves" menu provides:
+- **Backup All Saves...**: Backup all game saves
+- **Restore All Saves...**: Restore all game saves
+- **Settings...**: Configure Ludusavi integration
+
+### Key Classes
+
+| Class | File | Purpose |
+|-------|------|---------|
+| `LudusaviManager` | ludusavi.py | Core backup/restore operations via CLI |
+| `BackupInfo` | ludusavi.py | Backup status for a game |
+| `OperationResult` | ludusavi.py | Result of backup/restore operation |
+| `LudusaviProgressDialog` | ludusavi_progress_dialog.py | Progress dialog during operations |
+| `LudusaviSettingsDialog` | ludusavi_settings_dialog.py | Settings configuration UI |
+
+### Signals
+
+| Widget | Signal | Description |
+|--------|--------|-------------|
+| `GameDetail` | `backup_requested(Game)` | Backup button clicked |
+| `GameDetail` | `restore_requested(Game)` | Restore button clicked |
+| `LudusaviProgressDialog` | `operation_finished(OperationResult)` | Operation completed |
+| `LudusaviSettingsDialog` | `settings_changed()` | Settings saved |
+| `LudusaviSettingsDialog` | `backup_all_requested()` | Backup All clicked |
+| `LudusaviSettingsDialog` | `restore_all_requested()` | Restore All clicked |
+
+### Dependencies
+
+```bash
+# Install Ludusavi (Arch Linux)
+paru -S ludusavi
+
+# Or via cargo
+cargo install ludusavi
+```
+
 ## Future Work (Not Implemented)
 
 - **Big Picture Mode**: Fullscreen controller UI
@@ -312,6 +432,10 @@ Configs stored in `~/.config/video_games_launcher/game_configs.json`:
 ```
 PyQt6>=6.5.0
 requests>=2.28.0
+pyyaml>=6.0
 ```
 
 Install: `pip install -r launcher/requirements.txt`
+
+External dependencies:
+- `ludusavi` - for save game backup/restore (install via system package manager)

@@ -65,6 +65,10 @@ class Config:
             "sort_by": "source_count",
             "show_sidebar": True,
             "show_detail": True,
+            # Ludusavi settings
+            "ludusavi_backup_path": "~/Nextcloud/video_games/backups",
+            "ludusavi_auto_backup": True,
+            "ludusavi_restore_on_startup": True,
         }
 
     def save(self):
@@ -105,4 +109,33 @@ class Config:
     @sort_by.setter
     def sort_by(self, value: str):
         self._data["sort_by"] = value
+        self.save()
+
+    # Ludusavi settings
+
+    @property
+    def ludusavi_backup_path(self) -> str:
+        return self._data.get("ludusavi_backup_path", "~/Nextcloud/video_games/backups")
+
+    @ludusavi_backup_path.setter
+    def ludusavi_backup_path(self, value: str):
+        self._data["ludusavi_backup_path"] = value
+        self.save()
+
+    @property
+    def ludusavi_auto_backup(self) -> bool:
+        return self._data.get("ludusavi_auto_backup", True)
+
+    @ludusavi_auto_backup.setter
+    def ludusavi_auto_backup(self, value: bool):
+        self._data["ludusavi_auto_backup"] = value
+        self.save()
+
+    @property
+    def ludusavi_restore_on_startup(self) -> bool:
+        return self._data.get("ludusavi_restore_on_startup", True)
+
+    @ludusavi_restore_on_startup.setter
+    def ludusavi_restore_on_startup(self, value: bool):
+        self._data["ludusavi_restore_on_startup"] = value
         self.save()

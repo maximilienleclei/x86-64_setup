@@ -53,6 +53,7 @@ class NavigationManager(QObject):
         self._gamepad = GamepadManager(self) if SDL2_AVAILABLE else None
         self._current_focus = FocusPanel.SIDEBAR
         self._sidebar_list: QListWidget | None = None
+        self._detail_panel = None  # GameDetail widget for button navigation
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_gamepad_action)
@@ -62,6 +63,10 @@ class NavigationManager(QObject):
     def set_sidebar_list(self, list_widget: QListWidget):
         """Set the sidebar list widget for navigation."""
         self._sidebar_list = list_widget
+
+    def set_detail_panel(self, detail_panel):
+        """Set the detail panel widget for button navigation."""
+        self._detail_panel = detail_panel
 
     def start(self):
         """Start listening for input."""
@@ -88,8 +93,17 @@ class NavigationManager(QObject):
     def set_focus(self, panel: FocusPanel):
         """Set focus to a specific panel."""
         if panel != self._current_focus:
+            old_focus = self._current_focus
             self._current_focus = panel
             log.debug(f"Focus changed to: {panel.name}")
+
+            # Handle button focus in detail panel
+            if self._detail_panel:
+                if old_focus == FocusPanel.DETAIL:
+                    self._detail_panel.set_button_focus(False)
+                if panel == FocusPanel.DETAIL:
+                    self._detail_panel.set_button_focus(True)
+
             self.focus_changed.emit(panel)
 
     def _on_gamepad_action(self, action: GamepadAction):
@@ -103,7 +117,11 @@ class NavigationManager(QObject):
         elif action == GamepadAction.RIGHT:
             self._navigate_right()
         elif action == GamepadAction.SELECT:
-            self.select_pressed.emit()
+            # If in detail panel, activate the focused button
+            if self._current_focus == FocusPanel.DETAIL and self._detail_panel:
+                self._detail_panel.activate_focused_button()
+            else:
+                self.select_pressed.emit()
         elif action == GamepadAction.BACK:
             self.back_pressed.emit()
         elif action == GamepadAction.START:
@@ -120,12 +138,18 @@ class NavigationManager(QObject):
         if self._current_focus == FocusPanel.SIDEBAR and self._sidebar_list:
             self.scrolling_started.emit()
             self._move_list_selection(-1)
+        elif self._current_focus == FocusPanel.DETAIL and self._detail_panel:
+            # Navigate to previous button (left)
+            self._detail_panel.navigate_button(-1)
 
     def _navigate_down(self):
         """Navigate down in current panel."""
         if self._current_focus == FocusPanel.SIDEBAR and self._sidebar_list:
             self.scrolling_started.emit()
             self._move_list_selection(1)
+        elif self._current_focus == FocusPanel.DETAIL and self._detail_panel:
+            # Navigate to next button (right)
+            self._detail_panel.navigate_button(1)
 
     def _navigate_left(self):
         """Navigate left - switch to sidebar."""

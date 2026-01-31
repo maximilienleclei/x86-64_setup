@@ -14,7 +14,7 @@ class Steam250BaseScraper(BaseScraper):
     BASE_URL = ""
 
     # Navigation items to skip
-    SKIP_TITLES = {"Steam Top 250", "Club 250", "Steam 250", "Rankings", "Tags", "Deals", "Dates"}
+    SKIP_TITLES = {"Steam Top 250", "Club 250", "Steam 250", "Rankings", "Tags", "Deals", "Dates", "Most Reviewed 250", "Top 250"}
 
     def scrape(self) -> list[ScrapedGame]:
         print(f"Scraping {self.SOURCE_NAME}...")

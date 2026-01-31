@@ -1,17 +1,69 @@
 """Dialog for configuring game launch settings."""
 
+import re
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
-    QComboBox, QPushButton, QFileDialog, QFormLayout, QWidget,
-    QGroupBox, QCheckBox,
+    QComboBox, QPushButton, QFileDialog, QFormLayout,
+    QGroupBox, QWidget,
 )
 
 from ...core.models import Game
 from ...core.game_config import GameLaunchConfig, LaunchType, GameConfigManager
-from ..themes import STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_TEXT, STEAM_TEXT_DIM, STEAM_ACCENT
+from ..themes import STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_TEXT, STEAM_ACCENT
+
+
+def find_available_proton_versions() -> list[str]:
+    """Scan system for available Proton versions."""
+    versions = []
+    steam_root = Path.home() / ".steam" / "steam"
+
+    search_paths = [
+        steam_root / "steamapps" / "common",
+        steam_root / "compatibilitytools.d",
+        Path.home() / ".steam" / "root" / "compatibilitytools.d",
+        Path("/usr/share/steam/compatibilitytools.d"),  # System-wide (e.g., CachyOS)
+    ]
+
+    seen = set()
+    for base_path in search_paths:
+        if not base_path.exists():
+            continue
+        for item in base_path.iterdir():
+            if item.is_dir():
+                proton_exe = item / "proton"
+                if proton_exe.exists() and item.name not in seen:
+                    versions.append(item.name)
+                    seen.add(item.name)
+
+    # Sort: GE-Proton and proton-cachyos first, then official Proton versions
+    def sort_key(name):
+        name_lower = name.lower()
+        if 'cachyos' in name_lower:
+            return (0, name_lower)
+        elif 'ge-proton' in name_lower:
+            return (1, name_lower)
+        elif name_lower.startswith('proton'):
+            return (2, name_lower)
+        return (3, name_lower)
+
+    return sorted(versions, key=sort_key)
+
+
+def sanitize_for_path(normalized_title: str) -> str:
+    """Convert normalized title to filesystem-safe directory name.
+
+    'the witcher 3: wild hunt' -> 'the_witcher_3_wild_hunt'
+    """
+    # Replace spaces and colons with underscores
+    result = re.sub(r'[\s:]+', '_', normalized_title)
+    # Remove any other non-alphanumeric chars except underscores
+    result = re.sub(r'[^\w]', '', result)
+    # Collapse multiple underscores
+    result = re.sub(r'_+', '_', result)
+    return result.strip('_')
 
 
 class GameSetupDialog(QDialog):
@@ -24,6 +76,7 @@ class GameSetupDialog(QDialog):
         self.game = game
         self.config_manager = config_manager
         self._existing_config = config_manager.get_config(game.normalized_title)
+        self._prefix_dir_name = sanitize_for_path(game.normalized_title)
 
         self.setWindowTitle(f"Setup: {game.title}")
         self.setMinimumWidth(500)
@@ -50,22 +103,17 @@ class GameSetupDialog(QDialog):
         type_layout.addWidget(type_label)
 
         self.type_combo = QComboBox()
-        self.type_combo.addItem("Steam", LaunchType.STEAM)
-        self.type_combo.addItem("Flatpak", LaunchType.FLATPAK)
         self.type_combo.addItem("Local Executable", LaunchType.EXECUTABLE)
+        self.type_combo.addItem("Steam", LaunchType.STEAM)
         self.type_combo.addItem("Custom Command", LaunchType.CUSTOM)
         self.type_combo.currentIndexChanged.connect(self._on_type_changed)
         type_layout.addWidget(self.type_combo, 1)
         layout.addLayout(type_layout)
 
         # Stacked options for each type
-        self._setup_steam_options(layout)
-        self._setup_flatpak_options(layout)
         self._setup_executable_options(layout)
+        self._setup_steam_options(layout)
         self._setup_custom_options(layout)
-
-        # Gamescope options
-        self._setup_gamescope_options(layout)
 
         # Buttons
         btn_layout = QHBoxLayout()
@@ -124,30 +172,8 @@ class GameSetupDialog(QDialog):
 
         layout.addLayout(btn_layout)
 
-        # Show correct options for default type
+        # Show correct options for default type (Executable)
         self._on_type_changed(0)
-
-    def _setup_steam_options(self, layout):
-        """Set up Steam-specific options."""
-        self.steam_group = QGroupBox("Steam Settings")
-        steam_layout = QFormLayout(self.steam_group)
-
-        self.steam_app_id = QLineEdit()
-        self.steam_app_id.setPlaceholderText("e.g., 730 for CS2")
-        steam_layout.addRow("App ID:", self.steam_app_id)
-
-        layout.addWidget(self.steam_group)
-
-    def _setup_flatpak_options(self, layout):
-        """Set up Flatpak-specific options."""
-        self.flatpak_group = QGroupBox("Flatpak Settings")
-        flatpak_layout = QFormLayout(self.flatpak_group)
-
-        self.flatpak_app_id = QLineEdit()
-        self.flatpak_app_id.setPlaceholderText("e.g., com.valvesoftware.Steam")
-        flatpak_layout.addRow("App ID:", self.flatpak_app_id)
-
-        layout.addWidget(self.flatpak_group)
 
     def _setup_executable_options(self, layout):
         """Set up executable-specific options."""
@@ -166,36 +192,46 @@ class GameSetupDialog(QDialog):
         exe_widget.setLayout(exe_row)
         exe_layout.addRow("Executable:", exe_widget)
 
-        # Proton prefix
-        prefix_row = QHBoxLayout()
-        self.proton_prefix = QLineEdit()
-        self.proton_prefix.setPlaceholderText("Leave empty for native Linux games")
-        prefix_row.addWidget(self.proton_prefix)
-        self.prefix_browse_btn = QPushButton("Browse...")
-        self.prefix_browse_btn.clicked.connect(self._browse_prefix)
-        prefix_row.addWidget(self.prefix_browse_btn)
-        prefix_widget = QWidget()
-        prefix_widget.setLayout(prefix_row)
-        exe_layout.addRow("Proton Prefix:", prefix_widget)
+        # Proton version dropdown
+        self.proton_combo = QComboBox()
+        self.proton_combo.addItem("None (Native Linux)", "")
+        available_versions = find_available_proton_versions()
+        default_index = 0
+        for i, version in enumerate(available_versions):
+            self.proton_combo.addItem(version, version)
+            # Default to proton-cachyos-slr if available
+            if "cachyos" in version.lower():
+                default_index = i + 1  # +1 because "None" is at index 0
+        self.proton_combo.setCurrentIndex(default_index)
+        exe_layout.addRow("Proton:", self.proton_combo)
 
-        # Proton version
-        self.proton_version = QLineEdit()
-        self.proton_version.setPlaceholderText("e.g., Proton 8.0, GE-Proton8-25")
-        exe_layout.addRow("Proton Version:", self.proton_version)
+        # Show where prefix will be stored
+        prefix_path = f"~/.proton_prefixes/{self._prefix_dir_name}"
+        self.prefix_label = QLabel(f"Prefix: {prefix_path}")
+        self.prefix_label.setStyleSheet(f"color: {STEAM_TEXT}; font-size: 11px;")
+        self.prefix_label.setVisible(default_index > 0)  # Visible if Proton selected
+        exe_layout.addRow("", self.prefix_label)
 
-        # Working directory
-        work_row = QHBoxLayout()
-        self.working_dir = QLineEdit()
-        self.working_dir.setPlaceholderText("Optional - defaults to executable's directory")
-        work_row.addWidget(self.working_dir)
-        self.work_browse_btn = QPushButton("Browse...")
-        self.work_browse_btn.clicked.connect(self._browse_working_dir)
-        work_row.addWidget(self.work_browse_btn)
-        work_widget = QWidget()
-        work_widget.setLayout(work_row)
-        exe_layout.addRow("Working Dir:", work_widget)
+        # Show/hide prefix label based on proton selection
+        self.proton_combo.currentIndexChanged.connect(self._on_proton_changed)
 
         layout.addWidget(self.exe_group)
+
+    def _on_proton_changed(self, index):
+        """Show/hide prefix path based on Proton selection."""
+        has_proton = bool(self.proton_combo.currentData())
+        self.prefix_label.setVisible(has_proton)
+
+    def _setup_steam_options(self, layout):
+        """Set up Steam-specific options."""
+        self.steam_group = QGroupBox("Steam Settings")
+        steam_layout = QFormLayout(self.steam_group)
+
+        self.steam_app_id = QLineEdit()
+        self.steam_app_id.setPlaceholderText("e.g., 730 for CS2")
+        steam_layout.addRow("App ID:", self.steam_app_id)
+
+        layout.addWidget(self.steam_group)
 
     def _setup_custom_options(self, layout):
         """Set up custom command options."""
@@ -207,20 +243,6 @@ class GameSetupDialog(QDialog):
         custom_layout.addRow("Command:", self.custom_command)
 
         layout.addWidget(self.custom_group)
-
-    def _setup_gamescope_options(self, layout):
-        """Set up gamescope options."""
-        self.gamescope_group = QGroupBox("Gamescope (Steam Deck)")
-        gamescope_layout = QFormLayout(self.gamescope_group)
-
-        self.use_gamescope = QCheckBox("Launch with gamescope")
-        gamescope_layout.addRow("", self.use_gamescope)
-
-        self.gamescope_args = QLineEdit()
-        self.gamescope_args.setPlaceholderText("-f -W 1920 -H 1080")
-        gamescope_layout.addRow("Arguments:", self.gamescope_args)
-
-        layout.addWidget(self.gamescope_group)
 
     def _apply_style(self):
         """Apply dark theme styling."""
@@ -271,9 +293,6 @@ class GameSetupDialog(QDialog):
                 color: {STEAM_TEXT};
                 selection-background-color: {STEAM_DARK_BG_LIGHT};
             }}
-            QCheckBox {{
-                color: {STEAM_TEXT};
-            }}
             QPushButton {{
                 background-color: {STEAM_DARK_BG_LIGHT};
                 color: {STEAM_TEXT};
@@ -290,9 +309,8 @@ class GameSetupDialog(QDialog):
         """Show/hide options based on selected type."""
         launch_type = self.type_combo.currentData()
 
-        self.steam_group.setVisible(launch_type == LaunchType.STEAM)
-        self.flatpak_group.setVisible(launch_type == LaunchType.FLATPAK)
         self.exe_group.setVisible(launch_type == LaunchType.EXECUTABLE)
+        self.steam_group.setVisible(launch_type == LaunchType.STEAM)
         self.custom_group.setVisible(launch_type == LaunchType.CUSTOM)
 
         self.adjustSize()
@@ -305,23 +323,6 @@ class GameSetupDialog(QDialog):
         )
         if path:
             self.exe_path.setText(path)
-
-    def _browse_prefix(self):
-        """Open directory browser for Proton prefix."""
-        path = QFileDialog.getExistingDirectory(
-            self, "Select Proton Prefix Directory",
-            str(Path.home() / ".steam" / "steam" / "steamapps" / "compatdata")
-        )
-        if path:
-            self.proton_prefix.setText(path)
-
-    def _browse_working_dir(self):
-        """Open directory browser for working directory."""
-        path = QFileDialog.getExistingDirectory(
-            self, "Select Working Directory", str(Path.home())
-        )
-        if path:
-            self.working_dir.setText(path)
 
     def _load_existing_config(self):
         """Load existing config into the form."""
@@ -339,22 +340,16 @@ class GameSetupDialog(QDialog):
         # Fill in type-specific fields
         if config.steam_app_id:
             self.steam_app_id.setText(str(config.steam_app_id))
-        if config.flatpak_app_id:
-            self.flatpak_app_id.setText(config.flatpak_app_id)
         if config.executable_path:
             self.exe_path.setText(config.executable_path)
-        if config.proton_prefix:
-            self.proton_prefix.setText(config.proton_prefix)
         if config.proton_version:
-            self.proton_version.setText(config.proton_version)
-        if config.working_directory:
-            self.working_dir.setText(config.working_directory)
+            # Find and select the proton version in combo
+            for i in range(self.proton_combo.count()):
+                if self.proton_combo.itemData(i) == config.proton_version:
+                    self.proton_combo.setCurrentIndex(i)
+                    break
         if config.custom_command:
             self.custom_command.setText(config.custom_command)
-        if config.use_gamescope:
-            self.use_gamescope.setChecked(True)
-        if config.gamescope_args:
-            self.gamescope_args.setText(" ".join(config.gamescope_args))
 
     def _on_save(self):
         """Save the configuration."""
@@ -370,13 +365,6 @@ class GameSetupDialog(QDialog):
                     return
                 config.steam_app_id = int(app_id_text)
 
-            elif launch_type == LaunchType.FLATPAK:
-                app_id = self.flatpak_app_id.text().strip()
-                if not app_id:
-                    self._show_error("Please enter a Flatpak App ID")
-                    return
-                config.flatpak_app_id = app_id
-
             elif launch_type == LaunchType.EXECUTABLE:
                 exe_path = self.exe_path.text().strip()
                 if not exe_path:
@@ -384,14 +372,13 @@ class GameSetupDialog(QDialog):
                     return
                 config.executable_path = exe_path
 
-                prefix = self.proton_prefix.text().strip()
-                if prefix:
-                    config.proton_prefix = prefix
-                    config.proton_version = self.proton_version.text().strip() or None
-
-                work_dir = self.working_dir.text().strip()
-                if work_dir:
-                    config.working_directory = work_dir
+                proton_ver = self.proton_combo.currentData()
+                if proton_ver:
+                    # Auto-generate prefix path
+                    prefix_path = Path.home() / ".proton_prefixes" / self._prefix_dir_name
+                    prefix_path.mkdir(parents=True, exist_ok=True)
+                    config.proton_prefix = str(prefix_path)
+                    config.proton_version = proton_ver
 
             elif launch_type == LaunchType.CUSTOM:
                 command = self.custom_command.text().strip()
@@ -399,12 +386,6 @@ class GameSetupDialog(QDialog):
                     self._show_error("Please enter a command")
                     return
                 config.custom_command = command
-
-            # Gamescope settings
-            config.use_gamescope = self.use_gamescope.isChecked()
-            args_text = self.gamescope_args.text().strip()
-            if args_text:
-                config.gamescope_args = args_text.split()
 
             # Save and emit
             self.config_manager.set_config(self.game.normalized_title, config)

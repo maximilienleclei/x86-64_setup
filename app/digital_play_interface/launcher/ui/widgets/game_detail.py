@@ -244,12 +244,17 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     play_requested = pyqtSignal(Game)
     setup_requested = pyqtSignal(Game)
+    links_requested = pyqtSignal(Game)
+    backup_requested = pyqtSignal(Game)
+    restore_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("detail_frame")
         self.current_game: Game | None = None
         self._game_configured: bool = False
+        self._focused_button_index: int = 0
+        self._buttons: list[QPushButton] = []  # Will be populated after buttons are created
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -275,26 +280,34 @@ class GameDetail(QScrollArea):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
 
-        # Button row (play/setup + change art)
+        # Button row (play + setup + change art + links)
         btn_row = QHBoxLayout()
 
-        # Play/Setup button (changes based on config)
-        self.play_btn = QPushButton()
-        self.play_btn.setFixedWidth(120)
+        # Play button (disabled when not configured, green when configured)
+        self.play_btn = QPushButton("  Play")
+        self.play_btn.setFixedWidth(100)
         self.play_btn.setIconSize(QSize(16, 16))
+        self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
         self.play_btn.clicked.connect(self._on_play_clicked)
+        self.play_btn.setEnabled(False)  # Start disabled
         self.play_btn.hide()
-        self._update_play_button_style(False)  # Default to setup mode
         btn_row.addWidget(self.play_btn)
 
-        # Change art button
-        self.change_cover_btn = QPushButton("Change Art")
-        self.change_cover_btn.setFixedWidth(120)
-        self.change_cover_btn.setStyleSheet(f"""
+        # Setup button (always visible, opens config dialog)
+        self.setup_btn = QPushButton("  Setup")
+        self.setup_btn.setFixedWidth(90)
+        self.setup_btn.setIconSize(QSize(16, 16))
+        self.setup_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
+        self.setup_btn.clicked.connect(self._on_setup_clicked)
+        self.setup_btn.hide()
+        btn_row.addWidget(self.setup_btn)
+
+        # Secondary button style for Change Art, Links, Setup
+        self._secondary_btn_style = f"""
             QPushButton {{
                 background-color: rgba(45, 45, 45, 0.8);
                 color: {STEAM_TEXT};
-                border: none;
+                border: 2px solid transparent;
                 border-radius: 4px;
                 padding: 8px 16px;
                 font-size: 12px;
@@ -302,10 +315,54 @@ class GameDetail(QScrollArea):
             QPushButton:hover {{
                 background-color: rgba(64, 64, 64, 0.9);
             }}
-        """)
+        """
+        # Focused button style with glow effect
+        self._secondary_btn_focused_style = f"""
+            QPushButton {{
+                background-color: rgba(64, 64, 64, 0.9);
+                color: {STEAM_TEXT};
+                border: 2px solid #4a9eff;
+                border-radius: 4px;
+                padding: 8px 16px;
+                font-size: 12px;
+            }}
+        """
+        self.setup_btn.setStyleSheet(self._secondary_btn_style)
+
+        # Set initial disabled style for play button
+        self._update_play_button_style(False)
+
+        # Change art button
+        self.change_cover_btn = QPushButton("Change Art")
+        self.change_cover_btn.setFixedWidth(100)
+        self.change_cover_btn.setStyleSheet(self._secondary_btn_style)
         self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
+
+        # Links button
+        self.links_btn = QPushButton("Links")
+        self.links_btn.setFixedWidth(80)
+        self.links_btn.setStyleSheet(self._secondary_btn_style)
+        self.links_btn.clicked.connect(self._on_links_clicked)
+        self.links_btn.hide()
+        btn_row.addWidget(self.links_btn)
+
+        # Backup button
+        self.backup_btn = QPushButton("Backup")
+        self.backup_btn.setFixedWidth(80)
+        self.backup_btn.setStyleSheet(self._secondary_btn_style)
+        self.backup_btn.clicked.connect(self._on_backup_clicked)
+        self.backup_btn.hide()
+        btn_row.addWidget(self.backup_btn)
+
+        # Restore button
+        self.restore_btn = QPushButton("Restore")
+        self.restore_btn.setFixedWidth(80)
+        self.restore_btn.setStyleSheet(self._secondary_btn_style)
+        self.restore_btn.clicked.connect(self._on_restore_clicked)
+        self.restore_btn.hide()
+        btn_row.addWidget(self.restore_btn)
 
         # Source count (smaller, beside button)
         self.source_count_label = QLabel("")
@@ -313,6 +370,16 @@ class GameDetail(QScrollArea):
         btn_row.addWidget(self.source_count_label)
         btn_row.addStretch()
         layout.addLayout(btn_row)
+
+        # Store buttons for controller navigation (order matters)
+        self._buttons = [
+            self.play_btn,
+            self.setup_btn,
+            self.change_cover_btn,
+            self.links_btn,
+            self.backup_btn,
+            self.restore_btn,
+        ]
 
         # Rankings section header
         rankings_header = QLabel("Rankings")
@@ -376,7 +443,11 @@ class GameDetail(QScrollArea):
 
         # Show buttons
         self.play_btn.show()
+        self.setup_btn.show()
         self.change_cover_btn.show()
+        self.links_btn.show()
+        self.backup_btn.show()
+        self.restore_btn.show()
 
         # Update rankings table
         self._populate_rankings(game)
@@ -386,34 +457,60 @@ class GameDetail(QScrollArea):
         self.source_count_label.setText("")
         self.container.clear()
         self.play_btn.hide()
+        self.setup_btn.hide()
         self.change_cover_btn.hide()
+        self.links_btn.hide()
+        self.backup_btn.hide()
+        self.restore_btn.hide()
         self.rankings_table.setRowCount(0)
+
+    def set_link_count(self, count: int):
+        """Update the links button to show the link count."""
+        if count > 0:
+            self.links_btn.setText(f"Links ({count})")
+        else:
+            self.links_btn.setText("Links")
 
     def _on_change_cover_clicked(self):
         """Handle change art button click."""
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
 
+    def _on_links_clicked(self):
+        """Handle links button click."""
+        if self.current_game:
+            self.links_requested.emit(self.current_game)
+
     def _on_play_clicked(self):
-        """Handle play/setup button click."""
-        if not self.current_game:
-            return
-        if self._game_configured:
+        """Handle play button click."""
+        if self.current_game and self._game_configured:
             self.play_requested.emit(self.current_game)
-        else:
+
+    def _on_setup_clicked(self):
+        """Handle setup button click."""
+        if self.current_game:
             self.setup_requested.emit(self.current_game)
+
+    def _on_backup_clicked(self):
+        """Handle backup button click."""
+        if self.current_game:
+            self.backup_requested.emit(self.current_game)
+
+    def _on_restore_clicked(self):
+        """Handle restore button click."""
+        if self.current_game:
+            self.restore_requested.emit(self.current_game)
 
     def set_game_configured(self, configured: bool):
         """Update the play button based on whether game has launch config."""
         self._game_configured = configured
+        self.play_btn.setEnabled(configured)
         self._update_play_button_style(configured)
 
     def _update_play_button_style(self, configured: bool):
         """Update play button appearance based on config state."""
         if configured:
-            # Green play button
-            self.play_btn.setText("  Play")
-            self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
+            # Green play button (enabled)
             self.play_btn.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {PLAY_BUTTON_GREEN};
@@ -430,21 +527,21 @@ class GameDetail(QScrollArea):
                 }}
             """)
         else:
-            # Grey setup button
-            self.play_btn.setText("  Setup")
-            self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
+            # Grey play button (disabled)
             self.play_btn.setStyleSheet(f"""
                 QPushButton {{
                     background-color: {SETUP_BUTTON_GREY};
-                    color: {STEAM_TEXT};
+                    color: #666666;
                     border: none;
                     border-radius: 4px;
                     padding: 8px 16px;
                     font-size: 12px;
+                    font-weight: bold;
                     text-align: left;
                 }}
-                QPushButton:hover {{
-                    background-color: {SETUP_BUTTON_GREY_HOVER};
+                QPushButton:disabled {{
+                    background-color: {SETUP_BUTTON_GREY};
+                    color: #666666;
                 }}
             """)
 
@@ -498,3 +595,82 @@ class GameDetail(QScrollArea):
     def set_logo(self, pixmap: QPixmap):
         """Set logo for current game."""
         self.container.set_logo(pixmap)
+
+    # --- Controller navigation methods ---
+
+    def _get_visible_buttons(self) -> list[QPushButton]:
+        """Get list of visible and enabled buttons for navigation."""
+        return [btn for btn in self._buttons if btn.isVisible() and btn.isEnabled()]
+
+    def set_button_focus(self, focused: bool):
+        """Set or clear focus on buttons.
+
+        When focused=True, highlights the first visible button.
+        When focused=False, clears all button highlights.
+        """
+        if focused:
+            visible = self._get_visible_buttons()
+            if visible:
+                self._focused_button_index = 0
+                self._apply_focus_style(visible[0])
+        else:
+            self._clear_all_focus_styles()
+
+    def navigate_button(self, delta: int):
+        """Navigate between buttons.
+
+        Args:
+            delta: -1 for previous, +1 for next
+        """
+        visible = self._get_visible_buttons()
+        if not visible:
+            return
+
+        # Clear current focus
+        if 0 <= self._focused_button_index < len(visible):
+            self._clear_focus_style(visible[self._focused_button_index])
+
+        # Move to next/prev button
+        self._focused_button_index += delta
+        self._focused_button_index = max(0, min(len(visible) - 1, self._focused_button_index))
+
+        # Apply focus to new button
+        self._apply_focus_style(visible[self._focused_button_index])
+
+    def activate_focused_button(self):
+        """Click the currently focused button."""
+        visible = self._get_visible_buttons()
+        if visible and 0 <= self._focused_button_index < len(visible):
+            visible[self._focused_button_index].click()
+
+    def _apply_focus_style(self, button: QPushButton):
+        """Apply the focused/glow style to a button."""
+        # Check if it's the play button (has special styling)
+        if button == self.play_btn:
+            if self._game_configured:
+                button.setStyleSheet(f"""
+                    QPushButton {{
+                        background-color: {PLAY_BUTTON_GREEN};
+                        color: white;
+                        border: 2px solid #4a9eff;
+                        border-radius: 4px;
+                        padding: 8px 16px;
+                        font-size: 12px;
+                        font-weight: bold;
+                        text-align: left;
+                    }}
+                """)
+        else:
+            button.setStyleSheet(self._secondary_btn_focused_style)
+
+    def _clear_focus_style(self, button: QPushButton):
+        """Clear the focused style from a button."""
+        if button == self.play_btn:
+            self._update_play_button_style(self._game_configured)
+        else:
+            button.setStyleSheet(self._secondary_btn_style)
+
+    def _clear_all_focus_styles(self):
+        """Clear focus styles from all buttons."""
+        for btn in self._buttons:
+            self._clear_focus_style(btn)
