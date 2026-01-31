@@ -3,12 +3,24 @@
 import logging
 import time
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QPoint
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QPen
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox, QApplication,
 )
+
+
+class DropDownComboBox(QComboBox):
+    """ComboBox that always shows popup below, not aligned to selected item."""
+
+    def showPopup(self):
+        """Show popup always below the combobox."""
+        super().showPopup()
+        # Move popup to be directly below the combobox
+        popup = self.view().window()
+        pos = self.mapToGlobal(QPoint(0, self.height()))
+        popup.move(pos)
 
 from ...core.models import Game
 from ...core.sources import get_source_color, get_source_name, SOURCES
@@ -137,7 +149,7 @@ class Sidebar(QFrame):
         layout.addWidget(self.search_box)
 
         # Source filter dropdown
-        self.source_filter = QComboBox()
+        self.source_filter = DropDownComboBox()
         self.source_filter.addItem("Most Sources", None)
         self.source_filter.addItem("Top 5", "__top_5__")
         self.source_filter.addItem("Top 5-10", "__top_5_10__")
