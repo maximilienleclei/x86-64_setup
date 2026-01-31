@@ -69,6 +69,8 @@ class Config:
             "ludusavi_backup_path": "~/Nextcloud/video_games/backups",
             "ludusavi_auto_backup": True,
             "ludusavi_restore_on_startup": True,
+            # Launch settings
+            "exit_after_launch": False,
         }
 
     def save(self):
@@ -138,4 +140,20 @@ class Config:
     @ludusavi_restore_on_startup.setter
     def ludusavi_restore_on_startup(self, value: bool):
         self._data["ludusavi_restore_on_startup"] = value
+        self.save()
+
+    # Launch settings
+
+    @property
+    def exit_after_launch(self) -> bool:
+        """If True, launcher exits (via exec) when launching a game.
+
+        This frees the launcher's memory while the game runs.
+        Use with launcher-loop.sh to restart the launcher after the game exits.
+        """
+        return self._data.get("exit_after_launch", False)
+
+    @exit_after_launch.setter
+    def exit_after_launch(self, value: bool):
+        self._data["exit_after_launch"] = value
         self.save()

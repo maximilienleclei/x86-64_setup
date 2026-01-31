@@ -1,12 +1,15 @@
 """Main desktop window for the launcher."""
 
 import logging
+import os
+import shlex
+import sys
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap, QAction
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QSplitter, QFrame, QVBoxLayout,
-    QMenuBar, QMenu,
+    QMenuBar, QMenu, QApplication,
 )
 
 from ...core.database import LauncherDB
@@ -317,6 +320,27 @@ class DesktopMainWindow(QMainWindow):
 
         try:
             command = config.get_launch_command()
+
+            # If exit_after_launch is enabled, exec into the game (frees launcher memory)
+            if self.config.exit_after_launch:
+                log.info(f"Exec launching game (exit_after_launch): {game.title}")
+                log.debug(f"Command: {command}")
+
+                # Clean up before exec (don't quit - we're replacing the process)
+                self.navigation.stop()
+                self.process_manager.cleanup()
+                self.cover_manager.stop()
+                self.db.close()
+
+                # Flush logs before exec
+                logging.shutdown()
+
+                # Replace this process with the game
+                # Use shell to handle complex commands (pipes, env vars, etc.)
+                os.execvp("/bin/sh", ["/bin/sh", "-c", command])
+                # Never returns - process is replaced
+
+            # Normal mode: spawn game as subprocess
             launch_config = LaunchConfig(command=command)
             if self.process_manager.launch_game(game.title, launch_config):
                 log.info(f"Launching game: {game.title}")

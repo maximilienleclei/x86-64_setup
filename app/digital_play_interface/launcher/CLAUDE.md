@@ -422,6 +422,40 @@ paru -S ludusavi
 cargo install ludusavi
 ```
 
+## Exit After Launch (Memory Saving)
+
+When `exit_after_launch` is enabled, the launcher uses `exec` to replace itself with the game process. This frees the launcher's ~160 MB of RAM while the game runs.
+
+### How It Works
+
+1. User clicks Play
+2. Launcher cleans up (stops threads, closes DB)
+3. `os.execvp()` replaces the launcher process with the game
+4. Game runs (launcher memory is freed)
+5. Game exits
+6. Wrapper script restarts the launcher
+
+### Usage
+
+```bash
+# Enable exit_after_launch
+python -c "from launcher.core.config import Config; Config().exit_after_launch = True"
+
+# Run with wrapper script (restarts launcher after game exits)
+./launcher-loop.sh
+
+# Or with gamescope
+gamescope -- ./launcher-loop.sh
+```
+
+### Configuration
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `exit_after_launch` | `False` | If True, launcher exec's into game (frees memory) |
+
+Press Ctrl+C in the launcher to stop the loop.
+
 ## Future Work (Not Implemented)
 
 - **Big Picture Mode**: Fullscreen controller UI
