@@ -6,10 +6,10 @@ import shlex
 import sys
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QPixmap, QAction
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QSplitter, QFrame, QVBoxLayout,
-    QMenuBar, QMenu, QApplication,
+    QApplication,
 )
 
 from ...core.database import LauncherDB
@@ -56,7 +56,6 @@ class DesktopMainWindow(QMainWindow):
         self._controller_scrolling: bool = False  # True when holding a direction
 
         self._setup_window()
-        self._setup_menu_bar()
         self._setup_ui()
         self._load_games()
         self._connect_signals()
@@ -70,27 +69,6 @@ class DesktopMainWindow(QMainWindow):
         self.setMinimumSize(1200, 700)
         self.resize(1400, 900)
         self.setStyleSheet(get_dark_stylesheet())
-
-    def _setup_menu_bar(self):
-        """Set up the menu bar."""
-        menubar = self.menuBar()
-
-        # Saves menu
-        saves_menu = menubar.addMenu("Saves")
-
-        backup_all_action = QAction("Backup All Saves...", self)
-        backup_all_action.triggered.connect(self._on_backup_all)
-        saves_menu.addAction(backup_all_action)
-
-        restore_all_action = QAction("Restore All Saves...", self)
-        restore_all_action.triggered.connect(self._on_restore_all)
-        saves_menu.addAction(restore_all_action)
-
-        saves_menu.addSeparator()
-
-        settings_action = QAction("Settings...", self)
-        settings_action.triggered.connect(self._on_ludusavi_settings)
-        saves_menu.addAction(settings_action)
 
     def _setup_ui(self):
         """Set up the main UI layout."""
