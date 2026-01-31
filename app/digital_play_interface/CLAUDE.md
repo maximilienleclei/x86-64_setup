@@ -46,6 +46,57 @@ The launcher will display games in a grid with colored indicators showing which 
 - Big Picture mode with controller support (InputPlumber DBus)
 - Gamescope integration for Steam Deck
 
+## Git Workflow
+
+**Always create a new branch for each feature or bug fix.** Never commit directly to `main`.
+
+### Branch Naming
+
+- Features: `feature/<short-description>` (e.g., `feature/ludusavi-backup`)
+- Bug fixes: `fix/<short-description>` (e.g., `fix/proton-launch-crash`)
+- Refactoring: `refactor/<short-description>` (e.g., `refactor/game-config`)
+
+### Workflow
+
+```bash
+# 1. Create and switch to a new branch
+git checkout -b feature/my-new-feature
+
+# 2. Make changes and commit
+git add <files>
+git commit -m "Add feature description"
+
+# 3. Push branch to remote (if applicable)
+git push -u origin feature/my-new-feature
+
+# 4. When done, merge to main
+git checkout main
+git merge feature/my-new-feature
+
+# 5. Delete the branch after merging
+git branch -d feature/my-new-feature
+```
+
+### Commit Messages
+
+Follow the existing style:
+- Start with a verb: "Add", "Fix", "Update", "Remove", "Refactor"
+- Keep the first line under 70 characters
+- Use bullet points in the body for multiple changes
+
+Examples:
+```
+Add Ludusavi save backup integration
+
+- Integrate Ludusavi for save game backup/restore
+- Add startup restore and auto-backup on game exit
+- Add Saves menu with settings dialog
+```
+
+```
+Fix Proton launch command for non-Steam games
+```
+
 ## Architecture
 
 ```
