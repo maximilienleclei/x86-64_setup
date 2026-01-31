@@ -8,12 +8,15 @@
 #   Desktop:    ./launcher-loop.sh
 #   Gamescope:  gamescope -- ./launcher-loop.sh
 #
-# To stop the loop, press Ctrl+C while in the launcher.
+# The launcher creates a marker file before exec'ing into a game.
+# If no marker exists when the launcher exits, the loop stops (manual close).
 #
 # To enable exit_after_launch mode, set it in the launcher config or run:
 #   python -c "from launcher.core.config import Config; Config().exit_after_launch = True"
 
 cd "$(dirname "$0")"
+
+MARKER="/tmp/game_launcher_restart"
 
 # Activate venv if it exists
 if [ -f ~/video_games_venv/bin/activate ]; then
@@ -22,6 +25,14 @@ fi
 
 while true; do
     python -m launcher.main
-    echo "Restarting launcher..."
-    sleep 0.5  # Brief pause before restart
+
+    # Check if launcher wants to restart (marker file exists)
+    if [ -f "$MARKER" ]; then
+        rm -f "$MARKER"
+        echo "Game exited, restarting launcher..."
+        sleep 0.5
+    else
+        echo "Launcher closed."
+        break
+    fi
 done

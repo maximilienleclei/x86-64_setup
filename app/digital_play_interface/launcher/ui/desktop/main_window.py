@@ -328,6 +328,10 @@ class DesktopMainWindow(QMainWindow):
                 # Flush logs before exec
                 logging.shutdown()
 
+                # Create marker file so launcher-loop.sh knows to restart
+                marker = "/tmp/game_launcher_restart"
+                open(marker, "w").close()
+
                 # Replace this process with the game
                 # Use shell to handle complex commands (pipes, env vars, etc.)
                 os.execvp("/bin/sh", ["/bin/sh", "-c", command])
@@ -538,6 +542,9 @@ class DesktopMainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Clean up on close."""
+        # Hide window immediately so user sees instant response
+        self.hide()
+
         if self._detail_timer:
             self._detail_timer.stop()
         self.navigation.stop()
