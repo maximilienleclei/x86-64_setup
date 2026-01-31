@@ -27,7 +27,6 @@ from ..widgets.sidebar import Sidebar
 from ..widgets.game_detail import GameDetail
 from ..widgets.cover_picker import CoverPickerDialog
 from ..widgets.game_setup_dialog import GameSetupDialog
-from ..widgets.links_dialog import LinksDialog
 from ..widgets.ludusavi_progress_dialog import LudusaviProgressDialog, OperationType
 from ..widgets.ludusavi_settings_dialog import LudusaviSettingsDialog
 
@@ -91,6 +90,7 @@ class DesktopMainWindow(QMainWindow):
 
         # Right: detail panel
         self.game_detail = GameDetail()
+        self.game_detail.set_links_manager(self.game_links_manager)
         self.splitter.addWidget(self.game_detail)
 
         # Set splitter sizes (sidebar: 250 minimum, detail: stretch)
@@ -131,7 +131,6 @@ class DesktopMainWindow(QMainWindow):
         self.game_detail.change_cover_requested.connect(self._on_change_art)
         self.game_detail.play_requested.connect(self._on_play_game)
         self.game_detail.setup_requested.connect(self._on_setup_game)
-        self.game_detail.links_requested.connect(self._on_links)
         self.game_detail.backup_requested.connect(self._on_backup_game)
         self.game_detail.restore_requested.connect(self._on_restore_game)
 
@@ -248,10 +247,6 @@ class DesktopMainWindow(QMainWindow):
         is_configured = self.game_config_manager.has_config(game.normalized_title)
         self.game_detail.set_game_configured(is_configured)
 
-        # Update link count
-        link_count = self.game_links_manager.get_link_count(game.normalized_title)
-        self.game_detail.set_link_count(link_count)
-
         # Load hero (lazy - evicts previous)
         hero = self.cover_manager.load_hero(game)
         if hero:
@@ -288,18 +283,6 @@ class DesktopMainWindow(QMainWindow):
         if (self.game_detail.current_game and
             self.game_detail.current_game.id == game.id):
             self.game_detail.set_logo(pixmap)
-
-    def _on_links(self, game: Game):
-        """Open links dialog for a game."""
-        dialog = LinksDialog(game.title, game.normalized_title, self.game_links_manager, self)
-        dialog.links_changed.connect(lambda: self._on_links_changed(game))
-        dialog.exec()
-
-    def _on_links_changed(self, game: Game):
-        """Handle links changed - update button count."""
-        if self._selected_game and self._selected_game.id == game.id:
-            link_count = self.game_links_manager.get_link_count(game.normalized_title)
-            self.game_detail.set_link_count(link_count)
 
     # --- Game launching handlers ---
 

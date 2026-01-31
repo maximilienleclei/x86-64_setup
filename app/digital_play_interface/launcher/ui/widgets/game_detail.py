@@ -1,11 +1,11 @@
 """Game detail panel showing hero banner with logo and rankings."""
 
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QSize
-from PyQt6.QtGui import QPixmap, QPainter, QBrush, QColor, QLinearGradient, QIcon
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QSize, QEvent
+from PyQt6.QtGui import QPixmap, QPainter, QBrush, QColor, QLinearGradient, QIcon, QKeyEvent
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem,
     QHeaderView, QHBoxLayout, QPushButton, QScrollArea, QGraphicsScene,
-    QGraphicsPixmapItem, QGraphicsBlurEffect, QStyle,
+    QGraphicsPixmapItem, QGraphicsBlurEffect, QStyle, QLineEdit,
 )
 
 from ...core.models import Game
@@ -246,7 +246,6 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     play_requested = pyqtSignal(Game)
     setup_requested = pyqtSignal(Game)
-    links_requested = pyqtSignal(Game)
     backup_requested = pyqtSignal(Game)
     restore_requested = pyqtSignal(Game)
 
@@ -258,6 +257,8 @@ class GameDetail(QScrollArea):
         self._focused_button_index: int = 0
         self._button_focus_active: bool = False  # True when controller focus is on buttons
         self._buttons: list[QPushButton] = []  # Will be populated after buttons are created
+        self._game_links_manager = None  # Will be set by main window
+        self._link_widgets: list[QWidget] = []  # Track link widgets for cleanup
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -348,14 +349,6 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
 
-        # Links button
-        self.links_btn = QPushButton("Links")
-        self.links_btn.setFixedWidth(80)
-        self.links_btn.setStyleSheet(self._secondary_btn_style)
-        self.links_btn.clicked.connect(self._on_links_clicked)
-        self.links_btn.hide()
-        btn_row.addWidget(self.links_btn)
-
         # Backup button
         self.backup_btn = QPushButton("Backup")
         self.backup_btn.setFixedWidth(80)
@@ -380,10 +373,65 @@ class GameDetail(QScrollArea):
             self.play_btn,
             self.setup_btn,
             self.change_cover_btn,
-            self.links_btn,
             self.backup_btn,
             self.restore_btn,
         ]
+
+        # Links section header with + button
+        links_header_row = QHBoxLayout()
+        links_header_row.setSpacing(8)
+        links_header = QLabel("Links")
+        links_header.setStyleSheet(f"""
+            color: {STEAM_TEXT};
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 8px;
+            background: transparent;
+        """)
+        links_header_row.addWidget(links_header)
+
+        self.add_link_btn = QPushButton("+")
+        self.add_link_btn.setFixedSize(24, 24)
+        self.add_link_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: rgba(45, 45, 45, 0.8);
+                color: {STEAM_TEXT};
+                border: none;
+                border-radius: 4px;
+                font-size: 16px;
+                font-weight: bold;
+            }}
+            QPushButton:hover {{
+                background-color: rgba(60, 60, 60, 0.9);
+            }}
+        """)
+        self.add_link_btn.clicked.connect(self._on_add_link_clicked)
+        self.add_link_btn.hide()
+        links_header_row.addWidget(self.add_link_btn)
+        links_header_row.addStretch()
+        layout.addLayout(links_header_row)
+
+        # Links list container
+        self.links_container = QVBoxLayout()
+        self.links_container.setSpacing(4)
+        layout.addLayout(self.links_container)
+
+        # Link input field (hidden by default, shown when + clicked)
+        self.link_input = QLineEdit()
+        self.link_input.setPlaceholderText("Paste link and press Enter...")
+        self.link_input.setStyleSheet(f"""
+            QLineEdit {{
+                background-color: rgba(30, 30, 30, 0.8);
+                color: {STEAM_TEXT};
+                border: 1px solid rgba(100, 100, 100, 0.5);
+                border-radius: 4px;
+                padding: 6px;
+            }}
+        """)
+        self.link_input.returnPressed.connect(self._on_link_submitted)
+        self.link_input.installEventFilter(self)
+        self.link_input.hide()
+        layout.addWidget(self.link_input)
 
         # Rankings section header with source count
         rankings_header_row = QHBoxLayout()
@@ -457,9 +505,12 @@ class GameDetail(QScrollArea):
         self.play_btn.show()
         self.setup_btn.show()
         self.change_cover_btn.show()
-        self.links_btn.show()
         self.backup_btn.show()
         self.restore_btn.show()
+        self.add_link_btn.show()
+
+        # Update links section
+        self._refresh_links()
 
         # Update rankings table
         self._populate_rankings(game)
@@ -471,27 +522,16 @@ class GameDetail(QScrollArea):
         self.play_btn.hide()
         self.setup_btn.hide()
         self.change_cover_btn.hide()
-        self.links_btn.hide()
         self.backup_btn.hide()
         self.restore_btn.hide()
+        self.add_link_btn.hide()
         self.rankings_table.setRowCount(0)
-
-    def set_link_count(self, count: int):
-        """Update the links button to show the link count."""
-        if count > 0:
-            self.links_btn.setText(f"Links ({count})")
-        else:
-            self.links_btn.setText("Links")
+        self._clear_links_section()
 
     def _on_change_cover_clicked(self):
         """Handle change art button click."""
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
-
-    def _on_links_clicked(self):
-        """Handle links button click."""
-        if self.current_game:
-            self.links_requested.emit(self.current_game)
 
     def _on_play_clicked(self):
         """Handle play button click."""
@@ -766,3 +806,98 @@ class GameDetail(QScrollArea):
         margin = 12
         self.nextcloud_indicator.move(margin, margin)
         self.nextcloud_indicator.raise_()
+
+    # --- Links section methods ---
+
+    def set_links_manager(self, manager):
+        """Set the game links manager."""
+        self._game_links_manager = manager
+
+    def eventFilter(self, obj, event):
+        """Handle escape key in link input."""
+        if hasattr(self, 'link_input') and obj == self.link_input and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Escape:
+                self._on_link_input_cancel()
+                return True
+        return super().eventFilter(obj, event)
+
+    def _on_add_link_clicked(self):
+        """Show the link input field, hiding the + button."""
+        self.add_link_btn.hide()
+        self.link_input.show()
+        self.link_input.setFocus()
+        self.link_input.clear()
+
+    def _on_link_input_cancel(self):
+        """Cancel link input and restore + button."""
+        self.link_input.clear()
+        self.link_input.hide()
+        self.add_link_btn.show()
+
+    def _on_link_submitted(self):
+        """Handle link submission."""
+        url = self.link_input.text().strip()
+        if url and self.current_game and self._game_links_manager:
+            from ...core.game_links import GameLink
+            link = GameLink(url=url)
+            self._game_links_manager.add_link(self.current_game.normalized_title, link)
+        self.link_input.clear()
+        self.link_input.hide()
+        self.add_link_btn.show()
+        if url:
+            self._refresh_links()
+
+    def _refresh_links(self):
+        """Refresh the links display for current game."""
+        self._clear_links_section()
+        if not self.current_game or not self._game_links_manager:
+            return
+
+        links = self._game_links_manager.get_links(self.current_game.normalized_title)
+        for i, link in enumerate(links):
+            link_row = QHBoxLayout()
+            link_row.setSpacing(4)
+
+            # Clickable link label
+            link_label = QLabel(f'<a href="{link.url}" style="color: {STEAM_TEXT};">{link.display_text}</a>')
+            link_label.setOpenExternalLinks(True)
+            link_label.setStyleSheet("background: transparent;")
+            link_row.addWidget(link_label)
+
+            # Delete button
+            delete_btn = QPushButton("×")
+            delete_btn.setFixedSize(20, 20)
+            delete_btn.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: transparent;
+                    color: {STEAM_TEXT_DIM};
+                    border: none;
+                    font-size: 14px;
+                }}
+                QPushButton:hover {{
+                    color: #ff6666;
+                }}
+            """)
+            delete_btn.clicked.connect(lambda checked, idx=i: self._on_delete_link(idx))
+            link_row.addWidget(delete_btn)
+            link_row.addStretch()
+
+            # Create container widget for the row
+            row_widget = QWidget()
+            row_widget.setStyleSheet("background: transparent;")
+            row_widget.setLayout(link_row)
+            self._link_widgets.append(row_widget)
+            self.links_container.addWidget(row_widget)
+
+    def _on_delete_link(self, index: int):
+        """Delete a link at the given index."""
+        if self.current_game and self._game_links_manager:
+            self._game_links_manager.remove_link(self.current_game.normalized_title, index)
+            self._refresh_links()
+
+    def _clear_links_section(self):
+        """Clear all link widgets."""
+        for widget in self._link_widgets:
+            widget.deleteLater()
+        self._link_widgets.clear()
+        self.link_input.hide()

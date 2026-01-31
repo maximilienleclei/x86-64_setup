@@ -14,8 +14,8 @@ log = logging.getLogger("launcher.game_links")
 @dataclass
 class GameLink:
     """A link associated with a game."""
-    title: str
     url: str
+    title: str = ""  # Optional, defaults to empty
 
     def to_dict(self) -> dict:
         """Convert to dictionary for JSON serialization."""
@@ -24,11 +24,19 @@ class GameLink:
     @classmethod
     def from_dict(cls, data: dict) -> "GameLink":
         """Create from dictionary."""
+        # Handle old format with title first
+        if "title" in data and "url" in data:
+            return cls(url=data["url"], title=data.get("title", ""))
         return cls(**data)
 
     def open(self):
         """Open the link in the default browser."""
         webbrowser.open(self.url)
+
+    @property
+    def display_text(self) -> str:
+        """Get display text - title if set, otherwise URL."""
+        return self.title if self.title else self.url
 
 
 class GameLinksManager:
