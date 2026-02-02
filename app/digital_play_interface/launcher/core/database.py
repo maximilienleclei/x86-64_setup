@@ -8,8 +8,8 @@ from .models import Game, Ranking
 
 log = logging.getLogger("launcher.database")
 
-# Default database path (same as scraper database)
-DEFAULT_DB_PATH = Path(__file__).parent.parent.parent / "games.db"
+# Default database path (in data/ folder)
+DEFAULT_DB_PATH = Path(__file__).parent.parent.parent / "data" / "games.db"
 
 
 class LauncherDB:

@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-DB_FILE = Path(__file__).parent / "games.db"
+# Data directory (relative to project root)
+DATA_DIR = Path(__file__).parent.parent.parent.parent / "data"
+DB_FILE = DATA_DIR / "games.db"
 
 
 @dataclass

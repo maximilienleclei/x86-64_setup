@@ -103,24 +103,28 @@ Fix Proton launch command for non-Steam games
 ## Architecture
 
 ```
-video_games/
-├── scrape.py              # Main scraper runner
-├── database.py            # SQLite database with per-source rotation
-├── scrapers/
-│   ├── __init__.py        # BaseScraper, ScrapedGame, normalize_title()
-│   ├── backloggd.py       # Backloggd Rating & Popularity scrapers
-│   ├── gamalytic.py       # Gamalytic Popularity & Revenue scrapers
-│   ├── grouvee.py         # Grouvee Top 250 scraper
-│   ├── hltb.py            # HLTB Completed, Reviews & Rating scrapers
-│   ├── steamdb.py         # SteamDB Rating, Reviews & Peak scrapers
-│   ├── steam250.py        # Steam250 Top 250 & Reviews scrapers
-│   └── wikipedia.py       # Wikipedia Best-Selling scraper
-├── scraper_cache.json     # Cached data (play counts, ratings) to speed up re-scrapes
-├── games.db               # SQLite database
-├── art/                   # Downloaded artwork (gitignored)
-│   ├── covers/            # Hero banners
-│   └── icons/             # Game icons
-└── launcher/              # PyQt6 game library UI (see launcher/CLAUDE.md)
+game_launcher/
+├── launcher/                      # The application
+│   ├── main.py                    # Entry point
+│   ├── features/                  # Feature orchestration
+│   │   ├── save_sync.py           # Backup/restore logic
+│   │   └── game_launch.py         # Game launching
+│   ├── core/
+│   │   ├── scrapers/              # Ranking data collection
+│   │   │   ├── runner.py          # Scraper entry point
+│   │   │   ├── database.py        # Write to games.db
+│   │   │   └── sources/           # Per-website scrapers
+│   │   ├── save_sessions/         # Sync conflict detection
+│   │   ├── database.py            # Read from games.db
+│   │   └── ...
+│   ├── ui/                        # PyQt6 interface
+│   └── tests/
+├── data/                          # Shared data files
+│   ├── games.db                   # Game rankings database
+│   └── scraper_cache.json         # Cached scraper data
+├── art/                           # Downloaded artwork
+├── docs/                          # Documentation
+└── launcher-loop.sh               # Run script
 ```
 
 ## Database Schema
@@ -155,23 +159,17 @@ rankings (
 ## Running Scrapers
 
 ```bash
-# Activate the virtual environment
 source ~/video_games_venv/bin/activate
 
-# Run specific scrapers (recommended)
-python scrape.py backloggd_rating
-python scrape.py steamdb_rating steamdb_reviews steamdb_peak
+# Run from project root
+python -m launcher.core.scrapers.runner backloggd_rating
+python -m launcher.core.scrapers.runner steamdb_rating
 
-# Run all scrapers (takes a while)
-python scrape.py
+# Run all scrapers
+python -m launcher.core.scrapers.runner
 ```
 
-**Note**: SteamDB has Cloudflare protection. Run each SteamDB scraper in separate invocations:
-```bash
-python scrape.py steamdb_rating
-python scrape.py steamdb_reviews
-python scrape.py steamdb_peak
-```
+**Note**: SteamDB has Cloudflare protection. Run each SteamDB scraper separately.
 
 Available scraper IDs:
 - `backloggd_rating`, `backloggd_popularity`

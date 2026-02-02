@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from database import (
+from .database import (
     init_db,
     rotate_source,
     get_or_create_game,
@@ -16,17 +16,18 @@ from database import (
     get_ranking_changes,
     get_sources_summary,
 )
-from scrapers import normalize_title
-from scrapers.backloggd import BackloggdRatingScraper, BackloggdPopularityScraper
-from scrapers.gamalytic import GamalyticPopularityScraper, GamalyticRevenueScraper
-from scrapers.grouvee import GrouveeScraper
-from scrapers.hltb import HLTBCompletedScraper, HLTBReviewsScraper, HLTBRatingScraper
-from scrapers.steamdb import SteamDBRatingScraper, SteamDBReviewsScraper, SteamDBPeakScraper
-from scrapers.steam250 import Steam250Top250Scraper, Steam250ReviewsScraper
-from scrapers.wikipedia import WikipediaBestSellingScraper
+from .sources import normalize_title
+from .sources.backloggd import BackloggdRatingScraper, BackloggdPopularityScraper
+from .sources.gamalytic import GamalyticPopularityScraper, GamalyticRevenueScraper
+from .sources.grouvee import GrouveeScraper
+from .sources.hltb import HLTBCompletedScraper, HLTBReviewsScraper, HLTBRatingScraper
+from .sources.steamdb import SteamDBRatingScraper, SteamDBReviewsScraper, SteamDBPeakScraper
+from .sources.steam250 import Steam250Top250Scraper, Steam250ReviewsScraper
+from .sources.wikipedia import WikipediaBestSellingScraper
 
-# Cache file for scraper data (plays counts, etc.)
-CACHE_FILE = Path(__file__).parent / "scraper_cache.json"
+# Data directory (relative to project root)
+DATA_DIR = Path(__file__).parent.parent.parent.parent / "data"
+CACHE_FILE = DATA_DIR / "scraper_cache.json"
 
 
 def load_cache() -> dict:
