@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPainter, QColor, QBrush, QFont, QPen
 from PyQt6.QtWidgets import QWidget
 
-from ...core.nextcloud import SyncStatus
+from ...core.integrations import SyncStatus
 
 
 # Status colors

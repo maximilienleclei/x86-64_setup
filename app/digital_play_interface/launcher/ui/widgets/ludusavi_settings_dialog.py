@@ -9,8 +9,8 @@ from PyQt6.QtWidgets import (
     QPushButton, QFileDialog, QCheckBox, QGroupBox, QFormLayout,
 )
 
-from ...core.config import Config
-from ...core.ludusavi import LudusaviManager
+from ...core.data import Config
+from ...core.integrations import LudusaviManager
 from ..themes import STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_TEXT, STEAM_ACCENT
 
 log = logging.getLogger("launcher.ludusavi_settings")

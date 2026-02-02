@@ -6,7 +6,7 @@ import webbrowser
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
-from .config import get_config_dir
+from ..data.launcher_config import get_config_dir
 
 log = logging.getLogger("launcher.game_links")
 

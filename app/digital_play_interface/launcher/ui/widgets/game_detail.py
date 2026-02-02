@@ -1,23 +1,20 @@
 """Game detail panel showing hero banner with logo and rankings."""
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QEvent
-from PyQt6.QtGui import QPixmap, QIcon, QKeyEvent
+from PyQt6.QtCore import Qt, pyqtSignal, QSize
+from PyQt6.QtGui import QPixmap, QIcon
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem,
-    QHeaderView, QHBoxLayout, QPushButton, QScrollArea, QStyle, QLineEdit,
+    QWidget, QVBoxLayout, QLabel, QHBoxLayout, QPushButton, QScrollArea, QStyle,
 )
 
-from ...core.models import Game
-from ...core.sources import get_source_name, get_source_color
+from ...core.data import Game
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 from .hero_widget import HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
+from .rankings_table import RankingsTable
+from .game_links_section import GameLinksSection
+from .detail_buttons import (
+    ButtonFocusManager, SECONDARY_BTN_STYLE, get_play_button_style,
+)
 from ..themes import STEAM_TEXT, STEAM_TEXT_DIM
-
-# Button colors
-PLAY_BUTTON_GREEN = "#2e7d32"
-PLAY_BUTTON_GREEN_HOVER = "#388e3c"
-SETUP_BUTTON_GREY = "#4a4a4a"
-SETUP_BUTTON_GREY_HOVER = "#5a5a5a"
 
 
 class GameDetail(QScrollArea):
@@ -32,11 +29,6 @@ class GameDetail(QScrollArea):
         self.setObjectName("detail_frame")
         self.current_game: Game | None = None
         self._game_configured: bool = False
-        self._focused_button_index: int = 0
-        self._button_focus_active: bool = False  # True when controller focus is on buttons
-        self._buttons: list[QPushButton] = []  # Will be populated after buttons are created
-        self._game_links_manager = None  # Will be set by main window
-        self._link_widgets: list[QWidget] = []  # Track link widgets for cleanup
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -45,11 +37,16 @@ class GameDetail(QScrollArea):
         self.container = HeroBackgroundWidget()
         self.setWidget(self.container)
 
+        # Status indicator
         self.ludusavi_indicator = LudusaviStatusIndicator(self.container)
-        self.ludusavi_indicator.move(12, HERO_CLEAR_HEIGHT - 36)  # Bottom-left of hero clear section
+        self.ludusavi_indicator.move(12, HERO_CLEAR_HEIGHT - 36)
         self.ludusavi_indicator.raise_()
 
-        # Main layout for positioning
+        self._setup_layout()
+        self._setup_buttons()
+
+    def _setup_layout(self):
+        """Set up the main layout."""
         main_layout = QVBoxLayout(self.container)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
@@ -59,142 +56,62 @@ class GameDetail(QScrollArea):
 
         # Content overlay with gradient background
         self.content_overlay = ContentOverlayWidget()
-        main_layout.addWidget(self.content_overlay, 1)  # stretch factor 1
+        main_layout.addWidget(self.content_overlay, 1)
 
         # Layout inside content overlay
-        layout = QVBoxLayout(self.content_overlay)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        self._content_layout = QVBoxLayout(self.content_overlay)
+        self._content_layout.setContentsMargins(16, 16, 16, 16)
+        self._content_layout.setSpacing(12)
 
-        # Button row (play + setup + change art + links)
+    def _setup_buttons(self):
+        """Set up action buttons."""
         btn_row = QHBoxLayout()
 
-        # Play button (disabled when not configured, green when configured)
+        # Play button
         self.play_btn = QPushButton("  Play")
         self.play_btn.setFixedWidth(100)
         self.play_btn.setIconSize(QSize(16, 16))
         self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
         self.play_btn.clicked.connect(self._on_play_clicked)
-        self.play_btn.setEnabled(False)  # Start disabled
+        self.play_btn.setEnabled(False)
+        self.play_btn.setStyleSheet(get_play_button_style(False))
         self.play_btn.hide()
         btn_row.addWidget(self.play_btn)
 
-        # Setup button (always visible, opens config dialog)
+        # Setup button
         self.setup_btn = QPushButton("  Setup")
         self.setup_btn.setFixedWidth(90)
         self.setup_btn.setIconSize(QSize(16, 16))
         self.setup_btn.setIcon(QIcon.fromTheme("configure"))
+        self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.setup_btn.clicked.connect(self._on_setup_clicked)
         self.setup_btn.hide()
         btn_row.addWidget(self.setup_btn)
-
-        # Secondary button style for Change Art, Links, Setup
-        self._secondary_btn_style = f"""
-            QPushButton {{
-                background-color: rgba(45, 45, 45, 0.8);
-                color: {STEAM_TEXT};
-                border: 2px solid transparent;
-                border-radius: 4px;
-                padding: 8px 16px;
-                font-size: 12px;
-            }}
-            QPushButton:hover {{
-                background-color: rgba(64, 64, 64, 0.9);
-            }}
-        """
-        # Focused button style with glow effect
-        self._secondary_btn_focused_style = f"""
-            QPushButton {{
-                background-color: rgba(64, 64, 64, 0.9);
-                color: {STEAM_TEXT};
-                border: 2px solid #4a9eff;
-                border-radius: 4px;
-                padding: 8px 16px;
-                font-size: 12px;
-            }}
-        """
-        self.setup_btn.setStyleSheet(self._secondary_btn_style)
-
-        # Set initial disabled style for play button
-        self._update_play_button_style(False)
 
         # Change art button
         self.change_cover_btn = QPushButton("  Change Art")
         self.change_cover_btn.setFixedWidth(120)
         self.change_cover_btn.setIconSize(QSize(16, 16))
         self.change_cover_btn.setIcon(QIcon.fromTheme("draw-brush"))
-        self.change_cover_btn.setStyleSheet(self._secondary_btn_style)
+        self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
 
         btn_row.addStretch()
-        layout.addLayout(btn_row)
+        self._content_layout.addLayout(btn_row)
 
-        # Store buttons for controller navigation (order matters)
-        self._buttons = [
-            self.play_btn,
-            self.setup_btn,
-            self.change_cover_btn,
-        ]
+        # Button focus manager
+        self._button_manager = ButtonFocusManager(
+            buttons=[self.play_btn, self.setup_btn, self.change_cover_btn],
+            play_button=self.play_btn,
+        )
 
-        # Links section header with + button
-        links_header_row = QHBoxLayout()
-        links_header_row.setSpacing(8)
-        links_header = QLabel("Links")
-        links_header.setStyleSheet(f"""
-            color: {STEAM_TEXT};
-            font-size: 16px;
-            font-weight: bold;
-            margin-top: 8px;
-            background: transparent;
-        """)
-        links_header_row.addWidget(links_header)
+        # Links section
+        self.links_section = GameLinksSection()
+        self._content_layout.addWidget(self.links_section)
 
-        self.add_link_btn = QPushButton("+")
-        self.add_link_btn.setFixedSize(24, 24)
-        self.add_link_btn.setStyleSheet(f"""
-            QPushButton {{
-                background-color: rgba(45, 45, 45, 0.8);
-                color: {STEAM_TEXT};
-                border: none;
-                border-radius: 4px;
-                font-size: 16px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{
-                background-color: rgba(60, 60, 60, 0.9);
-            }}
-        """)
-        self.add_link_btn.clicked.connect(self._on_add_link_clicked)
-        self.add_link_btn.hide()
-        links_header_row.addWidget(self.add_link_btn)
-        links_header_row.addStretch()
-        layout.addLayout(links_header_row)
-
-        # Links list container
-        self.links_container = QVBoxLayout()
-        self.links_container.setSpacing(4)
-        layout.addLayout(self.links_container)
-
-        # Link input field (hidden by default, shown when + clicked)
-        self.link_input = QLineEdit()
-        self.link_input.setPlaceholderText("Paste link and press Enter...")
-        self.link_input.setStyleSheet(f"""
-            QLineEdit {{
-                background-color: rgba(30, 30, 30, 0.8);
-                color: {STEAM_TEXT};
-                border: 1px solid rgba(100, 100, 100, 0.5);
-                border-radius: 4px;
-                padding: 6px;
-            }}
-        """)
-        self.link_input.returnPressed.connect(self._on_link_submitted)
-        self.link_input.installEventFilter(self)
-        self.link_input.hide()
-        layout.addWidget(self.link_input)
-
-        # Rankings section header with source count
+        # Rankings header
         rankings_header_row = QHBoxLayout()
         rankings_header_row.setSpacing(8)
         rankings_header = QLabel("Rankings")
@@ -208,45 +125,18 @@ class GameDetail(QScrollArea):
         rankings_header_row.addWidget(rankings_header)
 
         self.source_count_label = QLabel("")
-        self.source_count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM}; font-size: 12px; margin-top: 10px; background: transparent;")
+        self.source_count_label.setStyleSheet(
+            f"color: {STEAM_TEXT_DIM}; font-size: 12px; margin-top: 10px; background: transparent;"
+        )
         rankings_header_row.addWidget(self.source_count_label)
         rankings_header_row.addStretch()
-        layout.addLayout(rankings_header_row)
+        self._content_layout.addLayout(rankings_header_row)
 
-        # Rankings table with transparent background
-        self.rankings_table = QTableWidget()
-        self.rankings_table.setColumnCount(2)
-        self.rankings_table.setHorizontalHeaderLabels(["Rank", "Source"])
-        self.rankings_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.rankings_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.rankings_table.setColumnWidth(0, 70)
-        self.rankings_table.verticalHeader().setVisible(False)
-        self.rankings_table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        self.rankings_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.rankings_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # Make table transparent
-        self.rankings_table.setStyleSheet(f"""
-            QTableWidget {{
-                background-color: transparent;
-                border: none;
-            }}
-            QTableWidget::item {{
-                background-color: transparent;
-                color: {STEAM_TEXT};
-                padding: 4px;
-            }}
-            QHeaderView::section {{
-                background-color: rgba(0, 0, 0, 0.3);
-                color: {STEAM_TEXT};
-                border: none;
-                padding: 6px;
-                font-weight: bold;
-            }}
-        """)
-        self.rankings_table.viewport().setStyleSheet("background-color: transparent;")
-        layout.addWidget(self.rankings_table)
+        # Rankings table
+        self.rankings_table = RankingsTable()
+        self._content_layout.addWidget(self.rankings_table)
 
-        layout.addStretch()
+        self._content_layout.addStretch()
 
     def set_game(self, game: Game | None):
         """Display details for a game."""
@@ -259,20 +149,19 @@ class GameDetail(QScrollArea):
         # Update source count
         self.source_count_label.setText(f"Appears in {game.source_count} ranking sources")
 
-        # Clear hero and logo (will be set by main window)
+        # Clear hero and logo
         self.container.clear()
 
         # Show buttons
         self.play_btn.show()
         self.setup_btn.show()
         self.change_cover_btn.show()
-        self.add_link_btn.show()
 
         # Update links section
-        self._refresh_links()
+        self.links_section.set_game(game)
 
         # Update rankings table
-        self._populate_rankings(game)
+        self.rankings_table.populate(game.rankings)
 
     def _show_empty(self):
         """Show empty state."""
@@ -281,9 +170,8 @@ class GameDetail(QScrollArea):
         self.play_btn.hide()
         self.setup_btn.hide()
         self.change_cover_btn.hide()
-        self.add_link_btn.hide()
         self.rankings_table.setRowCount(0)
-        self._clear_links_section()
+        self.links_section.set_game(None)
 
     def _on_change_cover_clicked(self):
         """Handle change art button click."""
@@ -304,109 +192,7 @@ class GameDetail(QScrollArea):
         """Update the play button based on whether game has launch config."""
         self._game_configured = configured
         self.play_btn.setEnabled(configured)
-        self._update_play_button_style(configured)
-
-    def _update_play_button_style(self, configured: bool):
-        """Update play button appearance based on config state."""
-        # Check if play button is currently focused (controller navigation)
-        visible = self._get_visible_buttons()
-        is_focused = (self._button_focus_active and
-                      visible and
-                      0 <= self._focused_button_index < len(visible) and
-                      visible[self._focused_button_index] == self.play_btn)
-
-        if is_focused and configured:
-            # Focused green play button
-            self.play_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {PLAY_BUTTON_GREEN};
-                    color: white;
-                    border: 2px solid #4a9eff;
-                    border-radius: 4px;
-                    padding: 8px 16px;
-                    font-size: 12px;
-                    font-weight: bold;
-                    text-align: left;
-                }}
-            """)
-        elif configured:
-            # Green play button (enabled) - transparent border to keep size consistent
-            self.play_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {PLAY_BUTTON_GREEN};
-                    color: white;
-                    border: 2px solid transparent;
-                    border-radius: 4px;
-                    padding: 8px 16px;
-                    font-size: 12px;
-                    font-weight: bold;
-                    text-align: left;
-                }}
-                QPushButton:hover {{
-                    background-color: {PLAY_BUTTON_GREEN_HOVER};
-                }}
-            """)
-        else:
-            # Grey play button (disabled) - transparent border to keep size consistent
-            self.play_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {SETUP_BUTTON_GREY};
-                    color: #666666;
-                    border: 2px solid transparent;
-                    border-radius: 4px;
-                    padding: 8px 16px;
-                    font-size: 12px;
-                    font-weight: bold;
-                    text-align: left;
-                }}
-                QPushButton:disabled {{
-                    background-color: {SETUP_BUTTON_GREY};
-                    color: #666666;
-                }}
-            """)
-
-    def _populate_rankings(self, game: Game):
-        """Populate the rankings table."""
-        rankings = sorted(game.rankings, key=lambda r: r.rank)
-
-        self.rankings_table.setRowCount(len(rankings))
-
-        for row, ranking in enumerate(rankings):
-            rank_item = QTableWidgetItem(f"#{ranking.rank}")
-            rank_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.rankings_table.setItem(row, 0, rank_item)
-
-            source_widget = self._create_source_cell(ranking.source_id)
-            self.rankings_table.setCellWidget(row, 1, source_widget)
-
-        self.rankings_table.resizeRowsToContents()
-
-        # Size table to fit all rows
-        total_height = self.rankings_table.horizontalHeader().height()
-        for row in range(self.rankings_table.rowCount()):
-            total_height += self.rankings_table.rowHeight(row)
-        self.rankings_table.setFixedHeight(total_height + 2)
-
-    def _create_source_cell(self, source_id: str) -> QWidget:
-        """Create a cell widget with color dot and source name."""
-        widget = QWidget()
-        widget.setStyleSheet("background: transparent;")
-        layout = QHBoxLayout(widget)
-        layout.setContentsMargins(4, 2, 4, 2)
-        layout.setSpacing(8)
-
-        dot = QLabel()
-        dot.setFixedSize(12, 12)
-        color = get_source_color(source_id)
-        dot.setStyleSheet(f"background-color: {color}; border-radius: 6px;")
-        layout.addWidget(dot)
-
-        name = QLabel(get_source_name(source_id))
-        name.setStyleSheet(f"color: {STEAM_TEXT}; background: transparent;")
-        layout.addWidget(name)
-        layout.addStretch()
-
-        return widget
+        self._button_manager.set_game_configured(configured)
 
     def set_hero(self, pixmap: QPixmap):
         """Set hero banner for current game."""
@@ -418,127 +204,17 @@ class GameDetail(QScrollArea):
 
     # --- Controller navigation methods ---
 
-    def _get_visible_buttons(self) -> list[QPushButton]:
-        """Get list of visible and enabled buttons for navigation."""
-        return [btn for btn in self._buttons if btn.isVisible() and btn.isEnabled()]
-
     def set_button_focus(self, focused: bool):
-        """Set or clear focus on buttons.
-
-        When focused=True, highlights the first visible button.
-        When focused=False, clears all button highlights.
-        """
-        self._button_focus_active = focused
-        if focused:
-            visible = self._get_visible_buttons()
-            if visible:
-                self._focused_button_index = 0
-                self._apply_focus_style(visible[0])
-        else:
-            self._clear_all_focus_styles()
+        """Set or clear focus on buttons."""
+        self._button_manager.set_focus(focused)
 
     def navigate_button(self, delta: int) -> bool:
-        """Navigate between buttons.
-
-        Args:
-            delta: -1 for previous, +1 for next
-
-        Returns:
-            True if navigation occurred, False if at boundary (first/last button)
-        """
-        visible = self._get_visible_buttons()
-        if not visible:
-            return False
-
-        old_index = self._focused_button_index
-
-        # Check if we're at the boundary
-        new_index = self._focused_button_index + delta
-        if new_index < 0 or new_index >= len(visible):
-            return False  # At boundary, can't navigate
-
-        # Clear current focus
-        if 0 <= old_index < len(visible):
-            self._clear_focus_style(visible[old_index])
-
-        # Move to next/prev button
-        self._focused_button_index = new_index
-
-        # Apply focus to new button
-        self._apply_focus_style(visible[self._focused_button_index])
-        return True
+        """Navigate between buttons."""
+        return self._button_manager.navigate(delta)
 
     def activate_focused_button(self):
         """Click the currently focused button."""
-        visible = self._get_visible_buttons()
-        if visible and 0 <= self._focused_button_index < len(visible):
-            visible[self._focused_button_index].click()
-
-    def _apply_focus_style(self, button: QPushButton):
-        """Apply the focused/glow style to a button."""
-        # Check if it's the play button (has special styling)
-        if button == self.play_btn:
-            if self._game_configured:
-                button.setStyleSheet(f"""
-                    QPushButton {{
-                        background-color: {PLAY_BUTTON_GREEN};
-                        color: white;
-                        border: 2px solid #4a9eff;
-                        border-radius: 4px;
-                        padding: 8px 16px;
-                        font-size: 12px;
-                        font-weight: bold;
-                        text-align: left;
-                    }}
-                """)
-        else:
-            button.setStyleSheet(self._secondary_btn_focused_style)
-
-    def _clear_focus_style(self, button: QPushButton):
-        """Clear the focused style from a button."""
-        if button == self.play_btn:
-            # Set non-focused style directly (don't call _update_play_button_style
-            # as _focused_button_index may not be updated yet)
-            if self._game_configured:
-                self.play_btn.setStyleSheet(f"""
-                    QPushButton {{
-                        background-color: {PLAY_BUTTON_GREEN};
-                        color: white;
-                        border: 2px solid transparent;
-                        border-radius: 4px;
-                        padding: 8px 16px;
-                        font-size: 12px;
-                        font-weight: bold;
-                        text-align: left;
-                    }}
-                    QPushButton:hover {{
-                        background-color: {PLAY_BUTTON_GREEN_HOVER};
-                    }}
-                """)
-            else:
-                self.play_btn.setStyleSheet(f"""
-                    QPushButton {{
-                        background-color: {SETUP_BUTTON_GREY};
-                        color: #666666;
-                        border: 2px solid transparent;
-                        border-radius: 4px;
-                        padding: 8px 16px;
-                        font-size: 12px;
-                        font-weight: bold;
-                        text-align: left;
-                    }}
-                    QPushButton:disabled {{
-                        background-color: {SETUP_BUTTON_GREY};
-                        color: #666666;
-                    }}
-                """)
-        else:
-            button.setStyleSheet(self._secondary_btn_style)
-
-    def _clear_all_focus_styles(self):
-        """Clear focus styles from all buttons."""
-        for btn in self._buttons:
-            self._clear_focus_style(btn)
+        self._button_manager.activate()
 
     # --- Status indicators ---
 
@@ -549,104 +225,12 @@ class GameDetail(QScrollArea):
     def resizeEvent(self, event):
         """Handle resize to reposition status indicator."""
         super().resizeEvent(event)
-        # Position indicator at bottom-left of hero clear section
         margin = 12
         self.ludusavi_indicator.move(margin, HERO_CLEAR_HEIGHT - 36)
         self.ludusavi_indicator.raise_()
 
-    # --- Links section methods ---
+    # --- Links manager passthrough ---
 
     def set_links_manager(self, manager):
         """Set the game links manager."""
-        self._game_links_manager = manager
-
-    def eventFilter(self, obj, event):
-        """Handle escape key in link input."""
-        if hasattr(self, 'link_input') and obj == self.link_input and event.type() == QEvent.Type.KeyPress:
-            if event.key() == Qt.Key.Key_Escape:
-                self._on_link_input_cancel()
-                return True
-        return super().eventFilter(obj, event)
-
-    def _on_add_link_clicked(self):
-        """Show the link input field, hiding the + button."""
-        self.add_link_btn.hide()
-        self.link_input.show()
-        self.link_input.setFocus()
-        self.link_input.clear()
-
-    def _on_link_input_cancel(self):
-        """Cancel link input and restore + button."""
-        self.link_input.clear()
-        self.link_input.hide()
-        self.add_link_btn.show()
-
-    def _on_link_submitted(self):
-        """Handle link submission."""
-        url = self.link_input.text().strip()
-        if url and self.current_game and self._game_links_manager:
-            from ...core.game_links import GameLink
-            link = GameLink(url=url)
-            self._game_links_manager.add_link(self.current_game.normalized_title, link)
-        self.link_input.clear()
-        self.link_input.hide()
-        self.add_link_btn.show()
-        if url:
-            self._refresh_links()
-
-    def _refresh_links(self):
-        """Refresh the links display for current game."""
-        self._clear_links_section()
-        if not self.current_game or not self._game_links_manager:
-            return
-
-        links = self._game_links_manager.get_links(self.current_game.normalized_title)
-        for i, link in enumerate(links):
-            link_row = QHBoxLayout()
-            link_row.setSpacing(4)
-
-            # Clickable link label
-            link_label = QLabel(f'<a href="{link.url}" style="color: {STEAM_TEXT};">{link.display_text}</a>')
-            link_label.setOpenExternalLinks(True)
-            link_label.setStyleSheet("background: transparent;")
-            link_row.addWidget(link_label)
-
-            # Delete button
-            delete_btn = QPushButton("×")
-            delete_btn.setFixedSize(20, 20)
-            delete_btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: transparent;
-                    color: {STEAM_TEXT_DIM};
-                    border: none;
-                    font-size: 14px;
-                }}
-                QPushButton:hover {{
-                    color: #ff6666;
-                }}
-            """)
-            delete_btn.clicked.connect(lambda checked, idx=i: self._on_delete_link(idx))
-            link_row.addWidget(delete_btn)
-            link_row.addStretch()
-
-            # Create container widget for the row
-            row_widget = QWidget()
-            row_widget.setStyleSheet("background: transparent;")
-            row_widget.setLayout(link_row)
-            self._link_widgets.append(row_widget)
-            self.links_container.addWidget(row_widget)
-
-    def _on_delete_link(self, index: int):
-        """Delete a link at the given index."""
-        if self.current_game and self._game_links_manager:
-            self._game_links_manager.remove_link(self.current_game.normalized_title, index)
-            self._refresh_links()
-
-    def _clear_links_section(self):
-        """Clear all link widgets."""
-        for widget in self._link_widgets:
-            self.links_container.removeWidget(widget)
-            widget.setParent(None)
-            widget.deleteLater()
-        self._link_widgets.clear()
-        self.link_input.hide()
+        self.links_section.set_links_manager(manager)

@@ -4,7 +4,7 @@ import socket
 import uuid
 from pathlib import Path
 
-from ..config import get_config_dir
+from ..data.launcher_config import get_config_dir
 
 
 def sanitize_game_title(title: str) -> str:

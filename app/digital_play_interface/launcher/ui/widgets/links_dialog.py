@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QLineEdit, QLabel, QWidget, QMessageBox,
 )
 
-from ...core.game_links import GameLink, GameLinksManager
+from ...core.integrations import GameLink, GameLinksManager
 from ..themes import STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG, STEAM_DARK_BG_LIGHT
 
 

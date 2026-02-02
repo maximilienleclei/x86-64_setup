@@ -4,8 +4,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QFont, QAction
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QLabel, QWidget, QMenu
 
-from ...core.models import Game
-from ...core.sources import get_source_color
+from ...core.data import Game, get_source_color
 from ..themes import (
     COVER_WIDTH, COVER_HEIGHT, DOT_SIZE, DOT_SPACING,
     STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER, STEAM_DARK_BG_SELECTED,

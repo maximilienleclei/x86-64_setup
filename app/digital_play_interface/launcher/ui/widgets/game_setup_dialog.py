@@ -10,8 +10,8 @@ from PyQt6.QtWidgets import (
     QGroupBox, QWidget,
 )
 
-from ...core.models import Game
-from ...core.game_config import GameLaunchConfig, LaunchType, GameConfigManager
+from ...core.data import Game
+from ...core.integrations import GameLaunchConfig, LaunchType, GameConfigManager
 from ..themes import STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_TEXT, STEAM_ACCENT
 
 

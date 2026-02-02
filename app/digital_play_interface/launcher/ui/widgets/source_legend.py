@@ -3,7 +3,7 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QWidget, QScrollArea
 
-from ...core.sources import get_all_sources
+from ...core.data import get_all_sources
 from ..themes import STEAM_TEXT, STEAM_TEXT_DIM, STEAM_DARK_BG_LIGHT
 
 

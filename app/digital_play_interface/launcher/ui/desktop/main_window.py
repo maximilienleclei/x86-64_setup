@@ -9,15 +9,10 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QApplication
 
-from ...core.database import LauncherDB
-from ...core.models import Game
-from ...core.cover_art import CoverArtManager
-from ...core.navigation import NavigationManager, FocusPanel
+from ...core.data import LauncherDB, Game, CoverArtManager, Config
+from ...core.input import NavigationManager, FocusPanel
 from ...core.process import ProcessManager
-from ...core.game_config import GameConfigManager
-from ...core.game_links import GameLinksManager
-from ...core.config import Config
-from ...core.nextcloud import NextcloudMonitor
+from ...core.integrations import GameConfigManager, GameLinksManager, NextcloudMonitor
 from ...core.save_sessions import SyncState
 from ...features import SaveSyncController, GameLaunchController
 from ..themes import get_dark_stylesheet

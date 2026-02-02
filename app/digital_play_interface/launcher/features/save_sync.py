@@ -3,8 +3,8 @@
 import logging
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from ..core.config import Config, get_config_dir
-from ..core.ludusavi import LudusaviManager
+from ..core.data import Config, get_config_dir
+from ..core.integrations import LudusaviManager
 from ..core.save_sessions import SessionManager, SyncState
 from ..ui.widgets.ludusavi_status import LudusaviStatus
 from ..ui.widgets.ludusavi_progress_dialog import LudusaviWorker, OperationType

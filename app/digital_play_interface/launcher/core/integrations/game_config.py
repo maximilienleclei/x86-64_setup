@@ -7,7 +7,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from .config import get_config_dir
+from ..data.launcher_config import get_config_dir
 
 log = logging.getLogger("launcher.game_config")
 

@@ -5,10 +5,9 @@ import os
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from ..core.config import Config, get_config_dir
-from ..core.game_config import GameConfigManager
+from ..core.data import Config, get_config_dir
+from ..core.integrations import GameConfigManager, NextcloudMonitor, SyncStatus
 from ..core.process import ProcessManager, LaunchConfig
-from ..core.nextcloud import NextcloudMonitor, SyncStatus
 
 log = logging.getLogger("launcher.game_launch")
 

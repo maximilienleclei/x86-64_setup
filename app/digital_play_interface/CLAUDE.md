@@ -109,15 +109,46 @@ game_launcher/
 │   ├── features/                  # Feature orchestration
 │   │   ├── save_sync.py           # Backup/restore logic
 │   │   └── game_launch.py         # Game launching
-│   ├── core/
-│   │   ├── scrapers/              # Ranking data collection
-│   │   │   ├── runner.py          # Scraper entry point
-│   │   │   ├── database.py        # Write to games.db
-│   │   │   └── sources/           # Per-website scrapers
-│   │   ├── save_sessions/         # Sync conflict detection
-│   │   ├── database.py            # Read from games.db
-│   │   └── ...
+│   ├── core/                      # Business logic layer
+│   │   ├── data/                  # Data access & models
+│   │   │   ├── models.py          # Game, Ranking, Source dataclasses
+│   │   │   ├── source_metadata.py # Source colors, names
+│   │   │   ├── game_database.py   # LauncherDB - read from games.db
+│   │   │   ├── launcher_config.py # Config & art directory paths
+│   │   │   ├── cover_art.py       # CoverArtManager
+│   │   │   ├── cover_art_fetcher.py  # SteamGridDB API
+│   │   │   └── cover_art_cache.py # LRU cache
+│   │   ├── integrations/          # External tools
+│   │   │   ├── ludusavi.py        # Save backup/restore
+│   │   │   ├── ludusavi_config.py # Config generation
+│   │   │   ├── ludusavi_cli.py    # CLI wrapper
+│   │   │   ├── nextcloud.py       # Sync status
+│   │   │   ├── game_links.py      # Per-game links
+│   │   │   └── game_config.py     # Launch configs
+│   │   ├── input/                 # Controller handling
+│   │   │   ├── gamepad.py         # SDL2 controller
+│   │   │   ├── game_monitor.py    # evdev kill combo
+│   │   │   └── navigation.py      # Focus management
+│   │   ├── process/               # Game launching
+│   │   │   └── process.py         # ProcessManager
+│   │   ├── save_sessions/         # Cross-machine sync
+│   │   │   ├── models.py          # SaveSession, etc.
+│   │   │   ├── manager.py         # SessionManager facade
+│   │   │   ├── storage.py         # File I/O
+│   │   │   ├── tracker.py         # Session creation
+│   │   │   └── sync_analyzer.py   # Conflict detection
+│   │   └── scrapers/              # Ranking data collection
+│   │       ├── rankings_store.py  # Write to games.db
+│   │       ├── runner.py          # Scraper entry point
+│   │       └── sources/           # Per-website scrapers
 │   ├── ui/                        # PyQt6 interface
+│   │   ├── themes.py              # Steam dark theme
+│   │   ├── desktop/main_window.py # Main window
+│   │   └── widgets/               # UI components
+│   │       ├── game_detail.py     # Detail panel
+│   │       ├── rankings_table.py  # Rankings widget
+│   │       ├── sidebar.py         # Game list
+│   │       └── ...
 │   └── tests/
 ├── data/                          # Shared data files
 │   ├── games.db                   # Game rankings database

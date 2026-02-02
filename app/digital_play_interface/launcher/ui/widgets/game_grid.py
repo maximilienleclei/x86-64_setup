@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QApplication,
 )
 
-from ...core.models import Game
+from ...core.data import Game
 from ..themes import COVER_WIDTH, STEAM_TEXT_DIM
 from .game_card import GameCard
 

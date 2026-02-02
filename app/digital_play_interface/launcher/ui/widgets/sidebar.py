@@ -22,9 +22,8 @@ class DropDownComboBox(QComboBox):
         pos = self.mapToGlobal(QPoint(0, self.height()))
         popup.move(pos)
 
-from ...core.models import Game
-from ...core.sources import get_source_color, get_source_name, SOURCES
-from ...core.nextcloud import SyncStatus
+from ...core.data import Game, get_source_color, get_source_name, SOURCES
+from ...core.integrations import SyncStatus
 from .nextcloud_status import NextcloudStatusIndicator
 from ..themes import STEAM_TEXT_DIM, STEAM_TEXT, STEAM_DARK_BG_HOVER, STEAM_DARK_BG_SELECTED, STEAM_DARK_BG_SELECTED_DIM
 

@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QLabel, QPushButton, QProgressBar, QHBoxLayout,
 )
 
-from ...core.ludusavi import LudusaviManager, OperationResult
+from ...core.integrations import LudusaviManager, OperationResult
 from ..themes import STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_TEXT, STEAM_TEXT_DIM
 
 log = logging.getLogger("launcher.ludusavi_progress")

@@ -11,8 +11,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
 )
 
-from ...core.config import Config, get_covers_dir, get_icons_dir, get_logos_dir
-from ...core.models import Game
+from ...core.data import Config, get_covers_dir, get_icons_dir, get_logos_dir, Game
 from ..themes import (
     STEAM_DARK_BG, STEAM_DARK_BG_LIGHT, STEAM_DARK_BG_HOVER,
     STEAM_DARK_BG_SELECTED, STEAM_TEXT, STEAM_TEXT_DIM, STEAM_ACCENT,
