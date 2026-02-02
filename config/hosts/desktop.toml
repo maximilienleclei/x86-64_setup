@@ -18,9 +18,25 @@ core = [
 extra = [
     "jellyfin-server",     # Jellyfin media server (runs as user service)
     "jellyfin-web",        # Jellyfin web client UI
+    "ntfs-3g",             # NTFS filesystem driver for D, E, M partitions
     "qbittorrent-git",
     "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
+
+[[volume_storage]]
+label = "D"
+path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G_50026B778588DA05-part1" # 380G
+filesystem = "ntfs"
+
+[[volume_storage]]
+label = "E"
+path = "/dev/disk/by-id/ata-KINGSTON_SA400S37240G_50026B76824E3531-part1"
+filesystem = "ntfs"
+
+[[volume_storage]]
+label = "G"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1" # 7TB
+filesystem = "ext4"
 
 [[volume_storage]]
 label = "L"
@@ -29,29 +45,10 @@ filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
 
 [[volume_storage]]
-label = "G"
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1" # 7TB
-filesystem = "ext4"
+label = "M"
+path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2" # 1TB
+filesystem = "ntfs"
 
-# [[volume_storage]]
-# label = "M"
-# path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2" # 1TB
-# filesystem = "ntfs"
 
-# [[volume_storage]]
-# label = 61
-# path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G-part2"
-# filesystem = "ntfs"
-# disk_name = "KINGSTON_SNV3S1000G"
-# disk_nickname = "1.0TB_NVME_SSD"
-# purpose = "Play"
 
-# [[volume_storage]]
-# label = E
-# path = "/dev/disk/by-id/ata-KINGSTON_SA400S37240G-part1"
-# filesystem = "ntfs"
 
-# [[volume_storage]]
-# label = D
-# path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G-part1"
-# filesystem = "ntfs"

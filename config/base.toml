@@ -85,4 +85,5 @@ filesystem = "ext4"
 [[volume_storage]]
 label = "J"
 path = "/dev/disk/by-id/usb-Generic_MassStorageClass_000000001536-0:1-part1"
-filesystem = "ext4"
+filesystem = "f2fs"
+mount_options = "rw,noatime,gc_merge"
