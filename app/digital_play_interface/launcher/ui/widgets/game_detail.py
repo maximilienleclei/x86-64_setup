@@ -864,6 +864,8 @@ class GameDetail(QScrollArea):
     def _clear_links_section(self):
         """Clear all link widgets."""
         for widget in self._link_widgets:
+            self.links_container.removeWidget(widget)
+            widget.setParent(None)
             widget.deleteLater()
         self._link_widgets.clear()
         self.link_input.hide()

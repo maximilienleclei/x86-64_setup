@@ -7,7 +7,7 @@ from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QPoint
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QPen
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QLabel,
-    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox, QApplication,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox, QApplication, QPushButton,
 )
 
 
@@ -124,6 +124,7 @@ class Sidebar(QFrame):
 
     game_selected = pyqtSignal(Game)
     visible_games_changed = pyqtSignal(list)  # list of visible Game objects
+    sync_requested = pyqtSignal()  # Manual sync button pressed
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -164,19 +165,42 @@ class Sidebar(QFrame):
         self.source_filter.currentIndexChanged.connect(self._on_source_filter_changed)
         layout.addWidget(self.source_filter)
 
-        # Status row: game count + Nextcloud indicator
+        # Status row: Nextcloud indicator | Sync button | Last synced time
         status_row = QHBoxLayout()
-        status_row.setContentsMargins(8, 8, 8, 8)
+        status_row.setContentsMargins(8, 4, 8, 4)
         status_row.setSpacing(8)
-
-        self.count_label = QLabel("0 games")
-        self.count_label.setStyleSheet(f"color: {STEAM_TEXT_DIM};")
-        status_row.addWidget(self.count_label)
-
-        status_row.addStretch()
 
         self.nextcloud_indicator = NextcloudStatusIndicator()
         status_row.addWidget(self.nextcloud_indicator)
+
+        self.sync_button = QPushButton("Sync")
+        self.sync_button.setFixedWidth(50)
+        self.sync_button.setStyleSheet(f"""
+            QPushButton {{
+                background-color: #3d6a99;
+                color: {STEAM_TEXT};
+                border: none;
+                border-radius: 3px;
+                padding: 4px 8px;
+                font-size: 11px;
+            }}
+            QPushButton:hover {{
+                background-color: #4a7fb3;
+            }}
+            QPushButton:pressed {{
+                background-color: #2d5a89;
+            }}
+        """)
+        self.sync_button.clicked.connect(self.sync_requested.emit)
+        status_row.addWidget(self.sync_button)
+
+        self.last_synced_label = QLabel("")
+        self.last_synced_label.setStyleSheet(
+            f"color: {STEAM_TEXT_DIM}; font-size: 11px; background-color: transparent; border-radius: 3px; padding: 2px 4px;"
+        )
+        status_row.addWidget(self.last_synced_label)
+
+        status_row.addStretch()
 
         layout.addLayout(status_row)
 
@@ -292,32 +316,93 @@ class Sidebar(QFrame):
         QTimer.singleShot(100, self._emit_visible_games)
 
     def _update_count(self):
-        """Update the game count label."""
+        """Update the game count in the dropdown for the current filter."""
         visible = self.game_list.count()
         total = len(self.games)
+        current_idx = self.source_filter.currentIndex()
 
-        filter_labels = {
-            "__alphabetical__": "A-Z",
-            "__top_5__": "Top 5",
-            "__top_5_10__": "Top 5-10",
-            "__top_10_25__": "Top 10-25",
-            "__top_25_50__": "Top 25-50",
+        # Base labels for each filter option
+        base_labels = {
+            0: "Most Sources",
+            1: "Top 5",
+            2: "Top 5-10",
+            3: "Top 10-25",
+            4: "Top 25-50",
+            5: "A-Z (Alphabetical)",
         }
 
-        if self._current_source_filter in filter_labels:
-            label = filter_labels[self._current_source_filter]
-            self.count_label.setText(f"{visible} games ({label})")
-        elif self._current_source_filter:
-            source_name = get_source_name(self._current_source_filter)
-            self.count_label.setText(f"{visible} games in {source_name}")
-        elif visible == total:
-            self.count_label.setText(f"{total} games")
-        else:
-            self.count_label.setText(f"{visible} of {total} games")
+        # Update current dropdown item with count
+        if current_idx in base_labels:
+            base = base_labels[current_idx]
+            if visible == total:
+                self.source_filter.setItemText(current_idx, f"{base} ({visible})")
+            else:
+                self.source_filter.setItemText(current_idx, f"{base} ({visible}/{total})")
+        elif current_idx > 5:
+            # Source-specific filter
+            source_id = self.source_filter.currentData()
+            if source_id:
+                source_name = get_source_name(source_id)
+                self.source_filter.setItemText(current_idx, f"{source_name} ({visible})")
 
     def set_nextcloud_status(self, status: SyncStatus):
         """Update Nextcloud sync status indicator."""
         self.nextcloud_indicator.set_status(status)
+
+    def set_last_synced(self, time_str: str, flash: bool = True):
+        """Update the last synced time label with optional flash effect."""
+        if time_str:
+            self.last_synced_label.setText(f"Last: {time_str}")
+            if flash:
+                self._flash_last_synced()
+        else:
+            self.last_synced_label.setText("")
+
+    def _flash_last_synced(self):
+        """Smoothly pulsate the last synced label background."""
+        self._pulse_step = 0
+        self._pulse_direction = 1  # 1 = fading in, -1 = fading out
+        self._pulse_cycles = 0
+        self._pulse_timer = QTimer(self)
+        self._pulse_timer.timeout.connect(self._do_pulse)
+        self._pulse_timer.start(50)  # Update every 50ms for smooth animation
+
+    def _do_pulse(self):
+        """Execute one step of smooth pulse animation."""
+        import math
+
+        self._pulse_step += self._pulse_direction * 0.1
+
+        # Reverse direction at peaks
+        if self._pulse_step >= 1.0:
+            self._pulse_step = 1.0
+            self._pulse_direction = -1
+        elif self._pulse_step <= 0.0:
+            self._pulse_step = 0.0
+            self._pulse_direction = 1
+            self._pulse_cycles += 1
+
+        # Stop after 3 cycles
+        if self._pulse_cycles >= 3:
+            self._pulse_timer.stop()
+            self.last_synced_label.setStyleSheet(
+                f"color: {STEAM_TEXT_DIM}; font-size: 11px; background-color: transparent; border-radius: 3px; padding: 2px 4px;"
+            )
+            return
+
+        # Interpolate background color: transparent -> #3d6a99
+        # #3d6a99 = RGB(61, 106, 153)
+        r = int(61 * self._pulse_step)
+        g = int(106 * self._pulse_step)
+        b = int(153 * self._pulse_step)
+        alpha = self._pulse_step
+
+        # Interpolate text color: dim -> white
+        text_color = f"rgba(255, 255, 255, {0.5 + 0.5 * self._pulse_step})" if self._pulse_step > 0.3 else STEAM_TEXT_DIM
+
+        self.last_synced_label.setStyleSheet(
+            f"color: {text_color}; font-size: 11px; background-color: rgba({r}, {g}, {b}, {alpha}); border-radius: 3px; padding: 2px 4px;"
+        )
 
     def _on_source_filter_changed(self, index: int):
         """Handle source filter selection."""

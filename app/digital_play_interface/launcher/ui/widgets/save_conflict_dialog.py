@@ -6,7 +6,6 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-    QButtonGroup, QRadioButton, QWidget,
 )
 
 from ...core.save_sessions import ConflictInfo, SaveSession
@@ -41,42 +40,39 @@ def _format_relative_time(iso_timestamp: str) -> str:
 
 
 class SessionCard(QFrame):
-    """Card displaying a session's info with selection radio button."""
+    """Card displaying a session's info - clickable to select."""
 
-    selected_changed = pyqtSignal(bool)
+    clicked = pyqtSignal()
 
     def __init__(self, session: SaveSession, label: str, is_newer: bool = False, parent=None):
         super().__init__(parent)
         self.session = session
+        self._selected = False
         self._setup_ui(label, is_newer)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(120)
 
     def _setup_ui(self, label: str, is_newer: bool):
         """Set up the card UI."""
         self.setFrameStyle(QFrame.Shape.Box)
-        self.setStyleSheet(f"""
-            QFrame {{
-                background-color: {STEAM_DARK_BG_LIGHT};
-                border: 2px solid transparent;
-                border-radius: 8px;
-                padding: 4px;
-            }}
-            QFrame[selected="true"] {{
-                border-color: {STEAM_ACCENT};
-            }}
-        """)
+        self._update_style()
 
         layout = QVBoxLayout(self)
-        layout.setSpacing(8)
-        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+        layout.setContentsMargins(20, 20, 20, 20)
 
         # Header with label and "NEWER" badge
         header_layout = QHBoxLayout()
 
         title_label = QLabel(label)
+        title_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        title_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         title_label.setStyleSheet(f"""
-            font-size: 14px;
+            font-size: 16px;
             font-weight: bold;
             color: {STEAM_TEXT};
+            background: transparent;
+            border: none;
         """)
         header_layout.addWidget(title_label)
 
@@ -84,79 +80,86 @@ class SessionCard(QFrame):
 
         if is_newer:
             newer_badge = QLabel("NEWER")
-            newer_badge.setStyleSheet(f"""
-                background-color: #4a9eff;
-                color: white;
-                font-size: 10px;
-                font-weight: bold;
-                padding: 2px 6px;
-                border-radius: 3px;
+            newer_badge.setObjectName("newer_badge")
+            newer_badge.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            newer_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            newer_badge.setStyleSheet("""
+                QLabel#newer_badge {
+                    background-color: #4a9eff;
+                    color: white;
+                    font-size: 10px;
+                    font-weight: bold;
+                    padding: 3px 8px;
+                    border-radius: 3px;
+                    border: none;
+                }
             """)
             header_layout.addWidget(newer_badge)
 
         layout.addLayout(header_layout)
 
         # Machine info
-        machine_layout = QHBoxLayout()
-        machine_icon = QLabel("\U0001F4BB")  # Computer emoji
-        machine_icon.setStyleSheet("font-size: 14px;")
-        machine_layout.addWidget(machine_icon)
-
         machine_label = QLabel(f"Machine: {self.session.machine_name}")
+        machine_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        machine_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         machine_label.setStyleSheet(f"""
-            font-size: 12px;
+            font-size: 13px;
             color: {STEAM_TEXT_DIM};
+            background: transparent;
+            border: none;
         """)
-        machine_layout.addWidget(machine_label)
-        machine_layout.addStretch()
-        layout.addLayout(machine_layout)
+        layout.addWidget(machine_label)
 
         # Time info
-        time_layout = QHBoxLayout()
-        time_icon = QLabel("\U0001F552")  # Clock emoji
-        time_icon.setStyleSheet("font-size: 14px;")
-        time_layout.addWidget(time_icon)
-
         relative_time = _format_relative_time(self.session.timestamp)
-        time_label = QLabel(f"Time: {relative_time}")
+        time_label = QLabel(f"Saved: {relative_time}")
+        time_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        time_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         time_label.setStyleSheet(f"""
-            font-size: 12px;
+            font-size: 13px;
             color: {STEAM_TEXT_DIM};
+            background: transparent;
+            border: none;
         """)
-        time_layout.addWidget(time_label)
-        time_layout.addStretch()
-        layout.addLayout(time_layout)
+        layout.addWidget(time_label)
 
-        # Radio button for selection
-        self.radio = QRadioButton("Select")
-        self.radio.setStyleSheet(f"""
-            QRadioButton {{
-                font-size: 12px;
-                color: {STEAM_TEXT};
-                padding: 4px;
-            }}
-            QRadioButton::indicator {{
-                width: 16px;
-                height: 16px;
-            }}
-        """)
-        self.radio.toggled.connect(self._on_toggled)
-        layout.addWidget(self.radio, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
 
-    def _on_toggled(self, checked: bool):
-        """Handle radio button toggle."""
-        self.setProperty("selected", checked)
-        self.style().unpolish(self)
-        self.style().polish(self)
-        self.selected_changed.emit(checked)
+    def _update_style(self):
+        """Update the card style based on selection state."""
+        if self._selected:
+            self.setStyleSheet(f"""
+                SessionCard {{
+                    background-color: {STEAM_DARK_BG_LIGHT};
+                    border: 3px solid {STEAM_ACCENT};
+                    border-radius: 8px;
+                }}
+            """)
+        else:
+            self.setStyleSheet(f"""
+                SessionCard {{
+                    background-color: {STEAM_DARK_BG_LIGHT};
+                    border: 3px solid transparent;
+                    border-radius: 8px;
+                }}
+                SessionCard:hover {{
+                    border-color: #555;
+                }}
+            """)
 
-    def set_checked(self, checked: bool):
-        """Set radio button state."""
-        self.radio.setChecked(checked)
+    def mousePressEvent(self, event):
+        """Handle click to select this card."""
+        self.clicked.emit()
+        super().mousePressEvent(event)
 
-    def is_checked(self) -> bool:
-        """Get radio button state."""
-        return self.radio.isChecked()
+    def set_selected(self, selected: bool):
+        """Set selection state."""
+        self._selected = selected
+        self._update_style()
+
+    def is_selected(self) -> bool:
+        """Get selection state."""
+        return self._selected
 
 
 class SaveConflictDialog(QDialog):
@@ -198,13 +201,16 @@ class SaveConflictDialog(QDialog):
         title_label.setWordWrap(True)
         layout.addWidget(title_label)
 
-        # Description
-        desc_label = QLabel("Your saves have diverged. Choose which to keep.")
-        desc_label.setStyleSheet(f"""
-            font-size: 13px;
-            color: {STEAM_TEXT_DIM};
-        """)
-        layout.addWidget(desc_label)
+        # Common ancestor info (moved up from bottom)
+        if self.conflict.common_ancestor:
+            ancestor_label = QLabel(
+                f"Last common ancestor: {_format_relative_time(self.conflict.common_ancestor.timestamp)}"
+            )
+            ancestor_label.setStyleSheet(f"""
+                font-size: 12px;
+                color: {STEAM_TEXT_DIM};
+            """)
+            layout.addWidget(ancestor_label)
 
         # Session cards side by side
         cards_layout = QHBoxLayout()
@@ -219,6 +225,7 @@ class SaveConflictDialog(QDialog):
             "Local Save",
             is_newer=local_is_newer,
         )
+        self.local_card.clicked.connect(self._select_local)
         cards_layout.addWidget(self.local_card)
 
         # Backup session card
@@ -227,42 +234,22 @@ class SaveConflictDialog(QDialog):
             "Backup Save",
             is_newer=not local_is_newer,
         )
+        self.backup_card.clicked.connect(self._select_backup)
         cards_layout.addWidget(self.backup_card)
 
         layout.addLayout(cards_layout)
 
-        # Link radio buttons in a group
-        self.button_group = QButtonGroup(self)
-        self.button_group.addButton(self.local_card.radio, 1)
-        self.button_group.addButton(self.backup_card.radio, 2)
-
         # Pre-select the newer one
         if local_is_newer:
-            self.local_card.set_checked(True)
+            self._select_local()
         else:
-            self.backup_card.set_checked(True)
-
-        # Common ancestor info
-        if self.conflict.common_ancestor:
-            ancestor_label = QLabel(
-                f"Common ancestor: {self.conflict.common_ancestor.machine_name}, "
-                f"{_format_relative_time(self.conflict.common_ancestor.timestamp)}"
-            )
-            ancestor_label.setStyleSheet(f"""
-                font-size: 11px;
-                color: {STEAM_TEXT_DIM};
-                padding: 8px;
-                background-color: {STEAM_DARK_BG_LIGHT};
-                border-radius: 4px;
-            """)
-            layout.addWidget(ancestor_label)
+            self._select_backup()
 
         # Button row
-        layout.addStretch()
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
 
-        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn = QPushButton("Resolve later")
         self.cancel_btn.setStyleSheet(f"""
             QPushButton {{
                 background-color: {STEAM_DARK_BG_LIGHT};
@@ -279,7 +266,7 @@ class SaveConflictDialog(QDialog):
         self.cancel_btn.clicked.connect(self.reject)
         btn_layout.addWidget(self.cancel_btn)
 
-        self.confirm_btn = QPushButton("Continue with Selected")
+        self.confirm_btn = QPushButton("Select")
         self.confirm_btn.setStyleSheet(f"""
             QPushButton {{
                 background-color: #4a9eff;
@@ -308,9 +295,19 @@ class SaveConflictDialog(QDialog):
             }}
         """)
 
+    def _select_local(self):
+        """Select the local save card."""
+        self.local_card.set_selected(True)
+        self.backup_card.set_selected(False)
+
+    def _select_backup(self):
+        """Select the backup save card."""
+        self.local_card.set_selected(False)
+        self.backup_card.set_selected(True)
+
     def _on_confirm(self):
         """Handle confirm button click."""
-        if self.local_card.is_checked():
+        if self.local_card.is_selected():
             chosen = self.conflict.local_session.session_id
             discarded = self.conflict.backup_session.session_id
         else:

@@ -192,6 +192,7 @@ class LudusaviManager:
             cmd,
             capture_output=capture_output,
             text=True,
+            stdin=subprocess.DEVNULL,  # Prevent hang when ludusavi tries to read stdin
         )
 
         return result
@@ -247,6 +248,49 @@ class LudusaviManager:
             games_total=processed,
             processed_games=[game_title] if processed > 0 else [],
         )
+
+    def has_local_changes(self, game_title: str) -> bool:
+        """Check if a game has local save changes that need to be backed up.
+
+        Uses Ludusavi's preview mode to check without actually backing up.
+
+        Args:
+            game_title: The game title to check
+
+        Returns:
+            True if there are local changes to backup, False otherwise
+        """
+        self.ensure_config()
+
+        # Use --preview to check without backing up
+        args = ["backup", "--preview", "--api", game_title]
+        result = self._run_ludusavi(args)
+
+        if result.returncode != 0:
+            log.debug(f"Ludusavi preview failed for {game_title}: {result.stderr}")
+            return False
+
+        # Parse response
+        response = self._parse_api_response(result.stdout)
+        if not response:
+            return False
+
+        # Check if any files would be backed up
+        games = response.get("games", {})
+        if not games:
+            return False
+
+        # Check if the game has any files with changes
+        game_info = games.get(game_title, {})
+        files = game_info.get("files", {})
+
+        # If there are files and any have changes, return True
+        for file_path, file_info in files.items():
+            # Ludusavi marks files that need backup
+            if file_info.get("change") in ["new", "different", "same"]:
+                return True
+
+        return False
 
     def backup_all(self, force: bool = True) -> OperationResult:
         """Backup saves for all games.
@@ -333,11 +377,12 @@ class LudusaviManager:
             processed_games=[game_title] if processed > 0 else [],
         )
 
-    def restore_all(self, force: bool = True) -> OperationResult:
+    def restore_all(self, force: bool = True, skip_games: list[str] | None = None) -> OperationResult:
         """Restore saves for all games.
 
         Args:
             force: If True, overwrite existing saves
+            skip_games: List of game titles to skip (e.g., games with conflicts)
 
         Returns:
             OperationResult with success status and details
@@ -347,6 +392,22 @@ class LudusaviManager:
         args = ["restore", "--api"]
         if force:
             args.append("--force")
+
+        # If we have games to skip, we need to get the list of all games and filter
+        if skip_games:
+            from .save_sessions import sanitize_game_title
+            # Get all games with backups from the backup directory
+            backup_path = Path(self.config.ludusavi_backup_path).expanduser()
+            if backup_path.exists():
+                all_games = [d.name for d in backup_path.iterdir() if d.is_dir()]
+                # Filter out skipped games (comparing sanitized names)
+                skip_sanitized = {sanitize_game_title(g) for g in skip_games}
+                games_to_restore = [g for g in all_games if g not in skip_sanitized]
+                if games_to_restore:
+                    args.extend(games_to_restore)
+                else:
+                    # All games are skipped
+                    return OperationResult(success=True, games_processed=0)
 
         result = self._run_ludusavi(args)
 
@@ -389,8 +450,9 @@ class LudusaviManager:
         backup_path = self._get_backup_path()
 
         # Try to find a backup directory for this game
-        # Ludusavi uses the game's title as the directory name
-        game_backup_path = backup_path / game_title
+        # Ludusavi sanitizes the game's title for the directory name
+        from .save_sessions import sanitize_game_title
+        game_backup_path = backup_path / sanitize_game_title(game_title)
 
         if not game_backup_path.exists():
             return BackupInfo(

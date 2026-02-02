@@ -34,11 +34,15 @@ class LudusaviWorker(QThread):
         manager: LudusaviManager,
         operation: OperationType,
         game_title: str | None = None,
+        skip_games: list[str] | None = None,
+        pre_operation: callable = None,  # Called before Ludusavi, runs in worker thread
     ):
         super().__init__()
         self.manager = manager
         self.operation = operation
         self.game_title = game_title
+        self.skip_games = skip_games or []
+        self.pre_operation = pre_operation
         self._cancelled = False
 
     def cancel(self):
@@ -48,6 +52,10 @@ class LudusaviWorker(QThread):
     def run(self):
         """Run the Ludusavi operation."""
         try:
+            # Run pre-operation if provided (e.g., session file copy)
+            if self.pre_operation:
+                self.pre_operation()
+
             if self.operation == OperationType.BACKUP_GAME:
                 self.progress.emit(self.game_title or "Unknown")
                 result = self.manager.backup_game(self.game_title or "")
@@ -59,7 +67,7 @@ class LudusaviWorker(QThread):
                 result = self.manager.restore_game(self.game_title or "")
             elif self.operation == OperationType.RESTORE_ALL:
                 self.progress.emit("Scanning backups...")
-                result = self.manager.restore_all()
+                result = self.manager.restore_all(skip_games=self.skip_games)
             else:
                 result = OperationResult(success=False, error_message="Unknown operation")
 
@@ -83,6 +91,7 @@ class LudusaviProgressDialog(QDialog):
         manager: LudusaviManager,
         game_title: str | None = None,
         allow_skip: bool = False,
+        skip_games: list[str] | None = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -90,6 +99,7 @@ class LudusaviProgressDialog(QDialog):
         self.manager = manager
         self.game_title = game_title
         self.allow_skip = allow_skip
+        self.skip_games = skip_games or []
         self._worker: LudusaviWorker | None = None
         self._result: OperationResult | None = None
 
@@ -201,6 +211,7 @@ class LudusaviProgressDialog(QDialog):
             self.manager,
             self.operation,
             self.game_title,
+            self.skip_games,
         )
         self._worker.progress.connect(self._on_progress)
         self._worker.finished.connect(self._on_finished)

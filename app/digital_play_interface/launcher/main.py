@@ -46,11 +46,19 @@ def main():
     log.info("Creating main window")
     window = DesktopMainWindow()
 
-    # Run startup restore before showing window
-    window.run_startup_restore()
-
+    # Always show window first so user sees the launcher
     window.show()
     log.info("Main window shown")
+
+    # Check if this is a post-game restart (pending backup exists)
+    if window.has_pending_backup():
+        # Post-game restart: backup (no restore)
+        window.run_pending_backup_async()
+    else:
+        # Normal start: run startup restore (includes conflict detection)
+        # Use QTimer to let the event loop process first (loads icons, etc.)
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(100, window.run_startup_restore)
 
     sys.exit(app.exec())
 

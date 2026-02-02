@@ -7,11 +7,34 @@ import socket
 import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
+from enum import Enum, auto
 from pathlib import Path
 
 from .config import Config, get_config_dir
 
 log = logging.getLogger("launcher.save_sessions")
+
+
+def sanitize_game_title(title: str) -> str:
+    """Sanitize a game title for use as a folder name.
+
+    Ludusavi replaces characters that are invalid in file names.
+    """
+    # Characters invalid in file names on various systems
+    invalid_chars = [':', '/', '\\', '?', '*', '"', '<', '>', '|']
+    result = title
+    for char in invalid_chars:
+        result = result.replace(char, '_')
+    return result
+
+
+class SyncState(Enum):
+    """Sync state between local and backup sessions."""
+    NO_BACKUP = auto()    # No backup exists
+    SYNCED = auto()       # Local and backup are in sync
+    LOCAL_AHEAD = auto()  # Local has unsaved changes (needs backup)
+    BACKUP_AHEAD = auto() # Backup is ahead (needs restore)
+    CONFLICT = auto()     # Divergence (neither is ancestor of other)
 
 
 def get_machine_id() -> str:
@@ -190,8 +213,8 @@ class SessionManager:
     """Manages save session tracking for conflict detection.
 
     Uses machine-specific files to avoid Nextcloud sync conflicts:
-    - current_<machine_id>.json - Each machine's current session pointer
-    - history_<machine_id>.json - Each machine's session history
+    - current_<hostname>.json - Each machine's current session pointer
+    - history_<hostname>.json - Each machine's session history
 
     On startup, all machines' files are read and merged in memory to detect conflicts.
     """
@@ -203,15 +226,15 @@ class SessionManager:
         self._machine_id = get_machine_id()
         self._machine_name = get_machine_name()
 
-    def _get_current_session_filename(self, machine_id: str | None = None) -> str:
+    def _get_current_session_filename(self, hostname: str | None = None) -> str:
         """Get the current session filename for a machine."""
-        mid = machine_id or self._machine_id
-        return f"current_{mid}.json"
+        name = hostname or self._machine_name
+        return f"current_{name}.json"
 
-    def _get_history_filename(self, machine_id: str | None = None) -> str:
+    def _get_history_filename(self, hostname: str | None = None) -> str:
         """Get the history filename for a machine."""
-        mid = machine_id or self._machine_id
-        return f"history_{mid}.json"
+        name = hostname or self._machine_name
+        return f"history_{name}.json"
 
     def _is_session_system_file(self, filename: str) -> bool:
         """Check if a filename is a session system file (not actual save data)."""
@@ -221,7 +244,31 @@ class SessionManager:
             return True
         if filename.startswith("history_") and filename.endswith(".json"):
             return True
+        if filename.startswith("needs_backup_") and filename.endswith(".flag"):
+            return True
         return False
+
+    def _get_needs_backup_flag_path(self, game_title: str) -> Path:
+        """Get the path to the needs_backup flag file for this machine."""
+        return self._get_game_backup_path(game_title) / f"needs_backup_{self._machine_name}.flag"
+
+    def set_needs_backup(self, game_title: str) -> None:
+        """Mark a game as needing backup (called when game launches)."""
+        flag_path = self._get_needs_backup_flag_path(game_title)
+        flag_path.parent.mkdir(parents=True, exist_ok=True)
+        flag_path.touch()
+        log.info(f"Created needs_backup flag for {game_title}")
+
+    def needs_backup(self, game_title: str) -> bool:
+        """Check if a game needs backup (flag file exists for this machine)."""
+        return self._get_needs_backup_flag_path(game_title).exists()
+
+    def clear_needs_backup(self, game_title: str) -> None:
+        """Clear the needs_backup flag (called after successful backup)."""
+        flag_path = self._get_needs_backup_flag_path(game_title)
+        if flag_path.exists():
+            flag_path.unlink()
+            log.info(f"Cleared needs_backup flag for {game_title}")
 
     def _get_backup_path(self) -> Path:
         """Get the configured backup path."""
@@ -229,7 +276,7 @@ class SessionManager:
 
     def _get_game_backup_path(self, game_title: str) -> Path:
         """Get the backup path for a specific game."""
-        return self._get_backup_path() / game_title
+        return self._get_backup_path() / sanitize_game_title(game_title)
 
     def _get_sessions_dir(self, game_title: str) -> Path:
         """Get the sessions directory for a game."""
@@ -281,35 +328,35 @@ class SessionManager:
         with open(path, "w") as f:
             json.dump(tree.to_dict(), f, indent=2)
 
-    def _get_all_machine_ids(self, game_title: str) -> list[str]:
-        """Get all machine IDs that have session data for a game."""
+    def _get_all_hostnames(self, game_title: str) -> list[str]:
+        """Get all hostnames that have session data for a game."""
         game_backup_path = self._get_game_backup_path(game_title)
         if not game_backup_path.exists():
             return []
 
-        machine_ids = set()
+        hostnames = set()
         for item in game_backup_path.iterdir():
             if item.name.startswith("current_") and item.name.endswith(".json"):
-                # Extract machine ID from current_<machine_id>.json
-                mid = item.name[8:-5]  # Remove "current_" and ".json"
-                machine_ids.add(mid)
+                # Extract hostname from current_<hostname>.json
+                hostname = item.name[8:-5]  # Remove "current_" and ".json"
+                hostnames.add(hostname)
             elif item.name.startswith("history_") and item.name.endswith(".json"):
-                # Extract machine ID from history_<machine_id>.json
-                mid = item.name[8:-5]  # Remove "history_" and ".json"
-                machine_ids.add(mid)
+                # Extract hostname from history_<hostname>.json
+                hostname = item.name[8:-5]  # Remove "history_" and ".json"
+                hostnames.add(hostname)
 
-        return list(machine_ids)
+        return list(hostnames)
 
     def _load_merged_session_history(self, game_title: str) -> SessionTree | None:
         """Load and merge session histories from all machines."""
-        machine_ids = self._get_all_machine_ids(game_title)
-        if not machine_ids:
+        hostnames = self._get_all_hostnames(game_title)
+        if not hostnames:
             return None
 
         merged_tree = SessionTree(game_title=game_title)
 
-        for machine_id in machine_ids:
-            tree = self._load_session_history(game_title, machine_id)
+        for hostname in hostnames:
+            tree = self._load_session_history(game_title, hostname)
             if tree:
                 # Merge sessions (union)
                 for session_id, session in tree.sessions.items():
@@ -324,20 +371,20 @@ class SessionManager:
 
     def _get_all_current_sessions(self, game_title: str) -> dict[str, CurrentSessionInfo]:
         """Get current session info from all machines."""
-        machine_ids = self._get_all_machine_ids(game_title)
+        hostnames = self._get_all_hostnames(game_title)
         result = {}
 
-        for machine_id in machine_ids:
-            info = self._load_current_session_info(game_title, machine_id)
+        for hostname in hostnames:
+            info = self._load_current_session_info(game_title, hostname)
             if info:
-                result[machine_id] = info
+                result[hostname] = info
 
         return result
 
     def has_session_tracking(self, game_title: str) -> bool:
         """Check if a game has session tracking set up (from any machine)."""
-        machine_ids = self._get_all_machine_ids(game_title)
-        return len(machine_ids) > 0
+        hostnames = self._get_all_hostnames(game_title)
+        return len(hostnames) > 0
 
     def create_session(self, game_title: str) -> SaveSession | None:
         """Create a new session after a backup.
@@ -502,8 +549,8 @@ class SessionManager:
 
         # Find all branch tips (current sessions from all machines)
         other_tips = []
-        for machine_id, info in all_current.items():
-            if machine_id == self._machine_id:
+        for hostname, info in all_current.items():
+            if hostname == self._machine_name:
                 continue  # Skip our own
             tip_session = tree.get_session(info.current_session_id)
             if tip_session is None:
@@ -651,7 +698,7 @@ class SessionManager:
         return True
 
     def get_games_with_backups(self) -> list[str]:
-        """Get list of games that have backups."""
+        """Get list of games that have backups (returns actual game titles)."""
         backup_path = self._get_backup_path()
         if not backup_path.exists():
             return []
@@ -659,5 +706,208 @@ class SessionManager:
         games = []
         for item in backup_path.iterdir():
             if item.is_dir():
-                games.append(item.name)
+                # Try to get actual title from history file
+                actual_title = self._get_game_title_from_backup(item.name)
+                games.append(actual_title or item.name)
         return games
+
+    def _get_game_title_from_backup(self, folder_name: str) -> str | None:
+        """Get the actual game title from a backup folder's history file."""
+        backup_path = self._get_backup_path() / folder_name
+
+        # Look for any history file to get the real title
+        for history_file in backup_path.glob("history_*.json"):
+            try:
+                with open(history_file) as f:
+                    data = json.load(f)
+                    if "game_title" in data:
+                        return data["game_title"]
+            except (json.JSONDecodeError, OSError):
+                continue
+        return None
+
+    def get_sync_state(self, game_title: str) -> tuple[SyncState, ConflictInfo | None]:
+        """Get the sync state between local and backup for a game.
+
+        Returns a tuple of (SyncState, ConflictInfo or None).
+        ConflictInfo is only populated when state is CONFLICT.
+        """
+        # Check if this machine has unsaved local changes (game was launched)
+        has_local_changes = self.needs_backup(game_title)
+
+        # Check if backup exists at all
+        game_backup_path = self._get_game_backup_path(game_title)
+        if not game_backup_path.exists():
+            # No backup - if we have local changes, need backup
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.NO_BACKUP, None
+
+        # Check if backup directory is empty (no actual backup)
+        if not any(game_backup_path.iterdir()):
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.NO_BACKUP, None
+
+        # Check if session tracking exists
+        if not self.has_session_tracking(game_title):
+            # Backup exists but no session tracking - legacy backup
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Load merged history from all machines
+        tree = self._load_merged_session_history(game_title)
+        if tree is None:
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Get this machine's current session
+        current_info = self._load_current_session_info(game_title)
+        if current_info is None:
+            # No local session info - we need to sync from backup
+            # Find the most recent session from other machines
+            all_current = self._get_all_current_sessions(game_title)
+            if all_current:
+                if has_local_changes:
+                    return SyncState.CONFLICT, None  # Local played but backup ahead
+                return SyncState.BACKUP_AHEAD, None
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        local_session = tree.get_session(current_info.current_session_id)
+        if local_session is None:
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Get all machines' current sessions to find other branch tips
+        all_current = self._get_all_current_sessions(game_title)
+
+        # Find the most recent session from other machines
+        other_tip: SaveSession | None = None
+        other_tip_info: CurrentSessionInfo | None = None
+
+        for hostname, info in all_current.items():
+            if hostname == self._machine_name:
+                continue
+            tip_session = tree.get_session(info.current_session_id)
+            if tip_session is None:
+                continue
+            if other_tip is None or tip_session.timestamp > other_tip.timestamp:
+                other_tip = tip_session
+                other_tip_info = info
+
+        # No other machines have sessions
+        if other_tip is None:
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Same session - in sync
+        if local_session.session_id == other_tip.session_id:
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Check ancestry relationships
+        local_is_ancestor = tree.is_ancestor_of(local_session.session_id, other_tip.session_id)
+        other_is_ancestor = tree.is_ancestor_of(other_tip.session_id, local_session.session_id)
+
+        if local_is_ancestor and not other_is_ancestor:
+            # Local is ancestor of backup - backup is ahead (fast-forward)
+            if has_local_changes:
+                return SyncState.CONFLICT, None  # Local played but backup ahead
+            return SyncState.BACKUP_AHEAD, None
+
+        if other_is_ancestor and not local_is_ancestor:
+            # Backup is ancestor of local - local is ahead
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        if local_is_ancestor and other_is_ancestor:
+            # Both are ancestors of each other - same branch
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Check if the other session was already resolved (archived)
+        local_tree = self._load_session_history(game_title)
+        if local_tree and other_tip.session_id in local_tree.archived_branches:
+            # Other session was archived during conflict resolution
+            if has_local_changes:
+                return SyncState.LOCAL_AHEAD, None
+            return SyncState.SYNCED, None
+
+        # Neither is ancestor - divergence/conflict
+        common_ancestor_id = tree.find_common_ancestor(
+            local_session.session_id,
+            other_tip.session_id
+        )
+        common_ancestor = tree.get_session(common_ancestor_id) if common_ancestor_id else None
+
+        conflict_info = ConflictInfo(
+            local_session=local_session,
+            backup_session=other_tip,
+            common_ancestor_id=common_ancestor_id,
+            common_ancestor=common_ancestor,
+        )
+
+        return SyncState.CONFLICT, conflict_info
+
+    def get_backup_session_id(self, game_title: str) -> str | None:
+        """Get the most recent session ID from other machines (for restore)."""
+        tree = self._load_merged_session_history(game_title)
+        if tree is None:
+            return None
+
+        all_current = self._get_all_current_sessions(game_title)
+        other_tip: SaveSession | None = None
+
+        for hostname, info in all_current.items():
+            if hostname == self._machine_name:
+                continue
+            tip_session = tree.get_session(info.current_session_id)
+            if tip_session is None:
+                continue
+            if other_tip is None or tip_session.timestamp > other_tip.timestamp:
+                other_tip = tip_session
+
+        return other_tip.session_id if other_tip else None
+
+    def update_local_session_to(self, game_title: str, session_id: str):
+        """Update this machine's current session pointer to a specific session.
+
+        Used after restoring from backup to sync the local pointer.
+        """
+        tree = self._load_merged_session_history(game_title)
+        if tree is None:
+            return
+
+        session = tree.get_session(session_id)
+        if session is None:
+            log.warning(f"Cannot update to non-existent session {session_id}")
+            return
+
+        # Ensure we have a local history file
+        local_tree = self._load_session_history(game_title)
+        if local_tree is None:
+            local_tree = SessionTree(game_title=game_title)
+
+        # Add the session to our local tree if not present
+        if session_id not in local_tree.sessions:
+            local_tree.add_session(session)
+            self._save_session_history(game_title, local_tree)
+
+        # Update current session pointer
+        current_info = self._load_current_session_info(game_title)
+        new_info = CurrentSessionInfo(
+            current_session_id=session_id,
+            last_synced_session_id=session_id,
+        )
+        self._save_current_session_info(game_title, new_info)
+
+        log.info(f"Updated local session for {game_title} to {session_id[:8]}...")
