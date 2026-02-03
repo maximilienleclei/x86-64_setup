@@ -164,7 +164,7 @@ class ProcessManager(QObject):
         self._game_process.error.connect(self._on_game_error)
 
         # Game monitor for kill combo
-        from .game_monitor import GameMonitor, EVDEV_AVAILABLE
+        from ..input.game_monitor import GameMonitor, EVDEV_AVAILABLE
         self._monitor = GameMonitor(self) if EVDEV_AVAILABLE else None
         if self._monitor:
             self._monitor.kill_combo_detected.connect(self._on_kill_combo)
