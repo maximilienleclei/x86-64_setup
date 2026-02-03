@@ -16,10 +16,9 @@ def _setup_shadps4(username: str) -> None:
     """Download and setup ShadPS4Plus AppImage."""
     home = user_home(username)
     zip_url = "https://github.com/AzaharPlus/shadPS4Plus/releases/download/SHAD_PS4_PLUS_0_12_0_A/ShadPs4Plus-0.12.0-A-linux.zip"
-    zip_path = f"/home/{username}/Downloads/ShadPs4Plus-0.12.0-A-linux.zip"
+    zip_path = f"/home/{username}/downloads/ShadPs4Plus-0.12.0-A-linux.zip"
 
-    # Ensure Downloads directory exists
-    chroot(f"mkdir -p /home/{username}/Downloads")
+    chroot(f"mkdir -p /home/{username}/downloads")
     chroot(f"curl -L {zip_url} -o {zip_path}")
     chroot(f"unzip -o {zip_path} -d /usr/local/bin/")
     chroot(f"rm {zip_path}")

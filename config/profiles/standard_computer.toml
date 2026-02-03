@@ -6,7 +6,6 @@ persisting_dirs = [
     "~/.config/Slack",
     "~/.local/share/containers/",
     "~/.vscode-oss",
-    "~/neo_together",
 ]
 
 [packages]
