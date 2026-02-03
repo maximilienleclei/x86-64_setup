@@ -1,1 +1,6 @@
 __pycache__/
+data/
+trash/
+temp/
+.sync*
+.nextcloudsync*

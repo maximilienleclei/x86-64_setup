@@ -23,8 +23,10 @@ persisting_dirs = [
     "~/.pki",
     "~/.ssh",
     "~/.steam",
-    "~/Downloads",
-    "~/Nextcloud",
+    "~/cloud",
+    "~/downloads",
+    "~/local",
+    "~/temp",
 ]
 
 [packages]
