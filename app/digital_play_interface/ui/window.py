@@ -180,6 +180,20 @@ class MainWindow(QMainWindow):
         dialog.logo_selected.connect(lambda p: self.game_detail.set_logo(p))
         dialog.exec()
 
+    def _on_hero_changed(self, game_id: int, pixmap: QPixmap):
+        self.art_service.update_hero(game_id, pixmap)
+        if self._selected_game and self._selected_game.id == game_id:
+            self.game_detail.set_hero(pixmap)
+
+    def _on_icon_changed(self, game_id: int, pixmap: QPixmap):
+        self.art_service.update_icon(game_id, pixmap)
+        self.sidebar.set_game_icon(game_id, pixmap)
+
+    def _on_logo_changed(self, game_id: int, pixmap: QPixmap):
+        self.art_service.update_logo(game_id, pixmap)
+        if self._selected_game and self._selected_game.id == game_id:
+            self.game_detail.set_logo(pixmap)
+
     # --- Play ---
 
     def _on_play(self, game: Game):

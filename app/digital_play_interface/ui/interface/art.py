@@ -217,3 +217,15 @@ class ArtService(QObject):
         self._icon_cache.clear()
         self._hero_cache.clear()
         self._logo_cache.clear()
+
+    def update_icon(self, game_id: int, pixmap: QPixmap):
+        """Update icon cache with a new pixmap (e.g., after user picks new art)."""
+        self._icon_cache.put(game_id, pixmap)
+
+    def update_hero(self, game_id: int, pixmap: QPixmap):
+        """Update hero cache with a new pixmap."""
+        self._hero_cache.put(game_id, pixmap)
+
+    def update_logo(self, game_id: int, pixmap: QPixmap):
+        """Update logo cache with a new pixmap."""
+        self._logo_cache.put(game_id, pixmap)
