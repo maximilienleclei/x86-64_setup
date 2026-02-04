@@ -37,11 +37,11 @@ def _is_paused() -> bool:
 
 def _parse_status(state: str) -> SyncStatus:
     state = state.upper()
-    if state == "OK":
+    if state in ("OK", "NOP"):
         return SyncStatus.OK
-    elif state in ("SYNC", "SYNCING"):
+    elif state in ("SYNC", "SYNCING", "EVAL", "EVALUATING", "PROPAGATE", "NEW"):
         return SyncStatus.SYNC
-    elif state in ("PAUSED", "NOP"):
+    elif state == "PAUSED":
         return SyncStatus.PAUSED
     elif state == "ERROR":
         return SyncStatus.ERROR
@@ -94,7 +94,7 @@ class StatusPoller:
         self._on_status_change = on_status_change
         self._running = False
         self._thread: threading.Thread | None = None
-        self._poll_interval = 2.0
+        self._poll_interval = 1.0
         self._current_status = SyncStatus.UNKNOWN
 
     @property

@@ -3,12 +3,13 @@
 import logging
 from datetime import datetime
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
 from library import Game, get_all_games
 from play.config import has_config
+from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus, is_available as nextcloud_available
 
 from .theme import DARK_THEME
 from .interface import ArtService, SavesService, PlayService
@@ -21,6 +22,8 @@ log = logging.getLogger("ui.window")
 
 class MainWindow(QMainWindow):
     """Main application window."""
+
+    _nextcloud_status_changed = pyqtSignal(SyncStatus)
 
     def __init__(self):
         super().__init__()
@@ -36,6 +39,7 @@ class MainWindow(QMainWindow):
         self.games: list[Game] = []
         self._selected_game: Game | None = None
         self._controller_scrolling = False
+        self._nextcloud_poller: NextcloudPoller | None = None
 
         self._setup_window()
         self._setup_ui()
@@ -124,6 +128,14 @@ class MainWindow(QMainWindow):
         self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
 
+        # Start Nextcloud status polling
+        if nextcloud_available():
+            from pathlib import Path
+            sync_folder = str(Path.home() / "cloud")
+            self._nextcloud_status_changed.connect(self.sidebar.set_nextcloud_status)
+            self._nextcloud_poller = NextcloudPoller(sync_folder, self._nextcloud_status_changed.emit)
+            self._nextcloud_poller.start()
+
         # Load initial icons
         for game in self.games[:30]:
             self.art_service.load_icon(game.id, game.title, game.normalized_title)
@@ -175,9 +187,9 @@ class MainWindow(QMainWindow):
 
     def _on_change_cover(self, game: Game):
         dialog = ArtPickerDialog(game, self)
-        dialog.hero_selected.connect(lambda p: self.game_detail.set_hero(p))
-        dialog.icon_selected.connect(lambda p: self.sidebar.set_game_icon(game.id, p))
-        dialog.logo_selected.connect(lambda p: self.game_detail.set_logo(p))
+        dialog.hero_selected.connect(lambda p: self._on_hero_changed(game.id, p))
+        dialog.icon_selected.connect(lambda p: self._on_icon_changed(game.id, p))
+        dialog.logo_selected.connect(lambda p: self._on_logo_changed(game.id, p))
         dialog.exec()
 
     def _on_hero_changed(self, game_id: int, pixmap: QPixmap):
@@ -247,8 +259,6 @@ class MainWindow(QMainWindow):
             else:
                 self.game_detail.set_ludusavi_status(LudusaviStatus.FAILED)
 
-    # --- Nextcloud ---
-
     # --- Navigation ---
 
     def _on_focus_changed(self, panel: FocusPanel):
@@ -258,6 +268,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.navigation.stop()
+        if self._nextcloud_poller:
+            self._nextcloud_poller.stop()
         self.art_service.cancel_all()
         self.saves_service.cancel_all()
         self.play_service.cleanup()
