@@ -169,7 +169,7 @@ class GameDetail(QScrollArea):
         self.title_label.setText(game.title)
         self.title_label.hide()  # Will show as fallback if no logo
 
-        # Clear hero and logo - will be loaded asynchronously
+        # Clear previous art
         self.container.clear()
 
         if game.tags:
@@ -194,13 +194,10 @@ class GameDetail(QScrollArea):
         self.container.set_hero(pixmap)
 
     def set_logo(self, pixmap: QPixmap):
-        """Set logo for current game (displayed in hero area)."""
         self.container.set_logo(pixmap)
-        # Hide title label when logo is shown
         if pixmap and not pixmap.isNull():
             self.title_label.hide()
         elif self.current_game:
-            # Show title as fallback if no logo
             self.title_label.setText(self.current_game.title)
             self.title_label.show()
 

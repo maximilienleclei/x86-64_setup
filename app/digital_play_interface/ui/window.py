@@ -74,6 +74,7 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([250, 950])
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
+        self.splitter.setCollapsible(0, False)  # Prevent sidebar from being fully hidden
 
     def _load_games(self):
         self.games = get_all_games()

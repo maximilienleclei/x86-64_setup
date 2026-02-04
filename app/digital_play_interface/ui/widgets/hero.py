@@ -4,14 +4,14 @@ Handles HiDPI displays by scaling to physical pixel size and setting
 devicePixelRatio on pixmaps for sharp rendering.
 """
 
-from PyQt6.QtCore import Qt, QRect, QRectF
+from PyQt6.QtCore import Qt, QRect, QRectF, QPoint
 from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush
 from PyQt6.QtWidgets import QWidget
 
 from ..theme import BACKGROUND
 
-HERO_HEIGHT = 300
-HERO_CLEAR_HEIGHT = 200  # Height before gradient starts
+HERO_HEIGHT = 350
+HERO_CLEAR_HEIGHT = 250  # Height before gradient starts
 
 
 class HeroWidget(QWidget):
@@ -97,10 +97,14 @@ class HeroWidget(QWidget):
         painter.end()
 
 
+SIDEBAR_MIN_WIDTH = 250  # Matches sidebar minimum width
+
+
 class HeroBackgroundWidget(QWidget):
     """Container widget that draws hero as background.
 
-    Handles HiDPI displays properly for sharp image rendering.
+    Hero is fixed size (window width - sidebar min width) and doesn't
+    resize when sidebar is adjusted. Handles HiDPI displays properly.
     """
 
     def __init__(self, parent=None):
@@ -132,6 +136,27 @@ class HeroBackgroundWidget(QWidget):
         self._last_width = 0
         self.update()
 
+    def _get_fixed_hero_width(self) -> int:
+        """Get fixed hero width (window width - min sidebar width)."""
+        window = self.window()
+        if window:
+            return window.width() - SIDEBAR_MIN_WIDTH
+        return self.width()
+
+    def _get_x_offset(self) -> int:
+        """Get X offset to keep hero fixed when sidebar expands.
+
+        When sidebar expands beyond minimum, hero should appear to stay
+        in place (get covered by sidebar on the left).
+        """
+        window = self.window()
+        if window:
+            # How far is widget from window edge
+            widget_x = self.mapTo(window, QPoint(0, 0)).x()
+            # Offset = how much sidebar expanded beyond minimum
+            return SIDEBAR_MIN_WIDTH - widget_x
+        return 0
+
     def _prepare_scaled_hero(self, width: int, dpr: float):
         """Prepare scaled hero for current width and DPR."""
         if not self._hero_pixmap or self._hero_pixmap.isNull():
@@ -152,35 +177,41 @@ class HeroBackgroundWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         rect = self.rect()
-        width = rect.width()
+        widget_width = rect.width()
         bg_color = QColor(BACKGROUND)
         dpr = self.devicePixelRatioF()
 
-        # Re-scale hero if width or DPR changed
-        if width != self._last_width or dpr != self._last_dpr:
-            self._prepare_scaled_hero(width, dpr)
-            self._last_width = width
+        # Use fixed width for hero (doesn't change with sidebar)
+        hero_width = self._get_fixed_hero_width()
+        x_offset = self._get_x_offset()
+
+        # Re-scale hero only if fixed width or DPR changed
+        if hero_width != self._last_width or dpr != self._last_dpr:
+            self._prepare_scaled_hero(hero_width, dpr)
+            self._last_width = hero_width
             self._last_dpr = dpr
 
         if self._scaled_hero and not self._scaled_hero.isNull():
-            # Draw hero
-            painter.drawPixmap(0, 0, self._scaled_hero)
+            # Draw hero with offset so it stays fixed as sidebar expands
+            painter.drawPixmap(x_offset, 0, self._scaled_hero)
 
-            # Gradient from clear to solid
+            # Gradient from clear to solid (eased for smoother transition)
             gradient = QLinearGradient(0, HERO_CLEAR_HEIGHT, 0, HERO_HEIGHT)
-            gradient.setColorAt(0, QColor(0, 0, 0, 0))
+            gradient.setColorAt(0, QColor(bg_color.red(), bg_color.green(), bg_color.blue(), 0))
+            gradient.setColorAt(0.4, QColor(bg_color.red(), bg_color.green(), bg_color.blue(), 60))
+            gradient.setColorAt(0.7, QColor(bg_color.red(), bg_color.green(), bg_color.blue(), 150))
             gradient.setColorAt(1, bg_color)
-            painter.fillRect(QRect(0, HERO_CLEAR_HEIGHT, width, HERO_HEIGHT - HERO_CLEAR_HEIGHT), gradient)
+            painter.fillRect(QRect(0, HERO_CLEAR_HEIGHT, widget_width, HERO_HEIGHT - HERO_CLEAR_HEIGHT), gradient)
 
             # Solid below hero
             if rect.height() > HERO_HEIGHT:
-                painter.fillRect(QRect(0, HERO_HEIGHT, width, rect.height() - HERO_HEIGHT), bg_color)
+                painter.fillRect(QRect(0, HERO_HEIGHT, widget_width, rect.height() - HERO_HEIGHT), bg_color)
         else:
             painter.fillRect(rect, bg_color)
 
-        # Draw logo centered horizontally at bottom of hero area
+        # Draw logo centered horizontally in widget area
         if self._logo_pixmap and not self._logo_pixmap.isNull():
-            logo_max_width = min(400, int(width * 0.6))
+            logo_max_width = min(400, int(widget_width * 0.6))
             logo_max_height = 100
 
             # Scale to physical size for sharp rendering
@@ -195,8 +226,8 @@ class HeroBackgroundWidget(QWidget):
 
             logical_logo_w = scaled_logo.width() / dpr
             logical_logo_h = scaled_logo.height() / dpr
-            # Center horizontally
-            logo_x = (width - logical_logo_w) / 2
+            # Center horizontally in widget
+            logo_x = (widget_width - logical_logo_w) / 2
             logo_y = HERO_HEIGHT - logical_logo_h - 20
             painter.drawPixmap(QRectF(logo_x, logo_y, logical_logo_w, logical_logo_h),
                              scaled_logo, QRectF(scaled_logo.rect()))
