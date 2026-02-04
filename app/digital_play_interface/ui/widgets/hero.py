@@ -209,9 +209,9 @@ class HeroBackgroundWidget(QWidget):
         else:
             painter.fillRect(rect, bg_color)
 
-        # Draw logo centered horizontally in widget area
+        # Draw logo centered in fixed hero area (doesn't move with sidebar)
         if self._logo_pixmap and not self._logo_pixmap.isNull():
-            logo_max_width = min(400, int(widget_width * 0.6))
+            logo_max_width = min(400, int(hero_width * 0.6))
             logo_max_height = 100
 
             # Scale to physical size for sharp rendering
@@ -226,9 +226,9 @@ class HeroBackgroundWidget(QWidget):
 
             logical_logo_w = scaled_logo.width() / dpr
             logical_logo_h = scaled_logo.height() / dpr
-            # Center horizontally in widget
-            logo_x = (widget_width - logical_logo_w) / 2
-            logo_y = HERO_HEIGHT - logical_logo_h - 20
+            # Center in fixed hero area (apply same offset as hero image)
+            logo_x = x_offset + (hero_width - logical_logo_w) / 2
+            logo_y = (HERO_HEIGHT - logical_logo_h) / 2
             painter.drawPixmap(QRectF(logo_x, logo_y, logical_logo_w, logical_logo_h),
                              scaled_logo, QRectF(scaled_logo.rect()))
 
