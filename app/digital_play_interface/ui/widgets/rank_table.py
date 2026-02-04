@@ -18,16 +18,24 @@ class RankingsTable(QTableWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setColumnCount(3)
-        self.setHorizontalHeaderLabels(["Rank", "Change", "Source"])
+        self.setHorizontalHeaderLabels(["Rank", "Δ", "Source"])
 
-        # Column sizing: Rank and Change fixed, Source stretches
-        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        self.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.setColumnWidth(0, 60)
-        self.setColumnWidth(1, 70)
+        # Compact column widths
+        self.setColumnWidth(0, 40)   # Rank
+        self.setColumnWidth(1, 35)   # Delta
+        self.setColumnWidth(2, 140)  # Source
+        self.setFixedWidth(215)
+
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        self.horizontalHeader().setStretchLastSection(False)
 
         self.verticalHeader().setVisible(False)
+
+        # Compact styling
+        self.setStyleSheet("""
+            QTableWidget::item { padding: 0px; margin: 0px; }
+            QHeaderView::section { padding: 0px 2px; }
+        """)
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.setShowGrid(False)
@@ -57,14 +65,14 @@ class RankingsTable(QTableWidget):
             rank_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.setItem(row, 0, rank_item)
 
-            # Column 1: Change
+            # Column 1: Delta
             change = ranking.change
             if change is not None and change != 0:
                 if change > 0:
-                    change_text = f"▲ {change}"
+                    change_text = f"▲{change}"
                     change_color = "#27AE60"
                 else:
-                    change_text = f"▼ {abs(change)}"
+                    change_text = f"▼{abs(change)}"
                     change_color = "#E74C3C"
             else:
                 change_text = "—"

@@ -140,13 +140,17 @@ class GameDetail(QScrollArea):
             play_button=self.play_btn,
         )
 
-        # Links
-        self.links_section = GameLinksSection()
-        content_layout.addWidget(self.links_section)
+        # Rankings and Links side by side
+        info_row = QHBoxLayout()
+        info_row.setSpacing(24)
 
-        # Rankings
         self.rankings_table = RankingsTable()
-        content_layout.addWidget(self.rankings_table)
+        info_row.addWidget(self.rankings_table, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+
+        self.links_section = GameLinksSection()
+        info_row.addWidget(self.links_section, 1, Qt.AlignmentFlag.AlignTop)
+
+        content_layout.addLayout(info_row)
 
         content_layout.addStretch()
 
