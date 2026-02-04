@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 from saves.sessions import ConflictInfo, SaveSession
 from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, TEXT_SECONDARY, ACCENT
 
-log = logging.getLogger("ui.widgets.conflict_dialog")
+log = logging.getLogger("ui.widgets.sync_conflict")
 
 
 def _format_relative_time(iso_timestamp: str) -> str:

@@ -106,10 +106,6 @@ class ProcessManager:
         config = ProcessConfig(command=f"steam steam://rungameid/{app_id}", use_gamescope=use_gamescope)
         return self.launch(title, config)
 
-    def launch_flatpak(self, title: str, app_id: str, use_gamescope: bool = False) -> bool:
-        config = ProcessConfig(command=f"flatpak run {app_id}", use_gamescope=use_gamescope)
-        return self.launch(title, config)
-
     def cleanup(self):
         """Clean up resources on shutdown."""
         self.kill()

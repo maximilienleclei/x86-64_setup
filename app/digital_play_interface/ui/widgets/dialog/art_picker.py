@@ -1,7 +1,6 @@
 """Art picker dialog for selecting hero banners, icons, and logos."""
 
 import hashlib
-from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QPixmap

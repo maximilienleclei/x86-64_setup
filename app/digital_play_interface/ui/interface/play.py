@@ -3,7 +3,7 @@
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from play.process import ProcessManager as _ProcessManager, ProcessConfig
-from play.config import get_config, has_config, LaunchConfig, LaunchType
+from play.config import get_config, LaunchType
 
 
 class PlayService(QObject):

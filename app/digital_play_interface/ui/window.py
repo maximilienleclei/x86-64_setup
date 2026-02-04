@@ -3,13 +3,12 @@
 import logging
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
 from library import Game, get_all_games
 from play.config import has_config
-from saves.nextcloud import SyncStatus, StatusPoller
 
 from .theme import DARK_THEME
 from .interface import ArtService, SavesService, PlayService
@@ -32,9 +31,6 @@ class MainWindow(QMainWindow):
         self.saves_service = SavesService(self)
         self.play_service = PlayService(self)
         self.navigation = NavigationManager(self)
-
-        # Nextcloud poller (pure Python with callback)
-        self._nextcloud_poller: StatusPoller | None = None
 
         # State
         self.games: list[Game] = []
@@ -239,9 +235,6 @@ class MainWindow(QMainWindow):
 
     # --- Nextcloud ---
 
-    def _on_nextcloud_status(self, status: SyncStatus):
-        QTimer.singleShot(0, lambda: self.sidebar.set_nextcloud_status(status))
-
     # --- Navigation ---
 
     def _on_focus_changed(self, panel: FocusPanel):
@@ -254,6 +247,4 @@ class MainWindow(QMainWindow):
         self.art_service.cancel_all()
         self.saves_service.cancel_all()
         self.play_service.cleanup()
-        if self._nextcloud_poller:
-            self._nextcloud_poller.stop()
         super().closeEvent(event)

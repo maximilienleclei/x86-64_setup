@@ -5,7 +5,7 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-CONFIG_FILE = Path(__file__).parent / "configs.json"
+CONFIG_FILE = Path(__file__).parent / "launch.json"
 
 
 class LaunchType(Enum):

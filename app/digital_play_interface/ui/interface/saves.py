@@ -9,7 +9,6 @@ from saves.ludusavi import (
     backup_all,
     restore_all,
     has_local_changes,
-    OperationResult,
 )
 
 
@@ -80,22 +79,6 @@ class SavesService(QObject):
     def restore_game_async(self, game_title: str):
         """Restore a game in background."""
         worker = _RestoreWorker(game_title=game_title)
-        worker.finished.connect(self.restore_finished)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
-        self._workers.append(worker)
-        worker.start()
-
-    def backup_all_async(self):
-        """Backup all games in background."""
-        worker = _BackupWorker(backup_all=True)
-        worker.finished.connect(self.backup_finished)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
-        self._workers.append(worker)
-        worker.start()
-
-    def restore_all_async(self):
-        """Restore all games in background."""
-        worker = _RestoreWorker(restore_all=True)
         worker.finished.connect(self.restore_finished)
         worker.finished.connect(lambda: self._cleanup_worker(worker))
         self._workers.append(worker)

@@ -5,7 +5,7 @@ from enum import Enum, auto
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QLabel
 
-from ..theme import TEXT, TEXT_SECONDARY
+from ..theme import TEXT_SECONDARY
 
 
 class LudusaviStatus(Enum):

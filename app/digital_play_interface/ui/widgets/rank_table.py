@@ -5,7 +5,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QTableWidget, QTableWidgetItem, QHeaderView
 
 from library import Game
-from ..theme import SOURCES, get_source_name, get_source_color, TEXT, TEXT_SECONDARY
+from ..theme import get_source_name, get_source_color, TEXT_SECONDARY
 
 
 class RankingsTable(QTableWidget):
