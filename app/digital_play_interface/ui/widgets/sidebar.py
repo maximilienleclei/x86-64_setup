@@ -1,0 +1,441 @@
+"""Sidebar with search, source filter, and game list."""
+
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QPoint
+from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush
+from PyQt6.QtWidgets import (
+    QFrame, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+    QLabel, QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
+    QApplication, QPushButton,
+)
+
+from library import Game
+from saves.nextcloud import SyncStatus
+from ..theme import (
+    SOURCES, get_source_color, get_source_name,
+    TEXT, TEXT_SECONDARY, BACKGROUND_HOVER,
+    BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
+)
+from .nextcloud_status import NextcloudStatusIndicator
+
+ICON_SIZE = 24
+DOT_SIZE = 3
+DOT_SPACING = 1
+DOT_MARGIN = 4
+DOTS_PER_ROW = 4
+
+CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+class DropDownComboBox(QComboBox):
+    """ComboBox that always shows popup below."""
+
+    def showPopup(self):
+        super().showPopup()
+        popup = self.view().window()
+        pos = self.mapToGlobal(QPoint(0, self.height()))
+        popup.move(pos)
+
+
+class GameItemDelegate(QStyledItemDelegate):
+    """Custom delegate to draw source color dots."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._source_order = list(SOURCES.keys())
+        self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
+        self._sidebar_focused = True
+
+    def set_sidebar_focused(self, focused: bool):
+        self._sidebar_focused = focused
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index):
+        painter.save()
+
+        if option.state & QStyle.StateFlag.State_Selected:
+            color = BACKGROUND_SELECTED if self._sidebar_focused else BACKGROUND_SELECTED_UNFOCUSED
+            painter.fillRect(option.rect, QColor(color))
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            painter.fillRect(option.rect, QColor(BACKGROUND_HOVER))
+
+        game = index.data(Qt.ItemDataRole.UserRole)
+        if not game:
+            painter.restore()
+            return
+
+        rect = option.rect
+        y_center = rect.center().y()
+        source_ids = game.source_ids
+
+        # Draw dots
+        dot_start_x = rect.left() + DOT_MARGIN
+        cell_size = DOT_SIZE + DOT_SPACING
+        grid_height = self._num_rows * cell_size
+        grid_top = y_center - grid_height // 2
+
+        for i, source_id in enumerate(self._source_order):
+            row = i // DOTS_PER_ROW
+            col = i % DOTS_PER_ROW
+            dot_x = dot_start_x + col * cell_size
+            dot_y = grid_top + row * cell_size
+
+            if source_id in source_ids:
+                color = QColor(get_source_color(source_id))
+                painter.setBrush(QBrush(color))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(dot_x, int(dot_y), DOT_SIZE, DOT_SIZE)
+
+        dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
+
+        # Draw icon
+        icon = index.data(Qt.ItemDataRole.DecorationRole)
+        icon_x = rect.left() + dots_width
+        icon_y = y_center - ICON_SIZE // 2
+        if icon and not icon.isNull():
+            icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
+
+        # Draw text
+        text = index.data(Qt.ItemDataRole.DisplayRole)
+        text_x = icon_x + ICON_SIZE + 8
+        text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
+        is_configured = index.data(CONFIGURED_ROLE)
+        text_color = TEXT if is_configured else TEXT_SECONDARY
+        painter.setPen(QColor(text_color))
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
+
+        painter.restore()
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
+        return QSize(option.rect.width(), ICON_SIZE + 8)
+
+
+class Sidebar(QFrame):
+    """Left sidebar with search, source filter, and game list."""
+
+    game_selected = pyqtSignal(Game)
+    visible_games_changed = pyqtSignal(list)
+    sync_requested = pyqtSignal()
+
+    # Fixed filter indices (before dynamic sources and tags)
+    _FIXED_FILTERS = [
+        ("Most Sources", None),
+        ("Top 5", "__top_5__"),
+        ("Top 5-10", "__top_5_10__"),
+        ("Top 10-25", "__top_10_25__"),
+        ("Top 25-50", "__top_25_50__"),
+        ("A-Z", "__alphabetical__"),
+    ]
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.games: list[Game] = []
+        self._game_items: dict[int, QListWidgetItem] = {}
+        self._game_icons: dict[int, QIcon] = {}
+        self._configured_games: set[str] = set()
+        self._current_source_filter: str | None = None
+        self._all_tags: list[str] = []  # Unique tags from games
+        self._scroll_timer: QTimer | None = None  # Debounce scroll events
+        self._pending_visible_emit = False  # Prevent multiple queued emits
+
+        self.setMinimumWidth(250)
+        self.setMaximumWidth(400)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 0)
+        layout.setSpacing(8)
+
+        # Search
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText("Search games...")
+        self.search_box.textChanged.connect(self._rebuild_list)
+        layout.addWidget(self.search_box)
+
+        # Source filter
+        self.source_filter = DropDownComboBox()
+        self._populate_filter_dropdown()
+        self.source_filter.currentIndexChanged.connect(self._on_filter_changed)
+        layout.addWidget(self.source_filter)
+
+        # Status row
+        status_row = QHBoxLayout()
+        status_row.setContentsMargins(8, 4, 8, 4)
+        status_row.setSpacing(8)
+
+        self.nextcloud_indicator = NextcloudStatusIndicator()
+        status_row.addWidget(self.nextcloud_indicator)
+
+        self.sync_button = QPushButton("Sync")
+        self.sync_button.setFixedWidth(50)
+        self.sync_button.setStyleSheet(f"""
+            QPushButton {{
+                background-color: #3d6a99;
+                color: {TEXT};
+                border: none;
+                border-radius: 3px;
+                padding: 4px 8px;
+                font-size: 11px;
+            }}
+            QPushButton:hover {{
+                background-color: #4a7fb3;
+            }}
+            QPushButton:pressed {{
+                background-color: #2d5a89;
+            }}
+        """)
+        self.sync_button.clicked.connect(self.sync_requested.emit)
+        status_row.addWidget(self.sync_button)
+
+        self.last_synced_label = QLabel("")
+        self.last_synced_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px;")
+        status_row.addWidget(self.last_synced_label)
+
+        status_row.addStretch()
+        layout.addLayout(status_row)
+
+        # Game list
+        self.game_list = QListWidget()
+        self.game_list.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.game_list.setItemDelegate(GameItemDelegate(self.game_list))
+        self.game_list.setMouseTracking(True)
+        self.game_list.itemClicked.connect(self._on_item_clicked)
+        self.game_list.verticalScrollBar().valueChanged.connect(self._on_scroll)
+        layout.addWidget(self.game_list)
+
+    def _populate_filter_dropdown(self):
+        """Populate the filter dropdown with fixed filters, sources, and tags."""
+        self.source_filter.clear()
+
+        # Fixed filters
+        for label, value in self._FIXED_FILTERS:
+            self.source_filter.addItem(label, value)
+
+        # Separator-like item (disabled)
+        self.source_filter.addItem("── Sources ──", "__separator_sources__")
+        idx = self.source_filter.count() - 1
+        self.source_filter.model().item(idx).setEnabled(False)
+
+        # Source filters
+        for source_id in SOURCES.keys():
+            self.source_filter.addItem(get_source_name(source_id), source_id)
+
+        # Tags/Collections (if any)
+        if self._all_tags:
+            self.source_filter.addItem("── Collections ──", "__separator_tags__")
+            idx = self.source_filter.count() - 1
+            self.source_filter.model().item(idx).setEnabled(False)
+
+            for tag in sorted(self._all_tags):
+                self.source_filter.addItem(tag, f"__tag__{tag}")
+
+    def set_games(self, games: list[Game]):
+        self.games = games
+        self._game_icons.clear()
+
+        # Collect all unique tags
+        tags_set = set()
+        for game in games:
+            tags_set.update(game.tags)
+        self._all_tags = sorted(tags_set)
+
+        # Repopulate dropdown with tags
+        self._populate_filter_dropdown()
+
+        self._rebuild_list()
+        self._update_filter_counts()
+
+    def _update_filter_counts(self):
+        """Update game counts in dropdown labels."""
+        for i in range(self.source_filter.count()):
+            data = self.source_filter.itemData(i)
+            # Skip separator items
+            if isinstance(data, str) and data.startswith("__separator"):
+                continue
+
+            # Count games for this filter
+            count = self._count_games_for_filter(data)
+            base_label = self._get_base_label(i, data)
+            self.source_filter.setItemText(i, f"{base_label} ({count})")
+
+    def _get_base_label(self, index: int, data) -> str:
+        """Get the base label for a filter option (without count)."""
+        if index < len(self._FIXED_FILTERS):
+            return self._FIXED_FILTERS[index][0]
+        elif isinstance(data, str) and data.startswith("__tag__"):
+            return data[7:]  # Remove "__tag__" prefix
+        elif data in SOURCES:
+            return get_source_name(data)
+        return self.source_filter.itemText(index).split(" (")[0]
+
+    def _count_games_for_filter(self, filter_data) -> int:
+        """Count how many games match a filter."""
+        if filter_data is None:  # Most Sources
+            return len(self.games)
+        elif filter_data == "__alphabetical__":
+            return len(self.games)
+        elif filter_data == "__top_5__":
+            return len([g for g in self.games if g.best_rank <= 5])
+        elif filter_data == "__top_5_10__":
+            return len([g for g in self.games if 6 <= g.best_rank <= 10])
+        elif filter_data == "__top_10_25__":
+            return len([g for g in self.games if 11 <= g.best_rank <= 25])
+        elif filter_data == "__top_25_50__":
+            return len([g for g in self.games if 26 <= g.best_rank <= 50])
+        elif isinstance(filter_data, str) and filter_data.startswith("__tag__"):
+            tag = filter_data[7:]
+            return len([g for g in self.games if tag in g.tags])
+        elif filter_data in SOURCES:
+            return len([g for g in self.games if any(r.source == filter_data for r in g.rankings)])
+        return 0
+
+    def set_configured_games(self, configured: set[str]):
+        self._configured_games = configured
+        for game_id, item in self._game_items.items():
+            game = item.data(Qt.ItemDataRole.UserRole)
+            if game:
+                item.setData(CONFIGURED_ROLE, game.normalized_title in self._configured_games)
+        self.game_list.viewport().update()
+
+    def set_game_configured(self, normalized_title: str, configured: bool):
+        if configured:
+            self._configured_games.add(normalized_title)
+        else:
+            self._configured_games.discard(normalized_title)
+        for item in self._game_items.values():
+            game = item.data(Qt.ItemDataRole.UserRole)
+            if game and game.normalized_title == normalized_title:
+                item.setData(CONFIGURED_ROLE, configured)
+                break
+        self.game_list.viewport().update()
+
+    def set_sidebar_focused(self, focused: bool):
+        delegate = self.game_list.itemDelegate()
+        if isinstance(delegate, GameItemDelegate):
+            delegate.set_sidebar_focused(focused)
+            self.game_list.viewport().update()
+
+    def set_nextcloud_status(self, status: SyncStatus):
+        self.nextcloud_indicator.set_status(status)
+
+    def set_last_synced(self, time_str: str):
+        self.last_synced_label.setText(f"Last: {time_str}" if time_str else "")
+
+    def set_game_icon(self, game_id: int, pixmap: QPixmap):
+        dpr = QApplication.primaryScreen().devicePixelRatio() if QApplication.primaryScreen() else 1.0
+        physical_size = int(ICON_SIZE * dpr)
+        scaled = pixmap.scaled(
+            physical_size, physical_size,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation
+        )
+        scaled.setDevicePixelRatio(dpr)
+        icon = QIcon(scaled)
+        self._game_icons[game_id] = icon
+        if game_id in self._game_items:
+            self._game_items[game_id].setIcon(icon)
+
+    def select_game(self, game: Game | None):
+        if game and game.id in self._game_items:
+            item = self._game_items[game.id]
+            self.game_list.setCurrentItem(item)
+            self.game_list.scrollToItem(item)
+        else:
+            self.game_list.clearSelection()
+
+    def _rebuild_list(self):
+        self._game_items.clear()
+        self.game_list.clear()
+
+        query = self.search_box.text().lower().strip()
+        source_filter = self._current_source_filter
+
+        # Filter and sort
+        if source_filter == "__alphabetical__":
+            games = sorted(self.games, key=lambda g: g.title.lower())
+        elif source_filter == "__top_5__":
+            games = sorted([g for g in self.games if g.best_rank <= 5], key=lambda g: g.best_rank)
+        elif source_filter == "__top_5_10__":
+            games = sorted([g for g in self.games if 6 <= g.best_rank <= 10], key=lambda g: g.best_rank)
+        elif source_filter == "__top_10_25__":
+            games = sorted([g for g in self.games if 11 <= g.best_rank <= 25], key=lambda g: g.best_rank)
+        elif source_filter == "__top_25_50__":
+            games = sorted([g for g in self.games if 26 <= g.best_rank <= 50], key=lambda g: g.best_rank)
+        elif source_filter and source_filter.startswith("__tag__"):
+            # Filter by tag
+            tag = source_filter[7:]
+            games = sorted(
+                [g for g in self.games if tag in g.tags],
+                key=lambda g: (-g.source_count, g.title.lower())
+            )
+        elif source_filter:
+            # Filter by source
+            filtered = [(g, g.get_ranking(source_filter)) for g in self.games]
+            filtered = [(g, r) for g, r in filtered if r]
+            filtered.sort(key=lambda x: x[1].rank)
+            games = [g for g, _ in filtered]
+        else:
+            games = sorted(self.games, key=lambda g: (-g.source_count, g.title.lower()))
+
+        for game in games:
+            if query and query not in game.normalized_title:
+                continue
+
+            item = QListWidgetItem(game.title)
+            item.setData(Qt.ItemDataRole.UserRole, game)
+            item.setData(CONFIGURED_ROLE, game.normalized_title in self._configured_games)
+            if game.id in self._game_icons:
+                item.setIcon(self._game_icons[game.id])
+            self._game_items[game.id] = item
+            self.game_list.addItem(item)
+
+        QTimer.singleShot(100, self._emit_visible_games)
+
+    def _on_filter_changed(self, index: int):
+        data = self.source_filter.currentData()
+        # Skip separator items
+        if isinstance(data, str) and data.startswith("__separator"):
+            return
+        self._current_source_filter = data
+        self._rebuild_list()
+
+    def _on_item_clicked(self, item: QListWidgetItem):
+        game = item.data(Qt.ItemDataRole.UserRole)
+        if game:
+            self.game_selected.emit(game)
+
+    def _on_scroll(self):
+        """Handle scroll with debouncing to prevent overwhelming icon loading."""
+        # Cancel any pending timer
+        if self._scroll_timer is not None:
+            self._scroll_timer.stop()
+            self._scroll_timer.deleteLater()
+
+        # Set up new timer - only emit after scrolling stops for 150ms
+        self._scroll_timer = QTimer()
+        self._scroll_timer.setSingleShot(True)
+        self._scroll_timer.timeout.connect(self._emit_visible_games)
+        self._scroll_timer.start(150)
+
+    def _emit_visible_games(self):
+        """Emit visible games for icon loading. Debounced to prevent crashes."""
+        # Prevent re-entry
+        if self._pending_visible_emit:
+            return
+        self._pending_visible_emit = True
+
+        try:
+            visible = []
+            viewport = self.game_list.viewport()
+            if not viewport:
+                return
+
+            visible_rect = viewport.rect()
+            for i in range(self.game_list.count()):
+                item = self.game_list.item(i)
+                if item and self.game_list.visualItemRect(item).intersects(visible_rect):
+                    game = item.data(Qt.ItemDataRole.UserRole)
+                    if game:
+                        visible.append(game)
+
+            if visible:
+                self.visible_games_changed.emit(visible)
+        finally:
+            self._pending_visible_emit = False

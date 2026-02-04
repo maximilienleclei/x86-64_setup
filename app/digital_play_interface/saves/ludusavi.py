@@ -1,0 +1,274 @@
+"""Ludusavi CLI wrapper for save game backup/restore."""
+
+import json
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+LUDUSAVI_CONFIG_PATH = Path.home() / ".config" / "ludusavi" / "config.yaml"
+
+
+@dataclass
+class OperationResult:
+    success: bool
+    games_processed: int = 0
+    games_total: int = 0
+    error_message: str | None = None
+    processed_games: list[str] | None = None
+
+
+def is_available() -> bool:
+    """Check if ludusavi is installed."""
+    try:
+        result = subprocess.run(["ludusavi", "--version"], capture_output=True)
+        return result.returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+def _run(args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["ludusavi"] + args,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+    )
+
+
+def _parse_response(output: str) -> dict | None:
+    if not output:
+        return None
+    try:
+        return json.loads(output)
+    except json.JSONDecodeError:
+        return None
+
+
+def backup_game(game_title: str, force: bool = True) -> OperationResult:
+    """Backup saves for a specific game."""
+    args = ["backup", "--api"]
+    if force:
+        args.append("--force")
+    args.append(game_title)
+
+    result = _run(args)
+    if result.returncode != 0:
+        return OperationResult(success=False, error_message=result.stderr or "Backup failed")
+
+    response = _parse_response(result.stdout)
+    if not response:
+        return OperationResult(success=True, games_processed=1, games_total=1)
+
+    processed = response.get("overall", {}).get("processedGames", 0)
+    return OperationResult(
+        success=True,
+        games_processed=processed,
+        games_total=processed,
+        processed_games=[game_title] if processed > 0 else [],
+    )
+
+
+def backup_all(force: bool = True) -> OperationResult:
+    """Backup saves for all games."""
+    args = ["backup", "--api"]
+    if force:
+        args.append("--force")
+
+    result = _run(args)
+    if result.returncode != 0:
+        return OperationResult(success=False, error_message=result.stderr or "Backup failed")
+
+    response = _parse_response(result.stdout)
+    if not response:
+        return OperationResult(success=True)
+
+    overall = response.get("overall", {})
+    games = response.get("games", {})
+    return OperationResult(
+        success=True,
+        games_processed=overall.get("processedGames", 0),
+        games_total=overall.get("totalGames", 0),
+        processed_games=list(games.keys()) if games else [],
+    )
+
+
+def restore_game(game_title: str, force: bool = True) -> OperationResult:
+    """Restore saves for a specific game."""
+    args = ["restore", "--api"]
+    if force:
+        args.append("--force")
+    args.append(game_title)
+
+    result = _run(args)
+    if result.returncode != 0:
+        return OperationResult(success=False, error_message=result.stderr or "Restore failed")
+
+    response = _parse_response(result.stdout)
+    if not response:
+        return OperationResult(success=True, games_processed=1, games_total=1)
+
+    processed = response.get("overall", {}).get("processedGames", 0)
+    return OperationResult(
+        success=True,
+        games_processed=processed,
+        games_total=processed,
+        processed_games=[game_title] if processed > 0 else [],
+    )
+
+
+def restore_all(force: bool = True, games: list[str] | None = None) -> OperationResult:
+    """Restore saves for specified games or all games."""
+    args = ["restore", "--api"]
+    if force:
+        args.append("--force")
+    if games:
+        args.extend(games)
+
+    result = _run(args)
+    if result.returncode != 0:
+        return OperationResult(success=False, error_message=result.stderr or "Restore failed")
+
+    response = _parse_response(result.stdout)
+    if not response:
+        return OperationResult(success=True)
+
+    overall = response.get("overall", {})
+    games_data = response.get("games", {})
+    return OperationResult(
+        success=True,
+        games_processed=overall.get("processedGames", 0),
+        games_total=overall.get("totalGames", 0),
+        processed_games=list(games_data.keys()) if games_data else [],
+    )
+
+
+def has_local_changes(game_title: str) -> bool:
+    """Check if a game has local save changes that need backup."""
+    result = _run(["backup", "--preview", "--api", game_title])
+    if result.returncode != 0:
+        return False
+
+    response = _parse_response(result.stdout)
+    if not response:
+        return False
+
+    game_info = response.get("games", {}).get(game_title, {})
+    for file_info in game_info.get("files", {}).values():
+        if file_info.get("change") in ["new", "different", "same"]:
+            return True
+    return False
+
+
+def find_proton_prefix_roots(prefixes_dir: Path) -> list[dict]:
+    """Find all proton prefixes and return them as Ludusavi root entries."""
+    roots = []
+    if not prefixes_dir.exists():
+        return roots
+
+    for item in prefixes_dir.iterdir():
+        if item.is_dir():
+            pfx_dir = item / "pfx"
+            if pfx_dir.exists() and (pfx_dir / "drive_c").exists():
+                roots.append({"path": str(pfx_dir), "store": "otherWine"})
+            elif (item / "drive_c").exists():
+                roots.append({"path": str(item), "store": "otherWine"})
+    return roots
+
+
+def ensure_config(backup_path: Path, proton_prefixes_path: Path) -> bool:
+    """Generate/update Ludusavi config if needed. Returns True if updated."""
+    proton_roots = find_proton_prefix_roots(proton_prefixes_path)
+
+    config = {
+        "runtime": {"threads": 0},
+        "manifest": {"enable": True},
+        "language": "en-US",
+        "theme": "dark",
+        "roots": proton_roots,
+        "backup": {
+            "path": str(backup_path),
+            "ignoredGames": [],
+            "filter": {
+                "excludeStoreScreenshots": False,
+                "ignoredPaths": ["~/.config", "~/.local/share", "~/.local/state"],
+            },
+            "retention": {"full": 1, "differential": 0},
+            "format": {"chosen": "simple"},
+        },
+        "restore": {
+            "path": str(backup_path),
+            "ignoredGames": [],
+        },
+        "scan": {
+            "showDeselectedGames": True,
+            "showUnchangedGames": True,
+            "showUnscannedGames": True,
+        },
+        "customGames": [],
+    }
+
+    LUDUSAVI_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    if LUDUSAVI_CONFIG_PATH.exists():
+        try:
+            existing = yaml.safe_load(LUDUSAVI_CONFIG_PATH.read_text()) or {}
+            existing_backup = existing.get("backup", {}).get("path", "")
+            existing_roots = {r.get("path") for r in existing.get("roots", [])}
+            new_roots = {r.get("path") for r in proton_roots}
+
+            if existing_backup == str(backup_path) and new_roots <= existing_roots:
+                return False
+
+            existing.setdefault("backup", {})["path"] = str(backup_path)
+            existing.setdefault("restore", {})["path"] = str(backup_path)
+            for root in proton_roots:
+                if root["path"] not in existing_roots:
+                    existing.setdefault("roots", []).append(root)
+            config = existing
+        except (yaml.YAMLError, OSError):
+            pass
+
+    backup_path.mkdir(parents=True, exist_ok=True)
+    LUDUSAVI_CONFIG_PATH.write_text(yaml.dump(config, default_flow_style=False, sort_keys=False))
+    return True
+
+
+def sanitize_game_title(title: str) -> str:
+    """Sanitize a game title for use as a folder name."""
+    for char in [':', '/', '\\', '?', '*', '"', '<', '>', '|']:
+        title = title.replace(char, '_')
+    return title
+
+
+@dataclass
+class BackupInfo:
+    game_title: str
+    has_backup: bool
+    backup_path: Path | None = None
+    file_count: int = 0
+    total_size: int = 0
+
+
+def get_backup_info(game_title: str, backup_base_path: Path) -> BackupInfo:
+    """Get backup status for a specific game."""
+    game_backup_path = backup_base_path / sanitize_game_title(game_title)
+
+    if not game_backup_path.exists():
+        return BackupInfo(game_title=game_title, has_backup=False)
+
+    file_count = 0
+    total_size = 0
+    for f in game_backup_path.rglob("*"):
+        if f.is_file():
+            file_count += 1
+            total_size += f.stat().st_size
+
+    return BackupInfo(
+        game_title=game_title,
+        has_backup=True,
+        backup_path=game_backup_path,
+        file_count=file_count,
+        total_size=total_size,
+    )

@@ -1,32 +1,3 @@
-# Python
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
 venv/
-.venv/
-env/
-.env
-*.egg-info/
-dist/
-build/
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# Project specific
-debug_html/
-*.xlsx
-*.csv
-
-# Database and cache
-games.db
-scraper_cache.json
-games_cache.json
-
-# Downloaded artwork
-art/
+art/data/

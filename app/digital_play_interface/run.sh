@@ -1,0 +1,37 @@
+#!/bin/bash
+# Launcher loop script for exit_after_launch mode.
+#
+# When exit_after_launch is enabled, the launcher exec's into the game,
+# freeing its memory. This script restarts the launcher when the game exits.
+#
+# Usage:
+#   Desktop:    ./run.sh
+#   Gamescope:  gamescope -- ./run.sh
+#
+# The launcher creates a marker file before exec'ing into a game.
+# If no marker exists when the launcher exits, the loop stops (manual close).
+
+cd "$(dirname "$0")"
+
+MARKER="/tmp/game_launcher_restart"
+
+# Activate venv if it exists
+if [ -f venv/bin/activate ]; then
+    source venv/bin/activate
+elif [ -f ~/video_games_venv/bin/activate ]; then
+    source ~/video_games_venv/bin/activate
+fi
+
+while true; do
+    python main.py
+
+    # Check if launcher wants to restart (marker file exists)
+    if [ -f "$MARKER" ]; then
+        rm -f "$MARKER"
+        echo "Game exited, restarting launcher..."
+        sleep 0.5
+    else
+        echo "Launcher closed."
+        break
+    fi
+done

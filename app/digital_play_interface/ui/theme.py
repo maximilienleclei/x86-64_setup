@@ -1,0 +1,376 @@
+"""Dark theme stylesheet and source colors."""
+
+from dataclasses import dataclass
+
+# Color palette (grey theme)
+BACKGROUND = "#1a1a1a"
+BACKGROUND_LIGHT = "#2d2d2d"
+BACKGROUND_HOVER = "#383838"
+BACKGROUND_SELECTED = "#585858"
+BACKGROUND_SELECTED_UNFOCUSED = "#404040"
+TEXT = "#e0e0e0"
+TEXT_SECONDARY = "#909090"
+ACCENT = "#a0a0a0"
+BORDER = "#383838"
+
+# Card/grid dimensions
+COVER_WIDTH = 150
+COVER_HEIGHT = 225
+CARD_DOT_SIZE = 10
+CARD_DOT_SPACING = 4
+
+# Button colors (matching old detail_buttons.py)
+PLAY_BUTTON_GREEN = "#2e7d32"
+PLAY_BUTTON_GREEN_HOVER = "#388e3c"
+SETUP_BUTTON_GREY = "#4a4a4a"
+SETUP_BUTTON_GREY_HOVER = "#5a5a5a"
+
+# Play button styles
+PLAY_BTN_STYLE = f"""
+    QPushButton {{
+        background-color: {PLAY_BUTTON_GREEN};
+        color: white;
+        border: none;
+        border-radius: 4px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: bold;
+    }}
+    QPushButton:hover {{
+        background-color: {PLAY_BUTTON_GREEN_HOVER};
+    }}
+"""
+
+PLAY_BTN_STYLE_DISABLED = f"""
+    QPushButton {{
+        background-color: {SETUP_BUTTON_GREY};
+        color: #666666;
+        border: none;
+        border-radius: 4px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: bold;
+    }}
+    QPushButton:disabled {{
+        background-color: {SETUP_BUTTON_GREY};
+        color: #666666;
+    }}
+"""
+
+# Secondary button style (semi-transparent for overlay on hero)
+SECONDARY_BTN_STYLE = f"""
+    QPushButton {{
+        background-color: rgba(45, 45, 45, 0.8);
+        color: {TEXT};
+        border: none;
+        border-radius: 4px;
+        padding: 6px 12px;
+        font-size: 12px;
+    }}
+    QPushButton:hover {{
+        background-color: rgba(64, 64, 64, 0.9);
+    }}
+"""
+
+
+def get_play_button_style(configured: bool) -> str:
+    return PLAY_BTN_STYLE if configured else PLAY_BTN_STYLE_DISABLED
+
+
+# Source metadata
+@dataclass
+class Source:
+    source_id: str
+    name: str
+    color: str
+
+
+SOURCES: dict[str, Source] = {
+    "backloggd_avg_rating": Source("backloggd_avg_rating", "Backloggd (Rating)", "#FF6B6B"),
+    "backloggd_num_plays": Source("backloggd_num_plays", "Backloggd (Plays)", "#FF8E8E"),
+    "gamalytic_copies_sold": Source("gamalytic_copies_sold", "Gamalytic (Sales)", "#4ECDC4"),
+    "gamalytic_revenue": Source("gamalytic_revenue", "Gamalytic (Revenue)", "#45B7AA"),
+    "grouvee_custom_top": Source("grouvee_custom_top", "Grouvee Top 250", "#9B59B6"),
+    "hltb_num_completions": Source("hltb_num_completions", "HLTB (Completions)", "#3498DB"),
+    "hltb_num_reviews": Source("hltb_num_reviews", "HLTB (Reviews)", "#5DADE2"),
+    "hltb_avg_rating": Source("hltb_avg_rating", "HLTB (Rating)", "#2980B9"),
+    "steamdb_avg_rating": Source("steamdb_avg_rating", "SteamDB (Rating)", "#F39C12"),
+    "steamdb_num_reviews": Source("steamdb_num_reviews", "SteamDB (Reviews)", "#E67E22"),
+    "steamdb_peak_players": Source("steamdb_peak_players", "SteamDB (Peak)", "#D35400"),
+    "steam250_custom_top": Source("steam250_custom_top", "Steam250 Top 250", "#2ECC71"),
+    "steam250_num_reviews": Source("steam250_num_reviews", "Steam250 (Reviews)", "#27AE60"),
+    "steam_custom_popular": Source("steam_custom_popular", "Steam Popular", "#1ABC9C"),
+    "wikipedia_copies_sold": Source("wikipedia_copies_sold", "Wikipedia (Sales)", "#E74C3C"),
+    "wikipedia_franchise_sales": Source("wikipedia_franchise_sales", "Wikipedia (Franchise)", "#C0392B"),
+}
+
+
+def get_source(source_id: str) -> Source:
+    if source_id in SOURCES:
+        return SOURCES[source_id]
+    return Source(source_id, source_id.replace("_", " ").title(), "#888888")
+
+
+def get_source_color(source_id: str) -> str:
+    return get_source(source_id).color
+
+
+def get_source_name(source_id: str) -> str:
+    return get_source(source_id).name
+
+
+# Stylesheet (uses color constants above)
+DARK_THEME = f"""
+QWidget {{
+    background-color: {BACKGROUND};
+    color: {TEXT};
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+}}
+
+QMainWindow {{
+    background-color: {BACKGROUND};
+}}
+
+QLabel {{
+    color: {TEXT};
+    background-color: transparent;
+}}
+
+QScrollArea {{
+    background-color: {BACKGROUND};
+    border: none;
+}}
+
+QScrollArea > QWidget > QWidget {{
+    background-color: {BACKGROUND};
+}}
+
+QScrollBar:vertical {{
+    background-color: {BACKGROUND};
+    width: 12px;
+    border: none;
+}}
+
+QScrollBar::handle:vertical {{
+    background-color: {BACKGROUND_LIGHT};
+    border-radius: 6px;
+    min-height: 30px;
+    margin: 2px;
+}}
+
+QScrollBar::handle:vertical:hover {{
+    background-color: {BACKGROUND_HOVER};
+}}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+    height: 0;
+}}
+
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+    background: none;
+}}
+
+QScrollBar:horizontal {{
+    background-color: {BACKGROUND};
+    height: 12px;
+    border: none;
+}}
+
+QScrollBar::handle:horizontal {{
+    background-color: {BACKGROUND_LIGHT};
+    border-radius: 6px;
+    min-width: 30px;
+    margin: 2px;
+}}
+
+QScrollBar::handle:horizontal:hover {{
+    background-color: {BACKGROUND_HOVER};
+}}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+    width: 0;
+}}
+
+QPushButton {{
+    background-color: {BACKGROUND_HOVER};
+    color: {TEXT};
+    border: none;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+}}
+
+QPushButton:hover {{
+    background-color: {BACKGROUND_SELECTED};
+}}
+
+QPushButton:pressed {{
+    background-color: {BACKGROUND_LIGHT};
+}}
+
+QPushButton:disabled {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT_SECONDARY};
+}}
+
+QLineEdit {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-size: 14px;
+}}
+
+QLineEdit:focus {{
+    border-color: {ACCENT};
+}}
+
+QLineEdit::placeholder {{
+    color: {TEXT_SECONDARY};
+}}
+
+QComboBox {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    padding: 8px;
+    border-radius: 4px;
+}}
+
+QComboBox::drop-down {{
+    border: none;
+    width: 24px;
+}}
+
+QComboBox::down-arrow {{
+    image: none;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 6px solid {TEXT};
+    margin-right: 8px;
+}}
+
+QComboBox QAbstractItemView {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT};
+    selection-background-color: {BACKGROUND_SELECTED};
+}}
+
+QListWidget {{
+    background-color: {BACKGROUND};
+    border: none;
+    outline: none;
+}}
+
+QListWidget::item {{
+    padding: 8px 12px;
+    border: none;
+    color: {TEXT};
+}}
+
+QListWidget::item:hover {{
+    background-color: {BACKGROUND_LIGHT};
+}}
+
+QListWidget::item:selected {{
+    background-color: {BACKGROUND_SELECTED};
+    color: {TEXT};
+}}
+
+QTableWidget {{
+    background-color: {BACKGROUND};
+    border: none;
+    gridline-color: {BORDER};
+    outline: none;
+}}
+
+QTableWidget::item {{
+    padding: 6px;
+    border: none;
+}}
+
+QTableWidget::item:selected {{
+    background-color: {BACKGROUND_SELECTED};
+}}
+
+QHeaderView::section {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT};
+    padding: 8px;
+    border: none;
+    border-bottom: 1px solid {BORDER};
+    font-weight: bold;
+}}
+
+QMenu {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+}}
+
+QMenu::item {{
+    padding: 8px 24px;
+}}
+
+QMenu::item:selected {{
+    background-color: {BACKGROUND_HOVER};
+}}
+
+QDialog {{
+    background-color: {BACKGROUND};
+}}
+
+QCheckBox {{
+    spacing: 8px;
+}}
+
+QCheckBox::indicator {{
+    width: 18px;
+    height: 18px;
+    border: 1px solid {BORDER};
+    border-radius: 3px;
+    background-color: {BACKGROUND_LIGHT};
+}}
+
+QCheckBox::indicator:checked {{
+    background-color: {BACKGROUND_SELECTED};
+}}
+
+QProgressBar {{
+    background-color: {BACKGROUND_LIGHT};
+    border: none;
+    border-radius: 4px;
+    text-align: center;
+}}
+
+QProgressBar::chunk {{
+    background-color: {ACCENT};
+    border-radius: 4px;
+}}
+
+QToolTip {{
+    background-color: {BACKGROUND_LIGHT};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    padding: 4px;
+}}
+
+QSplitter::handle {{
+    background-color: {BORDER};
+}}
+
+QSplitter::handle:horizontal {{
+    width: 2px;
+}}
+
+QSplitter::handle:vertical {{
+    height: 2px;
+}}
+"""
+
+
+def apply_theme(app):
+    """Apply the dark theme to the application."""
+    app.setStyleSheet(DARK_THEME)
