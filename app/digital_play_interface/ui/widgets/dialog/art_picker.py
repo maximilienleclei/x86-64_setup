@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from art.utils import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY
+from art.utils import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT,
@@ -149,7 +149,7 @@ class ArtOption(QFrame):
 class ArtTab(QWidget):
     """Tab for a single art type."""
 
-    art_confirmed = pyqtSignal(QPixmap, str)
+    art_confirmed = pyqtSignal(QPixmap, str, str)  # pixmap, art_type, search_term
 
     def __init__(self, game: Game, art_type: str, thumb_width: int, thumb_height: int, columns: int, parent=None):
         super().__init__(parent)
@@ -161,6 +161,7 @@ class ArtTab(QWidget):
         self.selected_url: str | None = None
         self.options: list[ArtOption] = []
         self._fetch_thread: ArtFetchThread | None = None
+        self._current_search_term: str = game.title
 
         self._setup_ui()
 
@@ -197,6 +198,7 @@ class ArtTab(QWidget):
 
     def start_fetch(self, search_title: str | None = None):
         title = search_title or self.game.title
+        self._current_search_term = title
         self._fetch_thread = ArtFetchThread(title, self.art_type)
         self._fetch_thread.art_ready.connect(self._on_art_ready)
         self._fetch_thread.error.connect(self._on_error)
@@ -214,6 +216,7 @@ class ArtTab(QWidget):
         self.progress_bar.setRange(0, 0)
         self.progress_bar.show()
         self.scroll_area.hide()
+        self._current_search_term = title
         self.start_fetch(title)
 
     def _on_art_ready(self, items: list, game_id: int, art_type: str):
@@ -267,7 +270,7 @@ class ArtTab(QWidget):
 
                 pixmap = QPixmap()
                 pixmap.loadFromData(response.content)
-                self.art_confirmed.emit(pixmap, self.art_type)
+                self.art_confirmed.emit(pixmap, self.art_type, self._current_search_term)
             else:
                 self.status_label.setText(f"Download failed: {response.status_code}")
                 self.confirm_btn.setText("Use Selected")
@@ -326,7 +329,8 @@ class ArtPickerDialog(QDialog):
 
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Enter game name to search...")
-        self.search_input.setText(self.game.title)
+        existing_alias = get_alias(self.game.normalized_title)
+        self.search_input.setText(existing_alias if existing_alias else self.game.title)
         self.search_input.returnPressed.connect(self._on_search)
         search_row.addWidget(self.search_input, 1)
 
@@ -357,9 +361,11 @@ class ArtPickerDialog(QDialog):
         layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
 
     def _start_fetch(self):
-        self.hero_tab.start_fetch()
-        self.icon_tab.start_fetch()
-        self.logo_tab.start_fetch()
+        existing_alias = get_alias(self.game.normalized_title)
+        search_term = existing_alias if existing_alias else None
+        self.hero_tab.start_fetch(search_term)
+        self.icon_tab.start_fetch(search_term)
+        self.logo_tab.start_fetch(search_term)
 
     def _on_search(self):
         search_term = self.search_input.text().strip()
@@ -369,7 +375,11 @@ class ArtPickerDialog(QDialog):
         self.icon_tab.search_with_title(search_term)
         self.logo_tab.search_with_title(search_term)
 
-    def _on_art_confirmed(self, pixmap: QPixmap, art_type: str):
+    def _on_art_confirmed(self, pixmap: QPixmap, art_type: str, search_term: str):
+        # Save alias if search term differs from game title
+        if search_term.lower() != self.game.title.lower():
+            set_alias(self.game.normalized_title, search_term)
+
         if art_type == "heroes":
             self.hero_selected.emit(pixmap)
         elif art_type == "icons":

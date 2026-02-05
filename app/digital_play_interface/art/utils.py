@@ -1,6 +1,7 @@
 """SteamGridDB artwork fetching and caching."""
 
 import hashlib
+import json
 from pathlib import Path
 
 import requests
@@ -12,10 +13,45 @@ DATA_DIR = Path(__file__).parent / "data"
 COVERS_DIR = DATA_DIR / "covers"
 ICONS_DIR = DATA_DIR / "icons"
 LOGOS_DIR = DATA_DIR / "logos"
+ALIASES_FILE = Path(__file__).parent / "aliases.json"
 
 
 def _get_hash_name(normalized_title: str) -> str:
     return hashlib.md5(normalized_title.encode()).hexdigest()
+
+
+def _load_aliases() -> dict[str, str]:
+    """Load aliases from JSON file."""
+    if ALIASES_FILE.exists():
+        try:
+            return json.loads(ALIASES_FILE.read_text())
+        except Exception:
+            pass
+    return {}
+
+
+def _save_aliases(aliases: dict[str, str]):
+    """Save aliases to JSON file."""
+    ALIASES_FILE.write_text(json.dumps(aliases, indent=2, sort_keys=True))
+
+
+def get_alias(normalized_title: str) -> str | None:
+    """Get search alias for a game, if one exists."""
+    aliases = _load_aliases()
+    return aliases.get(normalized_title)
+
+
+def set_alias(normalized_title: str, search_title: str):
+    """Set a search alias for a game."""
+    aliases = _load_aliases()
+    aliases[normalized_title] = search_title
+    _save_aliases(aliases)
+
+
+def _get_search_title(title: str, normalized_title: str) -> str:
+    """Get the title to use for searching (alias if set, otherwise original)."""
+    alias = get_alias(normalized_title)
+    return alias if alias else title
 
 
 def _ensure_dirs():
@@ -69,7 +105,7 @@ def fetch_hero(title: str, normalized_title: str) -> bytes | None:
     if cache_path.exists():
         return cache_path.read_bytes()
 
-    sgdb_id = search_game(title)
+    sgdb_id = search_game(_get_search_title(title, normalized_title))
     if not sgdb_id:
         return None
 
@@ -95,7 +131,7 @@ def fetch_icon(title: str, normalized_title: str) -> bytes | None:
     if cache_path.exists():
         return cache_path.read_bytes()
 
-    sgdb_id = search_game(title)
+    sgdb_id = search_game(_get_search_title(title, normalized_title))
     if not sgdb_id:
         return None
 
@@ -121,7 +157,7 @@ def fetch_logo(title: str, normalized_title: str) -> bytes | None:
     if cache_path.exists():
         return cache_path.read_bytes()
 
-    sgdb_id = search_game(title)
+    sgdb_id = search_game(_get_search_title(title, normalized_title))
     if not sgdb_id:
         return None
 
