@@ -18,7 +18,7 @@ class RankingsTable(QTableWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setColumnCount(3)
-        self.setHorizontalHeaderLabels(["Rank", "Δ", "Source"])
+        self.setHorizontalHeaderLabels(["Rank", "±", "Source"])
 
         # Compact column widths
         self.setColumnWidth(0, 40)   # Rank
@@ -69,7 +69,7 @@ class RankingsTable(QTableWidget):
             self.setItem(row, 0, rank_item)
 
             # Column 1: Delta
-            # Special case: if game fell off (curr_rank = -1), show red delta with no number
+            # Special case: if game fell off (curr_rank = -1), show red ▼ with no number
             if ranking.curr_rank == -1:
                 change_text = "▼"
                 change_color = "#E74C3C"
