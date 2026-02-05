@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Proton VPN
+Exec=protonvpn-app
+Icon=protonvpn
+Comment=Proton VPN Client
+X-KDE-autostart-after=panel

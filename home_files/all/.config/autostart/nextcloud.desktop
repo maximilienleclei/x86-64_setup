@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Nextcloud
+Exec=/usr/bin/nextcloud
+Type=Application
+X-KDE-autostart-phase=2
