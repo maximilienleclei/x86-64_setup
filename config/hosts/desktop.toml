@@ -24,28 +24,28 @@ extra = [
 ]
 
 [[volume_storage]]
-label = "D"
+label = "d"
 path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G_50026B778588DA05-part1" # 380G
 filesystem = "ntfs"
 
 [[volume_storage]]
-label = "E"
+label = "e"
 path = "/dev/disk/by-id/ata-KINGSTON_SA400S37240G_50026B76824E3531-part1"
 filesystem = "ntfs"
 
 [[volume_storage]]
-label = "G"
+label = "g"
 path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1" # 7TB
 filesystem = "ext4"
 
 [[volume_storage]]
-label = "L"
+label = "l"
 path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
 filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
 
 [[volume_storage]]
-label = "M"
+label = "m"
 path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2" # 1TB
 filesystem = "ntfs"
 

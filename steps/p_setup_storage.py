@@ -18,13 +18,14 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
 
     # Handle @storage subvolume mount if storage_letter is set
     if storage_letter:
-        mount_point = f"/home/{username}/Storage/{storage_letter}"
+        mount_point = f"/home/{username}/local/storage/{storage_letter}"
         chroot(f"mkdir -p {mount_point}")
         chroot(f"chown {username}:{username} {mount_point}")
         storage_mount_points.append(mount_point)
 
         # Add fstab entry for @storage subvolume
-        mount_options = "compress=zstd:1,discard=async,noatime,subvol=@storage"
+        persist_dep = f"x-systemd.requires-mounts-for=/home/{username}/local"
+        mount_options = f"compress=zstd:1,discard=async,noatime,subvol=@storage,{persist_dep}"
         fstab_entry = f"/dev/mapper/root {mount_point} btrfs {mount_options} 0 0\n"
         _append_to_fstab(fstab_entry)
 
@@ -36,8 +37,10 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         storage_mount_points.append(mount_point)
 
         # Build mount options
+        # x-systemd.requires-mounts-for ensures storage mounts wait for persist bind mount
         is_usb = storage.path.startswith("/dev/disk/by-id/usb-")
-        base_options = "nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5"
+        persist_dep = f"x-systemd.requires-mounts-for=/home/{username}/local"
+        base_options = f"nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5,{persist_dep}"
         if is_usb:
             base_options += ",x-systemd.automount"
         if storage.mount_options:
