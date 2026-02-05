@@ -272,7 +272,7 @@ class Sidebar(QFrame):
         elif filter_data == "__alphabetical__":
             return len(self.games)
         elif filter_data == "__top_5__":
-            return len([g for g in self.games if g.best_rank <= 5])
+            return len([g for g in self.games if 1 <= g.best_rank <= 5])
         elif filter_data == "__top_5_10__":
             return len([g for g in self.games if 6 <= g.best_rank <= 10])
         elif filter_data == "__top_10_25__":
@@ -351,7 +351,7 @@ class Sidebar(QFrame):
         if source_filter == "__alphabetical__":
             games = sorted(self.games, key=lambda g: g.title.lower())
         elif source_filter == "__top_5__":
-            games = sorted([g for g in self.games if g.best_rank <= 5], key=lambda g: g.best_rank)
+            games = sorted([g for g in self.games if 1 <= g.best_rank <= 5], key=lambda g: g.best_rank)
         elif source_filter == "__top_5_10__":
             games = sorted([g for g in self.games if 6 <= g.best_rank <= 10], key=lambda g: g.best_rank)
         elif source_filter == "__top_10_25__":
