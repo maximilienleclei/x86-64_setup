@@ -6,6 +6,8 @@ def i_enable_services(hostname: HostName) -> None:
     """Enable core systemd services."""
     host = get_host_config(hostname)
 
+    # NTP time synchronization
+    chroot("systemctl enable systemd-timesyncd")
     # Display manager - provides login screen
     chroot("systemctl enable sddm")
     # Network manager - provides network connectivity
