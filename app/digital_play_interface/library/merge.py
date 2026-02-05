@@ -213,7 +213,7 @@ def main():
                         "prev_rank": franchise_map[collection],
                     })
                 else:
-                    # Keep non-franchise collections as strings (coop, iconic, etc.)
+                    # Keep non-franchise collections as strings (Couch Co-op, Iconic, etc.)
                     games[normalized]["collections"].append(collection)
                 added += 1
 

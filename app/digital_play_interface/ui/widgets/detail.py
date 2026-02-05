@@ -95,12 +95,6 @@ class GameDetail(QScrollArea):
         self.title_label.hide()  # Hidden by default - logo shown in hero instead
         content_layout.addWidget(self.title_label)
 
-        # Tags
-        self.tags_label = QLabel()
-        self.tags_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 12px;")
-        self.tags_label.hide()
-        content_layout.addWidget(self.tags_label)
-
         # Buttons
         btn_row = QHBoxLayout()
 
@@ -140,6 +134,9 @@ class GameDetail(QScrollArea):
             play_button=self.play_btn,
         )
 
+        # Gap between buttons and info section
+        content_layout.addSpacing(24)
+
         # Rankings and Links side by side
         info_row = QHBoxLayout()
         info_row.setSpacing(24)
@@ -160,7 +157,6 @@ class GameDetail(QScrollArea):
         if not game:
             self.title_label.clear()
             self.title_label.hide()
-            self.tags_label.hide()
             self.container.clear()
             self.rankings_table.set_game(None)
             self.links_section.set_game(None)
@@ -175,12 +171,6 @@ class GameDetail(QScrollArea):
 
         # Clear previous art
         self.container.clear()
-
-        if game.tags:
-            self.tags_label.setText(" • ".join(game.tags))
-            self.tags_label.show()
-        else:
-            self.tags_label.hide()
 
         self.rankings_table.set_game(game)
         self.links_section.set_game(game.normalized_title)
