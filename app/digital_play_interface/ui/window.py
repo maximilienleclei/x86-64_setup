@@ -14,7 +14,7 @@ from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus, is_avai
 from .theme import DARK_THEME
 from .interface import ArtService, SavesService, PlayService
 from .widgets import Sidebar, GameDetail, LudusaviStatus
-from .widgets.dialog import ArtPickerDialog
+from .widgets.dialog import ArtPickerDialog, SetupDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
@@ -213,7 +213,15 @@ class MainWindow(QMainWindow):
         self.play_service.launch(game.title, game.normalized_title)
 
     def _on_setup(self, game: Game):
-        QMessageBox.information(self, "Setup", f"Setup dialog for '{game.title}' not yet implemented.")
+        dialog = SetupDialog(game, self)
+        dialog.config_saved.connect(self._on_config_saved)
+        dialog.exec()
+
+    def _on_config_saved(self, normalized_title: str, config):
+        is_configured = config is not None
+        self.sidebar.set_game_configured(normalized_title, is_configured)
+        if self._selected_game and self._selected_game.normalized_title == normalized_title:
+            self.game_detail.set_game_configured(is_configured)
 
     def _on_start_pressed(self):
         if self._selected_game:
