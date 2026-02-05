@@ -6,7 +6,7 @@ def o_configure_desktop(username: str, hostname: HostName) -> None:
     """Configure desktop environment settings (KDE, gamemode session)."""
     host = get_host_config(hostname)
     _setup_kde_settings(username)
-    _setup_gamemode_sessions(host)
+    _setup_gamemode_sessions(host, username)
     _setup_sddm_default_session(username, host)
 
 
@@ -38,26 +38,27 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} balooctl6 disable")
 
 
-def _setup_gamemode_sessions(host: HostConfig) -> None:
+def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
     """Create gamescope session(s) for SDDM based on host type."""
     if isinstance(host, DesktopConfig):
-        _setup_desktop_gamemode_sessions()
+        _setup_desktop_gamemode_sessions(username)
     elif isinstance(host, LaptopConfig):
-        _setup_laptop_gamemode_session()
+        _setup_laptop_gamemode_session(username)
     elif isinstance(host, DeckConfig):
         _setup_deck_gamemode_session()
 
 
-def _setup_desktop_gamemode_sessions() -> None:
+def _setup_desktop_gamemode_sessions(username: str) -> None:
     """Create two gamescope sessions for desktop: AOC (DP-1) and TV (DP-2)."""
+    launcher = f"/home/{username}/cloud/x86_system/video_game_interface/run.sh"
+
     # Session for AOC monitor (DP-1, 2560x1440 180Hz)
-    aoc_script = """#!/bin/bash
+    aoc_script = f"""#!/bin/bash
 # Gaming Mode (AOC) - gamescope on DP-1
-# -e: Steam integration
 # -O: Prefer output connector
 # --hdr-enabled: HDR support
 # --adaptive-sync: VRR support
-exec gamescope -e -O DP-1 --hdr-enabled --adaptive-sync -- steam -gamepadui -steamos3
+exec gamescope -O DP-1 --hdr-enabled --adaptive-sync -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-aoc"), aoc_script, mode=0o755)
 
@@ -72,13 +73,12 @@ DesktopNames=gamescope
     write_file(build_path("/usr/share/wayland-sessions/gamemode-aoc.desktop"), aoc_desktop)
 
     # Session for Sony TV (DP-2, 3840x2160 120Hz)
-    tv_script = """#!/bin/bash
+    tv_script = f"""#!/bin/bash
 # Gaming Mode (TV) - gamescope on DP-2
-# -e: Steam integration
 # -O: Prefer output connector
 # --hdr-enabled: HDR support
 # --adaptive-sync: VRR support
-exec gamescope -e -O DP-2 --hdr-enabled --adaptive-sync -- steam -gamepadui -steamos3
+exec gamescope -O DP-2 --hdr-enabled --adaptive-sync -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-tv"), tv_script, mode=0o755)
 
@@ -93,12 +93,13 @@ DesktopNames=gamescope
     write_file(build_path("/usr/share/wayland-sessions/gamemode-tv.desktop"), tv_desktop)
 
 
-def _setup_laptop_gamemode_session() -> None:
+def _setup_laptop_gamemode_session(username: str) -> None:
     """Create gamescope session for laptop on native display."""
-    gamemode_script = """#!/bin/bash
+    launcher = f"/home/{username}/cloud/x86_system/video_game_interface/run.sh"
+
+    gamemode_script = f"""#!/bin/bash
 # Gaming Mode - gamescope on native display
-# -e: Steam integration
-exec gamescope -e -- steam -gamepadui -steamos3
+exec gamescope -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
 
