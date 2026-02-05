@@ -82,31 +82,11 @@ def scrape(page) -> list[dict]:
 
 
 def save(games: list[dict]):
-    """Save results, merging with existing data."""
-    existing = {}
-    if OUTPUT_FILE.exists():
-        with open(OUTPUT_FILE) as f:
-            for game in json.load(f):
-                existing[game["title"]] = game
-
-    new_titles = {g["title"] for g in games}
-    result = []
-
-    for title, game in existing.items():
-        if title not in new_titles:
-            prev_rank = game.get("curr_rank", -1)
-            result.append({"title": title, "curr_rank": -1, "prev_rank": prev_rank})
-
-    for game in games:
-        title = game["title"]
-        curr_rank = game["rank"]
-        prev_rank = existing.get(title, {}).get("curr_rank", curr_rank)
-        result.append({"title": title, "curr_rank": curr_rank, "prev_rank": prev_rank})
-
-    with open(OUTPUT_FILE, "w") as f:
-        json.dump(result, f, indent=2)
-
-    print(f"Saved {len(result)} games to {OUTPUT_FILE}")
+    """Save results using shared utility."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from fetch_utils import save_games
+    save_games(games, OUTPUT_FILE)
 
 
 if __name__ == "__main__":

@@ -55,28 +55,36 @@ class RankingsTable(QTableWidget):
             self.setFixedHeight(0)
             return
 
-        # Sort by rank
-        rankings = sorted(game.rankings, key=lambda r: r.curr_rank)
+        # Sort by rank, putting fallen-off games (-1) at the bottom
+        rankings = sorted(game.rankings, key=lambda r: (r.curr_rank == -1, r.curr_rank if r.curr_rank != -1 else 0))
         self.setRowCount(len(rankings))
 
         for row, ranking in enumerate(rankings):
             # Column 0: Rank
-            rank_item = QTableWidgetItem(f"#{ranking.curr_rank}")
+            rank_text = "—" if ranking.curr_rank == -1 else f"#{ranking.curr_rank}"
+            rank_item = QTableWidgetItem(rank_text)
             rank_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            if ranking.curr_rank == -1:
+                rank_item.setForeground(QColor(TEXT_SECONDARY))
             self.setItem(row, 0, rank_item)
 
             # Column 1: Delta
-            change = ranking.change
-            if change is not None and change != 0:
-                if change > 0:
-                    change_text = f"▲{change}"
-                    change_color = "#27AE60"
-                else:
-                    change_text = f"▼{abs(change)}"
-                    change_color = "#E74C3C"
+            # Special case: if game fell off (curr_rank = -1), show red delta with no number
+            if ranking.curr_rank == -1:
+                change_text = "▼"
+                change_color = "#E74C3C"
             else:
-                change_text = "—"
-                change_color = TEXT_SECONDARY
+                change = ranking.change
+                if change is not None and change != 0:
+                    if change > 0:
+                        change_text = f"▲{change}"
+                        change_color = "#27AE60"
+                    else:
+                        change_text = f"▼{abs(change)}"
+                        change_color = "#E74C3C"
+                else:
+                    change_text = "—"
+                    change_color = TEXT_SECONDARY
 
             change_item = QTableWidgetItem(change_text)
             change_item.setForeground(QColor(change_color))

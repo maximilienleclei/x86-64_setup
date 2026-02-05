@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from fetch_utils import setup_playwright_browsers
+
 SCRIPT_DIR = Path(__file__).parent / "fetch"
 
 SCRAPERS = [
@@ -45,6 +47,9 @@ SCRAPERS = [
 
 
 def run_scrapers():
+    if not setup_playwright_browsers():
+        sys.exit(1)
+
     for group_name, scripts in SCRAPERS:
         print(f"\n=== {group_name} ===")
         for script in scripts:
@@ -61,12 +66,102 @@ def verify():
         data = json.loads(f.read_text())
         if not isinstance(data, list):
             continue
-        titles = [g.get("title", "") for g in data if isinstance(g, dict)]
-        dupes = len(titles) - len(set(titles))
+
+        # Handle both games (with "title") and franchises (with "franchise")
+        names = []
+        for g in data:
+            if isinstance(g, dict):
+                name = g.get("title") or g.get("franchise")
+                if name:
+                    names.append(name)
+
+        dupes = len(names) - len(set(names))
         status = "✓" if dupes == 0 else f"✗ {dupes} dupes"
-        print(f"{f.name}: {len(data)} games {status}")
+
+        # Use appropriate label
+        label = "franchises" if "franchise" in f.name else "games"
+        print(f"{f.name}: {len(data)} {label} {status}")
+
+
+def get_all_scripts():
+    """Flatten SCRAPERS into list of (group_name, script_name) tuples."""
+    all_scripts = []
+    for group_name, scripts in SCRAPERS:
+        for script in scripts:
+            all_scripts.append((group_name, script))
+    return all_scripts
+
+
+def run_specific_scrapers(script_names: list[str]):
+    """Run specific scrapers by name."""
+    if not setup_playwright_browsers():
+        sys.exit(1)
+
+    all_scripts = get_all_scripts()
+    script_map = {script: group for group, script in all_scripts}
+
+    for script_name in script_names:
+        script_name_clean = script_name if script_name.endswith('.py') else f"{script_name}.py"
+        if script_name_clean not in script_map:
+            print(f"✗ Unknown scraper: {script_name}")
+            continue
+
+        group_name = script_map[script_name_clean]
+        script_path = SCRIPT_DIR / script_name_clean
+        print(f"\n=== {group_name} ===")
+        print(f"Running {script_name_clean}...")
+        result = subprocess.run([sys.executable, script_path])
+        if result.returncode != 0:
+            print(f"  Failed with code {result.returncode}")
+
+
+def run_from_scraper(start_script: str):
+    """Run all scrapers starting from a specific one."""
+    if not setup_playwright_browsers():
+        sys.exit(1)
+
+    all_scripts = get_all_scripts()
+    script_names = [script for _, script in all_scripts]
+
+    start_script_clean = start_script if start_script.endswith('.py') else f"{start_script}.py"
+    if start_script_clean not in script_names:
+        print(f"✗ Unknown scraper: {start_script}")
+        print(f"Available scrapers: {', '.join(script_names)}")
+        sys.exit(1)
+
+    start_idx = script_names.index(start_script_clean)
+
+    for i, (group_name, script) in enumerate(all_scripts[start_idx:], start=start_idx):
+        script_path = SCRIPT_DIR / script
+        print(f"\n=== {group_name} ===")
+        print(f"Running {script}...")
+        result = subprocess.run([sys.executable, script_path])
+        if result.returncode != 0:
+            print(f"  Failed with code {result.returncode}")
 
 
 if __name__ == "__main__":
-    run_scrapers()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run game ranking scrapers")
+    parser.add_argument("--scraper", "-s", help="Run a single scraper (e.g., backloggd_avg_rating.py)")
+    parser.add_argument("--from", "-f", dest="from_scraper", help="Resume from a specific scraper")
+    parser.add_argument("--list", "-l", action="store_true", help="List all available scrapers")
+
+    args = parser.parse_args()
+
+    if args.list:
+        all_scripts = get_all_scripts()
+        print("Available scrapers:")
+        for group, script in all_scripts:
+            print(f"  {script:<35} ({group})")
+        sys.exit(0)
+
+    if args.scraper:
+        run_specific_scrapers([args.scraper])
+    elif args.from_scraper:
+        run_from_scraper(args.from_scraper)
+    else:
+        run_scrapers()
+
     verify()

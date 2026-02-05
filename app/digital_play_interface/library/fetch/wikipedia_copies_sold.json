@@ -56,13 +56,13 @@
   },
   {
     "title": "The Sims",
-    "curr_rank": 50,
-    "prev_rank": 50
+    "curr_rank": 12,
+    "prev_rank": 12
   },
   {
     "title": "Stardew Valley",
-    "curr_rank": 50,
-    "prev_rank": 50
+    "curr_rank": 13,
+    "prev_rank": 13
   },
   {
     "title": "Animal Crossing: New Horizons",
@@ -96,13 +96,13 @@
   },
   {
     "title": "Payday 2",
-    "curr_rank": 40,
-    "prev_rank": 40
+    "curr_rank": 20,
+    "prev_rank": 20
   },
   {
     "title": "Sonic the Hedgehog",
-    "curr_rank": 40,
-    "prev_rank": 40
+    "curr_rank": 21,
+    "prev_rank": 21
   },
   {
     "title": "Super Smash Bros. Ultimate",
@@ -126,8 +126,8 @@
   },
   {
     "title": "Cyberpunk 2077",
-    "curr_rank": 35,
-    "prev_rank": 35
+    "curr_rank": 26,
+    "prev_rank": 26
   },
   {
     "title": "Wii Sports Resort",
@@ -161,46 +161,46 @@
   },
   {
     "title": "Borderlands 2",
-    "curr_rank": 30,
-    "prev_rank": 30
+    "curr_rank": 33,
+    "prev_rank": 33
   },
   {
     "title": "Call of Duty: Black Ops Cold War",
-    "curr_rank": 30,
-    "prev_rank": 30
-  },
-  {
-    "title": "Grand Theft Auto: San Andreas",
-    "curr_rank": 30,
-    "prev_rank": 30
+    "curr_rank": 34,
+    "prev_rank": 34
   },
   {
     "title": "The Elder Scrolls V: Skyrim",
-    "curr_rank": 30,
-    "prev_rank": 30
+    "curr_rank": 35,
+    "prev_rank": 35
   },
   {
     "title": "Monster Hunter: World",
+    "curr_rank": 36,
+    "prev_rank": 36
+  },
+  {
+    "title": "Duck Hunt",
     "curr_rank": 37,
     "prev_rank": 37
   },
   {
-    "title": "Duck Hunt",
+    "title": "Pok\u00e9mon Scarlet / Violet",
     "curr_rank": 38,
     "prev_rank": 38
   },
   {
-    "title": "Pok\u00e9mon Scarlet / Violet",
+    "title": "Wii Play",
     "curr_rank": 39,
     "prev_rank": 39
   },
   {
-    "title": "Wii Play",
+    "title": "Black Myth: Wukong",
     "curr_rank": 40,
     "prev_rank": 40
   },
   {
-    "title": "Black Myth: Wukong",
+    "title": "Grand Theft Auto: San Andreas",
     "curr_rank": 41,
     "prev_rank": 41
   },

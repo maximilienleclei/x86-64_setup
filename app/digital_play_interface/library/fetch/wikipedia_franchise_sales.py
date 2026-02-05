@@ -139,8 +139,15 @@ def scrape(page) -> list[dict]:
     return franchises
 
 
-def save(franchises: list[dict]):
-    """Save franchise data to JSON."""
+def save(franchises: list[dict], min_franchises: int = 10):
+    """Save franchise data to JSON.
+
+    Safety: Refuses to save if count is below minimum.
+    """
+    if len(franchises) < min_franchises:
+        print(f"SKIPPED SAVE: Only {len(franchises)} franchises (minimum {min_franchises})")
+        return
+
     # For franchises, we don't do the curr/prev rotation since the list is stable
     # and we mainly care about the patterns for matching
     with open(OUTPUT_FILE, "w") as f:

@@ -19,36 +19,43 @@ def scrape(page) -> list[dict]:
 
     games = []
     seen = set()
+
+    # Find the main wikitable
     table = page.query_selector('table.wikitable.sortable')
     if not table:
         print("  Table not found")
         return []
 
-    for row in table.query_selector_all('tbody tr'):
+    # Get all rows
+    rows = table.query_selector_all('tbody tr')
+
+    for row in rows:
         if len(games) >= MAX_GAMES:
             break
 
         try:
-            title_cell = row.query_selector('th')
-            cells = row.query_selector_all('td')
-
-            if not title_cell or len(cells) < 2:
+            # Get the text content of the row
+            row_text = row.inner_text().strip()
+            if not row_text:
                 continue
 
-            rank_text = cells[0].inner_text().strip()
-            try:
-                rank = int(rank_text)
-            except ValueError:
+            # Look for the first link which should be the game title
+            links = row.query_selector_all('a[title]')
+            if not links:
                 continue
 
-            title_link = title_cell.query_selector('a')
-            title = title_link.inner_text().strip() if title_link else title_cell.inner_text().strip()
-            title = re.sub(r'\[.*?\]', '', title).strip()
+            # Get the game title from the first link that has a title attribute
+            for link in links:
+                title = link.inner_text().strip()
+                title = re.sub(r'\[.*?\]', '', title).strip()
 
-            if title and title not in seen:
-                seen.add(title)
-                games.append({"title": title, "rank": rank})
-                print(f"  [{rank}] {title}")
+                # Exclude header rows and numeric-only titles
+                if title and title not in seen and len(title) > 1 and not title.isdigit():
+                    seen.add(title)
+                    games.append({"title": title, "rank": len(games) + 1})
+                    print(f"  [{len(games)}] {title}")
+                    break
+
         except:
             continue
 
@@ -57,29 +64,11 @@ def scrape(page) -> list[dict]:
 
 
 def save(games: list[dict]):
-    existing = {}
-    if OUTPUT_FILE.exists():
-        with open(OUTPUT_FILE) as f:
-            for game in json.load(f):
-                existing[game["title"]] = game
-
-    new_titles = {g["title"] for g in games}
-    result = []
-
-    for title, game in existing.items():
-        if title not in new_titles:
-            result.append({"title": title, "curr_rank": -1, "prev_rank": game.get("curr_rank", -1)})
-
-    for game in games:
-        title = game["title"]
-        curr_rank = game["rank"]
-        prev_rank = existing.get(title, {}).get("curr_rank", curr_rank)
-        result.append({"title": title, "curr_rank": curr_rank, "prev_rank": prev_rank})
-
-    with open(OUTPUT_FILE, "w") as f:
-        json.dump(result, f, indent=2)
-
-    print(f"Saved {len(result)} games to {OUTPUT_FILE}")
+    """Save results using shared utility."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from fetch_utils import save_games
+    save_games(games, OUTPUT_FILE, min_games=10)  # Wikipedia list is smaller
 
 
 if __name__ == "__main__":

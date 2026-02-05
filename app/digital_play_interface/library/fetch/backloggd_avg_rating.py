@@ -111,43 +111,11 @@ def _fetch_plays(page, game_url: str) -> int:
 
 
 def save(games: list[dict]):
-    """Save results, merging with existing data.
-
-    - curr_rank → prev_rank for existing games
-    - Games that fell off get curr_rank = -1
-    - New games get prev_rank = -1
-    """
-
-    # Load existing data
-    existing = {}
-    if OUTPUT_FILE.exists():
-        with open(OUTPUT_FILE) as f:
-            for game in json.load(f):
-                existing[game["title"]] = game
-
-    # Build new data
-    new_titles = {g["title"] for g in games}
-    result = []
-
-    # Update existing games (move curr to prev, mark fallen off as -1)
-    for title, game in existing.items():
-        prev_rank = game.get("curr_rank", -1)
-        if title in new_titles:
-            # Will be updated below
-            continue
-        # Fell off the list
-        result.append({"title": title, "curr_rank": -1, "prev_rank": prev_rank})
-
-    # Add/update games from new scrape
-    for game in games:
-        title = game["title"]
-        prev_rank = existing.get(title, {}).get("curr_rank", game["rank"])
-        result.append({"title": title, "curr_rank": game["rank"], "prev_rank": prev_rank})
-
-    with open(OUTPUT_FILE, "w") as f:
-        json.dump(result, f, indent=2)
-
-    print(f"Saved {len(result)} games to {OUTPUT_FILE}")
+    """Save results using shared utility."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from fetch_utils import save_games
+    save_games(games, OUTPUT_FILE)
 
 
 if __name__ == "__main__":

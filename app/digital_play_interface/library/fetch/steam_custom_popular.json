@@ -30,14 +30,14 @@
     "prev_rank": 6
   },
   {
-    "title": "Warframe",
+    "title": "Tom Clancy's Rainbow Six\u00ae Siege X",
     "curr_rank": 7,
-    "prev_rank": 7
+    "prev_rank": 8
   },
   {
-    "title": "Tom Clancy's Rainbow Six\u00ae Siege X",
+    "title": "Warframe",
     "curr_rank": 8,
-    "prev_rank": 8
+    "prev_rank": 7
   },
   {
     "title": "NARAKA: BLADEPOINT",
@@ -65,14 +65,14 @@
     "prev_rank": 13
   },
   {
-    "title": "The Sims\u2122 4",
+    "title": "Yu-Gi-Oh! Master Duel",
     "curr_rank": 14,
-    "prev_rank": 14
+    "prev_rank": 15
   },
   {
-    "title": "Yu-Gi-Oh! Master Duel",
+    "title": "The Sims\u2122 4",
     "curr_rank": 15,
-    "prev_rank": 15
+    "prev_rank": 14
   },
   {
     "title": "Team Fortress 2",
@@ -85,14 +85,14 @@
     "prev_rank": 17
   },
   {
-    "title": "Umamusume: Pretty Derby",
+    "title": "Wuthering Waves",
     "curr_rank": 18,
-    "prev_rank": 18
+    "prev_rank": 19
   },
   {
-    "title": "Wuthering Waves",
+    "title": "Umamusume: Pretty Derby",
     "curr_rank": 19,
-    "prev_rank": 19
+    "prev_rank": 18
   },
   {
     "title": "Brawlhalla",
@@ -105,49 +105,49 @@
     "prev_rank": 21
   },
   {
-    "title": "THE FINALS",
-    "curr_rank": 22,
-    "prev_rank": 22
-  },
-  {
     "title": "Arena Breakout: Infinite",
-    "curr_rank": 23,
+    "curr_rank": 22,
     "prev_rank": 23
   },
   {
     "title": "eFootball\u2122",
-    "curr_rank": 24,
+    "curr_rank": 23,
     "prev_rank": 24
   },
   {
-    "title": "Path of Exile",
-    "curr_rank": 25,
-    "prev_rank": 25
+    "title": "THE FINALS",
+    "curr_rank": 24,
+    "prev_rank": 22
   },
   {
     "title": "Destiny 2",
-    "curr_rank": 26,
+    "curr_rank": 25,
     "prev_rank": 26
   },
   {
-    "title": "Highguard",
-    "curr_rank": 27,
-    "prev_rank": 27
+    "title": "Path of Exile",
+    "curr_rank": 26,
+    "prev_rank": 25
   },
   {
     "title": "Magic: The Gathering Arena",
-    "curr_rank": 28,
+    "curr_rank": 27,
     "prev_rank": 28
   },
   {
     "title": "Eternal Return",
-    "curr_rank": 29,
+    "curr_rank": 28,
     "prev_rank": 29
   },
   {
     "title": "Once Human",
-    "curr_rank": 30,
+    "curr_rank": 29,
     "prev_rank": 30
+  },
+  {
+    "title": "Highguard",
+    "curr_rank": 30,
+    "prev_rank": 27
   },
   {
     "title": "Goose Goose Duck",
@@ -185,29 +185,29 @@
     "prev_rank": 37
   },
   {
-    "title": "Stumble Guys",
-    "curr_rank": 38,
-    "prev_rank": 38
-  },
-  {
     "title": "World of Tanks Blitz",
-    "curr_rank": 39,
+    "curr_rank": 38,
     "prev_rank": 39
   },
   {
-    "title": "Dark and Darker",
+    "title": "Stumble Guys",
+    "curr_rank": 39,
+    "prev_rank": 38
+  },
+  {
+    "title": "Palia",
     "curr_rank": 40,
+    "prev_rank": 42
+  },
+  {
+    "title": "Dark and Darker",
+    "curr_rank": 41,
     "prev_rank": 40
   },
   {
     "title": "MY HERO ULTRA RUMBLE",
-    "curr_rank": 41,
-    "prev_rank": 41
-  },
-  {
-    "title": "Palia",
     "curr_rank": 42,
-    "prev_rank": 42
+    "prev_rank": 41
   },
   {
     "title": "SMITE 2",
@@ -235,24 +235,24 @@
     "prev_rank": 47
   },
   {
-    "title": "KARDS - The WW2 Card Game",
-    "curr_rank": 48,
-    "prev_rank": 48
-  },
-  {
     "title": "Guild Wars 2\u00ae",
-    "curr_rank": 49,
+    "curr_rank": 48,
     "prev_rank": 49
   },
   {
-    "title": "Sky: Children of the Light",
-    "curr_rank": 50,
-    "prev_rank": 50
+    "title": "KARDS - The WW2 Card Game",
+    "curr_rank": 49,
+    "prev_rank": 48
   },
   {
     "title": "Lost Ark",
-    "curr_rank": 51,
+    "curr_rank": 50,
     "prev_rank": 51
+  },
+  {
+    "title": "Sky: Children of the Light",
+    "curr_rank": 51,
+    "prev_rank": 50
   },
   {
     "title": "Fishing Planet",
@@ -265,14 +265,14 @@
     "prev_rank": 53
   },
   {
-    "title": "Age of Empires III: Definitive Edition",
+    "title": "IdleOn",
     "curr_rank": 54,
-    "prev_rank": 54
+    "prev_rank": 55
   },
   {
-    "title": "IdleOn",
+    "title": "Age of Empires III: Definitive Edition",
     "curr_rank": 55,
-    "prev_rank": 55
+    "prev_rank": 54
   },
   {
     "title": "Cell to Singularity - Evolution Never Ends",
@@ -280,14 +280,14 @@
     "prev_rank": 56
   },
   {
-    "title": "RISK: Global Domination",
+    "title": "My Singing Monsters",
     "curr_rank": 57,
-    "prev_rank": 57
+    "prev_rank": 58
   },
   {
-    "title": "My Singing Monsters",
+    "title": "MARVEL SNAP",
     "curr_rank": 58,
-    "prev_rank": 58
+    "prev_rank": 60
   },
   {
     "title": "STAR WARS\u2122: The Old Republic\u2122",
@@ -295,39 +295,39 @@
     "prev_rank": 59
   },
   {
-    "title": "MARVEL SNAP",
+    "title": "RISK: Global Domination",
     "curr_rank": 60,
-    "prev_rank": 60
-  },
-  {
-    "title": "Yu-Gi-Oh! Duel Links",
-    "curr_rank": 61,
-    "prev_rank": 61
+    "prev_rank": 57
   },
   {
     "title": "Throne and Liberty",
-    "curr_rank": 62,
+    "curr_rank": 61,
     "prev_rank": 62
   },
   {
-    "title": "Crush Crush",
-    "curr_rank": 63,
-    "prev_rank": 63
+    "title": "Yu-Gi-Oh! Duel Links",
+    "curr_rank": 62,
+    "prev_rank": 61
   },
   {
     "title": "MapleStory",
-    "curr_rank": 64,
+    "curr_rank": 63,
     "prev_rank": 64
   },
   {
-    "title": "One-armed robber",
-    "curr_rank": 65,
-    "prev_rank": 65
+    "title": "Crush Crush",
+    "curr_rank": 64,
+    "prev_rank": 63
   },
   {
     "title": "Combat Master: Season 5",
-    "curr_rank": 66,
+    "curr_rank": 65,
     "prev_rank": 66
+  },
+  {
+    "title": "One-armed robber",
+    "curr_rank": 66,
+    "prev_rank": 65
   },
   {
     "title": "Strinova",
@@ -345,44 +345,44 @@
     "prev_rank": 69
   },
   {
-    "title": "Muck",
-    "curr_rank": 70,
-    "prev_rank": 70
-  },
-  {
     "title": "FragPunk",
-    "curr_rank": 71,
+    "curr_rank": 70,
     "prev_rank": 71
   },
   {
-    "title": "Ultimate Custom Night",
-    "curr_rank": 72,
-    "prev_rank": 72
+    "title": "Muck",
+    "curr_rank": 71,
+    "prev_rank": 70
   },
   {
     "title": "War Robots",
-    "curr_rank": 73,
+    "curr_rank": 72,
     "prev_rank": 73
   },
   {
-    "title": "RuneScape \u00ae",
-    "curr_rank": 74,
-    "prev_rank": 74
-  },
-  {
     "title": "EVE Online",
-    "curr_rank": 75,
+    "curr_rank": 73,
     "prev_rank": 75
   },
   {
-    "title": "Rec Room",
-    "curr_rank": 76,
-    "prev_rank": 76
+    "title": "Ultimate Custom Night",
+    "curr_rank": 74,
+    "prev_rank": 72
+  },
+  {
+    "title": "RuneScape \u00ae",
+    "curr_rank": 75,
+    "prev_rank": 74
   },
   {
     "title": "Mecha BREAK",
-    "curr_rank": 77,
+    "curr_rank": 76,
     "prev_rank": 77
+  },
+  {
+    "title": "Rec Room",
+    "curr_rank": 77,
+    "prev_rank": 76
   },
   {
     "title": "Business Tour - Board Game with Online Multiplayer",
@@ -395,14 +395,14 @@
     "prev_rank": 79
   },
   {
-    "title": "SMITE\u00ae",
+    "title": "Star Trek Online",
     "curr_rank": 80,
-    "prev_rank": 80
+    "prev_rank": 81
   },
   {
-    "title": "Star Trek Online",
+    "title": "SMITE\u00ae",
     "curr_rank": 81,
-    "prev_rank": 81
+    "prev_rank": 80
   },
   {
     "title": "Paladins\u00ae",
@@ -410,14 +410,14 @@
     "prev_rank": 82
   },
   {
-    "title": "RaceRoom Racing Experience",
+    "title": "Predecessor",
     "curr_rank": 83,
-    "prev_rank": 83
+    "prev_rank": 84
   },
   {
-    "title": "Predecessor",
+    "title": "RaceRoom Racing Experience",
     "curr_rank": 84,
-    "prev_rank": 84
+    "prev_rank": 83
   },
   {
     "title": "AdVenture Capitalist",
@@ -465,29 +465,29 @@
     "prev_rank": 93
   },
   {
-    "title": "FPS Chess",
-    "curr_rank": 94,
-    "prev_rank": 94
-  },
-  {
     "title": "Bloons TD Battles 2",
-    "curr_rank": 95,
+    "curr_rank": 94,
     "prev_rank": 95
   },
   {
     "title": "Farlight 84",
-    "curr_rank": 96,
+    "curr_rank": 95,
     "prev_rank": 96
   },
   {
     "title": "Old School RuneScape",
-    "curr_rank": 97,
+    "curr_rank": 96,
     "prev_rank": 97
   },
   {
     "title": "Realm of the Mad God Exalt",
-    "curr_rank": 98,
+    "curr_rank": 97,
     "prev_rank": 98
+  },
+  {
+    "title": "FPS Chess",
+    "curr_rank": 98,
+    "prev_rank": 94
   },
   {
     "title": "Doki Doki Literature Club!",
@@ -500,18 +500,13 @@
     "prev_rank": 100
   },
   {
-    "title": "Crab Game",
-    "curr_rank": 101,
-    "prev_rank": 101
-  },
-  {
     "title": "Super Animal Royale",
-    "curr_rank": 102,
+    "curr_rank": 101,
     "prev_rank": 102
   },
   {
-    "title": "PROJECT: PLAYTIME",
-    "curr_rank": 103,
-    "prev_rank": 103
+    "title": "Crab Game",
+    "curr_rank": 102,
+    "prev_rank": 101
   }
 ]

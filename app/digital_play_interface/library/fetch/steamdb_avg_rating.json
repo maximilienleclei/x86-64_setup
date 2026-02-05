@@ -105,24 +105,24 @@
     "prev_rank": 21
   },
   {
-    "title": "Resident Evil 4",
-    "curr_rank": 22,
-    "prev_rank": 22
-  },
-  {
     "title": "OneShot",
-    "curr_rank": 23,
+    "curr_rank": 22,
     "prev_rank": 23
   },
   {
     "title": "Senren\uff0aBanka",
-    "curr_rank": 24,
+    "curr_rank": 23,
     "prev_rank": 24
   },
   {
     "title": "MiSide",
-    "curr_rank": 25,
+    "curr_rank": 24,
     "prev_rank": 25
+  },
+  {
+    "title": "Resident Evil 4",
+    "curr_rank": 25,
+    "prev_rank": 22
   },
   {
     "title": "Half-Life 2",
@@ -400,14 +400,14 @@
     "prev_rank": 80
   },
   {
-    "title": "Crab Champions",
+    "title": "Undertale",
     "curr_rank": 81,
-    "prev_rank": 81
+    "prev_rank": 82
   },
   {
-    "title": "Undertale",
+    "title": "Crab Champions",
     "curr_rank": 82,
-    "prev_rank": 82
+    "prev_rank": 81
   },
   {
     "title": "The Walking Dead",
@@ -440,14 +440,14 @@
     "prev_rank": 88
   },
   {
-    "title": "Phoenix Wright: Ace Attorney Trilogy",
+    "title": "Before Your Eyes",
     "curr_rank": 89,
-    "prev_rank": 89
+    "prev_rank": 90
   },
   {
-    "title": "Before Your Eyes",
+    "title": "Phoenix Wright: Ace Attorney Trilogy",
     "curr_rank": 90,
-    "prev_rank": 90
+    "prev_rank": 89
   },
   {
     "title": "The Room",
@@ -545,14 +545,14 @@
     "prev_rank": 109
   },
   {
-    "title": "INSIDE",
+    "title": "Look Outside",
     "curr_rank": 110,
-    "prev_rank": 110
+    "prev_rank": 111
   },
   {
-    "title": "Look Outside",
+    "title": "INSIDE",
     "curr_rank": 111,
-    "prev_rank": 111
+    "prev_rank": 110
   },
   {
     "title": "Just Shapes & Beats",
@@ -565,14 +565,14 @@
     "prev_rank": 113
   },
   {
-    "title": "Doki Doki Literature Club!",
+    "title": "Finding Paradise",
     "curr_rank": 114,
-    "prev_rank": 114
+    "prev_rank": 115
   },
   {
-    "title": "Finding Paradise",
+    "title": "Doki Doki Literature Club!",
     "curr_rank": 115,
-    "prev_rank": 115
+    "prev_rank": 114
   },
   {
     "title": "A Date with Death",
@@ -610,14 +610,14 @@
     "prev_rank": 122
   },
   {
-    "title": "Placid Plastic Duck Simulator",
+    "title": "R.E.P.O.",
     "curr_rank": 123,
-    "prev_rank": 123
+    "prev_rank": 124
   },
   {
-    "title": "R.E.P.O.",
+    "title": "Placid Plastic Duck Simulator",
     "curr_rank": 124,
-    "prev_rank": 124
+    "prev_rank": 123
   },
   {
     "title": "Tactical Breach Wizards",
@@ -655,29 +655,29 @@
     "prev_rank": 131
   },
   {
-    "title": "Wobbly Life",
+    "title": "Persona 5 Royal",
     "curr_rank": 132,
+    "prev_rank": 136
+  },
+  {
+    "title": "Wobbly Life",
+    "curr_rank": 133,
     "prev_rank": 132
   },
   {
     "title": "Gorogoa",
-    "curr_rank": 133,
+    "curr_rank": 134,
     "prev_rank": 133
   },
   {
     "title": "Nubby's Number Factory",
-    "curr_rank": 134,
+    "curr_rank": 135,
     "prev_rank": 134
   },
   {
     "title": "Spirit City: Lofi Sessions",
-    "curr_rank": 135,
-    "prev_rank": 135
-  },
-  {
-    "title": "Persona 5 Royal",
     "curr_rank": 136,
-    "prev_rank": 136
+    "prev_rank": 135
   },
   {
     "title": "Hi-Fi RUSH",
@@ -780,14 +780,14 @@
     "prev_rank": 156
   },
   {
-    "title": "Castle Crashers\u00ae",
+    "title": "WolfQuest: Anniversary Edition",
     "curr_rank": 157,
-    "prev_rank": 157
+    "prev_rank": 158
   },
   {
-    "title": "WolfQuest: Anniversary Edition",
+    "title": "Castle Crashers\u00ae",
     "curr_rank": 158,
-    "prev_rank": 158
+    "prev_rank": 157
   },
   {
     "title": "Blade and Sorcery",
@@ -815,9 +815,9 @@
     "prev_rank": 163
   },
   {
-    "title": "Peggle Deluxe",
+    "title": "Outcore: Desktop Adventure",
     "curr_rank": 164,
-    "prev_rank": 164
+    "prev_rank": 167
   },
   {
     "title": "TCG Card Shop Simulator",
@@ -830,29 +830,29 @@
     "prev_rank": 166
   },
   {
-    "title": "Outcore: Desktop Adventure",
-    "curr_rank": 167,
-    "prev_rank": 167
-  },
-  {
     "title": "Keep Talking and Nobody Explodes",
-    "curr_rank": 168,
+    "curr_rank": 167,
     "prev_rank": 168
   },
   {
-    "title": "\u4e1c\u5317\u4e4b\u590f",
-    "curr_rank": 169,
-    "prev_rank": 169
+    "title": "Peggle Deluxe",
+    "curr_rank": 168,
+    "prev_rank": 164
   },
   {
     "title": "Virtual Cottage",
-    "curr_rank": 170,
+    "curr_rank": 169,
     "prev_rank": 170
   },
   {
     "title": "Gunpoint",
-    "curr_rank": 171,
+    "curr_rank": 170,
     "prev_rank": 171
+  },
+  {
+    "title": "\u4e1c\u5317\u4e4b\u590f",
+    "curr_rank": 171,
+    "prev_rank": 169
   },
   {
     "title": "Batman: Arkham Asylum Game of the Year Edition",
@@ -895,14 +895,14 @@
     "prev_rank": 179
   },
   {
-    "title": "Touhou Luna Nights",
+    "title": "Return of the Obra Dinn",
     "curr_rank": 180,
-    "prev_rank": 180
+    "prev_rank": 181
   },
   {
-    "title": "Return of the Obra Dinn",
+    "title": "Touhou Luna Nights",
     "curr_rank": 181,
-    "prev_rank": 181
+    "prev_rank": 180
   },
   {
     "title": "Murders on the Yangtze River",
@@ -945,14 +945,14 @@
     "prev_rank": 189
   },
   {
-    "title": "Duck Game",
+    "title": "Blender",
     "curr_rank": 190,
-    "prev_rank": 190
+    "prev_rank": 191
   },
   {
-    "title": "Blender",
+    "title": "Duck Game",
     "curr_rank": 191,
-    "prev_rank": 191
+    "prev_rank": 190
   },
   {
     "title": "Super Hexagon",
@@ -965,14 +965,14 @@
     "prev_rank": 193
   },
   {
-    "title": "Magical Girl Witch Trials",
+    "title": "Marvel\u2019s Spider-Man Remastered",
     "curr_rank": 194,
-    "prev_rank": 194
+    "prev_rank": 195
   },
   {
-    "title": "Marvel\u2019s Spider-Man Remastered",
+    "title": "Magical Girl Witch Trials",
     "curr_rank": 195,
-    "prev_rank": 195
+    "prev_rank": 194
   },
   {
     "title": "SIGNALIS",

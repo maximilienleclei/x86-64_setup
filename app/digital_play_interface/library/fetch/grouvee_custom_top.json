@@ -35,14 +35,14 @@
     "prev_rank": 7
   },
   {
-    "title": "Elden Ring",
+    "title": "The Last of Us",
     "curr_rank": 8,
-    "prev_rank": 8
+    "prev_rank": 9
   },
   {
-    "title": "The Last of Us",
+    "title": "Elden Ring",
     "curr_rank": 9,
-    "prev_rank": 9
+    "prev_rank": 8
   },
   {
     "title": "Metal Gear Solid 3: Snake Eater",
@@ -80,14 +80,14 @@
     "prev_rank": 16
   },
   {
-    "title": "Resident Evil 4",
+    "title": "Persona 5",
     "curr_rank": 17,
-    "prev_rank": 17
+    "prev_rank": 18
   },
   {
-    "title": "Persona 5",
+    "title": "Resident Evil 4",
     "curr_rank": 18,
-    "prev_rank": 18
+    "prev_rank": 17
   },
   {
     "title": "Final Fantasy III",
@@ -170,14 +170,14 @@
     "prev_rank": 34
   },
   {
-    "title": "Paper Mario: The Thousand-Year Door",
+    "title": "The Legend of Zelda: The Wind Waker HD",
     "curr_rank": 35,
-    "prev_rank": 35
+    "prev_rank": 36
   },
   {
-    "title": "The Legend of Zelda: The Wind Waker HD",
+    "title": "Paper Mario: The Thousand-Year Door",
     "curr_rank": 36,
-    "prev_rank": 36
+    "prev_rank": 35
   },
   {
     "title": "Disco Elysium",
@@ -635,14 +635,14 @@
     "prev_rank": 129
   },
   {
-    "title": "Fire Emblem Awakening",
+    "title": "Cyberpunk 2077: Phantom Liberty",
     "curr_rank": 130,
-    "prev_rank": 130
+    "prev_rank": 131
   },
   {
-    "title": "Cyberpunk 2077: Phantom Liberty",
+    "title": "Fire Emblem Awakening",
     "curr_rank": 131,
-    "prev_rank": 131
+    "prev_rank": 130
   },
   {
     "title": "Gothic II",
@@ -710,14 +710,14 @@
     "prev_rank": 145
   },
   {
-    "title": "Inscryption",
+    "title": "Nine Hours, Nine Persons, Nine Doors",
     "curr_rank": 146,
     "prev_rank": 146
   },
   {
-    "title": "999: 9 Hours, 9 Persons, 9 Doors",
+    "title": "Inscryption",
     "curr_rank": 147,
-    "prev_rank": 147
+    "prev_rank": 146
   },
   {
     "title": "Resident Evil",
@@ -875,14 +875,14 @@
     "prev_rank": 178
   },
   {
-    "title": "Persona 3 Reload",
+    "title": "Omori",
     "curr_rank": 179,
-    "prev_rank": 179
+    "prev_rank": 180
   },
   {
-    "title": "Omori",
+    "title": "Persona 3 Reload",
     "curr_rank": 180,
-    "prev_rank": 180
+    "prev_rank": 179
   },
   {
     "title": "13 Sentinels: Aegis Rim",
@@ -920,14 +920,14 @@
     "prev_rank": 187
   },
   {
-    "title": "Halo: The Master Chief Collection",
+    "title": "Super Mario 3D World + Bowser's Fury",
     "curr_rank": 188,
-    "prev_rank": 188
+    "prev_rank": 189
   },
   {
-    "title": "Super Mario 3D World + Bowser's Fury",
+    "title": "Halo: The Master Chief Collection",
     "curr_rank": 189,
-    "prev_rank": 189
+    "prev_rank": 188
   },
   {
     "title": "Marvel's Spider-Man 2",
@@ -950,29 +950,29 @@
     "prev_rank": 193
   },
   {
-    "title": "World of Warcraft: The Burning Crusade",
+    "title": "Hades II",
     "curr_rank": 194,
+    "prev_rank": 198
+  },
+  {
+    "title": "World of Warcraft: The Burning Crusade",
+    "curr_rank": 195,
     "prev_rank": 194
   },
   {
     "title": "Xenoblade Chronicles 3",
-    "curr_rank": 195,
+    "curr_rank": 196,
     "prev_rank": 195
   },
   {
     "title": "Katamari Damacy",
-    "curr_rank": 196,
+    "curr_rank": 197,
     "prev_rank": 196
   },
   {
     "title": "Ace Attorney Investigations 2: Prosecutor's Gambit",
-    "curr_rank": 197,
-    "prev_rank": 197
-  },
-  {
-    "title": "Hades II",
     "curr_rank": 198,
-    "prev_rank": 198
+    "prev_rank": 197
   },
   {
     "title": "Baldur's Gate II: Throne of Bhaal",

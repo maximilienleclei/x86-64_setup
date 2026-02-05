@@ -366,9 +366,9 @@ class Sidebar(QFrame):
                 key=lambda g: (-g.source_count, g.title.lower())
             )
         elif source_filter:
-            # Filter by source
+            # Filter by source, excluding fallen-off games (curr_rank == -1)
             filtered = [(g, g.get_ranking(source_filter)) for g in self.games]
-            filtered = [(g, r) for g, r in filtered if r]
+            filtered = [(g, r) for g, r in filtered if r and r.curr_rank != -1]
             filtered.sort(key=lambda x: x[1].rank)
             games = [g for g, _ in filtered]
         else:
