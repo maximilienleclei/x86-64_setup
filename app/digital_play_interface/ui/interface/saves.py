@@ -24,7 +24,7 @@ from saves.sessions import (
 
 log = logging.getLogger("ui.interface.saves")
 
-BACKUP_PATH = Path.home() / "cloud" / "x86_system" / "video_game_interface" / "saves" / "data"
+BACKUP_PATH = Path.home() / "cloud" / "video_game_interface" / "saves" / "data"
 PREFIXES_PATH = Path.home() / "local" / "proton_prefixes"
 
 
