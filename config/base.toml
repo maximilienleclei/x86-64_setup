@@ -54,10 +54,12 @@ extra = [
     "kate",
     "konsole",
     "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
+    "ludusavi-bin",
     "nextcloud-client",
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "proton-pass-bin",
     "protonvpn-cli",
+    "proton-ge-custom-bin",
     "python",
     "python-dbus",
     "python-pip",
