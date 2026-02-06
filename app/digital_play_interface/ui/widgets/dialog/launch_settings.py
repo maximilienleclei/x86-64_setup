@@ -1,6 +1,5 @@
 """Dialog for configuring game launch settings."""
 
-import re
 from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal
@@ -18,12 +17,11 @@ from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT
 def find_available_proton_versions() -> list[str]:
     """Scan system for available Proton versions."""
     versions = []
-    steam_root = Path.home() / ".steam" / "steam"
+    steam_root = Path.home() / ".local" / "share" / "Steam"
 
     search_paths = [
         steam_root / "steamapps" / "common",
         steam_root / "compatibilitytools.d",
-        Path.home() / ".steam" / "root" / "compatibilitytools.d",
         Path("/usr/share/steam/compatibilitytools.d"),
     ]
 
@@ -51,12 +49,7 @@ def find_available_proton_versions() -> list[str]:
     return sorted(versions, key=sort_key)
 
 
-def sanitize_for_path(normalized_title: str) -> str:
-    """Convert normalized title to filesystem-safe directory name."""
-    result = re.sub(r'[\s:]+', '_', normalized_title)
-    result = re.sub(r'[^\w]', '', result)
-    result = re.sub(r'_+', '_', result)
-    return result.strip('_')
+PREFIXES_DIR = Path.home() / "local" / "proton_prefixes"
 
 
 class SetupDialog(QDialog):
@@ -68,7 +61,6 @@ class SetupDialog(QDialog):
         super().__init__(parent)
         self.game = game
         self._existing_config = get_config(game.normalized_title)
-        self._prefix_dir_name = sanitize_for_path(game.normalized_title)
 
         self.setWindowTitle(f"Setup: {game.title}")
         self.setMinimumWidth(500)
@@ -171,7 +163,7 @@ class SetupDialog(QDialog):
         self.proton_combo.setCurrentIndex(default_index)
         exe_layout.addRow("Proton:", self.proton_combo)
 
-        prefix_path = f"~/.proton_prefixes/{self._prefix_dir_name}"
+        prefix_path = f"~/local/proton_prefixes/{self.game.title}"
         self.prefix_label = QLabel(f"Prefix: {prefix_path}")
         self.prefix_label.setStyleSheet(f"color: {TEXT}; font-size: 11px;")
         self.prefix_label.setVisible(default_index > 0)
@@ -265,7 +257,7 @@ class SetupDialog(QDialog):
 
     def _browse_executable(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Select Game Executable", str(Path.home()), "All Files (*)"
+            self, "Select Game Executable", "/home/maximilienleclei/local/storage", "All Files (*)"
         )
         if path:
             self.exe_path.setText(path)
@@ -315,7 +307,7 @@ class SetupDialog(QDialog):
 
                 proton_ver = self.proton_combo.currentData()
                 if proton_ver:
-                    prefix_path = Path.home() / ".proton_prefixes" / self._prefix_dir_name
+                    prefix_path = PREFIXES_DIR / self.game.title
                     prefix_path.mkdir(parents=True, exist_ok=True)
                     config.proton_prefix = str(prefix_path)
                     config.proton_version = proton_ver

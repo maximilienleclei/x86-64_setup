@@ -75,11 +75,11 @@ class LaunchConfig:
     def _find_proton_path(self) -> str | None:
         if not self.proton_version:
             return None
-        steam_root = Path.home() / ".steam" / "steam"
+        steam_root = Path.home() / ".local" / "share" / "Steam"
         search_paths = [
             steam_root / "steamapps" / "common",
             steam_root / "compatibilitytools.d",
-            Path.home() / ".steam" / "root" / "compatibilitytools.d",
+            Path("/usr/share/steam/compatibilitytools.d"),
         ]
         for base_path in search_paths:
             if not base_path.exists():
@@ -93,7 +93,7 @@ class LaunchConfig:
 
     @staticmethod
     def _find_steam_path() -> str | None:
-        for path in [Path.home() / ".local" / "share" / "Steam", Path.home() / ".steam" / "steam"]:
+        for path in [Path.home() / ".local" / "share" / "Steam"]:
             if path.exists():
                 return str(path)
         return None
