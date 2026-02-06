@@ -12,7 +12,7 @@ from play.config import has_config
 from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus, is_available as nextcloud_available
 
 from .theme import DARK_THEME
-from .interface import ArtService, SavesService, PlayService
+from .interface import ArtService, SavesService, launch_game
 from .widgets import Sidebar, GameDetail, LudusaviStatus
 from .widgets.dialog import ArtPickerDialog, SetupDialog
 from .input import NavigationManager, FocusPanel
@@ -32,7 +32,6 @@ class MainWindow(QMainWindow):
         # Services
         self.art_service = ArtService(self)
         self.saves_service = SavesService(self)
-        self.play_service = PlayService(self)
         self.navigation = NavigationManager(self)
 
         # State
@@ -107,11 +106,6 @@ class MainWindow(QMainWindow):
         self.art_service.hero_loaded.connect(self._on_hero_loaded)
         self.art_service.icon_loaded.connect(self._on_icon_loaded)
         self.art_service.logo_loaded.connect(self._on_logo_loaded)
-
-        # Play service
-        self.play_service.game_started.connect(self._on_game_started)
-        self.play_service.game_stopped.connect(self._on_game_stopped)
-        self.play_service.launch_error.connect(self._on_launch_error)
 
         # Saves service
         self.saves_service.backup_finished.connect(self._on_backup_finished)
@@ -210,7 +204,9 @@ class MainWindow(QMainWindow):
     # --- Play ---
 
     def _on_play(self, game: Game):
-        self.play_service.launch(game.title, game.normalized_title)
+        error = launch_game(game.normalized_title)
+        if error:
+            QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.title}':\n\n{error}")
 
     def _on_setup(self, game: Game):
         dialog = SetupDialog(game, self)
@@ -229,17 +225,6 @@ class MainWindow(QMainWindow):
                 self._on_play(self._selected_game)
             else:
                 self._on_setup(self._selected_game)
-
-    def _on_game_started(self, title: str):
-        log.info(f"Game started: {title}")
-
-    def _on_game_stopped(self, title: str):
-        log.info(f"Game stopped: {title}")
-        if self.saves_service.is_available:
-            self.saves_service.backup_game_async(title)
-
-    def _on_launch_error(self, title: str, error: str):
-        QMessageBox.warning(self, "Launch Error", f"Failed to launch '{title}':\n\n{error}")
 
     # --- Saves ---
 
@@ -281,5 +266,4 @@ class MainWindow(QMainWindow):
             self._nextcloud_poller.stop()
         self.art_service.cancel_all()
         self.saves_service.cancel_all()
-        self.play_service.cleanup()
         super().closeEvent(event)

@@ -2,10 +2,10 @@
 
 from .art import ArtService
 from .saves import SavesService
-from .play import PlayService
+from .play import launch_game
 
 __all__ = [
     "ArtService",
     "SavesService",
-    "PlayService",
+    "launch_game",
 ]
