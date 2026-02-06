@@ -156,7 +156,7 @@ def has_local_changes(game_title: str) -> bool:
 
     game_info = response.get("games", {}).get(game_title, {})
     for file_info in game_info.get("files", {}).values():
-        if file_info.get("change") in ["new", "different", "same"]:
+        if file_info.get("change", "").lower() in ["new", "different"]:
             return True
     return False
 
@@ -182,7 +182,7 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path) -> bool:
     proton_roots = find_proton_prefix_roots(proton_prefixes_path)
 
     config = {
-        "runtime": {"threads": 0},
+        "runtime": {},
         "manifest": {"enable": True},
         "language": "en-US",
         "theme": "dark",
@@ -237,7 +237,7 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path) -> bool:
 
 def sanitize_game_title(title: str) -> str:
     """Sanitize a game title for use as a folder name."""
-    for char in [':', '/', '\\', '?', '*', '"', '<', '>', '|']:
+    for char in ['/', '\\', '?', '*', '"', '<', '>', '|']:
         title = title.replace(char, '_')
     return title
 

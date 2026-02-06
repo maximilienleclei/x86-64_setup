@@ -1,5 +1,6 @@
 """Ludusavi save backup status indicator."""
 
+from datetime import datetime
 from enum import Enum, auto
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -41,12 +42,19 @@ class LudusaviStatusIndicator(QLabel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._status = LudusaviStatus.NO_BACKUP
+        self._history: list[tuple[str, str]] = []
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._update_display()
 
     def set_status(self, status: LudusaviStatus):
         self._status = status
+        _, text = STATUS_STYLES[status]
+        if not self._history or self._history[-1][1] != text:
+            self._history.append((datetime.now().strftime("%H:%M"), text))
         self._update_display()
+
+    def clear_history(self):
+        self._history.clear()
 
     def _update_display(self):
         color, text = STATUS_STYLES[self._status]
@@ -60,6 +68,12 @@ class LudusaviStatusIndicator(QLabel):
                 border-radius: 4px;
             }}
         """)
+
+        if self._history:
+            tooltip_lines = [f"{time}  {status}" for time, status in reversed(self._history)]
+            self.setToolTip("\n".join(tooltip_lines))
+        else:
+            self.setToolTip("")
 
     def mousePressEvent(self, event):
         if self._status == LudusaviStatus.FAILED:

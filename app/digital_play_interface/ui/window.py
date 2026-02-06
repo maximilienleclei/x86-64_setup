@@ -2,6 +2,7 @@
 
 import logging
 from datetime import datetime
+from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QPixmap
@@ -10,14 +11,25 @@ from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessa
 from library import Game, get_all_games
 from play.config import has_config
 from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus, is_available as nextcloud_available
+from saves.sessions import SyncState, ConflictInfo
 
 from .theme import DARK_THEME
 from .interface import ArtService, SavesService, launch_game
 from .widgets import Sidebar, GameDetail, LudusaviStatus
-from .widgets.dialog import ArtPickerDialog, SetupDialog
+from .widgets.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
+
+LAST_PLAYED_MARKER = Path("/tmp/game_launcher_last_played")
+
+SYNC_STATE_TO_STATUS = {
+    SyncState.NO_BACKUP: LudusaviStatus.NO_BACKUP,
+    SyncState.SYNCED: LudusaviStatus.SYNCED,
+    SyncState.LOCAL_AHEAD: LudusaviStatus.LOCAL_NEWER,
+    SyncState.BACKUP_AHEAD: LudusaviStatus.BACKUP_NEWER,
+    SyncState.CONFLICT: LudusaviStatus.CONFLICT,
+}
 
 
 class MainWindow(QMainWindow):
@@ -39,6 +51,7 @@ class MainWindow(QMainWindow):
         self._selected_game: Game | None = None
         self._controller_scrolling = False
         self._nextcloud_poller: NextcloudPoller | None = None
+        self._conflict_info: ConflictInfo | None = None
 
         self._setup_window()
         self._setup_ui()
@@ -73,7 +86,7 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([250, 950])
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
-        self.splitter.setCollapsible(0, False)  # Prevent sidebar from being fully hidden
+        self.splitter.setCollapsible(0, False)
 
     def _load_games(self):
         self.games = get_all_games()
@@ -101,6 +114,7 @@ class MainWindow(QMainWindow):
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
         self.game_detail.ludusavi_indicator.retry_requested.connect(self._on_retry_backup)
+        self.game_detail.ludusavi_indicator.conflict_clicked.connect(self._on_conflict_clicked)
 
         # Art service
         self.art_service.hero_loaded.connect(self._on_hero_loaded)
@@ -125,7 +139,6 @@ class MainWindow(QMainWindow):
 
         # Start Nextcloud status polling
         if nextcloud_available():
-            from pathlib import Path
             sync_folder = str(Path.home() / "cloud")
             self._nextcloud_status_changed.connect(self.sidebar.set_nextcloud_status)
             self._nextcloud_poller = NextcloudPoller(sync_folder, self._nextcloud_status_changed.emit)
@@ -134,6 +147,24 @@ class MainWindow(QMainWindow):
         # Load initial icons
         for game in self.games[:30]:
             self.art_service.load_icon(game.id, game.title, game.normalized_title)
+
+        # Startup save sync
+        if self.saves_service.is_available:
+            if LAST_PLAYED_MARKER.exists():
+                # Restarting after a game — backup that game's saves
+                try:
+                    last_title = LAST_PLAYED_MARKER.read_text().strip()
+                    LAST_PLAYED_MARKER.unlink()
+                    if last_title:
+                        log.info(f"Post-game backup for '{last_title}'")
+                        self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+                        self.saves_service.backup_game_async(last_title)
+                except OSError as e:
+                    log.warning(f"Failed to read last played marker: {e}")
+            else:
+                # Fresh open — restore all saves from backup
+                log.info("Fresh launch, restoring all saves")
+                self.saves_service.restore_all_async()
 
     # --- Game Selection ---
 
@@ -155,12 +186,24 @@ class MainWindow(QMainWindow):
         self.art_service.load_hero(game.id, game.title, game.normalized_title)
         self.art_service.load_logo(game.id, game.title, game.normalized_title)
 
-        # Check save status
+        # Check save status (instant — uses session system, no subprocess)
+        self.game_detail.ludusavi_indicator.clear_history()
+        self._conflict_info = None
+
         if self.saves_service.is_available:
-            has_changes = self.saves_service.check_local_changes(game.title)
-            status = LudusaviStatus.LOCAL_NEWER if has_changes else LudusaviStatus.SYNCED
+            sync_state, conflict_info = self.saves_service.get_sync_state(game.title)
+            self._conflict_info = conflict_info
+            status = SYNC_STATE_TO_STATUS[sync_state]
+
+            if sync_state == SyncState.BACKUP_AHEAD:
+                session_id = self.saves_service.get_backup_session_id(game.title)
+                if session_id:
+                    self.game_detail.set_ludusavi_status(LudusaviStatus.RESTORING)
+                    self.saves_service.restore_and_update_session(game.title, session_id)
+                    return
         else:
             status = LudusaviStatus.NO_BACKUP
+
         self.game_detail.set_ludusavi_status(status)
 
     # --- Art ---
@@ -204,6 +247,13 @@ class MainWindow(QMainWindow):
     # --- Play ---
 
     def _on_play(self, game: Game):
+        # Mark dirty + write marker so post-game backup triggers on restart
+        self.saves_service.mark_needs_backup(game.title)
+        try:
+            LAST_PLAYED_MARKER.write_text(game.title)
+        except OSError as e:
+            log.warning(f"Failed to write last played marker: {e}")
+
         error = launch_game(game.normalized_title)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.title}':\n\n{error}")
@@ -238,6 +288,28 @@ class MainWindow(QMainWindow):
         if self._selected_game and self.saves_service.is_available:
             self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
             self.saves_service.backup_game_async(self._selected_game.title)
+
+    def _on_conflict_clicked(self):
+        if not self._selected_game or not self._conflict_info:
+            return
+        dialog = ConflictDialog(self._selected_game.title, self._conflict_info, self)
+        dialog.conflict_resolved.connect(self._on_conflict_resolved)
+        dialog.exec()
+
+    def _on_conflict_resolved(self, chosen_id: str, discarded_id: str):
+        if not self._selected_game:
+            return
+        title = self._selected_game.title
+        self.saves_service.resolve_conflict(title, chosen_id, discarded_id)
+
+        if chosen_id == self._conflict_info.backup_session.session_id:
+            self.game_detail.set_ludusavi_status(LudusaviStatus.RESTORING)
+            self.saves_service.restore_and_update_session(title, chosen_id)
+        else:
+            self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+            self.saves_service.backup_game_async(title)
+
+        self._conflict_info = None
 
     def _on_backup_finished(self, title: str, result):
         if self._selected_game and self._selected_game.title == title:
