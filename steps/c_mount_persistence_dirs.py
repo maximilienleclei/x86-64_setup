@@ -120,8 +120,12 @@ fi
 # Mount persisting directories
 {_generate_mount_commands(expanded_paths)}
 
-# Simplify ownership: Fix the entire home directory in one go
-chown -R {username}:{username} /home/{username}
+# Lightweight ownership fix for directory entries only (non-recursive).
+# The heavy recursive chown runs at build time instead.
+chown {username}:{username} /home/{username}
+for dir in "${{CURRENT_DIRS[@]}}"; do
+    [[ "$dir" == /home/* ]] && chown {username}:{username} "$dir" 2>/dev/null || true
+done
 
 echo 'Persisting directories mounted and ownership verified.'
 """

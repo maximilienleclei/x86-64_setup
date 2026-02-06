@@ -60,6 +60,13 @@ if __name__ == "__main__":
         o_configure_desktop(config.username, config.hostname)
         p_setup_storage(config.volume_storage, config.storage_letter, config.username)
         q_setup_audio_driver(config.hostname)
+
+        # Fix ownership of home directory before promoting @build to @clean.
+        # Build steps run as root, leaving files root-owned. The chroot has
+        # bind mounts from @persist active, so this fixes both @build and @persist.
+        from utils.shell import chroot
+        chroot(f"chown -R --from=root:root {config.username}:{config.username} /home/{config.username}")
+
         success = True
         logger.info("Arch build complete!")
     finally:
