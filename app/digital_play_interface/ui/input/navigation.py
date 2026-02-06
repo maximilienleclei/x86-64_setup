@@ -1,136 +1,329 @@
-"""Navigation manager for keyboard and gamepad input."""
+"""Controller navigation state machine for the launcher UI."""
 
 import logging
 from enum import Enum, auto
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QListWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
 
 log = logging.getLogger("ui.input.navigation")
 
+SCROLL_SETTLE_MS = 500
+
 
 class FocusPanel(Enum):
-    """UI panels that can have focus."""
     SIDEBAR = auto()
     DETAIL = auto()
 
 
-class NavigationManager(QObject):
-    """Manages navigation for the UI."""
+class SidebarZone(Enum):
+    """Sub-focus zones within the sidebar, top to bottom."""
+    FILTER = auto()
+    SYNC = auto()
+    LIST = auto()
 
+
+class NavigationManager(QObject):
+    """Two-panel focus model driven by gamepad input.
+
+    SIDEBAR: d-pad up/down scrolls the game list.  At the top of the list,
+             up moves focus to Sync, then Filter dropdown.  A on Filter
+             opens the popup; up/down scrolls it; A selects; B cancels.
+             Right enters DETAIL.
+    DETAIL:  left/right cycles action buttons, left past the first button
+             returns to SIDEBAR.  A activates the focused button.
+    Global:  B returns to SIDEBAR list, Start triggers play,
+             shoulders cycle filters.
+    """
+
+    # --- signals ---
     focus_changed = pyqtSignal(FocusPanel)
-    select_pressed = pyqtSignal()
-    back_pressed = pyqtSignal()
     start_pressed = pyqtSignal()
-    source_filter_prev = pyqtSignal()
-    source_filter_next = pyqtSignal()
-    scrolling_started = pyqtSignal()
-    direction_released = pyqtSignal()
+    shoulder_prev = pyqtSignal()
+    shoulder_next = pyqtSignal()
     controller_status = pyqtSignal(bool, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._gamepad = GamepadManager(self) if SDL2_AVAILABLE else None
-        self._current_focus = FocusPanel.SIDEBAR
+        self._panel = FocusPanel.SIDEBAR
+        self._sidebar_zone = SidebarZone.LIST
+
+        # Widget references (set once at startup)
         self._sidebar_list: QListWidget | None = None
-        self._detail_panel = None
+        self._sidebar = None   # Sidebar widget — has highlight helpers
+        self._detail = None    # GameDetail — has focus_*_button helpers
+
+        # Dropdown popup state
+        self._filter_popup_open = False
+        self._filter_popup_index = 0
+
+        # Scroll-settle: while the user is holding a direction on the sidebar
+        # we delay loading the full game detail until they stop.
+        self._scrolling = False
+        self._settle_timer = QTimer(self)
+        self._settle_timer.setSingleShot(True)
+        self._settle_timer.setInterval(SCROLL_SETTLE_MS)
+        self._settle_timer.timeout.connect(self._on_scroll_settled)
+        self._settle_callback = None  # set by caller
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
-            self._gamepad.direction_released.connect(self.direction_released)
+            self._gamepad.direction_released.connect(self._on_direction_released)
             self._gamepad.controller_status_changed.connect(self.controller_status)
+
+    # --- public setup ---
 
     def set_sidebar_list(self, list_widget: QListWidget):
         self._sidebar_list = list_widget
 
-    def set_detail_panel(self, detail_panel):
-        self._detail_panel = detail_panel
+    def set_sidebar(self, sidebar):
+        self._sidebar = sidebar
+
+    def set_detail_panel(self, detail):
+        self._detail = detail
+
+    def set_scroll_settle_callback(self, callback):
+        """Called when the user stops scrolling (direction released or timer)."""
+        self._settle_callback = callback
 
     def start(self):
         if self._gamepad:
             self._gamepad.start()
 
     def stop(self):
+        self._settle_timer.stop()
         if self._gamepad:
             self._gamepad.stop()
 
+    # --- properties ---
+
     @property
     def current_focus(self) -> FocusPanel:
-        return self._current_focus
+        return self._panel
 
     @property
     def has_controller(self) -> bool:
         return self._gamepad is not None and self._gamepad.is_enabled
 
+    # --- focus management ---
+
     def set_focus(self, panel: FocusPanel):
-        if panel != self._current_focus:
-            self._current_focus = panel
-            self.focus_changed.emit(panel)
+        if panel == self._panel:
+            return
+        log.debug("focus: %s -> %s", self._panel.name, panel.name)
+        old = self._panel
+        self._panel = panel
+        if panel == FocusPanel.DETAIL and self._detail:
+            self._detail.reset_button_focus()
+            self._set_sidebar_zone(SidebarZone.LIST)
+        elif old == FocusPanel.DETAIL and self._detail:
+            self._detail.clear_button_focus()
+        if panel == FocusPanel.SIDEBAR:
+            self._sidebar_zone = SidebarZone.LIST
+        self.focus_changed.emit(panel)
+
+    def _set_sidebar_zone(self, zone: SidebarZone):
+        if zone == self._sidebar_zone:
+            return
+        old = self._sidebar_zone
+        log.debug("sidebar zone: %s -> %s", old.name, zone.name)
+        self._sidebar_zone = zone
+        if self._sidebar:
+            self._sidebar.set_sync_highlighted(zone == SidebarZone.SYNC)
+            self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER)
+            # Dim the game list selection when focus leaves LIST
+            self._sidebar.set_sidebar_focused(zone == SidebarZone.LIST)
+
+    # --- input dispatch ---
 
     def _on_action(self, action: GamepadAction):
-        handlers = {
-            GamepadAction.UP: self._nav_up,
-            GamepadAction.DOWN: self._nav_down,
-            GamepadAction.LEFT: self._nav_left,
-            GamepadAction.RIGHT: self._nav_right,
-            GamepadAction.SELECT: self._on_select,
-            GamepadAction.BACK: self.back_pressed.emit,
-            GamepadAction.START: self.start_pressed.emit,
-            GamepadAction.SHOULDER_L: self.source_filter_prev.emit,
-            GamepadAction.SHOULDER_R: self.source_filter_next.emit,
+        log.debug("action: %s  panel=%s  zone=%s  scrolling=%s  popup=%s",
+                  action.name, self._panel.name, self._sidebar_zone.name,
+                  self._scrolling, self._filter_popup_open)
+
+        # If filter popup is open, intercept navigation
+        if self._filter_popup_open:
+            self._handle_filter_popup(action)
+            return
+
+        _dispatch = {
+            GamepadAction.UP:         self._nav_up,
+            GamepadAction.DOWN:       self._nav_down,
+            GamepadAction.LEFT:       self._nav_left,
+            GamepadAction.RIGHT:      self._nav_right,
+            GamepadAction.SELECT:     self._on_select,
+            GamepadAction.BACK:       self._on_back,
+            GamepadAction.START:      self.start_pressed.emit,
+            GamepadAction.SHOULDER_L: self.shoulder_prev.emit,
+            GamepadAction.SHOULDER_R: self.shoulder_next.emit,
         }
-        handler = handlers.get(action)
+        handler = _dispatch.get(action)
         if handler:
             handler()
 
+    # --- sidebar navigation ---
+
     def _nav_up(self):
-        if self._current_focus == FocusPanel.SIDEBAR and self._sidebar_list:
-            self.scrolling_started.emit()
-            self._move_selection(-1)
+        if self._panel == FocusPanel.DETAIL:
+            if self._detail:
+                self._detail.focus_up()
+            return
+
+        if self._panel != FocusPanel.SIDEBAR:
+            return
+
+        if self._sidebar_zone == SidebarZone.LIST:
+            lst = self._sidebar_list
+            if lst and lst.currentRow() <= 0:
+                # At top of list — move to sync button
+                self._set_sidebar_zone(SidebarZone.SYNC)
+            else:
+                self._scroll_sidebar(-1)
+        elif self._sidebar_zone == SidebarZone.SYNC:
+            self._set_sidebar_zone(SidebarZone.FILTER)
+        # FILTER + UP: do nothing (already at top)
 
     def _nav_down(self):
-        if self._current_focus == FocusPanel.SIDEBAR and self._sidebar_list:
-            self.scrolling_started.emit()
-            self._move_selection(1)
+        if self._panel == FocusPanel.DETAIL:
+            if self._detail:
+                self._detail.focus_down()
+            return
+
+        if self._panel != FocusPanel.SIDEBAR:
+            return
+
+        if self._sidebar_zone == SidebarZone.FILTER:
+            self._set_sidebar_zone(SidebarZone.SYNC)
+        elif self._sidebar_zone == SidebarZone.SYNC:
+            self._set_sidebar_zone(SidebarZone.LIST)
+        else:
+            self._scroll_sidebar(1)
+
+    def _scroll_sidebar(self, delta: int):
+        lst = self._sidebar_list
+        if not lst or lst.count() == 0:
+            return
+
+        row = max(0, min(lst.count() - 1, lst.currentRow() + delta))
+        if row == lst.currentRow():
+            return
+
+        self._scrolling = True
+        log.debug("scroll: row %d -> %d  (delta=%d)", lst.currentRow(), row, delta)
+        lst.setCurrentRow(row)
+        lst.scrollToItem(lst.item(row))
+        item = lst.item(row)
+        if item:
+            lst.itemClicked.emit(item)
+
+        # Restart settle timer — detail loads once scrolling stops.
+        self._settle_timer.start()
+
+    def _on_direction_released(self):
+        log.debug("direction_released  scrolling=%s", self._scrolling)
+        if self._scrolling:
+            self._settle_timer.stop()
+            self._on_scroll_settled()
+
+    def _on_scroll_settled(self):
+        if not self._scrolling:
+            return
+        log.debug("scroll_settled — loading detail")
+        self._scrolling = False
+        if self._settle_callback:
+            self._settle_callback()
+
+    @property
+    def is_scrolling(self) -> bool:
+        return self._scrolling
+
+    # --- sidebar select ---
+
+    def _on_select(self):
+        if self._panel == FocusPanel.SIDEBAR:
+            if self._sidebar_zone == SidebarZone.SYNC:
+                if self._sidebar:
+                    self._sidebar.sync_button.click()
+            elif self._sidebar_zone == SidebarZone.FILTER:
+                self._open_filter_popup()
+        elif self._panel == FocusPanel.DETAIL and self._detail:
+            self._detail.activate_focused()
+
+    # --- filter popup ---
+
+    def _open_filter_popup(self):
+        if not self._sidebar:
+            return
+        combo = self._sidebar.source_filter
+        self._filter_popup_index = combo.currentIndex()
+        combo.showPopup()
+        self._filter_popup_open = True
+        log.debug("filter popup opened at index %d", self._filter_popup_index)
+
+    def _close_filter_popup(self, apply: bool):
+        if not self._sidebar:
+            return
+        combo = self._sidebar.source_filter
+        if apply:
+            combo.setCurrentIndex(self._filter_popup_index)
+            log.debug("filter popup: selected index %d", self._filter_popup_index)
+        combo.hidePopup()
+        self._filter_popup_open = False
+
+    def _handle_filter_popup(self, action: GamepadAction):
+        if not self._sidebar:
+            return
+        combo = self._sidebar.source_filter
+
+        if action == GamepadAction.UP:
+            idx = self._filter_popup_index - 1
+            while idx >= 0:
+                data = combo.itemData(idx)
+                if isinstance(data, str) and data.startswith("__separator"):
+                    idx -= 1
+                else:
+                    break
+            if idx >= 0:
+                self._filter_popup_index = idx
+                combo.view().setCurrentIndex(combo.model().index(idx, 0))
+
+        elif action == GamepadAction.DOWN:
+            idx = self._filter_popup_index + 1
+            while idx < combo.count():
+                data = combo.itemData(idx)
+                if isinstance(data, str) and data.startswith("__separator"):
+                    idx += 1
+                else:
+                    break
+            if idx < combo.count():
+                self._filter_popup_index = idx
+                combo.view().setCurrentIndex(combo.model().index(idx, 0))
+
+        elif action == GamepadAction.SELECT:
+            self._close_filter_popup(apply=True)
+
+        elif action == GamepadAction.BACK:
+            self._close_filter_popup(apply=False)
+
+    # --- detail navigation ---
 
     def _nav_left(self):
-        if self._current_focus == FocusPanel.DETAIL:
-            if self._detail_panel:
-                mgr = self._detail_panel.get_button_manager()
-                mgr.focus_prev()
-            else:
+        if self._panel == FocusPanel.DETAIL:
+            if self._detail and not self._detail.focus_prev_button():
                 self.set_focus(FocusPanel.SIDEBAR)
 
     def _nav_right(self):
-        if self._current_focus == FocusPanel.SIDEBAR:
-            self.set_focus(FocusPanel.DETAIL)
-        elif self._current_focus == FocusPanel.DETAIL and self._detail_panel:
-            mgr = self._detail_panel.get_button_manager()
-            mgr.focus_next()
+        if self._panel == FocusPanel.SIDEBAR:
+            if self._sidebar_zone == SidebarZone.LIST:
+                self.set_focus(FocusPanel.DETAIL)
+        elif self._panel == FocusPanel.DETAIL and self._detail:
+            self._detail.focus_next_button()
 
-    def _on_select(self):
-        if self._current_focus == FocusPanel.DETAIL and self._detail_panel:
-            mgr = self._detail_panel.get_button_manager()
-            mgr.activate_focused()
-        else:
-            self.select_pressed.emit()
-
-    def _move_selection(self, delta: int):
-        if not self._sidebar_list:
-            return
-
-        count = self._sidebar_list.count()
-        if count == 0:
-            return
-
-        current = self._sidebar_list.currentRow()
-        new_row = max(0, min(count - 1, current + delta))
-
-        if new_row != current:
-            self._sidebar_list.setCurrentRow(new_row)
-            self._sidebar_list.scrollToItem(self._sidebar_list.item(new_row))
-            item = self._sidebar_list.item(new_row)
-            if item:
-                self._sidebar_list.itemClicked.emit(item)
+    def _on_back(self):
+        if self._panel == FocusPanel.DETAIL:
+            self.set_focus(FocusPanel.SIDEBAR)
+        elif self._sidebar_zone != SidebarZone.LIST:
+            self._set_sidebar_zone(SidebarZone.LIST)

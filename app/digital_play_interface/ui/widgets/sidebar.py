@@ -12,7 +12,7 @@ from library import Game
 from saves.nextcloud import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
-    TEXT, TEXT_SECONDARY, BACKGROUND_HOVER,
+    TEXT, TEXT_SECONDARY, ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
 )
 from .nextcloud_status import NextcloudStatusIndicator
@@ -163,9 +163,7 @@ class Sidebar(QFrame):
         self.nextcloud_indicator = NextcloudStatusIndicator()
         status_row.addWidget(self.nextcloud_indicator)
 
-        self.sync_button = QPushButton("Sync")
-        self.sync_button.setFixedWidth(50)
-        self.sync_button.setStyleSheet(f"""
+        self._sync_btn_style = f"""
             QPushButton {{
                 background-color: #3d6a99;
                 color: {TEXT};
@@ -180,7 +178,20 @@ class Sidebar(QFrame):
             QPushButton:pressed {{
                 background-color: #2d5a89;
             }}
-        """)
+        """
+        self._sync_btn_style_highlight = f"""
+            QPushButton {{
+                background-color: #4a7fb3;
+                color: {TEXT};
+                border: none;
+                border-radius: 3px;
+                padding: 4px 8px;
+                font-size: 11px;
+            }}
+        """
+        self.sync_button = QPushButton("Sync")
+        self.sync_button.setFixedWidth(50)
+        self.sync_button.setStyleSheet(self._sync_btn_style)
         self.sync_button.clicked.connect(self.sync_requested.emit)
         status_row.addWidget(self.sync_button)
 
@@ -439,3 +450,33 @@ class Sidebar(QFrame):
                 self.visible_games_changed.emit(visible)
         finally:
             self._pending_visible_emit = False
+
+    # --- controller highlight ---
+
+    def set_sync_highlighted(self, highlighted: bool):
+        if highlighted:
+            self.sync_button.setStyleSheet(self._sync_btn_style_highlight)
+        else:
+            self.sync_button.setStyleSheet(self._sync_btn_style)
+
+    def set_filter_highlighted(self, highlighted: bool):
+        if highlighted:
+            self.source_filter.setStyleSheet(f"""
+                QComboBox {{
+                    background-color: {BACKGROUND_HOVER};
+                    color: {TEXT};
+                    border: 1px solid {ACCENT};
+                    padding: 8px;
+                    border-radius: 4px;
+                }}
+                QComboBox::drop-down {{ border: none; width: 24px; }}
+                QComboBox::down-arrow {{
+                    image: none;
+                    border-left: 4px solid transparent;
+                    border-right: 4px solid transparent;
+                    border-top: 6px solid {TEXT};
+                    margin-right: 8px;
+                }}
+            """)
+        else:
+            self.source_filter.setStyleSheet("")

@@ -49,7 +49,6 @@ class MainWindow(QMainWindow):
         # State
         self.games: list[Game] = []
         self._selected_game: Game | None = None
-        self._controller_scrolling = False
         self._nextcloud_poller: NextcloudPoller | None = None
         self._conflict_info: ConflictInfo | None = None
 
@@ -126,14 +125,15 @@ class MainWindow(QMainWindow):
         self.saves_service.restore_finished.connect(self._on_restore_finished)
 
         # Navigation
-        self.navigation.back_pressed.connect(lambda: self.navigation.set_focus(FocusPanel.SIDEBAR))
         self.navigation.start_pressed.connect(self._on_start_pressed)
         self.navigation.focus_changed.connect(self._on_focus_changed)
-        self.navigation.scrolling_started.connect(lambda: setattr(self, '_controller_scrolling', True))
-        self.navigation.direction_released.connect(self._on_direction_released)
+        self.navigation.shoulder_prev.connect(lambda: self._cycle_filter(-1))
+        self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
+        self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
         self.navigation.set_sidebar_list(self.sidebar.game_list)
+        self.navigation.set_sidebar(self.sidebar)
         self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
 
@@ -170,11 +170,10 @@ class MainWindow(QMainWindow):
 
     def _on_game_selected(self, game: Game):
         self._selected_game = game
-        if not self._controller_scrolling:
+        if not self.navigation.is_scrolling:
             self._load_game_detail(game)
 
-    def _on_direction_released(self):
-        self._controller_scrolling = False
+    def _on_scroll_settled(self):
         if self._selected_game:
             self._load_game_detail(self._selected_game)
 
@@ -329,6 +328,19 @@ class MainWindow(QMainWindow):
 
     def _on_focus_changed(self, panel: FocusPanel):
         self.sidebar.set_sidebar_focused(panel == FocusPanel.SIDEBAR)
+
+    def _cycle_filter(self, delta: int):
+        combo = self.sidebar.source_filter
+        idx = combo.currentIndex() + delta
+        # Skip separator items
+        while 0 <= idx < combo.count():
+            data = combo.itemData(idx)
+            if isinstance(data, str) and data.startswith("__separator"):
+                idx += delta
+            else:
+                break
+        if 0 <= idx < combo.count():
+            combo.setCurrentIndex(idx)
 
     # --- Cleanup ---
 

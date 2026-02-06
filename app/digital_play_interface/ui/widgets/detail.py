@@ -1,50 +1,28 @@
 """Game detail panel with hero, rankings, and action buttons."""
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize
+from enum import Enum, auto
+
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint
 from PyQt6.QtGui import QPixmap, QIcon
 from PyQt6.QtWidgets import (
     QScrollArea, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QStyle, QLabel,
+    QToolTip,
 )
 
 from library import Game
-from ..theme import TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style
+from ..theme import (
+    TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
+    PLAY_BUTTON_GREEN_HOVER, PLAY_BUTTON_GREEN, SETUP_BUTTON_GREY,
+)
 from .hero import HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
 from .rank_table import RankingsTable
 from .links import GameLinksSection
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 
 
-class ButtonFocusManager:
-    """Manages keyboard focus between buttons."""
-
-    def __init__(self, buttons: list[QPushButton], play_button: QPushButton):
-        self._buttons = buttons
-        self._play_button = play_button
-        self._current_index = 0
-
-    def focus_next(self):
-        visible = [b for b in self._buttons if b.isVisible()]
-        if not visible:
-            return
-        self._current_index = (self._current_index + 1) % len(visible)
-        visible[self._current_index].setFocus()
-
-    def focus_prev(self):
-        visible = [b for b in self._buttons if b.isVisible()]
-        if not visible:
-            return
-        self._current_index = (self._current_index - 1) % len(visible)
-        visible[self._current_index].setFocus()
-
-    def focus_play(self):
-        if self._play_button.isVisible():
-            self._play_button.setFocus()
-            self._current_index = self._buttons.index(self._play_button)
-
-    def activate_focused(self):
-        visible = [b for b in self._buttons if b.isVisible()]
-        if visible and 0 <= self._current_index < len(visible):
-            visible[self._current_index].click()
+class DetailZone(Enum):
+    LUDUSAVI = auto()
+    BUTTONS = auto()
 
 
 class GameDetail(QScrollArea):
@@ -58,6 +36,7 @@ class GameDetail(QScrollArea):
         super().__init__(parent)
         self.current_game: Game | None = None
         self._game_configured = False
+        self._detail_zone = DetailZone.BUTTONS
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -129,10 +108,8 @@ class GameDetail(QScrollArea):
         btn_row.addStretch()
         content_layout.addLayout(btn_row)
 
-        self._button_manager = ButtonFocusManager(
-            buttons=[self.play_btn, self.setup_btn, self.change_cover_btn],
-            play_button=self.play_btn,
-        )
+        self._action_buttons = [self.play_btn, self.setup_btn, self.change_cover_btn]
+        self._focus_index = 0
 
         # Gap between buttons and info section
         content_layout.addSpacing(24)
@@ -210,5 +187,114 @@ class GameDetail(QScrollArea):
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
 
-    def get_button_manager(self) -> ButtonFocusManager:
-        return self._button_manager
+    # --- controller button focus ---
+
+    def _visible_buttons(self) -> list[QPushButton]:
+        return [b for b in self._action_buttons if b.isVisible()]
+
+    def _update_button_highlight(self):
+        buttons = self._visible_buttons()
+        for i, btn in enumerate(buttons):
+            if i == self._focus_index:
+                if btn is self.play_btn and self._game_configured:
+                    btn.setStyleSheet(f"""
+                        QPushButton {{
+                            background-color: {PLAY_BUTTON_GREEN_HOVER};
+                            color: white; border: none; border-radius: 4px;
+                            padding: 6px 12px; font-size: 12px; font-weight: bold;
+                        }}
+                    """)
+                elif btn is self.play_btn:
+                    btn.setStyleSheet(get_play_button_style(False))
+                else:
+                    btn.setStyleSheet(f"""
+                        QPushButton {{
+                            background-color: rgba(64, 64, 64, 0.9);
+                            color: {TEXT}; border: none; border-radius: 4px;
+                            padding: 6px 12px; font-size: 12px;
+                        }}
+                    """)
+            else:
+                if btn is self.play_btn:
+                    btn.setStyleSheet(get_play_button_style(self._game_configured))
+                else:
+                    btn.setStyleSheet(SECONDARY_BTN_STYLE)
+
+    def _clear_button_highlight(self):
+        self.play_btn.setStyleSheet(get_play_button_style(self._game_configured))
+        self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+
+    def reset_button_focus(self):
+        self._detail_zone = DetailZone.BUTTONS
+        self._focus_index = 0
+        self._highlight_ludusavi(False)
+        self._update_button_highlight()
+
+    def clear_button_focus(self):
+        self._detail_zone = DetailZone.BUTTONS
+        self._focus_index = 0
+        self._highlight_ludusavi(False)
+        self._clear_button_highlight()
+
+    def focus_next_button(self) -> bool:
+        """Move focus right. Returns False if already at last button."""
+        buttons = self._visible_buttons()
+        if not buttons:
+            return False
+        if self._focus_index >= len(buttons) - 1:
+            return False
+        self._focus_index += 1
+        self._update_button_highlight()
+        return True
+
+    def focus_prev_button(self) -> bool:
+        """Move focus left. Returns False if already at first button."""
+        buttons = self._visible_buttons()
+        if not buttons:
+            return False
+        if self._focus_index <= 0:
+            return False
+        self._focus_index -= 1
+        self._update_button_highlight()
+        return True
+
+    def activate_focused_button(self):
+        buttons = self._visible_buttons()
+        if buttons and 0 <= self._focus_index < len(buttons):
+            buttons[self._focus_index].click()
+
+    # --- detail zone navigation (UP/DOWN) ---
+
+    def focus_up(self) -> bool:
+        """Move focus up within detail. Returns False if already at top."""
+        if self._detail_zone == DetailZone.BUTTONS:
+            self._detail_zone = DetailZone.LUDUSAVI
+            self._clear_button_highlight()
+            self._highlight_ludusavi(True)
+            return True
+        return False
+
+    def focus_down(self) -> bool:
+        """Move focus down within detail. Returns False if already at bottom."""
+        if self._detail_zone == DetailZone.LUDUSAVI:
+            self._detail_zone = DetailZone.BUTTONS
+            self._highlight_ludusavi(False)
+            self._update_button_highlight()
+            return True
+        return False
+
+    def activate_focused(self):
+        """Activate whatever is currently focused."""
+        if self._detail_zone == DetailZone.LUDUSAVI:
+            self.ludusavi_indicator.mousePressEvent(None)
+        else:
+            self.activate_focused_button()
+
+    def _highlight_ludusavi(self, highlighted: bool):
+        if highlighted:
+            # Show tooltip at the indicator's position
+            pos = self.ludusavi_indicator.mapToGlobal(QPoint(0, -10))
+            QToolTip.showText(pos, self.ludusavi_indicator.toolTip(), self.ludusavi_indicator)
+        else:
+            QToolTip.hideText()
