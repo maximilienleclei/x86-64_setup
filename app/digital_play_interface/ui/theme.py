@@ -246,9 +246,8 @@ QComboBox::drop-down {{
 
 QComboBox::down-arrow {{
     image: none;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 6px solid {TEXT};
+    width: 8px;
+    height: 5px;
     margin-right: 8px;
 }}
 
@@ -371,6 +370,32 @@ QSplitter::handle:vertical {{
 """
 
 
+def _create_combo_arrow() -> str:
+    """Create a small arrow PNG for QComboBox and return its path."""
+    from pathlib import Path
+    from PyQt6.QtGui import QPixmap, QPainter, QColor, QPolygonF
+    from PyQt6.QtCore import QPointF, Qt
+
+    path = Path(__file__).parent / "assets" / "combo_arrow.png"
+    path.parent.mkdir(exist_ok=True)
+    pixmap = QPixmap(8, 5)
+    pixmap.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(TEXT))
+    triangle = QPolygonF([QPointF(0, 0), QPointF(8, 0), QPointF(4, 5)])
+    painter.drawPolygon(triangle)
+    painter.end()
+    pixmap.save(str(path))
+    return str(path)
+
+
 def apply_theme(app):
     """Apply the dark theme to the application."""
-    app.setStyleSheet(DARK_THEME)
+    arrow_path = _create_combo_arrow()
+    stylesheet = DARK_THEME.replace(
+        "image: none;",
+        f"image: url({arrow_path});"
+    )
+    app.setStyleSheet(stylesheet)

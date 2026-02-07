@@ -13,7 +13,6 @@ from play.config import has_config
 from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus, is_available as nextcloud_available
 from saves.sessions import SyncState, ConflictInfo
 
-from .theme import DARK_THEME
 from .interface import ArtService, SavesService, launch_game
 from .widgets import Sidebar, GameDetail, LudusaviStatus
 from .widgets.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
@@ -64,7 +63,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Video Games Interface")
         self.setMinimumSize(1200, 700)
         self.resize(1400, 900)
-        self.setStyleSheet(DARK_THEME)
+        # Theme is applied at app level in apply_theme()
 
     def _setup_ui(self):
         central = QWidget()

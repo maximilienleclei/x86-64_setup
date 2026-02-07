@@ -470,13 +470,7 @@ class Sidebar(QFrame):
                     border-radius: 4px;
                 }}
                 QComboBox::drop-down {{ border: none; width: 24px; }}
-                QComboBox::down-arrow {{
-                    image: none;
-                    border-left: 4px solid transparent;
-                    border-right: 4px solid transparent;
-                    border-top: 6px solid {TEXT};
-                    margin-right: 8px;
-                }}
+                QComboBox::down-arrow {{ margin-right: 8px; }}
             """)
         else:
             self.source_filter.setStyleSheet("")
