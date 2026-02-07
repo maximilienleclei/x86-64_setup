@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
         log.info("Main window initialized")
 
     def _setup_window(self):
-        self.setWindowTitle("Video Games Interface")
+        self.setWindowTitle("Video Game Interface")
         self.setMinimumSize(1200, 700)
         self.resize(1400, 900)
         # Theme is applied at app level in apply_theme()
