@@ -1,11 +1,18 @@
 """Per-game launch configuration storage."""
 
 import json
+import socket
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-CONFIG_FILE = Path(__file__).parent / "launch.json"
+_SHARED_DRIVES = [
+    Path.home() / "local" / "storage" / drive
+    for drive in ("h", "i", "j")
+]
+
+SHARED_CONFIG_FILE = Path(__file__).parent / "launch_common.json"
+LOCAL_CONFIG_FILE = Path(__file__).parent / f"launch_{socket.gethostname()}.json"
 
 
 class LaunchType(Enum):
@@ -99,51 +106,93 @@ class LaunchConfig:
         return None
 
 
-# In-memory cache
-_configs: dict[str, LaunchConfig] = {}
-_loaded = False
+def _is_shared_config(config: LaunchConfig) -> bool:
+    """Check if config should be stored in the shared (cross-machine) file."""
+    if config.launch_type == LaunchType.STEAM:
+        return True
+    path_to_check = None
+    if config.launch_type == LaunchType.EXECUTABLE:
+        path_to_check = config.executable_path
+    elif config.launch_type == LaunchType.CUSTOM:
+        path_to_check = config.custom_command
+    if path_to_check:
+        for drive in _SHARED_DRIVES:
+            if path_to_check.startswith(str(drive)):
+                return True
+    return False
 
 
-def _load():
-    global _loaded
-    if _loaded:
-        return
-    if CONFIG_FILE.exists():
+def _load_file(path: Path) -> dict[str, LaunchConfig]:
+    configs = {}
+    if path.exists():
         try:
-            data = json.loads(CONFIG_FILE.read_text())
+            data = json.loads(path.read_text())
             for title, config_data in data.items():
                 try:
-                    _configs[title] = LaunchConfig.from_dict(config_data)
+                    configs[title] = LaunchConfig.from_dict(config_data)
                 except (KeyError, ValueError):
                     pass
         except json.JSONDecodeError:
             pass
+    return configs
+
+
+# In-memory caches
+_shared_configs: dict[str, LaunchConfig] = {}
+_local_configs: dict[str, LaunchConfig] = {}
+_loaded = False
+
+
+def _load():
+    global _loaded, _shared_configs, _local_configs
+    if _loaded:
+        return
+    _shared_configs = _load_file(SHARED_CONFIG_FILE)
+    _local_configs = _load_file(LOCAL_CONFIG_FILE)
     _loaded = True
 
 
-def _save():
-    data = {title: config.to_dict() for title, config in _configs.items()}
-    CONFIG_FILE.write_text(json.dumps(data, indent=2))
+def _save_shared():
+    data = {title: config.to_dict() for title, config in _shared_configs.items()}
+    SHARED_CONFIG_FILE.write_text(json.dumps(data, indent=2))
+
+
+def _save_local():
+    data = {title: config.to_dict() for title, config in _local_configs.items()}
+    LOCAL_CONFIG_FILE.write_text(json.dumps(data, indent=2))
 
 
 def get_config(normalized_title: str) -> LaunchConfig | None:
     _load()
-    return _configs.get(normalized_title)
+    return _local_configs.get(normalized_title) or _shared_configs.get(normalized_title)
 
 
 def set_config(normalized_title: str, config: LaunchConfig):
     _load()
-    _configs[normalized_title] = config
-    _save()
+    if _is_shared_config(config):
+        _shared_configs[normalized_title] = config
+        _save_shared()
+        if normalized_title in _local_configs:
+            del _local_configs[normalized_title]
+            _save_local()
+    else:
+        _local_configs[normalized_title] = config
+        _save_local()
+        if normalized_title in _shared_configs:
+            del _shared_configs[normalized_title]
+            _save_shared()
 
 
 def remove_config(normalized_title: str):
     _load()
-    if normalized_title in _configs:
-        del _configs[normalized_title]
-        _save()
+    if normalized_title in _shared_configs:
+        del _shared_configs[normalized_title]
+        _save_shared()
+    if normalized_title in _local_configs:
+        del _local_configs[normalized_title]
+        _save_local()
 
 
 def has_config(normalized_title: str) -> bool:
     _load()
-    return normalized_title in _configs
+    return normalized_title in _local_configs or normalized_title in _shared_configs
