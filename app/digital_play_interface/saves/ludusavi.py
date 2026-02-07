@@ -237,7 +237,7 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path) -> bool:
 
 def sanitize_game_title(title: str) -> str:
     """Sanitize a game title for use as a folder name."""
-    for char in ['/', '\\', '?', '*', '"', '<', '>', '|']:
+    for char in ['/', '\\', '?', '*', '"', '<', '>', '|', ':']:
         title = title.replace(char, '_')
     return title
 

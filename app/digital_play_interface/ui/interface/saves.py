@@ -128,6 +128,15 @@ class SavesService(QObject):
         """Get the latest backup session ID from other machines."""
         return self._analyzer.get_backup_session_id(game_title)
 
+    def load_status_history(self, game_title: str) -> list[tuple[str, str]]:
+        """Load persisted status history as (iso_timestamp, status_text) tuples."""
+        entries = self._storage.load_status_history(game_title)
+        return [(e["timestamp"], e["status"]) for e in entries]
+
+    def append_status_history(self, game_title: str, status_text: str):
+        """Persist a new status entry (keeps last 5)."""
+        self._storage.append_status_history(game_title, status_text)
+
     def mark_needs_backup(self, game_title: str):
         """Mark game as having unsaved local changes (dirty flag)."""
         self._storage.set_needs_backup(game_title)

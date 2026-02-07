@@ -157,7 +157,7 @@ class MainWindow(QMainWindow):
                     LAST_PLAYED_MARKER.unlink()
                     if last_title:
                         log.info(f"Post-game backup for '{last_title}'")
-                        self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+                        self._set_ludusavi_status(LudusaviStatus.BACKING_UP, last_title)
                         self.saves_service.backup_game_async(last_title)
                 except OSError as e:
                     log.warning(f"Failed to read last played marker: {e}")
@@ -165,6 +165,14 @@ class MainWindow(QMainWindow):
                 # Fresh open — restore all saves from backup
                 log.info("Fresh launch, restoring all saves")
                 self.saves_service.restore_all_async()
+
+    # --- Ludusavi Status ---
+
+    def _set_ludusavi_status(self, status: LudusaviStatus, game_title: str | None = None):
+        """Update indicator and persist to status history if a new entry was added."""
+        text = self.game_detail.set_ludusavi_status(status)
+        if text and game_title and self.saves_service.is_available and status != LudusaviStatus.NO_BACKUP:
+            self.saves_service.append_status_history(game_title, text)
 
     # --- Game Selection ---
 
@@ -186,8 +194,12 @@ class MainWindow(QMainWindow):
         self.art_service.load_logo(game.id, game.title, game.normalized_title)
 
         # Check save status (instant — uses session system, no subprocess)
-        self.game_detail.ludusavi_indicator.clear_history()
         self._conflict_info = None
+        if self.saves_service.is_available:
+            history = self.saves_service.load_status_history(game.title)
+            self.game_detail.ludusavi_indicator.set_history(history)
+        else:
+            self.game_detail.ludusavi_indicator.set_history([])
 
         if self.saves_service.is_available:
             sync_state, conflict_info = self.saves_service.get_sync_state(game.title)
@@ -197,13 +209,13 @@ class MainWindow(QMainWindow):
             if sync_state == SyncState.BACKUP_AHEAD:
                 session_id = self.saves_service.get_backup_session_id(game.title)
                 if session_id:
-                    self.game_detail.set_ludusavi_status(LudusaviStatus.RESTORING)
+                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
                     self.saves_service.restore_and_update_session(game.title, session_id)
                     return
         else:
             status = LudusaviStatus.NO_BACKUP
 
-        self.game_detail.set_ludusavi_status(status)
+        self._set_ludusavi_status(status, game.title)
 
     # --- Art ---
 
@@ -279,13 +291,13 @@ class MainWindow(QMainWindow):
 
     def _on_sync_requested(self):
         if self._selected_game and self.saves_service.is_available:
-            self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, self._selected_game.title)
             self.saves_service.backup_game_async(self._selected_game.title)
         self.sidebar.set_last_synced(datetime.now().strftime("%H:%M"))
 
     def _on_retry_backup(self):
         if self._selected_game and self.saves_service.is_available:
-            self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, self._selected_game.title)
             self.saves_service.backup_game_async(self._selected_game.title)
 
     def _on_conflict_clicked(self):
@@ -302,10 +314,10 @@ class MainWindow(QMainWindow):
         self.saves_service.resolve_conflict(title, chosen_id, discarded_id)
 
         if chosen_id == self._conflict_info.backup_session.session_id:
-            self.game_detail.set_ludusavi_status(LudusaviStatus.RESTORING)
+            self._set_ludusavi_status(LudusaviStatus.RESTORING, title)
             self.saves_service.restore_and_update_session(title, chosen_id)
         else:
-            self.game_detail.set_ludusavi_status(LudusaviStatus.BACKING_UP)
+            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, title)
             self.saves_service.backup_game_async(title)
 
         self._conflict_info = None
@@ -313,16 +325,16 @@ class MainWindow(QMainWindow):
     def _on_backup_finished(self, title: str, result):
         if self._selected_game and self._selected_game.title == title:
             if result.success:
-                self.game_detail.set_ludusavi_status(LudusaviStatus.SYNCED)
+                self._set_ludusavi_status(LudusaviStatus.SYNCED, title)
             else:
-                self.game_detail.set_ludusavi_status(LudusaviStatus.FAILED)
+                self._set_ludusavi_status(LudusaviStatus.FAILED, title)
 
     def _on_restore_finished(self, title: str, result):
         if self._selected_game and self._selected_game.title == title:
             if result.success:
-                self.game_detail.set_ludusavi_status(LudusaviStatus.SYNCED)
+                self._set_ludusavi_status(LudusaviStatus.SYNCED, title)
             else:
-                self.game_detail.set_ludusavi_status(LudusaviStatus.FAILED)
+                self._set_ludusavi_status(LudusaviStatus.FAILED, title)
 
     # --- Navigation ---
 

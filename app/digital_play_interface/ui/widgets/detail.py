@@ -172,8 +172,8 @@ class GameDetail(QScrollArea):
             self.title_label.setText(self.current_game.title)
             self.title_label.show()
 
-    def set_ludusavi_status(self, status: LudusaviStatus):
-        self.ludusavi_indicator.set_status(status)
+    def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:
+        return self.ludusavi_indicator.set_status(status)
 
     def _on_play_clicked(self):
         if self.current_game:

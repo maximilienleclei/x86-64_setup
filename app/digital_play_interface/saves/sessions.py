@@ -190,6 +190,8 @@ class SessionStorage:
             return True
         if filename.startswith("needs_backup_") and filename.endswith(".flag"):
             return True
+        if filename.startswith("status_history_") and filename.endswith(".json"):
+            return True
         return False
 
     def load_current_session_info(self, game_title: str, hostname: str | None = None) -> CurrentSessionInfo | None:
@@ -277,6 +279,33 @@ class SessionStorage:
         if flag_path.exists():
             flag_path.unlink()
 
+    # --- Status history ---
+
+    def _get_status_history_path(self, game_title: str) -> Path:
+        return self.get_game_backup_path(game_title) / f"status_history_{self._machine_name}.json"
+
+    def load_status_history(self, game_title: str) -> list[dict]:
+        """Load persisted status history entries for a game."""
+        path = self._get_status_history_path(game_title)
+        if not path.exists():
+            return []
+        try:
+            return json.loads(path.read_text())
+        except (json.JSONDecodeError, OSError):
+            return []
+
+    def append_status_history(self, game_title: str, status_text: str):
+        """Append a status entry and keep only the last 5."""
+        history = self.load_status_history(game_title)
+        history.append({
+            "timestamp": datetime.now().isoformat(),
+            "status": status_text,
+        })
+        history = history[-5:]
+        path = self._get_status_history_path(game_title)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(history))
+
 
 # === Tracker ===
 
@@ -330,7 +359,44 @@ class SessionTracker:
             last_synced_session_id=current_info.last_synced_session_id if current_info else None,
         )
         self._storage.save_current_session_info(game_title, new_info)
+        self._prune_old_sessions(game_title)
         return new_session
+
+    def _prune_old_sessions(self, game_title: str):
+        """Delete session snapshots that all devices have moved past.
+
+        Finds sessions that are ancestors of every device's current tip
+        and removes their on-disk snapshots (the tree metadata is kept).
+        """
+        tree = self._storage.load_merged_session_history(game_title)
+        if tree is None:
+            return
+
+        all_current = self._storage.get_all_current_sessions(game_title)
+        if not all_current:
+            return
+
+        tip_ids = {info.current_session_id for info in all_current.values()}
+
+        # Ancestor sets for each tip — intersect to find common ancestors
+        ancestor_sets = [set(tree.get_ancestors(tip_id)) for tip_id in tip_ids]
+        safe_to_delete = ancestor_sets[0]
+        for ancestors in ancestor_sets[1:]:
+            safe_to_delete &= ancestors
+
+        # Never delete a session a device is currently on
+        safe_to_delete -= tip_ids
+
+        if not safe_to_delete:
+            return
+
+        sessions_dir = self._storage.get_sessions_dir(game_title)
+        if not sessions_dir.exists():
+            return
+
+        for item in sessions_dir.iterdir():
+            if item.is_dir() and item.name in safe_to_delete:
+                shutil.rmtree(item)
 
     def _migrate_existing_backup(self, game_title: str) -> SaveSession | None:
         game_backup_path = self._storage.get_game_backup_path(game_title)

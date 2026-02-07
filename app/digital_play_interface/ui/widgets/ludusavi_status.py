@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import QLabel
 
 from ..theme import TEXT_SECONDARY
 
+MAX_HISTORY = 5
+
 
 class LudusaviStatus(Enum):
     """Save backup status states."""
@@ -46,15 +48,29 @@ class LudusaviStatusIndicator(QLabel):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._update_display()
 
-    def set_status(self, status: LudusaviStatus):
-        self._status = status
-        _, text = STATUS_STYLES[status]
-        if not self._history or self._history[-1][1] != text:
-            self._history.append((datetime.now().strftime("%H:%M"), text))
+    def set_history(self, history: list[tuple[str, str]]):
+        """Load history from storage. Entries are (iso_timestamp, status_text)."""
+        self._history = history[-MAX_HISTORY:]
         self._update_display()
 
-    def clear_history(self):
-        self._history.clear()
+    def set_status(self, status: LudusaviStatus) -> str | None:
+        """Update status. Returns status text if a new entry was added."""
+        self._status = status
+        _, text = STATUS_STYLES[status]
+        added = None
+        if not self._history or self._history[-1][1] != text:
+            self._history.append((datetime.now().isoformat(), text))
+            self._history = self._history[-MAX_HISTORY:]
+            added = text
+        self._update_display()
+        return added
+
+    def _format_timestamp(self, iso_ts: str) -> str:
+        try:
+            dt = datetime.fromisoformat(iso_ts)
+            return dt.strftime("%b %d %H:%M")
+        except (ValueError, TypeError):
+            return iso_ts
 
     def _update_display(self):
         color, text = STATUS_STYLES[self._status]
@@ -70,7 +86,10 @@ class LudusaviStatusIndicator(QLabel):
         """)
 
         if self._history:
-            tooltip_lines = [f"{time}  {status}" for time, status in reversed(self._history)]
+            tooltip_lines = [
+                f"{self._format_timestamp(ts)}  {status}"
+                for ts, status in reversed(self._history)
+            ]
             self.setToolTip("\n".join(tooltip_lines))
         else:
             self.setToolTip("")
