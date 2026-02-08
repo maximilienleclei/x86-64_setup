@@ -136,13 +136,12 @@ def _setup_torrent_scanner(username: str, home: Path) -> None:
     scanner_src = project_root / "scripts/torrent_scanner.py"
     write_file(build_path("/usr/local/bin/torrent-scanner"), scanner_src.read_text(), mode=0o755)
 
-    # Systemd user service (only runs when qBittorrent is open)
+    # Systemd user service
     service = """[Unit]
 Description=Scan ~/cloud/torrent/ and add new torrents to qBittorrent
 
 [Service]
 Type=oneshot
-ExecCondition=/usr/bin/pgrep -x qbittorrent
 ExecStart=/usr/local/bin/torrent-scanner
 """
     write_file(home / ".config/systemd/user/torrent-scanner.service", service)

@@ -7,8 +7,8 @@ Directory structure determines save path:
 """
 
 import json
+import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -30,14 +30,6 @@ def _save_state(state: set[str]) -> None:
     STATE_FILE.write_text(json.dumps(sorted(state)))
 
 
-def _api_available() -> bool:
-    try:
-        urllib.request.urlopen(f"{API}/app/version", timeout=2)
-        return True
-    except Exception:
-        return False
-
-
 def _add_torrent(torrent_path: Path, save_path: str, category: str) -> bool:
     boundary = "----TorrentScannerBoundary"
     parts = []
@@ -56,6 +48,7 @@ def _add_torrent(torrent_path: Path, save_path: str, category: str) -> bool:
         ("savepath", save_path),
         ("category", category),
         ("autoTMM", "false"),
+        ("stopped", "true"),
     ]:
         parts.append(f"--{boundary}\r\n".encode())
         parts.append(
@@ -75,12 +68,19 @@ def _add_torrent(torrent_path: Path, save_path: str, category: str) -> bool:
     try:
         resp = urllib.request.urlopen(req, timeout=10)
         return resp.status == 200
-    except Exception:
+    except Exception as e:
+        print(f"Failed to add {torrent_path.name}: {e}", file=sys.stderr)
         return False
 
 
 def scan() -> None:
-    if not WATCH_ROOT.exists() or not _api_available():
+    if not WATCH_ROOT.exists():
+        return
+
+    # Check API availability - retry-friendly (no early exit on transient failure)
+    try:
+        urllib.request.urlopen(f"{API}/app/version", timeout=2)
+    except Exception:
         return
 
     state = _load_state()
