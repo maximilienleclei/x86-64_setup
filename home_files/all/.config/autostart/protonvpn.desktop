@@ -1,7 +1,5 @@
 [Desktop Entry]
+Name=ProtonVPN
+Exec=/usr/bin/protonvpn-app
 Type=Application
-Name=Proton VPN
-Exec=protonvpn connect --p2p
-Icon=protonvpn
-Comment=Proton VPN Client
-X-KDE-autostart-after=panel
+X-KDE-autostart-phase=2

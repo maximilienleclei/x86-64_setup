@@ -1,8 +1,8 @@
-from utils.shell import chroot, HostName
+from utils.shell import chroot, write_file, user_home, HostName
 from utils.hosts import get_host_config
 
 
-def i_enable_services(hostname: HostName) -> None:
+def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
     host = get_host_config(hostname)
 
@@ -14,6 +14,13 @@ def i_enable_services(hostname: HostName) -> None:
     chroot("systemctl enable NetworkManager")
     # Bluetooth daemon
     chroot("systemctl enable bluetooth")
+
+    # Mask gnome-keyring socket so PAM handles startup and auto-unlocks with login password
+    home = user_home(username)
+    mask_dir = home / ".config/systemd/user"
+    mask_dir.mkdir(parents=True, exist_ok=True)
+    (mask_dir / "gnome-keyring-daemon.socket").symlink_to("/dev/null")
+    chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
 
     # TLP power management (laptop only)
     if host.needs_tlp:

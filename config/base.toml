@@ -19,7 +19,7 @@ persisting_dirs = [
     "~/.config/BraveSoftware",
     "~/.config/jdownloader",
     "~/.config/Nextcloud",
-    "~/.config/Proton",
+    "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
     "~/.local/share/Nextcloud",
     "~/.local/share/Steam",
@@ -60,8 +60,7 @@ extra = [
     "ludusavi-bin",
     "nextcloud-client",
     "plasma-meta",          # Without: no desktop environment (no GUI)
-    "proton-pass-bin",
-    "proton-vpn-cli",
+    "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
     "python",
     "python-dbus",

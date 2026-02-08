@@ -51,7 +51,7 @@ if __name__ == "__main__":
         f_setup_bootloader(config.main_disk, config.kernel)
         g_setup_user(config.username, config.password_hash)
         h_install_packages(config.packages.extra, config.username)
-        i_enable_services(config.hostname)
+        i_enable_services(config.username, config.hostname)
         j_configure_locale(config.hostname)
         k_configure_gpu(config.hostname)
         l_configure_power(config.hostname)
