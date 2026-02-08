@@ -1,22 +1,16 @@
-from __future__ import annotations
-from typing import TYPE_CHECKING
 from utils.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, LaptopConfig
 from utils.shell import chroot, write_file, build_path, user_home, HostName
-
-if TYPE_CHECKING:
-    from config.config import VolumeStorageConfig
 
 
 def o_configure_desktop(
     username: str,
     hostname: HostName,
     storage_letter: str | None,
-    volume_storage: list[VolumeStorageConfig],
 ) -> None:
     """Configure desktop environment settings (KDE, gamemode session)."""
     host = get_host_config(hostname)
     _setup_kde_settings(username)
-    _setup_dolphin_places(username, storage_letter, volume_storage)
+    _setup_dolphin_places(username, storage_letter)
     _setup_gamemode_sessions(host, username)
     _setup_sddm_default_session(username, host)
 
@@ -64,43 +58,38 @@ def _setup_kde_settings(username: str) -> None:
            " --group Configuration --group General --key launchers ''")
 
 
-def _setup_dolphin_places(
-    username: str,
-    storage_letter: str | None,
-    volume_storage: list[VolumeStorageConfig],
-) -> None:
-    """Add storage mount points to Dolphin's sidebar places."""
-    storage_paths: list[tuple[str, str]] = []
+def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
+    """Add main disk storage path to Dolphin's sidebar places.
 
-    if storage_letter:
-        storage_paths.append((storage_letter, f"/home/{username}/local/storage/{storage_letter}"))
-
-    for vol in volume_storage:
-        mount_point = vol.mount_point
-        if mount_point.startswith("~/"):
-            mount_point = mount_point.replace("~/", f"/home/{username}/", 1)
-        storage_paths.append((vol.label, mount_point))
-
-    if not storage_paths:
+    Generates user-places.xbel with the KDE default places plus the
+    storage entry so it appears in Dolphin's sidebar on first login.
+    """
+    if not storage_letter:
         return
 
-    bookmarks = ""
-    for i, (label, path) in enumerate(storage_paths):
-        bookmarks += f""" <bookmark href="file://{path}">
-  <title>{label.upper()}</title>
-  <info>
-   <metadata owner="http://freedesktop.org">
-    <bookmark:icon name="drive-harddisk"/>
-   </metadata>
-   <metadata owner="http://www.kde.org">
-    <ID>storage/{i}</ID>
-    <isSystemItem>false</isSystemItem>
-   </metadata>
-  </info>
- </bookmark>
-"""
+    home = f"/home/{username}"
 
-    xbel_content = f"""<?xml version="1.0" encoding="UTF-8"?>
+    # KDE default places
+    defaults = [
+        ("Home",      home,               "user-home",        True),
+        ("Desktop",   f"{home}/Desktop",   "user-desktop",     True),
+        ("Documents", f"{home}/Documents", "folder-documents", True),
+        ("Downloads", f"{home}/Downloads", "folder-downloads", True),
+        ("Music",     f"{home}/Music",     "folder-music",     True),
+        ("Pictures",  f"{home}/Pictures",  "folder-pictures",  True),
+        ("Videos",    f"{home}/Videos",    "folder-videos",    True),
+    ]
+
+    bookmarks = ""
+    for idx, (title, path, icon, is_system) in enumerate(defaults):
+        bookmarks += _xbel_bookmark(title, path, icon, f"default/{idx}", is_system)
+
+    # Storage entry
+    storage_path = f"{home}/local/storage/{storage_letter}"
+    bookmarks += _xbel_bookmark(storage_letter, storage_path, "drive-harddisk", "storage/0", False)
+
+    xbel_content = f"""\
+<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xbel>
 <xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks" xmlns:kdepriv="http://www.kde.org/kdepriv" xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">
  <info>
@@ -113,7 +102,25 @@ def _setup_dolphin_places(
 
     places_path = user_home(username) / ".local/share/user-places.xbel"
     write_file(places_path, xbel_content)
-    chroot(f"chown {username}:{username} /home/{username}/.local/share/user-places.xbel")
+    chroot(f"chown {username}:{username} {home}/.local/share/user-places.xbel")
+
+
+def _xbel_bookmark(title: str, path: str, icon: str, entry_id: str, is_system: bool) -> str:
+    """Generate a single XBEL bookmark entry."""
+    system_str = "true" if is_system else "false"
+    return f""" <bookmark href="file://{path}">
+  <title>{title}</title>
+  <info>
+   <metadata owner="http://freedesktop.org">
+    <bookmark:icon name="{icon}"/>
+   </metadata>
+   <metadata owner="http://www.kde.org">
+    <ID>{entry_id}</ID>
+    <isSystemItem>{system_str}</isSystemItem>
+   </metadata>
+  </info>
+ </bookmark>
+"""
 
 
 def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
