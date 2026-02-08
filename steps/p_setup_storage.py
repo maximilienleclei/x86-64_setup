@@ -24,7 +24,7 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         storage_mount_points.append(mount_point)
 
         # Add fstab entry for @storage subvolume
-        persist_dep = f"x-systemd.requires-mounts-for=/home/{username}/local"
+        persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
         mount_options = f"compress=zstd:1,discard=async,noatime,subvol=@storage,{persist_dep}"
         fstab_entry = f"/dev/mapper/root {mount_point} btrfs {mount_options} 0 0\n"
         _append_to_fstab(fstab_entry)
@@ -37,9 +37,9 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         storage_mount_points.append(mount_point)
 
         # Build mount options
-        # x-systemd.requires-mounts-for ensures storage mounts wait for persist bind mount
+        # x-systemd.requires ensures storage mounts wait for persist bind mount service
         is_usb = storage.path.startswith("/dev/disk/by-id/usb-")
-        persist_dep = f"x-systemd.requires-mounts-for=/home/{username}/local"
+        persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
         base_options = f"nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5,{persist_dep}"
         if is_usb:
             base_options += ",noauto"
