@@ -22,9 +22,6 @@ def init() -> None:
         d.mkdir(parents=True, exist_ok=True)
         print(f"  {d}")
 
-    export_dir = HOME / "cloud/torrent-export"
-    export_dir.mkdir(parents=True, exist_ok=True)
-    print(f"  {export_dir}")
     print("\nDone. Nextcloud will sync these across all hosts.")
 
 

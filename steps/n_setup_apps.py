@@ -118,7 +118,6 @@ def _setup_qbittorrent(
     all_letters = ["d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
     for letter in all_letters:
         (home / f"cloud/torrent/{letter}").mkdir(parents=True, exist_ok=True)
-    (home / "cloud/torrent-export").mkdir(parents=True, exist_ok=True)
 
     _setup_torrent_scanner(username, home)
 
@@ -210,8 +209,6 @@ Session\\DefaultSavePath={default_save}
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=false
 Session\\StartPaused=false
-Session\\TorrentExportDirectory=/home/{username}/cloud/torrent-export
-
 [Core]
 AutoDeleteAddedTorrentFile=Never
 
