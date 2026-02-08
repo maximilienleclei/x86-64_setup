@@ -14,7 +14,7 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
     All mount points are owned by the user for home-like access.
     """
     storage_mount_points: list[str] = []
-    usb_devices: list[tuple[str, str]] = []
+    usb_devices: list[tuple[str, str, str]] = []
 
     # Handle @storage subvolume mount if storage_letter is set
     if storage_letter:
@@ -48,17 +48,17 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         else:
             mount_options = f"defaults,{base_options}"
 
-        fstab_entry = f"{storage.path} {mount_point} {storage.filesystem} {mount_options} 0 2\n"
+        fstab_entry = f"{storage.path} {mount_point} {storage.filesystem} {mount_options} 0 0\n"
         _append_to_fstab(fstab_entry)
 
         # Track USB devices for udev rules
         if storage.path.startswith("/dev/disk/by-id/usb-"):
             serial = storage.path.replace("/dev/disk/by-id/usb-", "").replace("-part1", "")
-            mount_unit = mount_point.replace("/", "-")[1:] + ".mount"
-            usb_devices.append((serial, mount_unit))
+            usb_devices.append((serial, storage.label, mount_point))
 
     _create_ownership_service(storage_mount_points, username)
     _create_usb_udev_rules(usb_devices)
+    _create_usb_boot_mount_service(usb_devices)
     _configure_udisks2()
 
 
@@ -102,17 +102,64 @@ WantedBy=multi-user.target
     chroot("systemctl enable fix-storage-ownership.service")
 
 
-def _create_usb_udev_rules(usb_devices: list[tuple[str, str]]) -> None:
-    """Create udev rules to auto-mount USB devices on insertion."""
+def _create_usb_udev_rules(usb_devices: list[tuple[str, str, str]]) -> None:
+    """Create udev rules and mount services for USB auto-mount.
+
+    Uses SYSTEMD_WANTS to trigger a simple mount service per drive,
+    avoiding the blockdev@ dependency issues with fstab-generated units.
+    """
     if not usb_devices:
         return
 
     rules = "# Auto-mount USB storage devices on insertion\n"
-    for serial, mount_unit in usb_devices:
-        rules += f'ACTION=="add", SUBSYSTEM=="block", ENV{{ID_FS_UUID}}=="*", ENV{{ID_SERIAL}}=="{serial}", ENV{{DEVTYPE}}=="partition", RUN+="/usr/bin/systemctl start {mount_unit}"\n'
+    for serial, label, mount_point in usb_devices:
+        service = f"mount-usb-{label}.service"
+        rules += f'ACTION=="add", SUBSYSTEM=="block", ENV{{ID_FS_UUID}}=="*", ENV{{ID_SERIAL}}=="{serial}", ENV{{DEVTYPE}}=="partition", TAG+="systemd", ENV{{SYSTEMD_WANTS}}="{service}"\n'
+
+        service_content = f"""[Unit]
+Description=Mount USB storage {label}
+
+[Service]
+Type=oneshot
+ExecStart=/bin/mount {mount_point}
+"""
+        service_path = build_path(f"/etc/systemd/system/{service}")
+        write_file(service_path, service_content)
 
     udev_path = build_path("/etc/udev/rules.d/99-usb-automount.rules")
     write_file(udev_path, rules)
+
+
+def _create_usb_boot_mount_service(usb_devices: list[tuple[str, str, str]]) -> None:
+    """Create systemd service to mount USB drives already connected at boot.
+
+    Udev add events fire before fstab-generator creates mount units,
+    so drives present at boot miss auto-mount. This service picks
+    them up once the system is ready.
+    """
+    if not usb_devices:
+        return
+
+    mount_cmds = " ".join(
+        f"mount {mp} 2>/dev/null;" for _, _, mp in usb_devices
+    )
+
+    service_content = f"""[Unit]
+Description=Mount USB storage devices present at boot
+After=local-fs.target mount-persisting-dirs.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c '{mount_cmds}'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+    service_path = build_path("/etc/systemd/system/mount-usb-storage-at-boot.service")
+    write_file(service_path, service_content)
+    chroot("systemctl enable mount-usb-storage-at-boot.service")
 
 
 def _configure_udisks2() -> None:
