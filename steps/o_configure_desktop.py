@@ -1,11 +1,22 @@
+from __future__ import annotations
+from typing import TYPE_CHECKING
 from utils.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, LaptopConfig
-from utils.shell import chroot, write_file, build_path, HostName
+from utils.shell import chroot, write_file, build_path, user_home, HostName
+
+if TYPE_CHECKING:
+    from config.config import VolumeStorageConfig
 
 
-def o_configure_desktop(username: str, hostname: HostName) -> None:
+def o_configure_desktop(
+    username: str,
+    hostname: HostName,
+    storage_letter: str | None,
+    volume_storage: list[VolumeStorageConfig],
+) -> None:
     """Configure desktop environment settings (KDE, gamemode session)."""
     host = get_host_config(hostname)
     _setup_kde_settings(username)
+    _setup_dolphin_places(username, storage_letter, volume_storage)
     _setup_gamemode_sessions(host, username)
     _setup_sddm_default_session(username, host)
 
@@ -51,6 +62,58 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc"
            " --group Containments --group 4 --group Applets --group 7"
            " --group Configuration --group General --key launchers ''")
+
+
+def _setup_dolphin_places(
+    username: str,
+    storage_letter: str | None,
+    volume_storage: list[VolumeStorageConfig],
+) -> None:
+    """Add storage mount points to Dolphin's sidebar places."""
+    storage_paths: list[tuple[str, str]] = []
+
+    if storage_letter:
+        storage_paths.append((storage_letter, f"/home/{username}/local/storage/{storage_letter}"))
+
+    for vol in volume_storage:
+        mount_point = vol.mount_point
+        if mount_point.startswith("~/"):
+            mount_point = mount_point.replace("~/", f"/home/{username}/", 1)
+        storage_paths.append((vol.label, mount_point))
+
+    if not storage_paths:
+        return
+
+    bookmarks = ""
+    for i, (label, path) in enumerate(storage_paths):
+        bookmarks += f""" <bookmark href="file://{path}">
+  <title>{label.upper()}</title>
+  <info>
+   <metadata owner="http://freedesktop.org">
+    <bookmark:icon name="drive-harddisk"/>
+   </metadata>
+   <metadata owner="http://www.kde.org">
+    <ID>storage/{i}</ID>
+    <isSystemItem>false</isSystemItem>
+   </metadata>
+  </info>
+ </bookmark>
+"""
+
+    xbel_content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE xbel>
+<xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks" xmlns:kdepriv="http://www.kde.org/kdepriv" xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">
+ <info>
+  <metadata owner="http://www.kde.org">
+   <kde_places_version>4</kde_places_version>
+  </metadata>
+ </info>
+{bookmarks}</xbel>
+"""
+
+    places_path = user_home(username) / ".local/share/user-places.xbel"
+    write_file(places_path, xbel_content)
+    chroot(f"chown {username}:{username} /home/{username}/.local/share/user-places.xbel")
 
 
 def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
