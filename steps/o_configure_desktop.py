@@ -53,9 +53,9 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} balooctl6 disable")
 
     # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
-    chroot(f"sudo -u {username} kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc"
-           " --group Containments --group 4 --group Applets --group 7"
-           " --group Configuration --group General --key launchers ''")
+    # Patch the plasmoid default config so Plasma starts with no pinned apps
+    chroot("sed -i 's|<default>applications:systemsettings.desktop.*</default>|<default></default>|'"
+           " /usr/share/plasma/plasmoids/org.kde.plasma.icontasks/contents/config/main.xml")
 
 
 def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
