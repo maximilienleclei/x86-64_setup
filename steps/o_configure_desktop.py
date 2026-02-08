@@ -71,22 +71,28 @@ def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
 
     # KDE default places
     defaults = [
-        ("Home",      home,               "user-home",        True),
-        ("Desktop",   f"{home}/Desktop",   "user-desktop",     True),
-        ("Documents", f"{home}/Documents", "folder-documents", True),
-        ("Downloads", f"{home}/Downloads", "folder-downloads", True),
-        ("Music",     f"{home}/Music",     "folder-music",     True),
-        ("Pictures",  f"{home}/Pictures",  "folder-pictures",  True),
-        ("Videos",    f"{home}/Videos",    "folder-videos",    True),
+        ("Home",      f"file://{home}",               "user-home",        True),
+        ("Desktop",   f"file://{home}/Desktop",        "user-desktop",     True),
+        ("Documents", f"file://{home}/Documents",      "folder-documents", True),
+        ("Downloads", f"file://{home}/Downloads",      "folder-downloads", True),
+        ("Music",     f"file://{home}/Music",          "folder-music",     True),
+        ("Pictures",  f"file://{home}/Pictures",       "folder-pictures",  True),
+        ("Videos",    f"file://{home}/Videos",          "folder-videos",    True),
     ]
 
     bookmarks = ""
-    for idx, (title, path, icon, is_system) in enumerate(defaults):
-        bookmarks += _xbel_bookmark(title, path, icon, f"default/{idx}", is_system)
+    for idx, (title, href, icon, is_system) in enumerate(defaults):
+        bookmarks += _xbel_bookmark(title, href, icon, f"default/{idx}", is_system)
 
     # Storage entry
-    storage_path = f"{home}/local/storage/{storage_letter}"
-    bookmarks += _xbel_bookmark(storage_letter, storage_path, "drive-harddisk", "storage/0", False)
+    storage_href = f"file://{home}/local/storage/{storage_letter}"
+    bookmarks += _xbel_bookmark(storage_letter, storage_href, "drive-harddisk", "storage/0", False)
+
+    # Hide "Recent" entries from Dolphin sidebar
+    bookmarks += _xbel_bookmark("Recent Files", "recentlyused:/files",
+                                "document-open-recent", "recent-files", True, hidden=True)
+    bookmarks += _xbel_bookmark("Recent Locations", "recentlyused:/locations",
+                                "folder-open-recent", "recent-locations", True, hidden=True)
 
     xbel_content = f"""\
 <?xml version="1.0" encoding="UTF-8"?>
@@ -105,10 +111,14 @@ def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
     chroot(f"chown {username}:{username} {home}/.local/share/user-places.xbel")
 
 
-def _xbel_bookmark(title: str, path: str, icon: str, entry_id: str, is_system: bool) -> str:
+def _xbel_bookmark(
+    title: str, href: str, icon: str, entry_id: str,
+    is_system: bool, hidden: bool = False,
+) -> str:
     """Generate a single XBEL bookmark entry."""
     system_str = "true" if is_system else "false"
-    return f""" <bookmark href="file://{path}">
+    hidden_line = "\n    <IsHidden>true</IsHidden>" if hidden else ""
+    return f""" <bookmark href="{href}">
   <title>{title}</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -116,7 +126,7 @@ def _xbel_bookmark(title: str, path: str, icon: str, entry_id: str, is_system: b
    </metadata>
    <metadata owner="http://www.kde.org">
     <ID>{entry_id}</ID>
-    <isSystemItem>{system_str}</isSystemItem>
+    <isSystemItem>{system_str}</isSystemItem>{hidden_line}
    </metadata>
   </info>
  </bookmark>
