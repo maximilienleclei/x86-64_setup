@@ -34,6 +34,13 @@ def _setup_kde_settings(username: str) -> None:
     # Disable auto-suspend (don't sleep after idle time)
     chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0")
 
+    # Night Color (blue light filter, 2500K from 6pm to 7am)
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key Active true")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key Mode Times")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key NightTemperature 2500")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key EveningBeginFixed 1800")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key MorningBeginFixed 0700")
+
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
