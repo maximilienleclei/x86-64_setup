@@ -44,6 +44,11 @@ def _setup_kde_settings(username: str) -> None:
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
+    # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
+    chroot(f"sudo -u {username} kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc"
+           " --group Containments --group 4 --group Applets --group 7"
+           " --group Configuration --group General --key launchers ''")
+
 
 def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
     """Create gamescope session(s) for SDDM based on host type."""
