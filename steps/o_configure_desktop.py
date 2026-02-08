@@ -41,6 +41,9 @@ def _setup_kde_settings(username: str) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key EveningBeginFixed 1800")
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key MorningBeginFixed 0700")
 
+    # Disable KDE Welcome Center on first login
+    chroot(f"sudo -u {username} kwriteconfig6 --file plasmashellrc --group General --key LastSeenVersion 999.0.0")
+
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
