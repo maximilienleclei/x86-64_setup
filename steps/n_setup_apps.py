@@ -1,4 +1,7 @@
+import base64
+import hashlib
 import json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -167,6 +170,15 @@ WantedBy=default.target
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
 
 
+def _generate_webui_password_hash(password: str = "adminadmin") -> str:
+    """Generate PBKDF2-SHA512 hash for qBittorrent Web UI password."""
+    salt = os.urandom(16)
+    key = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 100000)
+    b64_key = base64.b64encode(key).decode()
+    b64_salt = base64.b64encode(salt).decode()
+    return f"@ByteArray(SHA512:100000:{b64_key}:{b64_salt})"
+
+
 def _generate_categories(username: str, letters: list[str]) -> dict:
     """Generate categories.json mapping drive letters to storage paths."""
     return {
@@ -217,6 +229,7 @@ WebUI\\Address=127.0.0.1
 WebUI\\AuthSubnetWhitelistEnabled=true
 WebUI\\AuthSubnetWhitelist=127.0.0.0/8
 WebUI\\Enabled=true
+WebUI\\Password_PBKDF2="{_generate_webui_password_hash()}"
 WebUI\\Port=8080
 
 [RSS]
