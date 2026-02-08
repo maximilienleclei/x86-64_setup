@@ -55,7 +55,7 @@ def _setup_kde_settings(username: str) -> None:
     # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
     # Patch the plasmoid default config so Plasma starts with no pinned apps
     chroot("sed -i 's|<default>applications:systemsettings.desktop.*</default>|<default></default>|'"
-           " /usr/share/plasma/plasmoids/org.kde.plasma.icontasks/contents/config/main.xml")
+           " /usr/share/plasma/plasmoids/org.kde.plasma.taskmanager/contents/config/main.xml")
 
 
 def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
