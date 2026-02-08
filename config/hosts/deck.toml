@@ -1,4 +1,4 @@
-storage_letter = "O"
+storage_letter = "o"
 main_disk = "/dev/nvme0n1"
 profiles = ["low_perf", "mid_perf"]
 

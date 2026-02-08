@@ -1,4 +1,4 @@
-storage_letter = "N"
+storage_letter = "n"
 main_disk = "/dev/nvme0n1"
 profiles = ["standard_computer", "low_perf"]
 
