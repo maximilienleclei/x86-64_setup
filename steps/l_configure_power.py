@@ -1,5 +1,5 @@
 from utils.shell import write_file, build_path, HostName
-from utils.hosts import get_host_config, HostConfig, LaptopConfig, DeckConfig
+from utils.hosts import get_host_config, HostConfig, Laptop13Config, DeckConfig
 
 
 def l_configure_power(hostname: HostName) -> None:
@@ -12,12 +12,12 @@ def l_configure_power(hostname: HostName) -> None:
 
 
 def _setup_tlp(host: HostConfig) -> None:
-    """Configure TLP power management for laptop."""
+    """Configure TLP power management for laptop13."""
     if not host.needs_tlp:
         return
 
-    # Only LaptopConfig has tlp_config
-    if isinstance(host, LaptopConfig):
+    # Only Laptop13Config has tlp_config
+    if isinstance(host, Laptop13Config):
         tlp_path = build_path("/etc/tlp.d/01-battery-sag-prevention.conf")
         write_file(tlp_path, host.tlp_config)
 

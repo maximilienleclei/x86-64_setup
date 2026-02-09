@@ -19,15 +19,15 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | Step | Purpose | Key Operations |
 |------|---------|----------------|
 | `h_install_packages` | AUR packages | Mount cache dirs, paru install |
-| `i_enable_services` | Systemd services | sddm, NetworkManager, bluetooth, TLP (laptop) |
+| `i_enable_services` | Systemd services | sddm, NetworkManager, bluetooth, TLP (laptop13) |
 | `j_configure_locale` | Localization | hostname, locale (en_CA.UTF-8), timezone (America/Toronto) |
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
-| `l_configure_power` | Power management | TLP config (laptop), IO scheduler udev rules (desktop) |
+| `l_configure_power` | Power management | TLP config (laptop13), IO scheduler udev rules (desktop) |
 | `m_copy_home_files` | Dotfiles | Copy from home_files/{all,hostname}/ |
 | `n_setup_apps` | App setup | ShadPS4 AppImage, Jellyfin service, qBittorrent categories/watched folders |
 | `o_configure_desktop` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |
-| `q_setup_audio_driver` | Audio (laptop) | Build CS8409 MacBook audio driver |
+| `q_setup_audio_driver` | Audio (laptop13) | Build CS8409 MacBook audio driver |
 
 ### Cleanup (z)
 | Step | Purpose | Key Operations |
@@ -39,7 +39,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 All steps import helpers from `utils`:
 ```python
 from utils.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, HostName
-from utils.hosts import get_host_config, DesktopConfig, LaptopConfig
+from utils.hosts import get_host_config, DesktopConfig, Laptop13Config
 from utils.misc import get_partition
 ```
 
@@ -93,7 +93,7 @@ if host.needs_tlp:
     ...
 
 # BAD - don't do this
-if hostname == "laptop":
+if hostname == "laptop13":
     ...
 ```
 

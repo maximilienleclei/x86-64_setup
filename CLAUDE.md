@@ -12,11 +12,11 @@ arch/
 ├── rebuild.py        # System rebuild (preserves data, rebuilds OS)
 ├── config/           # TOML-based configuration system
 │   ├── base.toml     # Shared config (username, packages)
-│   ├── hosts/        # Host-specific overrides (desktop.toml, laptop.toml, deck.toml)
+│   ├── hosts/        # Host-specific overrides (desktop.toml, laptop13.toml, deck.toml)
 │   └── profiles/     # Feature profiles (standard_computer.toml, high_perf.toml)
 ├── utils/            # Infrastructure helpers
 │   ├── shell.py      # Command execution, file I/O helpers
-│   ├── hosts.py      # Host strategy pattern (DesktopConfig, LaptopConfig, DeckConfig)
+│   ├── hosts.py      # Host strategy pattern (DesktopConfig, Laptop13Config, DeckConfig)
 │   └── misc.py       # Partition path helper
 ├── steps/            # Installation steps (a-z ordering)
 ├── home_files/       # Pre-configured dotfiles per host
@@ -38,9 +38,9 @@ Host-specific logic is centralized in `utils/hosts.py`:
 ```python
 from utils.hosts import get_host_config, DesktopConfig
 
-host = get_host_config(hostname)  # Returns DesktopConfig, LaptopConfig, or DeckConfig
+host = get_host_config(hostname)  # Returns DesktopConfig, Laptop13Config, or DeckConfig
 if host.needs_tlp:
-    # laptop-specific logic
+    # laptop13-specific logic
 ```
 
 ### Shell Helpers (`utils/shell.py`)
@@ -86,7 +86,7 @@ Steps are alphabetically ordered (a-z) to indicate execution sequence:
 | Host | CPU | GPU | Special |
 |------|-----|-----|---------|
 | desktop | Ryzen 7 7700X | AMD RX 7700/7800 XT | CachyOS znver4 repos, Kyber IO scheduler |
-| laptop | Intel i5-7360U | Intel iGPU | TLP power management, CS8409 audio driver |
+| laptop13 | Intel i5-7360U | Intel iGPU | TLP power management, CS8409 audio driver |
 | deck | Ryzen 5 5500U | AMD APU | Gamescope session |
 
 ## Important Notes

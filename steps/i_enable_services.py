@@ -22,7 +22,7 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     (mask_dir / "gnome-keyring-daemon.socket").symlink_to("/dev/null")
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
 
-    # TLP power management (laptop only)
+    # TLP power management (laptop13 only)
     if host.needs_tlp:
         chroot("systemctl enable tlp.service")
         # Mask systemd-rfkill services (conflicts with TLP's radio device management)

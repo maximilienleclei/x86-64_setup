@@ -19,7 +19,7 @@ BUILD_ROOT = Path("/mnt/build")  # Where the new system is built
 
 ### Types
 ```python
-HostName = Literal["desktop", "laptop", "deck"]
+HostName = Literal["desktop", "laptop13", "deck"]
 ```
 
 ### Functions
@@ -66,8 +66,8 @@ class DesktopConfig:
     io_scheduler_udev_rule: str  # Kyber for HDD
 
 @dataclass(frozen=True)
-class LaptopConfig:
-    name: str = "laptop"
+class Laptop13Config:
+    name: str = "laptop13"
     needs_tlp: bool = True
     needs_audio_driver: bool = True  # CS8409 MacBook driver
     gpu_env_vars: str  # Intel + 25GB shader cache
@@ -84,7 +84,7 @@ class DeckConfig:
 ### Usage
 
 ```python
-from utils.hosts import get_host_config, DesktopConfig, LaptopConfig
+from utils.hosts import get_host_config, DesktopConfig, Laptop13Config
 
 host = get_host_config(hostname)
 
@@ -103,7 +103,7 @@ write_file(path, host.gpu_env_vars)
 ### Adding New Host Properties
 
 1. Add property to base `HostConfig` protocol (if all hosts need it)
-2. Implement in each config class (`DesktopConfig`, `LaptopConfig`, `DeckConfig`)
+2. Implement in each config class (`DesktopConfig`, `Laptop13Config`, `DeckConfig`)
 3. Use in steps via `host.property_name`
 
 Example:

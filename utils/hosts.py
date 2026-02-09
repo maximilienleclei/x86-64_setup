@@ -59,10 +59,10 @@ ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{devic
 
 
 @dataclass(frozen=True)
-class LaptopConfig:
-    """Laptop: Intel i5-7360U + Intel iGPU + aging battery (MacBook)."""
+class Laptop13Config:
+    """Laptop13: Intel i5-7360U + Intel iGPU + aging battery (MacBook)."""
 
-    name: str = "laptop"
+    name: str = "laptop13"
     needs_tlp: bool = True
     needs_audio_driver: bool = True  # CS8409 driver for MacBook
     default_session: str = "/usr/share/wayland-sessions/plasma.desktop"
@@ -124,7 +124,7 @@ PCIE_ASPM_ON_BAT=powersupersave
 # Disk Settings
 # =============
 
-# Enable laptop mode (reduces disk writes/flushes)
+# Enable laptop13 mode (reduces disk writes/flushes)
 DISK_IDLE_SECS_ON_AC=0
 DISK_IDLE_SECS_ON_BAT=2
 
@@ -190,7 +190,7 @@ HandlePowerKey=suspend
 # Host configuration registry
 _HOST_CONFIGS: dict[str, HostConfig] = {
     "desktop": DesktopConfig(),
-    "laptop": LaptopConfig(),
+    "laptop13": Laptop13Config(),
     "deck": DeckConfig(),
 }
 

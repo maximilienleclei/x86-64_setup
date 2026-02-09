@@ -93,4 +93,4 @@ def user_home(username: str) -> Path:
     return BUILD_ROOT / "home" / username
 
 
-HostName = Literal["desktop", "laptop", "deck"]
+HostName = Literal["desktop", "laptop13", "deck"]

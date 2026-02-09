@@ -15,4 +15,4 @@ def detect_hostname() -> str:
     if cmd_info.returncode == 0:
         return "deck"
 
-    return "laptop"
+    return "laptop13"

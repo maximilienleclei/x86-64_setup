@@ -1,4 +1,4 @@
-from utils.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, LaptopConfig
+from utils.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, Laptop13Config
 from utils.shell import chroot, write_file, build_path, user_home, HostName
 
 
@@ -137,8 +137,8 @@ def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
     """Create gamescope session(s) for SDDM based on host type."""
     if isinstance(host, DesktopConfig):
         _setup_desktop_gamemode_sessions(username)
-    elif isinstance(host, LaptopConfig):
-        _setup_laptop_gamemode_session(username)
+    elif isinstance(host, Laptop13Config):
+        _setup_laptop13_gamemode_session(username)
     elif isinstance(host, DeckConfig):
         _setup_deck_gamemode_session()
 
@@ -188,8 +188,8 @@ DesktopNames=gamescope
     write_file(build_path("/usr/share/wayland-sessions/gamemode-tv.desktop"), tv_desktop)
 
 
-def _setup_laptop_gamemode_session(username: str) -> None:
-    """Create gamescope session for laptop on native display."""
+def _setup_laptop13_gamemode_session(username: str) -> None:
+    """Create gamescope session for laptop13 on native display."""
     launcher = f"/home/{username}/cloud/x86_system/video_game_interface/run.sh"
 
     gamemode_script = f"""#!/bin/bash

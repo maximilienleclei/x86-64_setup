@@ -4,7 +4,7 @@ from utils.hosts import get_host_config
 
 
 def q_setup_audio_driver(hostname: HostName) -> None:
-    """Build and install CS8409 audio driver for MacBook laptops."""
+    """Build and install CS8409 audio driver for laptop13 (MacBook)."""
     host = get_host_config(hostname)
 
     if not host.needs_audio_driver:

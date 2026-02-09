@@ -149,7 +149,7 @@ alias rb='source ~/.bashrc'
 # Set paths based on hostname
 if [ "$HOSTNAME" == "rorqual1" ] || [ "$HOSTNAME" == "ginkgo.criugm.qc.ca" ]; then
     export AI_RESEARCH_PATH=/scratch/mleclei/Nextcloud/repos/maximilienleclei/ai_research/
-elif [ "$HOSTNAME" == "desktop" ] || [ "$HOSTNAME" == "laptop" ]; then
+elif [ "$HOSTNAME" == "desktop" ] || [ "$HOSTNAME" == "laptop13" ]; then
     export AI_RESEARCH_PATH=~/Nextcloud/repos/maximilienleclei/ai_research/
 fi
 
