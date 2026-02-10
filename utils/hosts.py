@@ -48,13 +48,13 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 
     @property
     def io_scheduler_udev_rule(self) -> str:
-        # Kyber scheduler for Seagate ST8000DM004 HDD
+        # Kyber scheduler for all rotational drives (HDDs)
         # Prevents latency spikes during heavy write loads
         return """# IO Scheduler configuration for HDDs
-# Set kyber scheduler for Seagate ST8000DM004 (7.3TB HDD)
+# Set kyber scheduler for all rotational drives
 # Kyber prevents latency spikes during heavy write loads (e.g., Steam downloads)
 
-ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{device/model}=="ST8000DM004-2U91", ATTR{queue/scheduler}="kyber"
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="kyber"
 """
 
 

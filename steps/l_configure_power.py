@@ -25,7 +25,7 @@ def _setup_tlp(host: HostConfig) -> None:
 def _setup_io_scheduler(host: HostConfig) -> None:
     """Configure IO scheduler via udev rules."""
     if host.io_scheduler_udev_rule:
-        udev_path = build_path("/etc/udev/rules.d/60-io-scheduler.conf")
+        udev_path = build_path("/etc/udev/rules.d/60-io-scheduler.rules")
         write_file(udev_path, host.io_scheduler_udev_rule)
 
 
