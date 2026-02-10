@@ -1,9 +1,13 @@
+import getpass
 import logging
 import os
 import sys
+import tempfile
 from pathlib import Path
 from config.loader import load_config
 from config.utils import detect_hostname
+from utils.misc import get_partition
+from utils.shell import run_cmd
 from steps import (
     b_create_mount_subvolumes,
     c_mount_persistence_dirs,
@@ -29,6 +33,27 @@ logger = logging.getLogger(__name__)
 # Configure root logger to show all log levels (DEBUG and above)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
+
+def unlock_luks(main_disk: str) -> None:
+    """Unlock the LUKS partition if not already open."""
+    if Path("/dev/mapper/root").exists():
+        logger.info("LUKS volume already open, skipping unlock")
+        return
+
+    system_partition = get_partition(main_disk, 2)
+    passphrase = getpass.getpass("Enter LUKS passphrase: ")
+
+    tmpkey = None
+    try:
+        tmpkey = tempfile.NamedTemporaryFile(mode='w', delete=False)
+        os.chmod(tmpkey.name, 0o600)
+        tmpkey.write(passphrase)
+        tmpkey.close()
+        run_cmd(f"cryptsetup open --allow-discards --key-file {tmpkey.name} {system_partition} root")
+    finally:
+        if tmpkey and os.path.exists(tmpkey.name):
+            os.unlink(tmpkey.name)
+
 PROJECT_ROOT = Path(__file__).parent
 
 if __name__ == "__main__":
@@ -43,6 +68,7 @@ if __name__ == "__main__":
 
     success = False
     try:
+        unlock_luks(config.main_disk)
         b_create_mount_subvolumes(config.main_disk, mode="rebuild")
         c_mount_persistence_dirs(config.persisting_dirs, config.username)
         d_setup_os_core(config.packages.core, config.hostname)
