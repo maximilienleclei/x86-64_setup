@@ -2,4 +2,4 @@
 Name=ProtonVPN
 Exec=/usr/bin/protonvpn-app
 Type=Application
-X-KDE-autostart-phase=2
+X-KDE-autostart-phase=1
