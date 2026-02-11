@@ -8,6 +8,7 @@ def l_configure_power(hostname: HostName) -> None:
 
     _setup_tlp(host)
     _setup_io_scheduler(host)
+    _setup_wifi_bt_coex(host)
     _setup_logind(host)
 
 
@@ -27,6 +28,13 @@ def _setup_io_scheduler(host: HostConfig) -> None:
     if host.io_scheduler_udev_rule:
         udev_path = build_path("/etc/udev/rules.d/60-io-scheduler.rules")
         write_file(udev_path, host.io_scheduler_udev_rule)
+
+
+def _setup_wifi_bt_coex(host: HostConfig) -> None:
+    """Disable WiFi power save to fix WiFi/BT coexistence on combo cards."""
+    if host.wifi_bt_coex_modprobe:
+        modprobe_path = build_path("/etc/modprobe.d/rtw89-coex.conf")
+        write_file(modprobe_path, host.wifi_bt_coex_modprobe)
 
 
 def _setup_logind(host: HostConfig) -> None:
