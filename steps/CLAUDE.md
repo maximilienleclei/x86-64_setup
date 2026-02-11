@@ -22,7 +22,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | `i_enable_services` | Systemd services | sddm, NetworkManager, bluetooth, TLP (laptop13) |
 | `j_configure_locale` | Localization | hostname, locale (en_CA.UTF-8), timezone (America/Toronto) |
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
-| `l_configure_power` | Power management | TLP config (laptop13), IO scheduler udev rules (desktop) |
+| `l_configure_power` | Power management | TLP config (laptop13), sysctl IO tuning (all hosts) |
 | `m_copy_home_files` | Dotfiles | Copy from home_files/{all,hostname}/ |
 | `n_setup_apps` | App setup | ShadPS4 AppImage, Jellyfin service, qBittorrent categories/watched folders |
 | `o_configure_desktop` | Desktop env | KDE dark mode, gamescope session |

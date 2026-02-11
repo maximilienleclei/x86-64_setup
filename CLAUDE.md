@@ -85,7 +85,7 @@ Steps are alphabetically ordered (a-z) to indicate execution sequence:
 
 | Host | CPU | GPU | Special |
 |------|-----|-----|---------|
-| desktop | Ryzen 7 7700X | AMD RX 7700/7800 XT | CachyOS znver4 repos, Kyber IO scheduler |
+| desktop | Ryzen 7 7700X | AMD RX 7700/7800 XT | CachyOS znver4 repos |
 | laptop13 | Intel i5-7360U | Intel iGPU | TLP power management, CS8409 audio driver |
 | deck | Ryzen 5 5500U | AMD APU | Gamescope session |
 

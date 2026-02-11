@@ -24,12 +24,6 @@ class HostConfig(Protocol):
     def needs_audio_driver(self) -> bool: ...
 
     @property
-    def io_scheduler_udev_rule(self) -> str | None: ...
-
-    @property
-    def sysctl_io_tuning(self) -> str | None: ...
-
-    @property
     def needs_rtw89_fw_fix(self) -> bool: ...
 
     @property
@@ -55,35 +49,6 @@ class DesktopConfig:
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
 
-    @property
-    def io_scheduler_udev_rule(self) -> str:
-        # Overrides CachyOS default /usr/lib/udev/rules.d/60-ioschedulers.rules
-        # which sets BFQ for HDDs. Kyber prevents latency spikes during heavy
-        # write loads (e.g., Steam downloads to HDD freezing the whole system).
-        # Must use same filename (60-ioschedulers.rules) to fully replace it.
-        return """# IO Scheduler overrides (replaces CachyOS defaults)
-# Kyber for HDDs - prevents system freezes during heavy writes
-ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="kyber"
-
-# SSD
-ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
-
-# NVMe
-ACTION=="add|change", KERNEL=="nvme[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="none"
-"""
-
-    @property
-    def sysctl_io_tuning(self) -> str:
-        # Aggressive dirty page flushing to prevent IO starvation when
-        # Steam/qBittorrent download to HDDs. Keeps page cache small so
-        # the kernel writes in frequent small batches instead of huge stalls.
-        return """# Dirty page writeback tuning — prevent HDD downloads from starving IO
-vm.dirty_bytes = 67108864
-vm.dirty_background_bytes = 16777216
-vm.dirty_expire_centisecs = 1000
-vm.dirty_writeback_centisecs = 100
-"""
-
     needs_rtw89_fw_fix: bool = True
     needs_disable_internal_bt: bool = True
 
@@ -102,14 +67,6 @@ class Laptop13Config:
         # Intel GPU + moderate shader cache
         return """MESA_SHADER_CACHE_MAX_SIZE=25G
 """
-
-    @property
-    def io_scheduler_udev_rule(self) -> str | None:
-        return None
-
-    @property
-    def sysctl_io_tuning(self) -> str | None:
-        return None
 
     needs_rtw89_fw_fix: bool = False
     needs_disable_internal_bt: bool = False
@@ -211,14 +168,6 @@ class DeckConfig:
         return """AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=25G
 """
-
-    @property
-    def io_scheduler_udev_rule(self) -> str | None:
-        return None
-
-    @property
-    def sysctl_io_tuning(self) -> str | None:
-        return None
 
     needs_rtw89_fw_fix: bool = False
     needs_disable_internal_bt: bool = False

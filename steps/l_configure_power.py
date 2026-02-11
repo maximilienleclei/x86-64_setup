@@ -7,12 +7,11 @@ log = logging.getLogger(__name__)
 
 
 def l_configure_power(hostname: HostName) -> None:
-    """Configure power management settings (TLP, IO scheduler, logind)."""
+    """Configure power management settings (TLP, sysctl IO tuning, logind)."""
     host = get_host_config(hostname)
 
     _setup_tlp(host)
-    _setup_io_scheduler(host)
-    _setup_sysctl_io_tuning(host)
+    _setup_sysctl_io_tuning()
     _disable_internal_bt(host)
     _setup_rtw89_fw_fix(host)
     _setup_logind(host)
@@ -29,18 +28,26 @@ def _setup_tlp(host: HostConfig) -> None:
         write_file(tlp_path, host.tlp_config)
 
 
-def _setup_io_scheduler(host: HostConfig) -> None:
-    """Configure IO scheduler via udev rules."""
-    if host.io_scheduler_udev_rule:
-        udev_path = build_path("/etc/udev/rules.d/60-ioschedulers.rules")
-        write_file(udev_path, host.io_scheduler_udev_rule)
 
+def _setup_sysctl_io_tuning() -> None:
+    """Configure sysctl dirty page writeback for HDD-heavy workloads.
 
-def _setup_sysctl_io_tuning(host: HostConfig) -> None:
-    """Configure sysctl dirty page writeback for HDD-heavy workloads."""
-    if host.sysctl_io_tuning:
-        sysctl_path = build_path("/etc/sysctl.d/90-io-writeback.conf")
-        write_file(sysctl_path, host.sysctl_io_tuning)
+    Aggressive flushing prevents IO starvation when Steam/qBittorrent
+    download to HDDs. Works alongside CachyOS default BFQ scheduler +
+    ionice idle class (io-deprioritize script).
+    Previously tried kyber scheduler for HDDs — it reduced write stalls
+    but doesn't support ionice priorities, so interactive apps were still
+    starved during heavy downloads.
+    """
+    sysctl_content = """# Dirty page writeback tuning — prevent HDD downloads from starving IO
+# Complements BFQ scheduler (CachyOS default) + ionice idle class
+vm.dirty_bytes = 67108864
+vm.dirty_background_bytes = 16777216
+vm.dirty_expire_centisecs = 1000
+vm.dirty_writeback_centisecs = 100
+"""
+    sysctl_path = build_path("/etc/sysctl.d/90-io-writeback.conf")
+    write_file(sysctl_path, sysctl_content)
 
 
 def _disable_internal_bt(host: HostConfig) -> None:

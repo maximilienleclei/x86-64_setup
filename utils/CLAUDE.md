@@ -63,7 +63,7 @@ class DesktopConfig:
     needs_tlp: bool = False
     needs_audio_driver: bool = False
     gpu_env_vars: str  # AMD RADV + 100GB shader cache
-    io_scheduler_udev_rule: str  # Kyber for HDD
+    gpu_env_vars: str  # AMD RADV / Intel + shader cache size
 
 @dataclass(frozen=True)
 class Laptop13Config:
