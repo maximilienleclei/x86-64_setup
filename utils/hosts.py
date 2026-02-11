@@ -51,13 +51,19 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 
     @property
     def io_scheduler_udev_rule(self) -> str:
-        # Kyber scheduler for all rotational drives (HDDs)
-        # Prevents latency spikes during heavy write loads
-        return """# IO Scheduler configuration for HDDs
-# Set kyber scheduler for all rotational drives
-# Kyber prevents latency spikes during heavy write loads (e.g., Steam downloads)
+        # Overrides CachyOS default /usr/lib/udev/rules.d/60-ioschedulers.rules
+        # which sets BFQ for HDDs. Kyber prevents latency spikes during heavy
+        # write loads (e.g., Steam downloads to HDD freezing the whole system).
+        # Must use same filename (60-ioschedulers.rules) to fully replace it.
+        return """# IO Scheduler overrides (replaces CachyOS defaults)
+# Kyber for HDDs - prevents system freezes during heavy writes
+ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="kyber"
 
-ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="kyber"
+# SSD
+ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+
+# NVMe
+ACTION=="add|change", KERNEL=="nvme[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="none"
 """
 
     needs_rtw89_fw_fix: bool = True
