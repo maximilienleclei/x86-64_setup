@@ -49,6 +49,7 @@ extra = [
     "bluez",                # Bluetooth
     "brave-bin",
     "cachyos-gaming-meta",  # Useful gaming resources
+    "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",
     "claude-code",
     "dolphin",
