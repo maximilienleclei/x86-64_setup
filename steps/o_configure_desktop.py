@@ -13,6 +13,8 @@ def o_configure_desktop(
     _setup_dolphin_places(username, storage_letter)
     _setup_gamemode_sessions(host, username)
     _setup_sddm_default_session(username, host)
+    if isinstance(host, DeckConfig):
+        _setup_virtual_keyboard(username)
 
 
 def _setup_sddm_default_session(username: str, host: HostConfig) -> None:
@@ -28,6 +30,21 @@ Session={host.default_session}
 """
     state_path = build_path("/var/lib/sddm/state.conf")
     write_file(state_path, state_content)
+
+
+def _setup_virtual_keyboard(username: str) -> None:
+    """Configure virtual keyboard for SDDM and KDE Plasma (Steam Deck)."""
+    # SDDM: enable Qt Virtual Keyboard for login/lock screen
+    sddm_conf = """[General]
+InputMethod=qtvirtualkeyboard
+"""
+    sddm_dir = build_path("/etc/sddm.conf.d")
+    sddm_dir.mkdir(parents=True, exist_ok=True)
+    write_file(sddm_dir / "virtualkeyboard.conf", sddm_conf)
+
+    # KDE Plasma: enable Maliit virtual keyboard
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Wayland --key VirtualKeyboardEnabled true")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/share/applications/com.github.nickvergessen.maliit-keyboard.desktop")
 
 
 def _setup_kde_settings(username: str) -> None:
