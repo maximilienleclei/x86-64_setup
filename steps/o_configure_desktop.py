@@ -157,12 +157,12 @@ def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
     elif isinstance(host, Laptop13Config):
         _setup_laptop13_gamemode_session(username)
     elif isinstance(host, DeckConfig):
-        _setup_deck_gamemode_session()
+        _setup_deck_gamemode_session(username)
 
 
 def _setup_desktop_gamemode_sessions(username: str) -> None:
     """Create two gamescope sessions for desktop: AOC (DP-1) and TV (DP-2)."""
-    launcher = f"/home/{username}/cloud/x86_system/video_game_interface/run.sh"
+    launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
 
     # Session for AOC monitor (DP-1, 2560x1440 180Hz)
     aoc_script = f"""#!/bin/bash
@@ -207,7 +207,7 @@ DesktopNames=gamescope
 
 def _setup_laptop13_gamemode_session(username: str) -> None:
     """Create gamescope session for laptop13 on native display."""
-    launcher = f"/home/{username}/cloud/x86_system/video_game_interface/run.sh"
+    launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - gamescope on native display
@@ -226,19 +226,20 @@ DesktopNames=gamescope
     write_file(build_path("/usr/share/wayland-sessions/gamemode.desktop"), session_desktop)
 
 
-def _setup_deck_gamemode_session() -> None:
-    """Create gamescope session for Steam Deck with full SteamOS flags."""
-    gamemode_script = """#!/bin/bash
+def _setup_deck_gamemode_session(username: str) -> None:
+    """Create gamescope session for Steam Deck with custom game launcher."""
+    launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
+
+    gamemode_script = f"""#!/bin/bash
 # Gaming Mode - Steam Deck gamescope session
-# -e: Steam integration
-exec gamescope -e -- steam -gamepadui -steamos3 -steamdeck
+exec gamescope -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
 
     session_desktop = """[Desktop Entry]
 Type=Application
 Name=Gaming Mode
-Comment=Steam Deck gaming mode with gamescope
+Comment=Steam Deck gaming mode
 Exec=/usr/local/bin/gamemode-session
 TryExec=/usr/local/bin/gamemode-session
 DesktopNames=gamescope
