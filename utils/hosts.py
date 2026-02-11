@@ -27,6 +27,9 @@ class HostConfig(Protocol):
     def io_scheduler_udev_rule(self) -> str | None: ...
 
     @property
+    def sysctl_io_tuning(self) -> str | None: ...
+
+    @property
     def needs_rtw89_fw_fix(self) -> bool: ...
 
     @property
@@ -69,6 +72,18 @@ ACTION=="add|change", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="
 ACTION=="add|change", KERNEL=="nvme[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="none"
 """
 
+    @property
+    def sysctl_io_tuning(self) -> str:
+        # Aggressive dirty page flushing to prevent IO starvation when
+        # Steam/qBittorrent download to HDDs. Keeps page cache small so
+        # the kernel writes in frequent small batches instead of huge stalls.
+        return """# Dirty page writeback tuning — prevent HDD downloads from starving IO
+vm.dirty_bytes = 67108864
+vm.dirty_background_bytes = 16777216
+vm.dirty_expire_centisecs = 1000
+vm.dirty_writeback_centisecs = 100
+"""
+
     needs_rtw89_fw_fix: bool = True
     needs_disable_internal_bt: bool = True
 
@@ -90,6 +105,10 @@ class Laptop13Config:
 
     @property
     def io_scheduler_udev_rule(self) -> str | None:
+        return None
+
+    @property
+    def sysctl_io_tuning(self) -> str | None:
         return None
 
     needs_rtw89_fw_fix: bool = False
@@ -195,6 +214,10 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
 
     @property
     def io_scheduler_udev_rule(self) -> str | None:
+        return None
+
+    @property
+    def sysctl_io_tuning(self) -> str | None:
         return None
 
     needs_rtw89_fw_fix: bool = False

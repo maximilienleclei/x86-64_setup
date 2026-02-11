@@ -12,6 +12,7 @@ def l_configure_power(hostname: HostName) -> None:
 
     _setup_tlp(host)
     _setup_io_scheduler(host)
+    _setup_sysctl_io_tuning(host)
     _disable_internal_bt(host)
     _setup_rtw89_fw_fix(host)
     _setup_logind(host)
@@ -33,6 +34,13 @@ def _setup_io_scheduler(host: HostConfig) -> None:
     if host.io_scheduler_udev_rule:
         udev_path = build_path("/etc/udev/rules.d/60-ioschedulers.rules")
         write_file(udev_path, host.io_scheduler_udev_rule)
+
+
+def _setup_sysctl_io_tuning(host: HostConfig) -> None:
+    """Configure sysctl dirty page writeback for HDD-heavy workloads."""
+    if host.sysctl_io_tuning:
+        sysctl_path = build_path("/etc/sysctl.d/90-io-writeback.conf")
+        write_file(sysctl_path, host.sysctl_io_tuning)
 
 
 def _disable_internal_bt(host: HostConfig) -> None:
