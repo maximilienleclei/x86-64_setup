@@ -12,6 +12,7 @@ def l_configure_power(hostname: HostName) -> None:
 
     _setup_tlp(host)
     _setup_io_scheduler(host)
+    _disable_internal_bt(host)
     _setup_rtw89_fw_fix(host)
     _setup_logind(host)
 
@@ -32,6 +33,27 @@ def _setup_io_scheduler(host: HostConfig) -> None:
     if host.io_scheduler_udev_rule:
         udev_path = build_path("/etc/udev/rules.d/60-ioschedulers.rules")
         write_file(udev_path, host.io_scheduler_udev_rule)
+
+
+def _disable_internal_bt(host: HostConfig) -> None:
+    """Disable Bluetooth on the RTL8852CE combo card via udev.
+
+    The combo card shares its PCIe bus between WiFi and BT. Heavy WiFi
+    traffic (e.g. game downloads) starves the BT controller, causing audio
+    drops. An external USB BT dongle is used instead.
+
+    This deauthorizes the card's USB BT interface (0bda:0852), preventing
+    the kernel from initializing it. WiFi (PCIe) is unaffected.
+    """
+    if not host.needs_disable_internal_bt:
+        return
+
+    udev_rule = """# Disable Bluetooth on RTL8852CE combo card — use external USB dongle instead.
+# The combo card's shared PCIe bus causes BT drops during heavy WiFi traffic.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0852", ATTR{authorized}="0"
+"""
+    udev_path = build_path("/etc/udev/rules.d/61-disable-internal-bt.rules")
+    write_file(udev_path, udev_rule)
 
 
 def _setup_rtw89_fw_fix(host: HostConfig) -> None:

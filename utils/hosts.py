@@ -30,6 +30,9 @@ class HostConfig(Protocol):
     def needs_rtw89_fw_fix(self) -> bool: ...
 
     @property
+    def needs_disable_internal_bt(self) -> bool: ...
+
+    @property
     def default_session(self) -> str: ...
 
 
@@ -67,6 +70,7 @@ ACTION=="add|change", KERNEL=="nvme[0-9]*", ATTR{queue/rotational}=="0", ATTR{qu
 """
 
     needs_rtw89_fw_fix: bool = True
+    needs_disable_internal_bt: bool = True
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,7 @@ class Laptop13Config:
         return None
 
     needs_rtw89_fw_fix: bool = False
+    needs_disable_internal_bt: bool = False
 
     @property
     def tlp_config(self) -> str:
@@ -193,6 +198,7 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
         return None
 
     needs_rtw89_fw_fix: bool = False
+    needs_disable_internal_bt: bool = False
 
     @property
     def logind_config(self) -> str:
