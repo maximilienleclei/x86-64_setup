@@ -1,5 +1,9 @@
+import logging
+
 from utils.shell import write_file, build_path, HostName
 from utils.hosts import get_host_config, HostConfig, Laptop13Config, DeckConfig
+
+log = logging.getLogger(__name__)
 
 
 def l_configure_power(hostname: HostName) -> None:
@@ -8,7 +12,7 @@ def l_configure_power(hostname: HostName) -> None:
 
     _setup_tlp(host)
     _setup_io_scheduler(host)
-    _setup_wifi_bt_coex(host)
+    _setup_rtw89_fw_fix(host)
     _setup_logind(host)
 
 
@@ -30,11 +34,26 @@ def _setup_io_scheduler(host: HostConfig) -> None:
         write_file(udev_path, host.io_scheduler_udev_rule)
 
 
-def _setup_wifi_bt_coex(host: HostConfig) -> None:
-    """Disable WiFi power save to fix WiFi/BT coexistence on combo cards."""
-    if host.wifi_bt_coex_modprobe:
-        modprobe_path = build_path("/etc/modprobe.d/rtw89-coex.conf")
-        write_file(modprobe_path, host.wifi_bt_coex_modprobe)
+def _setup_rtw89_fw_fix(host: HostConfig) -> None:
+    """Remove problematic rtw8852c firmware that causes BT disconnects.
+
+    The fw-1.bin firmware has broken WiFi/BT coexistence tables that cause
+    Bluetooth headphone disconnects every 1-5 minutes on the RTL8852CE combo card.
+    Removing it forces fallback to the stable fw-2.bin.
+    See: https://bugzilla.redhat.com/show_bug.cgi?id=2349675
+
+    Tried and ruled out:
+    - USB autosuspend udev rule for BT adapter (0bda:0852) — wrong layer
+    - rtw89_core disable_ps_mode=Y modprobe config — didn't help
+    - Pinning WiFi to 5 GHz band — reduced but didn't fix
+    """
+    if not host.needs_rtw89_fw_fix:
+        return
+
+    bad_fw = build_path("/lib/firmware/rtw89/rtw8852c_fw-1.bin.zst")
+    if bad_fw.exists():
+        bad_fw.unlink()
+        log.info("Removed problematic firmware: %s", bad_fw)
 
 
 def _setup_logind(host: HostConfig) -> None:

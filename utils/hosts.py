@@ -27,7 +27,7 @@ class HostConfig(Protocol):
     def io_scheduler_udev_rule(self) -> str | None: ...
 
     @property
-    def wifi_bt_coex_modprobe(self) -> str | None: ...
+    def needs_rtw89_fw_fix(self) -> bool: ...
 
     @property
     def default_session(self) -> str: ...
@@ -60,17 +60,7 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="kyber"
 """
 
-    @property
-    def wifi_bt_coex_modprobe(self) -> str:
-        # Disable rtw89 power save to fix WiFi/BT coexistence on RTL8852CE
-        # Power save causes the shared radio to stall under load, dropping both
-        # WiFi and Bluetooth connections simultaneously
-        # NOTE: USB autosuspend for the BT adapter (0bda:0852) was tried and
-        # ruled out — the root cause is the shared PCIe radio, not USB power
-        return """# Disable power save for RTL8852CE WiFi/BT combo card
-# Prevents WiFi/BT coexistence stalls that cause Bluetooth disconnects
-options rtw89_core disable_ps_mode=Y
-"""
+    needs_rtw89_fw_fix: bool = True
 
 
 @dataclass(frozen=True)
@@ -92,9 +82,7 @@ class Laptop13Config:
     def io_scheduler_udev_rule(self) -> str | None:
         return None
 
-    @property
-    def wifi_bt_coex_modprobe(self) -> str | None:
-        return None
+    needs_rtw89_fw_fix: bool = False
 
     @property
     def tlp_config(self) -> str:
@@ -198,9 +186,7 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
     def io_scheduler_udev_rule(self) -> str | None:
         return None
 
-    @property
-    def wifi_bt_coex_modprobe(self) -> str | None:
-        return None
+    needs_rtw89_fw_fix: bool = False
 
     @property
     def logind_config(self) -> str:
