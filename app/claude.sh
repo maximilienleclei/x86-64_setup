@@ -1,7 +1,6 @@
 #!/bin/bash
-REAL_HOME="$HOME"
-export HOME="$HOME/local/app/claude"
-mkdir -p "$HOME"
-ln -sf "$REAL_HOME/.gitconfig" "$HOME/.gitconfig"
-ln -sfn "$REAL_HOME/.ssh" "$HOME/.ssh"
-exec /usr/bin/claude "$@"
+CLAUDE_HOME="$HOME/local/app/claude"
+mkdir -p "$CLAUDE_HOME"
+ln -sf "$HOME/.gitconfig" "$CLAUDE_HOME/.gitconfig"
+ln -sfn "$HOME/.ssh" "$CLAUDE_HOME/.ssh"
+exec env HOME="$CLAUDE_HOME" /usr/bin/claude "$@"
