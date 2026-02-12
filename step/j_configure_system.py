@@ -1,8 +1,8 @@
 from util.shell import run_cmd, chroot, write_file, build_path, HostName
 
 
-def j_configure_locale(hostname: HostName) -> None:
-    """Configure system locale, timezone, and hostname."""
+def j_configure_system(hostname: HostName) -> None:
+    """Configure system hostname, locale, and timezone."""
     _set_hostname(hostname)
     _set_locale()
     _set_timezone()

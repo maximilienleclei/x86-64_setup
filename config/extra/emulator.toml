@@ -1,0 +1,13 @@
+# Ranked by computational demand (1 = lightest, 8 = heaviest).
+# Each host sets emulator_level = N to install all emulators up to that rank.
+
+packages = [
+    "mgba-qt",                              # 1 - Game Boy Advance
+    "duckstation-qt-bin",                   # 2 - PlayStation 1
+    "dolphin-emu",                          # 3 - GameCube / Wii
+    "pcsx2",                                # 4 - PlayStation 2
+    "cemu",                                 # 5 - Wii U
+    "ryujinx",                              # 6 - Nintendo Switch
+    "rpcs3-bin",                            # 7 - PlayStation 3
+    "shadps4-qtlauncher-pre-release-bin",   # 8 - PlayStation 4
+]

@@ -1,6 +1,5 @@
 import logging
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
-from util.hosts import get_host_config, DesktopConfig
 
 logger = logging.getLogger(__name__)
 
@@ -50,12 +49,10 @@ def _copy_package_configs(hostname: HostName) -> None:
 
 def _generate_pacman_conf(hostname: HostName) -> str:
     """Generate pacman.conf with correct CachyOS repo order for the host."""
-    host = get_host_config(hostname)
-
     # Desktop (Zen 4): znver4 > v4 > v3 > generic > Arch
     # Other hosts: v3 > generic > Arch
     desktop_only = ""
-    if isinstance(host, DesktopConfig):
+    if hostname == "desktop":
         desktop_only = """
 # CachyOS Zen 4 optimized repos
 [cachyos-znver4]

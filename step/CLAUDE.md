@@ -9,7 +9,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 |------|---------|----------------|
 | `a_wipe_partition_format` | Disk initialization | Wipe, GPT partition, LUKS2 encryption, btrfs format |
 | `b_create_mount_subvolumes` | Btrfs setup | Create @, @clean, @build, @persist, @storage; mount build env |
-| `c_mount_persistence_dirs` | Persistence phase 1 | Bind mount persist dirs, generate mount script |
+| `c_mount_persisting_dirs` | Persistence phase 1 | Bind mount persist dirs, generate mount script |
 | `d_setup_os_core` | Base system | Copy pacman configs, pacstrap, fix fstab |
 | `e_enable_persistence_service` | Persistence phase 2 | Create/enable systemd service for persist mounts |
 | `f_setup_bootloader` | Boot setup | systemd-boot, LUKS boot entry, impermanence hooks, mkinitcpio |
@@ -20,12 +20,12 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 |------|---------|----------------|
 | `h_install_packages` | AUR packages | Mount cache dirs, paru install |
 | `i_enable_services` | Systemd services | sddm, NetworkManager, bluetooth, TLP (laptop13) |
-| `j_configure_locale` | Localization | hostname, locale (en_CA.UTF-8), timezone (America/Toronto) |
+| `j_configure_system` | Localization | hostname, locale (en_CA.UTF-8), timezone (America/Toronto) |
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
-| `l_configure_power` | Power management | TLP config (laptop13), sysctl IO tuning (all hosts) |
-| `m_copy_home_files` | Dotfiles | Copy from home_files/{all,hostname}/ |
+| `l_configure_hardware` | Power management | TLP config (laptop13), sysctl IO tuning (all hosts) |
+| `m_copy_home_files` | Dotfiles | Copy from home_file/{all,hostname}/ |
 | `n_setup_apps` | App setup | ShadPS4 AppImage, Jellyfin service, qBittorrent categories/watched folders |
-| `o_configure_desktop` | Desktop env | KDE dark mode, gamescope session |
+| `o_configure_session` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |
 | `q_setup_audio_driver` | Audio (laptop13) | Build CS8409 MacBook audio driver |
 
@@ -36,11 +36,10 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 
 ## Imports
 
-All steps import helpers from `utils`:
+All steps import helpers from `util`:
 ```python
-from utils.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, HostName
-from utils.hosts import get_host_config, DesktopConfig, Laptop13Config
-from utils.misc import get_partition
+from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, HostName
+from util.misc import get_partition
 ```
 
 ## Adding a New Step
@@ -50,23 +49,24 @@ from utils.misc import get_partition
    - Needs user created? → After `g_`
    - Needs chroot working? → After `d_`
 
-2. **Create the file** `steps/{letter}_{descriptive_name}.py`:
+2. **Create the file** `step/{letter}_{descriptive_name}.py`:
 ```python
-from utils.shell import chroot, write_file, build_path, HostName
-from utils.hosts import get_host_config
+from util.shell import chroot, write_file, build_path, HostName
 
 def {letter}_{name}(hostname: HostName) -> None:
     """One-line description."""
-    host = get_host_config(hostname)
-
     # Implementation using helpers
     chroot("some command")
     write_file(build_path("/etc/foo"), "content")
+
+    # Host-specific logic uses simple hostname checks
+    if hostname == "desktop":
+        ...
 ```
 
 3. **Export from `__init__.py`**:
 ```python
-from steps.{letter}_{name} import {letter}_{name}
+from step.{letter}_{name} import {letter}_{name}
 # Add to __all__ list
 ```
 
@@ -85,19 +85,15 @@ def k_configure_gpu(hostname: HostName) -> None:
 ```
 
 ### Host-Specific Logic
-Use the host strategy pattern:
+Host-specific data belongs in TOML (`config/host/*.toml`). Host-specific logic belongs in the step that needs it:
 ```python
-# GOOD
-host = get_host_config(hostname)
-if host.needs_tlp:
-    ...
+# Data from TOML (passed as params from build.py)
+write_file(env_path, gpu_env_vars)
 
-# BAD - don't do this
+# Logic uses simple hostname checks
 if hostname == "laptop13":
-    ...
+    setup_tlp()
 ```
-
-If adding new host-specific behavior, add it to `utils/hosts.py` first.
 
 ### File Writing
 ```python
@@ -143,7 +139,7 @@ def _generate_script(paths: list[str], username: str) -> None:
     # 100+ lines of mixed concerns...
 ```
 
-Similarly, if a step file grows beyond ~200 lines, consider splitting into multiple steps or extracting shared logic to `utils/`.
+Similarly, if a step file grows beyond ~200 lines, consider splitting into multiple steps or extracting shared logic to `util/`.
 
 When splitting a step file, rename subsequent files to maintain alphabetical order. For example, if `d_setup_os_core.py` needs to split:
 1. Keep first half as `d_setup_os_core.py`
@@ -158,7 +154,7 @@ Don't be afraid to do this - maintaining clear, focused steps is worth the renam
 
 After modifying steps:
 ```bash
-python3 -c "from steps import *; print('OK')"
+python3 -c "from step import *; print('OK')"
 python3 -m py_compile build.py rebuild.py
 ```
 
@@ -166,8 +162,7 @@ python3 -m py_compile build.py rebuild.py
 
 ### Conditional host behavior
 ```python
-host = get_host_config(hostname)
-if isinstance(host, DesktopConfig):
+if hostname == "desktop":
     # desktop-only code
 ```
 
@@ -196,7 +191,7 @@ chroot("systemctl enable my.service")
 
 ### User home paths
 ```python
-from utils.shell import user_home
+from util.shell import user_home
 home = user_home(username)  # Path("/mnt/build/home/{username}")
 write_file(home / ".config/app/config", content)
 chroot(f"chown -R {username}:{username} /home/{username}/.config")
@@ -220,5 +215,5 @@ chroot(f"chown -R {username}:{username} /home/{username}/.config")
 **Verification:**
 ```bash
 # Verify table matches actual files
-ls steps/[a-z]_*.py | wc -l  # Should match table row count (18)
+ls step/[a-z]_*.py | wc -l  # Should match table row count (18)
 ```

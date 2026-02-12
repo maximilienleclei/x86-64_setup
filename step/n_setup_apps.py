@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from util.shell import chroot, write_file, build_path, user_home, HostName
-from util.hosts import get_host_config, DesktopConfig
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -19,14 +18,12 @@ def n_setup_apps(
     storage_letter: str | None,
 ) -> None:
     """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
-    host = get_host_config(hostname)
-
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, storage_letter)
     _setup_qbittorrent(username, volume_storage, storage_letter)
     _remove_sandboxed_apps_dot_desktop_files()
 
-    if isinstance(host, DesktopConfig):
+    if hostname == "desktop":
         _setup_jellyfin(username)
 
 

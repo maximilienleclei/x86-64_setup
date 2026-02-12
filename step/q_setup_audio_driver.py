@@ -1,13 +1,10 @@
 import subprocess
-from util.shell import run_cmd, chroot, HostName
-from util.hosts import get_host_config
+from util.shell import chroot, HostName
 
 
 def q_setup_audio_driver(hostname: HostName) -> None:
     """Build and install CS8409 audio driver for laptop13 (MacBook)."""
-    host = get_host_config(hostname)
-
-    if not host.needs_audio_driver:
+    if hostname != "laptop13":
         return
 
     # Install kernel headers matching the installed kernel

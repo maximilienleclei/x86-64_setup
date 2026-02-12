@@ -15,7 +15,7 @@ from pathlib import Path
 WATCH_ROOT = Path.home() / "cloud/torrent"
 STORAGE_ROOT = Path.home() / "local/storage"
 API = "http://127.0.0.1:8080/api/v2"
-STATE_FILE = Path.home() / ".local/share/qBittorrent/scanner_state.json"
+STATE_FILE = Path.home() / "local/app/qBittorrent/.local/share/qBittorrent/scanner_state.json"
 
 
 def _load_state() -> set[str]:

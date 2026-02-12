@@ -1,6 +1,11 @@
 storage_letter = "o"
 main_disk = "/dev/nvme0n1"
 emulator_level = 6
+default_session = "/usr/share/wayland-sessions/gamemode.desktop"
+gpu_env_vars = """\
+AMD_VULKAN_ICD=RADV
+MESA_SHADER_CACHE_MAX_SIZE=25G
+"""
 
 [packages]
 core = [

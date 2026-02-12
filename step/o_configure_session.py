@@ -1,23 +1,22 @@
-from util.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, Laptop13Config
 from util.shell import chroot, write_file, build_path, user_home, HostName
 
 
-def o_configure_desktop(
+def o_configure_session(
     username: str,
     hostname: HostName,
     storage_letter: str | None,
+    default_session: str,
 ) -> None:
-    """Configure desktop environment settings (KDE, gamemode session)."""
-    host = get_host_config(hostname)
+    """Configure session settings (KDE, gamescope, SDDM)."""
     _setup_kde_settings(username)
     _setup_dolphin_places(username, storage_letter)
-    _setup_gamemode_sessions(host, username)
-    _setup_sddm_default_session(username, host)
-    if isinstance(host, DeckConfig):
+    _setup_gamemode_sessions(hostname, username)
+    _setup_sddm_default_session(username, default_session)
+    if hostname == "deck":
         _setup_virtual_keyboard(username)
 
 
-def _setup_sddm_default_session(username: str, host: HostConfig) -> None:
+def _setup_sddm_default_session(username: str, default_session: str) -> None:
     """Configure SDDM default session via state file.
 
     SDDM uses /var/lib/sddm/state.conf to remember the last selected session.
@@ -26,7 +25,7 @@ def _setup_sddm_default_session(username: str, host: HostConfig) -> None:
     """
     state_content = f"""[Last]
 User={username}
-Session={host.default_session}
+Session={default_session}
 """
     state_path = build_path("/var/lib/sddm/state.conf")
     write_file(state_path, state_content)
@@ -150,13 +149,13 @@ def _xbel_bookmark(
 """
 
 
-def _setup_gamemode_sessions(host: HostConfig, username: str) -> None:
+def _setup_gamemode_sessions(hostname: HostName, username: str) -> None:
     """Create gamescope session(s) for SDDM based on host type."""
-    if isinstance(host, DesktopConfig):
+    if hostname == "desktop":
         _setup_desktop_gamemode_sessions(username)
-    elif isinstance(host, Laptop13Config):
+    elif hostname == "laptop13":
         _setup_laptop13_gamemode_session(username)
-    elif isinstance(host, DeckConfig):
+    elif hostname == "deck":
         _setup_deck_gamemode_session(username)
 
 

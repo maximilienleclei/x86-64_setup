@@ -2,6 +2,9 @@ storage_letter = "n"
 main_disk = "/dev/nvme0n1"
 emulator_level = 2
 profiles = ["standard_computer"]
+gpu_env_vars = """\
+MESA_SHADER_CACHE_MAX_SIZE=25G
+"""
 
 [packages]
 core = [

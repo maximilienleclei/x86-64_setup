@@ -1,5 +1,6 @@
 username = "maximilienleclei"
 password_hash = "REDACTED"
+default_session = "/usr/share/wayland-sessions/plasma.desktop"
 
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",
@@ -8,12 +9,10 @@ persisting_dirs = [
     "/var/lib/containers",
     "/var/lib/NetworkManager",
     "/var/log/journal",
-    "~/.cache/Proton",
     "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
     "~/.cache/fontconfig",
-    "~/.config/jdownloader",
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
     "~/.pki",

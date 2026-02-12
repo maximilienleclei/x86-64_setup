@@ -1,17 +1,5 @@
 from dataclasses import dataclass, field
-from config.utils import detect_hostname
-
-
-EMULATORS_BY_LEVEL = [
-    "mgba-qt",                             # 1 - Game Boy Advance
-    "duckstation-qt-bin",                  # 2 - PlayStation 1
-    "dolphin-emu",                         # 3 - GameCube / Wii
-    "pcsx2",                               # 4 - PlayStation 2
-    "cemu",                                # 5 - Wii U
-    "ryujinx",                             # 6 - Nintendo Switch
-    "rpcs3-bin",                           # 7 - PlayStation 3
-    "shadps4-qtlauncher-pre-release-bin",  # 8 - PlayStation 4
-]
+from config.util import detect_hostname
 
 @dataclass
 class PackagesConfig:
@@ -37,9 +25,10 @@ class Config:
     main_disk: str
     persisting_dirs: list[str]
     packages: PackagesConfig
+    gpu_env_vars: str
+    default_session: str
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     storage_letter: str | None = None
-    emulator_level: int = 0
     hostname: str = field(init=False)
 
     # Extracts kernel package name from core packages for bootloader config
@@ -56,4 +45,3 @@ class Config:
             VolumeStorageConfig(**{k: v for k, v in s.items() if k not in doc_fields})
             for s in self.volume_storage
         ]
-        self.packages.extra += EMULATORS_BY_LEVEL[:self.emulator_level]

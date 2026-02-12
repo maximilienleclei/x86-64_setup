@@ -12,16 +12,15 @@ arch/
 ├── rebuild.py        # System rebuild (preserves data, rebuilds OS)
 ├── config/           # TOML-based configuration system
 │   ├── base.toml     # Shared config (username, packages)
-│   ├── hosts/        # Host-specific overrides (desktop.toml, laptop13.toml, deck.toml)
-│   └── profiles/     # Feature profiles (standard_computer.toml, high_perf.toml)
-├── utils/            # Infrastructure helpers
+│   ├── extra/        # Extra configs
+│   └── host/         # Host-specific overrides (desktop.toml, laptop13.toml, deck.toml)
+├── util/             # Infrastructure helpers
 │   ├── shell.py      # Command execution, file I/O helpers
-│   ├── hosts.py      # Host strategy pattern (DesktopConfig, Laptop13Config, DeckConfig)
 │   └── misc.py       # Partition path helper
-├── steps/            # Installation steps (a-z ordering)
-├── home_files/       # Pre-configured dotfiles per host
+├── step/             # Installation steps (a-z ordering)
+├── home_file/        # Pre-configured dotfiles per host
 ├── initcpio_impermanence/  # Custom initramfs hooks
-└── patches/          # Kernel patches
+└── script/           # Standalone scripts
 ```
 
 ## Key Concepts
@@ -33,19 +32,20 @@ arch/
 - `@persist` - Persistent user data (survives reboots)
 - `@storage` - Large file storage
 
-### Host Strategy Pattern
-Host-specific logic is centralized in `utils/hosts.py`:
+### Host-Specific Configuration
+Host-specific data lives in TOML config files (`config/host/*.toml`). Host-specific logic lives directly in the step files that need it:
 ```python
-from utils.hosts import get_host_config, DesktopConfig
+# Data from TOML (gpu_env_vars, default_session, packages, etc.)
+write_file(env_path, config.gpu_env_vars)
 
-host = get_host_config(hostname)  # Returns DesktopConfig, Laptop13Config, or DeckConfig
-if host.needs_tlp:
-    # laptop13-specific logic
+# Logic in steps uses simple hostname checks
+if hostname == "laptop13":
+    setup_tlp()
 ```
 
-### Shell Helpers (`utils/shell.py`)
+### Shell Helpers (`util/shell.py`)
 ```python
-from utils.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
+from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
 
 run_cmd("command")                    # Run on host
 chroot("command")                     # Run in arch-chroot /mnt/build
@@ -65,13 +65,13 @@ Steps are alphabetically ordered (a-z) to indicate execution sequence:
 
 ### Adding New Steps
 1. Choose appropriate letter based on dependencies
-2. Create `steps/{letter}_{name}.py`
-3. Export from `steps/__init__.py`
+2. Create `step/{letter}_{name}.py`
+3. Export from `step/__init__.py`
 4. Add call in `build.py` and/or `rebuild.py`
 
 ### Host-Specific Logic
-**DO**: Add to `utils/hosts.py` config classes
-**DON'T**: Scatter `if hostname == "desktop"` checks in step files
+**DO**: Put host-specific data in `config/host/*.toml`, host-specific logic in the relevant step
+**DON'T**: Create shared abstraction layers for host differences
 
 ### File Operations
 **DO**: Use `write_file()` for creating files (logs, creates parents)
@@ -106,9 +106,9 @@ These `CLAUDE.md` files exist to help AI agents understand the codebase without 
 
 | Change Type | Update Required |
 |-------------|-----------------|
-| New step file | Update `steps/CLAUDE.md` table |
-| New helper function | Update `utils/CLAUDE.md` |
-| New host config | Update hosts table above + `utils/CLAUDE.md` |
+| New step file | Update `step/CLAUDE.md` table |
+| New helper function | Update `util/CLAUDE.md` |
+| New host config | Update hosts table above, add `config/host/*.toml` |
 | New convention | Add to Conventions section |
 | Architecture change | Update Architecture diagram |
 | Renamed/moved files | Update all path references |
@@ -118,8 +118,8 @@ These `CLAUDE.md` files exist to help AI agents understand the codebase without 
 | File | Purpose | Update When |
 |------|---------|-------------|
 | `CLAUDE.md` | Project overview, architecture, conventions | Major changes, new concepts |
-| `steps/CLAUDE.md` | Step reference, patterns, how to add steps | New steps, changed signatures |
-| `utils/CLAUDE.md` | Helper reference, host config docs | New helpers, new host properties |
+| `step/CLAUDE.md` | Step reference, patterns, how to add steps | New steps, changed signatures |
+| `util/CLAUDE.md` | Helper reference | New helpers |
 
 ### Quality Checklist
 
@@ -127,7 +127,7 @@ Before finishing work on this codebase, verify:
 
 - [ ] All public functions have type hints
 - [ ] No hardcoded `/mnt/build` paths (use `build_path()` or `BUILD_ROOT`)
-- [ ] Host-specific logic uses `utils/hosts.py`, not scattered if statements
+- [ ] Host-specific data in TOML, host-specific logic in the relevant step
 - [ ] New files follow naming conventions (`{letter}_{name}.py` for steps)
 - [ ] `__init__.py` exports are updated for new modules
 - [ ] CLAUDE.md files reflect current state
@@ -135,7 +135,7 @@ Before finishing work on this codebase, verify:
 ### Keeping Docs in Sync
 
 After significant refactoring:
-1. Run `ls steps/*.py` and verify `steps/CLAUDE.md` table matches
-2. Run `ls utils/*.py` and verify `utils/CLAUDE.md` files section matches
+1. Run `ls step/*.py` and verify `step/CLAUDE.md` table matches
+2. Run `ls util/*.py` and verify `util/CLAUDE.md` files section matches
 3. Check that code examples in docs still work
-4. Verify import paths are correct (steps/, utils/)
+4. Verify import paths are correct (step/, util/)

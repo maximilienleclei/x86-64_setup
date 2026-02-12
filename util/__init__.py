@@ -9,7 +9,6 @@ from util.shell import (
     CommandInfo,
     HostName,
 )
-from util.hosts import get_host_config, HostConfig, DesktopConfig, Laptop13Config, DeckConfig
 from util.misc import get_partition
 
 __all__ = [
@@ -23,12 +22,6 @@ __all__ = [
     "BUILD_ROOT",
     "CommandInfo",
     "HostName",
-    # Host configurations
-    "get_host_config",
-    "HostConfig",
-    "DesktopConfig",
-    "Laptop13Config",
-    "DeckConfig",
     # Misc helpers
     "get_partition",
 ]

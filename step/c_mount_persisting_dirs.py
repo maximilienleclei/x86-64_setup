@@ -1,7 +1,7 @@
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT
 
 
-def c_mount_persistence_dirs(persisting_dirs: list[str], username: str) -> None:
+def c_mount_persisting_dirs(persisting_dirs: list[str], username: str) -> None:
     """
     Phase 1 of persistence setup: Create directories and bind mount them.
     This runs BEFORE d_setup_os_core so pacman cache is available during pacstrap.

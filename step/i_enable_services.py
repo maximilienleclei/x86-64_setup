@@ -1,11 +1,8 @@
-from util.shell import chroot, write_file, user_home, HostName
-from util.hosts import get_host_config
+from util.shell import chroot, user_home, HostName
 
 
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
-    host = get_host_config(hostname)
-
     # NTP time synchronization
     chroot("systemctl enable systemd-timesyncd")
     # Display manager - provides login screen
@@ -23,7 +20,7 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
 
     # TLP power management (laptop13 only)
-    if host.needs_tlp:
+    if hostname == "laptop13":
         chroot("systemctl enable tlp.service")
         # Mask systemd-rfkill services (conflicts with TLP's radio device management)
         chroot("systemctl mask systemd-rfkill.service systemd-rfkill.socket")

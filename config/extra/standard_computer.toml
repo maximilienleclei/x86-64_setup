@@ -1,8 +1,6 @@
 persisting_dirs = [
     "~/.cache/containers/",
-    "~/.config/VSCodium",
     "~/.local/share/containers/",
-    "~/.vscode-oss",
 ]
 
 [packages]

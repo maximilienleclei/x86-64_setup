@@ -16,7 +16,45 @@ exec bwrap \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --symlink /usr/lib32 /lib32 \
-  --ro-bind /usr/bin /usr/bin \
+  --ro-bind /usr/bin/basename /usr/bin/basename \
+  --ro-bind /usr/bin/bash /usr/bin/bash \
+  --ro-bind /usr/bin/bwrap /usr/bin/bwrap \
+  --ro-bind /usr/bin/cat /usr/bin/cat \
+  --ro-bind /usr/bin/cmp /usr/bin/cmp \
+  --ro-bind /usr/bin/cp /usr/bin/cp \
+  --ro-bind /usr/bin/dirname /usr/bin/dirname \
+  --ro-bind /usr/bin/env /usr/bin/env \
+  --ro-bind /usr/bin/find /usr/bin/find \
+  --ro-bind /usr/bin/gawk /usr/bin/gawk \
+  --symlink /usr/bin/gawk /usr/bin/awk \
+  --ro-bind /usr/bin/getopt /usr/bin/getopt \
+  --ro-bind /usr/bin/grep /usr/bin/grep \
+  --ro-bind /usr/bin/id /usr/bin/id \
+  --ro-bind /usr/bin/gzip /usr/bin/gzip \
+  --ro-bind /usr/bin/ldconfig /usr/bin/ldconfig \
+  --ro-bind /usr/bin/ldd /usr/bin/ldd \
+  --ro-bind /usr/bin/ln /usr/bin/ln \
+  --ro-bind /usr/bin/md5sum /usr/bin/md5sum \
+  --ro-bind /usr/bin/mkdir /usr/bin/mkdir \
+  --ro-bind /usr/bin/mktemp /usr/bin/mktemp \
+  --ro-bind /usr/bin/mv /usr/bin/mv \
+  --ro-bind "$(readlink -f /usr/bin/python3)" /usr/bin/python3 \
+  --ro-bind /usr/bin/readlink /usr/bin/readlink \
+  --ro-bind /usr/bin/realpath /usr/bin/realpath \
+  --ro-bind /usr/bin/rm /usr/bin/rm \
+  --ro-bind /usr/bin/rmdir /usr/bin/rmdir \
+  --ro-bind /usr/bin/sed /usr/bin/sed \
+  --symlink /usr/bin/bash /usr/bin/sh \
+  --ro-bind /usr/bin/tar /usr/bin/tar \
+  --ro-bind /usr/bin/touch /usr/bin/touch \
+  --ro-bind /usr/bin/tr /usr/bin/tr \
+  --ro-bind /usr/bin/true /usr/bin/true \
+  --ro-bind /usr/bin/uname /usr/bin/uname \
+  --ro-bind /usr/bin/wc /usr/bin/wc \
+  --ro-bind /usr/bin/which /usr/bin/which \
+  --ro-bind /usr/bin/xauth /usr/bin/xauth \
+  --ro-bind /usr/bin/xz /usr/bin/xz \
+  --ro-bind /usr/bin/zenity /usr/bin/zenity \
   --symlink /usr/bin /bin \
   --symlink /usr/bin /sbin \
   --ro-bind /usr/share /usr/share \
