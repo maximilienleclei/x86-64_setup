@@ -21,12 +21,55 @@ def n_setup_apps(
     """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
     host = get_host_config(hostname)
 
+    _setup_sandboxed_qt_dark_theme(username)
+    _setup_steam_library_dirs(username, volume_storage, storage_letter)
     _setup_qbittorrent(username, volume_storage, storage_letter)
     _remove_sandboxed_apps_dot_desktop_files()
 
     if isinstance(host, DesktopConfig):
         _setup_jellyfin(username)
 
+
+
+def _setup_sandboxed_qt_dark_theme(username: str) -> None:
+    """Install BreezeDark kdeglobals into sandboxed Qt app homes."""
+    home = user_home(username)
+    color_scheme = build_path("/usr/share/color-schemes/BreezeDark.colors")
+    kde_settings = """
+[General]
+ColorScheme=BreezeDark
+WidgetStyle=Breeze
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop
+"""
+    content = color_scheme.read_text() + kde_settings
+
+    for app in ["qBittorrent", "Nextcloud", "Steam"]:
+        write_file(home / f"local/app/{app}/.config/kdeglobals", content)
+
+    chroot(f"chown -R {username}:{username} /home/{username}/local/app")
+
+
+def _setup_steam_library_dirs(
+    username: str,
+    volume_storage: list["VolumeStorageConfig"],
+    storage_letter: str | None,
+) -> None:
+    """Create mount point dirs inside Steam's sandbox home for game libraries.
+
+    bwrap needs these directories to exist so it can bind-mount the real
+    storage drives into the sandboxed home.
+    """
+    home = user_home(username)
+    letters = [s.label for s in volume_storage]
+    if storage_letter and storage_letter not in letters:
+        letters.insert(0, storage_letter)
+
+    for letter in letters:
+        (home / f"local/app/Steam/local/storage/{letter}/play/steam").mkdir(
+            parents=True, exist_ok=True
+        )
 
 
 def _remove_sandboxed_apps_dot_desktop_files() -> None:
@@ -41,6 +84,10 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "ryujinx.desktop",
         "rpcs3.desktop",
         "shadps4-qtlauncher.desktop",
+        "org.qbittorrent.qBittorrent.desktop",
+        "steam.desktop",
+        "com.nextcloud.desktopclient.nextcloud.desktop",
+        "protonvpn-app.desktop",
     ]
     for name in desktop_files:
         path = build_path(f"/usr/share/applications/{name}")
@@ -52,14 +99,14 @@ def _setup_jellyfin(username: str) -> None:
     """Setup Jellyfin media server as a systemd user service."""
     home = user_home(username)
 
-    # Create systemd user service for Jellyfin server
-    service_content = f"""[Unit]
+    # Create systemd user service for Jellyfin server (runs inside bwrap sandbox)
+    service_content = """[Unit]
 Description=Jellyfin Media Server
 After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/jellyfin --webdir /usr/share/jellyfin/web --datadir /home/{username}/.local/share/jellyfin --configdir /home/{username}/.config/jellyfin --cachedir /home/{username}/.cache/jellyfin
+ExecStart=/home/maximilienleclei/cloud/arch_setup/app/Jellyfin.sh
 Restart=on-failure
 RestartSec=5
 
@@ -91,7 +138,8 @@ def _setup_qbittorrent(
     files and adds them to qBittorrent via its Web API.
     """
     home = user_home(username)
-    config_dir = home / ".config/qBittorrent"
+    app_home = home / "local/app/qBittorrent"
+    config_dir = app_home / ".config/qBittorrent"
 
     # Compute available partition letters for this host
     letters = [s.label for s in volume_storage]
@@ -115,7 +163,7 @@ def _setup_qbittorrent(
 
     _setup_torrent_scanner(username, home)
 
-    chroot(f"chown -R {username}:{username} /home/{username}/.config/qBittorrent")
+    chroot(f"chown -R {username}:{username} /home/{username}/local/app/qBittorrent")
 
 
 def _setup_torrent_scanner(username: str, home: Path) -> None:
@@ -126,7 +174,7 @@ def _setup_torrent_scanner(username: str, home: Path) -> None:
     """
     # Install scanner script from repo to /usr/local/bin/
     project_root = Path(__file__).parent.parent
-    scanner_src = project_root / "scripts/torrent_scanner.py"
+    scanner_src = project_root / "script/torrent_scanner.py"
     write_file(build_path("/usr/local/bin/torrent-scanner"), scanner_src.read_text(), mode=0o755)
 
     # Systemd user service

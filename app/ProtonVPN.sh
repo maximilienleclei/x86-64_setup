@@ -1,0 +1,40 @@
+#!/bin/bash
+exec bwrap \
+  --ro-bind /usr/bin /usr/bin \
+  --ro-bind /usr/lib /usr/lib \
+  --symlink /usr/lib /lib \
+  --symlink /usr/lib /lib64 \
+  --symlink /usr/bin /bin \
+  --ro-bind /usr/share/fonts /usr/share/fonts \
+  --ro-bind /usr/share/icons /usr/share/icons \
+  --ro-bind /usr/share/mime /usr/share/mime \
+  --ro-bind /usr/share/libdrm /usr/share/libdrm \
+  --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
+  --ro-bind /usr/share/glib-2.0 /usr/share/glib-2.0 \
+  --ro-bind /usr/share/glycin-loaders /usr/share/glycin-loaders \
+  --ro-bind /etc/machine-id /etc/machine-id \
+  --ro-bind /etc/fonts /etc/fonts \
+  --ro-bind /etc/locale.conf /etc/locale.conf \
+  --ro-bind /etc/localtime /etc/localtime \
+  --ro-bind /etc/resolv.conf /etc/resolv.conf \
+  --ro-bind /etc/ssl /etc/ssl \
+  --ro-bind /etc/ca-certificates /etc/ca-certificates \
+  --bind ~/local/app/ProtonVPN /home/maximilienleclei \
+  --tmpfs /tmp \
+  --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
+  --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
+  --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+  --symlink /run /var/run \
+  --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
+  --bind /run/NetworkManager /run/NetworkManager \
+  --dev /dev \
+  --dev-bind /dev/dri /dev/dri \
+  --bind /dev/shm /dev/shm \
+  --dev-bind /dev/net/tun /dev/net/tun \
+  --ro-bind /sys/dev/char /sys/dev/char \
+  --ro-bind /sys/devices /sys/devices \
+  --ro-bind /sys/class/net /sys/class/net \
+  --proc /proc \
+  --unshare-pid \
+  --die-with-parent \
+  -- /usr/bin/protonvpn-app "$@"

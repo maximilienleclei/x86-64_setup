@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=qBittorrent
+GenericName=BitTorrent Client
+Exec=/home/maximilienleclei/cloud/arch_setup/app/qBittorrent.sh %U
+Icon=qbittorrent
+Categories=Network;FileTransfer;P2P;
+MimeType=application/x-bittorrent;x-scheme-handler/magnet;

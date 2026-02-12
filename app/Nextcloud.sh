@@ -1,0 +1,44 @@
+#!/bin/bash
+exec bwrap \
+  --setenv QT_QPA_PLATFORMTHEME kde \
+  --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
+  --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
+  --setenv HOME /home/maximilienleclei \
+  --ro-bind /usr/bin/nextcloud /usr/bin/nextcloud \
+  --ro-bind /usr/lib /usr/lib \
+  --symlink /usr/lib /lib \
+  --symlink /usr/lib /lib64 \
+  --ro-bind /usr/bin/bash /usr/bin/bash \
+  --ro-bind /usr/bin/env /usr/bin/env \
+  --symlink /usr/bin /bin \
+  --ro-bind /usr/share/fonts /usr/share/fonts \
+  --ro-bind /usr/share/icons /usr/share/icons \
+  --ro-bind /usr/share/mime /usr/share/mime \
+  --ro-bind /usr/share/libdrm /usr/share/libdrm \
+  --ro-bind /usr/share/glvnd /usr/share/glvnd \
+  --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
+  --ro-bind /usr/share/qt6 /usr/share/qt6 \
+  --ro-bind /usr/share/qt /usr/share/qt \
+  --ro-bind /usr/share/color-schemes /usr/share/color-schemes \
+  --ro-bind /etc/fonts /etc/fonts \
+  --ro-bind /etc/locale.conf /etc/locale.conf \
+  --ro-bind /etc/localtime /etc/localtime \
+  --ro-bind /etc/resolv.conf /etc/resolv.conf \
+  --ro-bind /etc/ssl /etc/ssl \
+  --ro-bind /etc/ca-certificates /etc/ca-certificates \
+  --bind ~/local/app/Nextcloud /home/maximilienleclei \
+  --bind ~/cloud ~/cloud \
+  --tmpfs /tmp \
+  --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
+  --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
+  --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+  --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
+  --dev /dev \
+  --dev-bind /dev/dri /dev/dri \
+  --bind /dev/shm /dev/shm \
+  --ro-bind /sys/dev/char /sys/dev/char \
+  --ro-bind /sys/devices /sys/devices \
+  --proc /proc \
+  --unshare-pid \
+  --die-with-parent \
+  -- /usr/bin/nextcloud "$@"

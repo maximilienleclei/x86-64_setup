@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Steam
+Exec=/home/maximilienleclei/cloud/arch_setup/app/Steam.sh %U
+Icon=steam
+Categories=Game;
+MimeType=x-scheme-handler/steam;x-scheme-handler/steamlink;

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Nextcloud
+Exec=/home/maximilienleclei/cloud/arch_setup/app/Nextcloud.sh
+Icon=Nextcloud
+Categories=Network;

@@ -1,5 +1,5 @@
 [Desktop Entry]
 Name=Nextcloud
-Exec=/usr/bin/nextcloud
+Exec=/home/maximilienleclei/cloud/arch_setup/app/Nextcloud.sh
 Type=Application
 X-KDE-autostart-phase=2
