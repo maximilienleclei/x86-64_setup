@@ -1,6 +1,6 @@
 storage_letter = "o"
 main_disk = "/dev/nvme0n1"
-profiles = ["low_perf", "mid_perf"]
+emulator_level = 6
 
 [packages]
 core = [

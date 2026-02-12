@@ -21,37 +21,30 @@ def n_setup_apps(
     """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
     host = get_host_config(hostname)
 
-    _setup_shadps4(username)
     _setup_qbittorrent(username, volume_storage, storage_letter)
+    _remove_sandboxed_apps_dot_desktop_files()
 
     if isinstance(host, DesktopConfig):
         _setup_jellyfin(username)
 
 
-def _setup_shadps4(username: str) -> None:
-    """Download and setup ShadPS4Plus AppImage."""
-    home = user_home(username)
-    zip_url = "https://github.com/AzaharPlus/shadPS4Plus/releases/download/SHAD_PS4_PLUS_0_12_0_A/ShadPs4Plus-0.12.0-A-linux.zip"
-    zip_path = f"/home/{username}/downloads/ShadPs4Plus-0.12.0-A-linux.zip"
 
-    chroot(f"mkdir -p /home/{username}/downloads")
-    chroot(f"curl -L {zip_url} -o {zip_path}")
-    chroot(f"unzip -o {zip_path} -d /usr/local/bin/")
-    chroot(f"rm {zip_path}")
-
-    chroot("chmod +x /usr/local/bin/shadps4plus.AppImage")
-
-    desktop_content = """[Desktop Entry]
-Type=Application
-Name=ShadPS4
-Exec=/usr/local/bin/shadps4plus.AppImage
-Icon=application-x-executable
-Categories=Game;Emulator;
-"""
-
-    desktop_path = home / ".local/share/applications/shadps4.desktop"
-    write_file(desktop_path, desktop_content)
-    chroot(f"chown -R {username}:{username} /home/{username}/.local")
+def _remove_sandboxed_apps_dot_desktop_files() -> None:
+    """Remove .desktop files for apps that are launched via sandbox scripts."""
+    desktop_files = [
+        "io.mgba.mGBA.desktop",
+        "org.duckstation.DuckStation.desktop",
+        "dolphin-emu.desktop",
+        "pcsx2.desktop",
+        "Cemu.desktop",
+        "ryujinx.desktop",
+        "rpcs3.desktop",
+        "shadps4-qtlauncher.desktop",
+    ]
+    for name in desktop_files:
+        path = build_path(f"/usr/share/applications/{name}")
+        if path.exists():
+            path.unlink()
 
 
 def _setup_jellyfin(username: str) -> None:
