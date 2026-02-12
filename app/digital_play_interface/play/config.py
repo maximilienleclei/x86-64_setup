@@ -100,7 +100,10 @@ class LaunchConfig:
 
     @staticmethod
     def _find_steam_path() -> str | None:
-        for path in [Path.home() / ".local" / "share" / "Steam"]:
+        for path in [
+            Path.home() / ".local" / "share" / "Steam",
+            Path.home() / "local" / "app" / "Steam" / ".local" / "share" / "Steam",
+        ]:
             if path.exists():
                 return str(path)
         return None
