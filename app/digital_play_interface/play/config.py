@@ -29,17 +29,23 @@ class LaunchConfig:
     proton_prefix: str | None = None
     proton_version: str | None = None
     custom_command: str | None = None
+    offline: bool = True
 
     def to_dict(self) -> dict:
         data = asdict(self)
         data["launch_type"] = self.launch_type.value
-        return {k: v for k, v in data.items() if v is not None}
+        result = {k: v for k, v in data.items() if v is not None}
+        if self.offline:
+            result.pop("offline", None)
+        return result
 
     @classmethod
     def from_dict(cls, data: dict) -> "LaunchConfig":
         data = data.copy()
         data["launch_type"] = LaunchType(data["launch_type"])
-        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command'}
+        if "offline" in data:
+            data["offline"] = bool(data["offline"])
+        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'offline'}
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
     def get_command(self) -> str:
@@ -60,24 +66,34 @@ class LaunchConfig:
                 proton_path = self._find_proton_path()
                 steam_path = self._find_steam_path()
                 if proton_path and steam_path:
-                    return (
+                    cmd = (
                         f'cd "{exe_dir}" && '
                         f'STEAM_COMPAT_CLIENT_INSTALL_PATH="{steam_path}" '
                         f'STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" '
                         f'"{proton_path}" run "./{exe_name}"'
                     )
                 elif proton_path:
-                    return f'cd "{exe_dir}" && STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" "{proton_path}" run "./{exe_name}"'
+                    cmd = f'cd "{exe_dir}" && STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" "{proton_path}" run "./{exe_name}"'
                 else:
-                    return f'cd "{exe_dir}" && WINEPREFIX="{self.proton_prefix}/pfx" wine "./{exe_name}"'
-            return f'cd "{exe_dir}" && "./{exe_name}"'
+                    cmd = f'cd "{exe_dir}" && WINEPREFIX="{self.proton_prefix}/pfx" wine "./{exe_name}"'
+                return self._wrap_offline(cmd)
+            return self._wrap_offline(f'cd "{exe_dir}" && "./{exe_name}"')
 
         elif self.launch_type == LaunchType.CUSTOM:
             if not self.custom_command:
                 raise ValueError("Custom command not set")
-            return self.custom_command
+            return self._wrap_offline(self.custom_command)
 
         raise ValueError(f"Unknown launch type: {self.launch_type}")
+
+    def _wrap_offline(self, command: str) -> str:
+        if self.offline:
+            return f"unshare --user --net /bin/sh -c {self._shell_quote(command)}"
+        return command
+
+    @staticmethod
+    def _shell_quote(s: str) -> str:
+        return "'" + s.replace("'", "'\"'\"'") + "'"
 
     def _find_proton_path(self) -> str | None:
         if not self.proton_version:
