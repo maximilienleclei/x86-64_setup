@@ -1,7 +1,7 @@
 import logging
 
-from utils.shell import write_file, build_path, HostName
-from utils.hosts import get_host_config, HostConfig, Laptop13Config, DeckConfig
+from util.shell import write_file, build_path, HostName
+from util.hosts import get_host_config, HostConfig, Laptop13Config, DeckConfig
 
 log = logging.getLogger(__name__)
 

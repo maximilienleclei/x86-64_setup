@@ -2,8 +2,8 @@ import getpass
 import logging
 import os
 import tempfile
-from utils.shell import run_cmd
-from utils.misc import get_partition
+from util.shell import run_cmd
+from util.misc import get_partition
 
 logger = logging.getLogger(__name__)
 

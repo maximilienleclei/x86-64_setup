@@ -1,5 +1,5 @@
-from utils.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, Laptop13Config
-from utils.shell import chroot, write_file, build_path, user_home, HostName
+from util.hosts import get_host_config, HostConfig, DesktopConfig, DeckConfig, Laptop13Config
+from util.shell import chroot, write_file, build_path, user_home, HostName
 
 
 def o_configure_desktop(

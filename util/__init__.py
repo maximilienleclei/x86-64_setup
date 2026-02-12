@@ -1,4 +1,4 @@
-from utils.shell import (
+from util.shell import (
     run_cmd,
     chroot,
     chroot_user,
@@ -9,8 +9,8 @@ from utils.shell import (
     CommandInfo,
     HostName,
 )
-from utils.hosts import get_host_config, HostConfig, DesktopConfig, Laptop13Config, DeckConfig
-from utils.misc import get_partition
+from util.hosts import get_host_config, HostConfig, DesktopConfig, Laptop13Config, DeckConfig
+from util.misc import get_partition
 
 __all__ = [
     # Shell helpers

@@ -1,7 +1,7 @@
 import logging
 from typing import Literal
-from utils.shell import run_cmd, BUILD_ROOT
-from utils.misc import get_partition
+from util.shell import run_cmd, BUILD_ROOT
+from util.misc import get_partition
 
 logger = logging.getLogger(__name__)
 

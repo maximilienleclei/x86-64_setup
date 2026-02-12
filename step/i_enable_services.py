@@ -1,5 +1,5 @@
-from utils.shell import chroot, write_file, user_home, HostName
-from utils.hosts import get_host_config
+from util.shell import chroot, write_file, user_home, HostName
+from util.hosts import get_host_config
 
 
 def i_enable_services(username: str, hostname: HostName) -> None:

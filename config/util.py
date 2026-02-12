@@ -1,5 +1,5 @@
 import logging
-from utils.shell import run_cmd
+from util.shell import run_cmd
 
 logger = logging.getLogger(__name__)
 

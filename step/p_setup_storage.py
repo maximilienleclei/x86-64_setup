@@ -1,6 +1,6 @@
 import logging
 from typing import TYPE_CHECKING
-from utils.shell import run_cmd, chroot, write_file, build_path
+from util.shell import run_cmd, chroot, write_file, build_path
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig

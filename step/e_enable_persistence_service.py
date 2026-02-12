@@ -1,4 +1,4 @@
-from utils.shell import chroot, write_file, build_path
+from util.shell import chroot, write_file, build_path
 
 
 def e_enable_persistence_service() -> None:

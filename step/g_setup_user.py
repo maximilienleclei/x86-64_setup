@@ -1,4 +1,4 @@
-from utils.shell import run_cmd, chroot, build_path
+from util.shell import run_cmd, chroot, build_path
 
 
 def g_setup_user(username: str, password_hash: str) -> None:

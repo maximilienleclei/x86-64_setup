@@ -1,6 +1,6 @@
 import subprocess
-from utils.shell import run_cmd, chroot, HostName
-from utils.hosts import get_host_config
+from util.shell import run_cmd, chroot, HostName
+from util.hosts import get_host_config
 
 
 def q_setup_audio_driver(hostname: HostName) -> None:

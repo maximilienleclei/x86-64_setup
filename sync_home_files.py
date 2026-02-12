@@ -3,9 +3,9 @@ import os
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from utils.shell import run_cmd
+from util.shell import run_cmd
 from config.loader import load_config
-from config.utils import detect_hostname
+from config.util import detect_hostname
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
@@ -37,15 +37,15 @@ if __name__ == "__main__":
 
     logger.info(f"Syncing home files for {config.username} ({hostname})")
 
-    home_files_dir = PROJECT_ROOT / "home_files"
+    home_file_dir = PROJECT_ROOT / "home_file"
 
     def rsync_to_home(home_path: str):
-        # Sync home_files/all/ to home
-        run_cmd(f"rsync -av {home_files_dir}/all/ {home_path}/")
+        # Sync home_file/all/ to home
+        run_cmd(f"rsync -av {home_file_dir}/all/ {home_path}/")
         # Sync hostname-specific home files (overwrites if exists)
-        host_home_files = home_files_dir / hostname
-        if host_home_files.exists():
-            run_cmd(f"rsync -av {host_home_files}/ {home_path}/")
+        host_home_file = home_file_dir / hostname
+        if host_home_file.exists():
+            run_cmd(f"rsync -av {host_home_file}/ {home_path}/")
 
     # Sync to live home
     rsync_to_home(f"/home/{config.username}")

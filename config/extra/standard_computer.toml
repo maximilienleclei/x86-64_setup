@@ -1,21 +1,15 @@
-
 persisting_dirs = [
     "~/.cache/containers/",
     "~/.config/VSCodium",
-    "~/.config/discord",
-    "~/.config/Slack",
     "~/.local/share/containers/",
     "~/.vscode-oss",
 ]
 
 [packages]
 extra = [
-    "discord",
     "nodejs",
     "npm",
     "podman",
     "podman-compose",
-    "slack-desktop",
     "vscodium-bin",
-    "zapzap",                 # Whatsapp
 ]

@@ -1,4 +1,4 @@
-from utils.shell import run_cmd, write_file, build_path, BUILD_ROOT
+from util.shell import run_cmd, write_file, build_path, BUILD_ROOT
 
 
 def c_mount_persistence_dirs(persisting_dirs: list[str], username: str) -> None:

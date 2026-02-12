@@ -1,6 +1,6 @@
 import logging
-from utils.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
-from utils.hosts import get_host_config, DesktopConfig
+from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
+from util.hosts import get_host_config, DesktopConfig
 
 logger = logging.getLogger(__name__)
 

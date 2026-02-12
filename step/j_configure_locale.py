@@ -1,4 +1,4 @@
-from utils.shell import run_cmd, chroot, write_file, build_path, HostName
+from util.shell import run_cmd, chroot, write_file, build_path, HostName
 
 
 def j_configure_locale(hostname: HostName) -> None:

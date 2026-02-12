@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from utils.shell import chroot, write_file, build_path, user_home, HostName
-from utils.hosts import get_host_config, DesktopConfig
+from util.shell import chroot, write_file, build_path, user_home, HostName
+from util.hosts import get_host_config, DesktopConfig
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -32,6 +32,7 @@ def n_setup_apps(
 def _remove_sandboxed_apps_dot_desktop_files() -> None:
     """Remove .desktop files for apps that are launched via sandbox scripts."""
     desktop_files = [
+        "brave-browser.desktop",
         "io.mgba.mGBA.desktop",
         "org.duckstation.DuckStation.desktop",
         "dolphin-emu.desktop",

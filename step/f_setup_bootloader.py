@@ -1,6 +1,6 @@
 from pathlib import Path
-from utils.shell import run_cmd, chroot, write_file, build_path, BUILD_ROOT
-from utils.misc import get_partition
+from util.shell import run_cmd, chroot, write_file, build_path, BUILD_ROOT
+from util.misc import get_partition
 
 PROJECT_ROOT = Path(__file__).parent.parent
 

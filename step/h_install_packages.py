@@ -1,4 +1,4 @@
-from utils.shell import run_cmd, chroot, chroot_user, BUILD_ROOT
+from util.shell import run_cmd, chroot, chroot_user, BUILD_ROOT
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:

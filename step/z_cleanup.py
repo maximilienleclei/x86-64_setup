@@ -1,7 +1,7 @@
 import os
 import signal
 from pathlib import Path
-from utils.shell import run_cmd
+from util.shell import run_cmd
 
 
 def z_cleanup(main_disk: str | None = None, success: bool = False) -> None:

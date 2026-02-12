@@ -5,10 +5,10 @@ import sys
 import tempfile
 from pathlib import Path
 from config.loader import load_config
-from config.utils import detect_hostname
-from utils.misc import get_partition
-from utils.shell import run_cmd
-from steps import (
+from config.util import detect_hostname
+from util.misc import get_partition
+from util.shell import run_cmd
+from step import (
     b_create_mount_subvolumes,
     c_mount_persistence_dirs,
     d_setup_os_core,
@@ -89,7 +89,7 @@ if __name__ == "__main__":
         # Fix ownership of home directory before promoting @build to @clean.
         # Build steps run as root, leaving files root-owned. The chroot has
         # bind mounts from @persist active, so this fixes both @build and @persist.
-        from utils.shell import chroot
+        from util.shell import chroot
         chroot(f"chown -R --from=root:root {config.username}:{config.username} /home/{config.username}")
 
         success = True
