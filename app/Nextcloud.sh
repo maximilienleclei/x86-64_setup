@@ -28,6 +28,7 @@ exec bwrap \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   --bind ~/local/app/Nextcloud /home/maximilienleclei \
   --bind ~/cloud ~/cloud \
+  --bind ~/cloud/video_game_interface/.nextcloud_socket "$XDG_RUNTIME_DIR/Nextcloud" \
   --tmpfs /tmp \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
