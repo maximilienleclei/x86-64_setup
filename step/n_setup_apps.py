@@ -18,6 +18,8 @@ def n_setup_apps(
     storage_letter: str | None,
 ) -> None:
     """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
+    _install_claude_wrapper()
+    _install_code_wrapper()
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, storage_letter)
     _setup_qbittorrent(username, volume_storage, storage_letter)
@@ -26,6 +28,20 @@ def n_setup_apps(
     if hostname == "desktop":
         _setup_jellyfin(username)
 
+
+
+def _install_claude_wrapper() -> None:
+    """Install claude wrapper to /usr/local/bin/ to shadow /usr/bin/claude."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/claude.sh"
+    write_file(build_path("/usr/local/bin/claude"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_code_wrapper() -> None:
+    """Install VSCodium wrapper to /usr/local/bin/ so 'code .' opens VSCodium."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/VSCodium.sh"
+    write_file(build_path("/usr/local/bin/code"), wrapper_src.read_text(), mode=0o755)
 
 
 def _setup_sandboxed_qt_dark_theme(username: str) -> None:
@@ -72,6 +88,8 @@ def _setup_steam_library_dirs(
 def _remove_sandboxed_apps_dot_desktop_files() -> None:
     """Remove .desktop files for apps that are launched via sandbox scripts."""
     desktop_files = [
+        "codium.desktop",
+        "codium-url-handler.desktop",
         "brave-browser.desktop",
         "io.mgba.mGBA.desktop",
         "org.duckstation.DuckStation.desktop",
@@ -84,7 +102,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "org.qbittorrent.qBittorrent.desktop",
         "steam.desktop",
         "com.nextcloud.desktopclient.nextcloud.desktop",
-        "protonvpn-app.desktop",
+        "proton.vpn.app.gtk.desktop",
     ]
     for name in desktop_files:
         path = build_path(f"/usr/share/applications/{name}")

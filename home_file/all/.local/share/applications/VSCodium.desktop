@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VSCodium
+GenericName=Text Editor
+Exec=/home/maximilienleclei/cloud/arch_setup/app/VSCodium.sh %F
+Icon=vscodium
+Categories=Utility;TextEditor;Development;IDE;
+MimeType=text/plain;inode/directory;

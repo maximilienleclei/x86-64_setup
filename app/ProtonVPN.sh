@@ -5,6 +5,8 @@ exec bwrap \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --symlink /usr/bin /bin \
+  --symlink /usr/bin /usr/sbin \
+  --symlink /usr/bin /sbin \
   --ro-bind /usr/share/fonts /usr/share/fonts \
   --ro-bind /usr/share/icons /usr/share/icons \
   --ro-bind /usr/share/mime /usr/share/mime \
@@ -19,6 +21,8 @@ exec bwrap \
   --ro-bind /etc/resolv.conf /etc/resolv.conf \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
+  --ro-bind /etc/passwd /etc/passwd \
+  --ro-bind /etc/group /etc/group \
   --bind ~/local/app/ProtonVPN /home/maximilienleclei \
   --tmpfs /tmp \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
@@ -26,6 +30,7 @@ exec bwrap \
   --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
   --symlink /run /var/run \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
+  --ro-bind /run/systemd /run/systemd \
   --bind /run/NetworkManager /run/NetworkManager \
   --dev /dev \
   --dev-bind /dev/dri /dev/dri \
