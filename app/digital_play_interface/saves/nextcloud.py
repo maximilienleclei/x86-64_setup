@@ -8,8 +8,8 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Callable
 
-SOCKET_PATH = Path(f"/run/user/{os.getuid()}/Nextcloud/socket")
-CONFIG_PATH = Path.home() / ".config" / "Nextcloud" / "nextcloud.cfg"
+SOCKET_PATH = Path(__file__).resolve().parent.parent / ".nextcloud_socket" / "socket"
+CONFIG_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".config" / "Nextcloud" / "nextcloud.cfg"
 
 
 class SyncStatus(Enum):
