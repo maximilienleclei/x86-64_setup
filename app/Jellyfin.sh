@@ -5,6 +5,8 @@ exec bwrap \
   --symlink /usr/lib /lib64 \
   --ro-bind /usr/bin/bash /usr/bin/bash \
   --ro-bind /usr/bin/env /usr/bin/env \
+  --ro-bind /usr/bin/ffmpeg /usr/bin/ffmpeg \
+  --ro-bind /usr/bin/ffprobe /usr/bin/ffprobe \
   --symlink /usr/bin /bin \
   --ro-bind /usr/share/dotnet /usr/share/dotnet \
   --ro-bind /usr/share/jellyfin /usr/share/jellyfin \
