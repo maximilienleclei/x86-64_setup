@@ -70,7 +70,7 @@ from step.{letter}_{name} import {letter}_{name}
 # Add to __all__ list
 ```
 
-4. **Add to orchestrators** (`build.py` and/or `rebuild.py`)
+4. **Add to `build.py`**
 
 ## Conventions
 
@@ -155,7 +155,7 @@ Don't be afraid to do this - maintaining clear, focused steps is worth the renam
 After modifying steps:
 ```bash
 python3 -c "from step import *; print('OK')"
-python3 -m py_compile build.py rebuild.py
+python3 -m py_compile build.py
 ```
 
 ## Common Patterns

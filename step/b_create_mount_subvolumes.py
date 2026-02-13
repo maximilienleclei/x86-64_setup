@@ -5,7 +5,7 @@ from util.misc import get_partition
 
 logger = logging.getLogger(__name__)
 
-SubvolumeMode = Literal["install", "rebuild"]
+SubvolumeMode = Literal["install", "update"]
 
 
 def b_create_mount_subvolumes(main_disk: str, mode: SubvolumeMode = "install") -> None:
@@ -19,7 +19,7 @@ def b_create_mount_subvolumes(main_disk: str, mode: SubvolumeMode = "install") -
 
     if mode == "install":
         _create_initial_subvolumes(btrfs_root)
-    elif mode == "rebuild":
+    elif mode == "update":
         _prepare_rebuild_subvolumes(btrfs_root)
 
     run_cmd(f"umount {btrfs_root}")

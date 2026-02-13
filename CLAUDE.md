@@ -8,8 +8,7 @@ This is an automated Arch Linux installation system designed for **immutable/rep
 
 ```
 arch/
-├── build.py          # Fresh install orchestrator (wipes disk)
-├── rebuild.py        # System rebuild (preserves data, rebuilds OS)
+├── build.py          # Install/rebuild orchestrator (install wipes disk, rebuild preserves data)
 ├── config/           # TOML-based configuration system
 │   ├── base.toml     # Shared config (username, packages)
 │   ├── extra/        # Extra configs
@@ -67,7 +66,7 @@ Steps are alphabetically ordered (a-z) to indicate execution sequence:
 1. Choose appropriate letter based on dependencies
 2. Create `step/{letter}_{name}.py`
 3. Export from `step/__init__.py`
-4. Add call in `build.py` and/or `rebuild.py`
+4. Add call in `build.py`
 
 ### Host-Specific Logic
 **DO**: Put host-specific data in `config/host/*.toml`, host-specific logic in the relevant step

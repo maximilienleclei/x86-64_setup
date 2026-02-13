@@ -1,6 +1,9 @@
+import getpass
 import logging
 import os
 import sys
+import tempfile
+from pathlib import Path
 from step import (
     a_wipe_partition_format,
     b_create_mount_subvolumes,
@@ -23,6 +26,8 @@ from step import (
 )
 from config.loader import load_config
 from config.util import detect_hostname
+from util.misc import get_partition
+from util.shell import run_cmd
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +36,34 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 
+def unlock_luks(main_disk: str) -> None:
+    """Unlock the LUKS partition if not already open."""
+    if Path("/dev/mapper/root").exists():
+        logger.info("LUKS volume already open, skipping unlock")
+        return
+
+    system_partition = get_partition(main_disk, 2)
+    passphrase = getpass.getpass("Enter LUKS passphrase: ")
+
+    tmpkey = None
+    try:
+        tmpkey = tempfile.NamedTemporaryFile(mode='w', delete=False)
+        os.chmod(tmpkey.name, 0o600)
+        tmpkey.write(passphrase)
+        tmpkey.close()
+        run_cmd(f"cryptsetup open --allow-discards --key-file {tmpkey.name} {system_partition} root")
+    finally:
+        if tmpkey and os.path.exists(tmpkey.name):
+            os.unlink(tmpkey.name)
+
+
 if __name__ == "__main__":
+
+    if len(sys.argv) != 2 or sys.argv[1] not in ("install", "update"):
+        print("Usage: sudo python build.py <install|update>")
+        sys.exit(1)
+
+    mode = sys.argv[1]
 
     if os.geteuid() != 0:
         logger.error("This script must be run with sudo")
@@ -43,8 +75,12 @@ if __name__ == "__main__":
 
     success = False
     try:
-        a_wipe_partition_format(config.main_disk)
-        b_create_mount_subvolumes(config.main_disk, mode="install")
+        if mode == "install":
+            a_wipe_partition_format(config.main_disk)
+        else:
+            unlock_luks(config.main_disk)
+
+        b_create_mount_subvolumes(config.main_disk, mode=mode)
         c_mount_persisting_dirs(config.persisting_dirs, config.username)
         d_setup_os_core(config.packages.core, config.hostname)
         e_enable_persistence_service()
@@ -68,6 +104,9 @@ if __name__ == "__main__":
         chroot(f"chown -R --from=root:root {config.username}:{config.username} /home/{config.username}")
 
         success = True
-        logger.info("Arch build complete!")
+        logger.info(f"Arch {mode} complete!")
     finally:
-        z_cleanup(config.main_disk, success=success)
+        if mode == "install":
+            z_cleanup(config.main_disk, success=success)
+        else:
+            z_cleanup(success=success)
