@@ -5,7 +5,7 @@ storage_binds=()
 for dir in ~/local/storage/*/play/local; do
   [ -d "$dir" ] && storage_binds+=(-v "$dir:$dir")
 done
-[ -d ~/local/storage/g/watch ] && storage_binds+=(-v ~/local/storage/g/watch:~/local/storage/g/watch)
+[ -d ~/local/storage/g/watch ] && storage_binds+=(-v "$HOME/local/storage/g/watch:$HOME/local/storage/g/watch")
 
 exec podman run --rm --replace \
   --name qbittorrent \
