@@ -1,5 +1,10 @@
 #!/bin/bash
 
+# Ensure play/local dirs exist on every mounted storage drive
+for drive in ~/local/storage/*/; do
+  [ -d "$drive" ] && mkdir -p "${drive}play/local"
+done
+
 # Dynamically resolve storage directories qBittorrent needs
 storage_binds=()
 for dir in ~/local/storage/*/play/local; do
