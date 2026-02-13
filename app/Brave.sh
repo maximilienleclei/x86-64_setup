@@ -4,7 +4,6 @@
 # Include Qt plugins, Mesa GBM backends, and PulseAudio in the resolution
 mapfile -t libs < <(
   ldd /opt/brave-bin/brave /opt/brave-bin/*.so \
-      /usr/lib/qt6/plugins/platforms/libqwayland*.so \
       /usr/lib/gbm/*.so \
       /usr/lib/libpulse.so.0 \
       /usr/lib/pulseaudio/libpulsecommon-*.so \
@@ -39,11 +38,122 @@ for lib in "${libs[@]}"; do
   lib_binds+=(--ro-bind "$lib" "$lib")
 done
 
+# Bind only specific font directories (reduces font fingerprinting)
+font_binds=()
+for dir in noto TTF; do
+  [ -d "/usr/share/fonts/$dir" ] && font_binds+=(--ro-bind "/usr/share/fonts/$dir" "/usr/share/fonts/$dir")
+done
+
+# Dynamically resolve GPU sysfs paths
+# drmGetDevices2() needs symlinks intact in /sys/dev/char and /sys/class/drm,
+# so bind whole directories rather than individual symlink entries
+gpu_binds=()
+[ -d /sys/dev ] && gpu_binds+=(--ro-bind /sys/dev /sys/dev)
+[ -d /sys/class/drm ] && gpu_binds+=(--ro-bind /sys/class/drm /sys/class/drm)
+[ -d /sys/bus/pci ] && gpu_binds+=(--ro-bind /sys/bus/pci /sys/bus/pci)
+for card in /sys/class/drm/card[0-9]*; do
+  [ -e "$card" ] || continue
+  dev_path=$(readlink -f "$card/device")
+  [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
+done
+
+# Create sanitized /proc files to prevent hardware fingerprinting
+proc_dir=$(mktemp -d)
+trap 'rm -rf "$proc_dir"' EXIT
+
+cat > "$proc_dir/cpuinfo" << 'EOF'
+processor	: 0
+vendor_id	: GenuineIntel
+model name	: Intel Core Processor
+cpu MHz		: 2000.000
+cache size	: 8192 KB
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx rdtscp lm
+EOF
+for i in 1 2 3; do
+  sed "s/^processor.*/processor\t: $i/" "$proc_dir/cpuinfo" >> "$proc_dir/cpuinfo.tmp"
+done
+cat "$proc_dir/cpuinfo.tmp" >> "$proc_dir/cpuinfo" && rm "$proc_dir/cpuinfo.tmp"
+
+cat > "$proc_dir/meminfo" << 'EOF'
+MemTotal:        8192000 kB
+MemFree:         4096000 kB
+MemAvailable:    6144000 kB
+EOF
+
+echo "Linux version 6.1.0 (builder@localhost) (gcc 13.0.0) #1 SMP PREEMPT_DYNAMIC" > "$proc_dir/version"
+echo "6.1.0" > "$proc_dir/osrelease"
+
+# Fake /proc/stat — must show exactly 4 CPUs to match faked cpuinfo
+cat > "$proc_dir/stat" << 'EOF'
+cpu  10000 0 5000 400000 0 0 0 0 0 0
+cpu0 2500 0 1250 100000 0 0 0 0 0 0
+cpu1 2500 0 1250 100000 0 0 0 0 0 0
+cpu2 2500 0 1250 100000 0 0 0 0 0 0
+cpu3 2500 0 1250 100000 0 0 0 0 0 0
+intr 0
+ctxt 0
+btime 1700000000
+processes 1000
+procs_running 1
+procs_blocked 0
+EOF
+
+echo "3600.00 14000.00" > "$proc_dir/uptime"
+echo "0.25 0.20 0.15 1/200 100" > "$proc_dir/loadavg"
+
+# Fake /proc/diskstats — single generic disk
+echo "   8       0 sda 0 0 0 0 0 0 0 0 0 0 0" > "$proc_dir/diskstats"
+
+cat > "$proc_dir/filesystems" << 'EOF'
+nodev	sysfs
+nodev	tmpfs
+nodev	proc
+nodev	devtmpfs
+	ext4
+EOF
+
+echo "none / tmpfs rw 0 0" > "$proc_dir/mounts"
+
+# Fake /sys/devices/system/cpu tree (must match 4-core cpuinfo)
+mkdir -p "$proc_dir/cpu"
+echo "0-3" > "$proc_dir/cpu/online"
+echo "0-3" > "$proc_dir/cpu/possible"
+echo "0-3" > "$proc_dir/cpu/present"
+for i in 0 1 2 3; do
+  mkdir -p "$proc_dir/cpu/cpu$i/cpufreq"
+  echo "2000000" > "$proc_dir/cpu/cpu$i/cpufreq/scaling_cur_freq"
+  echo "2000000" > "$proc_dir/cpu/cpu$i/cpufreq/scaling_max_freq"
+  echo "800000" > "$proc_dir/cpu/cpu$i/cpufreq/scaling_min_freq"
+done
+
+
+# Minimal fonts.conf that only references sandboxed font directories
+cat > "$proc_dir/fonts.conf" << 'FONTEOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts/noto</dir>
+  <dir>/usr/share/fonts/TTF</dir>
+  <cachedir>/tmp/fontconfig-cache</cachedir>
+</fontconfig>
+FONTEOF
+
+# Dynamically resolve webcam devices
+webcam_binds=()
+for vid in /dev/video*; do
+  [ -e "$vid" ] && webcam_binds+=(--dev-bind "$vid" "$vid")
+done
+
 exec bwrap \
+  --clearenv \
+  --setenv PATH /usr/bin \
   --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
   --setenv HOME /home/maximilienleclei \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
+  --setenv TZ UTC \
+  --setenv LC_ALL en_US.UTF-8 \
   "${lib_binds[@]}" \
   --ro-bind /usr/lib/ld-linux-x86-64.so.2 /usr/lib/ld-linux-x86-64.so.2 \
   --ro-bind /usr/lib/dri /usr/lib/dri \
@@ -52,29 +162,28 @@ exec bwrap \
   --ro-bind /usr/lib/locale /usr/lib/locale \
   --ro-bind /usr/lib/pipewire-0.3 /usr/lib/pipewire-0.3 \
   --ro-bind /usr/lib/spa-0.2 /usr/lib/spa-0.2 \
-  --ro-bind /usr/lib/qt6/plugins /usr/lib/qt6/plugins \
   --ro-bind /opt/brave-bin /opt/brave-bin \
+  --ro-bind /dev/null /opt/brave-bin/libqt6_shim.so \
+  --ro-bind /dev/null /opt/brave-bin/libqt5_shim.so \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --ro-bind /usr/bin/bash /usr/bin/bash \
   --ro-bind /usr/bin/env /usr/bin/env \
   --symlink /usr/bin /bin \
-  --ro-bind /usr/share/fonts /usr/share/fonts \
-  --ro-bind /usr/share/icons /usr/share/icons \
+  "${font_binds[@]}" \
+  --ro-bind /usr/share/icons/hicolor /usr/share/icons/hicolor \
   --ro-bind /usr/share/mime /usr/share/mime \
   --ro-bind /usr/share/alsa /usr/share/alsa \
   --ro-bind /etc/alsa/conf.d /etc/alsa/conf.d \
   --ro-bind /usr/share/glvnd /usr/share/glvnd \
   --ro-bind /usr/share/libdrm /usr/share/libdrm \
   --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
-  --ro-bind /usr/share/qt6 /usr/share/qt6 \
-  --ro-bind /etc/fonts /etc/fonts \
-  --ro-bind /etc/locale.conf /etc/locale.conf \
-  --ro-bind /etc/localtime /etc/localtime \
+  --ro-bind "$proc_dir/fonts.conf" /etc/fonts/fonts.conf \
+  --ro-bind /usr/share/zoneinfo/UTC /etc/localtime \
   --ro-bind /etc/resolv.conf /etc/resolv.conf \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
-  --bind ~/local/app/Brave /home/maximilienleclei \
+  --bind /home/maximilienleclei/local/app/Brave /home/maximilienleclei \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \
@@ -83,10 +192,28 @@ exec bwrap \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
   --dev /dev \
   --dev-bind /dev/dri /dev/dri \
-  --bind /dev/shm /dev/shm \
-  --ro-bind /sys/dev/char /sys/dev/char \
-  --ro-bind /sys/devices /sys/devices \
+  "${webcam_binds[@]}" \
+  --tmpfs /dev/shm \
+  --tmpfs /sys \
+  "${gpu_binds[@]}" \
+  --ro-bind "$proc_dir/cpu" /sys/devices/system/cpu \
   --proc /proc \
+  --ro-bind "$proc_dir/cpuinfo" /proc/cpuinfo \
+  --ro-bind "$proc_dir/meminfo" /proc/meminfo \
+  --ro-bind "$proc_dir/version" /proc/version \
+  --ro-bind "$proc_dir/osrelease" /proc/sys/kernel/osrelease \
+  --ro-bind "$proc_dir/stat" /proc/stat \
+  --ro-bind "$proc_dir/uptime" /proc/uptime \
+  --ro-bind "$proc_dir/loadavg" /proc/loadavg \
+  --ro-bind "$proc_dir/diskstats" /proc/diskstats \
+  --ro-bind "$proc_dir/filesystems" /proc/filesystems \
+  --ro-bind "$proc_dir/mounts" /proc/mounts \
   --unshare-pid \
+  --unshare-ipc \
+  --unshare-uts \
+  --unshare-cgroup \
+  --hostname localhost \
+  --cap-drop ALL \
+  --new-session \
   --die-with-parent \
-  -- /opt/brave-bin/brave --no-sandbox --test-type --force-dark-mode --enable-features=WebUIDarkMode "$@"
+  -- /opt/brave-bin/brave --no-sandbox --test-type --ozone-platform=wayland --force-dark-mode --enable-features=WebUIDarkMode "$@"
