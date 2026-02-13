@@ -1,7 +1,48 @@
 #!/bin/bash
+
+# Dynamically resolve GPU sysfs paths
+gpu_binds=()
+[ -d /sys/dev ] && gpu_binds+=(--ro-bind /sys/dev /sys/dev)
+[ -d /sys/class/drm ] && gpu_binds+=(--ro-bind /sys/class/drm /sys/class/drm)
+[ -d /sys/bus/pci ] && gpu_binds+=(--ro-bind /sys/bus/pci /sys/bus/pci)
+for card in /sys/class/drm/card[0-9]*; do
+  [ -e "$card" ] || continue
+  dev_path=$(readlink -f "$card/device")
+  [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
+done
+
+# Build GI typelib binds (only what ProtonVPN actually needs)
+typelib_binds=()
+for typelib in \
+  Gtk-4.0 Gdk-4.0 Gsk-4.0 GdkWayland-4.0 GdkX11-4.0 GdkPixbuf-2.0 \
+  Graphene-1.0 Adw-1 \
+  GLib-2.0 GLibUnix-2.0 GModule-2.0 GObject-2.0 Gio-2.0 GioUnix-2.0 \
+  Pango-1.0 PangoCairo-1.0 cairo-1.0 \
+  HarfBuzz-0.0 freetype2-2.0 xlib-2.0 \
+  NM-1.0 Notify-0.7 Secret-1 \
+; do
+  [ -f "/usr/lib/girepository-1.0/$typelib.typelib" ] && \
+    typelib_binds+=(--ro-bind "/usr/lib/girepository-1.0/$typelib.typelib" "/usr/lib/girepository-1.0/$typelib.typelib")
+done
+
 exec bwrap \
-  --ro-bind /usr/bin /usr/bin \
+  --clearenv \
+  --setenv PATH /usr/bin \
+  --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
+  --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
+  --setenv HOME /home/maximilienleclei \
+  --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
+  --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
+  "${typelib_binds[@]}" \
+  --ro-bind /usr/bin/python3.14 /usr/bin/python3.14 \
+  --symlink python3.14 /usr/bin/python3 \
+  --symlink python3 /usr/bin/python \
+  --ro-bind /usr/bin/protonvpn-app /usr/bin/protonvpn-app \
+  --ro-bind /usr/bin/bash /usr/bin/bash \
+  --ro-bind /usr/bin/env /usr/bin/env \
+  --ro-bind /usr/bin/bwrap /usr/bin/bwrap \
+  --ro-bind /usr/bin/ip /usr/bin/ip \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --symlink /usr/bin /bin \
@@ -11,10 +52,12 @@ exec bwrap \
   --ro-bind /usr/share/icons /usr/share/icons \
   --ro-bind /usr/share/mime /usr/share/mime \
   --ro-bind /usr/share/libdrm /usr/share/libdrm \
+  --ro-bind /usr/share/glvnd /usr/share/glvnd \
   --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
   --ro-bind /usr/share/glib-2.0 /usr/share/glib-2.0 \
+  --ro-bind /usr/share/gtk-4.0 /usr/share/gtk-4.0 \
   --ro-bind /usr/share/glycin-loaders /usr/share/glycin-loaders \
-  --ro-bind /etc/machine-id /etc/machine-id \
+  --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
   --ro-bind /etc/fonts /etc/fonts \
   --ro-bind /etc/locale.conf /etc/locale.conf \
   --ro-bind /etc/localtime /etc/localtime \
@@ -25,7 +68,6 @@ exec bwrap \
   --ro-bind /etc/group /etc/group \
   --bind ~/local/app/ProtonVPN /home/maximilienleclei \
   --tmpfs /tmp \
-  --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
   --symlink /run /var/run \
@@ -36,10 +78,15 @@ exec bwrap \
   --dev-bind /dev/dri /dev/dri \
   --bind /dev/shm /dev/shm \
   --dev-bind /dev/net/tun /dev/net/tun \
-  --ro-bind /sys/dev/char /sys/dev/char \
-  --ro-bind /sys/devices /sys/devices \
+  --tmpfs /sys \
+  "${gpu_binds[@]}" \
   --ro-bind /sys/class/net /sys/class/net \
   --proc /proc \
   --unshare-pid \
+  --unshare-ipc \
+  --unshare-uts \
+  --unshare-cgroup \
+  --hostname localhost \
+  --cap-drop ALL \
   --die-with-parent \
   -- /usr/bin/protonvpn-app "$@"
