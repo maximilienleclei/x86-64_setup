@@ -114,7 +114,7 @@ def _setup_jellyfin(username: str) -> None:
     """Setup Jellyfin media server as a systemd user service."""
     home = user_home(username)
 
-    # Create systemd user service for Jellyfin server (runs inside bwrap sandbox)
+    # Create systemd user service for Jellyfin server (runs in podman container)
     service_content = """[Unit]
 Description=Jellyfin Media Server
 After=network-online.target
@@ -122,8 +122,10 @@ After=network-online.target
 [Service]
 Type=simple
 ExecStart=/home/maximilienleclei/cloud/arch_setup/app/Jellyfin.sh
+ExecStop=podman stop jellyfin
 Restart=on-failure
 RestartSec=5
+TimeoutStartSec=120
 
 [Install]
 WantedBy=default.target
