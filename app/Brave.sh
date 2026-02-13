@@ -27,7 +27,6 @@ for lib in \
   /usr/lib/libnssckbi.so \
   /usr/lib/libpulse.so.0 \
   /usr/lib/libpulse-mainloop-glib.so.0 \
-  /usr/lib/pulseaudio/libpulsecommon-17.0.so \
 ; do
   [ -f "$lib" ] && libs+=("$lib")
 done

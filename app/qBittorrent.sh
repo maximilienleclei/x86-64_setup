@@ -1,4 +1,12 @@
 #!/bin/bash
+
+# Dynamically resolve storage directories qBittorrent needs
+storage_binds=()
+for dir in ~/local/storage/*/play/local; do
+  [ -d "$dir" ] && storage_binds+=(-v "$dir:$dir")
+done
+[ -d ~/local/storage/g/watch ] && storage_binds+=(-v ~/local/storage/g/watch:~/local/storage/g/watch)
+
 exec podman run --rm --replace \
   --name qbittorrent \
   --userns=keep-id \
@@ -10,6 +18,6 @@ exec podman run --rm --replace \
   -e XDG_CONFIG_HOME=/config/.config \
   -e XDG_DATA_HOME=/config/.local/share \
   -v ~/local/app/qBittorrent:/config \
-  -v ~/local/storage:/home/maximilienleclei/local/storage \
+  "${storage_binds[@]}" \
   -v ~/cloud/torrent:/home/maximilienleclei/cloud/torrent \
   lscr.io/linuxserver/qbittorrent:latest

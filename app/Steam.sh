@@ -11,13 +11,69 @@ for card in /sys/class/drm/card[0-9]*; do
   [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
 done
 
+# Hide directories in /usr/lib and /usr/lib32 that Steam doesn't need
+# (blanket ro-bind first, then tmpfs overlay to mask them)
+hide_binds=()
+for dir in \
+  /usr/lib/ryujinx /usr/lib/pcsx2 /usr/lib/wine \
+  /usr/lib/jellyfin /usr/lib/jellyfin-ffmpeg \
+  /usr/lib/librewolf /usr/lib/mozilla \
+  /usr/lib/emacs /usr/lib/git-core /usr/lib/node_modules \
+  /usr/lib/podman /usr/lib/samba /usr/lib/cups \
+  /usr/lib/freerdp /usr/lib/openvpn /usr/lib/criu /usr/lib/compel \
+  /usr/lib/clang /usr/lib/gcc /usr/lib/cmake /usr/lib/ldscripts \
+  /usr/lib/perl5 /usr/lib/lua /usr/lib/guile /usr/lib/tcl8.6 \
+  /usr/lib/dracut /usr/lib/initcpio /usr/lib/firmware /usr/lib/modules \
+  /usr/lib/systemd /usr/lib/udev /usr/lib/sddm /usr/lib/polkit-1 \
+  /usr/lib/firewalld /usr/lib/NetworkManager /usr/lib/ModemManager \
+  /usr/lib/bluetooth /usr/lib/pppd /usr/lib/cryptsetup \
+  /usr/lib/ntfs-3g /usr/lib/e2fsprogs /usr/lib/ostree /usr/lib/libostree \
+  /usr/lib/gnupg /usr/lib/ssh /usr/lib/sudo /usr/lib/pcsc \
+  /usr/lib/xorg /usr/lib/plasma-discover \
+; do
+  [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
+done
+
+# Hide directories in /usr/share that Steam doesn't need
+for dir in \
+  /usr/share/Cemu /usr/share/dolphin-emu /usr/share/mgba /usr/share/pcsx2 \
+  /usr/share/jellyfin /usr/share/nextcloud /usr/share/wine \
+  /usr/share/emacs /usr/share/vim /usr/share/fish /usr/share/zsh \
+  /usr/share/git /usr/share/git-core /usr/share/git-gui /usr/share/gitk /usr/share/gitweb \
+  /usr/share/chromium /usr/share/google-chrome /usr/share/FreeRDP \
+  /usr/share/openvpn /usr/share/containers /usr/share/flatpak /usr/share/ostree \
+  /usr/share/aclocal /usr/share/aclocal-1.18 /usr/share/autoconf /usr/share/automake-1.18 \
+  /usr/share/bison /usr/share/cmake /usr/share/clang /usr/share/clang-doc \
+  /usr/share/gcc-15.2.1 /usr/share/gdb /usr/share/libtool \
+  /usr/share/makepkg /usr/share/makepkg-template \
+  /usr/share/man /usr/share/info /usr/share/doc /usr/share/gtk-doc \
+  /usr/share/pkgconfig /usr/share/vala /usr/share/PySide6 /usr/share/opencv4 \
+  /usr/share/scan-build /usr/share/scan-view /usr/share/opt-viewer \
+  /usr/share/source-highlight /usr/share/installed-tests \
+  /usr/share/systemd /usr/share/sddm /usr/share/polkit-1 \
+  /usr/share/ModemManager /usr/share/mobile-broadband-provider-info \
+  /usr/share/nftables /usr/share/iptables /usr/share/xtables \
+  /usr/share/audit-rules /usr/share/mdadm /usr/share/smartmontools \
+  /usr/share/pacman /usr/share/libalpm /usr/share/mkinitcpio \
+  /usr/share/gnupg /usr/share/wireguard-tools \
+; do
+  [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
+done
+
 # Dynamically resolve Steam library directories
 steam_lib_binds=()
 for dir in ~/local/storage/*/play/steam; do
   [ -d "$dir" ] && steam_lib_binds+=(--bind "$dir" "$dir")
 done
 
+# X11/XAuth binds (optional — not available on gamescope/Wayland-only sessions)
+x11_binds=()
 XAUTH=$(xauth info 2>/dev/null | head -1 | awk '{print $3}')
+if [ -n "$DISPLAY" ]; then
+  [ -n "$XAUTH" ] && x11_binds+=(--setenv XAUTHORITY "$XAUTH" --ro-bind "$XAUTH" "$XAUTH")
+  x11_binds+=(--setenv DISPLAY "$DISPLAY")
+  [ -d /tmp/.X11-unix ] && x11_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
+fi
 
 exec bwrap \
   --clearenv \
@@ -26,13 +82,13 @@ exec bwrap \
   --setenv USER maximilienleclei \
   --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
-  --setenv DISPLAY "$DISPLAY" \
-  --setenv XAUTHORITY "$XAUTH" \
+  "${x11_binds[@]}" \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LANG en_US.UTF-8 \
   --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
   --ro-bind /usr/lib32 /usr/lib32 \
+  "${hide_binds[@]}" \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --symlink /usr/lib32 /lib32 \
@@ -110,9 +166,7 @@ exec bwrap \
   --bind ~/local/app/Steam /home/maximilienleclei \
   "${steam_lib_binds[@]}" \
   --tmpfs /tmp \
-  --ro-bind /tmp/.X11-unix /tmp/.X11-unix \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
-  --ro-bind "$XAUTH" "$XAUTH" \
   --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \
   --ro-bind "$XDG_RUNTIME_DIR/pulse" "$XDG_RUNTIME_DIR/pulse" \

@@ -11,6 +11,28 @@ for card in /sys/class/drm/card[0-9]*; do
   [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
 done
 
+# Hide directories in /usr/lib that ProtonVPN doesn't need
+hide_binds=()
+for dir in \
+  /usr/lib/ryujinx /usr/lib/pcsx2 /usr/lib/wine /usr/lib/steam \
+  /usr/lib/jellyfin /usr/lib/jellyfin-ffmpeg \
+  /usr/lib/librewolf /usr/lib/mozilla \
+  /usr/lib/emacs /usr/lib/git-core /usr/lib/node_modules \
+  /usr/lib/podman /usr/lib/samba /usr/lib/cups \
+  /usr/lib/freerdp /usr/lib/openvpn /usr/lib/criu /usr/lib/compel \
+  /usr/lib/clang /usr/lib/gcc /usr/lib/cmake /usr/lib/ldscripts \
+  /usr/lib/perl5 /usr/lib/lua /usr/lib/guile /usr/lib/tcl8.6 \
+  /usr/lib/dracut /usr/lib/initcpio /usr/lib/firmware /usr/lib/modules \
+  /usr/lib/systemd /usr/lib/udev /usr/lib/sddm /usr/lib/polkit-1 \
+  /usr/lib/firewalld /usr/lib/ModemManager \
+  /usr/lib/bluetooth /usr/lib/pppd /usr/lib/cryptsetup \
+  /usr/lib/ntfs-3g /usr/lib/e2fsprogs /usr/lib/ostree /usr/lib/libostree \
+  /usr/lib/gnupg /usr/lib/ssh /usr/lib/sudo /usr/lib/pcsc \
+  /usr/lib/xorg /usr/lib/plasma-discover \
+; do
+  [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
+done
+
 # Build GI typelib binds (only what ProtonVPN actually needs)
 typelib_binds=()
 for typelib in \
@@ -34,9 +56,10 @@ exec bwrap \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
+  "${hide_binds[@]}" \
   "${typelib_binds[@]}" \
-  --ro-bind /usr/bin/python3.14 /usr/bin/python3.14 \
-  --symlink python3.14 /usr/bin/python3 \
+  --ro-bind "$(readlink -f /usr/bin/python3)" "$(readlink -f /usr/bin/python3)" \
+  --symlink "$(basename "$(readlink -f /usr/bin/python3)")" /usr/bin/python3 \
   --symlink python3 /usr/bin/python \
   --ro-bind /usr/bin/protonvpn-app /usr/bin/protonvpn-app \
   --ro-bind /usr/bin/bash /usr/bin/bash \
