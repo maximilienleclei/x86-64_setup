@@ -1,4 +1,5 @@
 #!/bin/bash
+mkdir -p ~/local/app/Jellyfin/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
 exec podman run --rm --replace \
   --name jellyfin \
   --network=host \

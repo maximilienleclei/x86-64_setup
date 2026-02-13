@@ -1,5 +1,7 @@
 #!/bin/bash
 
+mkdir -p ~/local/app/qBittorrent
+
 # Ensure play/local dirs exist on every mounted storage drive
 for drive in ~/local/storage/*/; do
   [ -d "$drive" ] && mkdir -p "${drive}play/local"

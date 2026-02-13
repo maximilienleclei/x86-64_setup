@@ -1,5 +1,7 @@
 #!/bin/bash
 
+mkdir -p ~/local/app/Nextcloud
+
 # Collect .so files from Qt plugin dirs and QML modules Nextcloud actually uses
 mapfile -t plugin_sos < <(
   find /usr/lib/qt6/plugins/platforms/libqwayland.so \

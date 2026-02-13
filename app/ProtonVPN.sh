@@ -1,5 +1,7 @@
 #!/bin/bash
 
+mkdir -p ~/local/app/ProtonVPN
+
 # Dynamically resolve GPU sysfs paths
 gpu_binds=()
 [ -d /sys/dev ] && gpu_binds+=(--ro-bind /sys/dev /sys/dev)

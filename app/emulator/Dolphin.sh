@@ -1,4 +1,5 @@
 #!/bin/bash
+mkdir -p ~/local/app/Dolphin
 exec bwrap \
   --bind / / \
   --bind ~/local/app/Dolphin /home/maximilienleclei \

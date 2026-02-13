@@ -1,4 +1,5 @@
 #!/bin/bash
+mkdir -p ~/local/app/ShadPS4
 exec bwrap \
   --bind / / \
   --bind ~/local/app/ShadPS4 /home/maximilienleclei \

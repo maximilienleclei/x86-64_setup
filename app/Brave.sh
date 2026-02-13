@@ -1,5 +1,7 @@
 #!/bin/bash
 
+mkdir -p ~/local/app/Brave
+
 # Resolve all shared library dependencies via ldd
 # Include Qt plugins, Mesa GBM backends, and PulseAudio in the resolution
 mapfile -t libs < <(
