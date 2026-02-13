@@ -1,8 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Brave
-GenericName=Web Browser
 Exec=/home/maximilienleclei/cloud/arch_setup/app/Brave.sh %U
-Icon=brave-browser
-Categories=Network;WebBrowser;
+Icon=brave-desktop
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

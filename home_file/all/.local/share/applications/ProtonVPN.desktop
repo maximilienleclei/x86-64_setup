@@ -2,5 +2,4 @@
 Type=Application
 Name=ProtonVPN
 Exec=/home/maximilienleclei/cloud/arch_setup/app/ProtonVPN.sh
-Icon=protonvpn-app
-Categories=Network;
+Icon=proton-vpn-logo

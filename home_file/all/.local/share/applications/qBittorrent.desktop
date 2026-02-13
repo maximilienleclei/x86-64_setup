@@ -1,7 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=qBittorrent
-GenericName=BitTorrent Client
 Exec=xdg-open http://localhost:8080
 Icon=qbittorrent
-Categories=Network;FileTransfer;P2P;
