@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Nextcloud
-Exec=/home/maximilienleclei/cloud/arch_setup/app/Nextcloud.sh
+Exec=/usr/local/bin/nextcloud
 Icon=Nextcloud

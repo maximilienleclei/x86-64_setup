@@ -20,6 +20,10 @@ def n_setup_apps(
     """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
     _install_claude_wrapper()
     _install_code_wrapper()
+    _install_protonvpn_wrapper()
+    _install_nextcloud_wrapper()
+    _install_brave_wrapper()
+    _create_app_directories(username)
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, storage_letter)
     _setup_qbittorrent(username, volume_storage, storage_letter)
@@ -42,6 +46,37 @@ def _install_code_wrapper() -> None:
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/VSCodium.sh"
     write_file(build_path("/usr/local/bin/code"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_protonvpn_wrapper() -> None:
+    """Install ProtonVPN wrapper to /usr/local/bin/protonvpn."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/ProtonVPN.sh"
+    write_file(build_path("/usr/local/bin/protonvpn"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_nextcloud_wrapper() -> None:
+    """Install Nextcloud wrapper to /usr/local/bin/nextcloud."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/Nextcloud.sh"
+    write_file(build_path("/usr/local/bin/nextcloud"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_brave_wrapper() -> None:
+    """Install Brave wrapper to /usr/local/bin/brave."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/Brave.sh"
+    write_file(build_path("/usr/local/bin/brave"), wrapper_src.read_text(), mode=0o755)
+
+
+def _create_app_directories(username: str) -> None:
+    """Create app directories that sandboxed applications expect."""
+    home = user_home(username)
+
+    # Create directories for sandboxed applications
+    for app in ["Nextcloud", "ProtonVPN", "Steam"]:
+        app_home = home / f"local/app/{app}"
+        app_home.mkdir(parents=True, exist_ok=True)
 
 
 def _setup_sandboxed_qt_dark_theme(username: str) -> None:
@@ -171,12 +206,6 @@ def _setup_qbittorrent(
     conf = _generate_qbittorrent_conf(username, letters)
     write_file(config_dir / "qBittorrent.conf", conf)
 
-    # Create ~/cloud/torrent/{letter}/ for ALL hosts' partitions (not just this host's).
-    # ~/cloud is Nextcloud-synced, so building any host seeds the full directory structure.
-    all_letters = ["d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o"]
-    for letter in all_letters:
-        (home / f"cloud/torrent/{letter}").mkdir(parents=True, exist_ok=True)
-
     _setup_qbittorrent_service(username, home)
     _setup_torrent_scanner(username, home)
 
@@ -195,7 +224,7 @@ ExecStart=/home/maximilienleclei/cloud/arch_setup/app/qBittorrent.sh
 ExecStop=podman stop qbittorrent
 Restart=on-failure
 RestartSec=5
-TimeoutStartSec=120
+TimeoutStartSec=infinity
 
 [Install]
 WantedBy=default.target

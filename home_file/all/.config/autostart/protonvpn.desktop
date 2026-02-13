@@ -1,5 +1,5 @@
 [Desktop Entry]
 Name=ProtonVPN
-Exec=/home/maximilienleclei/cloud/arch_setup/app/ProtonVPN.sh
+Exec=/usr/local/bin/protonvpn
 Type=Application
 X-KDE-autostart-phase=1
