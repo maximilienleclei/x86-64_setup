@@ -1,6 +1,7 @@
 #!/bin/bash
 exec podman run --rm --replace \
   --name qbittorrent \
+  --userns=keep-id \
   --network=host \
   -e PUID=$(id -u) \
   -e PGID=$(id -g) \
