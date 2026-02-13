@@ -2,7 +2,7 @@ import subprocess
 from util.shell import chroot, HostName
 
 
-def q_setup_audio_driver(hostname: HostName) -> None:
+def q_setup_drivers(hostname: HostName) -> None:
     """Build and install CS8409 audio driver for laptop13 (MacBook)."""
     if hostname != "laptop13":
         return

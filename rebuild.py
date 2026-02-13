@@ -24,7 +24,7 @@ from step import (
     n_setup_apps,
     o_configure_session,
     p_setup_storage,
-    q_setup_audio_driver,
+    q_setup_drivers,
     z_cleanup,
 )
 
@@ -84,7 +84,7 @@ if __name__ == "__main__":
         n_setup_apps(config.username, config.hostname, config.volume_storage, config.storage_letter)
         o_configure_session(config.username, config.hostname, config.storage_letter, config.default_session)
         p_setup_storage(config.volume_storage, config.storage_letter, config.username)
-        q_setup_audio_driver(config.hostname)
+        q_setup_drivers(config.hostname)
 
         # Fix ownership of home directory before promoting @build to @clean.
         # Build steps run as root, leaving files root-owned. The chroot has

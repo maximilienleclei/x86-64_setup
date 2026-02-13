@@ -27,7 +27,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | `n_setup_apps` | App setup | ShadPS4 AppImage, Jellyfin service, qBittorrent categories/watched folders |
 | `o_configure_session` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |
-| `q_setup_audio_driver` | Audio (laptop13) | Build CS8409 MacBook audio driver |
+| `q_setup_drivers` | Drivers (laptop13) | Build CS8409 MacBook audio driver |
 
 ### Cleanup (z)
 | Step | Purpose | Key Operations |

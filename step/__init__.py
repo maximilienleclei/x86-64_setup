@@ -14,7 +14,7 @@ from step.m_copy_home_files import m_copy_home_files
 from step.n_setup_apps import n_setup_apps
 from step.o_configure_session import o_configure_session
 from step.p_setup_storage import p_setup_storage
-from step.q_setup_audio_driver import q_setup_audio_driver
+from step.q_setup_drivers import q_setup_drivers
 from step.z_cleanup import z_cleanup
 
 __all__ = [
@@ -34,6 +34,6 @@ __all__ = [
     "n_setup_apps",
     "o_configure_session",
     "p_setup_storage",
-    "q_setup_audio_driver",
+    "q_setup_drivers",
     "z_cleanup",
 ]
