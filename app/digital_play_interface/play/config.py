@@ -30,6 +30,7 @@ class LaunchConfig:
     proton_version: str | None = None
     custom_command: str | None = None
     offline: bool = True
+    skip_steam_wrapper: bool = False
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -37,6 +38,8 @@ class LaunchConfig:
         result = {k: v for k, v in data.items() if v is not None}
         if self.offline:
             result.pop("offline", None)
+        if not self.skip_steam_wrapper:
+            result.pop("skip_steam_wrapper", None)
         return result
 
     @classmethod
@@ -45,7 +48,7 @@ class LaunchConfig:
         data["launch_type"] = LaunchType(data["launch_type"])
         if "offline" in data:
             data["offline"] = bool(data["offline"])
-        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'offline'}
+        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'offline', 'skip_steam_wrapper'}
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
     def get_command(self) -> str:
@@ -65,17 +68,27 @@ class LaunchConfig:
             if self.proton_prefix and self.proton_version:
                 proton_path = self._find_proton_path()
                 steam_path = self._find_steam_path()
+                steam_id_env = ''
+                if self.steam_app_id:
+                    steam_id_env = f'SteamAppId={self.steam_app_id} SteamGameId={self.steam_app_id} '
+                umu_env = ''
+                if self.skip_steam_wrapper:
+                    umu_id = self.steam_app_id or 0
+                    umu_env = f'UMU_ID=umu-{umu_id} '
                 if proton_path and steam_path:
                     cmd = (
                         f'cd "{exe_dir}" && '
+                        f'{steam_id_env}'
+                        f'{umu_env}'
                         f'STEAM_COMPAT_CLIENT_INSTALL_PATH="{steam_path}" '
                         f'STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" '
-                        f'"{proton_path}" run "./{exe_name}"'
+                        f'"{proton_path}" waitforexitandrun "./{exe_name}"; '
+                        f'WINEPREFIX="{self.proton_prefix}/pfx" wineserver -k'
                     )
                 elif proton_path:
-                    cmd = f'cd "{exe_dir}" && STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" "{proton_path}" run "./{exe_name}"'
+                    cmd = f'cd "{exe_dir}" && {steam_id_env}{umu_env}STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" "{proton_path}" waitforexitandrun "./{exe_name}"; WINEPREFIX="{self.proton_prefix}/pfx" wineserver -k'
                 else:
-                    cmd = f'cd "{exe_dir}" && WINEPREFIX="{self.proton_prefix}/pfx" wine "./{exe_name}"'
+                    cmd = f'cd "{exe_dir}" && WINEPREFIX="{self.proton_prefix}/pfx" wine "./{exe_name}"; WINEPREFIX="{self.proton_prefix}/pfx" wineserver -k'
                 return self._wrap_offline(cmd)
             return self._wrap_offline(f'cd "{exe_dir}" && "./{exe_name}"')
 
@@ -98,7 +111,7 @@ class LaunchConfig:
     def _find_proton_path(self) -> str | None:
         if not self.proton_version:
             return None
-        steam_root = Path.home() / ".local" / "share" / "Steam"
+        steam_root = Path("/home/maximilienleclei/.local/share/Steam")
         search_paths = [
             steam_root / "steamapps" / "common",
             steam_root / "compatibilitytools.d",
@@ -117,8 +130,8 @@ class LaunchConfig:
     @staticmethod
     def _find_steam_path() -> str | None:
         for path in [
-            Path.home() / ".local" / "share" / "Steam",
-            Path.home() / "local" / "app" / "Steam" / ".local" / "share" / "Steam",
+            Path("/home/maximilienleclei/.local/share/Steam"),
+            Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
         ]:
             if path.exists():
                 return str(path)

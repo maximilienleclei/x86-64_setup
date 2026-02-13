@@ -32,10 +32,11 @@ video_game_interface/
 │   ├── utils.py
 │   └── links.json                       # Database
 ├── play/                                # Game launching and process management
-│   ├── config.py                        # Launch config for Steam/Proton/custom
+│   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass)
 │   ├── process.py                       # Subprocess execution and monitoring
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
-│   └── launch.json                      # Launch config database
+│   ├── launch_common.json               # Shared launch configs (drives h, i, j)
+│   └── launch_desktop.json              # Local launch configs (this machine only)
 ├── saves/                               # Save backup/restore and cross-machine sync
 │   ├── ludusavi.py                      # Ludusavi CLI wrapper
 │   ├── nextcloud.py                     # Nextcloud cloud sync
@@ -70,3 +71,15 @@ video_game_interface/
 ├── main.py
 └── run.sh                               # Launcher (exits/starts on game start/exit)
 ```
+
+---
+
+### Key Proton commands
+- Always use `waitforexitandrun` (not `run`) to trigger protonfixes
+- Always pass `SteamAppId=APPID SteamGameId=APPID`
+- In launch config: `"skip_steam_wrapper": true` adds UMU_ID automatically
+
+### Launch config location
+- Drives h, i, j → `play/launch_common.json` (shared)
+- Other drives → `play/launch_desktop.json` (local)
+
