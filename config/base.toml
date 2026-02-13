@@ -64,7 +64,6 @@ extra = [
     "tmux",
     "tree",
     "unzip",
-    "qbittorrent-git",
     "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 

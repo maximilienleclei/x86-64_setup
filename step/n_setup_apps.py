@@ -58,7 +58,7 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 """
     content = color_scheme.read_text() + kde_settings
 
-    for app in ["qBittorrent", "Nextcloud", "Steam"]:
+    for app in ["Nextcloud", "Steam"]:
         write_file(home / f"local/app/{app}/.config/kdeglobals", content)
 
     chroot(f"chown -R {username}:{username} /home/{username}/local/app")
@@ -99,7 +99,6 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "ryujinx.desktop",
         "rpcs3.desktop",
         "shadps4-qtlauncher.desktop",
-        "org.qbittorrent.qBittorrent.desktop",
         "steam.desktop",
         "com.nextcloud.desktopclient.nextcloud.desktop",
         "proton.vpn.app.gtk.desktop",
@@ -178,9 +177,36 @@ def _setup_qbittorrent(
     for letter in all_letters:
         (home / f"cloud/torrent/{letter}").mkdir(parents=True, exist_ok=True)
 
+    _setup_qbittorrent_service(username, home)
     _setup_torrent_scanner(username, home)
 
     chroot(f"chown -R {username}:{username} /home/{username}/local/app/qBittorrent")
+
+
+def _setup_qbittorrent_service(username: str, home: Path) -> None:
+    """Install systemd user service for qBittorrent (runs in podman container)."""
+    service = """[Unit]
+Description=qBittorrent
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/maximilienleclei/cloud/arch_setup/app/qBittorrent.sh
+ExecStop=podman stop qbittorrent
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
+"""
+    write_file(home / ".config/systemd/user/qbittorrent.service", service)
+
+    wants_dir = home / ".config/systemd/user/default.target.wants"
+    wants_dir.mkdir(parents=True, exist_ok=True)
+    symlink_path = wants_dir / "qbittorrent.service"
+    if not symlink_path.exists():
+        symlink_path.symlink_to("../qbittorrent.service")
 
 
 def _setup_torrent_scanner(username: str, home: Path) -> None:
