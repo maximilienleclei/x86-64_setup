@@ -7,8 +7,8 @@ def q_setup_drivers(hostname: HostName) -> None:
     if hostname != "laptop13":
         return
 
-    # Install kernel headers matching the installed kernel
-    chroot("pacman -S --noconfirm --needed linux-cachyos-lts-headers wget")
+    # Install kernel headers and clang (CachyOS kernels are built with clang)
+    chroot("pacman -S --noconfirm --needed linux-cachyos-lts-headers wget clang")
 
     # Detect the installed kernel version inside the chroot
     kernel_version = _detect_kernel_version()
@@ -23,6 +23,7 @@ def q_setup_drivers(hostname: HostName) -> None:
         git clone https://github.com/davidjo/snd_hda_macbookpro.git {build_dir} &&
         cd {build_dir} &&
         sed -i "s/depmod -a/depmod -a {kernel_version}/" Makefile &&
+        export CC=clang &&
         ./install.cirrus.driver.sh {kernel_version}
     '""")
 
