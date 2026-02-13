@@ -4,6 +4,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 from util.shell import run_cmd
+from util.dot_desktop import remove_uninstalled_desktop_files
 from config.loader import load_config
 from config.util import detect_hostname
 
@@ -48,9 +49,18 @@ if __name__ == "__main__":
             run_cmd(f"rsync -av {host_home_file}/ {home_path}/")
 
     # Sync to live home
-    rsync_to_home(f"/home/{config.username}")
+    live_home = f"/home/{config.username}"
+    rsync_to_home(live_home)
+    remove_uninstalled_desktop_files(
+        Path(live_home) / ".local/share/applications", run_cmd
+    )
+
     # Sync to @clean home via mount
     with mount_clean() as clean:
-        rsync_to_home(f"{clean}/home/{config.username}")
+        clean_home = f"{clean}/home/{config.username}"
+        rsync_to_home(clean_home)
+        remove_uninstalled_desktop_files(
+            Path(clean_home) / ".local/share/applications", run_cmd
+        )
 
     logger.info("Home files synced successfully")

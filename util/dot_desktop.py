@@ -1,0 +1,45 @@
+import logging
+from pathlib import Path
+from typing import Callable
+from util.shell import CommandInfo
+
+logger = logging.getLogger(__name__)
+
+# Maps .desktop file stem to its pacman package name
+DESKTOP_PACKAGE_MAP: dict[str, str] = {
+    "Brave": "brave-bin",
+    "Cemu": "cemu",
+    "Dolphin": "dolphin-emu",
+    "DuckStation": "duckstation-qt-bin",
+    "mGBA": "mgba-qt",
+    "Nextcloud": "nextcloud-client",
+    "PCSX2": "pcsx2",
+    "ProtonVPN": "proton-vpn-gtk-app",
+    "qBittorrent": "qbittorrent",
+    "RPCS3": "rpcs3-bin",
+    "Ryujinx": "ryujinx",
+    "ShadPS4": "shadps4-qtlauncher-pre-release-bin",
+    "Steam": "steam",
+    "VSCodium": "vscodium-bin",
+}
+
+
+def remove_uninstalled_desktop_files(
+    apps_dir: Path,
+    run: Callable[..., CommandInfo],
+) -> None:
+    """Remove .desktop files whose packages are not installed.
+
+    Args:
+        apps_dir: Path to the applications directory containing .desktop files.
+        run: Command runner that accepts (command, exit_on_non_zero_returncode).
+             Use chroot for build-time, run_cmd for live system.
+    """
+    for desktop_file in apps_dir.glob("*.desktop"):
+        package = DESKTOP_PACKAGE_MAP.get(desktop_file.stem)
+        if package is None:
+            continue
+        result = run(f"pacman -Q {package}", exit_on_non_zero_returncode=False)
+        if result.returncode != 0:
+            desktop_file.unlink()
+            logger.info(f"Removed {desktop_file.name} ({package} not installed)")
