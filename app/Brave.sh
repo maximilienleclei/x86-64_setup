@@ -183,6 +183,7 @@ exec bwrap \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   --bind /home/maximilienleclei/local/app/Brave /home/maximilienleclei \
+  --bind /home/maximilienleclei/Downloads /home/maximilienleclei/Downloads \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \
