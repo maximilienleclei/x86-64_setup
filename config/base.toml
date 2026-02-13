@@ -9,10 +9,12 @@ persisting_dirs = [
     "/var/lib/containers",
     "/var/lib/NetworkManager",
     "/var/log/journal",
+    "~/.cache/containers/",
     "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
     "~/.cache/fontconfig",
+    "~/.local/share/containers/",
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
     "~/.pki",
@@ -51,7 +53,11 @@ extra = [
     "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
     "ludusavi-bin",
     "nextcloud-client",
+    "nodejs",
+    "npm",
     "plasma-meta",          # Without: no desktop environment (no GUI)
+    "podman",
+    "podman-compose",
     "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
     "python",
@@ -64,6 +70,7 @@ extra = [
     "tmux",
     "tree",
     "unzip",
+    "vscodium-bin",
     "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 

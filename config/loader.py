@@ -22,18 +22,10 @@ def load_config(hostname: str) -> Config:
     with open(CONFIG_DIR / f"host/{hostname}.toml", "rb") as f:
         host_data = tomllib.load(f)
 
-    profiles_data = []
-    for profile in host_data.pop("profiles", []):
-        with open(CONFIG_DIR / f"extra/{profile}.toml", "rb") as f:
-            profile_i_data = tomllib.load(f)
-        profiles_data.append(profile_i_data)
-
-    with open(CONFIG_DIR / "extra/emulator.toml", "rb") as f:
+    with open(CONFIG_DIR / "emulator.toml", "rb") as f:
         emulators = tomllib.load(f)["packages"]
 
-    data = base_data
-    for config in [host_data] + profiles_data:
-        data = deep_merge(data, config)
+    data = deep_merge(base_data, host_data)
 
     emulator_level = data.pop("emulator_level", 0)
     data["packages"]["extra"] += emulators[:emulator_level]
