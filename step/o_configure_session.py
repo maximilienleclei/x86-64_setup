@@ -8,7 +8,7 @@ def o_configure_session(
     default_session: str,
 ) -> None:
     """Configure session settings (KDE, gamescope, SDDM)."""
-    _setup_kde_settings(username)
+    _setup_kde_settings(username, hostname)
     _setup_dolphin_places(username, storage_letter)
     _setup_gamemode_sessions(hostname, username)
     _setup_sddm_default_session(username, default_session)
@@ -46,8 +46,14 @@ InputMethod=qtvirtualkeyboard
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/share/applications/com.github.nickvergessen.maliit-keyboard.desktop")
 
 
-def _setup_kde_settings(username: str) -> None:
+def _setup_kde_settings(username: str, hostname: HostName) -> None:
     """Configure KDE Plasma settings."""
+    # Numpad accented characters (desktop only, XKB variant set in l_configure_hardware)
+    if hostname == "desktop":
+        chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key LayoutList us")
+        chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key VariantList numpad_accents")
+        chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key Use true")
+
     # Dark mode
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
