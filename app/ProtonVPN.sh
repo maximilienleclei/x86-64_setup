@@ -29,7 +29,7 @@ for dir in \
   /usr/lib/firewalld /usr/lib/ModemManager \
   /usr/lib/bluetooth /usr/lib/pppd /usr/lib/cryptsetup \
   /usr/lib/ntfs-3g /usr/lib/e2fsprogs /usr/lib/ostree /usr/lib/libostree \
-  /usr/lib/gnupg /usr/lib/ssh /usr/lib/sudo /usr/lib/pcsc \
+  /usr/lib/ssh /usr/lib/sudo /usr/lib/pcsc \
   /usr/lib/xorg /usr/lib/plasma-discover \
 ; do
   [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
@@ -68,6 +68,9 @@ exec bwrap \
   --ro-bind /usr/bin/env /usr/bin/env \
   --ro-bind /usr/bin/bwrap /usr/bin/bwrap \
   --ro-bind /usr/bin/ip /usr/bin/ip \
+  --ro-bind /usr/bin/gpg /usr/bin/gpg \
+  --ro-bind /usr/bin/gpgconf /usr/bin/gpgconf \
+  --ro-bind /usr/bin/gpg-agent /usr/bin/gpg-agent \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --symlink /usr/bin /bin \
