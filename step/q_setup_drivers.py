@@ -7,6 +7,11 @@ def q_setup_drivers(hostname: HostName) -> None:
     if hostname != "laptop13":
         return
 
+    # TODO: re-enable when CachyOS LTS kernel i915 regression is fixed
+    # Currently using the live USB's older kernel (6.12), but the headers
+    # package in the repos is for 6.18, so the driver build fails
+    return
+
     # Install kernel headers matching the installed kernel
     chroot("pacman -S --noconfirm --needed linux-cachyos-lts-headers wget")
 

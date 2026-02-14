@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
 
 logger = logging.getLogger(__name__)
@@ -11,6 +12,8 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
+    if hostname == "laptop13":
+        _use_live_usb_kernel(kernel="cachyos-lts")
     # Filter genfstab to only include core mounts (/, /persist, /boot)
     # During build, bind mounts exist from /persist/path to /path for persisting dirs.
     # genfstab misreports these as btrfs subvolume mounts (subvol=@persist) instead of bind mounts.
@@ -23,6 +26,42 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     )
     # Fix subvolume reference: fstab generated with @build, but root should use @ after snapshot
     run_cmd(f"sed -i 's/subvol=@build/subvol=@/g' {BUILD_ROOT}/etc/fstab")
+
+
+def _use_live_usb_kernel(kernel: str) -> None:
+    """Replace the repo-installed kernel with the live USB's kernel.
+
+    Works around kernel regressions by using the known-good kernel from the
+    installer environment. The package name stays the same (just a different
+    version), so boot entries and mkinitcpio presets remain valid.
+    """
+    import glob
+
+    # Find the kernel version dirs by matching the kernel name
+    live_modules = glob.glob(f"/usr/lib/modules/*-{kernel}")
+    build_modules = glob.glob(f"{BUILD_ROOT}/usr/lib/modules/*-{kernel}")
+
+    if not live_modules or not build_modules:
+        raise RuntimeError(f"Could not find {kernel} modules in live USB or build target")
+
+    live_dir = live_modules[0]
+    build_dir = build_modules[0]
+
+    live_version = Path(live_dir).name
+    build_version = Path(build_dir).name
+
+    if live_version == build_version:
+        logger.info(f"Live USB and repo kernel versions match ({live_version}), no replacement needed")
+        return
+
+    logger.info(f"Replacing repo kernel {build_version} with live USB kernel {live_version}")
+
+    # Replace kernel modules
+    run_cmd(f"rm -rf {build_dir}")
+    run_cmd(f"cp -a {live_dir} {BUILD_ROOT}/usr/lib/modules/")
+
+    # Replace vmlinuz on the boot partition (boot files use linux- prefix)
+    run_cmd(f"cp {live_dir}/vmlinuz {BUILD_ROOT}/boot/vmlinuz-linux-{kernel}")
 
 
 def _copy_package_configs(hostname: HostName) -> None:

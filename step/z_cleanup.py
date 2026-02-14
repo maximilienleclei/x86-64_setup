@@ -18,7 +18,9 @@ def z_cleanup(main_disk: str | None = None, success: bool = False) -> None:
     btrfs_root = Path("/mnt/btrfs_root")
 
     try:
-        # Unmount build environment
+        # Kill any leftover processes from arch-chroot before unmounting
+        run_cmd(f"fuser -km {build_root}", exit_on_non_zero_returncode=False)
+        run_cmd("sync")
         run_cmd(f"umount -R {build_root}", exit_on_non_zero_returncode=False)
         if build_root.exists():
             run_cmd(f"rm -r {build_root}")
