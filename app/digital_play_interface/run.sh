@@ -22,8 +22,31 @@ elif [ -f ~/video_games_venv/bin/activate ]; then
     source ~/video_games_venv/bin/activate
 fi
 
+# In gamescope sessions, start kwallet and manage Nextcloud lifecycle
+if [ "$XDG_CURRENT_DESKTOP" = "gamescope" ]; then
+    start_nextcloud() {
+        rm -f "$(dirname "$0")/.nextcloud_socket/socket"
+        /usr/local/bin/nextcloud &>/dev/null &
+        export NEXTCLOUD_PID=$!
+    }
+    stop_nextcloud() {
+        if [ -n "$NEXTCLOUD_PID" ]; then
+            kill "$NEXTCLOUD_PID" 2>/dev/null
+            wait "$NEXTCLOUD_PID" 2>/dev/null
+            unset NEXTCLOUD_PID
+        fi
+    }
+else
+    start_nextcloud() { :; }
+    stop_nextcloud() { :; }
+fi
+
 while true; do
+    start_nextcloud
+
     python main.py
+
+    stop_nextcloud
 
     # Check if launcher wants to restart (marker file exists)
     if [ -f "$MARKER" ]; then

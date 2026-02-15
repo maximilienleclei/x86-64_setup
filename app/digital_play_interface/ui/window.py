@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessa
 
 from library import Game, get_all_games
 from play.config import has_config
-from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus, is_available as nextcloud_available
+from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus
 from saves.sessions import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, launch_game
@@ -141,12 +141,11 @@ class MainWindow(QMainWindow):
         self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
 
-        # Start Nextcloud status polling
-        if nextcloud_available():
-            sync_folder = str(Path.home() / "cloud")
-            self._nextcloud_status_changed.connect(self.sidebar.set_nextcloud_status)
-            self._nextcloud_poller = NextcloudPoller(sync_folder, self._nextcloud_status_changed.emit)
-            self._nextcloud_poller.start()
+        # Start Nextcloud status polling (always start — socket may appear later in gamescope)
+        sync_folder = str(Path.home() / "cloud")
+        self._nextcloud_status_changed.connect(self.sidebar.set_nextcloud_status)
+        self._nextcloud_poller = NextcloudPoller(sync_folder, self._nextcloud_status_changed.emit)
+        self._nextcloud_poller.start()
 
         # Load initial icons
         for game in self.games[:30]:
