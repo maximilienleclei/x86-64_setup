@@ -68,6 +68,10 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key EveningBeginFixed 1800")
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key MorningBeginFixed 0700")
 
+    # Disable sticky edges between monitors
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group EdgeBarrier --key EdgeBarrier 0")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group EdgeBarrier --key CornerBarrier false")
+
     # Disable KDE Welcome Center on first login
     chroot(f"sudo -u {username} kwriteconfig6 --file plasma-welcomerc --group General --key LastSeenVersion 999.0.0")
 
