@@ -75,6 +75,21 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     # Disable KDE Welcome Center on first login
     chroot(f"sudo -u {username} kwriteconfig6 --file plasma-welcomerc --group General --key LastSeenVersion 999.0.0")
 
+    # Wallpaper: Bing Picture of the Day on all screens
+    # Uses a Plasma desktop script that runs once on first login
+    potd_script = """\
+var allDesktops = desktops();
+for (var i = 0; i < allDesktops.length; i++) {
+    var d = allDesktops[i];
+    d.wallpaperPlugin = "org.kde.potd";
+    d.currentConfigGroup = ["Wallpaper", "org.kde.potd", "General"];
+    d.writeConfig("Provider", "bing");
+}
+"""
+    updates_dir = build_path("/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates")
+    updates_dir.mkdir(parents=True, exist_ok=True)
+    write_file(updates_dir / "set_bing_wallpaper.js", potd_script)
+
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
