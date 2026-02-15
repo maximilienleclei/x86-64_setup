@@ -62,7 +62,11 @@ class MainWindow(QMainWindow):
     def _setup_window(self):
         self.setWindowTitle("Video Game Interface")
         self.setMinimumSize(1200, 700)
-        self.resize(1400, 900)
+        # If running outside a desktop environment (e.g. gamescope), use fullscreen
+        if __import__("os").environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
+            self.showFullScreen()
+        else:
+            self.resize(1400, 900)
         # Theme is applied at app level in apply_theme()
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.close)
 
