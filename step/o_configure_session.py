@@ -169,16 +169,10 @@ def _setup_desktop_gamemode_sessions(username: str) -> None:
     """Create two gamescope sessions for desktop: AOC (DP-1) and TV (DP-2)."""
     launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
 
-    log = f"/home/{username}/.local/log/gamescope.log"
-
     # Session for AOC monitor (DP-1, 2560x1440 180Hz)
     aoc_script = f"""#!/bin/bash
 # Gaming Mode (AOC) - gamescope on DP-1
-LOG="{log}"
-mkdir -p "$(dirname "$LOG")"
-echo "=== gamemode-aoc started: $(date) ===" >> "$LOG"
-gamescope -O DP-1 --hdr-enabled --adaptive-sync -- {launcher} >> "$LOG" 2>&1
-echo "=== gamemode-aoc exited: $? ($(date)) ===" >> "$LOG"
+gamescope -O DP-1 --hdr-enabled --adaptive-sync -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-aoc"), aoc_script, mode=0o755)
 
@@ -195,11 +189,7 @@ DesktopNames=gamescope
     # Session for Sony TV (DP-2, 3840x2160 120Hz)
     tv_script = f"""#!/bin/bash
 # Gaming Mode (TV) - gamescope on DP-2
-LOG="{log}"
-mkdir -p "$(dirname "$LOG")"
-echo "=== gamemode-tv started: $(date) ===" >> "$LOG"
-gamescope -O DP-2 --hdr-enabled --adaptive-sync -- {launcher} >> "$LOG" 2>&1
-echo "=== gamemode-tv exited: $? ($(date)) ===" >> "$LOG"
+gamescope -O DP-2 --hdr-enabled --adaptive-sync -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-tv"), tv_script, mode=0o755)
 
@@ -217,15 +207,10 @@ DesktopNames=gamescope
 def _setup_laptop13_gamemode_session(username: str) -> None:
     """Create gamescope session for laptop13 on native display."""
     launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
-    log = f"/home/{username}/.local/log/gamescope.log"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - gamescope on native display
-LOG="{log}"
-mkdir -p "$(dirname "$LOG")"
-echo "=== gamemode-session started: $(date) ===" >> "$LOG"
-gamescope -- {launcher} >> "$LOG" 2>&1
-echo "=== gamemode-session exited: $? ($(date)) ===" >> "$LOG"
+gamescope -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
 
@@ -243,15 +228,10 @@ DesktopNames=gamescope
 def _setup_deck_gamemode_session(username: str) -> None:
     """Create gamescope session for Steam Deck with custom game launcher."""
     launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
-    log = f"/home/{username}/.local/log/gamescope.log"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - Steam Deck gamescope session
-LOG="{log}"
-mkdir -p "$(dirname "$LOG")"
-echo "=== gamemode-session started: $(date) ===" >> "$LOG"
-gamescope -- {launcher} >> "$LOG" 2>&1
-echo "=== gamemode-session exited: $? ($(date)) ===" >> "$LOG"
+gamescope -- {launcher}
 """
     write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
 
