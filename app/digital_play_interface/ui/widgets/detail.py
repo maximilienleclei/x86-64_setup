@@ -3,9 +3,10 @@
 from enum import Enum, auto
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint
-from PyQt6.QtGui import QPixmap, QIcon
+from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
-    QScrollArea, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QStyle, QLabel,
+    QScrollArea, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QToolTip,
 )
 
@@ -18,6 +19,56 @@ from .hero import HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
 from .rank_table import RankingsTable
 from .links import GameLinksSection
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
+
+
+_ICON_PX = 64
+_ICON_COLOR = "#e0e0e0"
+
+# Lucide Icons (ISC license) - stroke-based SVGs
+_SVG_PLAY = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="{c}" stroke="none">'
+    '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 '
+    '.003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>'
+)
+
+_SVG_SETTINGS = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="{c}" stroke="none">'
+    '<path fill-rule="evenodd" d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 '
+    '3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 '
+    '2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 '
+    '2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 '
+    '1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 '
+    '6.051a2.34 2.34 0 0 0 3.319-1.915z'
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>'
+)
+
+_SVG_PAINTBRUSH = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="none" stroke="{c}" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="m14.622 17.897-10.68-2.913"/>'
+    '<path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 '
+    '0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 '
+    '0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 '
+    '2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/>'
+    '<path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 '
+    '0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 '
+    '16.792 16 15"/></svg>'
+)
+
+
+def _svg_to_icon(svg_template: str) -> QIcon:
+    """Render an SVG template string to a QIcon at _ICON_PX resolution."""
+    svg_bytes = svg_template.format(c=_ICON_COLOR).encode()
+    renderer = QSvgRenderer(svg_bytes)
+    pixmap = QPixmap(_ICON_PX, _ICON_PX)
+    pixmap.fill(QColor(0, 0, 0, 0))
+    p = QPainter(pixmap)
+    renderer.render(p)
+    p.end()
+    return QIcon(pixmap)
 
 
 class DetailZone(Enum):
@@ -80,7 +131,7 @@ class GameDetail(QScrollArea):
         self.play_btn = QPushButton("  Play")
         self.play_btn.setFixedWidth(100)
         self.play_btn.setIconSize(QSize(16, 16))
-        self.play_btn.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
+        self.play_btn.setIcon(_svg_to_icon(_SVG_PLAY))
         self.play_btn.clicked.connect(self._on_play_clicked)
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet(get_play_button_style(False))
@@ -90,7 +141,7 @@ class GameDetail(QScrollArea):
         self.setup_btn = QPushButton("  Setup")
         self.setup_btn.setFixedWidth(90)
         self.setup_btn.setIconSize(QSize(16, 16))
-        self.setup_btn.setIcon(QIcon.fromTheme("configure"))
+        self.setup_btn.setIcon(_svg_to_icon(_SVG_SETTINGS))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.setup_btn.clicked.connect(self._on_setup_clicked)
         self.setup_btn.hide()
@@ -99,7 +150,7 @@ class GameDetail(QScrollArea):
         self.change_cover_btn = QPushButton("  Change Art")
         self.change_cover_btn.setFixedWidth(120)
         self.change_cover_btn.setIconSize(QSize(16, 16))
-        self.change_cover_btn.setIcon(QIcon.fromTheme("draw-brush"))
+        self.change_cover_btn.setIcon(_svg_to_icon(_SVG_PAINTBRUSH))
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
         self.change_cover_btn.hide()

@@ -5,7 +5,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QTableWidget, QTableWidgetItem, QHeaderView
 
 from library import Game
-from ..theme import get_source_name, get_source_color, TEXT_SECONDARY
+from ..theme import get_source_name, get_source_color, TEXT_SECONDARY, BACKGROUND, BACKGROUND_LIGHT
 
 
 class RankingsTable(QTableWidget):
@@ -31,10 +31,11 @@ class RankingsTable(QTableWidget):
 
         self.verticalHeader().setVisible(False)
 
-        # Compact styling
-        self.setStyleSheet("""
-            QTableWidget::item { padding: 0px; margin: 0px; }
-            QHeaderView::section { padding: 0px 2px; }
+        # Compact styling with explicit alternating row colors
+        self.setStyleSheet(f"""
+            QTableWidget::item {{ padding: 0px; margin: 0px; }}
+            QHeaderView::section {{ padding: 0px 2px; }}
+            QTableWidget {{ alternate-background-color: {BACKGROUND_LIGHT}; background-color: {BACKGROUND}; }}
         """)
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)

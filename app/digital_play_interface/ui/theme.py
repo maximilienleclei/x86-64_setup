@@ -393,6 +393,25 @@ def _create_combo_arrow() -> str:
 
 def apply_theme(app):
     """Apply the dark theme to the application."""
+    from PyQt6.QtGui import QPalette, QColor
+
+    # Force a dark palette so widgets that fall through the stylesheet
+    # (alternating row colors, icon themes, etc.) still render dark.
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor(BACKGROUND))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor(TEXT))
+    palette.setColor(QPalette.ColorRole.Base, QColor(BACKGROUND))
+    palette.setColor(QPalette.ColorRole.AlternateBase, QColor(BACKGROUND_LIGHT))
+    palette.setColor(QPalette.ColorRole.Text, QColor(TEXT))
+    palette.setColor(QPalette.ColorRole.Button, QColor(BACKGROUND_HOVER))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor(TEXT))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor(BACKGROUND_SELECTED))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor(TEXT))
+    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor(BACKGROUND_LIGHT))
+    palette.setColor(QPalette.ColorRole.ToolTipText, QColor(TEXT))
+    palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(TEXT_SECONDARY))
+    app.setPalette(palette)
+
     arrow_path = _create_combo_arrow()
     stylesheet = DARK_THEME.replace(
         "image: none;",
