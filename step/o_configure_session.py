@@ -90,6 +90,34 @@ for (var i = 0; i < allDesktops.length; i++) {
     updates_dir.mkdir(parents=True, exist_ok=True)
     write_file(updates_dir / "set_bing_wallpaper.js", potd_script)
 
+    # Hide "Disks & Devices" from system tray (always hidden)
+    hide_devicenotifier_script = """\
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; i++) {
+    var widgets = allPanels[i].widgets();
+    for (var j = 0; j < widgets.length; j++) {
+        var w = widgets[j];
+        if (w.type === "org.kde.plasma.systemtray") {
+            w.currentConfigGroup = ["General"];
+            var existing = w.readConfig("hiddenItems", "");
+            var items = existing ? existing.split(",") : [];
+            var toHide = ["org.kde.plasma.devicenotifier", "org.kde.plasma.clipboard"];
+            var changed = false;
+            for (var k = 0; k < toHide.length; k++) {
+                if (items.indexOf(toHide[k]) === -1) {
+                    items.push(toHide[k]);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                w.writeConfig("hiddenItems", items.join(","));
+            }
+        }
+    }
+}
+"""
+    write_file(updates_dir / "hide_devicenotifier.js", hide_devicenotifier_script)
+
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
