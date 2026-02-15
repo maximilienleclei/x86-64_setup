@@ -76,12 +76,26 @@ for card in /sys/class/drm/card[0-9]*; do
   [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
 done
 
+# Wayland display args (run headless when no display is available, e.g. gamescope)
+wayland_args=()
+if [ -n "$WAYLAND_DISPLAY" ]; then
+  wayland_args+=(
+    --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
+    --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+  )
+else
+  wayland_args+=(
+    --setenv QT_QPA_PLATFORM offscreen
+    --ro-bind /usr/lib/qt6/plugins/platforms/libqoffscreen.so /usr/lib/qt6/plugins/platforms/libqoffscreen.so
+  )
+fi
+
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
   --setenv QT_QPA_PLATFORMTHEME kde \
   --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
-  --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
+  "${wayland_args[@]}" \
   --setenv HOME /home/maximilienleclei \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LC_ALL en_US.UTF-8 \
@@ -134,7 +148,6 @@ exec bwrap \
   --bind ~/cloud ~/cloud \
   --bind ~/cloud/video_game_interface/.nextcloud_socket "$XDG_RUNTIME_DIR/Nextcloud" \
   --tmpfs /tmp \
-  --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
   --dev /dev \
