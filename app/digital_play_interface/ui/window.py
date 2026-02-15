@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
 from library import Game, get_all_games
@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1200, 700)
         self.resize(1400, 900)
         # Theme is applied at app level in apply_theme()
+        QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.close)
 
     def _setup_ui(self):
         central = QWidget()
@@ -124,10 +125,10 @@ class MainWindow(QMainWindow):
         self.saves_service.restore_finished.connect(self._on_restore_finished)
 
         # Navigation
-        self.navigation.start_pressed.connect(self._on_start_pressed)
         self.navigation.focus_changed.connect(self._on_focus_changed)
         self.navigation.shoulder_prev.connect(lambda: self._cycle_filter(-1))
         self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
+        self.navigation.quit_requested.connect(self.close)
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
@@ -278,13 +279,6 @@ class MainWindow(QMainWindow):
         self.sidebar.set_game_configured(normalized_title, is_configured)
         if self._selected_game and self._selected_game.normalized_title == normalized_title:
             self.game_detail.set_game_configured(is_configured)
-
-    def _on_start_pressed(self):
-        if self._selected_game:
-            if has_config(self._selected_game.normalized_title):
-                self._on_play(self._selected_game)
-            else:
-                self._on_setup(self._selected_game)
 
     # --- Saves ---
 

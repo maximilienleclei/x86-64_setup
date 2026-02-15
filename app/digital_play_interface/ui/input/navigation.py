@@ -34,15 +34,15 @@ class NavigationManager(QObject):
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
              returns to SIDEBAR.  A activates the focused button.
-    Global:  B returns to SIDEBAR list, Start triggers play,
-             shoulders cycle filters.
+    Global:  B returns to SIDEBAR list, shoulders cycle filters,
+             Back+Start quits.
     """
 
     # --- signals ---
     focus_changed = pyqtSignal(FocusPanel)
-    start_pressed = pyqtSignal()
     shoulder_prev = pyqtSignal()
     shoulder_next = pyqtSignal()
+    quit_requested = pyqtSignal()
     controller_status = pyqtSignal(bool, str)
 
     def __init__(self, parent=None):
@@ -156,9 +156,9 @@ class NavigationManager(QObject):
             GamepadAction.RIGHT:      self._nav_right,
             GamepadAction.SELECT:     self._on_select,
             GamepadAction.BACK:       self._on_back,
-            GamepadAction.START:      self.start_pressed.emit,
             GamepadAction.SHOULDER_L: self.shoulder_prev.emit,
             GamepadAction.SHOULDER_R: self.shoulder_next.emit,
+            GamepadAction.QUIT:       self.quit_requested.emit,
         }
         handler = _dispatch.get(action)
         if handler:
