@@ -358,6 +358,7 @@ FRANCHISE_GAMES = {
         "Worms WMD",
     ],
     "Crash Bandicoot": [
+        "Crash Bandicoot N. Sane Trilogy",
         "Crash Bandicoot 4: It's About Time",
     ],
     "Civilization": [
