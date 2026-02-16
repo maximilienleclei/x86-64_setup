@@ -60,6 +60,8 @@ def scrape(page) -> list[dict]:
             if reviews >= MIN_REVIEWS:
                 games.append({"title": title, "rank": len(games) + 1})
                 print(f"  [{len(games)}] {title} ({reviews:,} reviews)", flush=True)
+                if len(games) >= MAX_GAMES:
+                    break
             else:
                 print(f"  SKIP: {title} ({reviews:,} reviews)", flush=True)
 

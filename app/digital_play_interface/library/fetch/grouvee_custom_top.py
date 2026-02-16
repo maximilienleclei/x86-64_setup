@@ -34,8 +34,6 @@ def scrape(page) -> list[dict]:
 
         try:
             title_el = container.query_selector('a.title-link')
-            rank_el = container.query_selector('span.order-badge')
-
             if not title_el:
                 continue
 
@@ -45,11 +43,6 @@ def scrape(page) -> list[dict]:
 
             seen.add(title)
             rank = len(games) + 1
-            if rank_el:
-                rank_text = rank_el.inner_text().strip()
-                if rank_text.isdigit():
-                    rank = int(rank_text)
-
             games.append({"title": title, "rank": rank})
             print(f"  [{rank}] {title}")
         except:

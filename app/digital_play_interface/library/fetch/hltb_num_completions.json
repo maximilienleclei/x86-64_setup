@@ -80,14 +80,14 @@
     "prev_rank": 16
   },
   {
-    "title": "Star Wars Jedi: Fallen Order",
+    "title": "Hollow Knight",
     "curr_rank": 17,
-    "prev_rank": 17
+    "prev_rank": 18
   },
   {
-    "title": "Hollow Knight",
+    "title": "Star Wars Jedi: Fallen Order",
     "curr_rank": 18,
-    "prev_rank": 18
+    "prev_rank": 17
   },
   {
     "title": "Life Is Strange",
@@ -132,12 +132,12 @@
   {
     "title": "Resident Evil 2",
     "curr_rank": 27,
-    "prev_rank": 28
+    "prev_rank": 27
   },
   {
     "title": "The Walking Dead - A Telltale Games Series",
     "curr_rank": 28,
-    "prev_rank": 27
+    "prev_rank": 28
   },
   {
     "title": "Dark Souls III",
@@ -180,19 +180,19 @@
     "prev_rank": 36
   },
   {
-    "title": "Wolfenstein: The New Order",
+    "title": "Hades",
     "curr_rank": 37,
+    "prev_rank": 39
+  },
+  {
+    "title": "Wolfenstein: The New Order",
+    "curr_rank": 38,
     "prev_rank": 37
   },
   {
     "title": "Assassin's Creed",
-    "curr_rank": 38,
-    "prev_rank": 38
-  },
-  {
-    "title": "Hades",
     "curr_rank": 39,
-    "prev_rank": 39
+    "prev_rank": 38
   },
   {
     "title": "Mass Effect",
@@ -220,14 +220,14 @@
     "prev_rank": 44
   },
   {
-    "title": "Marvel's Spider-Man",
+    "title": "Final Fantasy VII Remake",
     "curr_rank": 45,
-    "prev_rank": 45
+    "prev_rank": 46
   },
   {
-    "title": "Final Fantasy VII Remake",
+    "title": "Marvel's Spider-Man",
     "curr_rank": 46,
-    "prev_rank": 46
+    "prev_rank": 45
   },
   {
     "title": "Assassin's Creed: Brotherhood",

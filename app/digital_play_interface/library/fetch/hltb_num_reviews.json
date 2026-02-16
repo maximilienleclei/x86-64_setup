@@ -80,19 +80,19 @@
     "prev_rank": 16
   },
   {
-    "title": "Hades",
+    "title": "Resident Evil 2",
     "curr_rank": 17,
-    "prev_rank": 17
+    "prev_rank": 18
   },
   {
-    "title": "Resident Evil 2",
+    "title": "Hades",
     "curr_rank": 18,
-    "prev_rank": 19
+    "prev_rank": 17
   },
   {
     "title": "NieR: Automata",
     "curr_rank": 19,
-    "prev_rank": 18
+    "prev_rank": 19
   },
   {
     "title": "Assassin's Creed II",
@@ -100,12 +100,12 @@
     "prev_rank": 20
   },
   {
-    "title": "Final Fantasy VII Remake",
+    "title": "Ghost of Tsushima",
     "curr_rank": 21,
     "prev_rank": 22
   },
   {
-    "title": "Ghost of Tsushima",
+    "title": "Final Fantasy VII Remake",
     "curr_rank": 22,
     "prev_rank": 21
   },
@@ -115,14 +115,14 @@
     "prev_rank": 23
   },
   {
-    "title": "Undertale",
+    "title": "Clair Obscur: Expedition 33",
     "curr_rank": 24,
-    "prev_rank": 24
+    "prev_rank": 25
   },
   {
-    "title": "Clair Obscur: Expedition 33",
+    "title": "Undertale",
     "curr_rank": 25,
-    "prev_rank": 25
+    "prev_rank": 24
   },
   {
     "title": "Celeste",
@@ -185,12 +185,12 @@
     "prev_rank": 37
   },
   {
-    "title": "Mass Effect",
+    "title": "Uncharted: Drake's Fortune",
     "curr_rank": 38,
     "prev_rank": 39
   },
   {
-    "title": "Uncharted: Drake's Fortune",
+    "title": "Mass Effect",
     "curr_rank": 39,
     "prev_rank": 38
   },
@@ -210,14 +210,14 @@
     "prev_rank": 42
   },
   {
-    "title": "Titanfall 2",
+    "title": "Uncharted 2: Among Thieves",
     "curr_rank": 43,
-    "prev_rank": 43
+    "prev_rank": 44
   },
   {
-    "title": "Uncharted 2: Among Thieves",
+    "title": "Titanfall 2",
     "curr_rank": 44,
-    "prev_rank": 44
+    "prev_rank": 43
   },
   {
     "title": "Half-Life 2",
@@ -225,12 +225,12 @@
     "prev_rank": 45
   },
   {
-    "title": "Assassin's Creed IV: Black Flag",
+    "title": "Inside",
     "curr_rank": 46,
     "prev_rank": 47
   },
   {
-    "title": "Inside",
+    "title": "Assassin's Creed IV: Black Flag",
     "curr_rank": 47,
     "prev_rank": 46
   },

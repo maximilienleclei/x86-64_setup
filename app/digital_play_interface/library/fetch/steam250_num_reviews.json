@@ -150,19 +150,19 @@
     "prev_rank": 30
   },
   {
-    "title": "Don't Starve Together",
+    "title": "Hollow Knight",
     "curr_rank": 31,
+    "prev_rank": 33
+  },
+  {
+    "title": "Don't Starve Together",
+    "curr_rank": 32,
     "prev_rank": 31
   },
   {
     "title": "Valheim",
-    "curr_rank": 32,
-    "prev_rank": 32
-  },
-  {
-    "title": "Hollow Knight",
     "curr_rank": 33,
-    "prev_rank": 33
+    "prev_rank": 32
   },
   {
     "title": "Monster Hunter: World",
@@ -240,14 +240,14 @@
     "prev_rank": 48
   },
   {
-    "title": "BeamNG.drive",
+    "title": "Overwatch\u00ae",
     "curr_rank": 49,
     "prev_rank": 49
   },
   {
-    "title": "Overwatch\u00ae 2",
+    "title": "BeamNG.drive",
     "curr_rank": 50,
-    "prev_rank": 50
+    "prev_rank": 49
   },
   {
     "title": "Hearts of Iron IV",
@@ -255,24 +255,24 @@
     "prev_rank": 51
   },
   {
-    "title": "Sid Meier\u2019s Civilization\u00ae VI",
-    "curr_rank": 52,
-    "prev_rank": 52
-  },
-  {
     "title": "Deep Rock Galactic",
-    "curr_rank": 53,
+    "curr_rank": 52,
     "prev_rank": 53
   },
   {
-    "title": "Sea of Thieves: 2025 Edition",
-    "curr_rank": 54,
-    "prev_rank": 54
+    "title": "Sid Meier\u2019s Civilization\u00ae VI",
+    "curr_rank": 53,
+    "prev_rank": 52
   },
   {
     "title": "Marvel Rivals",
-    "curr_rank": 55,
+    "curr_rank": 54,
     "prev_rank": 55
+  },
+  {
+    "title": "Sea of Thieves: 2025 Edition",
+    "curr_rank": 55,
+    "prev_rank": 54
   },
   {
     "title": "Raft",
@@ -310,19 +310,19 @@
     "prev_rank": 62
   },
   {
-    "title": "Subnautica",
+    "title": "ARC Raiders",
     "curr_rank": 63,
+    "prev_rank": 65
+  },
+  {
+    "title": "Subnautica",
+    "curr_rank": 64,
     "prev_rank": 63
   },
   {
     "title": "NARAKA: BLADEPOINT",
-    "curr_rank": 64,
-    "prev_rank": 64
-  },
-  {
-    "title": "ARC Raiders",
     "curr_rank": 65,
-    "prev_rank": 65
+    "prev_rank": 64
   },
   {
     "title": "Battlefield\u2122 2042",
@@ -342,12 +342,12 @@
   {
     "title": "Battlefield\u2122 6",
     "curr_rank": 69,
-    "prev_rank": 70
+    "prev_rank": 69
   },
   {
     "title": "Undertale",
     "curr_rank": 70,
-    "prev_rank": 69
+    "prev_rank": 70
   },
   {
     "title": "Ready or Not",
@@ -435,14 +435,14 @@
     "prev_rank": 87
   },
   {
-    "title": "Vampire Survivors",
+    "title": "THE FINALS",
     "curr_rank": 88,
-    "prev_rank": 88
+    "prev_rank": 89
   },
   {
-    "title": "THE FINALS",
+    "title": "Vampire Survivors",
     "curr_rank": 89,
-    "prev_rank": 89
+    "prev_rank": 88
   },
   {
     "title": "VRChat",
@@ -500,14 +500,14 @@
     "prev_rank": 100
   },
   {
-    "title": "Call of Duty\u00ae: Black Ops III",
+    "title": "Detroit: Become Human",
     "curr_rank": 101,
-    "prev_rank": 101
+    "prev_rank": 102
   },
   {
-    "title": "Detroit: Become Human",
+    "title": "Call of Duty\u00ae: Black Ops III",
     "curr_rank": 102,
-    "prev_rank": 102
+    "prev_rank": 101
   },
   {
     "title": "Human Fall Flat",
@@ -515,19 +515,19 @@
     "prev_rank": 103
   },
   {
-    "title": "Doki Doki Literature Club!",
+    "title": "Resident Evil 4",
     "curr_rank": 104,
-    "prev_rank": 104
+    "prev_rank": 105
   },
   {
-    "title": "Resident Evil 4",
+    "title": "Doki Doki Literature Club!",
     "curr_rank": 105,
-    "prev_rank": 106
+    "prev_rank": 104
   },
   {
     "title": "DOOM",
     "curr_rank": 106,
-    "prev_rank": 105
+    "prev_rank": 106
   },
   {
     "title": "DOOM Eternal",
@@ -560,19 +560,19 @@
     "prev_rank": 112
   },
   {
-    "title": "Cuphead",
+    "title": "ULTRAKILL",
     "curr_rank": 113,
+    "prev_rank": 115
+  },
+  {
+    "title": "Cuphead",
+    "curr_rank": 114,
     "prev_rank": 113
   },
   {
     "title": "Lost Ark",
-    "curr_rank": 114,
-    "prev_rank": 114
-  },
-  {
-    "title": "ULTRAKILL",
     "curr_rank": 115,
-    "prev_rank": 115
+    "prev_rank": 114
   },
   {
     "title": "Divinity: Original Sin 2 - Definitive Edition",
@@ -610,14 +610,14 @@
     "prev_rank": 122
   },
   {
-    "title": "American Truck Simulator",
+    "title": "The Sims\u2122 4",
     "curr_rank": 123,
-    "prev_rank": 123
+    "prev_rank": 124
   },
   {
-    "title": "The Sims\u2122 4",
+    "title": "American Truck Simulator",
     "curr_rank": 124,
-    "prev_rank": 124
+    "prev_rank": 123
   },
   {
     "title": "Balatro",
@@ -670,14 +670,14 @@
     "prev_rank": 134
   },
   {
-    "title": "Life is Strange - Episode 1",
+    "title": "Delta Force",
     "curr_rank": 135,
-    "prev_rank": 135
+    "prev_rank": 136
   },
   {
-    "title": "Delta Force",
+    "title": "Life is Strange - Episode 1",
     "curr_rank": 136,
-    "prev_rank": 136
+    "prev_rank": 135
   },
   {
     "title": "Starfield",
@@ -690,19 +690,19 @@
     "prev_rank": 138
   },
   {
-    "title": "Stray",
+    "title": "Kingdom Come: Deliverance II",
     "curr_rank": 139,
+    "prev_rank": 141
+  },
+  {
+    "title": "Stray",
+    "curr_rank": 140,
     "prev_rank": 139
   },
   {
     "title": "STAR WARS Jedi: Fallen Order\u2122",
-    "curr_rank": 140,
-    "prev_rank": 140
-  },
-  {
-    "title": "Kingdom Come: Deliverance II",
     "curr_rank": 141,
-    "prev_rank": 141
+    "prev_rank": 140
   },
   {
     "title": "Starbound",
@@ -750,34 +750,34 @@
     "prev_rank": 150
   },
   {
-    "title": "Content Warning",
+    "title": "Grand Theft Auto V Enhanced",
     "curr_rank": 151,
+    "prev_rank": 156
+  },
+  {
+    "title": "Content Warning",
+    "curr_rank": 152,
     "prev_rank": 151
   },
   {
     "title": "World of Warships",
-    "curr_rank": 152,
+    "curr_rank": 153,
     "prev_rank": 152
   },
   {
+    "title": "Batman\u2122: Arkham Knight",
+    "curr_rank": 154,
+    "prev_rank": 155
+  },
+  {
     "title": "Crab Game",
-    "curr_rank": 153,
+    "curr_rank": 155,
     "prev_rank": 153
   },
   {
     "title": "World of Tanks Blitz",
-    "curr_rank": 154,
-    "prev_rank": 154
-  },
-  {
-    "title": "Batman\u2122: Arkham Knight",
-    "curr_rank": 155,
-    "prev_rank": 155
-  },
-  {
-    "title": "Grand Theft Auto V Enhanced",
     "curr_rank": 156,
-    "prev_rank": 156
+    "prev_rank": 154
   },
   {
     "title": "Slime Rancher",
@@ -820,24 +820,24 @@
     "prev_rank": 164
   },
   {
-    "title": "Totally Accurate Battle Simulator",
-    "curr_rank": 165,
-    "prev_rank": 165
-  },
-  {
     "title": "DARK SOULS\u2122: REMASTERED",
-    "curr_rank": 166,
+    "curr_rank": 165,
     "prev_rank": 166
   },
   {
-    "title": "BioShock Infinite",
-    "curr_rank": 167,
-    "prev_rank": 167
+    "title": "Totally Accurate Battle Simulator",
+    "curr_rank": 166,
+    "prev_rank": 165
   },
   {
     "title": "Need for Speed\u2122 Heat",
-    "curr_rank": 168,
+    "curr_rank": 167,
     "prev_rank": 168
+  },
+  {
+    "title": "BioShock Infinite",
+    "curr_rank": 168,
+    "prev_rank": 167
   },
   {
     "title": "Ori and the Will of the Wisps",
@@ -875,9 +875,9 @@
     "prev_rank": 175
   },
   {
-    "title": "ASTRONEER",
+    "title": "Resident Evil Village",
     "curr_rank": 176,
-    "prev_rank": 176
+    "prev_rank": 179
   },
   {
     "title": "Celeste",
@@ -885,29 +885,29 @@
     "prev_rank": 177
   },
   {
-    "title": "Space Engineers",
+    "title": "ASTRONEER",
     "curr_rank": 178,
+    "prev_rank": 176
+  },
+  {
+    "title": "Space Engineers",
+    "curr_rank": 179,
     "prev_rank": 178
   },
   {
-    "title": "Resident Evil Village",
-    "curr_rank": 179,
-    "prev_rank": 179
+    "title": "Fallout 76",
+    "curr_rank": 180,
+    "prev_rank": 182
   },
   {
     "title": "Castle Crashers\u00ae",
-    "curr_rank": 180,
+    "curr_rank": 181,
     "prev_rank": 180
   },
   {
     "title": "MiSide",
-    "curr_rank": 181,
-    "prev_rank": 181
-  },
-  {
-    "title": "Fallout 76",
     "curr_rank": 182,
-    "prev_rank": 182
+    "prev_rank": 181
   },
   {
     "title": "Stumble Guys",
@@ -915,14 +915,14 @@
     "prev_rank": 183
   },
   {
-    "title": "Outlast",
+    "title": "Aimlabs",
     "curr_rank": 184,
-    "prev_rank": 184
+    "prev_rank": 185
   },
   {
-    "title": "Aimlabs",
+    "title": "Outlast",
     "curr_rank": 185,
-    "prev_rank": 185
+    "prev_rank": 184
   },
   {
     "title": "Kerbal Space Program",
@@ -935,9 +935,9 @@
     "prev_rank": 187
   },
   {
-    "title": "Insurgency: Sandstorm",
+    "title": "Escape the Backrooms",
     "curr_rank": 188,
-    "prev_rank": 188
+    "prev_rank": 190
   },
   {
     "title": "V Rising",
@@ -945,9 +945,9 @@
     "prev_rank": 189
   },
   {
-    "title": "Escape the Backrooms",
+    "title": "Insurgency: Sandstorm",
     "curr_rank": 190,
-    "prev_rank": 190
+    "prev_rank": 188
   },
   {
     "title": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",

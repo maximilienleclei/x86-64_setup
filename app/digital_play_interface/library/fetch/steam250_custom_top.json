@@ -45,14 +45,14 @@
     "prev_rank": 9
   },
   {
-    "title": "People Playground",
+    "title": "Hollow Knight",
     "curr_rank": 10,
-    "prev_rank": 10
+    "prev_rank": 11
   },
   {
-    "title": "Hollow Knight",
+    "title": "People Playground",
     "curr_rank": 11,
-    "prev_rank": 11
+    "prev_rank": 10
   },
   {
     "title": "Phasmophobia",
@@ -60,24 +60,24 @@
     "prev_rank": 12
   },
   {
-    "title": "Hades",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
     "title": "BeamNG.drive",
-    "curr_rank": 14,
+    "curr_rank": 13,
     "prev_rank": 14
   },
   {
-    "title": "Vampire Survivors",
-    "curr_rank": 15,
-    "prev_rank": 15
+    "title": "Hades",
+    "curr_rank": 14,
+    "prev_rank": 13
   },
   {
     "title": "The Binding of Isaac: Rebirth",
-    "curr_rank": 16,
+    "curr_rank": 15,
     "prev_rank": 16
+  },
+  {
+    "title": "Vampire Survivors",
+    "curr_rank": 16,
+    "prev_rank": 15
   },
   {
     "title": "Bloons TD 6",
@@ -130,54 +130,54 @@
     "prev_rank": 26
   },
   {
-    "title": "Resident Evil 4",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
     "title": "R.E.P.O.",
-    "curr_rank": 28,
+    "curr_rank": 27,
     "prev_rank": 28
   },
   {
     "title": "Don't Starve Together",
-    "curr_rank": 29,
+    "curr_rank": 28,
     "prev_rank": 29
   },
   {
     "title": "Slay the Spire",
-    "curr_rank": 30,
+    "curr_rank": 29,
     "prev_rank": 30
   },
   {
     "title": "Dying Light",
-    "curr_rank": 31,
+    "curr_rank": 30,
     "prev_rank": 31
   },
   {
     "title": "ULTRAKILL",
-    "curr_rank": 32,
+    "curr_rank": 31,
     "prev_rank": 32
   },
   {
     "title": "Balatro",
-    "curr_rank": 33,
+    "curr_rank": 32,
     "prev_rank": 33
   },
   {
     "title": "ELDEN RING",
-    "curr_rank": 34,
+    "curr_rank": 33,
     "prev_rank": 34
   },
   {
     "title": "Factorio",
-    "curr_rank": 35,
+    "curr_rank": 34,
     "prev_rank": 35
   },
   {
     "title": "Mount & Blade: Warband",
-    "curr_rank": 36,
+    "curr_rank": 35,
     "prev_rank": 36
+  },
+  {
+    "title": "Resident Evil 4",
+    "curr_rank": 36,
+    "prev_rank": 27
   },
   {
     "title": "Dispatch",
@@ -225,19 +225,19 @@
     "prev_rank": 45
   },
   {
-    "title": "American Truck Simulator",
-    "curr_rank": 46,
-    "prev_rank": 46
-  },
-  {
     "title": "Fallout: New Vegas",
-    "curr_rank": 47,
+    "curr_rank": 46,
     "prev_rank": 47
   },
   {
     "title": "Stray",
-    "curr_rank": 48,
+    "curr_rank": 47,
     "prev_rank": 48
+  },
+  {
+    "title": "Dead Cells",
+    "curr_rank": 48,
+    "prev_rank": 50
   },
   {
     "title": "MiSide",
@@ -245,19 +245,19 @@
     "prev_rank": 49
   },
   {
-    "title": "Dead Cells",
+    "title": "American Truck Simulator",
     "curr_rank": 50,
-    "prev_rank": 50
+    "prev_rank": 46
   },
   {
     "title": "Detroit: Become Human",
     "curr_rank": 51,
-    "prev_rank": 52
+    "prev_rank": 51
   },
   {
     "title": "DARK SOULS\u2122 III",
     "curr_rank": 52,
-    "prev_rank": 51
+    "prev_rank": 52
   },
   {
     "title": "Titanfall\u00ae 2",
@@ -285,14 +285,14 @@
     "prev_rank": 57
   },
   {
-    "title": "Palworld",
+    "title": "DELTARUNE",
     "curr_rank": 58,
-    "prev_rank": 58
+    "prev_rank": 59
   },
   {
-    "title": "DELTARUNE",
+    "title": "Palworld",
     "curr_rank": 59,
-    "prev_rank": 59
+    "prev_rank": 58
   },
   {
     "title": "Celeste",
@@ -310,14 +310,14 @@
     "prev_rank": 62
   },
   {
-    "title": "It Takes Two",
+    "title": "Red Dead Redemption 2",
     "curr_rank": 63,
-    "prev_rank": 63
+    "prev_rank": 64
   },
   {
-    "title": "Red Dead Redemption 2",
+    "title": "It Takes Two",
     "curr_rank": 64,
-    "prev_rank": 64
+    "prev_rank": 63
   },
   {
     "title": "PEAK",
@@ -335,14 +335,14 @@
     "prev_rank": 67
   },
   {
-    "title": "Life is Strange - Episode 1",
+    "title": "Geometry Dash",
     "curr_rank": 68,
-    "prev_rank": 68
+    "prev_rank": 69
   },
   {
-    "title": "Geometry Dash",
+    "title": "Life is Strange - Episode 1",
     "curr_rank": 69,
-    "prev_rank": 69
+    "prev_rank": 68
   },
   {
     "title": "Divinity: Original Sin 2 - Definitive Edition",
@@ -430,12 +430,12 @@
     "prev_rank": 86
   },
   {
-    "title": "Pizza Tower",
+    "title": "Persona 5 Royal",
     "curr_rank": 87,
     "prev_rank": 88
   },
   {
-    "title": "Persona 5 Royal",
+    "title": "Pizza Tower",
     "curr_rank": 88,
     "prev_rank": 87
   },
@@ -482,12 +482,12 @@
   {
     "title": "Age of Empires II: Definitive Edition",
     "curr_rank": 97,
-    "prev_rank": 98
+    "prev_rank": 97
   },
   {
     "title": "The Henry Stickmin Collection",
     "curr_rank": 98,
-    "prev_rank": 97
+    "prev_rank": 98
   },
   {
     "title": "OneShot",
@@ -530,14 +530,14 @@
     "prev_rank": 106
   },
   {
-    "title": "WEBFISHING",
+    "title": "Cult of the Lamb",
     "curr_rank": 107,
-    "prev_rank": 107
+    "prev_rank": 108
   },
   {
-    "title": "Cult of the Lamb",
+    "title": "WEBFISHING",
     "curr_rank": 108,
-    "prev_rank": 108
+    "prev_rank": 107
   },
   {
     "title": "BattleBlock Theater\u00ae",
@@ -580,14 +580,14 @@
     "prev_rank": 116
   },
   {
-    "title": "INSIDE",
+    "title": "Kingdom Come: Deliverance II",
     "curr_rank": 117,
-    "prev_rank": 117
+    "prev_rank": 118
   },
   {
-    "title": "Kingdom Come: Deliverance II",
+    "title": "INSIDE",
     "curr_rank": 118,
-    "prev_rank": 118
+    "prev_rank": 117
   },
   {
     "title": "The Elder Scrolls V: Skyrim Special Edition",
@@ -600,24 +600,24 @@
     "prev_rank": 120
   },
   {
-    "title": "Unturned",
-    "curr_rank": 121,
-    "prev_rank": 121
-  },
-  {
     "title": "GRIS",
-    "curr_rank": 122,
+    "curr_rank": 121,
     "prev_rank": 122
   },
   {
-    "title": "Kenshi",
-    "curr_rank": 123,
-    "prev_rank": 123
+    "title": "Unturned",
+    "curr_rank": 122,
+    "prev_rank": 121
   },
   {
     "title": "Buckshot Roulette",
-    "curr_rank": 124,
+    "curr_rank": 123,
     "prev_rank": 124
+  },
+  {
+    "title": "Kenshi",
+    "curr_rank": 124,
+    "prev_rank": 123
   },
   {
     "title": "HoloCure - Save the Fans!",
@@ -685,14 +685,14 @@
     "prev_rank": 137
   },
   {
-    "title": "Muck",
+    "title": "Batman: Arkham City - Game of the Year Edition",
     "curr_rank": 138,
-    "prev_rank": 138
+    "prev_rank": 139
   },
   {
-    "title": "Batman: Arkham City - Game of the Year Edition",
+    "title": "Muck",
     "curr_rank": 139,
-    "prev_rank": 139
+    "prev_rank": 138
   },
   {
     "title": "Little Nightmares",
@@ -860,14 +860,14 @@
     "prev_rank": 172
   },
   {
-    "title": "Everlasting Summer",
+    "title": "Crime Scene Cleaner",
     "curr_rank": 173,
-    "prev_rank": 173
+    "prev_rank": 174
   },
   {
-    "title": "Crime Scene Cleaner",
+    "title": "Everlasting Summer",
     "curr_rank": 174,
-    "prev_rank": 174
+    "prev_rank": 173
   },
   {
     "title": "Crab Champions",
@@ -880,24 +880,24 @@
     "prev_rank": 176
   },
   {
-    "title": "Killing Floor",
+    "title": "Abiotic Factor",
     "curr_rank": 177,
-    "prev_rank": 177
-  },
-  {
-    "title": "A Short Hike",
-    "curr_rank": 178,
     "prev_rank": 179
   },
   {
-    "title": "Abiotic Factor",
+    "title": "The Walking Dead: The Telltale Definitive Series",
+    "curr_rank": 178,
+    "prev_rank": 180
+  },
+  {
+    "title": "A Short Hike",
     "curr_rank": 179,
     "prev_rank": 178
   },
   {
-    "title": "The Walking Dead: The Telltale Definitive Series",
+    "title": "Killing Floor",
     "curr_rank": 180,
-    "prev_rank": 180
+    "prev_rank": 177
   },
   {
     "title": "SOMA",
@@ -905,24 +905,24 @@
     "prev_rank": 181
   },
   {
-    "title": "Hi-Fi RUSH",
-    "curr_rank": 182,
-    "prev_rank": 182
-  },
-  {
     "title": "DREDGE",
-    "curr_rank": 183,
+    "curr_rank": 182,
     "prev_rank": 183
   },
   {
-    "title": "Starbound",
-    "curr_rank": 184,
-    "prev_rank": 184
+    "title": "Hi-Fi RUSH",
+    "curr_rank": 183,
+    "prev_rank": 182
   },
   {
     "title": "Ultimate Chicken Horse",
-    "curr_rank": 185,
+    "curr_rank": 184,
     "prev_rank": 185
+  },
+  {
+    "title": "Starbound",
+    "curr_rank": 185,
+    "prev_rank": 184
   },
   {
     "title": "Farming Simulator 19",
@@ -960,43 +960,43 @@
     "prev_rank": 192
   },
   {
-    "title": "DARK SOULS\u2122: REMASTERED",
-    "curr_rank": 193,
-    "prev_rank": 193
-  },
-  {
     "title": "Wobbly Life",
-    "curr_rank": 194,
+    "curr_rank": 193,
     "prev_rank": 194
   },
   {
-    "title": "Rust",
-    "curr_rank": 195,
-    "prev_rank": 195
-  },
-  {
-    "title": "Hogwarts Legacy",
-    "curr_rank": 196,
-    "prev_rank": 196
+    "title": "DARK SOULS\u2122: REMASTERED",
+    "curr_rank": 194,
+    "prev_rank": 193
   },
   {
     "title": "Resident Evil 4 (2005)",
-    "curr_rank": 197,
+    "curr_rank": 195,
     "prev_rank": 197
   },
   {
-    "title": "Sheepy: A Short Adventure",
-    "curr_rank": 198,
-    "prev_rank": 199
+    "title": "Rust",
+    "curr_rank": 196,
+    "prev_rank": 195
   },
   {
-    "title": "Ultimate Custom Night",
-    "curr_rank": 199,
+    "title": "Sheepy: A Short Adventure",
+    "curr_rank": 197,
     "prev_rank": 198
   },
   {
+    "title": "Hogwarts Legacy",
+    "curr_rank": 198,
+    "prev_rank": 196
+  },
+  {
     "title": "Barotrauma",
-    "curr_rank": 200,
+    "curr_rank": 199,
     "prev_rank": 200
+  },
+  {
+    "title": "Ultimate Custom Night",
+    "curr_rank": 200,
+    "prev_rank": 199
   }
 ]

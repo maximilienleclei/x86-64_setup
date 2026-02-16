@@ -65,19 +65,19 @@
     "prev_rank": 13
   },
   {
-    "title": "Don't Starve Together",
+    "title": "Hollow Knight",
     "curr_rank": 14,
+    "prev_rank": 16
+  },
+  {
+    "title": "Don't Starve Together",
+    "curr_rank": 15,
     "prev_rank": 14
   },
   {
     "title": "Valheim",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Hollow Knight",
     "curr_rank": 16,
-    "prev_rank": 16
+    "prev_rank": 15
   },
   {
     "title": "Lethal Company",
@@ -260,19 +260,19 @@
     "prev_rank": 52
   },
   {
-    "title": "Doki Doki Literature Club!",
+    "title": "Resident Evil 4",
     "curr_rank": 53,
-    "prev_rank": 53
+    "prev_rank": 54
   },
   {
-    "title": "Resident Evil 4",
+    "title": "Doki Doki Literature Club!",
     "curr_rank": 54,
-    "prev_rank": 55
+    "prev_rank": 53
   },
   {
     "title": "DOOM",
     "curr_rank": 55,
-    "prev_rank": 54
+    "prev_rank": 55
   },
   {
     "title": "Sid Meier's Civilization\u00ae V",
@@ -285,14 +285,14 @@
     "prev_rank": 57
   },
   {
-    "title": "Cuphead",
+    "title": "ULTRAKILL",
     "curr_rank": 58,
-    "prev_rank": 58
+    "prev_rank": 59
   },
   {
-    "title": "ULTRAKILL",
+    "title": "Cuphead",
     "curr_rank": 59,
-    "prev_rank": 59
+    "prev_rank": 58
   },
   {
     "title": "Divinity: Original Sin 2 - Definitive Edition",
@@ -305,14 +305,14 @@
     "prev_rank": 61
   },
   {
-    "title": "Counter-Strike: Source",
+    "title": "Resident Evil 2",
     "curr_rank": 62,
-    "prev_rank": 62
+    "prev_rank": 63
   },
   {
-    "title": "Resident Evil 2",
+    "title": "Counter-Strike: Source",
     "curr_rank": 63,
-    "prev_rank": 63
+    "prev_rank": 62
   },
   {
     "title": "American Truck Simulator",
@@ -355,14 +355,14 @@
     "prev_rank": 71
   },
   {
-    "title": "Stray",
+    "title": "Kingdom Come: Deliverance II",
     "curr_rank": 72,
-    "prev_rank": 72
+    "prev_rank": 73
   },
   {
-    "title": "Kingdom Come: Deliverance II",
+    "title": "Stray",
     "curr_rank": 73,
-    "prev_rank": 73
+    "prev_rank": 72
   },
   {
     "title": "Dispatch",
@@ -435,14 +435,14 @@
     "prev_rank": 87
   },
   {
-    "title": "Celeste",
+    "title": "Resident Evil Village",
     "curr_rank": 88,
-    "prev_rank": 88
+    "prev_rank": 89
   },
   {
-    "title": "Resident Evil Village",
+    "title": "Celeste",
     "curr_rank": 89,
-    "prev_rank": 89
+    "prev_rank": 88
   },
   {
     "title": "Castle Crashers\u00ae",
@@ -485,14 +485,14 @@
     "prev_rank": 97
   },
   {
-    "title": "Teardown",
+    "title": "Persona 5 Royal",
     "curr_rank": 98,
-    "prev_rank": 98
+    "prev_rank": 99
   },
   {
-    "title": "Persona 5 Royal",
+    "title": "Teardown",
     "curr_rank": 99,
-    "prev_rank": 99
+    "prev_rank": 98
   },
   {
     "title": "Hotline Miami",
@@ -595,19 +595,19 @@
     "prev_rank": 119
   },
   {
-    "title": "Dyson Sphere Program",
+    "title": "Bongo Cat",
     "curr_rank": 120,
+    "prev_rank": 122
+  },
+  {
+    "title": "Dyson Sphere Program",
+    "curr_rank": 121,
     "prev_rank": 120
   },
   {
     "title": "Resident Evil 4 (2005)",
-    "curr_rank": 121,
-    "prev_rank": 121
-  },
-  {
-    "title": "Bongo Cat",
     "curr_rank": 122,
-    "prev_rank": 122
+    "prev_rank": 121
   },
   {
     "title": "Enter the Gungeon",
@@ -630,9 +630,9 @@
     "prev_rank": 126
   },
   {
-    "title": "Mirror",
+    "title": "Supermarket Together",
     "curr_rank": 127,
-    "prev_rank": 127
+    "prev_rank": 129
   },
   {
     "title": "Ghost of Tsushima DIRECTOR'S CUT",
@@ -640,14 +640,14 @@
     "prev_rank": 128
   },
   {
-    "title": "Supermarket Together",
+    "title": "OMORI",
     "curr_rank": 129,
-    "prev_rank": 129
+    "prev_rank": 130
   },
   {
-    "title": "OMORI",
+    "title": "Mirror",
     "curr_rank": 130,
-    "prev_rank": 130
+    "prev_rank": 127
   },
   {
     "title": "Noita",
@@ -670,14 +670,14 @@
     "prev_rank": 134
   },
   {
-    "title": "Barotrauma",
+    "title": "Blender",
     "curr_rank": 135,
-    "prev_rank": 135
+    "prev_rank": 136
   },
   {
-    "title": "Blender",
+    "title": "Barotrauma",
     "curr_rank": 136,
-    "prev_rank": 136
+    "prev_rank": 135
   },
   {
     "title": "Batman: Arkham Asylum Game of the Year Edition",
@@ -710,14 +710,14 @@
     "prev_rank": 142
   },
   {
-    "title": "Yakuza 0",
+    "title": "Ravenfield",
     "curr_rank": 143,
-    "prev_rank": 143
+    "prev_rank": 144
   },
   {
-    "title": "Ravenfield",
+    "title": "Yakuza 0",
     "curr_rank": 144,
-    "prev_rank": 144
+    "prev_rank": 143
   },
   {
     "title": "Everlasting Summer",
@@ -895,14 +895,14 @@
     "prev_rank": 179
   },
   {
-    "title": "The Elder Scrolls IV: Oblivion\u00ae Game of the Year Edition (2009)",
+    "title": "The Elder Scrolls IV: Oblivion\u00ae Game of the Year Edition Deluxe (2009)",
     "curr_rank": 180,
-    "prev_rank": 180
+    "prev_rank": 181
   },
   {
-    "title": "The Elder Scrolls IV: Oblivion\u00ae Game of the Year Edition Deluxe (2009)",
+    "title": "The Elder Scrolls IV: Oblivion\u00ae Game of the Year Edition (2009)",
     "curr_rank": 181,
-    "prev_rank": 181
+    "prev_rank": 180
   },
   {
     "title": "Besiege",
@@ -910,34 +910,34 @@
     "prev_rank": 182
   },
   {
-    "title": "DREDGE",
+    "title": "WorldBox - God Simulator",
     "curr_rank": 183,
-    "prev_rank": 184
+    "prev_rank": 185
   },
   {
-    "title": "Ultimate Chicken Horse",
+    "title": "DREDGE",
     "curr_rank": 184,
     "prev_rank": 183
   },
   {
-    "title": "WorldBox - God Simulator",
-    "curr_rank": 185,
-    "prev_rank": 185
-  },
-  {
     "title": "Abiotic Factor",
-    "curr_rank": 186,
+    "curr_rank": 185,
     "prev_rank": 186
   },
   {
-    "title": "Spiritfarer\u00ae: Farewell Edition",
-    "curr_rank": 187,
-    "prev_rank": 187
+    "title": "Ultimate Chicken Horse",
+    "curr_rank": 186,
+    "prev_rank": 184
   },
   {
     "title": "Lobotomy Corporation | Monster Management Simulation",
-    "curr_rank": 188,
+    "curr_rank": 187,
     "prev_rank": 188
+  },
+  {
+    "title": "Spiritfarer\u00ae: Farewell Edition",
+    "curr_rank": 188,
+    "prev_rank": 187
   },
   {
     "title": "Umamusume: Pretty Derby",
@@ -955,14 +955,14 @@
     "prev_rank": 191
   },
   {
-    "title": "What Remains of Edith Finch",
+    "title": "Rain World",
     "curr_rank": 192,
-    "prev_rank": 192
+    "prev_rank": 193
   },
   {
-    "title": "Rain World",
+    "title": "What Remains of Edith Finch",
     "curr_rank": 193,
-    "prev_rank": 193
+    "prev_rank": 192
   },
   {
     "title": "S.T.A.L.K.E.R.: Shadow of Chernobyl",
