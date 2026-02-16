@@ -1,6 +1,6 @@
 __pycache__/
 venv/
 art/data/
-saves/data/
+save/data/
 play/launch_*.json
 .claude/
