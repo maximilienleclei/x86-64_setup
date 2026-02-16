@@ -8,6 +8,12 @@ URL = "https://backloggd.com/games/lib/popular/category:main_game/"
 MAX_PAGES = 5
 MAX_GAMES = 200
 
+# Games sharing identical titles on Backloggd, listed in expected rank order.
+# Years without parentheses so normalize_title produces distinct keys.
+DUPLICATE_TITLES = {
+    "God of War": ["God of War 2018", "God of War 2005"],
+}
+
 OUTPUT_FILE = Path(__file__).with_suffix(".json")
 
 
@@ -19,6 +25,7 @@ def scrape(page) -> list[dict]:
     print("Collecting games...")
     games = []
     seen = set()
+    duplicate_counts = {}
 
     for page_num in range(1, MAX_PAGES + 1):
         url = f"{URL}?page={page_num}" if page_num > 1 else URL
@@ -41,8 +48,18 @@ def scrape(page) -> list[dict]:
                 title_el = card.query_selector('div.game-text-centered')
                 title = title_el.inner_text().strip() if title_el else None
 
-                if title and title not in seen:
-                    seen.add(title)
+                if not title or href in seen:
+                    continue
+                seen.add(href)
+
+                if title in DUPLICATE_TITLES:
+                    idx = duplicate_counts.get(title, 0)
+                    variants = DUPLICATE_TITLES[title]
+                    if idx < len(variants):
+                        duplicate_counts[title] = idx + 1
+                        title = variants[idx]
+
+                if title:
                     games.append({"title": title, "rank": len(games) + 1})
                     print(f"  [{len(games)}] {title}")
             except:

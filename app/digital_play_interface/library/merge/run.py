@@ -47,7 +47,9 @@ def normalize_title(title: str) -> str:
         flags=re.I,
     )
 
-    # Remove parenthetical content at end (e.g., "(2020)")
+    # Convert parenthetical year at end to plain year (e.g., "(2020)" -> "2020")
+    title = re.sub(r"\s*\((\d{4})\)\s*$", r" \1", title)
+    # Remove other parenthetical content at end
     title = re.sub(r"\s*\([^)]*\)\s*$", "", title)
 
     # Remove trademark symbols
