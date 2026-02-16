@@ -3,6 +3,7 @@
     "franchise": "Mario",
     "rank": 1,
     "patterns": [
+      "donkey",
       "mario",
       "wario",
       "yoshi"
@@ -20,14 +21,13 @@
     "rank": 3,
     "patterns": [
       "call of duty",
-      "cod:"
+      "cod"
     ]
   },
   {
     "franchise": "Pok\u00e9mon",
     "rank": 4,
     "patterns": [
-      "pokemon",
       "pok\u00e9mon"
     ]
   },
@@ -50,13 +50,41 @@
     "franchise": "FIFA",
     "rank": 7,
     "patterns": [
-      "fifa",
-      "ea sports fc"
+      "ea sports fc",
+      "fifa"
+    ]
+  },
+  {
+    "franchise": "Wii",
+    "rank": 8,
+    "patterns": [
+      "wii",
+      "wii fit",
+      "wii party",
+      "wii play",
+      "wii sports"
+    ]
+  },
+  {
+    "franchise": "Lego",
+    "rank": 9,
+    "patterns": [
+      "lego"
+    ]
+  },
+  {
+    "franchise": "The Sims",
+    "rank": 10,
+    "patterns": [
+      "sims 2",
+      "sims 3",
+      "sims 4",
+      "the sims"
     ]
   },
   {
     "franchise": "Assassin's Creed",
-    "rank": 8,
+    "rank": 11,
     "patterns": [
       "assassin's creed",
       "assassins creed"
@@ -64,148 +92,122 @@
   },
   {
     "franchise": "Final Fantasy",
-    "rank": 9,
+    "rank": 12,
     "patterns": [
       "final fantasy"
     ]
   },
   {
-    "franchise": "Wii",
-    "rank": 10,
+    "franchise": "The Legend of Zelda",
+    "rank": 13,
     "patterns": [
-      "wii sports",
-      "wii fit",
-      "wii play",
-      "wii party"
-    ]
-  },
-  {
-    "franchise": "The Sims",
-    "rank": 11,
-    "patterns": [
-      "the sims",
-      "sims 2",
-      "sims 3",
-      "sims 4"
+      "the legend of zelda",
+      "zelda"
     ]
   },
   {
     "franchise": "Resident Evil",
-    "rank": 12,
-    "patterns": [
-      "resident evil",
-      "biohazard"
-    ]
-  },
-  {
-    "franchise": "NBA 2K",
-    "rank": 13,
-    "patterns": [
-      "nba 2k"
-    ]
-  },
-  {
-    "franchise": "Madden NFL",
     "rank": 14,
     "patterns": [
-      "madden"
+      "biohazard",
+      "resident evil"
+    ]
+  },
+  {
+    "franchise": "Sonic the Hedgehog",
+    "rank": 15,
+    "patterns": [
+      "sonic",
+      "sonic the hedgehog"
     ]
   },
   {
     "franchise": "Need for Speed",
-    "rank": 15,
+    "rank": 16,
     "patterns": [
       "need for speed",
       "nfs"
     ]
   },
   {
-    "franchise": "Sonic the Hedgehog",
-    "rank": 16,
+    "franchise": "NBA 2K",
+    "rank": 17,
     "patterns": [
-      "sonic"
+      "nba 2k"
     ]
   },
   {
-    "franchise": "The Legend of Zelda",
-    "rank": 17,
+    "franchise": "Star Wars",
+    "rank": 18,
     "patterns": [
-      "zelda",
-      "legend of zelda"
+      "star wars"
+    ]
+  },
+  {
+    "franchise": "Madden NFL",
+    "rank": 19,
+    "patterns": [
+      "madden",
+      "madden nfl"
     ]
   },
   {
     "franchise": "Monster Hunter",
-    "rank": 18,
+    "rank": 20,
     "patterns": [
       "monster hunter"
     ]
   },
   {
-    "franchise": "Pro Evolution Soccer",
-    "rank": 19,
-    "patterns": [
-      "pro evolution soccer",
-      "pes 20",
-      "efootball"
-    ]
-  },
-  {
-    "franchise": "Red Dead",
-    "rank": 20,
-    "patterns": [
-      "red dead"
-    ]
-  },
-  {
-    "franchise": "Mortal Kombat",
+    "franchise": "eFootball",
     "rank": 21,
     "patterns": [
-      "mortal kombat"
+      "efootball"
     ]
   },
   {
     "franchise": "Tomb Raider",
     "rank": 22,
     "patterns": [
-      "tomb raider",
-      "lara croft"
+      "lara croft",
+      "tomb raider"
+    ]
+  },
+  {
+    "franchise": "WWE 2K",
+    "rank": 23,
+    "patterns": [
+      "wwe",
+      "wwe 2k"
+    ]
+  },
+  {
+    "franchise": "Red Dead",
+    "rank": 24,
+    "patterns": [
+      "red dead"
+    ]
+  },
+  {
+    "franchise": "Wizarding World",
+    "rank": 25,
+    "patterns": [
+      "harry potter",
+      "wizarding world"
     ]
   },
   {
     "franchise": "Gran Turismo",
-    "rank": 23,
+    "rank": 26,
     "patterns": [
       "gran turismo"
     ]
   },
   {
-    "franchise": "Bejeweled",
-    "rank": 24,
-    "patterns": [
-      "bejeweled"
-    ]
-  },
-  {
-    "franchise": "Borderlands",
-    "rank": 25,
-    "patterns": [
-      "borderlands"
-    ]
-  },
-  {
-    "franchise": "Tamagotchi",
-    "rank": 26,
-    "patterns": [
-      "tamagotchi"
-    ]
-  },
-  {
-    "franchise": "WWE 2K",
+    "franchise": "Battlefield",
     "rank": 27,
     "patterns": [
-      "wwe 2k",
-      "wwe '"
+      "battlefield"
     ]
   },
   {
@@ -217,166 +219,618 @@
     ]
   },
   {
-    "franchise": "Just Dance",
+    "franchise": "Borderlands",
     "rank": 29,
     "patterns": [
-      "just dance"
+      "borderlands"
     ]
   },
   {
-    "franchise": "Battlefield",
+    "franchise": "Mortal Kombat",
     "rank": 30,
     "patterns": [
-      "battlefield"
+      "mortal kombat"
     ]
   },
   {
-    "franchise": "The Witcher",
+    "franchise": "Tom Clancy's",
     "rank": 31,
     "patterns": [
-      "witcher"
-    ]
-  },
-  {
-    "franchise": "Donkey Kong",
-    "rank": 32,
-    "patterns": [
-      "donkey kong"
+      "tom clancy",
+      "tom clancy's"
     ]
   },
   {
     "franchise": "Halo",
-    "rank": 33,
+    "rank": 32,
     "patterns": [
       "halo"
     ]
   },
   {
-    "franchise": "Civilization",
+    "franchise": "Just Dance",
+    "rank": 33,
+    "patterns": [
+      "just dance"
+    ]
+  },
+  {
+    "franchise": "Animal Crossing",
     "rank": 34,
+    "patterns": [
+      "animal crossing"
+    ]
+  },
+  {
+    "franchise": "Super Smash Bros.",
+    "rank": 35,
+    "patterns": [
+      "smash bros",
+      "super smash",
+      "super smash bros."
+    ]
+  },
+  {
+    "franchise": "The Witcher",
+    "rank": 36,
+    "patterns": [
+      "the witcher",
+      "witcher"
+    ]
+  },
+  {
+    "franchise": "Dragon Ball",
+    "rank": 37,
+    "patterns": [
+      "dragon ball"
+    ]
+  },
+  {
+    "franchise": "Worms",
+    "rank": 38,
+    "patterns": [
+      "worms"
+    ]
+  },
+  {
+    "franchise": "Crash Bandicoot",
+    "rank": 39,
+    "patterns": [
+      "crash bandicoot"
+    ]
+  },
+  {
+    "franchise": "Civilization",
+    "rank": 40,
     "patterns": [
       "civilization",
       "sid meier"
     ]
   },
   {
-    "franchise": "The Walking Dead",
-    "rank": 35,
-    "patterns": [
-      "the walking dead"
-    ]
-  },
-  {
-    "franchise": "Worms",
-    "rank": 36,
-    "patterns": [
-      "worms"
-    ]
-  },
-  {
-    "franchise": "Super Smash Bros.",
-    "rank": 37,
-    "patterns": [
-      "smash bros",
-      "super smash"
-    ]
-  },
-  {
-    "franchise": "Counter-Strike",
-    "rank": 38,
-    "patterns": [
-      "counter-strike",
-      "counter strike",
-      "cs:go",
-      "cs2"
-    ]
-  },
-  {
-    "franchise": "Animal Crossing",
-    "rank": 39,
-    "patterns": [
-      "animal crossing"
-    ]
-  },
-  {
     "franchise": "God of War",
-    "rank": 40,
-    "patterns": [
-      "god of war"
-    ]
-  },
-  {
-    "franchise": "Metal Gear",
     "rank": 41,
     "patterns": [
-      "metal gear"
+      "god of war"
     ]
   },
   {
     "franchise": "The Oregon Trail",
     "rank": 42,
     "patterns": [
-      "oregon trail"
+      "the oregon trail"
+    ]
+  },
+  {
+    "franchise": "Pac-Man",
+    "rank": 43,
+    "patterns": [
+      "pac-man",
+      "pacman"
+    ]
+  },
+  {
+    "franchise": "Metal Gear",
+    "rank": 44,
+    "patterns": [
+      "metal gear"
+    ]
+  },
+  {
+    "franchise": "The Elder Scrolls",
+    "rank": 45,
+    "patterns": [
+      "elder scrolls",
+      "morrowind",
+      "oblivion",
+      "skyrim",
+      "the elder scrolls"
+    ]
+  },
+  {
+    "franchise": "Spider-Man",
+    "rank": 46,
+    "patterns": [
+      "spider-man",
+      "spiderman"
     ]
   },
   {
     "franchise": "Tekken",
-    "rank": 43,
+    "rank": 47,
     "patterns": [
       "tekken"
     ]
   },
   {
-    "franchise": "Far Cry",
-    "rank": 44,
-    "patterns": [
-      "far cry"
-    ]
-  },
-  {
     "franchise": "Street Fighter",
-    "rank": 45,
+    "rank": 48,
     "patterns": [
       "street fighter"
     ]
   },
   {
-    "franchise": "Kirby",
-    "rank": 46,
+    "franchise": "Bejeweled",
+    "rank": 49,
     "patterns": [
-      "kirby"
+      "bejeweled"
+    ]
+  },
+  {
+    "franchise": "Far Cry",
+    "rank": 50,
+    "patterns": [
+      "far cry"
+    ]
+  },
+  {
+    "franchise": "Diablo",
+    "rank": 51,
+    "patterns": [
+      "diablo"
     ]
   },
   {
     "franchise": "Destiny",
-    "rank": 47,
+    "rank": 52,
     "patterns": [
       "destiny"
     ]
   },
   {
-    "franchise": "Overwatch",
-    "rank": 48,
+    "franchise": "Kirby",
+    "rank": 53,
     "patterns": [
-      "overwatch"
+      "kirby"
     ]
   },
   {
-    "franchise": "Marvel's Spider-Man",
-    "rank": 49,
+    "franchise": "Uncharted",
+    "rank": 54,
     "patterns": [
-      "spider-man",
-      "spiderman",
-      "spider man"
+      "uncharted"
     ]
   },
   {
-    "franchise": "Pac-Man",
-    "rank": 50,
+    "franchise": "BioShock",
+    "rank": 55,
     "patterns": [
-      "pac-man",
-      "pacman",
-      "pac man"
+      "bioshock"
+    ]
+  },
+  {
+    "franchise": "Megami Tensei",
+    "rank": 56,
+    "patterns": [
+      "megami tensei",
+      "persona",
+      "smt"
+    ]
+  },
+  {
+    "franchise": "Mega Man",
+    "rank": 57,
+    "patterns": [
+      "mega man",
+      "megaman"
+    ]
+  },
+  {
+    "franchise": "Guitar Hero",
+    "rank": 58,
+    "patterns": [
+      "guitar hero"
+    ]
+  },
+  {
+    "franchise": "Gears of War",
+    "rank": 59,
+    "patterns": [
+      "gears of war"
+    ]
+  },
+  {
+    "franchise": "Medal of Honor",
+    "rank": 60,
+    "patterns": [
+      "medal of honor"
+    ]
+  },
+  {
+    "franchise": "Fallout",
+    "rank": 61,
+    "patterns": [
+      "fallout"
+    ]
+  },
+  {
+    "franchise": "Dark Souls",
+    "rank": 62,
+    "patterns": [
+      "dark souls",
+      "souls"
+    ]
+  },
+  {
+    "franchise": "Total War",
+    "rank": 63,
+    "patterns": [
+      "total war"
+    ]
+  },
+  {
+    "franchise": "Kingdom Hearts",
+    "rank": 64,
+    "patterns": [
+      "kingdom hearts"
+    ]
+  },
+  {
+    "franchise": "Counter-Strike",
+    "rank": 65,
+    "patterns": [
+      "counter-strike",
+      "cs2",
+      "cs:go"
+    ]
+  },
+  {
+    "franchise": "Naruto",
+    "rank": 66,
+    "patterns": [
+      "naruto"
+    ]
+  },
+  {
+    "franchise": "NBA Live",
+    "rank": 67,
+    "patterns": [
+      "nba live"
+    ]
+  },
+  {
+    "franchise": "Batman",
+    "rank": 68,
+    "patterns": [
+      "batman"
+    ]
+  },
+  {
+    "franchise": "Football Manager",
+    "rank": 69,
+    "patterns": [
+      "fm",
+      "football manager"
+    ]
+  },
+  {
+    "franchise": "Brain Age",
+    "rank": 70,
+    "patterns": [
+      "brain age"
+    ]
+  },
+  {
+    "franchise": "Horizon",
+    "rank": 71,
+    "patterns": [
+      "horizon"
+    ]
+  },
+  {
+    "franchise": "Devil May Cry",
+    "rank": 72,
+    "patterns": [
+      "devil may cry",
+      "dmc"
+    ]
+  },
+  {
+    "franchise": "Saints Row",
+    "rank": 73,
+    "patterns": [
+      "saints row"
+    ]
+  },
+  {
+    "franchise": "Gundam",
+    "rank": 74,
+    "patterns": [
+      "gundam"
+    ]
+  },
+  {
+    "franchise": "Splatoon",
+    "rank": 75,
+    "patterns": [
+      "splatoon"
+    ]
+  },
+  {
+    "franchise": "Tales",
+    "rank": 76,
+    "patterns": [
+      "tales",
+      "tales of"
+    ]
+  },
+  {
+    "franchise": "The Last of Us",
+    "rank": 77,
+    "patterns": [
+      "the last of us"
+    ]
+  },
+  {
+    "franchise": "Tony Hawk's",
+    "rank": 78,
+    "patterns": [
+      "tony hawk",
+      "tony hawk's"
+    ]
+  },
+  {
+    "franchise": "Command & Conquer",
+    "rank": 79,
+    "patterns": [
+      "command & conquer",
+      "command and conquer"
+    ]
+  },
+  {
+    "franchise": "James Bond",
+    "rank": 80,
+    "patterns": [
+      "james bond"
+    ]
+  },
+  {
+    "franchise": "The Walking Dead",
+    "rank": 81,
+    "patterns": [
+      "the walking dead"
+    ]
+  },
+  {
+    "franchise": "Nintendogs",
+    "rank": 82,
+    "patterns": [
+      "nintendogs"
+    ]
+  },
+  {
+    "franchise": "Like a Dragon",
+    "rank": 83,
+    "patterns": [
+      "like a dragon",
+      "yakuza"
+    ]
+  },
+  {
+    "franchise": "Half-Life",
+    "rank": 84,
+    "patterns": [
+      "half life",
+      "half-life"
+    ]
+  },
+  {
+    "franchise": "Ratchet & Clank",
+    "rank": 85,
+    "patterns": [
+      "ratchet & clank",
+      "ratchet and clank"
+    ]
+  },
+  {
+    "franchise": "Rayman",
+    "rank": 86,
+    "patterns": [
+      "rayman"
+    ]
+  },
+  {
+    "franchise": "Power Pros",
+    "rank": 87,
+    "patterns": [
+      "power pros"
+    ]
+  },
+  {
+    "franchise": "Dying Light",
+    "rank": 88,
+    "patterns": [
+      "dying light"
+    ]
+  },
+  {
+    "franchise": "Tiger Woods PGA Tour",
+    "rank": 89,
+    "patterns": [
+      "tiger woods",
+      "tiger woods pga tour"
+    ]
+  },
+  {
+    "franchise": "Age of Empires",
+    "rank": 90,
+    "patterns": [
+      "age of empires"
+    ]
+  },
+  {
+    "franchise": "Mystery Dungeon",
+    "rank": 91,
+    "patterns": [
+      "mystery dungeon"
+    ]
+  },
+  {
+    "franchise": "Petz",
+    "rank": 92,
+    "patterns": [
+      "petz"
+    ]
+  },
+  {
+    "franchise": "Yu-Gi-Oh!",
+    "rank": 93,
+    "patterns": [
+      "yu-gi-oh",
+      "yu-gi-oh!"
+    ]
+  },
+  {
+    "franchise": "Metroid",
+    "rank": 94,
+    "patterns": [
+      "metroid"
+    ]
+  },
+  {
+    "franchise": "Microsoft Flight Simulator",
+    "rank": 95,
+    "patterns": [
+      "microsoft flight simulator"
+    ]
+  },
+  {
+    "franchise": "Dynasty Warriors",
+    "rank": 96,
+    "patterns": [
+      "dynasty warriors"
+    ]
+  },
+  {
+    "franchise": "Imagine",
+    "rank": 97,
+    "patterns": [
+      "imagine"
+    ]
+  },
+  {
+    "franchise": "Super Robot Wars",
+    "rank": 98,
+    "patterns": [
+      "super robot wars"
+    ]
+  },
+  {
+    "franchise": "Prince of Persia",
+    "rank": 99,
+    "patterns": [
+      "prince of persia"
+    ]
+  },
+  {
+    "franchise": "Castlevania",
+    "rank": 100,
+    "patterns": [
+      "castlevania"
+    ]
+  },
+  {
+    "franchise": "Frogger",
+    "rank": 101,
+    "patterns": [
+      "frogger"
+    ]
+  },
+  {
+    "franchise": "J.B. Harold",
+    "rank": 102,
+    "patterns": [
+      "j.b. harold"
+    ]
+  },
+  {
+    "franchise": "Lemmings",
+    "rank": 103,
+    "patterns": [
+      "lemmings"
+    ]
+  },
+  {
+    "franchise": "Simple",
+    "rank": 104,
+    "patterns": [
+      "simple"
+    ]
+  },
+  {
+    "franchise": "SingStar",
+    "rank": 105,
+    "patterns": [
+      "singstar"
+    ]
+  },
+  {
+    "franchise": "SpongeBob SquarePants",
+    "rank": 106,
+    "patterns": [
+      "spongebob squarepants"
+    ]
+  },
+  {
+    "franchise": "Spyro",
+    "rank": 107,
+    "patterns": [
+      "spyro"
+    ]
+  },
+  {
+    "franchise": "Mass Effect",
+    "rank": 108,
+    "patterns": [
+      "mass effect"
+    ]
+  },
+  {
+    "franchise": "SimCity",
+    "rank": 109,
+    "patterns": [
+      "simcity"
+    ]
+  },
+  {
+    "franchise": "Watch Dogs",
+    "rank": 110,
+    "patterns": [
+      "watch dogs"
+    ]
+  },
+  {
+    "franchise": "Ace Combat",
+    "rank": 111,
+    "patterns": [
+      "ace combat"
+    ]
+  },
+  {
+    "franchise": "Fire Emblem",
+    "rank": 112,
+    "patterns": [
+      "fire emblem"
     ]
   }
 ]

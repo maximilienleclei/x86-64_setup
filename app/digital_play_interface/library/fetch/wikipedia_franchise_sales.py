@@ -13,8 +13,8 @@ import re
 import time
 from pathlib import Path
 
-URL = "https://en.wikipedia.org/wiki/List_of_best-selling_video_game_franchises"
-MAX_FRANCHISES = 100
+URL = "https://en.wikipedia.org/w/index.php?title=List_of_best-selling_video_game_franchises&oldid=1272755120"
+MAX_FRANCHISES = 200
 
 OUTPUT_FILE = Path(__file__).with_suffix(".json")
 
@@ -22,56 +22,118 @@ OUTPUT_FILE = Path(__file__).with_suffix(".json")
 # Patterns are matched as substrings (case-insensitive)
 # Only includes the 50 franchises from Wikipedia's best-selling list
 FRANCHISE_PATTERNS = {
-    "Mario": ["mario", "wario", "yoshi"],
-    "Tetris": ["tetris"],
-    "Call of Duty": ["call of duty", "cod:"],
-    "Pokémon": ["pokemon", "pokémon"],
-    "Grand Theft Auto": ["grand theft auto", "gta"],
-    "Minecraft": ["minecraft"],
-    "FIFA": ["fifa", "ea sports fc"],
-    "Assassin's Creed": ["assassin's creed", "assassins creed"],
-    "Final Fantasy": ["final fantasy"],
-    "Wii": ["wii sports", "wii fit", "wii play", "wii party"],
-    "The Sims": ["the sims", "sims 2", "sims 3", "sims 4"],
-    "Resident Evil": ["resident evil", "biohazard"],
-    "NBA 2K": ["nba 2k"],
-    "Madden NFL": ["madden"],
-    "Need for Speed": ["need for speed", "nfs"],
+    "Mario": ["donkey", "wario", "yoshi"],
+    "Tetris": [],
+    "Call of Duty": ["cod"],
+    "Pokémon": ["pokemon"],
+    "Grand Theft Auto": ["gta"],
+    "Minecraft": [],
+    "FIFA": ["ea sports fc"],
+    "Wii": [],
+    "Lego": [],
+    "The Sims": ["sims"],
+    "Assassin's Creed": ["creed"],
+    "Final Fantasy": [],
+    "The Legend of Zelda": ["zelda"],
+    "Resident Evil": ["biohazard"],
     "Sonic the Hedgehog": ["sonic"],
-    "The Legend of Zelda": ["zelda", "legend of zelda"],
-    "Monster Hunter": ["monster hunter"],
-    "Pro Evolution Soccer": ["pro evolution soccer", "pes 20", "efootball"],
-    "Red Dead": ["red dead"],
-    "Mortal Kombat": ["mortal kombat"],
-    "Tomb Raider": ["tomb raider", "lara croft"],
-    "Gran Turismo": ["gran turismo"],
-    "Bejeweled": ["bejeweled"],
-    "Borderlands": ["borderlands"],
-    "Tamagotchi": ["tamagotchi"],
-    "WWE 2K": ["wwe 2k", "wwe '"],
-    "Dragon Quest": ["dragon quest", "dragon warrior"],
-    "Just Dance": ["just dance"],
-    "Battlefield": ["battlefield"],
-    "The Witcher": ["witcher"],
-    "Donkey Kong": ["donkey kong"],
-    "Halo": ["halo"],
-    "Civilization": ["civilization", "sid meier"],
-    "The Walking Dead": ["the walking dead"],
-    "Worms": ["worms"],
+    "Need for Speed": ["nfs"],
+    "NBA 2K": ["nba"],
+    "Star Wars": [],
+    "Madden NFL": ["madden"],
+    "Monster Hunter": [],
+    "eFootball": ["pes", "pro evolution soccer"],
+    "Tomb Raider": ["lara croft"],
+    "WWE 2K": ["wwe"],
+    "Red Dead": [],
+    "Wizarding World": ["harry potter"],
+    "Gran Turismo": [],
+    "Battlefield": [],
+    "Dragon Quest": ["dragon warrior"],
+    "Borderlands": [],
+    "Mortal Kombat": [],
+    "Tom Clancy's": ["clancy"],
+    "Halo": [],
+    "Just Dance": [],
+    "Animal Crossing": [],
     "Super Smash Bros.": ["smash bros", "super smash"],
-    "Counter-Strike": ["counter-strike", "counter strike", "cs:go", "cs2"],
-    "Animal Crossing": ["animal crossing"],
-    "God of War": ["god of war"],
-    "Metal Gear": ["metal gear"],
-    "The Oregon Trail": ["oregon trail"],
-    "Tekken": ["tekken"],
-    "Far Cry": ["far cry"],
-    "Street Fighter": ["street fighter"],
-    "Kirby": ["kirby"],
-    "Destiny": ["destiny"],
-    "Overwatch": ["overwatch"],
-    "Marvel's Spider-Man": ["spider-man", "spiderman", "spider man"],
-    "Pac-Man": ["pac-man", "pacman", "pac man"],
+    "The Witcher": ["witcher"],
+    "Dragon Ball": [],
+    "Worms": [],
+    "Crash Bandicoot": [],
+    "Civilization": ["sid meier"],
+    "God of War": [],
+    "The Oregon Trail": [],
+    "Pac-Man": ["pacman"],
+    "Metal Gear": [],
+    "The Elder Scrolls": ["elder scrolls"],
+    "Spider-Man": ["spiderman"],
+    "Tekken": [],
+    "Street Fighter": [],
+    "Bejeweled": [],
+    "Far Cry": [],
+    "Diablo": [],
+    "Destiny": [],
+    "Kirby": [],
+    "Uncharted": [],
+    "BioShock": [],
+    "Megami Tensei": ["smt", "persona"],
+    "Mega Man": ["megaman"],
+    "Guitar Hero": [],
+    "Gears of War": [],
+    "Medal of Honor": [],
+    "Fallout": [],
+    "Dark Souls": [],
+    "Total War": [],
+    "Kingdom Hearts": [],
+    "Counter-Strike": ["csgo", "cs2"],
+    "Naruto": [],
+    "NBA Live": [],
+    "Batman": [],
+    "Football Manager": ["fm"],
+    "Brain Age": [],
+    "Horizon": [],
+    "Devil May Cry": ["dmc"],
+    "Saints Row": [],
+    "Gundam": [],
+    "Splatoon": [],
+    "Tales": [],
+    "The Last of Us": [],
+    "Tony Hawk's": ["tony hawk"],
+    "Command & Conquer": ["command and conquer"],
+    "James Bond": ["goldeneye"],
+    "The Walking Dead": [],
+    "Nintendogs": [],
+    "Like a Dragon": ["yakuza"],
+    "Half-Life": ["half life"],
+    "Ratchet & Clank": ["ratchet and clank"],
+    "Rayman": [],
+    "Power Pros": [],
+    "Dying Light": [],
+    "Tiger Woods PGA Tour": ["pga", "tiger woods"],
+    "Age of Empires": [],
+    "Mystery Dungeon": [],
+    "Petz": [],
+    "Yu-Gi-Oh!": ["yu-gi-oh". "yugioh"],
+    "Metroid": [],
+    "Microsoft Flight Simulator": [],
+    "Dynasty Warriors": [],
+    "Imagine": [],
+    "Super Robot Wars": [],
+    "Prince of Persia": [],
+    "Castlevania": [],
+    "Frogger": [],
+    "J.B. Harold": [],
+    "Lemmings": [],
+    "Simple": [],
+    "SingStar": [],
+    "SpongeBob SquarePants": ["spongebob", "squarepants"],
+    "Spyro": [],
+    "Mass Effect": [],
+    "SimCity": [],
+    "Watch Dogs": [],
+    "Ace Combat": [],
+    "Fire Emblem": [],
 }
 
 
@@ -84,56 +146,62 @@ def scrape(page) -> list[dict]:
     franchises = []
     seen = set()
 
-    # Find the main sortable table
-    table = page.query_selector("table.wikitable.sortable")
-    if not table:
-        print("  Table not found")
-        return []
+    # Find all wikitable tables on the page
+    tables = page.query_selector_all("table.wikitable")
+    print(f"  Found {len(tables)} tables")
 
-    rows = table.query_selector_all("tbody tr")
-    print(f"  Found {len(rows)} rows")
+    for table_idx, table in enumerate(tables):
+        print(f"  Processing table {table_idx + 1}...")
+        rows = table.query_selector_all("tbody tr")
 
-    for row in rows:
-        if len(franchises) >= MAX_FRANCHISES:
-            break
+        for row in rows:
+            if len(franchises) >= MAX_FRANCHISES:
+                break
 
-        try:
-            cells = row.query_selector_all("td")
-            th = row.query_selector("th")
+            try:
+                cells = row.query_selector_all("td, th")
 
-            # Skip header rows
-            if not cells or len(cells) < 2:
-                continue
+                # Skip rows with only 1 cell (description rows)
+                if len(cells) != 3:
+                    continue
 
-            # Franchise name is usually in th or first td
-            if th:
-                name_el = th.query_selector("a") or th
-                franchise = name_el.inner_text().strip()
-            else:
+                # Skip header row (contains "Franchise name", "Original release date", etc.)
+                first_cell_text = cells[0].inner_text().strip()
+                if first_cell_text == "Franchise name":
+                    continue
+
+                # Extract franchise name from first cell
                 name_el = cells[0].query_selector("a") or cells[0]
                 franchise = name_el.inner_text().strip()
 
-            # Clean up name
-            franchise = re.sub(r"\[.*?\]", "", franchise).strip()
+                # Clean up name (remove citations like [a], [1], etc.)
+                franchise = re.sub(r"\[.*?\]", "", franchise).strip()
 
-            if not franchise or franchise in seen:
+                if not franchise or franchise in seen:
+                    continue
+
+                seen.add(franchise)
+                rank = len(franchises) + 1
+
+                # Get patterns for this franchise
+                patterns = FRANCHISE_PATTERNS.get(franchise, [])
+                # Always add the franchise name itself
+                patterns_set = set(patterns)
+                patterns_set.add(franchise.lower())
+                patterns = sorted(list(patterns_set))
+
+                franchises.append({
+                    "franchise": franchise,
+                    "rank": rank,
+                    "patterns": patterns,
+                })
+                print(f"  [{rank}] {franchise} -> {patterns}")
+
+            except Exception as e:
                 continue
 
-            seen.add(franchise)
-            rank = len(franchises) + 1
-
-            # Get patterns for this franchise (or use franchise name as fallback)
-            patterns = FRANCHISE_PATTERNS.get(franchise, [franchise.lower()])
-
-            franchises.append({
-                "franchise": franchise,
-                "rank": rank,
-                "patterns": patterns,
-            })
-            print(f"  [{rank}] {franchise} -> {patterns}")
-
-        except Exception as e:
-            continue
+        if len(franchises) >= MAX_FRANCHISES:
+            break
 
     print(f"Final: {len(franchises)} franchises")
     return franchises
