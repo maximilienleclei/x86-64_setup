@@ -1,4 +1,4 @@
-"""Scrape SteamDB games sorted by review count."""
+"""Scrape SteamDB games sorted by peak concurrent players."""
 
 import json
 import re
@@ -12,18 +12,14 @@ ROWS_PER_PAGE = 100
 OUTPUT_FILE = Path(__file__).with_suffix(".json")
 
 
-def parse_count(text: str) -> int:
-    return int(text.replace(',', '').strip()) if text else 0
-
-
 def scrape(page) -> list[dict]:
-    """Scrape games sorted by reviews from SteamDB."""
+    """Scrape games sorted by peak players from SteamDB."""
     print("Loading SteamDB...")
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     time.sleep(5)
 
-    # Click Reviews column to sort
-    header = page.query_selector('th:has-text("Reviews")')
+    # Click Peak column to sort
+    header = page.query_selector('th:has-text("Peak")')
     if header:
         header.click()
         time.sleep(2)
@@ -79,7 +75,7 @@ def save(games: list[dict]):
     """Save results using shared utility."""
     import sys
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from fetch_utils import save_games
+    from utils import save_games
     save_games(games, OUTPUT_FILE)
 
 

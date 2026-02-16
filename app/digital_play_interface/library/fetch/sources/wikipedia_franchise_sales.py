@@ -722,7 +722,7 @@ def save(games: list[dict]):
     """Save games using shared utility (with curr/prev rank tracking)."""
     import sys
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from fetch_utils import save_games
+    from utils import save_games
     save_games(games, OUTPUT_FILE, min_games=10)
 
 

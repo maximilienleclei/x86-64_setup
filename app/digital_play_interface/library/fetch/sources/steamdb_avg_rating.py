@@ -1,4 +1,4 @@
-"""Scrape SteamDB games sorted by peak concurrent players."""
+"""Scrape SteamDB top-rated games (filtered by minimum reviews)."""
 
 import json
 import re
@@ -6,30 +6,32 @@ import time
 from pathlib import Path
 
 URL = "https://steamdb.info/stats/gameratings/"
+MIN_REVIEWS = 10000
 MAX_GAMES = 200
 ROWS_PER_PAGE = 100
 
 OUTPUT_FILE = Path(__file__).with_suffix(".json")
 
 
+def parse_count(text: str) -> int:
+    """Parse number with commas."""
+    return int(text.replace(',', '').strip()) if text else 0
+
+
 def scrape(page) -> list[dict]:
-    """Scrape games sorted by peak players from SteamDB."""
+    """Scrape top-rated games from SteamDB.
+
+    Returns list of {"title": str, "rank": int}
+    """
     print("Loading SteamDB...")
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     time.sleep(5)
 
-    # Click Peak column to sort
-    header = page.query_selector('th:has-text("Peak")')
-    if header:
-        header.click()
-        time.sleep(2)
-
     all_rows = []
     seen = set()
     page_num = 0
-    pages_needed = (MAX_GAMES + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE
 
-    while len(all_rows) < MAX_GAMES and page_num < pages_needed:
+    while len(all_rows) < MAX_GAMES:
         page_num += 1
         print(f"  Page {page_num}...")
 
@@ -44,9 +46,13 @@ def scrape(page) -> list[dict]:
 
                 if name in seen:
                     continue
-                seen.add(name)
 
-                all_rows.append({"title": name})
+                reviews_text = cells[8].inner_text().strip()
+                reviews = parse_count(reviews_text)
+
+                if reviews >= MIN_REVIEWS:
+                    seen.add(name)
+                    all_rows.append({"title": name, "reviews": reviews})
             except:
                 continue
 
@@ -62,6 +68,7 @@ def scrape(page) -> list[dict]:
         else:
             break
 
+    # Assign ranks
     games = []
     for i, row in enumerate(all_rows[:MAX_GAMES]):
         games.append({"title": row["title"], "rank": i + 1})
@@ -75,7 +82,7 @@ def save(games: list[dict]):
     """Save results using shared utility."""
     import sys
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from fetch_utils import save_games
+    from utils import save_games
     save_games(games, OUTPUT_FILE)
 
 
@@ -85,6 +92,8 @@ if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.firefox.launch(headless=True)
         page = browser.new_page()
+
         games = scrape(page)
         save(games)
+
         browser.close()

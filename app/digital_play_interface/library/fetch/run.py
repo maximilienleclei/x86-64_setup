@@ -6,9 +6,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fetch_utils import setup_playwright_browsers
+sys.path.insert(0, str(Path(__file__).parent))
+from utils import setup_playwright_browsers
 
-SCRIPT_DIR = Path(__file__).parent / "fetch"
+SCRIPT_DIR = Path(__file__).parent / "sources"
 
 SCRAPERS = [
     ("Backloggd (slow - visits each game page)", [

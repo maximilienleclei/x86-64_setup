@@ -21,9 +21,9 @@ import re
 from pathlib import Path
 
 # Paths
-LIBRARY_DIR = Path(__file__).parent
-INPUT_DIR = LIBRARY_DIR / "fetch"
-MERGE_DIR = LIBRARY_DIR / "merge"
+LIBRARY_DIR = Path(__file__).parent.parent
+MERGE_DIR = Path(__file__).parent
+INPUT_DIR = LIBRARY_DIR / "fetch" / "sources"
 FIX_FILE = MERGE_DIR / "fix.json"
 OUTPUT_FILE = MERGE_DIR / "library.json"
 ADDITIONAL_FILE = MERGE_DIR / "additional_collections.json"
@@ -170,23 +170,20 @@ def main():
             additional = json.load(f)
 
         added = 0
-        for entry in additional:
-            original_title = entry["title"]
-            normalized = normalize_title(original_title)
+        for collection, titles in additional.items():
+            for original_title in titles:
+                normalized = normalize_title(original_title)
 
-            # Get or create game entry
-            if normalized not in games:
-                display_title = renames.get(normalized, original_title)
-                display_title = display_title.replace("\u2019", "'").replace("\u2018", "'")
-                # Remove trademark symbols
-                display_title = re.sub(r"[™®©]", "", display_title)
-                games[normalized] = {
-                    "display_title": display_title,
-                    "collections": [],
-                }
+                # Get or create game entry
+                if normalized not in games:
+                    display_title = renames.get(normalized, original_title)
+                    display_title = display_title.replace("\u2019", "'").replace("\u2018", "'")
+                    display_title = re.sub(r"[™®©]", "", display_title)
+                    games[normalized] = {
+                        "display_title": display_title,
+                        "collections": [],
+                    }
 
-            # Add each collection as a string tag (Couch Co-op, Iconic, etc.)
-            for collection in entry.get("collections", []):
                 games[normalized]["collections"].append(collection)
                 added += 1
 
