@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 """Merge all ranking JSONs and apply aliases (deletes, merges, renames).
 
-Reads all JSON files from a_fetch_collections/, normalizes titles, applies
-aliases.json transformations, and outputs a single merged JSON.
-
-Franchise data (wikipedia_franchise_sales) is handled specially: after merging
-all games, each game is checked against franchise patterns. If a game's title
-matches a franchise pattern, it gets that franchise's rank.
+Reads all JSON files from fetch/, normalizes titles, applies
+fix.json transformations, and outputs a single merged JSON.
 
 Output format:
 {
@@ -30,8 +26,6 @@ INPUT_DIR = LIBRARY_DIR / "fetch"
 MERGE_DIR = LIBRARY_DIR / "merge"
 FIX_FILE = MERGE_DIR / "fix.json"
 OUTPUT_FILE = MERGE_DIR / "library.json"
-FRANCHISE_FILE = INPUT_DIR / "wikipedia_franchise_sales.json"
-FRANCHISE_SOURCE_ID = "wikipedia_franchise_sales"
 ADDITIONAL_FILE = MERGE_DIR / "additional_collections.json"
 
 
@@ -106,10 +100,6 @@ def main():
     print(f"Processing {len(json_files)} source files...")
 
     for json_file in json_files:
-        # Skip franchise file (different format)
-        if "franchise" in json_file.name:
-            continue
-
         source_id = get_source_id(json_file.name)
         print(f"  {source_id}...", end=" ")
 
@@ -173,15 +163,7 @@ def main():
 
         print(f"{added} added, {skipped} deleted, {merged_count} merged")
 
-    # Load franchise data for mapping
-    franchise_map = {}
-    if FRANCHISE_FILE.exists():
-        with open(FRANCHISE_FILE, "r", encoding="utf-8") as f:
-            franchises = json.load(f)
-            for franchise_info in franchises:
-                franchise_map[franchise_info["franchise"]] = franchise_info["rank"]
-
-    # Process additional games (collections as pseudo-sources with no ranks)
+    # Process additional games (collections as string tags, no ranks)
     if ADDITIONAL_FILE.exists():
         print(f"  additional_collections...", end=" ")
         with open(ADDITIONAL_FILE, "r", encoding="utf-8") as f:
@@ -203,18 +185,9 @@ def main():
                     "collections": [],
                 }
 
-            # Add each collection (franchise names mapped to rankings, others as strings)
+            # Add each collection as a string tag (Couch Co-op, Iconic, etc.)
             for collection in entry.get("collections", []):
-                if collection in franchise_map:
-                    # Map franchise name to its ranking (use wikipedia_franchise_sales as source)
-                    games[normalized]["collections"].append({
-                        "source": FRANCHISE_SOURCE_ID,
-                        "curr_rank": franchise_map[collection],
-                        "prev_rank": franchise_map[collection],
-                    })
-                else:
-                    # Keep non-franchise collections as strings (Couch Co-op, Iconic, etc.)
-                    games[normalized]["collections"].append(collection)
+                games[normalized]["collections"].append(collection)
                 added += 1
 
         print(f"{added} collection tags added")

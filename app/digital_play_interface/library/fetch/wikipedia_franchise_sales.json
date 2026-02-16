@@ -1,836 +1,1972 @@
 [
   {
-    "franchise": "Mario",
-    "rank": 1,
-    "patterns": [
-      "donkey",
-      "mario",
-      "wario",
-      "yoshi"
-    ]
-  },
-  {
-    "franchise": "Tetris",
-    "rank": 2,
-    "patterns": [
-      "tetris"
-    ]
-  },
-  {
-    "franchise": "Call of Duty",
-    "rank": 3,
-    "patterns": [
-      "call of duty",
-      "cod"
-    ]
-  },
-  {
-    "franchise": "Pok\u00e9mon",
-    "rank": 4,
-    "patterns": [
-      "pok\u00e9mon"
-    ]
-  },
-  {
-    "franchise": "Grand Theft Auto",
-    "rank": 5,
-    "patterns": [
-      "grand theft auto",
-      "gta"
-    ]
-  },
-  {
-    "franchise": "Minecraft",
-    "rank": 6,
-    "patterns": [
-      "minecraft"
-    ]
-  },
-  {
-    "franchise": "FIFA",
-    "rank": 7,
-    "patterns": [
-      "ea sports fc",
-      "fifa"
-    ]
-  },
-  {
-    "franchise": "Wii",
-    "rank": 8,
-    "patterns": [
-      "wii",
-      "wii fit",
-      "wii party",
-      "wii play",
-      "wii sports"
-    ]
-  },
-  {
-    "franchise": "Lego",
-    "rank": 9,
-    "patterns": [
-      "lego"
-    ]
-  },
-  {
-    "franchise": "The Sims",
-    "rank": 10,
-    "patterns": [
-      "sims 2",
-      "sims 3",
-      "sims 4",
-      "the sims"
-    ]
-  },
+    "title": "Donkey Kong",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Donkey Kong Jr.",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Bros.",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Bros.: The Lost Levels",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Bros. 2",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Bros. 3",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario World",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Kart",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario All-Stars",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Donkey Kong Country",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Donkey Kong Country 2: Diddy's Kong Quest",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario World 2: Yoshi's Island",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Donkey Kong Country 3: Dixie Kong's Double Trouble!",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario 64",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart 64",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario RPG: Legend of the Seven Stars",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Paper Mario",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Party",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Party 2",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Luigi's Mansion",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Sunshine",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart: Double Dash!!",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario & Luigi: Superstar Saga",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Paper Mario: The Thousand-Year Door",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Party 6",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart DS",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "New Super Mario Bros.",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Paper Mario",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Galaxy",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart Wii",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "New Super Mario Bros. Wii",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario & Luigi: Bowser's Inside Story",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Galaxy 2",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Donkey Kong Country Returns",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario 3D Land",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart 7",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "New Super Mario Bros. 2",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "New Super Mario Bros. U",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Luigi's Mansion: Dark Moon",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario 3D World",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart 8",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Captain Toad: Treasure Tracker",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Donkey Kong Country: Tropical Freeze",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Maker",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Paper Mario: Color Splash",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Odyssey",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario + Rabbids Kingdom Battle",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Luigi's Mansion 3",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Maker 2",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Paper Mario: The Origami King",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Kart Live: Home Circuit",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario 3D World + Bowser's Fury",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Party Superstars",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario Strikers: Battle League",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario + Rabbids Sparks of Hope",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario Bros. Wonder",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario RPG",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Princess Peach: Showtime!",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Luigi's Mansion 2 HD",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Mario & Luigi: Brothership",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Tetris Effect: Connected",
+    "curr_rank": 2,
+    "prev_rank": 2
+  },
+  {
+    "title": "Call of Duty",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty 2",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty 3",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty 4: Modern Warfare",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: World at War",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Modern Warfare 2",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Modern Warfare 3",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops II",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Ghosts",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Advanced Warfare",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops III",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Infinite Warfare",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: WWII",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops 4",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Modern Warfare",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops Cold War",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Vanguard",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Modern Warfare II",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Modern Warfare III",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops 6",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Call of Duty: Black Ops 7",
+    "curr_rank": 3,
+    "prev_rank": 3
+  },
+  {
+    "title": "Pok\u00e9mon Red / Blue",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Gold / Silver",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Ruby / Sapphire",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Diamond / Pearl",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Black / White",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Black 2 / White 2",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon X / Y",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Sun / Moon",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Sword / Shield",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Legends: Arceus",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Scarlet / Violet",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Legends: Z-A",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Grand Theft Auto",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Grand Theft Auto 2",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Grand Theft Auto III",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Grand Theft Auto: Vice City",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Grand Theft Auto: San Andreas",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Grand Theft Auto IV",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Grand Theft Auto V",
+    "curr_rank": 5,
+    "prev_rank": 5
+  },
+  {
+    "title": "Minecraft",
+    "curr_rank": 6,
+    "prev_rank": 6
+  },
+  {
+    "title": "EA SPORTS FC 25",
+    "curr_rank": 7,
+    "prev_rank": 7
+  },
+  {
+    "title": "Wii Fit",
+    "curr_rank": 8,
+    "prev_rank": 8
+  },
+  {
+    "title": "Wii Play",
+    "curr_rank": 8,
+    "prev_rank": 8
+  },
+  {
+    "title": "Wii Sports",
+    "curr_rank": 8,
+    "prev_rank": 8
+  },
+  {
+    "title": "Wii Sports Resort",
+    "curr_rank": 8,
+    "prev_rank": 8
+  },
+  {
+    "title": "LEGO Batman: The Videogame",
+    "curr_rank": 9,
+    "prev_rank": 9
+  },
+  {
+    "title": "LEGO MARVEL Super Heroes",
+    "curr_rank": 9,
+    "prev_rank": 9
+  },
+  {
+    "title": "LEGO Star Wars: The Complete Saga",
+    "curr_rank": 9,
+    "prev_rank": 9
+  },
+  {
+    "title": "The Sims",
+    "curr_rank": 10,
+    "prev_rank": 10
+  },
+  {
+    "title": "The Sims 4",
+    "curr_rank": 10,
+    "prev_rank": 10
+  },
+  {
+    "title": "Assassin's Creed",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed II",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed: Brotherhood",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Revelations",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed III",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed IV: Black Flag",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Rogue",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Unity",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Syndicate",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Origins",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Odyssey",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Valhalla",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Mirage",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Assassin's Creed Shadows",
+    "curr_rank": 11,
+    "prev_rank": 11
+  },
+  {
+    "title": "Final Fantasy",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy II",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy III",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy IV",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy V",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy VI",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy VII",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy VIII",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy IX",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy X",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XI",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy X-2",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XII",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XIII",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XIV",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XIII-2",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Lightning Returns: Final Fantasy XIII",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XV",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "Final Fantasy XVI",
+    "curr_rank": 12,
+    "prev_rank": 12
+  },
+  {
+    "title": "The Legend of Zelda",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "Zelda II: The Adventure of Link",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: A Link to the Past",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Link's Awakening",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Ocarina of Time",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Majora's Mask",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Oracle of Seasons",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Oracle of Ages",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Four Swords",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: The Wind Waker",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Four Swords Adventures",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: The Minish Cap",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Twilight Princess",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Phantom Hourglass",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Spirit Tracks",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Skyward Sword",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: A Link Between Worlds",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Tri Force Heroes",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Breath of the Wild",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Tears of the Kingdom",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "The Legend of Zelda: Echoes of Wisdom",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "Resident Evil",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Resident Evil 2",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Resident Evil 4",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Resident Evil 5",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Resident Evil 7: Biohazard",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Resident Evil Village",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Sonic the Hedgehog",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic the Hedgehog 2",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic CD",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic the Hedgehog 3",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic & Knuckles",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Adventure",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Adventure 2",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Heroes",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Shadow the Hedgehog",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic the Hedgehog (2006)",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Unleashed",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Colors",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Generations",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Lost World",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Boom: Rise of Lyric",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Mania",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Forces",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Frontiers",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic Superstars",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Sonic X Shadow Generations",
+    "curr_rank": 15,
+    "prev_rank": 15
+  },
+  {
+    "title": "Need for Speed: Hot Pursuit 2",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "Need for Speed: Underground",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "Need for Speed: Underground 2",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "Need for Speed: Most Wanted",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "Need for Speed: Carbon",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "Need for Speed: ProStreet",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "Need for Speed Heat",
+    "curr_rank": 16,
+    "prev_rank": 16
+  },
+  {
+    "title": "NBA 2K 25",
+    "curr_rank": 17,
+    "prev_rank": 17
+  },
+  {
+    "title": "Star Wars Jedi: Fallen Order",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: Battlefront II (2005)",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: Battlefront II",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: Empire at War",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: Knight of the Old Republic",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: Knight of the Old Republic II - The Sith Lords",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: The Old Republic",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Madden NFL 08",
+    "curr_rank": 19,
+    "prev_rank": 19
+  },
+  {
+    "title": "Monster Hunter: World",
+    "curr_rank": 20,
+    "prev_rank": 20
+  },
+  {
+    "title": "Monster Hunter Rise",
+    "curr_rank": 20,
+    "prev_rank": 20
+  },
+  {
+    "title": "Monster Hunter Wilds",
+    "curr_rank": 20,
+    "prev_rank": 20
+  },
+  {
+    "title": "eFootball",
+    "curr_rank": 21,
+    "prev_rank": 21
+  },
+  {
+    "title": "Tomb Raider",
+    "curr_rank": 22,
+    "prev_rank": 22
+  },
+  {
+    "title": "Rise of the Tomb Raider",
+    "curr_rank": 22,
+    "prev_rank": 22
+  },
+  {
+    "title": "Shadow of the Tomb Raider",
+    "curr_rank": 22,
+    "prev_rank": 22
+  },
+  {
+    "title": "WWE 2K Battlegrounds",
+    "curr_rank": 23,
+    "prev_rank": 23
+  },
+  {
+    "title": "Red Dead Redemption",
+    "curr_rank": 24,
+    "prev_rank": 24
+  },
+  {
+    "title": "Red Dead Redemption 2",
+    "curr_rank": 24,
+    "prev_rank": 24
+  },
+  {
+    "title": "Hogwarts Legacy",
+    "curr_rank": 25,
+    "prev_rank": 25
+  },
+  {
+    "title": "Gran Turismo 4",
+    "curr_rank": 26,
+    "prev_rank": 26
+  },
+  {
+    "title": "Battlefield 1942",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield Vietnam",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 2",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 2142",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield: Bad Company",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 1943",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield: Bad Company 2",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 3",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 4",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield Hardline",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 1",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield V",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 2042",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Battlefield 6",
+    "curr_rank": 27,
+    "prev_rank": 27
+  },
+  {
+    "title": "Dragon Quest VII",
+    "curr_rank": 28,
+    "prev_rank": 28
+  },
+  {
+    "title": "Dragon Quest XI",
+    "curr_rank": 28,
+    "prev_rank": 28
+  },
+  {
+    "title": "Borderlands",
+    "curr_rank": 29,
+    "prev_rank": 29
+  },
+  {
+    "title": "Borderlands 2",
+    "curr_rank": 29,
+    "prev_rank": 29
+  },
+  {
+    "title": "Borderlands: The Pre-Sequel",
+    "curr_rank": 29,
+    "prev_rank": 29
+  },
+  {
+    "title": "Borderlands 3",
+    "curr_rank": 29,
+    "prev_rank": 29
+  },
+  {
+    "title": "Borderlands 4",
+    "curr_rank": 29,
+    "prev_rank": 29
+  },
+  {
+    "title": "Mortal Kombat 11",
+    "curr_rank": 30,
+    "prev_rank": 30
+  },
+  {
+    "title": "Tom Clancy's Rainbow Six Siege",
+    "curr_rank": 31,
+    "prev_rank": 31
+  },
+  {
+    "title": "Halo: The Master Chief Collection",
+    "curr_rank": 32,
+    "prev_rank": 32
+  },
+  {
+    "title": "Halo Infinite",
+    "curr_rank": 32,
+    "prev_rank": 32
+  },
+  {
+    "title": "Just Dance 2024",
+    "curr_rank": 33,
+    "prev_rank": 33
+  },
+  {
+    "title": "Animal Crossing: New Horizons",
+    "curr_rank": 34,
+    "prev_rank": 34
+  },
+  {
+    "title": "Super Smash Bros. Brawl",
+    "curr_rank": 35,
+    "prev_rank": 35
+  },
+  {
+    "title": "Super Smash Bros. Melee",
+    "curr_rank": 35,
+    "prev_rank": 35
+  },
+  {
+    "title": "Super Smash Bros. Ultimate",
+    "curr_rank": 35,
+    "prev_rank": 35
+  },
+  {
+    "title": "The Witcher",
+    "curr_rank": 36,
+    "prev_rank": 36
+  },
+  {
+    "title": "The Witcher 2: Assassins of Kings",
+    "curr_rank": 36,
+    "prev_rank": 36
+  },
+  {
+    "title": "The Witcher 3: Wild Hunt",
+    "curr_rank": 36,
+    "prev_rank": 36
+  },
+  {
+    "title": "DRAGON BALL FighterZ",
+    "curr_rank": 37,
+    "prev_rank": 37
+  },
+  {
+    "title": "Dragon Ball Z: Budokai Tenkaichi 3",
+    "curr_rank": 37,
+    "prev_rank": 37
+  },
+  {
+    "title": "DRAGON BALL: Sparking! ZERO",
+    "curr_rank": 37,
+    "prev_rank": 37
+  },
+  {
+    "title": "Worms Armageddon",
+    "curr_rank": 38,
+    "prev_rank": 38
+  },
+  {
+    "title": "Worms WMD",
+    "curr_rank": 38,
+    "prev_rank": 38
+  },
+  {
+    "title": "Crash Bandicoot 4: It's About Time",
+    "curr_rank": 39,
+    "prev_rank": 39
+  },
+  {
+    "title": "Sid Meier's Civilization V",
+    "curr_rank": 40,
+    "prev_rank": 40
+  },
+  {
+    "title": "Sid Meier's Civilization VI",
+    "curr_rank": 40,
+    "prev_rank": 40
+  },
+  {
+    "title": "God of War (2005)",
+    "curr_rank": 41,
+    "prev_rank": 41
+  },
+  {
+    "title": "God of War II",
+    "curr_rank": 41,
+    "prev_rank": 41
+  },
+  {
+    "title": "God of War III",
+    "curr_rank": 41,
+    "prev_rank": 41
+  },
+  {
+    "title": "God of War (2018)",
+    "curr_rank": 41,
+    "prev_rank": 41
+  },
+  {
+    "title": "God of War Ragnar\u00f6k",
+    "curr_rank": 41,
+    "prev_rank": 41
+  },
+  {
+    "title": "The Oregon Trail",
+    "curr_rank": 42,
+    "prev_rank": 42
+  },
+  {
+    "title": "Pac-Man",
+    "curr_rank": 43,
+    "prev_rank": 43
+  },
+  {
+    "title": "Metal Gear",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear 2: Solid Snake",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid 2: Sons of Liberty",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid 3: Snake Eater",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid: Portable Ops",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid 4: Guns of the Patriots",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid: Peace Walker",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Rising: Revengeance",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid V: Ground Zeroes",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Metal Gear Solid V: The Phantom Pain",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "The Elder Scrolls III: Morrowind",
+    "curr_rank": 45,
+    "prev_rank": 45
+  },
+  {
+    "title": "The Elder Scrolls IV: Oblivion",
+    "curr_rank": 45,
+    "prev_rank": 45
+  },
+  {
+    "title": "The Elder Scrolls V: Skyrim",
+    "curr_rank": 45,
+    "prev_rank": 45
+  },
+  {
+    "title": "The Elder Scrolls Online",
+    "curr_rank": 45,
+    "prev_rank": 45
+  },
+  {
+    "title": "Marvel's Spider-Man",
+    "curr_rank": 46,
+    "prev_rank": 46
+  },
+  {
+    "title": "Marvel's Spider-Man: Miles Morales",
+    "curr_rank": 46,
+    "prev_rank": 46
+  },
+  {
+    "title": "Marvel's Spider-Man 2",
+    "curr_rank": 46,
+    "prev_rank": 46
+  },
+  {
+    "title": "Tekken 8",
+    "curr_rank": 47,
+    "prev_rank": 47
+  },
+  {
+    "title": "Street Fighter 6",
+    "curr_rank": 48,
+    "prev_rank": 48
+  },
+  {
+    "title": "Bejeweled 3",
+    "curr_rank": 49,
+    "prev_rank": 49
+  },
+  {
+    "title": "Far Cry 3",
+    "curr_rank": 50,
+    "prev_rank": 50
+  },
+  {
+    "title": "Far Cry 4",
+    "curr_rank": 50,
+    "prev_rank": 50
+  },
   {
-    "franchise": "Assassin's Creed",
-    "rank": 11,
-    "patterns": [
-      "assassin's creed",
-      "assassins creed"
-    ]
+    "title": "Far Cry 5",
+    "curr_rank": 50,
+    "prev_rank": 50
   },
   {
-    "franchise": "Final Fantasy",
-    "rank": 12,
-    "patterns": [
-      "final fantasy"
-    ]
+    "title": "Diablo II",
+    "curr_rank": 51,
+    "prev_rank": 51
   },
   {
-    "franchise": "The Legend of Zelda",
-    "rank": 13,
-    "patterns": [
-      "the legend of zelda",
-      "zelda"
-    ]
+    "title": "Destiny 2",
+    "curr_rank": 52,
+    "prev_rank": 52
   },
   {
-    "franchise": "Resident Evil",
-    "rank": 14,
-    "patterns": [
-      "biohazard",
-      "resident evil"
-    ]
+    "title": "Kirby: Planet Robobot",
+    "curr_rank": 53,
+    "prev_rank": 53
   },
   {
-    "franchise": "Sonic the Hedgehog",
-    "rank": 15,
-    "patterns": [
-      "sonic",
-      "sonic the hedgehog"
-    ]
+    "title": "Kirby Air Riders",
+    "curr_rank": 53,
+    "prev_rank": 53
   },
   {
-    "franchise": "Need for Speed",
-    "rank": 16,
-    "patterns": [
-      "need for speed",
-      "nfs"
-    ]
+    "title": "Uncharted: The Nathan Drake Collection",
+    "curr_rank": 54,
+    "prev_rank": 54
   },
   {
-    "franchise": "NBA 2K",
-    "rank": 17,
-    "patterns": [
-      "nba 2k"
-    ]
+    "title": "Uncharted 4: A Thief's End",
+    "curr_rank": 54,
+    "prev_rank": 54
   },
   {
-    "franchise": "Star Wars",
-    "rank": 18,
-    "patterns": [
-      "star wars"
-    ]
+    "title": "BioShock",
+    "curr_rank": 55,
+    "prev_rank": 55
   },
   {
-    "franchise": "Madden NFL",
-    "rank": 19,
-    "patterns": [
-      "madden",
-      "madden nfl"
-    ]
+    "title": "BioShock 2",
+    "curr_rank": 55,
+    "prev_rank": 55
   },
   {
-    "franchise": "Monster Hunter",
-    "rank": 20,
-    "patterns": [
-      "monster hunter"
-    ]
+    "title": "BioShock Infinite",
+    "curr_rank": 55,
+    "prev_rank": 55
   },
   {
-    "franchise": "eFootball",
-    "rank": 21,
-    "patterns": [
-      "efootball"
-    ]
+    "title": "Shin Megami Tensei: Digital Devil Saga 2",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "Tomb Raider",
-    "rank": 22,
-    "patterns": [
-      "lara croft",
-      "tomb raider"
-    ]
+    "title": "Shin Megami Tensei: Strange Journey",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "WWE 2K",
-    "rank": 23,
-    "patterns": [
-      "wwe",
-      "wwe 2k"
-    ]
+    "title": "Shin Megami Tensei IV",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "Red Dead",
-    "rank": 24,
-    "patterns": [
-      "red dead"
-    ]
+    "title": "Persona 2: Eternal Punishment",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "Wizarding World",
-    "rank": 25,
-    "patterns": [
-      "harry potter",
-      "wizarding world"
-    ]
+    "title": "Persona 3",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "Gran Turismo",
-    "rank": 26,
-    "patterns": [
-      "gran turismo"
-    ]
+    "title": "Persona 4",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "Battlefield",
-    "rank": 27,
-    "patterns": [
-      "battlefield"
-    ]
+    "title": "Persona 5",
+    "curr_rank": 56,
+    "prev_rank": 56
   },
   {
-    "franchise": "Dragon Quest",
-    "rank": 28,
-    "patterns": [
-      "dragon quest",
-      "dragon warrior"
-    ]
+    "title": "Mega Man X",
+    "curr_rank": 57,
+    "prev_rank": 57
   },
   {
-    "franchise": "Borderlands",
-    "rank": 29,
-    "patterns": [
-      "borderlands"
-    ]
+    "title": "Mega Man X4",
+    "curr_rank": 57,
+    "prev_rank": 57
   },
   {
-    "franchise": "Mortal Kombat",
-    "rank": 30,
-    "patterns": [
-      "mortal kombat"
-    ]
+    "title": "Mega Man Zero 3",
+    "curr_rank": 57,
+    "prev_rank": 57
   },
   {
-    "franchise": "Tom Clancy's",
-    "rank": 31,
-    "patterns": [
-      "tom clancy",
-      "tom clancy's"
-    ]
+    "title": "Mega Man 11",
+    "curr_rank": 57,
+    "prev_rank": 57
   },
   {
-    "franchise": "Halo",
-    "rank": 32,
-    "patterns": [
-      "halo"
-    ]
+    "title": "Guitar Hero III: Legends of Rock",
+    "curr_rank": 58,
+    "prev_rank": 58
   },
   {
-    "franchise": "Just Dance",
-    "rank": 33,
-    "patterns": [
-      "just dance"
-    ]
+    "title": "Gears of War",
+    "curr_rank": 59,
+    "prev_rank": 59
   },
   {
-    "franchise": "Animal Crossing",
-    "rank": 34,
-    "patterns": [
-      "animal crossing"
-    ]
+    "title": "Medal of Honor",
+    "curr_rank": 60,
+    "prev_rank": 60
   },
   {
-    "franchise": "Super Smash Bros.",
-    "rank": 35,
-    "patterns": [
-      "smash bros",
-      "super smash",
-      "super smash bros."
-    ]
+    "title": "Fallout",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "The Witcher",
-    "rank": 36,
-    "patterns": [
-      "the witcher",
-      "witcher"
-    ]
+    "title": "Fallout 2",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "Dragon Ball",
-    "rank": 37,
-    "patterns": [
-      "dragon ball"
-    ]
+    "title": "Fallout Tactics",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "Worms",
-    "rank": 38,
-    "patterns": [
-      "worms"
-    ]
+    "title": "Fallout 3",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "Crash Bandicoot",
-    "rank": 39,
-    "patterns": [
-      "crash bandicoot"
-    ]
+    "title": "Fallout: New Vegas",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "Civilization",
-    "rank": 40,
-    "patterns": [
-      "civilization",
-      "sid meier"
-    ]
+    "title": "Fallout Shelter",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "God of War",
-    "rank": 41,
-    "patterns": [
-      "god of war"
-    ]
+    "title": "Fallout 4",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "The Oregon Trail",
-    "rank": 42,
-    "patterns": [
-      "the oregon trail"
-    ]
+    "title": "Fallout 76",
+    "curr_rank": 61,
+    "prev_rank": 61
   },
   {
-    "franchise": "Pac-Man",
-    "rank": 43,
-    "patterns": [
-      "pac-man",
-      "pacman"
-    ]
+    "title": "Dark Souls III",
+    "curr_rank": 62,
+    "prev_rank": 62
   },
   {
-    "franchise": "Metal Gear",
-    "rank": 44,
-    "patterns": [
-      "metal gear"
-    ]
+    "title": "Total War: Warhammer",
+    "curr_rank": 63,
+    "prev_rank": 63
   },
   {
-    "franchise": "The Elder Scrolls",
-    "rank": 45,
-    "patterns": [
-      "elder scrolls",
-      "morrowind",
-      "oblivion",
-      "skyrim",
-      "the elder scrolls"
-    ]
+    "title": "Total War: Warhammer II",
+    "curr_rank": 63,
+    "prev_rank": 63
   },
   {
-    "franchise": "Spider-Man",
-    "rank": 46,
-    "patterns": [
-      "spider-man",
-      "spiderman"
-    ]
+    "title": "Total War: Three Kingdoms",
+    "curr_rank": 63,
+    "prev_rank": 63
   },
   {
-    "franchise": "Tekken",
-    "rank": 47,
-    "patterns": [
-      "tekken"
-    ]
+    "title": "Total War: Warhammer III",
+    "curr_rank": 63,
+    "prev_rank": 63
   },
   {
-    "franchise": "Street Fighter",
-    "rank": 48,
-    "patterns": [
-      "street fighter"
-    ]
+    "title": "Kingdom Hearts",
+    "curr_rank": 64,
+    "prev_rank": 64
   },
   {
-    "franchise": "Bejeweled",
-    "rank": 49,
-    "patterns": [
-      "bejeweled"
-    ]
+    "title": "Kingdom Hearts II",
+    "curr_rank": 64,
+    "prev_rank": 64
   },
   {
-    "franchise": "Far Cry",
-    "rank": 50,
-    "patterns": [
-      "far cry"
-    ]
+    "title": "Kingdom Hearts III",
+    "curr_rank": 64,
+    "prev_rank": 64
   },
   {
-    "franchise": "Diablo",
-    "rank": 51,
-    "patterns": [
-      "diablo"
-    ]
+    "title": "Counter-Strike",
+    "curr_rank": 65,
+    "prev_rank": 65
   },
   {
-    "franchise": "Destiny",
-    "rank": 52,
-    "patterns": [
-      "destiny"
-    ]
+    "title": "Counter-Strike: Source",
+    "curr_rank": 65,
+    "prev_rank": 65
   },
   {
-    "franchise": "Kirby",
-    "rank": 53,
-    "patterns": [
-      "kirby"
-    ]
+    "title": "Counter-Strike: Global Offensive",
+    "curr_rank": 65,
+    "prev_rank": 65
   },
   {
-    "franchise": "Uncharted",
-    "rank": 54,
-    "patterns": [
-      "uncharted"
-    ]
+    "title": "Counter-Strike 2",
+    "curr_rank": 65,
+    "prev_rank": 65
   },
   {
-    "franchise": "BioShock",
-    "rank": 55,
-    "patterns": [
-      "bioshock"
-    ]
+    "title": "NARUTO SHIPPUDEN: Ultimate Ninja STORM 4",
+    "curr_rank": 66,
+    "prev_rank": 66
   },
   {
-    "franchise": "Megami Tensei",
-    "rank": 56,
-    "patterns": [
-      "megami tensei",
-      "persona",
-      "smt"
-    ]
+    "title": "NBA Live 19",
+    "curr_rank": 67,
+    "prev_rank": 67
   },
   {
-    "franchise": "Mega Man",
-    "rank": 57,
-    "patterns": [
-      "mega man",
-      "megaman"
-    ]
+    "title": "Batman: Arkham Asylum",
+    "curr_rank": 68,
+    "prev_rank": 68
   },
   {
-    "franchise": "Guitar Hero",
-    "rank": 58,
-    "patterns": [
-      "guitar hero"
-    ]
+    "title": "Batman: Arkham City",
+    "curr_rank": 68,
+    "prev_rank": 68
   },
   {
-    "franchise": "Gears of War",
-    "rank": 59,
-    "patterns": [
-      "gears of war"
-    ]
+    "title": "Batman: Arkham Origins",
+    "curr_rank": 68,
+    "prev_rank": 68
   },
   {
-    "franchise": "Medal of Honor",
-    "rank": 60,
-    "patterns": [
-      "medal of honor"
-    ]
+    "title": "Batman: Arkham Knight",
+    "curr_rank": 68,
+    "prev_rank": 68
   },
   {
-    "franchise": "Fallout",
-    "rank": 61,
-    "patterns": [
-      "fallout"
-    ]
+    "title": "Football Manager 2024",
+    "curr_rank": 69,
+    "prev_rank": 69
   },
   {
-    "franchise": "Dark Souls",
-    "rank": 62,
-    "patterns": [
-      "dark souls",
-      "souls"
-    ]
+    "title": "Brain Age",
+    "curr_rank": 70,
+    "prev_rank": 70
   },
   {
-    "franchise": "Total War",
-    "rank": 63,
-    "patterns": [
-      "total war"
-    ]
+    "title": "Horizon Forbidden West",
+    "curr_rank": 71,
+    "prev_rank": 71
   },
   {
-    "franchise": "Kingdom Hearts",
-    "rank": 64,
-    "patterns": [
-      "kingdom hearts"
-    ]
+    "title": "Devil May Cry 3",
+    "curr_rank": 72,
+    "prev_rank": 72
   },
   {
-    "franchise": "Counter-Strike",
-    "rank": 65,
-    "patterns": [
-      "counter-strike",
-      "cs2",
-      "cs:go"
-    ]
+    "title": "Devil May Cry 5",
+    "curr_rank": 72,
+    "prev_rank": 72
   },
   {
-    "franchise": "Naruto",
-    "rank": 66,
-    "patterns": [
-      "naruto"
-    ]
+    "title": "Saints Row: The Third",
+    "curr_rank": 73,
+    "prev_rank": 73
   },
   {
-    "franchise": "NBA Live",
-    "rank": 67,
-    "patterns": [
-      "nba live"
-    ]
+    "title": "Mobile Suit Gundam: Battle Operation 2",
+    "curr_rank": 74,
+    "prev_rank": 74
   },
   {
-    "franchise": "Batman",
-    "rank": 68,
-    "patterns": [
-      "batman"
-    ]
+    "title": "Splatoon 3",
+    "curr_rank": 75,
+    "prev_rank": 75
   },
   {
-    "franchise": "Football Manager",
-    "rank": 69,
-    "patterns": [
-      "fm",
-      "football manager"
-    ]
+    "title": "Tales of Arise",
+    "curr_rank": 76,
+    "prev_rank": 76
   },
   {
-    "franchise": "Brain Age",
-    "rank": 70,
-    "patterns": [
-      "brain age"
-    ]
+    "title": "The Last of Us Part I",
+    "curr_rank": 77,
+    "prev_rank": 77
   },
   {
-    "franchise": "Horizon",
-    "rank": 71,
-    "patterns": [
-      "horizon"
-    ]
+    "title": "The Last of Us Part II",
+    "curr_rank": 77,
+    "prev_rank": 77
   },
   {
-    "franchise": "Devil May Cry",
-    "rank": 72,
-    "patterns": [
-      "devil may cry",
-      "dmc"
-    ]
+    "title": "Tony Hawk's Pro Skater 1 + 2",
+    "curr_rank": 78,
+    "prev_rank": 78
   },
   {
-    "franchise": "Saints Row",
-    "rank": 73,
-    "patterns": [
-      "saints row"
-    ]
+    "title": "Command & Conquer: Red Alert 2",
+    "curr_rank": 79,
+    "prev_rank": 79
   },
   {
-    "franchise": "Gundam",
-    "rank": 74,
-    "patterns": [
-      "gundam"
-    ]
+    "title": "GoldenEye 007",
+    "curr_rank": 80,
+    "prev_rank": 80
   },
   {
-    "franchise": "Splatoon",
-    "rank": 75,
-    "patterns": [
-      "splatoon"
-    ]
+    "title": "The Walking Dead: The Telltale Definitive Series",
+    "curr_rank": 81,
+    "prev_rank": 81
   },
   {
-    "franchise": "Tales",
-    "rank": 76,
-    "patterns": [
-      "tales",
-      "tales of"
-    ]
+    "title": "Nintendogs + Cats",
+    "curr_rank": 82,
+    "prev_rank": 82
   },
   {
-    "franchise": "The Last of Us",
-    "rank": 77,
-    "patterns": [
-      "the last of us"
-    ]
+    "title": "Yakuza 0",
+    "curr_rank": 83,
+    "prev_rank": 83
   },
   {
-    "franchise": "Tony Hawk's",
-    "rank": 78,
-    "patterns": [
-      "tony hawk",
-      "tony hawk's"
-    ]
+    "title": "Half-Life",
+    "curr_rank": 84,
+    "prev_rank": 84
   },
   {
-    "franchise": "Command & Conquer",
-    "rank": 79,
-    "patterns": [
-      "command & conquer",
-      "command and conquer"
-    ]
+    "title": "Half-Life 2",
+    "curr_rank": 84,
+    "prev_rank": 84
   },
   {
-    "franchise": "James Bond",
-    "rank": 80,
-    "patterns": [
-      "james bond"
-    ]
+    "title": "Half-Life: Alyx",
+    "curr_rank": 84,
+    "prev_rank": 84
   },
   {
-    "franchise": "The Walking Dead",
-    "rank": 81,
-    "patterns": [
-      "the walking dead"
-    ]
+    "title": "Ratchet & Clank: Up Your Arsenal",
+    "curr_rank": 85,
+    "prev_rank": 85
   },
   {
-    "franchise": "Nintendogs",
-    "rank": 82,
-    "patterns": [
-      "nintendogs"
-    ]
+    "title": "Ratchet & Clank: Rift Apart",
+    "curr_rank": 85,
+    "prev_rank": 85
   },
   {
-    "franchise": "Like a Dragon",
-    "rank": 83,
-    "patterns": [
-      "like a dragon",
-      "yakuza"
-    ]
+    "title": "Rayman Legends",
+    "curr_rank": 86,
+    "prev_rank": 86
   },
   {
-    "franchise": "Half-Life",
-    "rank": 84,
-    "patterns": [
-      "half life",
-      "half-life"
-    ]
+    "title": "eBaseball Powerful Pro Yakyuu 2024",
+    "curr_rank": 87,
+    "prev_rank": 87
   },
   {
-    "franchise": "Ratchet & Clank",
-    "rank": 85,
-    "patterns": [
-      "ratchet & clank",
-      "ratchet and clank"
-    ]
+    "title": "Dying Light",
+    "curr_rank": 88,
+    "prev_rank": 88
   },
   {
-    "franchise": "Rayman",
-    "rank": 86,
-    "patterns": [
-      "rayman"
-    ]
+    "title": "Dying Light 2: Stay Human",
+    "curr_rank": 88,
+    "prev_rank": 88
   },
   {
-    "franchise": "Power Pros",
-    "rank": 87,
-    "patterns": [
-      "power pros"
-    ]
+    "title": "PGA Tour 2k23",
+    "curr_rank": 89,
+    "prev_rank": 89
   },
   {
-    "franchise": "Dying Light",
-    "rank": 88,
-    "patterns": [
-      "dying light"
-    ]
+    "title": "Age of Empires II",
+    "curr_rank": 90,
+    "prev_rank": 90
   },
   {
-    "franchise": "Tiger Woods PGA Tour",
-    "rank": 89,
-    "patterns": [
-      "tiger woods",
-      "tiger woods pga tour"
-    ]
+    "title": "Pok\u00e9mon Mystery Dungeon: Rescue Team DX",
+    "curr_rank": 91,
+    "prev_rank": 91
   },
   {
-    "franchise": "Age of Empires",
-    "rank": 90,
-    "patterns": [
-      "age of empires"
-    ]
+    "title": "Petz Dogz 2",
+    "curr_rank": 92,
+    "prev_rank": 92
   },
   {
-    "franchise": "Mystery Dungeon",
-    "rank": 91,
-    "patterns": [
-      "mystery dungeon"
-    ]
+    "title": "Yu-Gi-Oh! Duel Links",
+    "curr_rank": 93,
+    "prev_rank": 93
   },
   {
-    "franchise": "Petz",
-    "rank": 92,
-    "patterns": [
-      "petz"
-    ]
+    "title": "Yu-Gi-Oh! Master Duel",
+    "curr_rank": 93,
+    "prev_rank": 93
   },
   {
-    "franchise": "Yu-Gi-Oh!",
-    "rank": 93,
-    "patterns": [
-      "yu-gi-oh",
-      "yu-gi-oh!"
-    ]
+    "title": "Metroid Dread",
+    "curr_rank": 94,
+    "prev_rank": 94
   },
   {
-    "franchise": "Metroid",
-    "rank": 94,
-    "patterns": [
-      "metroid"
-    ]
+    "title": "Microsoft Flight Simulator (2020)",
+    "curr_rank": 95,
+    "prev_rank": 95
   },
   {
-    "franchise": "Microsoft Flight Simulator",
-    "rank": 95,
-    "patterns": [
-      "microsoft flight simulator"
-    ]
+    "title": "DYNASTY WARRIORS: ORIGIN",
+    "curr_rank": 96,
+    "prev_rank": 96
   },
   {
-    "franchise": "Dynasty Warriors",
-    "rank": 96,
-    "patterns": [
-      "dynasty warriors"
-    ]
+    "title": "Imagine: Party Babyz",
+    "curr_rank": 97,
+    "prev_rank": 97
   },
   {
-    "franchise": "Imagine",
-    "rank": 97,
-    "patterns": [
-      "imagine"
-    ]
+    "title": "Super Robot Wars 30",
+    "curr_rank": 98,
+    "prev_rank": 98
   },
   {
-    "franchise": "Super Robot Wars",
-    "rank": 98,
-    "patterns": [
-      "super robot wars"
-    ]
+    "title": "Prince of Persia: The Sands of Time",
+    "curr_rank": 99,
+    "prev_rank": 99
   },
   {
-    "franchise": "Prince of Persia",
-    "rank": 99,
-    "patterns": [
-      "prince of persia"
-    ]
+    "title": "Castlevania: Symphony of the Night",
+    "curr_rank": 100,
+    "prev_rank": 100
   },
   {
-    "franchise": "Castlevania",
-    "rank": 100,
-    "patterns": [
-      "castlevania"
-    ]
+    "title": "Frogger",
+    "curr_rank": 101,
+    "prev_rank": 101
   },
   {
-    "franchise": "Frogger",
-    "rank": 101,
-    "patterns": [
-      "frogger"
-    ]
+    "title": "J.B. Harold Murder Club",
+    "curr_rank": 102,
+    "prev_rank": 102
   },
   {
-    "franchise": "J.B. Harold",
-    "rank": 102,
-    "patterns": [
-      "j.b. harold"
-    ]
+    "title": "Lemmings",
+    "curr_rank": 103,
+    "prev_rank": 103
   },
   {
-    "franchise": "Lemmings",
-    "rank": 103,
-    "patterns": [
-      "lemmings"
-    ]
+    "title": "Simple 1500 Series",
+    "curr_rank": 104,
+    "prev_rank": 104
   },
   {
-    "franchise": "Simple",
-    "rank": 104,
-    "patterns": [
-      "simple"
-    ]
+    "title": "SingStar",
+    "curr_rank": 105,
+    "prev_rank": 105
   },
   {
-    "franchise": "SingStar",
-    "rank": 105,
-    "patterns": [
-      "singstar"
-    ]
+    "title": "SpongeBob SquarePants: Battle for Bikini Bottom - Rehydrated",
+    "curr_rank": 106,
+    "prev_rank": 106
   },
   {
-    "franchise": "SpongeBob SquarePants",
-    "rank": 106,
-    "patterns": [
-      "spongebob squarepants"
-    ]
+    "title": "Spyro Reignited Trilogy",
+    "curr_rank": 107,
+    "prev_rank": 107
   },
   {
-    "franchise": "Spyro",
-    "rank": 107,
-    "patterns": [
-      "spyro"
-    ]
+    "title": "Mass Effect Legendary Edition",
+    "curr_rank": 108,
+    "prev_rank": 108
   },
   {
-    "franchise": "Mass Effect",
-    "rank": 108,
-    "patterns": [
-      "mass effect"
-    ]
+    "title": "SimCity 4",
+    "curr_rank": 109,
+    "prev_rank": 109
   },
   {
-    "franchise": "SimCity",
-    "rank": 109,
-    "patterns": [
-      "simcity"
-    ]
+    "title": "Watch Dogs",
+    "curr_rank": 110,
+    "prev_rank": 110
   },
   {
-    "franchise": "Watch Dogs",
-    "rank": 110,
-    "patterns": [
-      "watch dogs"
-    ]
+    "title": "Watch Dogs 2",
+    "curr_rank": 110,
+    "prev_rank": 110
   },
   {
-    "franchise": "Ace Combat",
-    "rank": 111,
-    "patterns": [
-      "ace combat"
-    ]
+    "title": "Ace Combat 7: Skies Unknown",
+    "curr_rank": 111,
+    "prev_rank": 111
   },
   {
-    "franchise": "Fire Emblem",
-    "rank": 112,
-    "patterns": [
-      "fire emblem"
-    ]
+    "title": "Fire Emblem: Three Houses",
+    "curr_rank": 112,
+    "prev_rank": 112
   }
 ]

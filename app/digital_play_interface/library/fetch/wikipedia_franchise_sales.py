@@ -1,11 +1,10 @@
 """Scrape Wikipedia best-selling video game franchises.
 
-Unlike other scrapers that output individual games, this outputs franchise data
-with pattern matching rules. The merge step uses these patterns to assign
-franchise ranks to individual games.
+Outputs individual games from franchises by looking up games in
+additional_collections.json that are tagged with franchise names.
 
 Output format:
-    [{"franchise": str, "rank": int, "patterns": list[str]}, ...]
+    [{"title": str, "curr_rank": int, "prev_rank": int}, ...]
 """
 
 import json
@@ -18,133 +17,645 @@ MAX_FRANCHISES = 200
 
 OUTPUT_FILE = Path(__file__).with_suffix(".json")
 
-# Manual mapping: franchise name -> list of lowercase patterns to match game titles
-# Patterns are matched as substrings (case-insensitive)
-# Only includes the 50 franchises from Wikipedia's best-selling list
-FRANCHISE_PATTERNS = {
-    "Mario": ["donkey", "wario", "yoshi"],
-    "Tetris": [],
-    "Call of Duty": ["cod"],
-    "Pokémon": ["pokemon"],
-    "Grand Theft Auto": ["gta"],
-    "Minecraft": [],
-    "FIFA": ["ea sports fc"],
-    "Wii": [],
-    "Lego": [],
-    "The Sims": ["sims"],
-    "Assassin's Creed": ["creed"],
-    "Final Fantasy": [],
-    "The Legend of Zelda": ["zelda"],
-    "Resident Evil": ["biohazard"],
-    "Sonic the Hedgehog": ["sonic"],
-    "Need for Speed": ["nfs"],
-    "NBA 2K": ["nba"],
-    "Star Wars": [],
-    "Madden NFL": ["madden"],
-    "Monster Hunter": [],
-    "eFootball": ["pes", "pro evolution soccer"],
-    "Tomb Raider": ["lara croft"],
-    "WWE 2K": ["wwe"],
-    "Red Dead": [],
-    "Wizarding World": ["harry potter"],
-    "Gran Turismo": [],
-    "Battlefield": [],
-    "Dragon Quest": ["dragon warrior"],
-    "Borderlands": [],
-    "Mortal Kombat": [],
-    "Tom Clancy's": ["clancy"],
-    "Halo": [],
-    "Just Dance": [],
-    "Animal Crossing": [],
-    "Super Smash Bros.": ["smash bros", "super smash"],
-    "The Witcher": ["witcher"],
-    "Dragon Ball": [],
-    "Worms": [],
-    "Crash Bandicoot": [],
-    "Civilization": ["sid meier"],
-    "God of War": [],
-    "The Oregon Trail": [],
-    "Pac-Man": ["pacman"],
-    "Metal Gear": [],
-    "The Elder Scrolls": ["elder scrolls"],
-    "Spider-Man": ["spiderman"],
-    "Tekken": [],
-    "Street Fighter": [],
-    "Bejeweled": [],
-    "Far Cry": [],
-    "Diablo": [],
-    "Destiny": [],
-    "Kirby": [],
-    "Uncharted": [],
-    "BioShock": [],
-    "Megami Tensei": ["smt", "persona"],
-    "Mega Man": ["megaman"],
-    "Guitar Hero": [],
-    "Gears of War": [],
-    "Medal of Honor": [],
-    "Fallout": [],
-    "Dark Souls": [],
-    "Total War": [],
-    "Kingdom Hearts": [],
-    "Counter-Strike": ["csgo", "cs2"],
-    "Naruto": [],
-    "NBA Live": [],
-    "Batman": [],
-    "Football Manager": ["fm"],
-    "Brain Age": [],
-    "Horizon": [],
-    "Devil May Cry": ["dmc"],
-    "Saints Row": [],
-    "Gundam": [],
-    "Splatoon": [],
-    "Tales": [],
-    "The Last of Us": [],
-    "Tony Hawk's": ["tony hawk"],
-    "Command & Conquer": ["command and conquer"],
-    "James Bond": ["goldeneye"],
-    "The Walking Dead": [],
-    "Nintendogs": [],
-    "Like a Dragon": ["yakuza"],
-    "Half-Life": ["half life"],
-    "Ratchet & Clank": ["ratchet and clank"],
-    "Rayman": [],
-    "Power Pros": [],
-    "Dying Light": [],
-    "Tiger Woods PGA Tour": ["pga", "tiger woods"],
-    "Age of Empires": [],
-    "Mystery Dungeon": [],
-    "Petz": [],
-    "Yu-Gi-Oh!": ["yu-gi-oh". "yugioh"],
-    "Metroid": [],
-    "Microsoft Flight Simulator": [],
-    "Dynasty Warriors": [],
-    "Imagine": [],
-    "Super Robot Wars": [],
-    "Prince of Persia": [],
-    "Castlevania": [],
-    "Frogger": [],
-    "J.B. Harold": [],
-    "Lemmings": [],
-    "Simple": [],
-    "SingStar": [],
-    "SpongeBob SquarePants": ["spongebob", "squarepants"],
-    "Spyro": [],
-    "Mass Effect": [],
-    "SimCity": [],
-    "Watch Dogs": [],
-    "Ace Combat": [],
-    "Fire Emblem": [],
+# Mapping of franchise names to games (extracted from additional_collections.json)
+# Ordered by Wikipedia franchise sales rank
+FRANCHISE_GAMES = {
+    "Mario": [
+        "Donkey Kong",
+        "Donkey Kong Jr.",
+        "Super Mario Bros.",
+        "Super Mario Bros.: The Lost Levels",
+        "Super Mario Bros. 2",
+        "Super Mario Bros. 3",
+        "Super Mario World",
+        "Super Mario Kart",
+        "Super Mario All-Stars",
+        "Donkey Kong Country",
+        "Donkey Kong Country 2: Diddy's Kong Quest",
+        "Super Mario World 2: Yoshi's Island",
+        "Donkey Kong Country 3: Dixie Kong's Double Trouble!",
+        "Super Mario 64",
+        "Mario Kart 64",
+        "Super Mario RPG: Legend of the Seven Stars",
+        "Paper Mario",
+        "Mario Party",
+        "Mario Party 2",
+        "Luigi's Mansion",
+        "Super Mario Sunshine",
+        "Mario Kart: Double Dash!!",
+        "Mario & Luigi: Superstar Saga",
+        "Paper Mario: The Thousand-Year Door",
+        "Mario Party 6",
+        "Mario Kart DS",
+        "New Super Mario Bros.",
+        "Super Paper Mario",
+        "Super Mario Galaxy",
+        "Mario Kart Wii",
+        "New Super Mario Bros. Wii",
+        "Mario & Luigi: Bowser's Inside Story",
+        "Super Mario Galaxy 2",
+        "Donkey Kong Country Returns",
+        "Super Mario 3D Land",
+        "Mario Kart 7",
+        "New Super Mario Bros. 2",
+        "New Super Mario Bros. U",
+        "Luigi's Mansion: Dark Moon",
+        "Super Mario 3D World",
+        "Mario Kart 8",
+        "Captain Toad: Treasure Tracker",
+        "Donkey Kong Country: Tropical Freeze",
+        "Super Mario Maker",
+        "Paper Mario: Color Splash",
+        "Super Mario Odyssey",
+        "Mario + Rabbids Kingdom Battle",
+        "Luigi's Mansion 3",
+        "Super Mario Maker 2",
+        "Paper Mario: The Origami King",
+        "Mario Kart Live: Home Circuit",
+        "Super Mario 3D World + Bowser's Fury",
+        "Mario Party Superstars",
+        "Mario Strikers: Battle League",
+        "Mario + Rabbids Sparks of Hope",
+        "Super Mario Bros. Wonder",
+        "Super Mario RPG",
+        "Princess Peach: Showtime!",
+        "Paper Mario: The Thousand-Year Door",
+        "Luigi's Mansion 2 HD",
+        "Mario & Luigi: Brothership",
+    ],
+    "Tetris": [
+        "Tetris Effect: Connected",
+    ],
+    "Call of Duty": [
+        "Call of Duty",
+        "Call of Duty 2",
+        "Call of Duty 3",
+        "Call of Duty 4: Modern Warfare",
+        "Call of Duty: World at War",
+        "Call of Duty: Modern Warfare 2",
+        "Call of Duty: Black Ops",
+        "Call of Duty: Modern Warfare 3",
+        "Call of Duty: Black Ops II",
+        "Call of Duty: Ghosts",
+        "Call of Duty: Advanced Warfare",
+        "Call of Duty: Black Ops III",
+        "Call of Duty: Infinite Warfare",
+        "Call of Duty: WWII",
+        "Call of Duty: Black Ops 4",
+        "Call of Duty: Modern Warfare",
+        "Call of Duty: Black Ops Cold War",
+        "Call of Duty: Vanguard",
+        "Call of Duty: Modern Warfare II",
+        "Call of Duty: Modern Warfare III",
+        "Call of Duty: Black Ops 6",
+        "Call of Duty: Black Ops 7",
+    ],
+    "Pokémon": [
+        "Pokémon Red / Blue",
+        "Pokémon Gold / Silver",
+        "Pokémon Ruby / Sapphire",
+        "Pokémon Diamond / Pearl",
+        "Pokémon Black / White",
+        "Pokémon Black 2 / White 2",
+        "Pokémon X / Y",
+        "Pokémon Sun / Moon",
+        "Pokémon Sword / Shield",
+        "Pokémon Legends: Arceus",
+        "Pokémon Scarlet / Violet",
+        "Pokémon Legends: Z-A",
+    ],
+    "Grand Theft Auto": [
+        "Grand Theft Auto",
+        "Grand Theft Auto 2",
+        "Grand Theft Auto III",
+        "Grand Theft Auto: Vice City",
+        "Grand Theft Auto: San Andreas",
+        "Grand Theft Auto IV",
+        "Grand Theft Auto V",
+    ],
+    "Minecraft": [
+        "Minecraft",
+    ],
+    "FIFA": [
+        "EA SPORTS FC 25",
+    ],
+    "Wii": [
+        "Wii Fit",
+        "Wii Play",
+        "Wii Sports",
+        "Wii Sports Resort",
+    ],
+    "Lego": [
+        "LEGO Batman: The Videogame",
+        "LEGO MARVEL Super Heroes",
+        "LEGO Star Wars: The Complete Saga",
+    ],
+    "The Sims": [
+        "The Sims",
+        "The Sims 4",
+    ],
+    "Assassin's Creed": [
+        "Assassin's Creed",
+        "Assassin's Creed II",
+        "Assassin's Creed: Brotherhood",
+        "Assassin's Creed Revelations",
+        "Assassin's Creed III",
+        "Assassin's Creed IV: Black Flag",
+        "Assassin's Creed Rogue",
+        "Assassin's Creed Unity",
+        "Assassin's Creed Syndicate",
+        "Assassin's Creed Origins",
+        "Assassin's Creed Odyssey",
+        "Assassin's Creed Valhalla",
+        "Assassin's Creed Mirage",
+        "Assassin's Creed Shadows",
+    ],
+    "Final Fantasy": [
+        "Final Fantasy",
+        "Final Fantasy II",
+        "Final Fantasy III",
+        "Final Fantasy IV",
+        "Final Fantasy V",
+        "Final Fantasy VI",
+        "Final Fantasy VII",
+        "Final Fantasy VIII",
+        "Final Fantasy IX",
+        "Final Fantasy X",
+        "Final Fantasy XI",
+        "Final Fantasy X-2",
+        "Final Fantasy XII",
+        "Final Fantasy XIII",
+        "Final Fantasy XIV",
+        "Final Fantasy XIII-2",
+        "Lightning Returns: Final Fantasy XIII",
+        "Final Fantasy XV",
+        "Final Fantasy XVI",
+    ],
+    "The Legend of Zelda": [
+        "The Legend of Zelda",
+        "Zelda II: The Adventure of Link",
+        "The Legend of Zelda: A Link to the Past",
+        "The Legend of Zelda: Link's Awakening",
+        "The Legend of Zelda: Ocarina of Time",
+        "The Legend of Zelda: Majora's Mask",
+        "The Legend of Zelda: Oracle of Seasons",
+        "The Legend of Zelda: Oracle of Ages",
+        "The Legend of Zelda: Four Swords",
+        "The Legend of Zelda: The Wind Waker",
+        "The Legend of Zelda: Four Swords Adventures",
+        "The Legend of Zelda: The Minish Cap",
+        "The Legend of Zelda: Twilight Princess",
+        "The Legend of Zelda: Phantom Hourglass",
+        "The Legend of Zelda: Spirit Tracks",
+        "The Legend of Zelda: Skyward Sword",
+        "The Legend of Zelda: A Link Between Worlds",
+        "The Legend of Zelda: Tri Force Heroes",
+        "The Legend of Zelda: Breath of the Wild",
+        "The Legend of Zelda: Tears of the Kingdom",
+        "The Legend of Zelda: Echoes of Wisdom",
+    ],
+    "Resident Evil": [
+        "Resident Evil",
+        "Resident Evil 2",
+        "Resident Evil 4",
+        "Resident Evil 5",
+        "Resident Evil 7: Biohazard",
+        "Resident Evil Village",
+    ],
+    "Sonic the Hedgehog": [
+        "Sonic the Hedgehog",
+        "Sonic the Hedgehog 2",
+        "Sonic CD",
+        "Sonic the Hedgehog 3",
+        "Sonic & Knuckles",
+        "Sonic Adventure",
+        "Sonic Adventure 2",
+        "Sonic Heroes",
+        "Shadow the Hedgehog",
+        "Sonic the Hedgehog (2006)",
+        "Sonic Unleashed",
+        "Sonic Colors",
+        "Sonic Generations",
+        "Sonic Lost World",
+        "Sonic Boom: Rise of Lyric",
+        "Sonic Mania",
+        "Sonic Forces",
+        "Sonic Frontiers",
+        "Sonic Superstars",
+        "Sonic X Shadow Generations",
+    ],
+    "Need for Speed": [
+        "Need for Speed: Hot Pursuit 2",
+        "Need for Speed: Underground",
+        "Need for Speed: Underground 2",
+        "Need for Speed: Most Wanted",
+        "Need for Speed: Carbon",
+        "Need for Speed: ProStreet",
+        "Need for Speed Heat",
+    ],
+    "NBA 2K": [
+        "NBA 2K 25",
+    ],
+    "Star Wars": [
+        "Star Wars Jedi: Fallen Order",
+        "Star Wars: Battlefront II (2005)",
+        "Star Wars: Battlefront II",
+        "Star Wars: Empire at War",
+        "Star Wars: Knight of the Old Republic",
+        "Star Wars: Knight of the Old Republic II - The Sith Lords",
+        "Star Wars: The Old Republic",
+        "LEGO Star Wars: The Complete Saga",
+    ],
+    "Madden NFL": [
+        "Madden NFL 08",
+    ],
+    "Monster Hunter": [
+        "Monster Hunter: World",
+        "Monster Hunter Rise",
+        "Monster Hunter Wilds",
+    ],
+    "eFootball": [
+        "eFootball",
+    ],
+    "Tomb Raider": [
+        "Tomb Raider",
+        "Rise of the Tomb Raider",
+        "Shadow of the Tomb Raider",
+    ],
+    "WWE 2K": [
+        "WWE 2K Battlegrounds",
+    ],
+    "Red Dead": [
+        "Red Dead Redemption",
+        "Red Dead Redemption 2",
+    ],
+    "Wizarding World": [
+        "Hogwarts Legacy",
+    ],
+    "Gran Turismo": [
+        "Gran Turismo 4",
+    ],
+    "Battlefield": [
+        "Battlefield 1942",
+        "Battlefield Vietnam",
+        "Battlefield 2",
+        "Battlefield 2142",
+        "Battlefield: Bad Company",
+        "Battlefield 1943",
+        "Battlefield: Bad Company 2",
+        "Battlefield 3",
+        "Battlefield 4",
+        "Battlefield Hardline",
+        "Battlefield 1",
+        "Battlefield V",
+        "Battlefield 2042",
+        "Battlefield 6",
+    ],
+    "Dragon Quest": [
+        "Dragon Quest VII",
+        "Dragon Quest XI",
+    ],
+    "Borderlands": [
+        "Borderlands",
+        "Borderlands 2",
+        "Borderlands: The Pre-Sequel",
+        "Borderlands 3",
+        "Borderlands 4",
+    ],
+    "Mortal Kombat": [
+        "Mortal Kombat 11",
+    ],
+    "Tom Clancy's": [
+        "Tom Clancy's Rainbow Six Siege",
+    ],
+    "Halo": [
+        "Halo: The Master Chief Collection",
+        "Halo Infinite",
+    ],
+    "Just Dance": [
+        "Just Dance 2024",
+    ],
+    "Animal Crossing": [
+        "Animal Crossing: New Horizons",
+    ],
+    "Super Smash Bros.": [
+        "Super Smash Bros. Brawl",
+        "Super Smash Bros. Melee",
+        "Super Smash Bros. Ultimate",
+    ],
+    "The Witcher": [
+        "The Witcher",
+        "The Witcher 2: Assassins of Kings",
+        "The Witcher 3: Wild Hunt",
+    ],
+    "Dragon Ball": [
+        "DRAGON BALL FighterZ",
+        "Dragon Ball Z: Budokai Tenkaichi 3",
+        "DRAGON BALL: Sparking! ZERO",
+    ],
+    "Worms": [
+        "Worms Armageddon",
+        "Worms WMD",
+    ],
+    "Crash Bandicoot": [
+        "Crash Bandicoot 4: It's About Time",
+    ],
+    "Civilization": [
+        "Sid Meier's Civilization V",
+        "Sid Meier's Civilization VI",
+    ],
+    "God of War": [
+        "God of War (2005)",
+        "God of War II",
+        "God of War III",
+        "God of War (2018)",
+        "God of War Ragnarök",
+    ],
+    "The Oregon Trail": [
+        "The Oregon Trail",
+    ],
+    "Pac-Man": [
+        "Pac-Man",
+    ],
+    "Metal Gear": [
+        "Metal Gear",
+        "Metal Gear 2: Solid Snake",
+        "Metal Gear Solid",
+        "Metal Gear Solid 2: Sons of Liberty",
+        "Metal Gear Solid 3: Snake Eater",
+        "Metal Gear Solid: Portable Ops",
+        "Metal Gear Solid 4: Guns of the Patriots",
+        "Metal Gear Solid: Peace Walker",
+        "Metal Gear Rising: Revengeance",
+        "Metal Gear Solid V: Ground Zeroes",
+        "Metal Gear Solid V: The Phantom Pain",
+    ],
+    "The Elder Scrolls": [
+        "The Elder Scrolls III: Morrowind",
+        "The Elder Scrolls IV: Oblivion",
+        "The Elder Scrolls V: Skyrim",
+        "The Elder Scrolls Online",
+    ],
+    "Spider-Man": [
+        "Marvel's Spider-Man",
+        "Marvel's Spider-Man: Miles Morales",
+        "Marvel's Spider-Man 2",
+    ],
+    "Tekken": [
+        "Tekken 8",
+    ],
+    "Street Fighter": [
+        "Street Fighter 6",
+    ],
+    "Bejeweled": [
+        "Bejeweled 3",
+    ],
+    "Far Cry": [
+        "Far Cry 3",
+        "Far Cry 4",
+        "Far Cry 5",
+    ],
+    "Diablo": [
+        "Diablo II",
+    ],
+    "Destiny": [
+        "Destiny 2",
+    ],
+    "Kirby": [
+        "Kirby: Planet Robobot",
+        "Kirby Air Riders",
+    ],
+    "Uncharted": [
+        "Uncharted: The Nathan Drake Collection",
+        "Uncharted 4: A Thief's End",
+    ],
+    "BioShock": [
+        "BioShock",
+        "BioShock 2",
+        "BioShock Infinite",
+    ],
+    "Megami Tensei": [
+        "Shin Megami Tensei: Digital Devil Saga 2",
+        "Shin Megami Tensei: Strange Journey",
+        "Shin Megami Tensei IV",
+        "Persona 2: Eternal Punishment",
+        "Persona 3",
+        "Persona 4",
+        "Persona 5",
+    ],
+    "Mega Man": [
+        "Mega Man X",
+        "Mega Man X4",
+        "Mega Man Zero 3",
+        "Mega Man 11",
+    ],
+    "Guitar Hero": [
+        "Guitar Hero III: Legends of Rock",
+    ],
+    "Gears of War": [
+        "Gears of War",
+    ],
+    "Medal of Honor": [
+        "Medal of Honor",
+    ],
+    "Fallout": [
+        "Fallout",
+        "Fallout 2",
+        "Fallout Tactics",
+        "Fallout 3",
+        "Fallout: New Vegas",
+        "Fallout Shelter",
+        "Fallout 4",
+        "Fallout 76",
+    ],
+    "Dark Souls": [
+        "Dark Souls III",
+    ],
+    "Total War": [
+        "Total War: Warhammer",
+        "Total War: Warhammer II",
+        "Total War: Three Kingdoms",
+        "Total War: Warhammer III",
+    ],
+    "Kingdom Hearts": [
+        "Kingdom Hearts",
+        "Kingdom Hearts II",
+        "Kingdom Hearts III",
+    ],
+    "Counter-Strike": [
+        "Counter-Strike",
+        "Counter-Strike: Source",
+        "Counter-Strike: Global Offensive",
+        "Counter-Strike 2",
+    ],
+    "Naruto": [
+        "NARUTO SHIPPUDEN: Ultimate Ninja STORM 4",
+    ],
+    "NBA Live": [
+        "NBA Live 19",
+    ],
+    "Batman": [
+        "LEGO Batman: The Videogame",
+        "Batman: Arkham Asylum",
+        "Batman: Arkham City",
+        "Batman: Arkham Origins",
+        "Batman: Arkham Knight",
+    ],
+    "Football Manager": [
+        "Football Manager 2024",
+    ],
+    "Brain Age": [
+        "Brain Age",
+    ],
+    "Horizon": [
+        "Horizon Forbidden West",
+    ],
+    "Devil May Cry": [
+        "Devil May Cry 3",
+        "Devil May Cry 5",
+    ],
+    "Saints Row": [
+        "Saints Row: The Third",
+    ],
+    "Gundam": [
+        "Mobile Suit Gundam: Battle Operation 2",
+    ],
+    "Splatoon": [
+        "Splatoon 3",
+    ],
+    "Tales": [
+        "Tales of Arise",
+    ],
+    "The Last of Us": [
+        "The Last of Us Part I",
+        "The Last of Us Part II",
+    ],
+    "Tony Hawk's": [
+        "Tony Hawk's Pro Skater 1 + 2",
+    ],
+    "Command & Conquer": [
+        "Command & Conquer: Red Alert 2",
+    ],
+    "James Bond": [
+        "GoldenEye 007",
+    ],
+    "The Walking Dead": [
+        "The Walking Dead: The Telltale Definitive Series",
+    ],
+    "Nintendogs": [
+        "Nintendogs + Cats",
+    ],
+    "Like a Dragon": [
+        "Yakuza 0",
+    ],
+    "Half-Life": [
+        "Half-Life",
+        "Half-Life 2",
+        "Half-Life: Alyx",
+    ],
+    "Ratchet & Clank": [
+        "Ratchet & Clank: Up Your Arsenal",
+        "Ratchet & Clank: Rift Apart",
+    ],
+    "Rayman": [
+        "Rayman Legends",
+    ],
+    "Power Pros": [
+        "eBaseball Powerful Pro Yakyuu 2024",
+    ],
+    "Dying Light": [
+        "Dying Light",
+        "Dying Light 2: Stay Human",
+    ],
+    "Tiger Woods PGA Tour": [
+        "PGA Tour 2k23",
+    ],
+    "Age of Empires": [
+        "Age of Empires II",
+    ],
+    "Mystery Dungeon": [
+        "Pokémon Mystery Dungeon: Rescue Team DX",
+    ],
+    "Petz": [
+        "Petz Dogz 2",
+    ],
+    "Yu-Gi-Oh!": [
+        "Yu-Gi-Oh! Duel Links",
+        "Yu-Gi-Oh! Master Duel",
+    ],
+    "Metroid": [
+        "Metroid Dread",
+    ],
+    "Microsoft Flight Simulator": [
+        "Microsoft Flight Simulator (2020)",
+    ],
+    "Dynasty Warriors": [
+        "DYNASTY WARRIORS: ORIGIN",
+    ],
+    "Imagine": [
+        "Imagine: Party Babyz",
+    ],
+    "Super Robot Wars": [
+        "Super Robot Wars 30",
+    ],
+    "Prince of Persia": [
+        "Prince of Persia: The Sands of Time",
+    ],
+    "Castlevania": [
+        "Castlevania: Symphony of the Night",
+    ],
+    "Frogger": [
+        "Frogger",
+    ],
+    "J.B. Harold": [
+        "J.B. Harold Murder Club",
+    ],
+    "Lemmings": [
+        "Lemmings",
+    ],
+    "Simple": [
+        "Simple 1500 Series",
+    ],
+    "SingStar": [
+        "SingStar",
+    ],
+    "SpongeBob SquarePants": [
+        "SpongeBob SquarePants: Battle for Bikini Bottom - Rehydrated",
+    ],
+    "Spyro": [
+        "Spyro Reignited Trilogy",
+    ],
+    "Mass Effect": [
+        "Mass Effect Legendary Edition",
+    ],
+    "SimCity": [
+        "SimCity 4",
+    ],
+    "Watch Dogs": [
+        "Watch Dogs",
+        "Watch Dogs 2",
+    ],
+    "Ace Combat": [
+        "Ace Combat 7: Skies Unknown",
+    ],
+    "Fire Emblem": [
+        "Fire Emblem: Three Houses",
+    ],
 }
 
 
 def scrape(page) -> list[dict]:
-    """Scrape best-selling franchises from Wikipedia."""
+    """Scrape best-selling franchises from Wikipedia.
+
+    Returns list of games (not franchises) with their franchise rank.
+    """
     print("Loading Wikipedia franchises page...")
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     time.sleep(3)
 
-    franchises = []
-    seen = set()
+    games = []
+    seen_games = set()
+    franchises_processed = 0
 
     # Find all wikitable tables on the page
     tables = page.query_selector_all("table.wikitable")
@@ -155,7 +666,7 @@ def scrape(page) -> list[dict]:
         rows = table.query_selector_all("tbody tr")
 
         for row in rows:
-            if len(franchises) >= MAX_FRANCHISES:
+            if franchises_processed >= MAX_FRANCHISES:
                 break
 
             try:
@@ -177,51 +688,41 @@ def scrape(page) -> list[dict]:
                 # Clean up name (remove citations like [a], [1], etc.)
                 franchise = re.sub(r"\[.*?\]", "", franchise).strip()
 
-                if not franchise or franchise in seen:
+                if not franchise:
                     continue
 
-                seen.add(franchise)
-                rank = len(franchises) + 1
+                franchises_processed += 1
+                franchise_rank = franchises_processed
 
-                # Get patterns for this franchise
-                patterns = FRANCHISE_PATTERNS.get(franchise, [])
-                # Always add the franchise name itself
-                patterns_set = set(patterns)
-                patterns_set.add(franchise.lower())
-                patterns = sorted(list(patterns_set))
+                # Find all games for this franchise
+                franchise_titles = FRANCHISE_GAMES.get(franchise, [])
 
-                franchises.append({
-                    "franchise": franchise,
-                    "rank": rank,
-                    "patterns": patterns,
-                })
-                print(f"  [{rank}] {franchise} -> {patterns}")
+                if franchise_titles:
+                    print(f"  [{franchise_rank}] {franchise} -> {len(franchise_titles)} games")
+                    for title in franchise_titles:
+                        # Avoid duplicates (a game might be in multiple franchises)
+                        if title not in seen_games:
+                            seen_games.add(title)
+                            games.append({"title": title, "rank": franchise_rank})
+                else:
+                    print(f"  [{franchise_rank}] {franchise} -> no games in mapping")
 
             except Exception as e:
                 continue
 
-        if len(franchises) >= MAX_FRANCHISES:
+        if franchises_processed >= MAX_FRANCHISES:
             break
 
-    print(f"Final: {len(franchises)} franchises")
-    return franchises
+    print(f"Final: {len(games)} games from {franchises_processed} franchises")
+    return games
 
 
-def save(franchises: list[dict], min_franchises: int = 10):
-    """Save franchise data to JSON.
-
-    Safety: Refuses to save if count is below minimum.
-    """
-    if len(franchises) < min_franchises:
-        print(f"SKIPPED SAVE: Only {len(franchises)} franchises (minimum {min_franchises})")
-        return
-
-    # For franchises, we don't do the curr/prev rotation since the list is stable
-    # and we mainly care about the patterns for matching
-    with open(OUTPUT_FILE, "w") as f:
-        json.dump(franchises, f, indent=2)
-
-    print(f"Saved {len(franchises)} franchises to {OUTPUT_FILE}")
+def save(games: list[dict]):
+    """Save games using shared utility (with curr/prev rank tracking)."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from fetch_utils import save_games
+    save_games(games, OUTPUT_FILE, min_games=10)
 
 
 if __name__ == "__main__":
@@ -230,6 +731,6 @@ if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.firefox.launch(headless=True)
         page = browser.new_page()
-        franchises = scrape(page)
-        save(franchises)
+        games = scrape(page)
+        save(games)
         browser.close()
