@@ -28,9 +28,6 @@ video_game_interface/
 │   ├── fetch.py                         # Orchestrates all ranking scrapers
 │   ├── merge.py                         # Combines rankings and deduplicates games
 │   └── registry.py                      # Game/ranking models with cached lookup
-├── links/                               # Per-game external links management
-│   ├── utils.py
-│   └── links.json                       # Database
 ├── play/                                # Game launching and process management
 │   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass)
 │   ├── process.py                       # Subprocess execution and monitoring
@@ -47,12 +44,10 @@ video_game_interface/
 │   │   ├── dialog/
 │   │   │   ├── art_picker.py            # Select artwork for game
 │   │   │   ├── sync_conflict.py         # Resolve save sync conflicts
-│   │   │   ├── links.py                 # Add/edit custom game links (wiki, guides, etc.)
 │   │   │   └── launch_settings.py       # Configure per-game launch settings
 │   │   ├── sidebar.py                   # Game list (searchable, filterable)
 │   │   ├── detail.py                    # Game detail and launch panel
 │   │   ├── hero.py                      # Large game artwork display
-│   │   ├── links.py                     # External links widget
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Save sync status indicator
 │   │   ├── nextcloud_status.py          # Cloud sync status

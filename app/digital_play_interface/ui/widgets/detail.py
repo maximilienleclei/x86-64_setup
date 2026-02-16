@@ -17,7 +17,6 @@ from ..theme import (
 )
 from .hero import HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
 from .rank_table import RankingsTable
-from .links import GameLinksSection
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 
 
@@ -165,17 +164,9 @@ class GameDetail(QScrollArea):
         # Gap between buttons and info section
         content_layout.addSpacing(24)
 
-        # Rankings and Links side by side
-        info_row = QHBoxLayout()
-        info_row.setSpacing(24)
-
+        # Rankings
         self.rankings_table = RankingsTable()
-        info_row.addWidget(self.rankings_table, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-
-        self.links_section = GameLinksSection()
-        info_row.addWidget(self.links_section, 1, Qt.AlignmentFlag.AlignTop)
-
-        content_layout.addLayout(info_row)
+        content_layout.addWidget(self.rankings_table)
 
         content_layout.addStretch()
 
@@ -187,7 +178,6 @@ class GameDetail(QScrollArea):
             self.title_label.hide()
             self.container.clear()
             self.rankings_table.set_game(None)
-            self.links_section.set_game(None)
             self.play_btn.hide()
             self.setup_btn.hide()
             self.change_cover_btn.hide()
@@ -201,7 +191,6 @@ class GameDetail(QScrollArea):
         self.container.clear()
 
         self.rankings_table.set_game(game)
-        self.links_section.set_game(game.normalized_title)
 
         self.play_btn.show()
         self.setup_btn.show()
