@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from saves.nextcloud import SyncStatus
+from save.nextcloud import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
     TEXT, TEXT_SECONDARY, ACCENT, BACKGROUND_HOVER,

@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from art.utils import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
+from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT,

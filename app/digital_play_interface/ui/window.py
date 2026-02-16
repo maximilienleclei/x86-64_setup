@@ -10,12 +10,12 @@ from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessa
 
 from library import Game, get_all_games
 from play.config import has_config
-from saves.nextcloud import StatusPoller as NextcloudPoller, SyncStatus
-from saves.sessions import SyncState, ConflictInfo
+from save.nextcloud import StatusPoller as NextcloudPoller, SyncStatus
+from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, launch_game
-from .widgets import Sidebar, GameDetail, LudusaviStatus
-from .widgets.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
+from .widget import Sidebar, GameDetail, LudusaviStatus
+from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")

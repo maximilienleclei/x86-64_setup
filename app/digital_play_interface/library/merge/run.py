@@ -23,10 +23,10 @@ from pathlib import Path
 # Paths
 LIBRARY_DIR = Path(__file__).parent.parent
 MERGE_DIR = Path(__file__).parent
-INPUT_DIR = LIBRARY_DIR / "fetch" / "sources"
+INPUT_DIR = LIBRARY_DIR / "fetch" / "source"
 FIX_FILE = MERGE_DIR / "fix.json"
 OUTPUT_FILE = MERGE_DIR / "library.json"
-ADDITIONAL_FILE = MERGE_DIR / "additional_collections.json"
+ADDITIONAL_FILE = MERGE_DIR / "extra.json"
 
 
 def normalize_title(title: str) -> str:

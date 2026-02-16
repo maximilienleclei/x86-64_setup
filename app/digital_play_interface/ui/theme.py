@@ -376,7 +376,7 @@ def _create_combo_arrow() -> str:
     from PyQt6.QtGui import QPixmap, QPainter, QColor, QPolygonF
     from PyQt6.QtCore import QPointF, Qt
 
-    path = Path(__file__).parent / "assets" / "combo_arrow.png"
+    path = Path(__file__).parent / "asset" / "combo_arrow.png"
     path.parent.mkdir(exist_ok=True)
     pixmap = QPixmap(8, 5)
     pixmap.fill(QColor(0, 0, 0, 0))

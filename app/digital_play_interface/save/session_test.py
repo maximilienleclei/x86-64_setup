@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from .sessions import (
+from .session import (
     SaveSession,
     SessionStorage,
     SyncAnalyzer,

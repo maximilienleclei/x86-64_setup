@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
-from saves.ludusavi import (
+from save.ludusavi import (
     is_available,
     backup_game,
     restore_game,
@@ -13,7 +13,7 @@ from saves.ludusavi import (
     restore_all,
     ensure_config,
 )
-from saves.sessions import (
+from save.session import (
     SessionStorage,
     SessionTracker,
     SyncAnalyzer,
@@ -24,7 +24,7 @@ from saves.sessions import (
 
 log = logging.getLogger("ui.interface.saves")
 
-BACKUP_PATH = Path.home() / "cloud" / "video_game_interface" / "saves" / "data"
+BACKUP_PATH = Path.home() / "cloud" / "video_game_interface" / "save" / "data"
 PREFIXES_PATH = Path.home() / "local" / "proton_prefixes"
 
 

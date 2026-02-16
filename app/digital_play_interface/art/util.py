@@ -10,10 +10,10 @@ STEAMGRIDDB_API = "https://www.steamgriddb.com/api/v2"
 API_KEY = ""
 
 DATA_DIR = Path(__file__).parent / "data"
-COVERS_DIR = DATA_DIR / "covers"
-ICONS_DIR = DATA_DIR / "icons"
-LOGOS_DIR = DATA_DIR / "logos"
-ALIASES_FILE = Path(__file__).parent / "aliases.json"
+COVERS_DIR = DATA_DIR / "cover"
+ICONS_DIR = DATA_DIR / "icon"
+LOGOS_DIR = DATA_DIR / "logo"
+ALIASES_FILE = Path(__file__).parent / "alias.json"
 
 
 def _get_hash_name(normalized_title: str) -> str:

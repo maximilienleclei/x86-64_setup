@@ -8,7 +8,7 @@ import logging
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
-from art.utils import fetch_hero, fetch_icon, fetch_logo, get_hero_path, get_icon_path, get_logo_path
+from art.util import fetch_hero, fetch_icon, fetch_logo, get_hero_path, get_icon_path, get_logo_path
 
 log = logging.getLogger("ui.interface.art")
 

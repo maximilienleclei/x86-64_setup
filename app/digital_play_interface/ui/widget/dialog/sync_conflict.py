@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
 )
 
-from saves.sessions import ConflictInfo, SaveSession
+from save.session import ConflictInfo, SaveSession
 from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, TEXT_SECONDARY, ACCENT
 
 log = logging.getLogger("ui.widgets.sync_conflict")

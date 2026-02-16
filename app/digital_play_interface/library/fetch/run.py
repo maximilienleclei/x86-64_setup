@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import setup_playwright_browsers
 
-SCRIPT_DIR = Path(__file__).parent / "sources"
+SCRIPT_DIR = Path(__file__).parent / "source"
 
 SCRAPERS = [
     ("Backloggd (slow - visits each game page)", [
