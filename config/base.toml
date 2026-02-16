@@ -53,6 +53,7 @@ extra = [
     "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
     "ludusavi-bin",
     "nextcloud-client",
+    "noto-fonts-cjk",
     "nodejs",
     "npm",
     "plasma-meta",          # Without: no desktop environment (no GUI)
