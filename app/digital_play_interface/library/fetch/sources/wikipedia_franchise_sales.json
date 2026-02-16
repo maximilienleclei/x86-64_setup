@@ -1,5 +1,15 @@
 [
   {
+    "title": "Super Mario Maker 2",
+    "curr_rank": -1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Call of Duty: World at War",
+    "curr_rank": -1,
+    "prev_rank": 3
+  },
+  {
     "title": "Donkey Kong",
     "curr_rank": 1,
     "prev_rank": 1
@@ -15,32 +25,17 @@
     "prev_rank": 1
   },
   {
-    "title": "Super Mario Bros.: The Lost Levels",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Super Mario Bros. 2",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Super Mario Bros. 3",
     "curr_rank": 1,
     "prev_rank": 1
   },
   {
-    "title": "Super Mario World",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Super Mario Kart",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Super Mario All-Stars",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "Super Mario World",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -70,27 +65,12 @@
     "prev_rank": 1
   },
   {
-    "title": "Mario Kart 64",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Super Mario RPG: Legend of the Seven Stars",
     "curr_rank": 1,
     "prev_rank": 1
   },
   {
     "title": "Paper Mario",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario Party",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario Party 2",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -105,22 +85,7 @@
     "prev_rank": 1
   },
   {
-    "title": "Mario Kart: Double Dash!!",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario & Luigi: Superstar Saga",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Paper Mario: The Thousand-Year Door",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario Party 6",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -131,11 +96,6 @@
   },
   {
     "title": "New Super Mario Bros.",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Super Paper Mario",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -180,22 +140,7 @@
     "prev_rank": 1
   },
   {
-    "title": "New Super Mario Bros. 2",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "New Super Mario Bros. U",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Luigi's Mansion: Dark Moon",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Super Mario 3D World",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -215,22 +160,7 @@
     "prev_rank": 1
   },
   {
-    "title": "Super Mario Maker",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Paper Mario: Color Splash",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Super Mario Odyssey",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario + Rabbids Kingdom Battle",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -240,47 +170,12 @@
     "prev_rank": 1
   },
   {
-    "title": "Super Mario Maker 2",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Paper Mario: The Origami King",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario Kart Live: Home Circuit",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Super Mario 3D World + Bowser's Fury",
     "curr_rank": 1,
     "prev_rank": 1
   },
   {
-    "title": "Mario Party Superstars",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario Strikers: Battle League",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Mario + Rabbids Sparks of Hope",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
     "title": "Super Mario Bros. Wonder",
-    "curr_rank": 1,
-    "prev_rank": 1
-  },
-  {
-    "title": "Super Mario RPG",
     "curr_rank": 1,
     "prev_rank": 1
   },
@@ -295,9 +190,9 @@
     "prev_rank": 1
   },
   {
-    "title": "Mario & Luigi: Brothership",
-    "curr_rank": 1,
-    "prev_rank": 1
+    "title": "Tetris (Game Boy)",
+    "curr_rank": 2,
+    "prev_rank": 2
   },
   {
     "title": "Tetris Effect: Connected",
@@ -310,22 +205,7 @@
     "prev_rank": 3
   },
   {
-    "title": "Call of Duty 2",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty 3",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
     "title": "Call of Duty 4: Modern Warfare",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: World at War",
     "curr_rank": 3,
     "prev_rank": 3
   },
@@ -345,37 +225,7 @@
     "prev_rank": 3
   },
   {
-    "title": "Call of Duty: Black Ops II",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Ghosts",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Advanced Warfare",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Black Ops III",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Infinite Warfare",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
     "title": "Call of Duty: WWII",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Black Ops 4",
     "curr_rank": 3,
     "prev_rank": 3
   },
@@ -390,27 +240,7 @@
     "prev_rank": 3
   },
   {
-    "title": "Call of Duty: Vanguard",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Modern Warfare II",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Modern Warfare III",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
     "title": "Call of Duty: Black Ops 6",
-    "curr_rank": 3,
-    "prev_rank": 3
-  },
-  {
-    "title": "Call of Duty: Black Ops 7",
     "curr_rank": 3,
     "prev_rank": 3
   },
@@ -430,7 +260,22 @@
     "prev_rank": 4
   },
   {
+    "title": "Pok\u00e9mon FireRed Version",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
     "title": "Pok\u00e9mon Diamond / Pearl",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon Mystery Dungeon: Explorers of Sky",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Pok\u00e9mon SoulSilver Version",
     "curr_rank": 4,
     "prev_rank": 4
   },
@@ -455,6 +300,11 @@
     "prev_rank": 4
   },
   {
+    "title": "Pok\u00e9mon Go",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
     "title": "Pok\u00e9mon Sword / Shield",
     "curr_rank": 4,
     "prev_rank": 4
@@ -468,26 +318,6 @@
     "title": "Pok\u00e9mon Scarlet / Violet",
     "curr_rank": 4,
     "prev_rank": 4
-  },
-  {
-    "title": "Pok\u00e9mon Legends: Z-A",
-    "curr_rank": 4,
-    "prev_rank": 4
-  },
-  {
-    "title": "Grand Theft Auto",
-    "curr_rank": 5,
-    "prev_rank": 5
-  },
-  {
-    "title": "Grand Theft Auto 2",
-    "curr_rank": 5,
-    "prev_rank": 5
-  },
-  {
-    "title": "Grand Theft Auto III",
-    "curr_rank": 5,
-    "prev_rank": 5
   },
   {
     "title": "Grand Theft Auto: Vice City",
@@ -570,11 +400,6 @@
     "prev_rank": 11
   },
   {
-    "title": "Assassin's Creed II",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
     "title": "Assassin's Creed: Brotherhood",
     "curr_rank": 11,
     "prev_rank": 11
@@ -590,22 +415,7 @@
     "prev_rank": 11
   },
   {
-    "title": "Assassin's Creed IV: Black Flag",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
-    "title": "Assassin's Creed Rogue",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
     "title": "Assassin's Creed Unity",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
-    "title": "Assassin's Creed Syndicate",
     "curr_rank": 11,
     "prev_rank": 11
   },
@@ -620,57 +430,17 @@
     "prev_rank": 11
   },
   {
-    "title": "Assassin's Creed Valhalla",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
-    "title": "Assassin's Creed Mirage",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
-    "title": "Assassin's Creed Shadows",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
-    "title": "Final Fantasy",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy II",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
     "title": "Final Fantasy III",
     "curr_rank": 12,
     "prev_rank": 12
   },
   {
-    "title": "Final Fantasy IV",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy V",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy VI",
+    "title": "Final Fantasy Tactics",
     "curr_rank": 12,
     "prev_rank": 12
   },
   {
     "title": "Final Fantasy VII",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy VIII",
     "curr_rank": 12,
     "prev_rank": 12
   },
@@ -685,37 +455,7 @@
     "prev_rank": 12
   },
   {
-    "title": "Final Fantasy XI",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy X-2",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy XII",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy XIII",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy XIV",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy XIII-2",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Lightning Returns: Final Fantasy XIII",
+    "title": "Final Fantasy XIV Online",
     "curr_rank": 12,
     "prev_rank": 12
   },
@@ -723,21 +463,6 @@
     "title": "Final Fantasy XV",
     "curr_rank": 12,
     "prev_rank": 12
-  },
-  {
-    "title": "Final Fantasy XVI",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "The Legend of Zelda",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "Zelda II: The Adventure of Link",
-    "curr_rank": 13,
-    "prev_rank": 13
   },
   {
     "title": "The Legend of Zelda: A Link to the Past",
@@ -760,32 +485,7 @@
     "prev_rank": 13
   },
   {
-    "title": "The Legend of Zelda: Oracle of Seasons",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: Oracle of Ages",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: Four Swords",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
     "title": "The Legend of Zelda: The Wind Waker",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: Four Swords Adventures",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: The Minish Cap",
     "curr_rank": 13,
     "prev_rank": 13
   },
@@ -795,27 +495,7 @@
     "prev_rank": 13
   },
   {
-    "title": "The Legend of Zelda: Phantom Hourglass",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: Spirit Tracks",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: Skyward Sword",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
     "title": "The Legend of Zelda: A Link Between Worlds",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
-    "title": "The Legend of Zelda: Tri Force Heroes",
     "curr_rank": 13,
     "prev_rank": 13
   },
@@ -870,72 +550,7 @@
     "prev_rank": 15
   },
   {
-    "title": "Sonic the Hedgehog 2",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic CD",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
     "title": "Sonic the Hedgehog 3",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic & Knuckles",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Adventure",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Adventure 2",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Heroes",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Shadow the Hedgehog",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic the Hedgehog (2006)",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Unleashed",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Colors",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Generations",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Lost World",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Boom: Rise of Lyric",
     "curr_rank": 15,
     "prev_rank": 15
   },
@@ -945,22 +560,7 @@
     "prev_rank": 15
   },
   {
-    "title": "Sonic Forces",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Frontiers",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic Superstars",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
-    "title": "Sonic X Shadow Generations",
+    "title": "The Murder of Sonic the Hedgehog",
     "curr_rank": 15,
     "prev_rank": 15
   },
@@ -1015,11 +615,6 @@
     "prev_rank": 18
   },
   {
-    "title": "Star Wars: Battlefront II",
-    "curr_rank": 18,
-    "prev_rank": 18
-  },
-  {
     "title": "Star Wars: Empire at War",
     "curr_rank": 18,
     "prev_rank": 18
@@ -1036,6 +631,11 @@
   },
   {
     "title": "Star Wars: The Old Republic",
+    "curr_rank": 18,
+    "prev_rank": 18
+  },
+  {
+    "title": "Star Wars: Battlefront II (2017)",
     "curr_rank": 18,
     "prev_rank": 18
   },
@@ -1105,56 +705,6 @@
     "prev_rank": 26
   },
   {
-    "title": "Battlefield 1942",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield Vietnam",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield 2",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield 2142",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield: Bad Company",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield 1943",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield: Bad Company 2",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield 3",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield 4",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "Battlefield Hardline",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
     "title": "Battlefield 1",
     "curr_rank": 27,
     "prev_rank": 27
@@ -1175,12 +725,12 @@
     "prev_rank": 27
   },
   {
-    "title": "Dragon Quest VII",
+    "title": "Dragon Quest VIII: Journey of the Cursed King",
     "curr_rank": 28,
     "prev_rank": 28
   },
   {
-    "title": "Dragon Quest XI",
+    "title": "Dragon Quest XI: Echoes of an Elusive Age",
     "curr_rank": 28,
     "prev_rank": 28
   },
@@ -1350,16 +900,6 @@
     "prev_rank": 43
   },
   {
-    "title": "Metal Gear",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
-    "title": "Metal Gear 2: Solid Snake",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
     "title": "Metal Gear Solid",
     "curr_rank": 44,
     "prev_rank": 44
@@ -1375,27 +915,7 @@
     "prev_rank": 44
   },
   {
-    "title": "Metal Gear Solid: Portable Ops",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
-    "title": "Metal Gear Solid 4: Guns of the Patriots",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
-    "title": "Metal Gear Solid: Peace Walker",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
     "title": "Metal Gear Rising: Revengeance",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
-    "title": "Metal Gear Solid V: Ground Zeroes",
     "curr_rank": 44,
     "prev_rank": 44
   },
@@ -1585,17 +1105,7 @@
     "prev_rank": 60
   },
   {
-    "title": "Fallout",
-    "curr_rank": 61,
-    "prev_rank": 61
-  },
-  {
     "title": "Fallout 2",
-    "curr_rank": 61,
-    "prev_rank": 61
-  },
-  {
-    "title": "Fallout Tactics",
     "curr_rank": 61,
     "prev_rank": 61
   },
@@ -1660,11 +1170,6 @@
     "prev_rank": 64
   },
   {
-    "title": "Kingdom Hearts III",
-    "curr_rank": 64,
-    "prev_rank": 64
-  },
-  {
     "title": "Counter-Strike",
     "curr_rank": 65,
     "prev_rank": 65
@@ -1725,7 +1230,7 @@
     "prev_rank": 70
   },
   {
-    "title": "Horizon Forbidden West",
+    "title": "Horizon Zero Dawn",
     "curr_rank": 71,
     "prev_rank": 71
   },
@@ -1745,7 +1250,7 @@
     "prev_rank": 73
   },
   {
-    "title": "Mobile Suit Gundam: Battle Operation 2",
+    "title": "Gundam Breaker 4",
     "curr_rank": 74,
     "prev_rank": 74
   },
@@ -1755,7 +1260,7 @@
     "prev_rank": 75
   },
   {
-    "title": "Tales of Arise",
+    "title": "Tales of Vesperia",
     "curr_rank": 76,
     "prev_rank": 76
   },
@@ -1855,7 +1360,7 @@
     "prev_rank": 90
   },
   {
-    "title": "Pok\u00e9mon Mystery Dungeon: Rescue Team DX",
+    "title": "Shiren the Wanderer: The Mystery Dungeon of Serpentcoil Island",
     "curr_rank": 91,
     "prev_rank": 91
   },
