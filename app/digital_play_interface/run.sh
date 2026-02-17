@@ -17,6 +17,13 @@ MARKER="/tmp/game_launcher_restart"
 
 # Activate venv if it exists
 if [ -f venv/bin/activate ]; then
+    # Nextcloud doesn't sync symlinks — recreate python symlinks if missing
+    if [ ! -e venv/bin/python ]; then
+        py_version=$(grep -oP 'version = \K.*' venv/pyvenv.cfg)
+        ln -sf "/usr/bin/python${py_version}" "venv/bin/python${py_version}"
+        ln -sf "python${py_version}" venv/bin/python3
+        ln -sf python3 venv/bin/python
+    fi
     source venv/bin/activate
 elif [ -f ~/video_games_venv/bin/activate ]; then
     source ~/video_games_venv/bin/activate
