@@ -160,7 +160,7 @@ def get_machine_name() -> str:
 # === Storage ===
 
 class SessionStorage:
-    SESSIONS_DIR = "sessions"
+    SESSIONS_DIR = "session"
 
     def __init__(self, backup_base_path: Path, machine_name: str):
         self._backup_base_path = backup_base_path

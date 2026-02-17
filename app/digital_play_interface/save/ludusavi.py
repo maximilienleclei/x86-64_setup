@@ -1,6 +1,7 @@
 """Ludusavi CLI wrapper for save game backup/restore."""
 
 import json
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,8 +47,20 @@ def _parse_response(output: str) -> dict | None:
         return None
 
 
-def backup_game(game_title: str, force: bool = True) -> OperationResult:
-    """Backup saves for a specific game."""
+def _ludusavi_sanitize(name: str) -> str:
+    """Approximate ludusavi's directory name sanitization."""
+    for char in ['/', '\\', '?', '*', '"', '<', '>', '|', ':']:
+        name = name.replace(char, '_')
+    return name
+
+
+def backup_game(game_title: str, backup_base_path: Path | None = None, force: bool = True) -> OperationResult:
+    """Backup saves for a specific game.
+
+    If backup_base_path is provided, renames the ludusavi-created directory
+    to match sanitize_game_title(game_title) when ludusavi uses a different
+    canonical name.
+    """
     args = ["backup", "--api"]
     if force:
         args.append("--force")
@@ -62,6 +75,27 @@ def backup_game(game_title: str, force: bool = True) -> OperationResult:
         return OperationResult(success=True, games_processed=1, games_total=1)
 
     processed = response.get("overall", {}).get("processedGames", 0)
+
+    # Ludusavi sanitizes directory names (e.g. ':' -> '_') but we want
+    # the display_title as the folder name. Move contents from ludusavi's
+    # directory into the expected one, then remove ludusavi's.
+    if backup_base_path and processed > 0:
+        expected_path = backup_base_path / sanitize_game_title(game_title)
+        for ludusavi_name in response.get("games", {}):
+            candidate = backup_base_path / _ludusavi_sanitize(ludusavi_name)
+            if candidate.exists() and candidate != expected_path:
+                expected_path.mkdir(parents=True, exist_ok=True)
+                for item in candidate.iterdir():
+                    dest = expected_path / item.name
+                    if dest.exists():
+                        if dest.is_dir():
+                            shutil.rmtree(dest)
+                        else:
+                            dest.unlink()
+                    item.rename(dest)
+                candidate.rmdir()
+                break
+
     return OperationResult(
         success=True,
         games_processed=processed,
@@ -236,10 +270,8 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path) -> bool:
 
 
 def sanitize_game_title(title: str) -> str:
-    """Sanitize a game title for use as a folder name."""
-    for char in ['/', '\\', '?', '*', '"', '<', '>', '|', ':']:
-        title = title.replace(char, '_')
-    return title
+    """Sanitize a game title for use as a folder name (Linux)."""
+    return title.replace('/', '_')
 
 
 @dataclass

@@ -51,7 +51,7 @@ class _BackupWorker(QThread):
             result = backup_all()
             self.finished.emit("__all__", result)
         elif self.game_title:
-            result = backup_game(self.game_title)
+            result = backup_game(self.game_title, backup_base_path=BACKUP_PATH)
             if result.success and self._session_tracker and self._storage:
                 self._session_tracker.create_session(self.game_title)
                 self._storage.clear_needs_backup(self.game_title)

@@ -87,7 +87,7 @@ def create_session_files(
     game_folder = backup_path / sanitize_game_title(game_title)
     game_folder.mkdir(parents=True, exist_ok=True)
 
-    sessions_dir = game_folder / "sessions"
+    sessions_dir = game_folder / "session"
     sessions_dir.mkdir(parents=True, exist_ok=True)
 
     session_folder = sessions_dir / session_id
@@ -490,13 +490,13 @@ class TestDirtyFlag:
 class TestSanitizeGameTitle:
     """Tests for sanitize_game_title function."""
 
-    def test_colon_replaced(self):
-        """Colons replaced with underscores."""
-        assert sanitize_game_title("The Witcher 3: Wild Hunt") == "The Witcher 3_ Wild Hunt"
+    def test_colon_preserved(self):
+        """Colons are valid on Linux and preserved."""
+        assert sanitize_game_title("The Witcher 3: Wild Hunt") == "The Witcher 3: Wild Hunt"
 
-    def test_multiple_invalid_chars(self):
-        """All invalid characters replaced."""
-        assert sanitize_game_title('Game: "Test" <1>') == "Game_ _Test_ _1_"
+    def test_slash_replaced(self):
+        """Slashes replaced with underscores."""
+        assert sanitize_game_title("Game/Test") == "Game_Test"
 
     def test_clean_title_unchanged(self):
         """Clean titles unchanged."""
