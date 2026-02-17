@@ -4,23 +4,52 @@
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
-STORAGE_BASE = "/home/maximilienleclei/local/storage"
+
+def _find_steam_path() -> Path | None:
+    """Find the Steam installation directory."""
+    for path in [
+        Path("/home/maximilienleclei/.local/share/Steam"),
+        Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
+    ]:
+        if (path / "steamapps" / "libraryfolders.vdf").exists():
+            return path
+    return None
+
+
+def _discover_library_folders(steam_path: Path) -> list[Path]:
+    """Parse libraryfolders.vdf to find all Steam library steamapps dirs."""
+    vdf_path = steam_path / "steamapps" / "libraryfolders.vdf"
+    if not vdf_path.exists():
+        return []
+    try:
+        content = vdf_path.read_text()
+    except OSError:
+        return []
+    folders = []
+    for match in re.finditer(r'"path"\s+"(.+?)"', content):
+        steamapps = Path(match.group(1)) / "steamapps"
+        if steamapps.is_dir():
+            folders.append(steamapps)
+    return folders
+
 
 def scan_steam_manifests():
     """Scan all Steam appmanifest files and extract games."""
+    steam_path = _find_steam_path()
+    if not steam_path:
+        return {}
+
     games = {}
-
-    # Check all possible storage drives
-    for drive in ['g', 'h', 'i', 'j', 'k', 'l', 'm']:
-        steamapps = os.path.join(STORAGE_BASE, drive, 'play/steam/steamapps')
-
-        if not os.path.isdir(steamapps):
+    for steamapps in _discover_library_folders(steam_path):
+        try:
+            entries = os.listdir(steamapps)
+        except OSError:
             continue
 
-        # Scan appmanifest files
-        for filename in os.listdir(steamapps):
+        for filename in entries:
             if not (filename.startswith("appmanifest_") and filename.endswith(".acf")):
                 continue
 
@@ -29,19 +58,14 @@ def scan_steam_manifests():
                 with open(manifest_path) as f:
                     content = f.read()
 
-                # Extract game name
                 name_match = re.search(r'"name"\s+"(.+?)"', content)
-                # Extract app ID
                 appid_match = re.search(r'"appid"\s+"(\d+)"', content)
-                # Extract StateFlags to determine installation status
                 stateflags_match = re.search(r'"StateFlags"\s+"(\d+)"', content)
 
                 if name_match and appid_match:
                     appid = appid_match.group(1)
                     name = name_match.group(1)
                     stateflags = int(stateflags_match.group(1)) if stateflags_match else 4
-
-                    # StateFlags: 4 = installed, others = not installed
                     is_installed = bool(stateflags & 4)
 
                     games[name] = {
@@ -50,7 +74,7 @@ def scan_steam_manifests():
                         "stateflags": stateflags
                     }
             except Exception as e:
-                print(f"Warning: Error reading {filename}: {e}", file=__import__('sys').stderr)
+                print(f"Warning: Error reading {filename}: {e}", file=sys.stderr)
 
     return games
 

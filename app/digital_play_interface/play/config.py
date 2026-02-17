@@ -237,21 +237,21 @@ def has_config(normalized_title: str) -> bool:
 
 # --- Installation detection ---
 
-_STEAM_GAMES_FILE = Path(__file__).parent / "steam_games.json"
-_steam_games_cache: dict[int, bool] | None = None
+_installed_appids: set[int] | None = None
 
 
 def _is_steam_game_installed(app_id: int | None) -> bool:
-    global _steam_games_cache
+    global _installed_appids
     if app_id is None:
         return False
-    if _steam_games_cache is None:
-        _steam_games_cache = {}
-        if _STEAM_GAMES_FILE.exists():
-            data = json.loads(_STEAM_GAMES_FILE.read_text())
-            for entry in data:
-                _steam_games_cache[int(entry["appid"])] = entry.get("installed", False)
-    return _steam_games_cache.get(app_id, False)
+    if _installed_appids is None:
+        from play.list_steam_games import scan_steam_manifests
+        _installed_appids = {
+            int(data["appid"])
+            for data in scan_steam_manifests().values()
+            if data["installed"]
+        }
+    return app_id in _installed_appids
 
 
 def is_installed(normalized_title: str) -> bool:
