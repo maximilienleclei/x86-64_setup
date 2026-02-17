@@ -1,6 +1,6 @@
 #!/bin/bash
 
-mkdir -p ~/local/app/Nextcloud
+mkdir -p ~/local/app/Nextcloud/.socket
 
 # Collect .so files from Qt plugin dirs and QML modules Nextcloud actually uses
 mapfile -t plugin_sos < <(
@@ -146,7 +146,7 @@ exec bwrap \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   --bind ~/local/app/Nextcloud /home/maximilienleclei \
   --bind ~/cloud ~/cloud \
-  --bind ~/cloud/video_game_interface/.nextcloud_socket "$XDG_RUNTIME_DIR/Nextcloud" \
+  --bind ~/local/app/Nextcloud/.socket "$XDG_RUNTIME_DIR/Nextcloud" \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
