@@ -68,6 +68,10 @@ for dir in ~/local/storage/*/play/steam; do
   [ -d "$dir" ] && steam_lib_binds+=(--bind "$dir" "$dir")
 done
 
+# Custom Proton prefixes (used via STEAM_COMPAT_DATA_PATH in launch options)
+prefix_dir=~/local/proton_prefixes
+[ -d "$prefix_dir" ] && steam_lib_binds+=(--bind "$prefix_dir" "$prefix_dir")
+
 # X11/XAuth binds (optional — not available on gamescope/Wayland-only sessions)
 x11_binds=()
 XAUTH=$(xauth info 2>/dev/null | head -1 | awk '{print $3}')
