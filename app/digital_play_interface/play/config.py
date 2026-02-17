@@ -54,7 +54,14 @@ class LaunchConfig:
             # steam-runtime-steam-remote uses $HOME to find the pipe;
             # Steam runs sandboxed with HOME remapped, so point at its data dir
             steam_home = self._find_steam_home()
-            return f'HOME="{steam_home}" "{remote}" steam://rungameid/{self.steam_app_id}'
+            app_id = self.steam_app_id
+            # Send URL to Steam, then wait for the game process to exit.
+            # [r]eaper bracket trick prevents pgrep from matching itself.
+            return (
+                f'HOME="{steam_home}" "{remote}" steam://rungameid/{app_id}; '
+                f'sleep 3; '
+                f'while pgrep -f "[r]eaper SteamLaunch AppId={app_id}" >/dev/null 2>&1; do sleep 2; done'
+            )
 
         elif self.launch_type == LaunchType.EXECUTABLE:
             if not self.executable_path:
