@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from util.shell import chroot, write_file, build_path, user_home, HostName
+from util.shell import chroot, run_cmd, write_file, build_path, user_home, HostName
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -18,6 +18,7 @@ def n_setup_apps(
     storage_letter: str | None,
 ) -> None:
     """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
+    _make_app_scripts_executable()
     _install_claude_wrapper()
     _install_code_wrapper()
     _install_protonvpn_wrapper()
@@ -32,6 +33,14 @@ def n_setup_apps(
     if hostname == "desktop":
         _setup_jellyfin(username)
 
+
+
+def _make_app_scripts_executable() -> None:
+    """Ensure app/*.sh scripts are executable (cloud sync strips permissions)."""
+    project_root = Path(__file__).parent.parent
+    app_dir = project_root / "app"
+    for sh_file in app_dir.rglob("*.sh"):
+        sh_file.chmod(0o755)
 
 
 def _install_claude_wrapper() -> None:
