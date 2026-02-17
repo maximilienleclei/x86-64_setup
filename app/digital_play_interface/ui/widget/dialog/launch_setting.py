@@ -169,12 +169,18 @@ class SetupDialog(QDialog):
         self.prefix_label.setVisible(default_index > 0)
         exe_layout.addRow("", self.prefix_label)
 
+        self.exe_steam_app_id = QLineEdit()
+        self.exe_steam_app_id.setPlaceholderText("Optional - enables protonfixes (e.g., 292030)")
+        self.exe_steam_app_id.setVisible(default_index > 0)
+        exe_layout.addRow("Steam App ID:", self.exe_steam_app_id)
+
         self.proton_combo.currentIndexChanged.connect(self._on_proton_changed)
         layout.addWidget(self.exe_group)
 
     def _on_proton_changed(self, index):
         has_proton = bool(self.proton_combo.currentData())
         self.prefix_label.setVisible(has_proton)
+        self.exe_steam_app_id.setVisible(has_proton)
 
     def _setup_steam_options(self, layout):
         self.steam_group = QGroupBox("Steam Settings")
@@ -184,6 +190,18 @@ class SetupDialog(QDialog):
         self.steam_app_id.setPlaceholderText("e.g., 730 for CS2")
         steam_layout.addRow("App ID:", self.steam_app_id)
 
+        prefix_path = str(PREFIXES_DIR / self.game.title)
+        self.steam_custom_prefix = QLineEdit()
+        self.steam_custom_prefix.setText(prefix_path)
+        steam_layout.addRow("Custom Prefix:", self.steam_custom_prefix)
+
+        self.steam_launch_opts = QLineEdit()
+        self.steam_launch_opts.setReadOnly(True)
+        steam_layout.addRow("Launch Options:", self.steam_launch_opts)
+
+        self.steam_custom_prefix.textChanged.connect(self._update_steam_launch_opts)
+        self._update_steam_launch_opts()
+
         layout.addWidget(self.steam_group)
 
     def _setup_custom_options(self, layout):
@@ -191,7 +209,7 @@ class SetupDialog(QDialog):
         custom_layout = QFormLayout(self.custom_group)
 
         self.custom_command = QLineEdit()
-        self.custom_command.setPlaceholderText("Full shell command to run")
+        self.custom_command.setPlaceholderText("e.g., /path/to/Dolphin.sh /path/to/rom.iso")
         custom_layout.addRow("Command:", self.custom_command)
 
         layout.addWidget(self.custom_group)
@@ -255,6 +273,15 @@ class SetupDialog(QDialog):
         self.custom_group.setVisible(launch_type == LaunchType.CUSTOM)
         self.adjustSize()
 
+    def _update_steam_launch_opts(self):
+        prefix = self.steam_custom_prefix.text().strip()
+        if prefix:
+            self.steam_launch_opts.setText(
+                f'STEAM_COMPAT_DATA_PATH="{prefix}" %command%'
+            )
+        else:
+            self.steam_launch_opts.setText("")
+
     def _browse_executable(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Select Game Executable", "/home/maximilienleclei/local/storage", "All Files (*)"
@@ -275,6 +302,8 @@ class SetupDialog(QDialog):
 
         if config.steam_app_id:
             self.steam_app_id.setText(str(config.steam_app_id))
+            if config.launch_type == LaunchType.EXECUTABLE:
+                self.exe_steam_app_id.setText(str(config.steam_app_id))
         if config.executable_path:
             self.exe_path.setText(config.executable_path)
         if config.proton_version:
@@ -311,6 +340,9 @@ class SetupDialog(QDialog):
                     prefix_path.mkdir(parents=True, exist_ok=True)
                     config.proton_prefix = str(prefix_path)
                     config.proton_version = proton_ver
+                    app_id_text = self.exe_steam_app_id.text().strip()
+                    if app_id_text:
+                        config.steam_app_id = int(app_id_text)
 
             elif launch_type == LaunchType.CUSTOM:
                 command = self.custom_command.text().strip()

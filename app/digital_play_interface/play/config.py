@@ -1,18 +1,11 @@
 """Per-game launch configuration storage."""
 
 import json
-import socket
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-_SHARED_DRIVES = [
-    Path.home() / "local" / "storage" / drive
-    for drive in ("h", "i", "j")
-]
-
-SHARED_CONFIG_FILE = Path(__file__).parent / "launch_common.json"
-LOCAL_CONFIG_FILE = Path(__file__).parent / f"launch_{socket.gethostname()}.json"
+CONFIG_FILE = Path(__file__).parent / "launch.json"
 
 
 class LaunchType(Enum):
@@ -138,22 +131,6 @@ class LaunchConfig:
         return None
 
 
-def _is_shared_config(config: LaunchConfig) -> bool:
-    """Check if config should be stored in the shared (cross-machine) file."""
-    if config.launch_type == LaunchType.STEAM:
-        return True
-    path_to_check = None
-    if config.launch_type == LaunchType.EXECUTABLE:
-        path_to_check = config.executable_path
-    elif config.launch_type == LaunchType.CUSTOM:
-        path_to_check = config.custom_command
-    if path_to_check:
-        for drive in _SHARED_DRIVES:
-            if path_to_check.startswith(str(drive)):
-                return True
-    return False
-
-
 def _load_file(path: Path) -> dict[str, LaunchConfig]:
     configs = {}
     if path.exists():
@@ -169,62 +146,85 @@ def _load_file(path: Path) -> dict[str, LaunchConfig]:
     return configs
 
 
-# In-memory caches
-_shared_configs: dict[str, LaunchConfig] = {}
-_local_configs: dict[str, LaunchConfig] = {}
+_configs: dict[str, LaunchConfig] = {}
 _loaded = False
 
 
 def _load():
-    global _loaded, _shared_configs, _local_configs
+    global _loaded, _configs
     if _loaded:
         return
-    _shared_configs = _load_file(SHARED_CONFIG_FILE)
-    _local_configs = _load_file(LOCAL_CONFIG_FILE)
+    _configs = _load_file(CONFIG_FILE)
     _loaded = True
 
 
-def _save_shared():
-    data = {title: config.to_dict() for title, config in _shared_configs.items()}
-    SHARED_CONFIG_FILE.write_text(json.dumps(data, indent=2))
-
-
-def _save_local():
-    data = {title: config.to_dict() for title, config in _local_configs.items()}
-    LOCAL_CONFIG_FILE.write_text(json.dumps(data, indent=2))
+def _save():
+    data = {title: config.to_dict() for title, config in _configs.items()}
+    CONFIG_FILE.write_text(json.dumps(data, indent=2))
 
 
 def get_config(normalized_title: str) -> LaunchConfig | None:
     _load()
-    return _local_configs.get(normalized_title) or _shared_configs.get(normalized_title)
+    return _configs.get(normalized_title)
 
 
 def set_config(normalized_title: str, config: LaunchConfig):
     _load()
-    if _is_shared_config(config):
-        _shared_configs[normalized_title] = config
-        _save_shared()
-        if normalized_title in _local_configs:
-            del _local_configs[normalized_title]
-            _save_local()
-    else:
-        _local_configs[normalized_title] = config
-        _save_local()
-        if normalized_title in _shared_configs:
-            del _shared_configs[normalized_title]
-            _save_shared()
+    _configs[normalized_title] = config
+    _save()
 
 
 def remove_config(normalized_title: str):
     _load()
-    if normalized_title in _shared_configs:
-        del _shared_configs[normalized_title]
-        _save_shared()
-    if normalized_title in _local_configs:
-        del _local_configs[normalized_title]
-        _save_local()
+    if normalized_title in _configs:
+        del _configs[normalized_title]
+        _save()
 
 
 def has_config(normalized_title: str) -> bool:
     _load()
-    return normalized_title in _local_configs or normalized_title in _shared_configs
+    return normalized_title in _configs
+
+
+# --- Installation detection ---
+
+_STEAM_GAMES_FILE = Path(__file__).parent / "steam_games.json"
+_steam_games_cache: dict[int, bool] | None = None
+
+
+def _is_steam_game_installed(app_id: int | None) -> bool:
+    global _steam_games_cache
+    if app_id is None:
+        return False
+    if _steam_games_cache is None:
+        _steam_games_cache = {}
+        if _STEAM_GAMES_FILE.exists():
+            data = json.loads(_STEAM_GAMES_FILE.read_text())
+            for entry in data:
+                _steam_games_cache[int(entry["appid"])] = entry.get("installed", False)
+    return _steam_games_cache.get(app_id, False)
+
+
+def is_installed(normalized_title: str) -> bool:
+    """Check if a configured game's files actually exist on disk."""
+    config = get_config(normalized_title)
+    if not config:
+        return False
+    if config.launch_type == LaunchType.EXECUTABLE:
+        return config.executable_path is not None and Path(config.executable_path).exists()
+    if config.launch_type == LaunchType.STEAM:
+        return _is_steam_game_installed(config.steam_app_id)
+    if config.launch_type == LaunchType.CUSTOM:
+        return True
+    return False
+
+
+# --- Linux incompatibility ---
+
+_INCOMPATIBLE_FILE = Path(__file__).parent / "incompatible.json"
+
+
+def get_incompatible_games() -> set[str]:
+    if _INCOMPATIBLE_FILE.exists():
+        return set(json.loads(_INCOMPATIBLE_FILE.read_text()))
+    return set()

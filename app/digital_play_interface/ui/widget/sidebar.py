@@ -12,7 +12,8 @@ from library import Game
 from save.nextcloud import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
-    TEXT, TEXT_SECONDARY, ACCENT, BACKGROUND_HOVER,
+    TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
+    ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
 )
 from .nextcloud_status import NextcloudStatusIndicator
@@ -24,6 +25,8 @@ DOT_MARGIN = 4
 DOTS_PER_ROW = 4
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
+INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
+INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
 
 
 class DropDownComboBox(QComboBox):
@@ -97,8 +100,17 @@ class GameItemDelegate(QStyledItemDelegate):
         text = index.data(Qt.ItemDataRole.DisplayRole)
         text_x = icon_x + ICON_SIZE + 8
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
+        is_incompatible = index.data(INCOMPATIBLE_ROLE)
+        is_installed = index.data(INSTALLED_ROLE)
         is_configured = index.data(CONFIGURED_ROLE)
-        text_color = TEXT if is_configured else TEXT_SECONDARY
+        if is_incompatible:
+            text_color = TEXT_INCOMPATIBLE
+        elif is_installed:
+            text_color = TEXT
+        elif is_configured:
+            text_color = TEXT_CONFIGURED
+        else:
+            text_color = TEXT_SECONDARY
         painter.setPen(QColor(text_color))
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
 
@@ -131,6 +143,8 @@ class Sidebar(QFrame):
         self._game_items: dict[int, QListWidgetItem] = {}
         self._game_icons: dict[int, QIcon] = {}
         self._configured_games: set[str] = set()
+        self._installed_games: set[str] = set()
+        self._incompatible_games: set[str] = set()
         self._current_source_filter: str | None = None
         self._all_tags: list[str] = []  # Unique tags from games
         self._scroll_timer: QTimer | None = None  # Debounce scroll events
@@ -299,22 +313,38 @@ class Sidebar(QFrame):
 
     def set_configured_games(self, configured: set[str]):
         self._configured_games = configured
-        for game_id, item in self._game_items.items():
-            game = item.data(Qt.ItemDataRole.UserRole)
-            if game:
-                item.setData(CONFIGURED_ROLE, game.normalized_title in self._configured_games)
-        self.game_list.viewport().update()
+        self._refresh_item_roles()
+
+    def set_installed_games(self, installed: set[str]):
+        self._installed_games = installed
+        self._refresh_item_roles()
+
+    def set_incompatible_games(self, incompatible: set[str]):
+        self._incompatible_games = incompatible
+        self._refresh_item_roles()
 
     def set_game_configured(self, normalized_title: str, configured: bool):
         if configured:
             self._configured_games.add(normalized_title)
         else:
             self._configured_games.discard(normalized_title)
+        self._refresh_item_roles()
+
+    def set_game_installed(self, normalized_title: str, installed: bool):
+        if installed:
+            self._installed_games.add(normalized_title)
+        else:
+            self._installed_games.discard(normalized_title)
+        self._refresh_item_roles()
+
+    def _refresh_item_roles(self):
         for item in self._game_items.values():
             game = item.data(Qt.ItemDataRole.UserRole)
-            if game and game.normalized_title == normalized_title:
-                item.setData(CONFIGURED_ROLE, configured)
-                break
+            if game:
+                title = game.normalized_title
+                item.setData(CONFIGURED_ROLE, title in self._configured_games)
+                item.setData(INSTALLED_ROLE, title in self._installed_games)
+                item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
         self.game_list.viewport().update()
 
     def set_sidebar_focused(self, focused: bool):
@@ -391,7 +421,10 @@ class Sidebar(QFrame):
 
             item = QListWidgetItem(game.title)
             item.setData(Qt.ItemDataRole.UserRole, game)
-            item.setData(CONFIGURED_ROLE, game.normalized_title in self._configured_games)
+            title = game.normalized_title
+            item.setData(CONFIGURED_ROLE, title in self._configured_games)
+            item.setData(INSTALLED_ROLE, title in self._installed_games)
+            item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
             if game.id in self._game_icons:
                 item.setIcon(self._game_icons[game.id])
             self._game_items[game.id] = item

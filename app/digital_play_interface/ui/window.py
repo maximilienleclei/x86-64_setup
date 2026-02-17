@@ -9,7 +9,7 @@ from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
 from library import Game, get_all_games
-from play.config import has_config
+from play.config import has_config, is_installed, get_incompatible_games
 from save.nextcloud import StatusPoller as NextcloudPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
@@ -97,9 +97,13 @@ class MainWindow(QMainWindow):
         self.games.sort(key=lambda g: (-g.source_count, g.title.lower()))
         self.sidebar.set_games(self.games)
 
-        # Mark configured games
+        # Mark configured, installed, and incompatible games
         configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
+        installed = {g.normalized_title for g in self.games if is_installed(g.normalized_title)}
+        incompatible = get_incompatible_games()
+        self.sidebar.set_incompatible_games(incompatible)
         self.sidebar.set_configured_games(configured)
+        self.sidebar.set_installed_games(installed)
 
         if self.games:
             # Restore last focused game, or fall back to first game
@@ -292,6 +296,7 @@ class MainWindow(QMainWindow):
     def _on_config_saved(self, normalized_title: str, config):
         is_configured = config is not None
         self.sidebar.set_game_configured(normalized_title, is_configured)
+        self.sidebar.set_game_installed(normalized_title, is_installed(normalized_title))
         if self._selected_game and self._selected_game.normalized_title == normalized_title:
             self.game_detail.set_game_configured(is_configured)
 
