@@ -26,6 +26,7 @@ log = logging.getLogger("ui.interface.saves")
 
 BACKUP_PATH = Path.home() / "cloud" / "video_game_interface" / "save" / "data"
 PREFIXES_PATH = Path.home() / "local" / "proton_prefixes"
+STEAM_PATH = Path.home() / "local" / "app" / "Steam" / ".local" / "share" / "Steam"
 
 
 class _BackupWorker(QThread):
@@ -107,7 +108,7 @@ class SavesService(QObject):
         self._analyzer = SyncAnalyzer(self._storage, machine_name)
 
         try:
-            ensure_config(BACKUP_PATH, PREFIXES_PATH)
+            ensure_config(BACKUP_PATH, PREFIXES_PATH, STEAM_PATH)
         except Exception as e:
             log.warning(f"Failed to ensure ludusavi config: {e}")
 

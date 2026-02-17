@@ -211,9 +211,11 @@ def find_proton_prefix_roots(prefixes_dir: Path) -> list[dict]:
     return roots
 
 
-def ensure_config(backup_path: Path, proton_prefixes_path: Path) -> bool:
+def ensure_config(backup_path: Path, proton_prefixes_path: Path, steam_path: Path | None = None) -> bool:
     """Generate/update Ludusavi config if needed. Returns True if updated."""
     proton_roots = find_proton_prefix_roots(proton_prefixes_path)
+    if steam_path and steam_path.exists():
+        proton_roots.insert(0, {"path": str(steam_path), "store": "steam"})
 
     config = {
         "runtime": {},
