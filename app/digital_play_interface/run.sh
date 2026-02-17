@@ -48,9 +48,6 @@ else
     stop_nextcloud() { :; }
 fi
 
-# Ensure all games have Proton compat mode set
-python play/setup_compat.py
-
 while true; do
     start_nextcloud
 
