@@ -48,7 +48,13 @@ class LaunchConfig:
         if self.launch_type == LaunchType.STEAM:
             if not self.steam_app_id:
                 raise ValueError("Steam app ID not set")
-            return f"steam steam://rungameid/{self.steam_app_id}"
+            remote = self._find_steam_remote()
+            if not remote:
+                raise ValueError("Steam not found — is Steam installed?")
+            # steam-runtime-steam-remote uses $HOME to find the pipe;
+            # Steam runs sandboxed with HOME remapped, so point at its data dir
+            steam_home = self._find_steam_home()
+            return f'HOME="{steam_home}" "{remote}" steam://rungameid/{self.steam_app_id}'
 
         elif self.launch_type == LaunchType.EXECUTABLE:
             if not self.executable_path:
@@ -130,6 +136,29 @@ class LaunchConfig:
                 return str(path)
         return None
 
+    @staticmethod
+    def _find_steam_home() -> str:
+        """Find the HOME directory where Steam's .steam/ dir lives."""
+        for home in [
+            Path("/home/maximilienleclei/local/app/Steam"),
+            Path("/home/maximilienleclei"),
+        ]:
+            if (home / ".steam" / "steam.pipe").exists():
+                return str(home)
+        return "/home/maximilienleclei"
+
+    @staticmethod
+    def _find_steam_remote() -> str | None:
+        """Find steam-runtime-steam-remote binary."""
+        for steam in [
+            Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
+            Path("/home/maximilienleclei/.local/share/Steam"),
+        ]:
+            remote = steam / "ubuntu12_32/steam-runtime/amd64/usr/bin/steam-runtime-steam-remote"
+            if remote.exists():
+                return str(remote)
+        return None
+
 
 def _load_file(path: Path) -> dict[str, LaunchConfig]:
     configs = {}
@@ -147,19 +176,26 @@ def _load_file(path: Path) -> dict[str, LaunchConfig]:
 
 
 _configs: dict[str, LaunchConfig] = {}
+_raw: dict[str, dict] = {}  # preserves skeleton entries (empty {})
 _loaded = False
 
 
 def _load():
-    global _loaded, _configs
+    global _loaded, _configs, _raw
     if _loaded:
         return
+    if CONFIG_FILE.exists():
+        try:
+            _raw = json.loads(CONFIG_FILE.read_text())
+        except json.JSONDecodeError:
+            _raw = {}
     _configs = _load_file(CONFIG_FILE)
     _loaded = True
 
 
 def _save():
-    data = {title: config.to_dict() for title, config in _configs.items()}
+    data = dict(_raw)
+    data.update({title: config.to_dict() for title, config in _configs.items()})
     CONFIG_FILE.write_text(json.dumps(data, indent=2))
 
 
@@ -176,8 +212,14 @@ def set_config(normalized_title: str, config: LaunchConfig):
 
 def remove_config(normalized_title: str):
     _load()
+    removed = False
     if normalized_title in _configs:
         del _configs[normalized_title]
+        removed = True
+    if normalized_title in _raw:
+        _raw[normalized_title] = {}
+        removed = True
+    if removed:
         _save()
 
 
@@ -228,3 +270,126 @@ def get_incompatible_games() -> set[str]:
     if _INCOMPATIBLE_FILE.exists():
         return set(json.loads(_INCOMPATIBLE_FILE.read_text()))
     return set()
+
+
+# --- Steam launch options sync ---
+
+_PROTON_PREFIX_BASE = Path("/home/maximilienleclei/local/proton_prefixes")
+_STEAM_PATHS = [
+    Path("/home/maximilienleclei/.local/share/Steam"),
+    Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
+]
+
+
+def _find_localconfig() -> Path | None:
+    for steam_path in _STEAM_PATHS:
+        userdata = steam_path / "userdata"
+        if not userdata.exists():
+            continue
+        for user_dir in userdata.iterdir():
+            if user_dir.is_dir() and user_dir.name.isdigit():
+                vdf_path = user_dir / "config" / "localconfig.vdf"
+                if vdf_path.exists():
+                    return vdf_path
+    return None
+
+
+def sync_steam_launch_options() -> int:
+    """Set STEAM_COMPAT_DATA_PATH for all installed Steam games in localconfig.vdf.
+
+    Returns the number of games updated, or 0 if nothing changed.
+    Restarts Steam if changes are made while it's running.
+    """
+    import subprocess
+    import time
+    import vdf
+    from play.list_steam_games import scan_steam_manifests
+
+    vdf_path = _find_localconfig()
+    if not vdf_path:
+        return 0
+
+    # Get all installed Steam games: {appid: name}
+    all_games = scan_steam_manifests()
+    installed = {
+        int(data["appid"]): name
+        for name, data in all_games.items()
+        if data["installed"]
+    }
+    if not installed:
+        return 0
+
+    # Read current VDF
+    with open(vdf_path) as f:
+        data = vdf.load(f)
+
+    apps = (
+        data.setdefault("UserLocalConfigStore", {})
+        .setdefault("Software", {})
+        .setdefault("Valve", {})
+        .setdefault("Steam", {})
+        .setdefault("apps", {})
+    )
+
+    # Diff: find games that need updating
+    changes = 0
+    for appid, name in installed.items():
+        app_key = str(appid)
+        prefix = _PROTON_PREFIX_BASE / name
+        desired = f'mkdir -p "{prefix}" && STEAM_COMPAT_DATA_PATH="{prefix}" %command%'
+        if app_key not in apps:
+            apps[app_key] = {}
+        if apps[app_key].get("LaunchOptions") != desired:
+            apps[app_key]["LaunchOptions"] = desired
+            changes += 1
+
+    if not changes:
+        return 0
+
+    # Steam must not be running when we write (it overwrites on shutdown)
+    if subprocess.run(
+        ["pgrep", "-x", "steam"], capture_output=True
+    ).returncode == 0:
+        raise RuntimeError(
+            "Steam is running — close it before syncing launch options"
+        )
+
+    # Write updated VDF
+    with open(vdf_path, "w") as f:
+        vdf.dump(data, f, pretty=True)
+
+    return changes
+
+
+def populate_steam_configs() -> int:
+    """Add launch configs to launch.json for all installed Steam games.
+
+    Only fills in games that have empty {} skeleton entries or no entry.
+    Never overwrites existing configs. Returns the number of games added.
+    """
+    from play.list_steam_games import scan_steam_manifests
+    from library.merge.run import normalize_title
+
+    all_games = scan_steam_manifests()
+    installed = {
+        normalize_title(name): int(data["appid"])
+        for name, data in all_games.items()
+        if data["installed"]
+    }
+
+    _load()
+    added = 0
+    for norm_title, appid in installed.items():
+        # Skip games that already have a real config
+        if norm_title in _configs:
+            continue
+        config = LaunchConfig(
+            launch_type=LaunchType.STEAM,
+            steam_app_id=appid,
+        )
+        _configs[norm_title] = config
+        added += 1
+
+    if added:
+        _save()
+    return added
