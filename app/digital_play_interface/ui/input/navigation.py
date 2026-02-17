@@ -3,7 +3,7 @@
 import logging
 from enum import Enum, auto
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QEvent, QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QListWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
@@ -78,6 +78,7 @@ class NavigationManager(QObject):
 
     def set_sidebar_list(self, list_widget: QListWidget):
         self._sidebar_list = list_widget
+        list_widget.installEventFilter(self)
 
     def set_sidebar(self, sidebar):
         self._sidebar = sidebar
@@ -97,6 +98,46 @@ class NavigationManager(QObject):
         self._settle_timer.stop()
         if self._gamepad:
             self._gamepad.stop()
+
+    # --- keyboard event filter ---
+
+    _KEY_DELTAS = {
+        Qt.Key.Key_Up: -1,
+        Qt.Key.Key_Down: 1,
+    }
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if obj is not self._sidebar_list:
+            return super().eventFilter(obj, event)
+        if event.type() == QEvent.Type.KeyPress:
+            delta = self._KEY_DELTAS.get(event.key())
+            if delta is not None:
+                self._keyboard_scroll(delta)
+                return True
+        elif event.type() == QEvent.Type.KeyRelease:
+            if event.key() in self._KEY_DELTAS and not event.isAutoRepeat():
+                self._on_keyboard_released()
+                return True
+        return super().eventFilter(obj, event)
+
+    def _keyboard_scroll(self, delta: int):
+        """Move sidebar selection without starting the settle timer."""
+        lst = self._sidebar_list
+        if not lst or lst.count() == 0:
+            return
+        row = max(0, min(lst.count() - 1, lst.currentRow() + delta))
+        if row == lst.currentRow():
+            return
+        self._scrolling = True
+        lst.setCurrentRow(row)
+        lst.scrollToItem(lst.item(row))
+        item = lst.item(row)
+        if item:
+            lst.itemClicked.emit(item)
+
+    def _on_keyboard_released(self):
+        if self._scrolling:
+            self._on_scroll_settled()
 
     # --- properties ---
 
