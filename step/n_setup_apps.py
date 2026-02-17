@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from util.shell import chroot, run_cmd, write_file, build_path, user_home, HostName
+from util.shell import chroot, write_file, build_path, user_home, HostName
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
