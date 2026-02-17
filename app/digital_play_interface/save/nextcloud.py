@@ -8,7 +8,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Callable
 
-SOCKET_PATH = Path(__file__).resolve().parent.parent / ".nextcloud_socket" / "socket"
+SOCKET_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".socket" / "socket"
 CONFIG_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".config" / "Nextcloud" / "nextcloud.cfg"
 
 

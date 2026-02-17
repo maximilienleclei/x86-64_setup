@@ -25,7 +25,7 @@ fi
 # In gamescope sessions, start kwallet and manage Nextcloud lifecycle
 if [ "$XDG_CURRENT_DESKTOP" = "gamescope" ]; then
     start_nextcloud() {
-        rm -f "$(dirname "$0")/.nextcloud_socket/socket"
+        rm -f ~/local/app/Nextcloud/.socket/socket
         /usr/local/bin/nextcloud &>/dev/null &
         export NEXTCLOUD_PID=$!
     }
