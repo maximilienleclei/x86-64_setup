@@ -21,6 +21,7 @@ from .input import NavigationManager, FocusPanel
 log = logging.getLogger("ui.window")
 
 LAST_PLAYED_MARKER = Path("/tmp/game_launcher_last_played")
+LAST_FOCUSED_MARKER = Path("/tmp/game_launcher_last_focused")
 
 SYNC_STATE_TO_STATUS = {
     SyncState.NO_BACKUP: LudusaviStatus.NO_BACKUP,
@@ -101,8 +102,19 @@ class MainWindow(QMainWindow):
         self.sidebar.set_configured_games(configured)
 
         if self.games:
-            self.sidebar.select_game(self.games[0])
-            self._on_game_selected(self.games[0])
+            # Restore last focused game, or fall back to first game
+            initial_game = self.games[0]
+            if LAST_FOCUSED_MARKER.exists():
+                try:
+                    last_title = LAST_FOCUSED_MARKER.read_text().strip()
+                    for game in self.games:
+                        if game.normalized_title == last_title:
+                            initial_game = game
+                            break
+                except OSError:
+                    pass
+            self.sidebar.select_game(initial_game)
+            self._on_game_selected(initial_game)
 
         log.info(f"Loaded {len(self.games)} games")
 
@@ -353,6 +365,13 @@ class MainWindow(QMainWindow):
     # --- Cleanup ---
 
     def closeEvent(self, event):
+        # Save last focused game
+        if self._selected_game:
+            try:
+                LAST_FOCUSED_MARKER.write_text(self._selected_game.normalized_title)
+            except OSError as e:
+                log.warning(f"Failed to write last focused marker: {e}")
+
         self.navigation.stop()
         if self._nextcloud_poller:
             self._nextcloud_poller.stop()
