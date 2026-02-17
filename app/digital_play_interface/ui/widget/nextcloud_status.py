@@ -27,6 +27,7 @@ STATUS_TOOLTIPS = {
 # Indicator dimensions
 INDICATOR_SIZE = 10
 TEXT_COLOR = "#c7d5e0"
+PULSE_INTERVAL_MS = 50
 
 
 class NextcloudStatusIndicator(QWidget):
@@ -63,7 +64,7 @@ class NextcloudStatusIndicator(QWidget):
     def _start_pulse_animation(self):
         """Start pulsing animation for sync state."""
         if self._animation_timer_id is None:
-            self._animation_timer_id = self.startTimer(50)  # 20 FPS
+            self._animation_timer_id = self.startTimer(PULSE_INTERVAL_MS)  # 20 FPS
 
     def _stop_pulse_animation(self):
         """Stop pulsing animation."""

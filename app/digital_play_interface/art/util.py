@@ -2,9 +2,14 @@
 
 import hashlib
 import json
+import logging
 from pathlib import Path
 
 import requests
+
+from save.session import atomic_write
+
+log = logging.getLogger("art.util")
 
 STEAMGRIDDB_API = "https://www.steamgriddb.com/api/v2"
 API_KEY = ""
@@ -25,14 +30,14 @@ def _load_aliases() -> dict[str, str]:
     if ALIASES_FILE.exists():
         try:
             return json.loads(ALIASES_FILE.read_text())
-        except Exception:
+        except (json.JSONDecodeError, OSError):
             pass
     return {}
 
 
 def _save_aliases(aliases: dict[str, str]):
     """Save aliases to JSON file."""
-    ALIASES_FILE.write_text(json.dumps(aliases, indent=2, sort_keys=True))
+    atomic_write(ALIASES_FILE, json.dumps(aliases, indent=2, sort_keys=True))
 
 
 def get_alias(normalized_title: str) -> str | None:
@@ -73,8 +78,8 @@ def search_game(title: str) -> int | None:
         data = resp.json()
         if data.get("success") and data.get("data"):
             return data["data"][0]["id"]
-    except Exception:
-        pass
+    except requests.RequestException as e:
+        log.warning(f"SteamGridDB search failed for '{title}': {e}")
     return None
 
 
@@ -92,102 +97,71 @@ def _fetch_art_url(sgdb_game_id: int, art_type: str) -> str | None:
         data = resp.json()
         if data.get("success") and data.get("data"):
             return data["data"][0]["url"]
-    except Exception:
-        pass
+    except requests.RequestException as e:
+        log.warning(f"SteamGridDB art URL fetch failed: {e}")
+    return None
+
+
+_ART_CONFIG = {
+    "hero":  ("heroes", COVERS_DIR, ".jpg"),
+    "icon":  ("icons",  ICONS_DIR,  ".png"),
+    "logo":  ("logos",  LOGOS_DIR,  ".png"),
+}
+
+
+def _fetch_art(art_type: str, title: str, normalized_title: str) -> bytes | None:
+    """Fetch art of the given type. Returns bytes or None. Caches to disk."""
+    api_type, cache_dir, ext = _ART_CONFIG[art_type]
+    _ensure_dirs()
+    cache_path = cache_dir / f"{_get_hash_name(normalized_title)}{ext}"
+
+    if cache_path.exists():
+        return cache_path.read_bytes()
+
+    sgdb_id = search_game(_get_search_title(title, normalized_title))
+    if not sgdb_id:
+        return None
+
+    url = _fetch_art_url(sgdb_id, api_type)
+    if not url:
+        return None
+
+    try:
+        resp = requests.get(url, timeout=15)
+        if resp.status_code == 200:
+            atomic_write(cache_path, resp.content)
+            return resp.content
+    except requests.RequestException as e:
+        log.warning(f"SteamGridDB art download failed for {art_type}: {e}")
     return None
 
 
 def fetch_hero(title: str, normalized_title: str) -> bytes | None:
-    """Fetch hero image. Returns bytes or None. Caches to disk."""
-    _ensure_dirs()
-    cache_path = COVERS_DIR / f"{_get_hash_name(normalized_title)}.jpg"
-
-    if cache_path.exists():
-        return cache_path.read_bytes()
-
-    sgdb_id = search_game(_get_search_title(title, normalized_title))
-    if not sgdb_id:
-        return None
-
-    url = _fetch_art_url(sgdb_id, "heroes")
-    if not url:
-        return None
-
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code == 200:
-            cache_path.write_bytes(resp.content)
-            return resp.content
-    except Exception:
-        pass
-    return None
+    return _fetch_art("hero", title, normalized_title)
 
 
 def fetch_icon(title: str, normalized_title: str) -> bytes | None:
-    """Fetch icon. Returns bytes or None. Caches to disk."""
-    _ensure_dirs()
-    cache_path = ICONS_DIR / f"{_get_hash_name(normalized_title)}.png"
-
-    if cache_path.exists():
-        return cache_path.read_bytes()
-
-    sgdb_id = search_game(_get_search_title(title, normalized_title))
-    if not sgdb_id:
-        return None
-
-    url = _fetch_art_url(sgdb_id, "icons")
-    if not url:
-        return None
-
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code == 200:
-            cache_path.write_bytes(resp.content)
-            return resp.content
-    except Exception:
-        pass
-    return None
+    return _fetch_art("icon", title, normalized_title)
 
 
 def fetch_logo(title: str, normalized_title: str) -> bytes | None:
-    """Fetch logo. Returns bytes or None. Caches to disk."""
-    _ensure_dirs()
-    cache_path = LOGOS_DIR / f"{_get_hash_name(normalized_title)}.png"
+    return _fetch_art("logo", title, normalized_title)
 
-    if cache_path.exists():
-        return cache_path.read_bytes()
 
-    sgdb_id = search_game(_get_search_title(title, normalized_title))
-    if not sgdb_id:
-        return None
-
-    url = _fetch_art_url(sgdb_id, "logos")
-    if not url:
-        return None
-
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code == 200:
-            cache_path.write_bytes(resp.content)
-            return resp.content
-    except Exception:
-        pass
-    return None
+def get_art_path(art_type: str, normalized_title: str) -> Path | None:
+    """Get path to cached art if it exists."""
+    _, cache_dir, ext = _ART_CONFIG[art_type]
+    path = cache_dir / f"{_get_hash_name(normalized_title)}{ext}"
+    return path if path.exists() else None
 
 
 def get_hero_path(normalized_title: str) -> Path | None:
-    """Get path to cached hero if it exists."""
-    path = COVERS_DIR / f"{_get_hash_name(normalized_title)}.jpg"
-    return path if path.exists() else None
+    return get_art_path("hero", normalized_title)
 
 
 def get_icon_path(normalized_title: str) -> Path | None:
-    """Get path to cached icon if it exists."""
-    path = ICONS_DIR / f"{_get_hash_name(normalized_title)}.png"
-    return path if path.exists() else None
+    return get_art_path("icon", normalized_title)
 
 
 def get_logo_path(normalized_title: str) -> Path | None:
-    """Get path to cached logo if it exists."""
-    path = LOGOS_DIR / f"{_get_hash_name(normalized_title)}.png"
-    return path if path.exists() else None
+    return get_art_path("logo", normalized_title)

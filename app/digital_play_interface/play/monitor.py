@@ -18,7 +18,9 @@ BTN_TL2 = 0x138     # L2 button
 BTN_TR2 = 0x139     # R2 button
 ABS_Z = 0x02        # L2 axis
 ABS_RZ = 0x05       # R2 axis
-TRIGGER_THRESHOLD = 230
+TRIGGER_THRESHOLD = 230  # out of 0-255 range; ~90% pressed
+POLL_TIMEOUT = 0.5
+DEVICE_RETRY_DELAY = 2.0
 
 
 def find_controllers() -> list:
@@ -50,7 +52,7 @@ class KillComboMonitor:
     def __init__(self, on_kill_combo: Callable[[], None]):
         self._on_kill_combo = on_kill_combo
         self._thread: threading.Thread | None = None
-        self._running = False
+        self._stop_event = threading.Event()
         self._devices: list = []
         self._l3 = self._r3 = self._l2 = self._r2 = False
 
@@ -59,13 +61,13 @@ class KillComboMonitor:
             return False
         if self._thread and self._thread.is_alive():
             return True
-        self._running = True
+        self._stop_event.clear()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
         return True
 
     def stop(self):
-        self._running = False
+        self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=1.0)
             self._thread = None
@@ -80,16 +82,16 @@ class KillComboMonitor:
         self._l3 = self._r3 = self._l2 = self._r2 = False
 
     def _loop(self):
-        while self._running:
+        while not self._stop_event.is_set():
             if not self._devices:
                 self._devices = find_controllers()
                 if not self._devices:
-                    time.sleep(2.0)
+                    time.sleep(DEVICE_RETRY_DELAY)
                     continue
 
             try:
                 from select import select
-                readable, _, _ = select(self._devices, [], [], 0.5)
+                readable, _, _ = select(self._devices, [], [], POLL_TIMEOUT)
                 for device in readable:
                     try:
                         for event in device.read():
@@ -105,7 +107,7 @@ class KillComboMonitor:
                 self._devices = []
                 self._reset()
             except Exception:
-                time.sleep(0.5)
+                time.sleep(POLL_TIMEOUT)
 
     def _handle(self, event):
         if not EVDEV_AVAILABLE:

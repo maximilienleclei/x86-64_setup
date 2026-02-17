@@ -146,46 +146,35 @@ class SavesService(QObject):
         """Resolve a conflict by choosing one session."""
         self._tracker.resolve_conflict(game_title, chosen_id, discarded_id)
 
+    def _start_worker(self, worker: QThread, signal: pyqtSignal):
+        """Connect signals, track, and start a background worker."""
+        worker.finished.connect(signal)
+        worker.finished.connect(lambda: self._cleanup_worker(worker))
+        self._workers.append(worker)
+        worker.start()
+
     def restore_and_update_session(self, game_title: str, session_id: str):
         """Restore session files then run ludusavi restore, updating local session on finish."""
         self._tracker.restore_session_files(game_title, session_id)
-        worker = _RestoreWorker(
-            game_title=game_title,
-            session_tracker=self._tracker,
-            session_id=session_id,
+        self._start_worker(
+            _RestoreWorker(game_title=game_title, session_tracker=self._tracker, session_id=session_id),
+            self.restore_finished,
         )
-        worker.finished.connect(self.restore_finished)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
-        self._workers.append(worker)
-        worker.start()
 
     def backup_game_async(self, game_title: str):
         """Backup a game in background. On success: creates session + clears dirty flag."""
-        worker = _BackupWorker(
-            game_title=game_title,
-            session_tracker=self._tracker,
-            storage=self._storage,
+        self._start_worker(
+            _BackupWorker(game_title=game_title, session_tracker=self._tracker, storage=self._storage),
+            self.backup_finished,
         )
-        worker.finished.connect(self.backup_finished)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
-        self._workers.append(worker)
-        worker.start()
 
     def restore_all_async(self):
         """Restore all games in background."""
-        worker = _RestoreWorker(do_all=True)
-        worker.finished.connect(self.restore_finished)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
-        self._workers.append(worker)
-        worker.start()
+        self._start_worker(_RestoreWorker(do_all=True), self.restore_finished)
 
     def restore_game_async(self, game_title: str):
         """Restore a game in background."""
-        worker = _RestoreWorker(game_title=game_title)
-        worker.finished.connect(self.restore_finished)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
-        self._workers.append(worker)
-        worker.start()
+        self._start_worker(_RestoreWorker(game_title=game_title), self.restore_finished)
 
     def _cleanup_worker(self, worker: QThread):
         if worker in self._workers:

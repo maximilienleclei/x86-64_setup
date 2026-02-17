@@ -1,6 +1,7 @@
 """SDL2-based gamepad controller for UI navigation."""
 
 import logging
+import threading
 from enum import Enum, auto
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
@@ -44,7 +45,7 @@ class GamepadReader(QThread):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._running = False
+        self._stop_event = threading.Event()
         self._controller = None
         self._axis_states = {}
         self._dpad_states = {}
@@ -62,11 +63,11 @@ class GamepadReader(QThread):
             log.error(f"SDL2 init failed: {sdl2.SDL_GetError()}")
             return
 
-        self._running = True
+        self._stop_event.clear()
         self._find_controller()
 
         event = sdl2.SDL_Event()
-        while self._running:
+        while not self._stop_event.is_set():
             while sdl2.SDL_PollEvent(event):
                 self._handle_event(event)
             self._handle_repeat()
@@ -77,7 +78,7 @@ class GamepadReader(QThread):
         sdl2.SDL_Quit()
 
     def stop(self):
-        self._running = False
+        self._stop_event.set()
         self.wait(1000)
 
     def _find_controller(self):

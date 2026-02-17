@@ -23,10 +23,28 @@ DOT_SIZE = 3
 DOT_SPACING = 1
 DOT_MARGIN = 4
 DOTS_PER_ROW = 4
+SCROLL_DEBOUNCE_MS = 150
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
 INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
+
+# Filter key constants
+FILTER_TOP_5 = "__top_5__"
+FILTER_TOP_5_10 = "__top_5_10__"
+FILTER_TOP_10_25 = "__top_10_25__"
+FILTER_TOP_25_50 = "__top_25_50__"
+FILTER_ALPHABETICAL = "__alphabetical__"
+FILTER_SEPARATOR_PREFIX = "__separator"
+FILTER_TAG_PREFIX = "__tag__"
+
+# Maps rank filter keys to (min_rank, max_rank) ranges
+_RANK_FILTERS = {
+    FILTER_TOP_5: (1, 5),
+    FILTER_TOP_5_10: (6, 10),
+    FILTER_TOP_10_25: (11, 25),
+    FILTER_TOP_25_50: (26, 50),
+}
 
 
 class DropDownComboBox(QComboBox):
@@ -130,11 +148,11 @@ class Sidebar(QFrame):
     # Fixed filter indices (before dynamic sources and tags)
     _FIXED_FILTERS = [
         ("Most Sources", None),
-        ("Top 5", "__top_5__"),
-        ("Top 5-10", "__top_5_10__"),
-        ("Top 10-25", "__top_10_25__"),
-        ("Top 25-50", "__top_25_50__"),
-        ("A-Z", "__alphabetical__"),
+        ("Top 5", FILTER_TOP_5),
+        ("Top 5-10", FILTER_TOP_5_10),
+        ("Top 10-25", FILTER_TOP_10_25),
+        ("Top 25-50", FILTER_TOP_25_50),
+        ("A-Z", FILTER_ALPHABETICAL),
     ]
 
     def __init__(self, parent=None):
@@ -252,6 +270,7 @@ class Sidebar(QFrame):
                 self.source_filter.addItem(tag, f"__tag__{tag}")
 
     def set_games(self, games: list[Game]):
+        """Set the game list and populate the sidebar."""
         self.games = games
         self._game_icons.clear()
 
@@ -272,7 +291,7 @@ class Sidebar(QFrame):
         for i in range(self.source_filter.count()):
             data = self.source_filter.itemData(i)
             # Skip separator items
-            if isinstance(data, str) and data.startswith("__separator"):
+            if isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX):
                 continue
 
             # Count games for this filter
@@ -284,32 +303,29 @@ class Sidebar(QFrame):
         """Get the base label for a filter option (without count)."""
         if index < len(self._FIXED_FILTERS):
             return self._FIXED_FILTERS[index][0]
-        elif isinstance(data, str) and data.startswith("__tag__"):
-            return data[7:]  # Remove "__tag__" prefix
+        elif isinstance(data, str) and data.startswith(FILTER_TAG_PREFIX):
+            return data[len(FILTER_TAG_PREFIX):]
         elif data in SOURCES:
             return get_source_name(data)
         return self.source_filter.itemText(index).split(" (")[0]
 
-    def _count_games_for_filter(self, filter_data) -> int:
+    def _filter_games(self, filter_data: str | None) -> list[Game]:
+        """Return games matching a filter (unsorted)."""
+        if filter_data is None or filter_data == FILTER_ALPHABETICAL:
+            return list(self.games)
+        if filter_data in _RANK_FILTERS:
+            lo, hi = _RANK_FILTERS[filter_data]
+            return [g for g in self.games if lo <= g.best_rank <= hi]
+        if isinstance(filter_data, str) and filter_data.startswith(FILTER_TAG_PREFIX):
+            tag = filter_data[len(FILTER_TAG_PREFIX):]
+            return [g for g in self.games if tag in g.tags]
+        if filter_data in SOURCES:
+            return [g for g in self.games if any(r.source == filter_data for r in g.rankings)]
+        return []
+
+    def _count_games_for_filter(self, filter_data: str | None) -> int:
         """Count how many games match a filter."""
-        if filter_data is None:  # Most Sources
-            return len(self.games)
-        elif filter_data == "__alphabetical__":
-            return len(self.games)
-        elif filter_data == "__top_5__":
-            return len([g for g in self.games if 1 <= g.best_rank <= 5])
-        elif filter_data == "__top_5_10__":
-            return len([g for g in self.games if 6 <= g.best_rank <= 10])
-        elif filter_data == "__top_10_25__":
-            return len([g for g in self.games if 11 <= g.best_rank <= 25])
-        elif filter_data == "__top_25_50__":
-            return len([g for g in self.games if 26 <= g.best_rank <= 50])
-        elif isinstance(filter_data, str) and filter_data.startswith("__tag__"):
-            tag = filter_data[7:]
-            return len([g for g in self.games if tag in g.tags])
-        elif filter_data in SOURCES:
-            return len([g for g in self.games if any(r.source == filter_data for r in g.rankings)])
-        return 0
+        return len(self._filter_games(filter_data))
 
     def set_configured_games(self, configured: set[str]):
         self._configured_games = configured
@@ -382,6 +398,7 @@ class Sidebar(QFrame):
             self.game_list.clearSelection()
 
     def _rebuild_list(self):
+        """Rebuild the game list applying current search and filter."""
         self._game_items.clear()
         self.game_list.clear()
 
@@ -389,21 +406,13 @@ class Sidebar(QFrame):
         source_filter = self._current_source_filter
 
         # Filter and sort
-        if source_filter == "__alphabetical__":
+        if source_filter == FILTER_ALPHABETICAL:
             games = sorted(self.games, key=lambda g: g.title.lower())
-        elif source_filter == "__top_5__":
-            games = sorted([g for g in self.games if 1 <= g.best_rank <= 5], key=lambda g: g.best_rank)
-        elif source_filter == "__top_5_10__":
-            games = sorted([g for g in self.games if 6 <= g.best_rank <= 10], key=lambda g: g.best_rank)
-        elif source_filter == "__top_10_25__":
-            games = sorted([g for g in self.games if 11 <= g.best_rank <= 25], key=lambda g: g.best_rank)
-        elif source_filter == "__top_25_50__":
-            games = sorted([g for g in self.games if 26 <= g.best_rank <= 50], key=lambda g: g.best_rank)
-        elif source_filter and source_filter.startswith("__tag__"):
-            # Filter by tag
-            tag = source_filter[7:]
+        elif source_filter in _RANK_FILTERS:
+            games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
+        elif source_filter and source_filter.startswith(FILTER_TAG_PREFIX):
             games = sorted(
-                [g for g in self.games if tag in g.tags],
+                self._filter_games(source_filter),
                 key=lambda g: (-g.source_count, g.title.lower())
             )
         elif source_filter:
@@ -435,7 +444,7 @@ class Sidebar(QFrame):
     def _on_filter_changed(self, index: int):
         data = self.source_filter.currentData()
         # Skip separator items
-        if isinstance(data, str) and data.startswith("__separator"):
+        if isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX):
             return
         self._current_source_filter = data
         self._rebuild_list()
@@ -456,7 +465,7 @@ class Sidebar(QFrame):
         self._scroll_timer = QTimer()
         self._scroll_timer.setSingleShot(True)
         self._scroll_timer.timeout.connect(self._emit_visible_games)
-        self._scroll_timer.start(150)
+        self._scroll_timer.start(SCROLL_DEBOUNCE_MS)
 
     def _emit_visible_games(self):
         """Emit visible games for icon loading. Debounced to prevent crashes."""

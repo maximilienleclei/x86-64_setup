@@ -1,5 +1,6 @@
 """Nextcloud sync status monitor."""
 
+import logging
 import os
 import socket
 import threading
@@ -7,6 +8,8 @@ import time
 from enum import Enum, auto
 from pathlib import Path
 from typing import Callable
+
+log = logging.getLogger("save.nextcloud")
 
 SOCKET_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".socket" / "socket"
 CONFIG_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".config" / "Nextcloud" / "nextcloud.cfg"
@@ -125,8 +128,8 @@ class StatusPoller:
                 self._current_status = status
                 try:
                     self._on_status_change(status)
-                except Exception:
-                    pass
+                except (OSError, RuntimeError) as e:
+                    log.warning(f"Status change callback failed: {e}")
 
             elapsed = 0.0
             while elapsed < self._poll_interval and self._running:

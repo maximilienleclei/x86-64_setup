@@ -282,8 +282,10 @@ class ArtTab(QWidget):
 
     def stop(self):
         if self._fetch_thread and self._fetch_thread.isRunning():
-            self._fetch_thread.terminate()
-            self._fetch_thread.wait()
+            self._fetch_thread.requestInterruption()
+            if not self._fetch_thread.wait(2000):
+                self._fetch_thread.terminate()
+                self._fetch_thread.wait()
 
 
 class ArtPickerDialog(QDialog):

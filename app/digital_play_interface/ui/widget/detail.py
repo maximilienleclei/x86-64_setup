@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
 from library import Game
 from ..theme import (
     TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
-    PLAY_BUTTON_GREEN_HOVER, PLAY_BUTTON_GREEN, SETUP_BUTTON_GREY,
+    PLAY_BTN_STYLE_FOCUSED, SECONDARY_BTN_STYLE_FOCUSED,
 )
 from .hero import HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
 from .rank_table import RankingsTable
@@ -64,9 +64,8 @@ def _svg_to_icon(svg_template: str) -> QIcon:
     renderer = QSvgRenderer(svg_bytes)
     pixmap = QPixmap(_ICON_PX, _ICON_PX)
     pixmap.fill(QColor(0, 0, 0, 0))
-    p = QPainter(pixmap)
-    renderer.render(p)
-    p.end()
+    with QPainter(pixmap) as p:
+        renderer.render(p)
     return QIcon(pixmap)
 
 
@@ -237,23 +236,11 @@ class GameDetail(QScrollArea):
         for i, btn in enumerate(buttons):
             if i == self._focus_index:
                 if btn is self.play_btn and self._game_configured:
-                    btn.setStyleSheet(f"""
-                        QPushButton {{
-                            background-color: {PLAY_BUTTON_GREEN_HOVER};
-                            color: white; border: none; border-radius: 4px;
-                            padding: 6px 12px; font-size: 12px; font-weight: bold;
-                        }}
-                    """)
+                    btn.setStyleSheet(PLAY_BTN_STYLE_FOCUSED)
                 elif btn is self.play_btn:
                     btn.setStyleSheet(get_play_button_style(False))
                 else:
-                    btn.setStyleSheet(f"""
-                        QPushButton {{
-                            background-color: rgba(64, 64, 64, 0.9);
-                            color: {TEXT}; border: none; border-radius: 4px;
-                            padding: 6px 12px; font-size: 12px;
-                        }}
-                    """)
+                    btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED)
             else:
                 if btn is self.play_btn:
                     btn.setStyleSheet(get_play_button_style(self._game_configured))
@@ -327,7 +314,7 @@ class GameDetail(QScrollArea):
     def activate_focused(self):
         """Activate whatever is currently focused."""
         if self._detail_zone == DetailZone.LUDUSAVI:
-            self.ludusavi_indicator.mousePressEvent(None)
+            self.ludusavi_indicator.activate()
         else:
             self.activate_focused_button()
 

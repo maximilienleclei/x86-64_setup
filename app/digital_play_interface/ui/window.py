@@ -1,6 +1,7 @@
 """Main application window."""
 
 import logging
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from save.nextcloud import StatusPoller as NextcloudPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, launch_game
-from .widget import Sidebar, GameDetail, LudusaviStatus
+from .widget import Sidebar, GameDetail, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
@@ -64,7 +65,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Video Game Interface")
         self.setMinimumSize(1200, 700)
         # If running outside a desktop environment (e.g. gamescope), use fullscreen
-        if __import__("os").environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
+        if os.environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
             self.showFullScreen()
         else:
             self.resize(1400, 900)
@@ -152,6 +153,7 @@ class MainWindow(QMainWindow):
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
+        """Initialize navigation, Nextcloud poller, and startup sync."""
         self.navigation.set_sidebar_list(self.sidebar.game_list)
         self.navigation.set_sidebar(self.sidebar)
         self.navigation.set_detail_panel(self.game_detail)
@@ -205,6 +207,7 @@ class MainWindow(QMainWindow):
             self._load_game_detail(self._selected_game)
 
     def _load_game_detail(self, game: Game):
+        """Load art and save status for the selected game."""
         self.game_detail.set_game(game)
         self.game_detail.set_game_configured(has_config(game.normalized_title))
 
@@ -277,6 +280,7 @@ class MainWindow(QMainWindow):
     # --- Play ---
 
     def _on_play(self, game: Game):
+        """Launch game, writing markers for post-game backup."""
         # Mark dirty + write marker so post-game backup triggers on restart
         self.saves_service.mark_needs_backup(game.title)
         try:
@@ -366,7 +370,7 @@ class MainWindow(QMainWindow):
         # Skip separator items
         while 0 <= idx < combo.count():
             data = combo.itemData(idx)
-            if isinstance(data, str) and data.startswith("__separator"):
+            if isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX):
                 idx += delta
             else:
                 break

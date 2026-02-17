@@ -94,9 +94,13 @@ class LudusaviStatusIndicator(QLabel):
         else:
             self.setToolTip("")
 
-    def mousePressEvent(self, event):
+    def activate(self):
+        """Trigger the status action (retry or conflict resolution)."""
         if self._status == LudusaviStatus.FAILED:
             self.retry_requested.emit()
         elif self._status == LudusaviStatus.CONFLICT:
             self.conflict_clicked.emit()
+
+    def mousePressEvent(self, event):
+        self.activate()
         super().mousePressEvent(event)

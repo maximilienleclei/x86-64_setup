@@ -75,6 +75,23 @@ SECONDARY_BTN_STYLE = f"""
 """
 
 
+PLAY_BTN_STYLE_FOCUSED = f"""
+    QPushButton {{
+        background-color: {PLAY_BUTTON_GREEN_HOVER};
+        color: white; border: none; border-radius: 4px;
+        padding: 6px 12px; font-size: 12px; font-weight: bold;
+    }}
+"""
+
+SECONDARY_BTN_STYLE_FOCUSED = f"""
+    QPushButton {{
+        background-color: rgba(64, 64, 64, 0.9);
+        color: {TEXT}; border: none; border-radius: 4px;
+        padding: 6px 12px; font-size: 12px;
+    }}
+"""
+
+
 def get_play_button_style(configured: bool) -> str:
     return PLAY_BTN_STYLE if configured else PLAY_BTN_STYLE_DISABLED
 
@@ -382,13 +399,12 @@ def _create_combo_arrow() -> str:
     path.parent.mkdir(exist_ok=True)
     pixmap = QPixmap(8, 5)
     pixmap.fill(QColor(0, 0, 0, 0))
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(TEXT))
-    triangle = QPolygonF([QPointF(0, 0), QPointF(8, 0), QPointF(4, 5)])
-    painter.drawPolygon(triangle)
-    painter.end()
+    with QPainter(pixmap) as painter:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(TEXT))
+        triangle = QPolygonF([QPointF(0, 0), QPointF(8, 0), QPointF(4, 5)])
+        painter.drawPolygon(triangle)
     pixmap.save(str(path))
     return str(path)
 

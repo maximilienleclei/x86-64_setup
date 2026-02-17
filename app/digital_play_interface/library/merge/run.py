@@ -17,8 +17,11 @@ Output format:
 """
 
 import json
+import logging
 import re
 from pathlib import Path
+
+log = logging.getLogger("library.merge.run")
 
 # Paths
 LIBRARY_DIR = Path(__file__).parent.parent
@@ -85,7 +88,7 @@ def get_source_id(filename: str) -> str:
     return Path(filename).stem
 
 
-def main():
+def main() -> None:
     # Load aliases
     with open(FIX_FILE, "r", encoding="utf-8") as f:
         aliases = json.load(f)
@@ -99,14 +102,19 @@ def main():
 
     # Process each source JSON
     json_files = sorted(INPUT_DIR.glob("*.json"))
-    print(f"Processing {len(json_files)} source files...")
+    log.info(f"Processing {len(json_files)} source files...")
 
     for json_file in json_files:
         source_id = get_source_id(json_file.name)
-        print(f"  {source_id}...", end=" ")
+        log.info(f"  {source_id}...")
 
-        with open(json_file, "r", encoding="utf-8") as f:
-            entries = json.load(f)
+        try:
+            with open(json_file, "r", encoding="utf-8") as f:
+                entries = json.load(f)
+        except json.JSONDecodeError as e:
+            log.warning(f"Skipping {json_file.name}: invalid JSON: {e}")
+            log.info("skipped (bad JSON)")
+            continue
 
         added = 0
         skipped = 0
@@ -163,13 +171,18 @@ def main():
                 })
             added += 1
 
-        print(f"{added} added, {skipped} deleted, {merged_count} merged")
+        log.info(f"{added} added, {skipped} deleted, {merged_count} merged")
 
     # Process additional games (collections as string tags, no ranks)
     if ADDITIONAL_FILE.exists():
-        print(f"  additional_collections...", end=" ")
-        with open(ADDITIONAL_FILE, "r", encoding="utf-8") as f:
-            additional = json.load(f)
+        log.info(f"  additional_collections...")
+        try:
+            with open(ADDITIONAL_FILE, "r", encoding="utf-8") as f:
+                additional = json.load(f)
+        except json.JSONDecodeError as e:
+            log.warning(f"Skipping extra.json: invalid JSON: {e}")
+            log.info("skipped (bad JSON)")
+            additional = {}
 
         added = 0
         for collection, titles in additional.items():
@@ -189,17 +202,17 @@ def main():
                 games[normalized]["collections"].append(collection)
                 added += 1
 
-        print(f"{added} collection tags added")
+        log.info(f"{added} collection tags added")
 
     # Write output (sorted alphabetically)
-    print(f"\nTotal games: {len(games)}")
-    print(f"Writing to {OUTPUT_FILE}...")
+    log.info(f"\nTotal games: {len(games)}")
+    log.info(f"Writing to {OUTPUT_FILE}...")
 
     sorted_games = dict(sorted(games.items()))
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(sorted_games, f, indent=2, ensure_ascii=False)
 
-    print("Done!")
+    log.info("Done!")
 
 
 if __name__ == "__main__":

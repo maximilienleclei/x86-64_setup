@@ -8,7 +8,7 @@ import logging
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
-from art.util import fetch_hero, fetch_icon, fetch_logo, get_hero_path, get_icon_path, get_logo_path
+from art.util import fetch_hero, fetch_icon, fetch_logo, get_art_path
 
 log = logging.getLogger("ui.interface.art")
 
@@ -90,15 +90,13 @@ class _FetchWorker(QThread):
         self.normalized_title = normalized_title
         self.art_type = art_type
 
-    def run(self):
-        data = None
-        if self.art_type == "hero":
-            data = fetch_hero(self.title, self.normalized_title)
-        elif self.art_type == "icon":
-            data = fetch_icon(self.title, self.normalized_title)
-        elif self.art_type == "logo":
-            data = fetch_logo(self.title, self.normalized_title)
+    _FETCH_FN = {"hero": fetch_hero, "icon": fetch_icon, "logo": fetch_logo}
 
+    def run(self):
+        fetch_fn = self._FETCH_FN.get(self.art_type)
+        if not fetch_fn:
+            return
+        data = fetch_fn(self.title, self.normalized_title)
         if data:
             self.finished.emit(self.game_id, self.art_type, data)
 
@@ -123,62 +121,46 @@ class ArtService(QObject):
         self._hero_cache = _SingleItemCache()
         self._logo_cache = _SingleItemCache()
 
-    def load_hero(self, game_id: int, title: str, normalized_title: str):
-        """Load hero image, emit hero_loaded when done."""
-        # Check memory cache first
-        cached = self._hero_cache.get(game_id)
+        # Dispatch tables for art types
+        self._caches = {
+            "hero": self._hero_cache,
+            "icon": self._icon_cache,
+            "logo": self._logo_cache,
+        }
+        self._signals = {
+            "hero": self.hero_loaded,
+            "icon": self.icon_loaded,
+            "logo": self.logo_loaded,
+        }
+
+    def _load_art(self, art_type: str, game_id: int, title: str, normalized_title: str):
+        """Generic art loader — checks memory cache, disk cache, then fetches."""
+        cache = self._caches[art_type]
+        signal = self._signals[art_type]
+
+        cached = cache.get(game_id)
         if cached:
-            self.hero_loaded.emit(game_id, cached)
+            signal.emit(game_id, cached)
             return
 
-        # Check disk cache
-        path = get_hero_path(normalized_title)
+        path = get_art_path(art_type, normalized_title)
         if path:
             pixmap = QPixmap(str(path))
             if not pixmap.isNull():
-                self._hero_cache.put(game_id, pixmap)
-                self.hero_loaded.emit(game_id, pixmap)
+                cache.put(game_id, pixmap)
+                signal.emit(game_id, pixmap)
                 return
 
-        self._start_worker(game_id, title, normalized_title, "hero")
+        self._start_worker(game_id, title, normalized_title, art_type)
+
+    def load_hero(self, game_id: int, title: str, normalized_title: str):
+        self._load_art("hero", game_id, title, normalized_title)
 
     def load_icon(self, game_id: int, title: str, normalized_title: str):
-        """Load icon, emit icon_loaded when done."""
-        # Check memory cache first
-        cached = self._icon_cache.get(game_id)
-        if cached:
-            self.icon_loaded.emit(game_id, cached)
-            return
-
-        # Check disk cache
-        path = get_icon_path(normalized_title)
-        if path:
-            pixmap = QPixmap(str(path))
-            if not pixmap.isNull():
-                self._icon_cache.put(game_id, pixmap)
-                self.icon_loaded.emit(game_id, pixmap)
-                return
-
-        self._start_worker(game_id, title, normalized_title, "icon")
+        self._load_art("icon", game_id, title, normalized_title)
 
     def load_logo(self, game_id: int, title: str, normalized_title: str):
-        """Load logo, emit logo_loaded when done."""
-        # Check memory cache first
-        cached = self._logo_cache.get(game_id)
-        if cached:
-            self.logo_loaded.emit(game_id, cached)
-            return
-
-        # Check disk cache
-        path = get_logo_path(normalized_title)
-        if path:
-            pixmap = QPixmap(str(path))
-            if not pixmap.isNull():
-                self._logo_cache.put(game_id, pixmap)
-                self.logo_loaded.emit(game_id, pixmap)
-                return
-
-        self._start_worker(game_id, title, normalized_title, "logo")
+        self._load_art("logo", game_id, title, normalized_title)
 
     def _start_worker(self, game_id: int, title: str, normalized_title: str, art_type: str):
         worker = _FetchWorker(game_id, title, normalized_title, art_type)
@@ -189,17 +171,11 @@ class ArtService(QObject):
 
     def _on_worker_finished(self, game_id: int, art_type: str, data: bytes):
         pixmap = QPixmap()
-        if pixmap.loadFromData(data):
-            # Cache the loaded pixmap
-            if art_type == "hero":
-                self._hero_cache.put(game_id, pixmap)
-                self.hero_loaded.emit(game_id, pixmap)
-            elif art_type == "icon":
-                self._icon_cache.put(game_id, pixmap)
-                self.icon_loaded.emit(game_id, pixmap)
-            elif art_type == "logo":
-                self._logo_cache.put(game_id, pixmap)
-                self.logo_loaded.emit(game_id, pixmap)
+        if not pixmap.loadFromData(data):
+            log.warning(f"Failed to decode {art_type} pixmap for game {game_id}")
+            return
+        self._caches[art_type].put(game_id, pixmap)
+        self._signals[art_type].emit(game_id, pixmap)
 
     def _cleanup_worker(self, worker: _FetchWorker):
         if worker in self._workers:
@@ -218,14 +194,15 @@ class ArtService(QObject):
         self._hero_cache.clear()
         self._logo_cache.clear()
 
+    def update_art(self, art_type: str, game_id: int, pixmap: QPixmap):
+        """Update art cache with a new pixmap (e.g., after user picks new art)."""
+        self._caches[art_type].put(game_id, pixmap)
+
     def update_icon(self, game_id: int, pixmap: QPixmap):
-        """Update icon cache with a new pixmap (e.g., after user picks new art)."""
-        self._icon_cache.put(game_id, pixmap)
+        self.update_art("icon", game_id, pixmap)
 
     def update_hero(self, game_id: int, pixmap: QPixmap):
-        """Update hero cache with a new pixmap."""
-        self._hero_cache.put(game_id, pixmap)
+        self.update_art("hero", game_id, pixmap)
 
     def update_logo(self, game_id: int, pixmap: QPixmap):
-        """Update logo cache with a new pixmap."""
-        self._logo_cache.put(game_id, pixmap)
+        self.update_art("logo", game_id, pixmap)

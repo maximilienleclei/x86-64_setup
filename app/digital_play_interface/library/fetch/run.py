@@ -2,9 +2,12 @@
 """Run all scrapers in order."""
 
 import json
+import logging
 import subprocess
 import sys
 from pathlib import Path
+
+log = logging.getLogger("library.fetch.run")
 
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import setup_playwright_browsers
@@ -52,19 +55,24 @@ def run_scrapers():
         sys.exit(1)
 
     for group_name, scripts in SCRAPERS:
-        print(f"\n=== {group_name} ===")
+        log.info(f"\n=== {group_name} ===")
         for script in scripts:
             script_path = SCRIPT_DIR / script
-            print(f"Running {script}...")
+            log.info(f"Running {script}...")
             result = subprocess.run([sys.executable, script_path])
             if result.returncode != 0:
-                print(f"  Failed with code {result.returncode}")
+                log.info(f"  Failed with code {result.returncode}")
 
 
 def verify():
-    print("\n=== Verification ===")
+    log.info("\n=== Verification ===")
     for f in sorted(SCRIPT_DIR.glob("*.json")):
-        data = json.loads(f.read_text())
+        try:
+            data = json.loads(f.read_text())
+        except json.JSONDecodeError as e:
+            log.warning(f"Skipping {f.name}: invalid JSON: {e}")
+            log.info(f"{f.name}: ✗ invalid JSON")
+            continue
         if not isinstance(data, list):
             continue
 
@@ -81,7 +89,7 @@ def verify():
 
         # Use appropriate label
         label = "franchises" if "franchise" in f.name else "games"
-        print(f"{f.name}: {len(data)} {label} {status}")
+        log.info(f"{f.name}: {len(data)} {label} {status}")
 
 
 def get_all_scripts():
@@ -104,16 +112,16 @@ def run_specific_scrapers(script_names: list[str]):
     for script_name in script_names:
         script_name_clean = script_name if script_name.endswith('.py') else f"{script_name}.py"
         if script_name_clean not in script_map:
-            print(f"✗ Unknown scraper: {script_name}")
+            log.info(f"✗ Unknown scraper: {script_name}")
             continue
 
         group_name = script_map[script_name_clean]
         script_path = SCRIPT_DIR / script_name_clean
-        print(f"\n=== {group_name} ===")
-        print(f"Running {script_name_clean}...")
+        log.info(f"\n=== {group_name} ===")
+        log.info(f"Running {script_name_clean}...")
         result = subprocess.run([sys.executable, script_path])
         if result.returncode != 0:
-            print(f"  Failed with code {result.returncode}")
+            log.info(f"  Failed with code {result.returncode}")
 
 
 def run_from_scraper(start_script: str):
@@ -126,19 +134,19 @@ def run_from_scraper(start_script: str):
 
     start_script_clean = start_script if start_script.endswith('.py') else f"{start_script}.py"
     if start_script_clean not in script_names:
-        print(f"✗ Unknown scraper: {start_script}")
-        print(f"Available scrapers: {', '.join(script_names)}")
+        log.info(f"✗ Unknown scraper: {start_script}")
+        log.info(f"Available scrapers: {', '.join(script_names)}")
         sys.exit(1)
 
     start_idx = script_names.index(start_script_clean)
 
     for i, (group_name, script) in enumerate(all_scripts[start_idx:], start=start_idx):
         script_path = SCRIPT_DIR / script
-        print(f"\n=== {group_name} ===")
-        print(f"Running {script}...")
+        log.info(f"\n=== {group_name} ===")
+        log.info(f"Running {script}...")
         result = subprocess.run([sys.executable, script_path])
         if result.returncode != 0:
-            print(f"  Failed with code {result.returncode}")
+            log.info(f"  Failed with code {result.returncode}")
 
 
 if __name__ == "__main__":
@@ -153,9 +161,9 @@ if __name__ == "__main__":
 
     if args.list:
         all_scripts = get_all_scripts()
-        print("Available scrapers:")
+        log.info("Available scrapers:")
         for group, script in all_scripts:
-            print(f"  {script:<35} ({group})")
+            log.info(f"  {script:<35} ({group})")
         sys.exit(0)
 
     if args.scraper:

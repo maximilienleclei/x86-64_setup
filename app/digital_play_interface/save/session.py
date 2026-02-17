@@ -1,8 +1,10 @@
 """Cross-machine save session tracking and conflict detection."""
 
 import json
+import os
 import shutil
 import socket
+import tempfile
 import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
@@ -10,6 +12,23 @@ from enum import Enum, auto
 from pathlib import Path
 
 from .ludusavi import sanitize_game_title
+
+
+def atomic_write(path: Path, data: str | bytes):
+    """Write data to a file atomically using a temp file + rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = "wb" if isinstance(data, bytes) else "w"
+    fd, tmp_path = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, mode) as f:
+            f.write(data)
+        os.rename(tmp_path, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 # === Models ===
@@ -205,8 +224,7 @@ class SessionStorage:
 
     def save_current_session_info(self, game_title: str, info: CurrentSessionInfo):
         path = self.get_game_backup_path(game_title) / self._get_current_filename()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(info.to_dict(), indent=2))
+        atomic_write(path, json.dumps(info.to_dict(), indent=2))
 
     def load_session_history(self, game_title: str, hostname: str | None = None) -> SessionTree | None:
         path = self.get_game_backup_path(game_title) / self._get_history_filename(hostname)
@@ -219,8 +237,7 @@ class SessionStorage:
 
     def save_session_history(self, game_title: str, tree: SessionTree):
         path = self.get_game_backup_path(game_title) / self._get_history_filename()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(tree.to_dict(), indent=2))
+        atomic_write(path, json.dumps(tree.to_dict(), indent=2))
 
     def get_all_hostnames(self, game_title: str) -> list[str]:
         game_backup_path = self.get_game_backup_path(game_title)
@@ -303,8 +320,7 @@ class SessionStorage:
         })
         history = history[-5:]
         path = self._get_status_history_path(game_title)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(history))
+        atomic_write(path, json.dumps(history))
 
 
 # === Tracker ===

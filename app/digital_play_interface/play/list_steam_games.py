@@ -36,7 +36,7 @@ def _discover_library_folders(steam_path: Path) -> list[Path]:
     return folders
 
 
-def scan_steam_manifests():
+def scan_steam_manifests() -> dict[str, dict]:
     """Scan all Steam appmanifest files and extract games."""
     steam_path = _find_steam_path()
     if not steam_path:
@@ -78,7 +78,7 @@ def scan_steam_manifests():
 
     return games
 
-def main():
+def main() -> None:
     output_file = Path(__file__).parent / "steam_games.json"
 
     print("Scanning Steam directories...\n")

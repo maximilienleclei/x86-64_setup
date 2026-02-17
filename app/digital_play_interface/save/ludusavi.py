@@ -1,10 +1,13 @@
 """Ludusavi CLI wrapper for save game backup/restore."""
 
 import json
+import logging
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+log = logging.getLogger("save.ludusavi")
 
 import yaml
 
@@ -29,13 +32,18 @@ def is_available() -> bool:
         return False
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["ludusavi"] + args,
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-    )
+def _run(args: list[str]) -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run(
+            ["ludusavi"] + args,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        log.warning("Ludusavi command timed out: ludusavi %s", " ".join(args))
+        return None
 
 
 def _parse_response(output: str) -> dict | None:
@@ -267,7 +275,8 @@ def ensure_config(backup_path: Path, proton_prefixes_path: Path, steam_path: Pat
             pass
 
     backup_path.mkdir(parents=True, exist_ok=True)
-    LUDUSAVI_CONFIG_PATH.write_text(yaml.dump(config, default_flow_style=False, sort_keys=False))
+    from save.session import atomic_write
+    atomic_write(LUDUSAVI_CONFIG_PATH, yaml.dump(config, default_flow_style=False, sort_keys=False))
     return True
 
 
