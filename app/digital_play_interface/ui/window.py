@@ -284,6 +284,12 @@ class MainWindow(QMainWindow):
         except OSError as e:
             log.warning(f"Failed to write last played marker: {e}")
 
+        # Save focused game now — closeEvent won't fire since launch() exec's
+        try:
+            LAST_FOCUSED_MARKER.write_text(game.normalized_title)
+        except OSError as e:
+            log.warning(f"Failed to write last focused marker: {e}")
+
         error = launch_game(game.normalized_title)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.title}':\n\n{error}")
