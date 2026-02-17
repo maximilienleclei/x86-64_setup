@@ -106,7 +106,7 @@ def _load() -> tuple[list[Game], dict[str, Game]]:
                 elif isinstance(item, str):
                     tags.append(item)
 
-            game_id = int(hashlib.md5(normalized_title.encode()).hexdigest()[:8], 16)
+            game_id = int(hashlib.md5(normalized_title.encode()).hexdigest()[:8], 16) & 0x7FFFFFFF
 
             game = Game(
                 id=game_id,

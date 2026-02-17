@@ -128,7 +128,7 @@ class StatusPoller:
                 self._current_status = status
                 try:
                     self._on_status_change(status)
-                except (OSError, RuntimeError) as e:
+                except Exception as e:
                     log.warning(f"Status change callback failed: {e}")
 
             elapsed = 0.0
