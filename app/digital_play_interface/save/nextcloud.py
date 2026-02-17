@@ -11,7 +11,7 @@ from typing import Callable
 
 log = logging.getLogger("save.nextcloud")
 
-SOCKET_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".socket" / "socket"
+SOCKET_PATH = Path(__file__).resolve().parent.parent / ".nextcloud_socket" / "socket"
 CONFIG_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".config" / "Nextcloud" / "nextcloud.cfg"
 
 
@@ -121,10 +121,12 @@ class StatusPoller:
             self._thread = None
 
     def _poll_loop(self):
+        log.info(f"Nextcloud poller started (folder={self._sync_folder})")
         while self._running:
             status = get_status(self._sync_folder)
 
             if status != self._current_status:
+                log.info(f"Nextcloud status: {self._current_status.name} -> {status.name}")
                 self._current_status = status
                 try:
                     self._on_status_change(status)

@@ -161,7 +161,9 @@ class MainWindow(QMainWindow):
 
         # Start Nextcloud status polling (always start — socket may appear later in gamescope)
         sync_folder = str(Path.home() / "cloud")
-        self._nextcloud_status_changed.connect(self.sidebar.set_nextcloud_status)
+        self._nextcloud_status_changed.connect(
+            self.sidebar.set_nextcloud_status, Qt.ConnectionType.QueuedConnection
+        )
         self._nextcloud_poller = NextcloudPoller(sync_folder, self._nextcloud_status_changed.emit)
         self._nextcloud_poller.start()
 

@@ -14,6 +14,7 @@ STATUS_COLORS = {
     SyncStatus.PAUSED: "#FF9800",   # Orange - paused
     SyncStatus.ERROR: "#F44336",    # Red - error
     SyncStatus.OFFLINE: "#9E9E9E",  # Grey - offline
+    SyncStatus.UNKNOWN: "#9E9E9E",  # Grey - unknown
 }
 
 STATUS_TOOLTIPS = {
@@ -22,6 +23,7 @@ STATUS_TOOLTIPS = {
     SyncStatus.PAUSED: "Nextcloud: Paused",
     SyncStatus.ERROR: "Nextcloud: Sync Error",
     SyncStatus.OFFLINE: "Nextcloud: Offline",
+    SyncStatus.UNKNOWN: "Nextcloud: Unknown",
 }
 
 # Indicator dimensions
