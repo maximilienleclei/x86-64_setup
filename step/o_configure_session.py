@@ -58,10 +58,10 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
 
-    # Disable auto-suspend (don't sleep after idle time)
-    chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0")
-    chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group Battery --group SuspendAndShutdown --key AutoSuspendAction 0")
-    chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group LowBattery --group SuspendAndShutdown --key AutoSuspendAction 0")
+    # Disable auto-suspend and lid-close sleep (logind handles lid on laptop13)
+    for profile in ["AC", "Battery", "LowBattery"]:
+        chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key AutoSuspendAction 0")
+        chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key LidAction 8")
 
     # Night Color (blue light filter, 2500K from 6pm to 7am)
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key Active true")
