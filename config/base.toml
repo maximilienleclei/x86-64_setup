@@ -56,6 +56,7 @@ extra = [
     "noto-fonts-cjk",
     "nodejs",
     "npm",
+    "pipewire-alsa",        # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "podman",
     "podman-compose",
