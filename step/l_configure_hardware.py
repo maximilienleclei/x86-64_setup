@@ -18,6 +18,7 @@ def l_configure_hardware(hostname: HostName) -> None:
 
     if hostname == "laptop13":
         _setup_tlp()
+        _setup_laptop13_logind()
 
     if hostname == "deck":
         _setup_deck_logind()
@@ -104,6 +105,22 @@ SOUND_POWER_SAVE_ON_BAT=1
 SOUND_POWER_SAVE_CONTROLLER=Y
 """)
 
+
+def _setup_laptop13_logind() -> None:
+    """Configure logind to shut down instead of suspend on laptop13.
+
+    Suspend is broken — the laptop can't wake from sleep without a hard
+    power cycle, so lid close and idle actions trigger poweroff instead.
+    """
+    logind_dir = build_path("/etc/systemd/logind.conf.d")
+    logind_dir.mkdir(parents=True, exist_ok=True)
+    write_file(logind_dir / "no-sleep.conf", """[Login]
+HandleSuspendKey=poweroff
+HandleLidSwitch=poweroff
+HandleLidSwitchExternalPower=poweroff
+HandleLidSwitchDocked=ignore
+IdleAction=ignore
+""")
 
 
 def _setup_sysctl_io_tuning() -> None:

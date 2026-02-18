@@ -60,6 +60,8 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
 
     # Disable auto-suspend (don't sleep after idle time)
     chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0")
+    chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group Battery --group SuspendAndShutdown --key AutoSuspendAction 0")
+    chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group LowBattery --group SuspendAndShutdown --key AutoSuspendAction 0")
 
     # Night Color (blue light filter, 2500K from 6pm to 7am)
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor --key Active true")
