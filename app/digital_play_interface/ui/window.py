@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
@@ -31,6 +31,20 @@ SYNC_STATE_TO_STATUS = {
     SyncState.BACKUP_AHEAD: LudusaviStatus.BACKUP_NEWER,
     SyncState.CONFLICT: LudusaviStatus.CONFLICT,
 }
+
+
+class _InstalledScanWorker(QThread):
+    """Scan is_installed() for all games off the main thread."""
+
+    finished = pyqtSignal(set)  # set of normalized_titles
+
+    def __init__(self, games):
+        super().__init__()
+        self._games = games
+
+    def run(self):
+        installed = {g.normalized_title for g in self._games if is_installed(g.normalized_title)}
+        self.finished.emit(installed)
 
 
 class MainWindow(QMainWindow):
@@ -98,13 +112,16 @@ class MainWindow(QMainWindow):
         self.games.sort(key=lambda g: (-g.source_count, g.title.lower()))
         self.sidebar.set_games(self.games)
 
-        # Mark configured, installed, and incompatible games
+        # Mark configured and incompatible games (instant)
         configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
-        installed = {g.normalized_title for g in self.games if is_installed(g.normalized_title)}
         incompatible = get_incompatible_games()
         self.sidebar.set_incompatible_games(incompatible)
         self.sidebar.set_configured_games(configured)
-        self.sidebar.set_installed_games(installed)
+
+        # Scan is_installed in background (slow — hits filesystem for each game)
+        self._installed_worker = _InstalledScanWorker(self.games)
+        self._installed_worker.finished.connect(self.sidebar.set_installed_games)
+        self._installed_worker.start()
 
         if self.games:
             # Restore last focused game, or fall back to first game
@@ -392,6 +409,8 @@ class MainWindow(QMainWindow):
         self.navigation.stop()
         if self._nextcloud_poller:
             self._nextcloud_poller.stop()
+        if hasattr(self, '_installed_worker') and self._installed_worker.isRunning():
+            self._installed_worker.wait(2000)
         self.art_service.cancel_all()
         self.saves_service.cancel_all()
         super().closeEvent(event)
