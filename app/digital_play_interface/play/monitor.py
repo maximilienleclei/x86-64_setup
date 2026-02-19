@@ -113,7 +113,7 @@ class KillComboMonitor:
         if not EVDEV_AVAILABLE:
             return
         if event.type == ecodes.EV_KEY:
-            pressed = event.value == 1
+            pressed = event.value != 0  # 1=press, 2=repeat; 0=release
             if event.code == BTN_THUMBL:
                 self._l3 = pressed
             elif event.code == BTN_THUMBR:
