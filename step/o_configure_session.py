@@ -120,13 +120,25 @@ for (var i = 0; i < allPanels.length; i++) {
 """
     write_file(updates_dir / "hide_devicenotifier.js", hide_devicenotifier_script)
 
+    # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
+    # Defaults are hardcoded in the taskmanager .so; override via desktop script
+    clear_launchers_script = """\
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; i++) {
+    var widgets = allPanels[i].widgets();
+    for (var j = 0; j < widgets.length; j++) {
+        var w = widgets[j];
+        if (w.type === "org.kde.plasma.icontasks") {
+            w.currentConfigGroup = ["General"];
+            w.writeConfig("launchers", "");
+        }
+    }
+}
+"""
+    write_file(updates_dir / "clear_taskbar_launchers.js", clear_launchers_script)
+
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
-
-    # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
-    # Patch the plasmoid default config so Plasma starts with no pinned apps
-    chroot("sed -i 's|<default>applications:systemsettings.desktop.*</default>|<default></default>|'"
-           " /usr/share/plasma/plasmoids/org.kde.plasma.taskmanager/contents/config/main.xml")
 
 
 def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
