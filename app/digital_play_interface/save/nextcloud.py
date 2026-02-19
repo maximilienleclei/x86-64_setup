@@ -11,7 +11,7 @@ from typing import Callable
 
 log = logging.getLogger("save.nextcloud")
 
-SOCKET_PATH = Path(__file__).resolve().parent.parent / ".nextcloud_socket" / "socket"
+SOCKET_PATH = Path("/home/maximilienleclei/local/app/Nextcloud/.socket/socket")
 CONFIG_PATH = Path.home() / "local" / "app" / "Nextcloud" / ".config" / "Nextcloud" / "nextcloud.cfg"
 
 
