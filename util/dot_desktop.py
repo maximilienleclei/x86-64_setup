@@ -16,6 +16,7 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "PCSX2": "pcsx2",
     "ProtonVPN": "proton-vpn-gtk-app",
     "qBittorrent": "qbittorrent",
+    "RetroArch": "retroarch",
     "RPCS3": "rpcs3-bin",
     "Ryujinx": "ryujinx",
     "ShadPS4": "shadps4-qtlauncher-pre-release-bin",

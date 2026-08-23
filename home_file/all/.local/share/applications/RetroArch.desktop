@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=RetroArch
+Exec=/home/maximilienleclei/cloud/arch_setup/app/emulator/RetroArch.sh
+Icon=retroarch

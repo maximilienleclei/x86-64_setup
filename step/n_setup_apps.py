@@ -28,6 +28,7 @@ def n_setup_apps(
     _install_brave_policies()
     _create_app_directories(username)
     _install_native_cli_tools(username)
+    _remove_obsolete_emulator_desktop_files(username)
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, storage_letter)
     _setup_qbittorrent(username, volume_storage, storage_letter)
@@ -126,6 +127,15 @@ def _install_native_cli_tools(username: str) -> None:
     )
 
 
+def _remove_obsolete_emulator_desktop_files(username: str) -> None:
+    """Remove custom desktop entries for emulators replaced by RetroArch."""
+    apps_dir = user_home(username) / ".local/share/applications"
+    for name in ["Dolphin.desktop", "DuckStation.desktop", "PCSX2.desktop", "mGBA.desktop"]:
+        path = apps_dir / name
+        if path.exists():
+            path.unlink()
+
+
 def _setup_sandboxed_qt_dark_theme(username: str) -> None:
     """Install BreezeDark kdeglobals into sandboxed Qt app homes."""
     home = user_home(username)
@@ -177,6 +187,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "org.duckstation.DuckStation.desktop",
         "dolphin-emu.desktop",
         "pcsx2.desktop",
+        "retroarch.desktop",
         "Cemu.desktop",
         "ryujinx.desktop",
         "rpcs3.desktop",
