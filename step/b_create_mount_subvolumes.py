@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from typing import Literal
 from util.shell import run_cmd, BUILD_ROOT
 from util.misc import get_partition
@@ -58,6 +59,14 @@ def _mount_build_environment(main_disk: str) -> None:
     persist_dir = BUILD_ROOT / "persist"
     persist_dir.mkdir(parents=True, exist_ok=True)
     run_cmd(f"mount -o compress=zstd:1,discard=async,noatime,subvol=@persist /dev/mapper/root {persist_dir}")
+
+    previous_dir = Path("/mnt/previous")
+    previous_dir.mkdir(parents=True, exist_ok=True)
+    run_cmd(
+        f"mount -o ro,compress=zstd:1,noatime,subvol=@clean "
+        f"/dev/mapper/root {previous_dir}"
+    )
+    run_cmd(f"mount --make-rprivate {previous_dir}")
 
     boot_dir = BUILD_ROOT / "boot"
     boot_dir.mkdir(parents=True, exist_ok=True)

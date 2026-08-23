@@ -1,20 +1,40 @@
 import filecmp
 import logging
 from pathlib import Path
+from step.kernel_policy import KernelMode
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
 
 logger = logging.getLogger(__name__)
 
 
-def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
+def d_setup_os_core(
+    packages: list[str],
+    hostname: HostName,
+    kernel_mode: KernelMode = "normal",
+) -> None:
     """Install base system via pacstrap with host-specific pacman configuration."""
     _copy_package_configs(hostname)
-    # Clear boot partition to avoid file conflicts from previous installs
-    run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
+    # Keep the loader entries and retained artifact directories on the ESP,
+    # but remove package-owned kernel filenames before pacstrap. @build is a
+    # fresh subvolume, so pacman would otherwise treat the old ESP files as
+    # unowned file conflicts. capture_previous_active() has already preserved
+    # the old files when an update needs them as a fallback.
+    run_cmd(
+        f"find {BUILD_ROOT}/boot -maxdepth 1 -type f "
+        "\\( -name 'vmlinuz-*' -o -name 'initramfs-*.img' -o -name '*-ucode.img' \\) "
+        "-delete"
+    )
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
-    if hostname == "macbook":
-        _use_live_usb_kernel(kernel="cachyos-lts")
+    if kernel_mode == "usb":
+        _use_live_usb_kernel(
+            kernel=next(
+                pkg.removeprefix("linux-")
+                for pkg in packages
+                if pkg.startswith("linux-cachyos")
+            ),
+            allow_version_mismatch=True,
+        )
     # Filter genfstab to only include core mounts (/, /persist, /boot)
     # During build, bind mounts exist from /persist/path to /path for persisting dirs.
     # genfstab misreports these as btrfs subvolume mounts (subvol=@persist) instead of bind mounts.
@@ -35,7 +55,7 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     )
 
 
-def _use_live_usb_kernel(kernel: str) -> None:
+def _use_live_usb_kernel(kernel: str, allow_version_mismatch: bool = False) -> None:
     """Replace the repo-installed kernel with the live USB's kernel.
 
     Works around kernel regressions by using the known-good kernel from the
@@ -49,10 +69,9 @@ def _use_live_usb_kernel(kernel: str) -> None:
     build_modules = sorted(glob.glob(f"{BUILD_ROOT}/usr/lib/modules/*-{kernel}"))
 
     if not live_modules:
-        logger.warning(
-            f"No live USB {kernel} kernel found; keeping the repository-installed kernel"
+        raise RuntimeError(
+            f"No live USB {kernel} kernel found; --usb_kernel requires the live kernel"
         )
-        return
 
     if not build_modules:
         raise RuntimeError(f"Could not find {kernel} modules in build target")
@@ -65,7 +84,7 @@ def _use_live_usb_kernel(kernel: str) -> None:
     live_kernel = live_dir / "vmlinuz"
     build_kernel = BUILD_ROOT / "boot" / f"vmlinuz-linux-{kernel}"
 
-    if live_version != build_version:
+    if live_version != build_version and not allow_version_mismatch:
         logger.warning(
             f"Live USB kernel {live_version} differs from repository kernel "
             f"{build_version}; keeping the repository kernel"
@@ -97,12 +116,20 @@ def _use_live_usb_kernel(kernel: str) -> None:
     # the live environment: pacman installs build/ and vdso/ through
     # linux-cachyos-lts-headers, so copying them first creates unowned-file
     # conflicts when the headers package is installed later in the build.
-    run_cmd(f"rm -rf {build_dir}")
-    run_cmd(f"mkdir -p {build_dir}")
+    target_dir = build_dir
+    if live_version != build_version:
+        target_dir = BUILD_ROOT / "usr/lib/modules" / live_version
+        run_cmd(f"rm -rf {build_dir}")
+        logger.warning(
+            f"Using live USB kernel version {live_version} instead of repository "
+            f"version {build_version}; matching repository headers are not available"
+        )
+    run_cmd(f"rm -rf {target_dir}")
+    run_cmd(f"mkdir -p {target_dir}")
     run_cmd(
         f"find {live_dir} -mindepth 1 -maxdepth 1 "
         f"! -name build ! -name source ! -name vdso "
-        f"-exec cp -a -- {{}} {build_dir}/ \\;"
+        f"-exec cp -a -- {{}} {target_dir}/ \\;"
     )
 
     # Replace vmlinuz on the boot partition (boot files use linux- prefix)

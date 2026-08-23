@@ -25,6 +25,13 @@ def z_cleanup(main_disk: str | None = None, success: bool = False) -> None:
         if build_root.exists():
             run_cmd(f"rm -r {build_root}")
 
+        # The read-only @clean mount is used to capture a legacy kernel
+        # fallback before pacstrap overwrites the package-owned boot files.
+        previous_root = Path("/mnt/previous")
+        run_cmd(f"umount -R {previous_root}", exit_on_non_zero_returncode=False)
+        if previous_root.exists():
+            run_cmd(f"rm -r {previous_root}")
+
         # Handle subvolume finalization
         btrfs_root.mkdir(parents=True, exist_ok=True)
         run_cmd(f"mount /dev/mapper/root {btrfs_root}")
