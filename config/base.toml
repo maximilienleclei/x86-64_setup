@@ -8,6 +8,7 @@ persisting_dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
+    "/var/log/boot",
     "/var/log/journal",
     "~/.cache/containers/",
     "~/.cache/mesa_shader_cache",

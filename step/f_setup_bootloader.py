@@ -20,7 +20,7 @@ def _configure_loader() -> None:
     loader_conf = """default arch.conf
 timeout 10
 console-mode max
-editor no
+editor yes
 """
     write_file(build_path("/boot/loader/loader.conf"), loader_conf)
 
@@ -28,6 +28,7 @@ editor no
 def _create_boot_entry(main_disk: str, kernel: str) -> None:
     """Create boot entry with LUKS and btrfs subvolume configuration."""
     partition = get_partition(main_disk, 2)
+    boot_partition = get_partition(main_disk, 1)
 
     # Get LUKS UUID
     run_cmd(f"blkid -s UUID -o value {partition} > /tmp/luks_uuid")
@@ -35,11 +36,28 @@ def _create_boot_entry(main_disk: str, kernel: str) -> None:
         luks_uuid = f.read().strip()
     run_cmd("rm /tmp/luks_uuid")
 
-    options = f"cryptdevice=UUID={luks_uuid}:root:allow-discards root=/dev/mapper/root rootflags=subvol=@ rw"
+    # The EFI UUID lets the bootlog initcpio hook write diagnostics before LUKS
+    # is unlocked. It is intentionally separate from the encrypted partition.
+    run_cmd(f"blkid -s UUID -o value {boot_partition} > /tmp/boot_uuid")
+    with open("/tmp/boot_uuid") as f:
+        boot_uuid = f.read().strip()
+    run_cmd("rm /tmp/boot_uuid")
+
+    options = (
+        f"bootlog=UUID={boot_uuid} rd.log=all rd.debug "
+        f"cryptdevice=UUID={luks_uuid}:root:allow-discards "
+        "root=/dev/mapper/root rootflags=subvol=@ rw"
+    )
+
+    microcode_images = sorted((BUILD_ROOT / "boot").glob("*-ucode.img"))
+    initrd_lines = "\n".join(f"initrd  /{image.name}" for image in microcode_images)
+    initramfs_line = f"initrd  /initramfs-{kernel}.img"
+    if initrd_lines:
+        initrd_lines += "\n"
 
     boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
-initrd  /initramfs-{kernel}.img
+{initrd_lines}{initramfs_line}
 options {options}
 """
     write_file(build_path("/boot/loader/entries/arch.conf"), boot_entry)
@@ -48,10 +66,13 @@ options {options}
 def _install_impermanence_hooks() -> None:
     """Install custom initcpio hooks for impermanence (restore @ from @clean on boot)."""
     hooks_dir = PROJECT_ROOT / "initcpio_impermanence"
+    bootlog_dir = PROJECT_ROOT / "initcpio_bootlog"
     initcpio_hooks = build_path("/usr/lib/initcpio/hooks")
     initcpio_install = build_path("/usr/lib/initcpio/install")
     run_cmd(f"cp {hooks_dir}/hook {initcpio_hooks}/impermanence")
     run_cmd(f"cp {hooks_dir}/install {initcpio_install}/impermanence")
+    run_cmd(f"cp {bootlog_dir}/hook {initcpio_hooks}/bootlog")
+    run_cmd(f"cp {bootlog_dir}/install {initcpio_install}/bootlog")
 
 
 def _configure_mkinitcpio() -> None:
@@ -59,11 +80,16 @@ def _configure_mkinitcpio() -> None:
     hooks = (
         "base "              # Core initramfs, provides busybox/utilities
         "udev "              # Device manager, discovers hardware
+        "microcode "         # Early CPU microcode updates
+        "modconf "           # Kernel module configuration
+        "kms "               # Early graphics modesetting (including i915)
         "keyboard "          # Keyboard input support (to type LUKS password)
         "block "             # Block device support (to access disks)
+        "bootlog "           # Save initramfs diagnostics to the unencrypted EFI partition
         "encrypt "           # LUKS/dm-crypt support (unlocks /dev/mapper/root)
         "impermanence "      # Our custom hook (restores @ from @clean)
         "filesystems"        # Mounts root filesystem (must be after impermanence)
     )
     mkinitcpio_conf = build_path("/etc/mkinitcpio.conf")
+    run_cmd(f"sed -i 's/^MODULES=.*/MODULES=(fat vfat)/' {mkinitcpio_conf}")
     run_cmd(f"sed -i 's/^HOOKS=.*/HOOKS=({hooks})/' {mkinitcpio_conf}")

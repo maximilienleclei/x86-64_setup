@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+build() {
+    # dmesg is captured both before and after the encrypted root is opened.
+    add_binary dmesg
+    add_runscript
+}

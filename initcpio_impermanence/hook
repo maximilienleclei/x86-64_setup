@@ -1,47 +1,223 @@
 #!/usr/bin/env bash
 
+bootlog_state="/run/initramfs-bootlog"
+bootlog_ram_log="${bootlog_state}/initramfs.log"
+bootlog_esp_log=""
+bootlog_persist_log=""
+
+bootlog_load_state() {
+    if [ -r "${bootlog_state}/esp-log-path" ]; then
+        bootlog_esp_log="$(cat "${bootlog_state}/esp-log-path" 2>/dev/null)"
+    fi
+}
+
+bootlog_record() {
+    local line="$1"
+    local uptime
+    uptime="$(cat /proc/uptime 2>/dev/null)"
+
+    printf '[%s] %s\n' "$uptime" "$line" >> "$bootlog_ram_log" 2>/dev/null || true
+    if [ -n "$bootlog_esp_log" ]; then
+        printf '[%s] %s\n' "$uptime" "$line" >> "$bootlog_esp_log" 2>/dev/null || true
+    fi
+    if [ -n "$bootlog_persist_log" ]; then
+        printf '[%s] %s\n' "$uptime" "$line" >> "$bootlog_persist_log" 2>/dev/null || true
+    fi
+}
+
+bootlog_append_dmesg() {
+    local target="$1"
+    [ -n "$target" ] || return 0
+
+    {
+        printf '\n--- dmesg snapshot ---\n'
+        if command -v dmesg >/dev/null 2>&1; then
+            dmesg 2>&1
+        else
+            printf 'dmesg is not available in this initramfs\n'
+        fi
+    } >> "$target" 2>/dev/null || true
+}
+
+bootlog_append_rdlog() {
+    local target="$1"
+    [ -n "$target" ] || return 0
+    [ -r /run/initramfs/init.log ] || return 0
+
+    {
+        printf '\n--- mkinitcpio rd.log=file snapshot ---\n'
+        cat /run/initramfs/init.log
+    } >> "$target" 2>/dev/null || true
+}
+
+bootlog_append_state() {
+    local target="$1"
+    [ -n "$target" ] || return 0
+
+    {
+        printf '\n--- initramfs state ---\n'
+        printf '%s\n' 'cmdline:'
+        cat /proc/cmdline 2>&1
+        printf '%s\n' 'partitions:'
+        cat /proc/partitions 2>&1
+        printf '%s\n' 'mounts:'
+        cat /proc/mounts 2>&1
+        printf '%s\n' 'mapper devices:'
+        ls -l /dev/mapper 2>&1 || true
+        if [ -d /btrfs-root ]; then
+            printf '%s\n' 'Btrfs subvolumes:'
+            btrfs subvolume list /btrfs-root 2>&1 || true
+        fi
+    } >> "$target" 2>/dev/null || true
+}
+
+bootlog_snapshot() {
+    bootlog_load_state
+    bootlog_append_rdlog "$bootlog_ram_log"
+    bootlog_append_dmesg "$bootlog_ram_log"
+    bootlog_append_state "$bootlog_ram_log"
+
+    if [ -n "$bootlog_esp_log" ]; then
+        bootlog_append_rdlog "$bootlog_esp_log"
+        bootlog_append_dmesg "$bootlog_esp_log"
+        bootlog_append_state "$bootlog_esp_log"
+    fi
+    if [ -n "$bootlog_persist_log" ]; then
+        bootlog_append_rdlog "$bootlog_persist_log"
+        bootlog_append_dmesg "$bootlog_persist_log"
+        bootlog_append_state "$bootlog_persist_log"
+    fi
+}
+
+bootlog_fail() {
+    local message="$1"
+    bootlog_record "ERROR: ${message}"
+    err "$message"
+    echo "You are now being dropped into an initramfs emergency shell."
+    bootlog_snapshot
+    launch_interactive_shell --exec
+    exit 1
+}
+
+bootlog_open_persist_log() {
+    local bootlog_id
+
+    if [ ! -d "@persist" ]; then
+        bootlog_record "impermanence: @persist is missing; cannot save an initramfs log there"
+        return 0
+    fi
+
+    bootlog_id="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
+    [ -n "$bootlog_id" ] || bootlog_id="unknown"
+    if ! mkdir -p "@persist/var/log/boot"; then
+        bootlog_record "impermanence: could not create @persist/var/log/boot"
+        return 0
+    fi
+
+    bootlog_persist_log="/btrfs-root/@persist/var/log/boot/boot-${bootlog_id}.initramfs.log"
+    if ! cat "$bootlog_ram_log" > "$bootlog_persist_log" 2>/dev/null; then
+        bootlog_persist_log=""
+        bootlog_record "impermanence: could not open the persistent initramfs log"
+        return 0
+    fi
+    bootlog_record "impermanence: persistent initramfs log opened at ${bootlog_persist_log}"
+    bootlog_snapshot
+}
+
 run_hook() {
+    local attempts=0
+    local max_attempts=1200
+
+    mkdir -p "$bootlog_state"
+    [ -e "$bootlog_ram_log" ] || : > "$bootlog_ram_log"
+    bootlog_load_state
+    bootlog_record "impermanence: hook entered"
+
     msg "impermanence: waiting for /dev/mapper/root..."
-    while [ ! -e /dev/mapper/root ]; do
+    while [ ! -e /dev/mapper/root ] && [ "$attempts" -lt "$max_attempts" ]; do
         sleep 0.1
+        attempts=$((attempts + 1))
     done
+    if [ ! -e /dev/mapper/root ]; then
+        bootlog_fail "impermanence: /dev/mapper/root did not appear after 120 seconds"
+    fi
+    bootlog_record "impermanence: /dev/mapper/root appeared after ${attempts} wait iterations"
 
     msg "impermanence: mounting btrfs root..."
+    bootlog_record "impermanence: mounting Btrfs top-level"
     mkdir -p /btrfs-root
-    mount -t btrfs -o subvol=/ /dev/mapper/root /btrfs-root
-    cd /btrfs-root
+    if ! mount -t btrfs -o subvol=/ /dev/mapper/root /btrfs-root; then
+        bootlog_fail "impermanence: could not mount the Btrfs top-level"
+    fi
+    if ! cd /btrfs-root; then
+        bootlog_fail "impermanence: could not enter the Btrfs top-level"
+    fi
+    if [ ! -d "@clean" ]; then
+        bootlog_fail "impermanence: @clean subvolume is missing"
+    fi
+    bootlog_record "impermanence: Btrfs top-level mounted and @clean found"
+    bootlog_snapshot
 
-    # Clean up any leftover @.old from interrupted previous boot
+    # Clean up leftovers from an interrupted previous boot.
     if [ -d "@.old" ]; then
-        msg "impermanence: cleaning up leftover @.old from interrupted boot..."
-        btrfs subvolume delete -R @.old
+        msg "impermanence: cleaning up leftover @.old subvolume..."
+        bootlog_record "impermanence: cleaning up leftover @.old subvolume"
+        if ! btrfs subvolume delete -R @.old; then
+            bootlog_fail "impermanence: could not remove leftover @.old"
+        fi
+    fi
+    if [ -d "@.new" ]; then
+        msg "impermanence: cleaning up leftover @.new subvolume..."
+        bootlog_record "impermanence: cleaning up leftover @.new subvolume"
+        if ! btrfs subvolume delete -R @.new; then
+            bootlog_fail "impermanence: could not remove leftover @.new"
+        fi
     fi
 
-    # Factory reset: wipe @persist if flag is set
+    # Factory reset: wipe @persist if flag is set.
     if [ -f "@persist/WIPE" ]; then
         msg "impermanence: WIPE requested, wiping @persist..."
-        btrfs subvolume delete -R @persist
-        btrfs subvolume create @persist
+        bootlog_record "impermanence: WIPE requested, wiping @persist"
+        if ! btrfs subvolume delete -R @persist; then
+            bootlog_fail "impermanence: could not wipe @persist"
+        fi
+        if ! btrfs subvolume create @persist; then
+            bootlog_fail "impermanence: could not recreate @persist"
+        fi
         msg "impermanence: @persist wiped"
+        bootlog_record "impermanence: @persist wiped and recreated"
     fi
+    bootlog_open_persist_log
 
-    # Atomically restore @ from @clean using rename-then-delete pattern
-    # This ensures @ always exists during the transition (critical for boot safety)
+    # Snapshot before replacing @ so a failed snapshot does not leave root
+    # missing. Rename-then-delete keeps the transition safe for boot.
+    msg "impermanence: restoring @ from @clean snapshot..."
+    bootlog_record "impermanence: snapshotting @clean to @.new"
+    if ! btrfs subvolume snapshot @clean @.new; then
+        bootlog_fail "impermanence: could not snapshot @clean"
+    fi
     if [ -d "@" ]; then
         msg "impermanence: renaming old @ to @.old..."
-        mv @ @.old
+        bootlog_record "impermanence: renaming old @ to @.old"
+        if ! mv @ @.old; then
+            bootlog_fail "impermanence: could not rename old @"
+        fi
     fi
+    if ! mv @.new @; then
+        bootlog_fail "impermanence: could not activate new @"
+    fi
+    bootlog_record "impermanence: activated new @ subvolume"
 
-    msg "impermanence: restoring @ from @clean snapshot..."
-    btrfs subvolume snapshot @clean @
-
-    # Delete old @.old only after new @ exists
     if [ -d "@.old" ]; then
         msg "impermanence: deleting old @.old subvolume..."
-        btrfs subvolume delete -R @.old
+        bootlog_record "impermanence: deleting old @.old subvolume"
+        if ! btrfs subvolume delete -R @.old; then
+            bootlog_fail "impermanence: could not delete old @.old"
+        fi
     fi
 
     msg "impermanence: copying machine-id from @persist..."
+    bootlog_record "impermanence: copying machine-id from @persist"
     if [ -f "@persist/etc/machine-id" ]; then
         mkdir -p "@/etc"
         cp "@persist/etc/machine-id" "@/etc/machine-id"
@@ -50,8 +226,12 @@ run_hook() {
     fi
 
     cd /
-    umount /btrfs-root
-    rmdir /btrfs-root
+    if ! umount /btrfs-root; then
+        bootlog_fail "impermanence: could not unmount the Btrfs top-level"
+    fi
+    rmdir /btrfs-root || bootlog_fail "impermanence: could not remove temporary mountpoint"
 
     msg "impermanence: root restoration complete"
+    bootlog_record "impermanence: root restoration complete"
+    bootlog_snapshot
 }
