@@ -115,18 +115,14 @@ SOUND_POWER_SAVE_CONTROLLER=Y
 
 
 def _setup_macbook_logind() -> None:
-    """Configure logind to shut down instead of suspend on the MacBook.
-
-    Suspend is broken — the laptop can't wake from sleep without a hard
-    power cycle, so lid close and idle actions trigger poweroff instead.
-    """
+    """Configure logind to suspend when the MacBook lid closes."""
     logind_dir = build_path("/etc/systemd/logind.conf.d")
     logind_dir.mkdir(parents=True, exist_ok=True)
     write_file(logind_dir / "no-sleep.conf", """[Login]
-HandleSuspendKey=poweroff
-HandleLidSwitch=poweroff
-HandleLidSwitchExternalPower=poweroff
-HandleLidSwitchDocked=ignore
+HandleSuspendKey=suspend
+HandleLidSwitch=suspend
+HandleLidSwitchExternalPower=suspend
+HandleLidSwitchDocked=suspend
 IdleAction=ignore
 """)
 
