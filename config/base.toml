@@ -40,7 +40,7 @@ core = [
 extra = [
     "bluez",                # Bluetooth
     "brave-bin",
-    "cachyos-gaming-meta",  # Useful gaming resources
+    #"cachyos-gaming-meta",  # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",
     "curl",                 # Native Claude Code and Codex installers
