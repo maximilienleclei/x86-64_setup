@@ -96,7 +96,7 @@ exec bwrap \
   --setenv QT_QPA_PLATFORMTHEME kde \
   --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
   "${wayland_args[@]}" \
-  --setenv HOME /home/maximilienleclei \
+  --setenv HOME /home/max \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LC_ALL en_US.UTF-8 \
   "${lib_binds[@]}" \
@@ -144,7 +144,7 @@ exec bwrap \
   --ro-bind /etc/resolv.conf /etc/resolv.conf \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
-  --bind ~/local/app/Nextcloud /home/maximilienleclei \
+  --bind ~/local/app/Nextcloud /home/max \
   --bind ~/cloud ~/cloud \
   --bind ~/local/app/Nextcloud/.socket "$XDG_RUNTIME_DIR/Nextcloud" \
   --tmpfs /tmp \

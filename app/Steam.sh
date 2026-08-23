@@ -84,8 +84,8 @@ fi
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
-  --setenv HOME /home/maximilienleclei \
-  --setenv USER maximilienleclei \
+  --setenv HOME /home/max \
+  --setenv USER max \
   --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
   "${x11_binds[@]}" \
@@ -169,7 +169,7 @@ exec bwrap \
   --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
   --ro-bind /etc/ld.so.conf /etc/ld.so.conf \
   --ro-bind /etc/ld.so.conf.d /etc/ld.so.conf.d \
-  --bind ~/local/app/Steam /home/maximilienleclei \
+  --bind ~/local/app/Steam /home/max \
   "${steam_lib_binds[@]}" \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \

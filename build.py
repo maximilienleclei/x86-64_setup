@@ -81,7 +81,9 @@ if __name__ == "__main__":
             unlock_luks(config.main_disk)
 
         b_create_mount_subvolumes(config.main_disk, mode=mode)
-        c_mount_persisting_dirs(config.persisting_dirs, config.username)
+        c_mount_persisting_dirs(
+            config.persisting_dirs, config.username, config.legacy_username
+        )
         d_setup_os_core(config.packages.core, config.hostname)
         e_enable_persistence_service()
         f_setup_bootloader(config.main_disk, config.kernel)

@@ -207,13 +207,13 @@ def _setup_jellyfin(username: str) -> None:
     home = user_home(username)
 
     # Create systemd user service for Jellyfin server (runs in podman container)
-    service_content = """[Unit]
+    service_content = f"""[Unit]
 Description=Jellyfin Media Server
 After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/home/maximilienleclei/cloud/arch_setup/app/Jellyfin.sh
+ExecStart=/home/{username}/cloud/arch_setup/app/Jellyfin.sh
 ExecStop=podman stop jellyfin
 Restart=on-failure
 RestartSec=5
@@ -272,13 +272,13 @@ def _setup_qbittorrent(
 
 def _setup_qbittorrent_service(username: str, home: Path) -> None:
     """Install systemd user service for qBittorrent (runs in podman container)."""
-    service = """[Unit]
+    service = f"""[Unit]
 Description=qBittorrent
 After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/home/maximilienleclei/cloud/arch_setup/app/qBittorrent.sh
+ExecStart=/home/{username}/cloud/arch_setup/app/qBittorrent.sh
 ExecStop=podman stop qbittorrent
 Restart=on-failure
 RestartSec=5

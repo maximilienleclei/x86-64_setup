@@ -179,7 +179,7 @@ exec bwrap \
   --setenv PATH /usr/bin \
   --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
   --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY" \
-  --setenv HOME /home/maximilienleclei \
+  --setenv HOME /home/max \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv TZ UTC \
   --setenv LC_ALL en_US.UTF-8 \
@@ -215,8 +215,8 @@ exec bwrap \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   "${brave_policy_binds[@]}" \
-  --bind /home/maximilienleclei/local/app/Brave /home/maximilienleclei \
-  --bind /home/maximilienleclei/Downloads /home/maximilienleclei/Downloads \
+  --bind /home/max/local/app/Brave /home/max \
+  --bind /home/max/Downloads /home/max/Downloads \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \

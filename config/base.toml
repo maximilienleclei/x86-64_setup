@@ -1,4 +1,5 @@
-username = "maximilienleclei"
+username = "max"
+legacy_username = "maximilienleclei"
 password_hash = "REDACTED"
 default_session = "/usr/share/wayland-sessions/plasma.desktop"
 

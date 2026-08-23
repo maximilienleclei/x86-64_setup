@@ -29,6 +29,7 @@ class Config:
     default_session: str
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     storage_letter: str | None = None
+    legacy_username: str | None = None
     hostname: str = field(init=False)
 
     # Extracts kernel package name from core packages for bootloader config

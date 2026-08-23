@@ -7,7 +7,7 @@ exec podman run --rm --replace \
   -v ~/local/app/Jellyfin/.config/jellyfin:/config \
   -v ~/local/app/Jellyfin/.local/share/jellyfin:/data \
   -v ~/local/app/Jellyfin/.cache/jellyfin:/cache \
-  -v ~/local/storage/g/watch:/home/maximilienleclei/local/storage/g/watch:ro \
+  -v ~/local/storage/g/watch:/home/max/local/storage/g/watch:ro \
   docker.io/jellyfin/jellyfin \
   --webdir /jellyfin/jellyfin-web \
   --configdir /config \

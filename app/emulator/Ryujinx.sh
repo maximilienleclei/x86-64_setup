@@ -2,7 +2,7 @@
 mkdir -p ~/cloud/app/Ryujinx
 exec bwrap \
   --bind / / \
-  --bind ~/cloud/app/Ryujinx /home/maximilienleclei \
+  --bind ~/cloud/app/Ryujinx /home/max \
   --unshare-net \
   --die-with-parent \
   -- /usr/bin/ryujinx "$@"

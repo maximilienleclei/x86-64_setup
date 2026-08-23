@@ -1,13 +1,43 @@
+import logging
+
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT
 
+logger = logging.getLogger(__name__)
 
-def c_mount_persisting_dirs(persisting_dirs: list[str], username: str) -> None:
+
+def c_mount_persisting_dirs(
+    persisting_dirs: list[str],
+    username: str,
+    legacy_username: str | None = None,
+) -> None:
     """
     Phase 1 of persistence setup: Create directories and bind mount them.
     This runs BEFORE d_setup_os_core so pacman cache is available during pacstrap.
     """
+    _migrate_persistent_home(legacy_username, username)
     _mkdir_bind_persistence_dirs(persisting_dirs, username)
     _generate_persist_mount_script(persisting_dirs, username)
+
+
+def _migrate_persistent_home(
+    legacy_username: str | None, username: str
+) -> None:
+    """Move persistent home data when the configured username changes."""
+    if not legacy_username or legacy_username == username:
+        return
+
+    old_home = BUILD_ROOT / "persist/home" / legacy_username
+    new_home = BUILD_ROOT / "persist/home" / username
+    if not old_home.exists():
+        return
+    if new_home.exists():
+        raise RuntimeError(
+            f"Cannot migrate persistent home: both {old_home} and {new_home} exist"
+        )
+
+    new_home.parent.mkdir(parents=True, exist_ok=True)
+    old_home.rename(new_home)
+    logger.info("Migrated persistent home %s to %s", old_home, new_home)
 
 
 def _expand_path(dir_path: str, username: str) -> str:

@@ -34,5 +34,5 @@ exec podman run --rm --replace \
   -e XDG_DATA_HOME=/config/.local/share \
   -v ~/local/app/qBittorrent:/config \
   "${storage_binds[@]}" \
-  -v ~/cloud/torrent:/home/maximilienleclei/cloud/torrent \
+  -v ~/cloud/torrent:/home/max/cloud/torrent \
   lscr.io/linuxserver/qbittorrent:latest
