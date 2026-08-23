@@ -21,6 +21,10 @@ def _partition(main_disk: str) -> None:
     """Create GPT partition table with EFI and system partitions."""
     run_cmd(f"parted -s {main_disk} mklabel gpt")
     run_cmd(f"parted -s {main_disk} mkpart primary fat32 1MiB 2GiB")
+    # Mark partition 1 as an EFI System Partition, not generic Microsoft data.
+    # Without this, bootctl reports a non-ESP and firmware/NVRAM handling is
+    # unreliable even though the partition contains a FAT filesystem.
+    run_cmd(f"parted -s {main_disk} set 1 esp on")
     run_cmd(f"parted -s {main_disk} mkpart primary btrfs 2GiB 100%")
     # Wait for kernel to recognize new partitions and for udev to create device symlinks
     run_cmd(f"partprobe {main_disk}")

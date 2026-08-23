@@ -32,6 +32,11 @@ def z_cleanup(main_disk: str | None = None, success: bool = False) -> None:
 
         if success:
             _promote_build_to_clean(btrfs_root)
+            # A fresh install starts with an empty @ subvolume. Initialize it
+            # from the golden image so first boot does not depend on the
+            # initramfs restore hook succeeding before a root exists.
+            if main_disk:
+                _initialize_active_root(btrfs_root)
 
         # Always delete @build (it's either been promoted or is a failed attempt)
         build_subvol = btrfs_root / "@build"
@@ -64,3 +69,24 @@ def _promote_build_to_clean(btrfs_root: Path) -> None:
     # Step 3: Delete old @clean.old if it exists (now safe - new @clean exists)
     if clean_old_subvol.exists():
         run_cmd(f"btrfs subvolume delete -R -c {clean_old_subvol}")
+
+
+def _initialize_active_root(btrfs_root: Path) -> None:
+    """Create a bootable @ snapshot after a fresh install."""
+    clean_subvol = btrfs_root / "@clean"
+    active_subvol = btrfs_root / "@"
+    new_subvol = btrfs_root / "@.new"
+    old_subvol = btrfs_root / "@.old"
+
+    if new_subvol.exists():
+        run_cmd(f"btrfs subvolume delete -R -c {new_subvol}")
+    if old_subvol.exists():
+        run_cmd(f"btrfs subvolume delete -R -c {old_subvol}")
+
+    # Snapshot first, so a failed snapshot leaves the current @ untouched.
+    run_cmd(f"btrfs subvolume snapshot {clean_subvol} {new_subvol}")
+    if active_subvol.exists():
+        run_cmd(f"mv {active_subvol} {old_subvol}")
+    run_cmd(f"mv {new_subvol} {active_subvol}")
+    if old_subvol.exists():
+        run_cmd(f"btrfs subvolume delete -R -c {old_subvol}")

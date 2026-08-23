@@ -1,3 +1,4 @@
+import filecmp
 import logging
 from pathlib import Path
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
@@ -12,7 +13,7 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
-    if hostname == "laptop13":
+    if hostname == "macbook":
         _use_live_usb_kernel(kernel="cachyos-lts")
     # Filter genfstab to only include core mounts (/, /persist, /boot)
     # During build, bind mounts exist from /persist/path to /path for persisting dirs.
@@ -24,8 +25,14 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
         f"awk 'NF==0 || /^#/ || $2==\"/\" || $2==\"/persist\" || $2==\"/boot\"' "
         f">> {BUILD_ROOT}/etc/fstab"
     )
-    # Fix subvolume reference: fstab generated with @build, but root should use @ after snapshot
-    run_cmd(f"sed -i 's/subvol=@build/subvol=@/g' {BUILD_ROOT}/etc/fstab")
+    # Fix subvolume reference: genfstab emits `subvol=/@build`, but root must
+    # use @ after the build snapshot is promoted and @build is deleted.
+    # Keep the second form for compatibility with fstab output without the
+    # leading slash.
+    run_cmd(
+        f"sed -i 's#subvol=/@build#subvol=/@#g; s#subvol=@build#subvol=@#g' "
+        f"{BUILD_ROOT}/etc/fstab"
+    )
 
 
 def _use_live_usb_kernel(kernel: str) -> None:
@@ -38,30 +45,43 @@ def _use_live_usb_kernel(kernel: str) -> None:
     import glob
 
     # Find the kernel version dirs by matching the kernel name
-    live_modules = glob.glob(f"/usr/lib/modules/*-{kernel}")
-    build_modules = glob.glob(f"{BUILD_ROOT}/usr/lib/modules/*-{kernel}")
+    live_modules = sorted(glob.glob(f"/usr/lib/modules/*-{kernel}"))
+    build_modules = sorted(glob.glob(f"{BUILD_ROOT}/usr/lib/modules/*-{kernel}"))
 
     if not live_modules or not build_modules:
         raise RuntimeError(f"Could not find {kernel} modules in live USB or build target")
 
-    live_dir = live_modules[0]
-    build_dir = build_modules[0]
+    live_dir = Path(live_modules[0])
+    build_dir = Path(build_modules[0])
 
-    live_version = Path(live_dir).name
-    build_version = Path(build_dir).name
+    live_version = live_dir.name
+    build_version = build_dir.name
+    live_kernel = live_dir / "vmlinuz"
+    build_kernel = BUILD_ROOT / "boot" / f"vmlinuz-linux-{kernel}"
 
-    if live_version == build_version:
-        logger.info(f"Live USB and repo kernel versions match ({live_version}), no replacement needed")
+    # Repositories can rebuild a kernel without changing its package version.
+    # Compare the actual image so a known-good live-USB build is not skipped
+    # merely because both module directories have the same version name.
+    if (
+        live_version == build_version
+        and live_kernel.is_file()
+        and build_kernel.is_file()
+        and filecmp.cmp(live_kernel, build_kernel, shallow=False)
+    ):
+        logger.info(f"Live USB kernel binary already matches ({live_version}), no replacement needed")
         return
 
-    logger.info(f"Replacing repo kernel {build_version} with live USB kernel {live_version}")
+    logger.info(
+        f"Replacing repo kernel {build_version} with live USB kernel "
+        f"{live_version} (kernel binary differs)"
+    )
 
     # Replace kernel modules
     run_cmd(f"rm -rf {build_dir}")
     run_cmd(f"cp -a {live_dir} {BUILD_ROOT}/usr/lib/modules/")
 
     # Replace vmlinuz on the boot partition (boot files use linux- prefix)
-    run_cmd(f"cp {live_dir}/vmlinuz {BUILD_ROOT}/boot/vmlinuz-linux-{kernel}")
+    run_cmd(f"cp {live_kernel} {build_kernel}")
 
 
 def _copy_package_configs(hostname: HostName) -> None:
