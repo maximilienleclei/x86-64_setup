@@ -110,7 +110,7 @@ def _create_app_directories(username: str) -> None:
 
     # Keep cloud clients in the shared persistent cloud directory instead of
     # their default top-level folders in the user's home directory.
-    for cloud_app in ["dropbox", "nextcloud"]:
+    for cloud_app in ["dropbox", "nextcloud", "proton_drive"]:
         (home / f"cloud/{cloud_app}").mkdir(parents=True, exist_ok=True)
 
 

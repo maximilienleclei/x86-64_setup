@@ -18,6 +18,7 @@ persisting_dirs = [
     "~/.cache/fontconfig",
     "~/.dropbox",            # Dropbox account and client state
     "~/.dropbox-dist",       # Dropbox self-updating client data
+    "~/.config/proton-drive-sync", # Proton Drive sync configuration
     "~/.local/share/containers/",
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
@@ -64,6 +65,7 @@ extra = [
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "podman",
     "podman-compose",
+    "proton-drive-sync-bin", # Proton Drive folder sync (AUR)
     "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
     "python",
