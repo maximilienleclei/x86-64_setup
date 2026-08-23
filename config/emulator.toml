@@ -1,6 +1,24 @@
-# RetroArch is the baseline frontend; its cores are managed inside RetroArch.
+# RetroArch is the baseline frontend. These packages install cores in RetroArch;
+# they do not add separate emulator applications or desktop entries.
 retroarch = [
     "retroarch",
+    "libretro-mame",                   # MAME
+    "libretro-gambatte",               # Gambatte
+    "libretro-sameboy",                # SameBoy
+    "libretro-mgba",                   # mGBA
+    "libretro-dolphin",                # Dolphin (GameCube/Wii)
+    "libretro-mesen",                  # Mesen
+    "libretro-mupen64plus-next",       # Mupen64Plus-Next
+    "libretro-bsnes",                  # bsnes
+    "libretro-flycast",                # Flycast
+    "libretro-genesis-plus-gx",        # Genesis Plus GX
+    "libretro-gearsystem",             # Gearsystem
+    "libretro-beetle-psx-hw",          # Beetle PSX HW / Mednafen PSX HW
+    "libretro-ppsspp",                 # PPSSPP
+    "libretro-azahar-git",             # Azahar (AUR)
+    "libretro-melonds",                # melonDS
+    "libretro-lrps2-git",              # PCSX2-derived LRPS2 core (AUR)
+    "libretro-blastem",                # BlastEm
 ]
 
 # Ranked by computational demand (1 = lightest, 4 = heaviest).
