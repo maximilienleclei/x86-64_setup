@@ -17,6 +17,8 @@ core = [
 
 extra = [
     "intel-media-driver",      # Intel GPU hardware acceleration for video decode/encode
+    "linux-cachyos-lts-headers", # Kernel headers required to build DKMS modules
+    "applesmc-next-dkms",       # Battery charge threshold support for Intel MacBooks
     "tlp",                     # Advanced power management
     "tlp-rdw",                 # TLP radio device wizard for better Wi-Fi/Bluetooth power management
 ]

@@ -41,13 +41,19 @@ CPU_SCALING_GOVERNOR_ON_BAT=powersave
 CPU_ENERGY_PERF_POLICY_ON_AC=balance_performance
 CPU_ENERGY_PERF_POLICY_ON_BAT=power
 
-# Disable CPU turbo boost on battery to prevent power spikes
+# Allow turbo boost on AC, but keep battery operation at the base-clock ceiling
 CPU_BOOST_ON_AC=1
 CPU_BOOST_ON_BAT=0
 
-# Limit maximum CPU frequency on battery (i5-7360U: 2.3 GHz base)
+# Limit maximum CPU frequency on battery to the i5-7360U's 2.3 GHz base clock
 CPU_SCALING_MAX_FREQ_ON_AC=0
-CPU_SCALING_MAX_FREQ_ON_BAT=2070000
+CPU_SCALING_MAX_FREQ_ON_BAT=2300000
+
+# Battery charge threshold (applesmc-next)
+# The driver does not implement a configurable restart threshold; TLP requires
+# the start value to be present, so leave it at the driver's default of 0%.
+START_CHARGE_THRESH_BAT0=0
+STOP_CHARGE_THRESH_BAT0=80
 
 # Minimum CPU frequency - allow CPU to go to lowest state on battery
 CPU_SCALING_MIN_FREQ_ON_AC=0
