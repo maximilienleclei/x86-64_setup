@@ -16,11 +16,14 @@ persisting_dirs = [
     "~/.cache/paru/clone",
     "~/.cache/pip",
     "~/.cache/fontconfig",
+    "~/.dropbox",            # Dropbox account and client state
+    "~/.dropbox-dist",       # Dropbox self-updating client data
     "~/.local/share/containers/",
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
     "~/.pki",
     "~/.ssh",
+    "~/Dropbox",
     "~/cloud",
     "~/local",
 ]
@@ -45,6 +48,7 @@ extra = [
     "cachyos-settings",
     "curl",                 # Native Claude Code and Codex installers
     "dolphin",
+    "dropbox",              # Dropbox desktop client (AUR)
     "efibootmgr",           # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     "gamescope",
@@ -56,6 +60,7 @@ extra = [
     "ludusavi-bin",
     "nextcloud-client",
     "noto-fonts-cjk",
+    "perl-file-mimeinfo",   # Dropbox file-manager integration
     "pipewire-alsa",        # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "podman",
@@ -73,6 +78,7 @@ extra = [
     "tree",
     "unzip",
     "vscodium-bin",
+    "xdg-utils",            # Dropbox links and file-manager integration
     "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
