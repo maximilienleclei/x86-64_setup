@@ -76,9 +76,17 @@ def _use_live_usb_kernel(kernel: str) -> None:
         f"{live_version} (kernel binary differs)"
     )
 
-    # Replace kernel modules
+    # Replace runtime kernel modules. Do not copy header-owned directories from
+    # the live environment: pacman installs build/ and vdso/ through
+    # linux-cachyos-lts-headers, so copying them first creates unowned-file
+    # conflicts when the headers package is installed later in the build.
     run_cmd(f"rm -rf {build_dir}")
-    run_cmd(f"cp -a {live_dir} {BUILD_ROOT}/usr/lib/modules/")
+    run_cmd(f"mkdir -p {build_dir}")
+    run_cmd(
+        f"find {live_dir} -mindepth 1 -maxdepth 1 "
+        f"! -name build ! -name source ! -name vdso "
+        f"-exec cp -a -- {{}} {build_dir}/ \\;"
+    )
 
     # Replace vmlinuz on the boot partition (boot files use linux- prefix)
     run_cmd(f"cp {live_kernel} {build_kernel}")
