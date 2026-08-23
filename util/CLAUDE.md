@@ -7,6 +7,7 @@ Infrastructure helpers. These are imported by `step/` modules.
 | File | Purpose |
 |------|---------|
 | `shell.py` | Command execution and file I/O helpers |
+| `build_logging.py` | Automatic journald and persisted build transcript support |
 | `misc.py` | Partition path helper |
 
 ## shell.py - Command Helpers

@@ -45,3 +45,17 @@ SystemMaxFileSize=32M
         build_path("/etc/systemd/journald.conf.d/10-persistent-boot-debug.conf"),
         journal_conf,
     )
+
+    # /var/log/journal is bind-mounted from @persist by our local-fs service.
+    # Make the native journal flush wait for that bind mount so early boot
+    # messages are moved out of /run/log/journal and survive the next reboot.
+    flush_dropin = """[Unit]
+Requires=mount-persisting-dirs.service
+After=mount-persisting-dirs.service
+"""
+    write_file(
+        build_path(
+            "/etc/systemd/system/systemd-journal-flush.service.d/10-persisting-journal.conf"
+        ),
+        flush_dropin,
+    )

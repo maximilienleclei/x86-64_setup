@@ -1,10 +1,11 @@
-import subprocess
 import logging
 import sys
 import inspect
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+
+from util.build_logging import redact_command, run_logged_command
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +36,9 @@ class CommandInfo:
 
 def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
     """Execute a shell command with logging."""
-    logger.debug(f"Executing: {command}")
-    raw_cmd_info = subprocess.run(command, shell=True, stdout=None, stderr=None)
+    safe_command = redact_command(command)
+    logger.debug(f"Executing: {safe_command}")
+    raw_cmd_info = run_logged_command(command)
     call_stack = get_call_stack()
     cmd_info = CommandInfo(
         returncode=raw_cmd_info.returncode,
@@ -44,9 +46,9 @@ def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandIn
         call_stack=call_stack,
     )
     if cmd_info.returncode == 0:
-        logger.info(f"\033[92m✓\033[0m {command}")
+        logger.info(f"\033[92m✓\033[0m {safe_command}")
     else:
-        logger.info(f"\033[91m✗\033[0m {command}")
+        logger.info(f"\033[91m✗\033[0m {safe_command}")
         logger.error(f"Call stack: {call_stack}")
         if exit_on_non_zero_returncode:
             sys.exit(1)

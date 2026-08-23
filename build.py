@@ -26,8 +26,14 @@ from step import (
 )
 from config.loader import load_config
 from config.util import detect_hostname
+from util.build_logging import (
+    finish_build_logging,
+    initialize_build_logging,
+    prepare_build_log_for_cleanup,
+    promote_build_log,
+)
 from util.misc import get_partition
-from util.shell import run_cmd
+from util.shell import BUILD_ROOT, run_cmd
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +76,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     hostname = detect_hostname()
+    initialize_build_logging(mode)
     logger.info(f"Detected hostname: {hostname}")
     config = load_config(hostname)
 
@@ -84,6 +91,9 @@ if __name__ == "__main__":
         c_mount_persisting_dirs(
             config.persisting_dirs, config.username, config.legacy_username
         )
+        build_log_path = promote_build_log(BUILD_ROOT / "var/log/boot/arch-setup")
+        if build_log_path:
+            logger.info(f"Automatic build transcript: {build_log_path}")
         d_setup_os_core(config.packages.core, config.hostname)
         e_enable_persistence_service()
         f_setup_bootloader(config.main_disk, config.kernel)
@@ -108,7 +118,13 @@ if __name__ == "__main__":
         success = True
         logger.info(f"Arch {mode} complete!")
     finally:
-        if mode == "install":
-            z_cleanup(config.main_disk, success=success)
-        else:
-            z_cleanup(success=success)
+        # The cleanup step unmounts /mnt/build and uses fuser against it, so
+        # close the target-mounted transcript before cleanup starts.
+        prepare_build_log_for_cleanup()
+        try:
+            if mode == "install":
+                z_cleanup(config.main_disk, success=success)
+            else:
+                z_cleanup(success=success)
+        finally:
+            finish_build_logging()
