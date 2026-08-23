@@ -2,6 +2,19 @@
 
 mkdir -p ~/local/app/Brave
 
+# Bubblewrap gives each launch a fresh /tmp, so Chromium's profile lock
+# symlinks can outlive the socket they point to. Remove only stale locks when
+# no Brave process is running; a live instance keeps its locks untouched.
+profile_dir="$HOME/local/app/Brave/.config/BraveSoftware/Brave-Browser"
+if ! pgrep -u "$UID" -x brave >/dev/null 2>&1; then
+  for singleton in \
+    "$profile_dir/SingletonLock" \
+    "$profile_dir/SingletonCookie" \
+    "$profile_dir/SingletonSocket"; do
+    [ -L "$singleton" ] && rm -f -- "$singleton"
+  done
+fi
+
 # Resolve all shared library dependencies via ldd
 # Include Qt plugins, Mesa GBM backends, and PulseAudio in the resolution
 mapfile -t libs < <(
@@ -39,9 +52,10 @@ for lib in "${libs[@]}"; do
   lib_binds+=(--ro-bind "$lib" "$lib")
 done
 
-# Bind only specific font directories (reduces font fingerprinting)
+# Bind the system font directories used by Fontconfig's aliases and fallback
+# rules, while still keeping unrelated host paths out of the sandbox.
 font_binds=()
-for dir in noto TTF; do
+for dir in Adwaita TTF gnu-free liberation noto noto-cjk; do
   [ -d "/usr/share/fonts/$dir" ] && font_binds+=(--ro-bind "/usr/share/fonts/$dir" "/usr/share/fonts/$dir")
 done
 
@@ -129,13 +143,19 @@ for i in 0 1 2 3; do
 done
 
 
-# Minimal fonts.conf that only references sandboxed font directories
+# Fontconfig config limited to the font directories exposed above, while
+# retaining the host's generic-family aliases and fallback preferences.
 cat > "$proc_dir/fonts.conf" << 'FONTEOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
   <dir>/usr/share/fonts/noto</dir>
+  <dir>/usr/share/fonts/noto-cjk</dir>
+  <dir>/usr/share/fonts/Adwaita</dir>
   <dir>/usr/share/fonts/TTF</dir>
+  <dir>/usr/share/fonts/gnu-free</dir>
+  <dir>/usr/share/fonts/liberation</dir>
+  <include ignore_missing="yes">/etc/fonts/conf.d</include>
   <cachedir>/tmp/fontconfig-cache</cachedir>
 </fontconfig>
 FONTEOF
@@ -146,6 +166,7 @@ for vid in /dev/video*; do
   [ -e "$vid" ] && webcam_binds+=(--dev-bind "$vid" "$vid")
 done
 
+# Avoid reusing Chromium's cached HTTP/3 path on networks where QUIC/IPv6 is unreliable.
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
@@ -176,6 +197,8 @@ exec bwrap \
   --ro-bind /usr/share/mime /usr/share/mime \
   --ro-bind /usr/share/alsa /usr/share/alsa \
   --ro-bind /etc/alsa/conf.d /etc/alsa/conf.d \
+  --ro-bind /etc/fonts/conf.d /etc/fonts/conf.d \
+  --ro-bind /usr/share/fontconfig /usr/share/fontconfig \
   --ro-bind /usr/share/glvnd /usr/share/glvnd \
   --ro-bind /usr/share/libdrm /usr/share/libdrm \
   --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
@@ -218,4 +241,4 @@ exec bwrap \
   --cap-drop ALL \
   --new-session \
   --die-with-parent \
-  -- /opt/brave-bin/brave --no-sandbox --test-type --ozone-platform=wayland --force-dark-mode --enable-features=WebUIDarkMode "$@"
+  -- /opt/brave-bin/brave --no-sandbox --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-features=WebUIDarkMode "$@"
