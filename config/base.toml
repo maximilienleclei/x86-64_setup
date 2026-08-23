@@ -23,7 +23,6 @@ persisting_dirs = [
     "~/.local/share/kwalletd",
     "~/.pki",
     "~/.ssh",
-    "~/Dropbox",
     "~/cloud",
     "~/local",
 ]

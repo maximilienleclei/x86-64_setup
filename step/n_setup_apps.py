@@ -108,6 +108,11 @@ def _create_app_directories(username: str) -> None:
         app_home = home / f"local/app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
+    # Keep cloud clients in the shared persistent cloud directory instead of
+    # their default top-level folders in the user's home directory.
+    for cloud_app in ["dropbox", "nextcloud"]:
+        (home / f"cloud/{cloud_app}").mkdir(parents=True, exist_ok=True)
+
 
 def _install_native_cli_tools(username: str) -> None:
     """Install native Claude Code and Codex CLI builds into persistent app homes."""
