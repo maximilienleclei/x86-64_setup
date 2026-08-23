@@ -57,9 +57,9 @@
       },
       {
         "connectorName": "DP-2",
-        "edidIdentifier": "SNY 58373 16843009 1 2021 0",
-        "edidHash": "8c71fdab59b42882d7fe5b0fbce22c2a",
-        "uuid": "d48c2e41-8e8f-4bde-9ef9-c20ee76a01f8",
+        "edidIdentifier": "SNY 45317 16843009 1 2021 0",
+        "edidHash": "f42aeb674843caa62f76662af8cafe4b",
+        "uuid": "246737c5-2c77-4eb2-b792-b5bd4dac4bc4",
         "mode": { "width": 3840, "height": 2160, "refreshRate": 120000 },
         "scale": 3,
         "transform": "Normal",
