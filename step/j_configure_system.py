@@ -6,6 +6,7 @@ def j_configure_system(hostname: HostName) -> None:
     _set_hostname(hostname)
     _set_locale()
     _set_timezone()
+    _configure_persistent_journal()
 
 
 def _set_hostname(hostname: HostName) -> None:
@@ -29,3 +30,18 @@ def _set_timezone() -> None:
     localtime = build_path("/etc/localtime")
     run_cmd(f"ln -sf /usr/share/zoneinfo/America/Toronto {localtime}")
     chroot("hwclock --systohc")
+
+
+def _configure_persistent_journal() -> None:
+    """Keep systemd journal entries across boots in the persisted journal path."""
+    journal_conf = """[Journal]
+Storage=persistent
+RateLimitIntervalSec=0
+MaxLevelStore=debug
+SystemMaxUse=256M
+SystemMaxFileSize=32M
+"""
+    write_file(
+        build_path("/etc/systemd/journald.conf.d/10-persistent-boot-debug.conf"),
+        journal_conf,
+    )
