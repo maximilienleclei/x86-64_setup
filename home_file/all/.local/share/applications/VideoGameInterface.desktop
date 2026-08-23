@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Video Game Interface
-Exec=/home/maximilienleclei/cloud/video_game_interface/run.sh
-Icon=/home/maximilienleclei/cloud/video_game_interface/icon.webp
+Exec=/home/max/cloud/dropbox/video_game/interface/run.sh
+Icon=/home/max/cloud/dropbox/video_game/interface/icon.webp

@@ -251,7 +251,7 @@ def _setup_gamemode_sessions(hostname: HostName, username: str) -> None:
 
 def _setup_desktop_gamemode_sessions(username: str) -> None:
     """Create two gamescope sessions for desktop: AOC (DP-1) and TV (DP-2)."""
-    launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
+    launcher = f"/home/{username}/cloud/dropbox/video_game/interface/run.sh"
 
     # Session for AOC monitor (DP-1, 2560x1440 180Hz)
     aoc_script = f"""#!/bin/bash
@@ -290,7 +290,7 @@ DesktopNames=gamescope
 
 def _setup_macbook_gamemode_session(username: str) -> None:
     """Create gamescope session for the MacBook on its native display."""
-    launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
+    launcher = f"/home/{username}/cloud/dropbox/video_game/interface/run.sh"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - gamescope on native display
@@ -311,7 +311,7 @@ DesktopNames=gamescope
 
 def _setup_deck_gamemode_session(username: str) -> None:
     """Create gamescope session for Steam Deck with custom game launcher."""
-    launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
+    launcher = f"/home/{username}/cloud/dropbox/video_game/interface/run.sh"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - Steam Deck gamescope session

@@ -1,8 +1,8 @@
 #!/bin/bash
-mkdir -p ~/cloud/app/Cemu
+mkdir -p ~/cloud/dropbox/video_game/emulator/Cemu
 exec bwrap \
   --bind / / \
-  --bind ~/cloud/app/Cemu /home/max \
+  --bind ~/cloud/dropbox/video_game/emulator/Cemu /home/max \
   --unshare-net \
   --die-with-parent \
   -- /usr/bin/Cemu "$@"

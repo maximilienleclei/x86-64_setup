@@ -7,14 +7,6 @@ for drive in ~/local/storage/*/; do
   [ -d "$drive" ] && mkdir -p "${drive}play/local"
 done
 
-# Wait for ~/cloud/ to exist (created by Nextcloud on first-ever install)
-while [ ! -d ~/cloud ]; do sleep 5; done
-
-# Create ~/cloud/torrent/{letter}/ dirs for all hosts' partitions
-for letter in d e g h i j k l m n o; do
-  mkdir -p ~/cloud/torrent/"$letter"
-done
-
 # Dynamically resolve storage directories qBittorrent needs
 storage_binds=()
 for dir in ~/local/storage/*/play/local; do
@@ -34,5 +26,4 @@ exec podman run --rm --replace \
   -e XDG_DATA_HOME=/config/.local/share \
   -v ~/local/app/qBittorrent:/config \
   "${storage_binds[@]}" \
-  -v ~/cloud/torrent:/home/max/cloud/torrent \
   lscr.io/linuxserver/qbittorrent:latest

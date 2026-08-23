@@ -113,6 +113,12 @@ def _create_app_directories(username: str) -> None:
     for cloud_app in ["dropbox", "nextcloud", "proton_drive"]:
         (home / f"cloud/{cloud_app}").mkdir(parents=True, exist_ok=True)
 
+    # Keep the game launcher and emulator homes inside Dropbox's game tree.
+    video_game_root = home / "cloud/dropbox/video_game"
+    (video_game_root / "interface").mkdir(parents=True, exist_ok=True)
+    for emulator in ["Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"]:
+        (video_game_root / f"emulator/{emulator}").mkdir(parents=True, exist_ok=True)
+
 
 def _install_native_cli_tools(username: str) -> None:
     """Install native Claude Code and Codex CLI builds into persistent app homes."""
@@ -245,12 +251,7 @@ def _setup_qbittorrent(
     volume_storage: list["VolumeStorageConfig"],
     storage_letter: str | None,
 ) -> None:
-    """Configure qBittorrent with per-drive categories and a torrent scanner.
-
-    Dropping a .torrent into ~/cloud/torrent/{letter}/{path}/ downloads to
-    ~/local/storage/{letter}/{path}/. A systemd timer scans for new .torrent
-    files and adds them to qBittorrent via its Web API.
-    """
+    """Configure qBittorrent with per-drive categories and its Web UI."""
     home = user_home(username)
     app_home = home / "local/app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
@@ -263,14 +264,10 @@ def _setup_qbittorrent(
     categories = _generate_categories(username, letters)
     write_file(config_dir / "categories.json", json.dumps(categories, indent=2) + "\n")
 
-    # No built-in watched folders — the torrent-scanner service handles this
-    write_file(config_dir / "watched_folders.json", "{}\n")
-
     conf = _generate_qbittorrent_conf(username, letters)
     write_file(config_dir / "qBittorrent.conf", conf)
 
     _setup_qbittorrent_service(username, home)
-    _setup_torrent_scanner(username, home)
 
     chroot(f"chown -R {username}:{username} /home/{username}/local/app/qBittorrent")
 
@@ -301,50 +298,6 @@ WantedBy=default.target
         symlink_path.symlink_to("../qbittorrent.service")
 
 
-def _setup_torrent_scanner(username: str, home: Path) -> None:
-    """Install the torrent scanner script and systemd user timer.
-
-    The scanner runs every 60s, checks if qBittorrent is running, and adds
-    new .torrent files found in ~/cloud/torrent/{letter}/... via the Web API.
-    """
-    # Install scanner script from repo to /usr/local/bin/
-    project_root = Path(__file__).parent.parent
-    scanner_src = project_root / "script/torrent_scanner.py"
-    write_file(build_path("/usr/local/bin/torrent-scanner"), scanner_src.read_text(), mode=0o755)
-
-    # Systemd user service
-    service = """[Unit]
-Description=Scan ~/cloud/torrent/ and add new torrents to qBittorrent
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/torrent-scanner
-"""
-    write_file(home / ".config/systemd/user/torrent-scanner.service", service)
-
-    # Systemd user timer (runs every 5s after login)
-    timer = """[Unit]
-Description=Periodically scan for new torrents
-
-[Timer]
-OnStartupSec=5
-OnUnitActiveSec=5
-
-[Install]
-WantedBy=default.target
-"""
-    write_file(home / ".config/systemd/user/torrent-scanner.timer", timer)
-
-    # Enable timer via symlink (systemctl --user enable doesn't work in chroot)
-    wants_dir = home / ".config/systemd/user/default.target.wants"
-    wants_dir.mkdir(parents=True, exist_ok=True)
-    timer_link = wants_dir / "torrent-scanner.timer"
-    if not timer_link.exists():
-        timer_link.symlink_to("../torrent-scanner.timer")
-
-    chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
-
-
 def _generate_webui_password_hash(password: str = "adminadmin") -> str:
     """Generate PBKDF2-SHA512 hash for qBittorrent Web UI password."""
     salt = os.urandom(16)
@@ -365,8 +318,8 @@ def _generate_categories(username: str, letters: list[str]) -> dict:
 def _generate_qbittorrent_conf(username: str, letters: list[str]) -> str:
     """Generate qBittorrent.conf with functional settings.
 
-    Enables the Web API on localhost for the torrent scanner. GUI state
-    (@ByteArray, @Size) is omitted — qBittorrent generates it on first launch.
+    Enables the local Web UI. GUI state (@ByteArray, @Size) is omitted —
+    qBittorrent generates it on first launch.
     """
     default_save = f"/home/{username}/local/storage/{letters[0]}"
 
