@@ -24,7 +24,7 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
 | `l_configure_hardware` | Power management | TLP config (macbook), sysctl IO tuning (all hosts) |
 | `m_copy_home_files` | Dotfiles | Copy from home_file/{all,hostname}/ |
-| `n_setup_apps` | App setup | Application wrappers, Brave policies, Jellyfin service, qBittorrent categories/watched folders |
+| `n_setup_apps` | App setup | Native Claude/Codex installs and wrappers, Brave policies, Jellyfin service, qBittorrent categories/watched folders |
 | `o_configure_session` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |
 | `q_setup_drivers` | Drivers (macbook) | Build CS8409 MacBook audio driver |

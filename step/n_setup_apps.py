@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from util.shell import chroot, write_file, build_path, user_home, HostName
+from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -20,12 +20,14 @@ def n_setup_apps(
     """Setup application wrappers and application-specific configurations."""
     _make_app_scripts_executable()
     _install_claude_wrapper()
+    _install_codex_wrapper()
     _install_code_wrapper()
     _install_protonvpn_wrapper()
     _install_nextcloud_wrapper()
     _install_brave_wrapper()
     _install_brave_policies()
     _create_app_directories(username)
+    _install_native_cli_tools(username)
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, storage_letter)
     _setup_qbittorrent(username, volume_storage, storage_letter)
@@ -45,10 +47,17 @@ def _make_app_scripts_executable() -> None:
 
 
 def _install_claude_wrapper() -> None:
-    """Install claude wrapper to /usr/local/bin/ to shadow /usr/bin/claude."""
+    """Install the app-local Claude Code wrapper to /usr/local/bin/claude."""
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/claude.sh"
     write_file(build_path("/usr/local/bin/claude"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_codex_wrapper() -> None:
+    """Install the app-local Codex CLI wrapper to /usr/local/bin/codex."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/codex.sh"
+    write_file(build_path("/usr/local/bin/codex"), wrapper_src.read_text(), mode=0o755)
 
 
 def _install_code_wrapper() -> None:
@@ -97,6 +106,24 @@ def _create_app_directories(username: str) -> None:
     for app in ["Nextcloud", "ProtonVPN", "Steam"]:
         app_home = home / f"local/app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
+
+
+def _install_native_cli_tools(username: str) -> None:
+    """Install native Claude Code and Codex CLI builds into persistent app homes."""
+    claude_home = f"/home/{username}/local/app/claude"
+    codex_home = f"/home/{username}/local/app/codex"
+
+    chroot_user(f"mkdir -p {claude_home} {codex_home}", username)
+    chroot_user(
+        f"curl -fsSL https://claude.ai/install.sh | env HOME={claude_home} bash",
+        username,
+    )
+    chroot_user(
+        "curl -fsSL https://chatgpt.com/codex/install.sh | "
+        f"env CODEX_HOME={codex_home} CODEX_INSTALL_DIR={codex_home}/bin "
+        "CODEX_NON_INTERACTIVE=1 sh",
+        username,
+    )
 
 
 def _setup_sandboxed_qt_dark_theme(username: str) -> None:

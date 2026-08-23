@@ -42,7 +42,7 @@ extra = [
     "cachyos-gaming-meta",  # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",
-    "claude-code",
+    "curl",                 # Native Claude Code and Codex installers
     "dolphin",
     "efibootmgr",           # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
@@ -55,8 +55,6 @@ extra = [
     "ludusavi-bin",
     "nextcloud-client",
     "noto-fonts-cjk",
-    "nodejs",
-    "npm",
     "pipewire-alsa",        # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "podman",
