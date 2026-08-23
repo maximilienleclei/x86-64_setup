@@ -48,8 +48,14 @@ def _use_live_usb_kernel(kernel: str) -> None:
     live_modules = sorted(glob.glob(f"/usr/lib/modules/*-{kernel}"))
     build_modules = sorted(glob.glob(f"{BUILD_ROOT}/usr/lib/modules/*-{kernel}"))
 
-    if not live_modules or not build_modules:
-        raise RuntimeError(f"Could not find {kernel} modules in live USB or build target")
+    if not live_modules:
+        logger.warning(
+            f"No live USB {kernel} kernel found; keeping the repository-installed kernel"
+        )
+        return
+
+    if not build_modules:
+        raise RuntimeError(f"Could not find {kernel} modules in build target")
 
     live_dir = Path(live_modules[0])
     build_dir = Path(build_modules[0])
