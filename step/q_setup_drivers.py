@@ -3,8 +3,8 @@ from util.shell import chroot, HostName
 
 
 def q_setup_drivers(hostname: HostName) -> None:
-    """Build and install CS8409 audio driver for laptop13 (MacBook)."""
-    if hostname != "laptop13":
+    """Build and install the CS8409 audio driver for the MacBook."""
+    if hostname != "macbook":
         return
 
     # TODO: re-enable when CachyOS LTS kernel i915 regression is fixed

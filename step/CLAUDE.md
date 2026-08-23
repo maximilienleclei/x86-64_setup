@@ -19,15 +19,15 @@ Installation steps executed in alphabetical order. Each step is a single-respons
 | Step | Purpose | Key Operations |
 |------|---------|----------------|
 | `h_install_packages` | AUR packages | Mount cache dirs, paru install |
-| `i_enable_services` | Systemd services | sddm, NetworkManager, bluetooth, TLP (laptop13) |
+| `i_enable_services` | Systemd services | sddm, NetworkManager, bluetooth, TLP (macbook) |
 | `j_configure_system` | Localization | hostname, locale (en_CA.UTF-8), timezone (America/Toronto) |
 | `k_configure_gpu` | GPU config | Environment vars (RADV, shader cache size) |
-| `l_configure_hardware` | Power management | TLP config (laptop13), sysctl IO tuning (all hosts) |
+| `l_configure_hardware` | Power management | TLP config (macbook), sysctl IO tuning (all hosts) |
 | `m_copy_home_files` | Dotfiles | Copy from home_file/{all,hostname}/ |
 | `n_setup_apps` | App setup | ShadPS4 AppImage, Jellyfin service, qBittorrent categories/watched folders |
 | `o_configure_session` | Desktop env | KDE dark mode, gamescope session |
 | `p_setup_storage` | Storage mounts | fstab entries, ownership service, USB udev rules |
-| `q_setup_drivers` | Drivers (laptop13) | Build CS8409 MacBook audio driver |
+| `q_setup_drivers` | Drivers (macbook) | Build CS8409 MacBook audio driver |
 
 ### Cleanup (z)
 | Step | Purpose | Key Operations |
@@ -91,7 +91,7 @@ Host-specific data belongs in TOML (`config/host/*.toml`). Host-specific logic b
 write_file(env_path, gpu_env_vars)
 
 # Logic uses simple hostname checks
-if hostname == "laptop13":
+if hostname == "macbook":
     setup_tlp()
 ```
 

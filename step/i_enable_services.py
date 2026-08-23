@@ -22,8 +22,8 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     (mask_dir / "xdg-document-portal.service").symlink_to("/dev/null")
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
 
-    # TLP power management (laptop13 only)
-    if hostname == "laptop13":
+    # TLP power management (MacBook only)
+    if hostname == "macbook":
         chroot("systemctl enable tlp.service")
         # Mask systemd-rfkill services (conflicts with TLP's radio device management)
         chroot("systemctl mask systemd-rfkill.service systemd-rfkill.socket")

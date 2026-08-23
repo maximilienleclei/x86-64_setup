@@ -58,7 +58,7 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
 
-    # Disable auto-suspend and lid-close sleep (logind handles lid on laptop13)
+    # Disable auto-suspend and lid-close sleep (logind handles the MacBook lid)
     for profile in ["AC", "Battery", "LowBattery"]:
         chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key AutoSuspendAction 0")
         chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key LidAction 8")
@@ -220,8 +220,8 @@ def _setup_gamemode_sessions(hostname: HostName, username: str) -> None:
     """Create gamescope session(s) for SDDM based on host type."""
     if hostname == "desktop":
         _setup_desktop_gamemode_sessions(username)
-    elif hostname == "laptop13":
-        _setup_laptop13_gamemode_session(username)
+    elif hostname == "macbook":
+        _setup_macbook_gamemode_session(username)
     elif hostname == "deck":
         _setup_deck_gamemode_session(username)
 
@@ -265,8 +265,8 @@ DesktopNames=gamescope
     write_file(build_path("/usr/share/wayland-sessions/gamemode-tv.desktop"), tv_desktop)
 
 
-def _setup_laptop13_gamemode_session(username: str) -> None:
-    """Create gamescope session for laptop13 on native display."""
+def _setup_macbook_gamemode_session(username: str) -> None:
+    """Create gamescope session for the MacBook on its native display."""
     launcher = f"/home/{username}/cloud/video_game_interface/run.sh"
 
     gamemode_script = f"""#!/bin/bash

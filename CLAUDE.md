@@ -12,7 +12,7 @@ arch/
 ├── config/           # TOML-based configuration system
 │   ├── base.toml     # Shared config (username, packages)
 │   ├── extra/        # Extra configs
-│   └── host/         # Host-specific overrides (desktop.toml, laptop13.toml, deck.toml)
+│   └── host/         # Host-specific overrides (desktop.toml, macbook.toml, deck.toml)
 ├── util/             # Infrastructure helpers
 │   ├── shell.py      # Command execution, file I/O helpers
 │   └── misc.py       # Partition path helper
@@ -38,7 +38,7 @@ Host-specific data lives in TOML config files (`config/host/*.toml`). Host-speci
 write_file(env_path, config.gpu_env_vars)
 
 # Logic in steps uses simple hostname checks
-if hostname == "laptop13":
+if hostname == "macbook":
     setup_tlp()
 ```
 
@@ -85,7 +85,7 @@ Steps are alphabetically ordered (a-z) to indicate execution sequence:
 | Host | CPU | GPU | Special |
 |------|-----|-----|---------|
 | desktop | Ryzen 7 7700X | AMD RX 7700/7800 XT | CachyOS znver4 repos |
-| laptop13 | Intel i5-7360U | Intel iGPU | TLP power management, CS8409 audio driver |
+| macbook | Intel i5-7360U | Intel iGPU | TLP power management, CS8409 audio driver |
 | deck | Ryzen 5 5500U | AMD APU | Gamescope session |
 
 ## Important Notes

@@ -16,16 +16,16 @@ def l_configure_hardware(hostname: HostName) -> None:
         _setup_rtw89_fw_fix()
         _setup_numpad_xkb()
 
-    if hostname == "laptop13":
+    if hostname == "macbook":
         _setup_tlp()
-        _setup_laptop13_logind()
+        _setup_macbook_logind()
 
     if hostname == "deck":
         _setup_deck_logind()
 
 
 def _setup_tlp() -> None:
-    """Configure TLP power management for laptop13."""
+    """Configure TLP power management for the MacBook."""
     tlp_path = build_path("/etc/tlp.d/01-battery-sag-prevention.conf")
     write_file(tlp_path, """# TLP Battery Sag Prevention Configuration
 # Prevents high power draw that causes voltage sag on aging batteries
@@ -71,7 +71,7 @@ PCIE_ASPM_ON_BAT=powersupersave
 # Disk Settings
 # =============
 
-# Enable laptop13 mode (reduces disk writes/flushes)
+# Enable MacBook mode (reduces disk writes/flushes)
 DISK_IDLE_SECS_ON_AC=0
 DISK_IDLE_SECS_ON_BAT=2
 
@@ -106,8 +106,8 @@ SOUND_POWER_SAVE_CONTROLLER=Y
 """)
 
 
-def _setup_laptop13_logind() -> None:
-    """Configure logind to shut down instead of suspend on laptop13.
+def _setup_macbook_logind() -> None:
+    """Configure logind to shut down instead of suspend on the MacBook.
 
     Suspend is broken — the laptop can't wake from sleep without a hard
     power cycle, so lid close and idle actions trigger poweroff instead.

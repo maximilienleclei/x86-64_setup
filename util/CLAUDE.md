@@ -18,7 +18,7 @@ BUILD_ROOT = Path("/mnt/build")  # Where the new system is built
 
 ### Types
 ```python
-HostName = Literal["desktop", "laptop13", "deck"]
+HostName = Literal["desktop", "macbook", "deck"]
 ```
 
 ### Functions
