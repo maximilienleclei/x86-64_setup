@@ -92,7 +92,7 @@ for (var i = 0; i < allDesktops.length; i++) {
     updates_dir.mkdir(parents=True, exist_ok=True)
     write_file(updates_dir / "set_bing_wallpaper.js", potd_script)
 
-    # Hide "Disks & Devices" from system tray (always hidden)
+    # Hide "Disks & Devices" and keep the battery indicator in the system tray.
     hide_devicenotifier_script = """\
 var allPanels = panels();
 for (var i = 0; i < allPanels.length; i++) {
@@ -113,6 +113,23 @@ for (var i = 0; i < allPanels.length; i++) {
             }
             if (changed) {
                 w.writeConfig("hiddenItems", items.join(","));
+            }
+
+            var existingShown = w.readConfig("shownItems", "");
+            var shownItems = existingShown ? existingShown.split(",") : [];
+            var battery = "org.kde.plasma.battery";
+            var hiddenBatteryIndex = items.indexOf(battery);
+            var shownChanged = false;
+            if (hiddenBatteryIndex !== -1) {
+                items.splice(hiddenBatteryIndex, 1);
+                w.writeConfig("hiddenItems", items.join(","));
+            }
+            if (shownItems.indexOf(battery) === -1) {
+                shownItems.push(battery);
+                shownChanged = true;
+            }
+            if (shownChanged) {
+                w.writeConfig("shownItems", shownItems.join(","));
             }
         }
     }
