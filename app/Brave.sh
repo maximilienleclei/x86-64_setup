@@ -59,6 +59,13 @@ for dir in Adwaita TTF gnu-free liberation noto noto-cjk; do
   [ -d "/usr/share/fonts/$dir" ] && font_binds+=(--ro-bind "/usr/share/fonts/$dir" "/usr/share/fonts/$dir")
 done
 
+# Brave reads managed policies from /etc/brave/policies/managed. Expose the
+# generated policy directory inside the sandbox when the setup has installed it.
+brave_policy_binds=()
+if [ -d /etc/brave/policies/managed ]; then
+  brave_policy_binds+=(--ro-bind /etc/brave/policies/managed /etc/brave/policies/managed)
+fi
+
 # Dynamically resolve GPU sysfs paths
 # drmGetDevices2() needs symlinks intact in /sys/dev/char and /sys/class/drm,
 # so bind whole directories rather than individual symlink entries
@@ -207,6 +214,7 @@ exec bwrap \
   --ro-bind /etc/resolv.conf /etc/resolv.conf \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
+  "${brave_policy_binds[@]}" \
   --bind /home/maximilienleclei/local/app/Brave /home/maximilienleclei \
   --bind /home/maximilienleclei/Downloads /home/maximilienleclei/Downloads \
   --tmpfs /tmp \

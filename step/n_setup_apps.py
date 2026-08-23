@@ -17,13 +17,14 @@ def n_setup_apps(
     volume_storage: list["VolumeStorageConfig"],
     storage_letter: str | None,
 ) -> None:
-    """Setup application-specific configurations (shadps4, jellyfin, qbittorrent)."""
+    """Setup application wrappers and application-specific configurations."""
     _make_app_scripts_executable()
     _install_claude_wrapper()
     _install_code_wrapper()
     _install_protonvpn_wrapper()
     _install_nextcloud_wrapper()
     _install_brave_wrapper()
+    _install_brave_policies()
     _create_app_directories(username)
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, storage_letter)
@@ -76,6 +77,16 @@ def _install_brave_wrapper() -> None:
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/Brave.sh"
     write_file(build_path("/usr/local/bin/brave"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_brave_policies() -> None:
+    """Install the managed Brave policies used by the sandboxed browser."""
+    project_root = Path(__file__).parent.parent
+    policy_src = project_root / "config/brave_policies.json"
+    policies = json.loads(policy_src.read_text())
+    policy_content = json.dumps(policies, indent=2) + "\n"
+    policy_path = build_path("/etc/brave/policies/managed/20-personal-defaults.json")
+    write_file(policy_path, policy_content)
 
 
 def _create_app_directories(username: str) -> None:
