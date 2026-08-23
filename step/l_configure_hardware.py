@@ -1,8 +1,9 @@
 import logging
 import os
+import shlex
 import xml.etree.ElementTree as ET
 
-from util.shell import write_file, build_path, HostName
+from util.shell import chroot, run_cmd, write_file, build_path, HostName
 
 log = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ def l_configure_hardware(hostname: HostName) -> None:
         _setup_numpad_xkb()
 
     if hostname == "macbook":
+        _setup_apple_battery()
         _setup_tlp()
         _setup_macbook_logind()
 
@@ -112,6 +114,74 @@ SOUND_POWER_SAVE_ON_AC=0
 SOUND_POWER_SAVE_ON_BAT=1
 SOUND_POWER_SAVE_CONTROLLER=Y
 """)
+
+
+def _setup_apple_battery() -> None:
+    """Make the patched Apple battery driver load in the installed system.
+
+    The MacBook build replaces the repository kernel image with the live
+    USB's image, then installs headers from the repositories.  CachyOS can
+    publish those with the same kernel version but different BTF data.  DKMS
+    consequently builds valid modules that the running kernel rejects with
+    ``failed to validate module ... BTF: -22``.
+
+    BTF is debug metadata and is not needed by applesmc-next, so remove it
+    from the two DKMS modules after they are built.  Also load the modules
+    explicitly: applesmc is selected by a DMI alias rather than a hardware
+    uevent, so relying on udev alone is not sufficient on a fresh image.
+    """
+    modules_load_path = build_path("/etc/modules-load.d/apple-battery.conf")
+    write_file(modules_load_path, "sbs\napplesmc\n")
+
+    _strip_apple_dkms_btf()
+    chroot("depmod -a")
+    # The DKMS package hook ran before the BTF sections were removed.  Rebuild
+    # the image so its module metadata is consistent with the final files.
+    chroot("mkinitcpio -P")
+
+
+def _strip_apple_dkms_btf() -> None:
+    """Remove incompatible BTF sections from applesmc-next DKMS modules."""
+    modules_root = build_path("/usr/lib/modules")
+    dkms_modules = []
+
+    if modules_root.exists():
+        for kernel_dir in modules_root.iterdir():
+            dkms_dir = kernel_dir / "updates/dkms"
+            for module_name in ("sbs", "applesmc"):
+                for suffix in (".ko.zst", ".ko"):
+                    module_path = dkms_dir / f"{module_name}{suffix}"
+                    if module_path.exists():
+                        dkms_modules.append(module_path)
+
+    if not dkms_modules:
+        raise RuntimeError("MacBook battery DKMS modules were not found")
+
+    for module_path in dkms_modules:
+        quoted_module = shlex.quote(str(module_path))
+        if module_path.suffix == ".zst":
+            # Keep the compressed module format used by Arch.  The temporary
+            # uncompressed file is placed beside the module and removed by
+            # zstd only after the replacement succeeds.
+            temp_path = module_path.parent / f".{module_path.stem}.btf-strip.ko"
+            quoted_temp = shlex.quote(str(temp_path))
+            run_cmd(f"zstd --quiet --decompress --stdout {quoted_module} > {quoted_temp}")
+            run_cmd(
+                "llvm-objcopy --remove-section=.BTF "
+                "--remove-section=.BTF.base "
+                f"--remove-section=.BTF.ext {quoted_temp}"
+            )
+            run_cmd(
+                f"zstd --quiet --force --rm {quoted_temp} -o {quoted_module}"
+            )
+        else:
+            run_cmd(
+                "llvm-objcopy --remove-section=.BTF "
+                "--remove-section=.BTF.base "
+                f"--remove-section=.BTF.ext {quoted_module}"
+            )
+
+        log.info("Removed incompatible BTF metadata from %s", module_path)
 
 
 def _setup_macbook_logind() -> None:
