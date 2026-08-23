@@ -1,6 +1,7 @@
 storage_letter = "k"
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
-# RetroArch handles GBA, PS1, GameCube/Wii, and PS2; add Wii U through PS4.
+# Full RetroArch tier plus dedicated Wii U, Switch, PS3, and PS4 emulators.
+retroarch_level = 19
 emulator_level = 4
 gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV
@@ -43,6 +44,5 @@ mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
 label = "m"
 path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2" # 1TB
 filesystem = "ntfs"
-
 
 

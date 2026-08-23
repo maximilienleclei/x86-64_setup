@@ -29,8 +29,9 @@ def load_config(hostname: str) -> Config:
 
     data = deep_merge(base_data, host_data)
 
+    retroarch_level = data.pop("retroarch_level", len(retroarch))
     emulator_level = data.pop("emulator_level", 0)
-    data["packages"]["extra"] += retroarch
+    data["packages"]["extra"] += retroarch[:retroarch_level]
     data["packages"]["extra"] += emulators[:emulator_level]
 
     return Config(**data)

@@ -1,6 +1,7 @@
 storage_letter = "n"
 main_disk = "/dev/nvme0n1"
-# RetroArch handles GBA, PS1, GameCube/Wii, and PS2 on this host.
+# Conservative full-speed tier: 2D systems and software-rendered PS1.
+retroarch_level = 10
 emulator_level = 0
 gpu_env_vars = """\
 MESA_SHADER_CACHE_MAX_SIZE=25G
