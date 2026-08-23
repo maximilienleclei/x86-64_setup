@@ -1,0 +1,6 @@
+[Default Applications]
+application/xhtml+xml=Brave.desktop
+text/html=Brave.desktop
+text/xml=Brave.desktop
+x-scheme-handler/http=Brave.desktop
+x-scheme-handler/https=Brave.desktop
