@@ -52,6 +52,8 @@ CPU_SCALING_MAX_FREQ_ON_BAT=2300000
 # Battery charge threshold (applesmc-next)
 # The driver does not implement a configurable restart threshold; TLP requires
 # the start value to be present, so leave it at the driver's default of 0%.
+# Temporarily charge to 100% (with AC connected): sudo tlp fullcharge
+# Restore the configured 80% limit: sudo tlp setcharge
 START_CHARGE_THRESH_BAT0=0
 STOP_CHARGE_THRESH_BAT0=80
 
