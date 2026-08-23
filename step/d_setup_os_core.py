@@ -65,13 +65,24 @@ def _use_live_usb_kernel(kernel: str) -> None:
     live_kernel = live_dir / "vmlinuz"
     build_kernel = BUILD_ROOT / "boot" / f"vmlinuz-linux-{kernel}"
 
+    if live_version != build_version:
+        logger.warning(
+            f"Live USB kernel {live_version} differs from repository kernel "
+            f"{build_version}; keeping the repository kernel"
+        )
+        return
+
+    if not live_kernel.is_file() or not build_kernel.is_file():
+        logger.warning(
+            f"Kernel image is missing for {build_version}; keeping the repository kernel"
+        )
+        return
+
     # Repositories can rebuild a kernel without changing its package version.
     # Compare the actual image so a known-good live-USB build is not skipped
     # merely because both module directories have the same version name.
     if (
         live_version == build_version
-        and live_kernel.is_file()
-        and build_kernel.is_file()
         and filecmp.cmp(live_kernel, build_kernel, shallow=False)
     ):
         logger.info(f"Live USB kernel binary already matches ({live_version}), no replacement needed")
