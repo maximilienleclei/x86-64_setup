@@ -58,11 +58,11 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
 
-    # Disable idle auto-suspend. Configure MacBook lid close as suspend;
+    # Disable idle auto-suspend. Configure laptop lid close as suspend;
     # PowerDevil may otherwise inhibit logind while the session is running.
     for profile in ["AC", "Battery", "LowBattery"]:
         chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key AutoSuspendAction 0")
-        if hostname == "macbook":
+        if hostname in ("macbook", "legion"):
             chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key LidAction 1")
             chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key SleepMode 1")
             chroot(f"sudo -u {username} kwriteconfig6 --file powerdevilrc --group {profile} --group SuspendAndShutdown --key InhibitLidActionWhenExternalMonitorPresent false")
@@ -255,6 +255,8 @@ def _setup_gamemode_sessions(hostname: HostName, username: str) -> None:
         _setup_desktop_gamemode_sessions(username)
     elif hostname == "macbook":
         _setup_macbook_gamemode_session(username)
+    elif hostname == "legion":
+        _setup_legion_gamemode_session(username)
     elif hostname == "deck":
         _setup_deck_gamemode_session(username)
 
@@ -312,6 +314,27 @@ gamescope -- {launcher}
 Type=Application
 Name=Gaming Mode
 Comment=Gamescope gaming mode
+Exec=/usr/local/bin/gamemode-session
+TryExec=/usr/local/bin/gamemode-session
+DesktopNames=gamescope
+"""
+    write_file(build_path("/usr/share/wayland-sessions/gamemode.desktop"), session_desktop)
+
+
+def _setup_legion_gamemode_session(username: str) -> None:
+    """Create an NVIDIA-offloaded gamescope session for the Legion."""
+    launcher = f"/home/{username}/cloud/dropbox/video_game/interface/run.sh"
+
+    gamemode_script = f"""#!/bin/bash
+# Gaming Mode - NVIDIA dGPU gamescope session
+prime-run gamescope -- {launcher}
+"""
+    write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
+
+    session_desktop = """[Desktop Entry]
+Type=Application
+Name=Gaming Mode
+Comment=Gamescope gaming mode (NVIDIA GPU)
 Exec=/usr/local/bin/gamemode-session
 TryExec=/usr/local/bin/gamemode-session
 DesktopNames=gamescope

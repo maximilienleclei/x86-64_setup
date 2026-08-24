@@ -25,7 +25,10 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         _setup_apple_battery(kernel)
         _patch_tlp_macbook_plugin()
         _setup_tlp()
-        _setup_macbook_logind()
+        _setup_laptop_logind()
+
+    if hostname == "legion":
+        _setup_laptop_logind()
 
     if hostname == "deck":
         _setup_deck_logind()
@@ -289,8 +292,8 @@ def _find_objcopy() -> str:
     raise RuntimeError("Neither llvm-objcopy nor objcopy is available on the build host")
 
 
-def _setup_macbook_logind() -> None:
-    """Configure logind to suspend when the MacBook lid closes."""
+def _setup_laptop_logind() -> None:
+    """Configure logind to suspend when a laptop lid closes."""
     logind_dir = build_path("/etc/systemd/logind.conf.d")
     logind_dir.mkdir(parents=True, exist_ok=True)
     write_file(logind_dir / "no-sleep.conf", """[Login]
