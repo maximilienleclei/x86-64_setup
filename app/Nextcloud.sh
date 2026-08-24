@@ -36,6 +36,9 @@ mapfile -t plugin_sos < <(
 # Resolve all shared library dependencies via ldd
 mapfile -t libs < <(
   ldd /usr/bin/nextcloud \
+      /usr/bin/bash \
+      /usr/bin/gio \
+      /usr/bin/gdbus \
       /usr/lib/libnextcloudsync.so.0 \
       /usr/lib/libnextcloud_csync.so.0 \
       /usr/lib/libEGL_mesa.so.0 \
@@ -126,7 +129,10 @@ exec bwrap \
   --symlink /usr/lib /lib \
   --symlink /usr/lib /lib64 \
   --ro-bind /usr/bin/bash /usr/bin/bash \
+  --ro-bind /usr/bin/sh /usr/bin/sh \
   --ro-bind /usr/bin/env /usr/bin/env \
+  --ro-bind /usr/local/bin/nextcloud-open-url /usr/bin/xdg-open \
+  --ro-bind /usr/bin/gdbus /usr/bin/gdbus \
   --symlink /usr/bin /bin \
   --ro-bind /usr/share/fonts /usr/share/fonts \
   --ro-bind /usr/share/icons /usr/share/icons \
