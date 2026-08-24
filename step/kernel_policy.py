@@ -573,8 +573,9 @@ def _write_boot_entries(
             f"cryptdevice=UUID={luks_uuid}:root:allow-discards "
             "root=/dev/mapper/root rootflags=subvol=@ rw"
         )
+        title = "Arch" if label == "current" else f"Arch ({label})"
         content = (
-            f"title   Arch ({label})\n"
+            f"title   {title}\n"
             f"version {artifact.version}\n"
             f"linux   /arch-setup/kernels/{artifact.artifact_id}/vmlinuz\n"
             f"{initrd_lines}"
