@@ -135,7 +135,6 @@ exec bwrap \
   --ro-bind /usr/share/glvnd /usr/share/glvnd \
   --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
   --ro-bind /usr/share/qt6 /usr/share/qt6 \
-  --ro-bind /usr/share/qt /usr/share/qt \
   --ro-bind /usr/share/color-schemes /usr/share/color-schemes \
   --ro-bind /usr/share/nextcloud /usr/share/nextcloud \
   --ro-bind /etc/fonts /etc/fonts \
