@@ -128,7 +128,12 @@ if __name__ == "__main__":
         d_setup_os_core(config.packages.core, config.hostname, kernel_mode)
         e_enable_persistence_service()
         f_setup_bootloader(config.main_disk, config.kernel)
-        g_setup_user(config.username, config.password_hash)
+        g_setup_user(
+            config.username,
+            config.password_hash,
+            generate_ssh_key=mode == "install",
+            ssh_key_comment=f"{config.username}@{config.hostname}",
+        )
         h_install_packages(config.packages.extra, config.username)
         i_enable_services(config.username, config.hostname)
         j_configure_system(config.hostname)
