@@ -1,0 +1,219 @@
+ARCH SETUP / MACBOOK KERNEL INCIDENT
+=====================================
+
+Date of investigation and recovery: 2026-08-24 (UTC)
+Environment: Arch/CachyOS live USB
+Target disk: /dev/nvme0n1
+Target LUKS UUID: c48c2206-291c-4594-b774-f376c7e42380
+Target ESP UUID: 8D0D-5B3C
+Target Btrfs UUID: b00698b2-c83d-44fb-abc1-7deca66a9b5f
+
+No passwords, passphrases, or other secrets are recorded in this file.
+
+
+1. INCIDENT SUMMARY
+-------------------
+
+The installed system had been working apart from a kernel panic during
+shutdown/reboot. A previous repair attempt staged a new normal boot entry;
+the next boot showed a black screen. The old root subvolume (@) was retained,
+so the system could still be investigated from the live USB.
+
+The system uses the applesmc-next/sbs DKMS stack for the MacBook battery
+charge threshold. The 80% cap is configured through TLP and must be kept.
+
+
+2. KERNEL FORENSICS
+-------------------
+
+The confusing part is that both kernels report the same release string:
+
+    6.18.42-1-cachyos-lts
+
+They are different kernel binaries, however.
+
+Known-good old root (@) kernel, retained as rescue:
+
+    Path:   @/usr/lib/modules/6.18.42-1-cachyos-lts/vmlinuz
+    Time:   2026-08-09 15:25:47 UTC
+    Size:   17,728,000 bytes
+    SHA256: 80ed67943fa82b3252eb40373c0ca9773e508fd81859a5df1f570693aa3b49cb
+
+Repository/current candidate kernel, used by the normal entry:
+
+    Path:   @clean/usr/lib/modules/6.18.42-1-cachyos-lts/vmlinuz
+    Time:   2026-08-05 10:44:20 UTC
+    Size:   16,093,184 bytes
+    SHA256: e8d4b4618f10b9c927270c5f939dbfb48e557da7a92dd2826e4399a5dbd15895
+
+The August 5 kernel and its headers are both installed from the repository
+and have the same package build ID:
+
+    VERSION:   6.18.42-1
+    BUILDDATE: 1785926660
+
+The August 9 image existed only in the old @ root. The installed package
+database and its /usr/lib/modules/.../build tree remained August 5. This is
+strong evidence that the August 9 image was copied from the live USB by the
+old --usb_kernel workflow. The live USB itself can use that image because it
+is a self-contained snapshot; copying only its kernel binary into the
+installed system left the installed headers/DKMS ABI behind.
+
+The old boot journal repeatedly showed the consequence:
+
+    sbs: loading out-of-tree module taints kernel
+    sbs: module verification failed
+    ftrace_modify_code_direct
+    ftrace_bug
+
+Conclusion: the battery-cap feature was not inherently the problem. The
+problem was an applesmc/sbs DKMS build made for a different kernel binary
+with the same release name. That mismatch could affect shutdown and explains
+why disabling the cap stack would have been the wrong permanent fix.
+
+
+3. SYSTEMATIC SOURCE FIX
+------------------------
+
+The source fix was committed in:
+
+    a1e92dd prevent unsafe MacBook kernel replacements
+
+Changes:
+
+* linux-cachyos-lts-headers is in the core package transaction beside the
+  kernel, so the kernel and headers are installed together.
+* build.py passes the selected kernel into MacBook hardware configuration.
+* MacBook hardware configuration verifies that the installed kernel and
+  headers have the same version and package build date before building DKMS.
+* The MacBook --usb_kernel path refuses a different kernel binary, even when
+  the release string is identical. Normal updates therefore use the
+  repository kernel with matching repository headers.
+* Kernel policy refuses to replace an active artifact with a different
+  same-release artifact when it cannot retain a safe fallback.
+* Captured artifacts must contain a kernel image that byte-for-byte matches
+  both the module-tree image and the boot image.
+* Kernel health checks look for the observed ftrace warning signatures.
+* The existing battery stack remains enabled:
+
+      sbs
+      applesmc
+
+  and TLP still uses:
+
+      START_CHARGE_THRESH_BAT0=0
+      STOP_CHARGE_THRESH_BAT0=80
+
+Verification of the source tree before recovery:
+
+    14 unit tests passed
+    python -m compileall -q build.py step tests passed
+    git diff --check passed
+
+
+4. RECOVERY AND UPDATE
+----------------------
+
+Because the old root had the working August 9 kernel but no corresponding
+initramfs on the ESP, a separate rescue path was created before updating.
+
+Rescue files on the ESP:
+
+    /recovery/old-6.18.42-1-cachyos-lts/vmlinuz
+    /recovery/old-6.18.42-1-cachyos-lts/initramfs.img
+    /recovery/old-6.18.42-1-cachyos-lts/ucode/intel-ucode.img
+    /loader/entries/recovery-old.conf
+
+The rescue initramfs was generated from the old @ root with the
+impermanence hook skipped. That is intentional: it mounts root subvolume @
+directly and cannot promote the broken/current @clean snapshot over it.
+Its image contains bootlog and encrypt, but not impermanence.
+
+The normal update was then run from this repository as:
+
+    sudo python build.py update
+
+No --usb_kernel option was used.
+
+The update rebuilt @clean from scratch, installed the August 5 repository
+kernel and matching headers in one transaction, rebuilt applesmc-next DKMS
+for that exact kernel, removed incompatible BTF metadata from the DKMS
+modules, regenerated the initramfs, and preserved the battery cap settings.
+
+The kernel artifact ID remained:
+
+    6.18.42-1-cachyos-lts-f0d88b049b24
+
+That means the repository kernel/initramfs/module artifact itself was the
+same August 5 artifact; the important repair was rebuilding the root and
+DKMS path coherently and preventing future mismatched replacements.
+
+The policy state after the successful update was:
+
+    POLICY=latest
+    ACTIVE_ID=6.18.42-1-cachyos-lts-f0d88b049b24
+    PENDING_ID=
+    FALLBACK_ID=
+    LAST_RESULT=unchanged
+
+The old @ root was not replaced. The temporary @build was removed after the
+new @clean snapshot was promoted.
+
+
+5. BOOT ENTRIES
+---------------
+
+Normal entry:
+
+    Entry:  /loader/entries/arch-setup-6.18.42-1-cachyos-lts-f0d88b049b24.conf
+    Kernel: August 5 repository kernel
+    Root:   subvol=@ (restored by the normal impermanence workflow)
+
+Rescue entry:
+
+    Entry:  /loader/entries/recovery-old.conf
+    Kernel: August 9 old live-USB kernel
+    Root:   subvol=@ directly; impermanence is omitted
+
+The rescue entry is outside the managed arch-setup entry and kernel paths so
+future normal updates do not prune it.
+
+
+6. NEXT BOOT / TEST PROCEDURE
+-----------------------------
+
+The target was left cleanly unmounted and the temporary LUKS mapping was
+closed. On the next boot:
+
+1. Remove the live USB or select the internal disk in firmware.
+2. Select the normal `Arch` entry.
+3. If it black-screens, reboot and select `Arch (recovery old root)`.
+4. After a successful normal boot, record:
+
+       uname -a
+       cat /proc/cmdline
+       dkms status
+       journalctl -b -k
+       arch-setup-kernel-status
+
+5. Test a normal desktop restart/shutdown and collect the previous-boot
+   kernel log if the panic recurs.
+
+For future rebuilds, use the repository workflow without --usb_kernel:
+
+    sudo python build.py update
+
+Do not permanently remove or blacklist applesmc/sbs; the 80% cap depends on
+that stack, and the systematic fix is to keep its kernel, headers, and DKMS
+modules matched.
+
+
+7. FINAL STATE AT LOG CREATION
+------------------------------
+
+Target mounts: cleanly unmounted
+Target LUKS mapping: closed
+Normal and rescue boot entries: present
+Old @ root/kernel: preserved
+Battery cap configuration: preserved at 80%
+Repository worktree: clean
