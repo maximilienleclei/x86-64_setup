@@ -123,16 +123,26 @@ for (var i = 0; i < allPanels.length; i++) {
 
             var existingShown = w.readConfig("shownItems", "");
             var shownItems = existingShown ? existingShown.split(",") : [];
-            var battery = "org.kde.plasma.battery";
-            var hiddenBatteryIndex = items.indexOf(battery);
+            var alwaysShown = [
+                "org.kde.plasma.battery",
+                "org.kde.plasma.networkmanagement"
+            ];
+            var hiddenChanged = false;
             var shownChanged = false;
-            if (hiddenBatteryIndex !== -1) {
-                items.splice(hiddenBatteryIndex, 1);
-                w.writeConfig("hiddenItems", items.join(","));
+            for (var k = 0; k < alwaysShown.length; k++) {
+                var item = alwaysShown[k];
+                var hiddenIndex = items.indexOf(item);
+                if (hiddenIndex !== -1) {
+                    items.splice(hiddenIndex, 1);
+                    hiddenChanged = true;
+                }
+                if (shownItems.indexOf(item) === -1) {
+                    shownItems.push(item);
+                    shownChanged = true;
+                }
             }
-            if (shownItems.indexOf(battery) === -1) {
-                shownItems.push(battery);
-                shownChanged = true;
+            if (hiddenChanged) {
+                w.writeConfig("hiddenItems", items.join(","));
             }
             if (shownChanged) {
                 w.writeConfig("shownItems", shownItems.join(","));
