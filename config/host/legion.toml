@@ -12,11 +12,13 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 core = [
     "amd-ucode",
     "linux-cachyos",
+    "linux-cachyos-headers",     # Required to build the MT7927 DKMS module
     "linux-cachyos-nvidia-open", # Kernel-matched open NVIDIA modules for the RTX 5070 Ti
     "linux-firmware",             # AMD iGPU, NVIDIA, Wi-Fi, and other device firmware
 ]
 
 extra = [
+    "mediatek-mt7927-dkms", # MT7927 Wi-Fi/Bluetooth driver for this Legion model
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
     "lib32-vulkan-radeon", # 32-bit Vulkan for the AMD iGPU
     "nvidia-prime",        # prime-run for explicit dGPU offload
