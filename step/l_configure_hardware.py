@@ -1,6 +1,7 @@
 import logging
 import os
 import shlex
+import shutil
 import xml.etree.ElementTree as ET
 
 from util.shell import chroot, run_cmd, write_file, build_path, HostName
@@ -177,6 +178,7 @@ def _strip_apple_dkms_btf() -> None:
     if not dkms_modules:
         raise RuntimeError("MacBook battery DKMS modules were not found")
 
+    objcopy = _find_objcopy()
     for module_path in dkms_modules:
         quoted_module = shlex.quote(str(module_path))
         if module_path.suffix == ".zst":
@@ -187,7 +189,7 @@ def _strip_apple_dkms_btf() -> None:
             quoted_temp = shlex.quote(str(temp_path))
             run_cmd(f"zstd --quiet --decompress --stdout {quoted_module} > {quoted_temp}")
             run_cmd(
-                "llvm-objcopy --remove-section=.BTF "
+                f"{objcopy} --remove-section=.BTF "
                 "--remove-section=.BTF.base "
                 f"--remove-section=.BTF.ext {quoted_temp}"
             )
@@ -196,12 +198,21 @@ def _strip_apple_dkms_btf() -> None:
             )
         else:
             run_cmd(
-                "llvm-objcopy --remove-section=.BTF "
+                f"{objcopy} --remove-section=.BTF "
                 "--remove-section=.BTF.base "
                 f"--remove-section=.BTF.ext {quoted_module}"
             )
 
         log.info("Removed incompatible BTF metadata from %s", module_path)
+
+
+def _find_objcopy() -> str:
+    """Return an available ELF section-editing tool for the build host."""
+    for executable in ("llvm-objcopy", "objcopy"):
+        path = shutil.which(executable)
+        if path:
+            return shlex.quote(path)
+    raise RuntimeError("Neither llvm-objcopy nor objcopy is available on the build host")
 
 
 def _setup_macbook_logind() -> None:
