@@ -56,9 +56,8 @@ fi
 
     service_content = """[Unit]
 Description=Persist the complete initramfs boot log
-After=mount-persisting-dirs.service
+After=local-fs.target mount-persisting-dirs.service
 Requires=mount-persisting-dirs.service
-Before=local-fs.target
 
 [Service]
 Type=oneshot
@@ -66,7 +65,7 @@ ExecStart=/usr/local/bin/capture-initramfs-log.sh
 RemainAfterExit=yes
 
 [Install]
-WantedBy=local-fs.target
+WantedBy=multi-user.target
 """
     service_path = build_path("/etc/systemd/system/capture-initramfs-log.service")
     write_file(service_path, service_content)

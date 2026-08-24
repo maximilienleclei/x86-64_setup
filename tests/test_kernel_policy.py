@@ -63,6 +63,38 @@ class KernelPolicyTests(unittest.TestCase):
             self.assertFalse((artifact.path / "modules/6.1-cachyos-lts/build").exists())
             self.assertFalse((artifact.path / "modules/6.1-cachyos-lts/source").exists())
 
+    def test_replacing_modules_preserves_installed_headers(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build_root = root / "build"
+            version = "6.1-cachyos-lts"
+            source = root / "artifact/modules" / version
+            destination = build_root / "usr/lib/modules" / version
+
+            (source / "kernel").mkdir(parents=True)
+            (source / "kernel/fallback.ko").write_bytes(b"fallback")
+            (source / "modules.dep").write_text("fallback")
+            (destination / "kernel").mkdir(parents=True)
+            (destination / "kernel/candidate.ko").write_bytes(b"candidate")
+            (destination / "build").mkdir()
+            (destination / "build/header").write_text("headers")
+
+            artifact = kernel_policy.KernelArtifact(
+                "fallback-id",
+                version,
+                root / "artifact",
+            )
+            with patch.object(kernel_policy, "BUILD_ROOT", build_root):
+                kernel_policy._install_artifact_modules(
+                    artifact,
+                    "linux-cachyos-lts",
+                    replace=True,
+                )
+
+            self.assertTrue((destination / "kernel/fallback.ko").is_file())
+            self.assertFalse((destination / "kernel/candidate.ko").exists())
+            self.assertEqual((destination / "build/header").read_text(), "headers")
+
     def test_generated_boot_scripts_have_valid_shell_syntax(self) -> None:
         scripts = (
             kernel_policy._health_script(),
@@ -79,6 +111,7 @@ class KernelPolicyTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("macsmc-battery", kernel_policy._health_script())
 
 
 if __name__ == "__main__":

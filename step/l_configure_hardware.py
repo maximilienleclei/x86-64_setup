@@ -19,6 +19,7 @@ def l_configure_hardware(hostname: HostName) -> None:
 
     if hostname == "macbook":
         _setup_apple_battery()
+        _patch_tlp_macbook_plugin()
         _setup_tlp()
         _setup_macbook_logind()
 
@@ -139,6 +140,24 @@ def _setup_apple_battery() -> None:
     # The DKMS package hook ran before the BTF sections were removed.  Rebuild
     # the image so its module metadata is consistent with the final files.
     chroot("mkinitcpio -P")
+
+
+def _patch_tlp_macbook_plugin() -> None:
+    """Avoid a duplicate readonly declaration in TLP's MacBook plugin."""
+    plugin_path = build_path("/usr/share/tlp/bat.d/60-macbook")
+    if not plugin_path.is_file():
+        log.warning("TLP MacBook battery plugin is missing: %s", plugin_path)
+        return
+
+    content = plugin_path.read_text()
+    patched = content.replace(
+        "readonly BATDRV_APPLESMC_MD=",
+        "BATDRV_APPLESMC_MD=",
+        1,
+    )
+    if patched != content:
+        plugin_path.write_text(patched)
+        log.info("Patched TLP MacBook plugin readonly declaration")
 
 
 def _strip_apple_dkms_btf() -> None:

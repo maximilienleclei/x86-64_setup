@@ -24,6 +24,7 @@ def i_enable_services(username: str, hostname: HostName) -> None:
 
     # TLP power management (MacBook only)
     if hostname == "macbook":
+        chroot("systemctl enable upower.service")
         chroot("systemctl enable tlp.service")
         # Mask systemd-rfkill services (conflicts with TLP's radio device management)
         chroot("systemctl mask systemd-rfkill.service systemd-rfkill.socket")

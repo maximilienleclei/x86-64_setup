@@ -289,7 +289,29 @@ def finalize_kernel_policy(
         fallback = None
 
     if fallback is not None:
-        _install_artifact_modules(fallback, kernel, replace=False)
+        # A package rebuild can reuse the same kernel release while shipping a
+        # different kernel ABI (for example, an older repository build with
+        # the same 6.18.42-1-cachyos-lts version).  There can only be one
+        # /usr/lib/modules/<release> tree in the root filesystem, so retaining
+        # the candidate tree makes the fallback kernel load the wrong modules.
+        # Keep the known-good fallback for non-pinned same-release updates.
+        if (
+            mode != "usb"
+            and candidate.artifact_id != fallback.artifact_id
+            and candidate.version == fallback.version
+        ):
+            logger.warning(
+                "Candidate %s has the same release as fallback %s; "
+                "retaining the fallback instead of trialing an ambiguous ABI",
+                candidate.artifact_id,
+                fallback.artifact_id,
+            )
+            _install_artifact_modules(fallback, kernel, replace=True)
+            _copy_artifact_boot_files(fallback, kernel)
+            chroot(f"depmod -a {fallback.version}")
+            candidate = fallback
+        else:
+            _install_artifact_modules(fallback, kernel, replace=False)
 
     retained = _artifact_or_none(state.retained_id)
     if retained is not None:
@@ -505,11 +527,27 @@ def _install_artifact_modules(
     module_root = BUILD_ROOT / "usr/lib/modules"
     module_root.mkdir(parents=True, exist_ok=True)
 
+    preserved_links: dict[str, Path] = {}
+    preserved_paths: dict[str, Path] = {}
+    preserve_root = module_root.parent / f".arch-setup-preserved-{artifact.version}"
+    destination = module_root / artifact.version
+    if replace and destination.is_dir():
+        if preserve_root.exists():
+            _remove_path(preserve_root)
+        preserve_root.mkdir(parents=True)
+        for link_name in ("build", "source"):
+            link = destination / link_name
+            if link.is_symlink():
+                preserved_links[link_name] = link.readlink()
+            elif link.exists():
+                preserved_path = preserve_root / link_name
+                shutil.move(str(link), str(preserved_path))
+                preserved_paths[link_name] = preserved_path
+
     if replace:
         for current in module_root.glob(f"*-{_module_name(kernel)}"):
             _remove_path(current)
 
-    destination = module_root / artifact.version
     if destination.exists():
         if replace:
             _remove_path(destination)
@@ -521,6 +559,12 @@ def _install_artifact_modules(
             )
             return
     _copy_module_tree(source, destination)
+    for link_name, target in preserved_links.items():
+        (destination / link_name).symlink_to(target)
+    for link_name, preserved_path in preserved_paths.items():
+        shutil.move(str(preserved_path), str(destination / link_name))
+    if preserve_root.exists():
+        _remove_path(preserve_root)
 
 
 def _copy_artifact_boot_files(artifact: KernelArtifact, kernel: str) -> None:
@@ -803,7 +847,10 @@ check_ready() {
     if [ "$hostname_value" = macbook ]; then
         [ -e /sys/module/applesmc ] || return 1
         [ -e /sys/module/sbs ] || return 1
-        [ -e /sys/class/power_supply/BAT0 ] || return 1
+        if [ ! -e /sys/class/power_supply/BAT0 ] \
+            && [ ! -e /sys/class/power_supply/macsmc-battery ]; then
+            return 1
+        fi
     fi
     return 0
 }
