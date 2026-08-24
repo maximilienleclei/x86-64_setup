@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import filecmp
 import hashlib
 import logging
 import re
@@ -135,6 +136,17 @@ class KernelArtifact:
     path: Path
 
 
+def _kernel_images_match(first: KernelArtifact, second: KernelArtifact) -> bool:
+    """Return whether two artifacts contain the exact same kernel image."""
+    first_image = first.path / "vmlinuz"
+    second_image = second.path / "vmlinuz"
+    return (
+        first_image.is_file()
+        and second_image.is_file()
+        and filecmp.cmp(first_image, second_image, shallow=False)
+    )
+
+
 def load_policy_state() -> PolicyState:
     """Load the policy from the persistent build mount."""
     return PolicyState.from_file()
@@ -239,32 +251,47 @@ def finalize_kernel_policy(
     else:
         fallback = None
 
+    same_release_replacement = False
     if fallback is not None:
         # A package rebuild can reuse the same kernel release while shipping a
         # different kernel ABI (for example, an older repository build with
         # the same 6.18.42-1-cachyos-lts version).  There can only be one
         # /usr/lib/modules/<release> tree in the root filesystem, so retaining
         # the candidate tree makes the fallback kernel load the wrong modules.
-        # Keep the known-good fallback for non-pinned same-release updates.
+        # Never create a counted fallback for this case.  If the kernel image
+        # is unchanged, the candidate can replace the old artifact as one
+        # coherent image/modules/initramfs set.  If it changed, stopping is
+        # safer than silently pairing either image with the wrong module tree.
         if (
-            mode != "usb"
-            and candidate.artifact_id != fallback.artifact_id
+            candidate.artifact_id != fallback.artifact_id
             and candidate.version == fallback.version
         ):
+            if not _kernel_images_match(candidate, fallback):
+                raise RuntimeError(
+                    f"Cannot safely replace same-release kernel {candidate.version}: "
+                    f"candidate {candidate.artifact_id} and active "
+                    f"{fallback.artifact_id} have different kernel images"
+                )
             logger.warning(
-                "Candidate %s has the same release as fallback %s; "
-                "retaining the fallback instead of trialing an ambiguous ABI",
+                "Candidate %s has the same release and kernel image as active %s; "
+                "promoting the candidate without a fallback so its module tree "
+                "and initramfs remain paired",
                 candidate.artifact_id,
                 fallback.artifact_id,
             )
-            _install_artifact_modules(fallback, kernel, replace=True)
-            _copy_artifact_boot_files(fallback, kernel)
-            chroot(f"depmod -a {fallback.version}")
-            candidate = fallback
+            fallback = None
+            same_release_replacement = True
         else:
             _install_artifact_modules(fallback, kernel, replace=False)
 
     retained = _artifact_or_none(state.retained_id)
+    if same_release_replacement:
+        if retained is not None:
+            logger.warning(
+                "Dropping retained artifact %s during same-release replacement",
+                retained.artifact_id,
+            )
+        retained = None
     if retained is not None:
         _install_artifact_modules(retained, kernel, replace=False)
 
@@ -283,7 +310,7 @@ def finalize_kernel_policy(
             active_version=candidate.version,
             pinned_id=candidate.artifact_id if target_policy == "pinned" else "",
             pinned_version=candidate.version if target_policy == "pinned" else "",
-            last_result="initial",
+            last_result=("same-release-replaced" if same_release_replacement else "initial"),
         )
         entries = [(candidate, "current", False)]
     elif candidate_is_current or policy_changed_without_kernel_change:

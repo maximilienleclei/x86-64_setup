@@ -3,6 +3,7 @@ import os
 import shlex
 import shutil
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from util.shell import chroot, run_cmd, write_file, build_path, HostName
 
@@ -129,9 +130,12 @@ def _setup_apple_battery() -> None:
     a persisted pin is restored later in the build when one is active.
 
     BTF is debug metadata and is not needed by applesmc-next, so remove it
-    from the two DKMS modules after they are built.  Also load the modules
-    explicitly: applesmc is selected by a DMI alias rather than a hardware
-    uevent, so relying on udev alone is not sufficient on a fresh image.
+    from the two DKMS modules after they are built.  Apply that transformation
+    to both the installed modules and DKMS's own copies so ``dkms status``
+    continues to describe the installed files accurately.  Also load the
+    modules explicitly: applesmc is selected by a DMI alias rather than a
+    hardware uevent, so relying on udev alone is not sufficient on a fresh
+    image.
     """
     modules_load_path = build_path("/etc/modules-load.d/apple-battery.conf")
     write_file(modules_load_path, "sbs\napplesmc\n")
@@ -161,19 +165,38 @@ def _patch_tlp_macbook_plugin() -> None:
         log.info("Patched TLP MacBook plugin readonly declaration")
 
 
-def _strip_apple_dkms_btf() -> None:
-    """Remove incompatible BTF sections from applesmc-next DKMS modules."""
-    modules_root = build_path("/usr/lib/modules")
-    dkms_modules = []
+def _find_apple_dkms_modules(modules_root: Path, dkms_root: Path) -> list[Path]:
+    """Find installed and DKMS-built copies of the Apple battery modules."""
+    module_paths = set()
 
-    if modules_root.exists():
+    if modules_root.is_dir():
         for kernel_dir in modules_root.iterdir():
             dkms_dir = kernel_dir / "updates/dkms"
             for module_name in ("sbs", "applesmc"):
                 for suffix in (".ko.zst", ".ko"):
                     module_path = dkms_dir / f"{module_name}{suffix}"
-                    if module_path.exists():
-                        dkms_modules.append(module_path)
+                    if module_path.is_file():
+                        module_paths.add(module_path)
+
+    if dkms_root.is_dir():
+        for module_dir in dkms_root.rglob("module"):
+            if not module_dir.is_dir():
+                continue
+            for module_name in ("sbs", "applesmc"):
+                for suffix in (".ko.zst", ".ko"):
+                    module_path = module_dir / f"{module_name}{suffix}"
+                    if module_path.is_file():
+                        module_paths.add(module_path)
+
+    return sorted(module_paths)
+
+
+def _strip_apple_dkms_btf() -> None:
+    """Remove incompatible BTF sections from applesmc-next DKMS modules."""
+    dkms_modules = _find_apple_dkms_modules(
+        build_path("/usr/lib/modules"),
+        build_path("/var/lib/dkms"),
+    )
 
     if not dkms_modules:
         raise RuntimeError("MacBook battery DKMS modules were not found")
