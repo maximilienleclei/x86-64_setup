@@ -41,6 +41,7 @@ from util.build_logging import (
 )
 from util.misc import get_partition
 from util.shell import BUILD_ROOT, run_cmd
+from util.live_network import connect_live_wifi
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +108,10 @@ if __name__ == "__main__":
     success = False
     try:
         if mode == "install":
+            # Ensure the live environment is online before any destructive
+            # operation. Credentials are prompted at runtime and kept out of
+            # the repository, ISO, target filesystem, and build log.
+            connect_live_wifi()
             a_wipe_partition_format(config.main_disk)
         else:
             unlock_luks(config.main_disk)
