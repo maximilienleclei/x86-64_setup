@@ -21,7 +21,7 @@ def detect_hostname() -> str:
     # Check if Steam Deck (Jupiter in product name)
     cmd_info = run_cmd("grep -q Jupiter /sys/class/dmi/id/product_name", exit_on_non_zero_returncode=False)
     if cmd_info.returncode == 0:
-    return "deck"
+        return "deck"
 
     # Check the validated MacBook Pro 14,1 identity.
     cmd_info = run_cmd(
