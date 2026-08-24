@@ -53,6 +53,7 @@ extra = [
     "efibootmgr",           # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     "gamescope",
+    "gnome-keyring",       # Secret Service provider for non-KDE applications
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
     "kate",
