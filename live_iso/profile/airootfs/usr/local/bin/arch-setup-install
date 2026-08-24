@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+payload=/run/archiso/bootmnt/arch_setup
+
+if [[ ! -f "$payload/build.py" ]]; then
+    echo "Could not find arch_setup on the boot media at $payload" >&2
+    exit 1
+fi
+
+cd "$payload"
+exec /usr/bin/bash "$payload/live_install.sh"

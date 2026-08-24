@@ -1,0 +1,59 @@
+# Custom live ISO
+
+This directory contains every custom input needed to build the Arch live ISO
+used by `arch_setup`.
+
+## Layout
+
+- `profile/` is the Archiso releng profile and live-environment package list.
+- `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
+- `../arch-setup-install` is the source for the executable live launcher.
+- `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
+- `../util/live_network.py` implements the prompted Wi-Fi connection.
+
+The repository root is copied into the ISO as `/arch_setup`. Generated ISO
+files and mkarchiso work directories are kept outside this repository.
+
+## Building
+
+Build from an Arch or CachyOS environment with `archiso`, `xorriso`, and
+`rsync` installed:
+
+```bash
+bash live_iso/build_iso.sh
+```
+
+By default, output goes to `../arch_setup_iso_output`. Set
+`ARCH_SETUP_ISO_OUTPUT_DIR` to choose another output directory.
+
+The script creates a temporary profile, injects the repository’s launcher,
+builds the live filesystem with `mkarchiso`, adds the repository payload at
+the ISO root, and writes a SHA-256 checksum beside the ISO.
+
+## Refreshing the Arch base
+
+The checked-in profile is the known-good base for this setup. When a newer
+Archiso releng profile is needed, update `profile/` from the current Archiso
+releng profile, then reapply the tracked custom changes: the package list,
+`pacman.conf`, `profiledef.sh`, the live network defaults, and the local MT7927
+repository. Run the build script again and retain the previous ISO until the
+new one has booted and connected on the Legion.
+
+The official Arch ISO itself does not need to be copied into this repository;
+the profile and package repositories are the reproducible build inputs. Verify
+the resulting ISO and its checksum before writing it to USB.
+
+## MT7927 driver
+
+The local `mediatek-mt7927-dkms` package contains the DKMS source and is
+installed together with the live kernel and matching headers. DKMS therefore
+builds the modules for the kernel selected by the current Archiso profile;
+precompiled modules from an older ISO are not reused.
+
+If the driver package is updated, replace the package in
+`profile/localrepo/` and regenerate the `arch-setup-live` repository database
+before building.
+
+The installed target system separately receives its host-specific CachyOS
+kernel and Legion packages through `build.py`; the live Arch kernel is only
+the installer environment unless the optional USB-kernel update path is used.
