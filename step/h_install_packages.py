@@ -1,4 +1,21 @@
-from util.shell import run_cmd, chroot, chroot_user, BUILD_ROOT
+import logging
+
+from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
+
+
+logger = logging.getLogger(__name__)
+
+# Proton can require an app update before Arch's stable repository has moved
+# the package out of testing. Keep the fallback targeted to this package stack
+# and stop using it once the stable package reaches the supported release.
+_PROTON_VPN_MIN_VERSION = "4.17.1"
+_PROTON_VPN_PACKAGES = (
+    "proton-vpn-gtk-app",
+    "proton-vpn-daemon",
+    "python-proton-core",
+    "python-proton-keyring-linux",
+    "python-proton-vpn-api-core",
+)
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
@@ -6,6 +23,7 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     _mount_cache_dirs(username)
     chroot(f"chown -R {username}:{username} /home/{username}")
     _paru_install(extra_packages, username)
+    _install_supported_protonvpn_stack()
 
 
 def _mount_cache_dirs(username: str) -> None:
@@ -29,3 +47,57 @@ def _paru_install(packages: list[str], username: str) -> None:
     # --ask 4 auto-accepts removing conflicting packages (e.g. iptables -> iptables-nft)
     packages_str = " ".join(packages)
     chroot_user(f"paru -S --noconfirm --ask 4 {packages_str}", username)
+
+
+def _install_supported_protonvpn_stack() -> None:
+    """Use Arch extra-testing only while stable Proton VPN is too old.
+
+    Proton occasionally makes an app version mandatory before Arch promotes
+    its package from extra-testing. The normal package install remains the
+    default; this narrowly scoped fallback upgrades Proton's coordinated
+    Python/API packages from extra-testing when the stable app is below the
+    currently supported release.
+    """
+    if _protonvpn_version_is_supported():
+        return
+
+    logger.warning(
+        "Arch stable Proton VPN is older than %s; installing the coordinated "
+        "package stack from extra-testing",
+        _PROTON_VPN_MIN_VERSION,
+    )
+
+    testing_config_path = build_path("/etc/pacman-proton-testing.conf")
+    pacman_config = build_path("/etc/pacman.conf").read_text()
+    marker = "# CachyOS v3 repos (all hosts)"
+    if marker not in pacman_config:
+        raise RuntimeError("Could not locate the generated Arch repository section")
+
+    testing_repo = (
+        "# Temporary Proton VPN compatibility repository\n"
+        "[extra-testing]\n"
+        "Include = /etc/pacman.d/mirrorlist\n\n"
+    )
+    write_file(
+        testing_config_path,
+        pacman_config.replace(marker, testing_repo + marker, 1),
+    )
+
+    try:
+        packages = " ".join(_PROTON_VPN_PACKAGES)
+        chroot(
+            "pacman --config /etc/pacman-proton-testing.conf "
+            f"-Sy --noconfirm --needed {packages}"
+        )
+    finally:
+        testing_config_path.unlink(missing_ok=True)
+
+
+def _protonvpn_version_is_supported() -> bool:
+    """Return whether the installed Proton VPN GUI meets the current minimum."""
+    command = (
+        "sh -c 'version=$(pacman -Q proton-vpn-gtk-app | cut -d\" \" -f2); "
+        f"test \"$(vercmp \"$version\" \"{_PROTON_VPN_MIN_VERSION}\")\" -ge 0'"
+    )
+    result = chroot(command, exit_on_non_zero_returncode=False)
+    return result.returncode == 0
