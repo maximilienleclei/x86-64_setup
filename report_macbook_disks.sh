@@ -13,7 +13,7 @@ exec > >(tee "$report_path") 2>&1
 printf 'MacBook disk inventory\n'
 printf '=====================\n'
 printf 'Generated: %s\n' "$(date --iso-8601=seconds)"
-printf 'Hostname: %s\n' "$(hostname)"
+printf 'Hostname: %s\n' "$(uname -n)"
 printf 'Kernel: %s\n\n' "$(uname -r)"
 
 printf 'Hardware identity\n'
