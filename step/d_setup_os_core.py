@@ -1,10 +1,28 @@
 import filecmp
 import logging
+import tempfile
 from pathlib import Path
 from step.kernel_policy import KernelMode
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
 
 logger = logging.getLogger(__name__)
+
+_CACHYOS_REPOSITORY_KEY = "F3B607488DB35A47"
+_CACHYOS_BOOTSTRAP_PACKAGES = (
+    "cachyos-keyring",
+    "cachyos-mirrorlist",
+    "cachyos-v3-mirrorlist",
+    "cachyos-v4-mirrorlist",
+)
+_CACHYOS_BOOTSTRAP_CONFIG = """[options]
+Architecture = auto
+SigLevel = Required DatabaseOptional
+DisableDownloadTimeout
+GPGDir = /etc/pacman.d/gnupg
+
+[cachyos]
+Server = https://mirror.cachyos.org/repo/$arch/$repo
+"""
 
 
 def d_setup_os_core(
@@ -153,15 +171,20 @@ def _use_live_usb_kernel(
 
 
 def _copy_package_configs(hostname: HostName) -> None:
-    """Copy package manager configs to the build target."""
+    """Bootstrap and copy package manager configs to the build target."""
+    _bootstrap_cachyos_packages()
     run_cmd(f"mkdir -p {BUILD_ROOT}/etc/pacman.d")
     run_cmd(f"mkdir -p {BUILD_ROOT}/usr/share/pacman/keyrings")
 
-    # Mirrorlists for CachyOS and Arch
+    # The CachyOS files now come from verified packages downloaded during this
+    # install, rather than from the distribution used to boot the live USB.
+    # The Arch mirrorlist still comes from the live environment because it is
+    # supplied by the Arch ISO and is not host-specific.
     run_cmd(f"cp /etc/pacman.d/cachyos* {BUILD_ROOT}/etc/pacman.d/")
     run_cmd(f"cp /etc/pacman.d/mirrorlist {BUILD_ROOT}/etc/pacman.d/")
 
-    # Keyrings for package signature verification
+    # Keyrings for package signature verification. The bootstrap populates the
+    # live keyring with both Arch and CachyOS keys before this copy.
     run_cmd(f"cp /usr/share/pacman/keyrings/cachyos* {BUILD_ROOT}/usr/share/pacman/keyrings/")
     run_cmd(f"cp -a /etc/pacman.d/gnupg {BUILD_ROOT}/etc/pacman.d/")
 
@@ -172,6 +195,37 @@ def _copy_package_configs(hostname: HostName) -> None:
     pacman_conf = _generate_pacman_conf(hostname)
     write_file(build_path("/etc/pacman.conf"), pacman_conf)
     logger.info(f"Generated pacman.conf for {hostname}")
+
+
+def _bootstrap_cachyos_packages() -> None:
+    """Download and verify CachyOS repository bootstrap packages online."""
+    logger.info("Bootstrapping CachyOS repository metadata from the official mirror")
+    run_cmd("pacman-key --init")
+    run_cmd(
+        "pacman-key --recv-keys "
+        f"{_CACHYOS_REPOSITORY_KEY} --keyserver keyserver.ubuntu.com"
+    )
+    run_cmd(f"pacman-key --lsign-key {_CACHYOS_REPOSITORY_KEY}")
+
+    config_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            prefix="arch-setup-cachyos-",
+            suffix=".conf",
+            delete=False,
+        ) as config_file:
+            config_file.write(_CACHYOS_BOOTSTRAP_CONFIG)
+            config_path = Path(config_file.name)
+
+        packages = " ".join(_CACHYOS_BOOTSTRAP_PACKAGES)
+        run_cmd(
+            f"pacman --config {config_path} -Sy --noconfirm --needed {packages}"
+        )
+        run_cmd("pacman-key --populate archlinux cachyos")
+    finally:
+        if config_path is not None:
+            config_path.unlink(missing_ok=True)
 
 
 def _generate_pacman_conf(hostname: HostName) -> str:
