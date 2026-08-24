@@ -1,0 +1,10 @@
+FROM archlinux:latest
+
+COPY builder-packages.txt /tmp/builder-packages.txt
+
+RUN pacman -Syu --noconfirm $(sed '/^[[:space:]]*#/d;/^[[:space:]]*$/d' /tmp/builder-packages.txt) \
+    && pacman -Scc --noconfirm
+
+WORKDIR /work
+
+ENTRYPOINT ["/usr/bin/bash", "/work/arch_setup/live_iso/build_iso.sh"]

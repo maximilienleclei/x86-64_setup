@@ -26,6 +26,16 @@ bash live_iso/build_iso.sh
 By default, output goes to `../arch_setup_iso_output`. Set
 `ARCH_SETUP_ISO_OUTPUT_DIR` to choose another output directory.
 
+If the host does not have Archiso installed, use Docker or Podman instead:
+
+```bash
+bash live_iso/build_iso_container.sh
+```
+
+The container recipe is defined by `Containerfile` and
+`builder-packages.txt`. The runtime needs network access and privileged
+container support because `mkarchiso` creates filesystems and boot images.
+
 The script creates a temporary profile, injects the repository’s launcher,
 builds the live filesystem with `mkarchiso`, adds the repository payload at
 the ISO root, and writes a SHA-256 checksum beside the ISO.
