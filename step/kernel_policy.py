@@ -17,11 +17,9 @@ logger = logging.getLogger(__name__)
 
 KernelMode = Literal["normal", "latest", "usb"]
 
-PREVIOUS_ROOT = Path("/mnt/previous")
 POLICY_ROOT = build_path("/var/lib/arch-setup/kernel-policy")
 ARTIFACT_ROOT = POLICY_ROOT / "artifacts"
 STATE_PATH = POLICY_ROOT / "state"
-STAGING_ROOT = POLICY_ROOT / "staging"
 ESP_KERNEL_ROOT = build_path("/boot/arch-setup/kernels")
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -176,57 +174,22 @@ def prepare_for_build(kernel: str, mode: KernelMode, install: bool = False) -> P
     return state
 
 
-def capture_previous_active(kernel: str, main_disk: str | None = None) -> None:
-    """Capture the pre-build kernel when upgrading an older installation.
-
-    Builds created before kernel policy support have no persistent artifact.
-    The previous @clean snapshot and the current ESP files are still mounted,
-    so preserve them before pacstrap overwrites the package-owned filenames.
-    """
+def preserve_active_kernel(kernel: str, main_disk: str) -> None:
+    """Preserve the active kernel before pacstrap overwrites boot files."""
     state = load_policy_state()
-    if state.active_id:
-        if main_disk is not None:
-            active = _require_artifact(state.active_id)
-            entries = [(active, "current", False)]
-            retained = _artifact_or_none(state.retained_id)
-            if retained is not None and retained.artifact_id != active.artifact_id:
-                entries.append((retained, "retained fallback", False))
-            for artifact, _label, _counted in entries:
-                _copy_artifact_to_esp(artifact)
-            _write_boot_entries(main_disk, kernel, entries)
-        return
-    if not PREVIOUS_ROOT.is_dir():
-        raise RuntimeError("Previous @clean mount is unavailable; no legacy fallback can be captured")
-
-    staging = STAGING_ROOT / "previous"
-    _remove_path(staging)
-    try:
-        artifact = _capture_artifact(
-            source_root=PREVIOUS_ROOT,
-            boot_root=BUILD_ROOT / "boot",
-            kernel=kernel,
-            destination=staging,
-        )
-    except FileNotFoundError as error:
+    if not state.active_id:
         raise RuntimeError(
-            f"Could not capture the pre-build kernel as a fallback: {error}"
-        ) from error
-
-    logger.info(
-        "Captured legacy active kernel %s as staged fallback artifact %s",
-        artifact.version,
-        artifact.artifact_id,
-    )
-    if main_disk is not None:
-        # The package-owned root filenames must be removed before pacstrap.
-        # Install this managed rescue entry first so a failed build still has
-        # a bootable kernel and an old @clean root.
-        _copy_artifact_to_esp(artifact)
-        _write_boot_entries(
-            main_disk,
-            kernel,
-            [(artifact, "legacy fallback", False)],
+            "Kernel policy has no active artifact; a fresh install is required"
         )
+
+    active = _require_artifact(state.active_id)
+    entries = [(active, "current", False)]
+    retained = _artifact_or_none(state.retained_id)
+    if retained is not None and retained.artifact_id != active.artifact_id:
+        entries.append((retained, "retained fallback", False))
+    for artifact, _label, _counted in entries:
+        _copy_artifact_to_esp(artifact)
+    _write_boot_entries(main_disk, kernel, entries)
 
 
 def restore_pinned_kernel(kernel: str, artifact_id: str) -> KernelArtifact:
@@ -259,26 +222,14 @@ def finalize_kernel_policy(
             source_root=BUILD_ROOT,
             boot_root=BUILD_ROOT / "boot",
             kernel=kernel,
-            destination=None,
         )
         target_policy = "pinned" if mode == "usb" else "latest"
 
-    previous = _materialize_staged_previous()
     baseline_id = state.active_id
     baseline_version = state.active_version
-    if not baseline_id and previous is not None:
-        baseline_id = previous.artifact_id
-        baseline_version = previous.version
-        state = PolicyState(
-            policy="latest",
-            hostname=str(hostname),
-            active_id=baseline_id,
-            active_version=baseline_version,
-        )
     if not install and not baseline_id:
         raise RuntimeError(
-            "Cannot update without a retained fallback kernel; the previous kernel "
-            "could not be captured"
+            "Cannot update without an active kernel artifact; a fresh install is required"
         )
 
     if baseline_id:
@@ -440,7 +391,6 @@ def _capture_artifact(
     source_root: Path,
     boot_root: Path,
     kernel: str,
-    destination: Path | None,
 ) -> KernelArtifact:
     module_root = source_root / "usr/lib/modules"
     module_name = _module_name(kernel)
@@ -463,7 +413,7 @@ def _capture_artifact(
         raise FileNotFoundError(initramfs)
 
     artifact_id = _artifact_id(version, kernel_image, initramfs, module_dir)
-    artifact_path = destination or ARTIFACT_ROOT / artifact_id
+    artifact_path = ARTIFACT_ROOT / artifact_id
     _remove_path(artifact_path)
     artifact_path.mkdir(parents=True, exist_ok=True)
     shutil.copy2(kernel_image, artifact_path / "vmlinuz")
@@ -671,26 +621,6 @@ def _prune_artifacts(keep_ids: set[str]) -> None:
     for artifact_dir in ARTIFACT_ROOT.iterdir():
         if artifact_dir.is_dir() and artifact_dir.name not in keep_ids:
             _remove_path(artifact_dir)
-
-
-def _materialize_staged_previous() -> KernelArtifact | None:
-    staging = STAGING_ROOT / "previous"
-    metadata = staging / "metadata"
-    if not metadata.is_file():
-        return None
-    values = _read_metadata(metadata)
-    artifact_id = values.get("ARTIFACT_ID", "")
-    version = values.get("VERSION", "")
-    if not artifact_id or not version:
-        raise RuntimeError(f"Invalid staged kernel metadata: {metadata}")
-    if not _SAFE_ID.fullmatch(artifact_id):
-        raise RuntimeError(f"Invalid staged kernel artifact ID: {artifact_id}")
-    destination = ARTIFACT_ROOT / artifact_id
-    _remove_path(destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(staging, destination, symlinks=True)
-    _remove_path(staging)
-    return KernelArtifact(artifact_id, version, destination)
 
 
 def _read_metadata(path: Path) -> dict[str, str]:

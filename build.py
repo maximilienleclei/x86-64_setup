@@ -29,8 +29,8 @@ from config.loader import load_config
 from config.util import detect_hostname
 from step.kernel_policy import (
     KernelMode,
-    capture_previous_active,
     finalize_kernel_policy,
+    preserve_active_kernel,
     prepare_for_build,
 )
 from util.build_logging import (
@@ -121,7 +121,7 @@ if __name__ == "__main__":
             install=mode == "install",
         )
         if mode == "update":
-            capture_previous_active(config.kernel, config.main_disk)
+            preserve_active_kernel(config.kernel, config.main_disk)
         build_log_path = promote_build_log(BUILD_ROOT / "var/log/boot/arch-setup")
         if build_log_path:
             logger.info(f"Automatic build transcript: {build_log_path}")

@@ -17,8 +17,8 @@ def d_setup_os_core(
     # Keep the loader entries and retained artifact directories on the ESP,
     # but remove package-owned kernel filenames before pacstrap. @build is a
     # fresh subvolume, so pacman would otherwise treat the old ESP files as
-    # unowned file conflicts. capture_previous_active() has already preserved
-    # the old files when an update needs them as a fallback.
+    # unowned file conflicts. preserve_active_kernel() has already preserved
+    # the managed entries when an update needs them as a fallback.
     run_cmd(
         f"find {BUILD_ROOT}/boot -maxdepth 1 -type f "
         "\\( -name 'vmlinuz-*' -o -name 'initramfs-*.img' -o -name '*-ucode.img' \\) "

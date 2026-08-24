@@ -48,13 +48,11 @@ class KernelPolicyTests(unittest.TestCase):
             with patch.object(kernel_policy, "BUILD_ROOT", build_root), \
                 patch.object(kernel_policy, "POLICY_ROOT", root / "policy"), \
                 patch.object(kernel_policy, "ARTIFACT_ROOT", root / "policy/artifacts"), \
-                patch.object(kernel_policy, "STATE_PATH", root / "policy/state"), \
-                patch.object(kernel_policy, "STAGING_ROOT", root / "policy/staging"):
+                patch.object(kernel_policy, "STATE_PATH", root / "policy/state"):
                 artifact = kernel_policy._capture_artifact(
                     build_root,
                     boot_dir,
                     "linux-cachyos-lts",
-                    None,
                 )
 
             self.assertEqual(artifact.version, "6.1-cachyos-lts")
