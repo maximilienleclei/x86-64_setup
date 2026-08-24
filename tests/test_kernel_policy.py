@@ -27,6 +27,7 @@ class KernelPolicyTests(unittest.TestCase):
 
             fallback = make_artifact("active")
             candidate = make_artifact("candidate")
+            (candidate.path / "vmlinuz").write_bytes(b"different kernel image")
             state_path.write_text(
                 kernel_policy.PolicyState(
                     policy="latest",
@@ -57,7 +58,7 @@ class KernelPolicyTests(unittest.TestCase):
             self.assertFalse(updated.pending_id)
             self.assertFalse(updated.fallback_id)
 
-    def test_same_release_replacement_requires_matching_kernel_image(self) -> None:
+    def test_kernel_image_match_detects_different_rebuilds(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             first_path = root / "first"

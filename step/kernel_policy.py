@@ -258,25 +258,27 @@ def finalize_kernel_policy(
         # the same 6.18.42-1-cachyos-lts version).  There can only be one
         # /usr/lib/modules/<release> tree in the root filesystem, so retaining
         # the candidate tree makes the fallback kernel load the wrong modules.
-        # Never create a counted fallback for this case.  If the kernel image
-        # is unchanged, the candidate can replace the old artifact as one
-        # coherent image/modules/initramfs set.  If it changed, stopping is
-        # safer than silently pairing either image with the wrong module tree.
+        # Never create a counted fallback for this case.  There can only be
+        # one module tree for a release in the root filesystem, but the
+        # candidate artifact itself contains a matching image, module tree,
+        # and initramfs.  Replace the old artifact as the sole active entry;
+        # retaining the old image would be less safe than deploying the
+        # internally coherent candidate.
         if (
             candidate.artifact_id != fallback.artifact_id
             and candidate.version == fallback.version
         ):
-            if not _kernel_images_match(candidate, fallback):
-                raise RuntimeError(
-                    f"Cannot safely replace same-release kernel {candidate.version}: "
-                    f"candidate {candidate.artifact_id} and active "
-                    f"{fallback.artifact_id} have different kernel images"
-                )
+            image_relation = (
+                "the same"
+                if _kernel_images_match(candidate, fallback)
+                else "a different"
+            )
             logger.warning(
-                "Candidate %s has the same release and kernel image as active %s; "
+                "Candidate %s has the same release and %s kernel image as active %s; "
                 "promoting the candidate without a fallback so its module tree "
                 "and initramfs remain paired",
                 candidate.artifact_id,
+                image_relation,
                 fallback.artifact_id,
             )
             fallback = None
