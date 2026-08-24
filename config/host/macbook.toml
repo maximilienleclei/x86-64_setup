@@ -11,6 +11,7 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
 core = [
     "intel-ucode",
     "linux-cachyos-lts",
+    "linux-cachyos-lts-headers", # Keep kernel and DKMS headers in the same pacstrap transaction
     "linux-firmware-intel",    # CPU microcode and Iris Plus 640 graphics
     "linux-firmware-broadcom", # Wi-Fi and Bluetooth (BCM4350)
     "linux-firmware-cirrus",   # Audio chip (CS8409) initialization
@@ -19,7 +20,6 @@ core = [
 
 extra = [
     "intel-media-driver",      # Intel GPU hardware acceleration for video decode/encode
-    "linux-cachyos-lts-headers", # Kernel headers required to build DKMS modules
     "applesmc-next-dkms",       # Battery charge threshold support for Intel MacBooks
     "upower",                    # Desktop battery/power service
     "tlp",                     # Advanced power management

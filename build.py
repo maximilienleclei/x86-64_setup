@@ -138,7 +138,7 @@ if __name__ == "__main__":
         i_enable_services(config.username, config.hostname)
         j_configure_system(config.hostname)
         k_configure_gpu(config.gpu_env_vars)
-        l_configure_hardware(config.hostname)
+        l_configure_hardware(config.hostname, config.kernel)
         m_copy_home_files(config.username, config.hostname)
         n_setup_apps(config.username, config.hostname, config.volume_storage, config.storage_letter)
         o_configure_session(config.username, config.hostname, config.storage_letter, config.default_session)

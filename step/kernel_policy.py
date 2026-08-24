@@ -136,17 +136,6 @@ class KernelArtifact:
     path: Path
 
 
-def _kernel_images_match(first: KernelArtifact, second: KernelArtifact) -> bool:
-    """Return whether two artifacts contain the exact same kernel image."""
-    first_image = first.path / "vmlinuz"
-    second_image = second.path / "vmlinuz"
-    return (
-        first_image.is_file()
-        and second_image.is_file()
-        and filecmp.cmp(first_image, second_image, shallow=False)
-    )
-
-
 def load_policy_state() -> PolicyState:
     """Load the policy from the persistent build mount."""
     return PolicyState.from_file()
@@ -251,49 +240,28 @@ def finalize_kernel_policy(
     else:
         fallback = None
 
-    same_release_replacement = False
     if fallback is not None:
         # A package rebuild can reuse the same kernel release while shipping a
         # different kernel ABI (for example, an older repository build with
         # the same 6.18.42-1-cachyos-lts version).  There can only be one
         # /usr/lib/modules/<release> tree in the root filesystem, so retaining
         # the candidate tree makes the fallback kernel load the wrong modules.
-        # Never create a counted fallback for this case.  There can only be
-        # one module tree for a release in the root filesystem, but the
-        # candidate artifact itself contains a matching image, module tree,
-        # and initramfs.  Replace the old artifact as the sole active entry;
-        # retaining the old image would be less safe than deploying the
-        # internally coherent candidate.
+        # Refuse the transition instead of deleting the only known-good boot
+        # entry.  A future kernel package must publish a distinct release name
+        # before it can be trialed alongside the current release.
         if (
             candidate.artifact_id != fallback.artifact_id
             and candidate.version == fallback.version
         ):
-            image_relation = (
-                "the same"
-                if _kernel_images_match(candidate, fallback)
-                else "a different"
+            raise RuntimeError(
+                f"Cannot safely replace same-release kernel {candidate.version}: "
+                f"candidate {candidate.artifact_id} differs from active "
+                f"{fallback.artifact_id}; refusing to remove the working fallback"
             )
-            logger.warning(
-                "Candidate %s has the same release and %s kernel image as active %s; "
-                "promoting the candidate without a fallback so its module tree "
-                "and initramfs remain paired",
-                candidate.artifact_id,
-                image_relation,
-                fallback.artifact_id,
-            )
-            fallback = None
-            same_release_replacement = True
         else:
             _install_artifact_modules(fallback, kernel, replace=False)
 
     retained = _artifact_or_none(state.retained_id)
-    if same_release_replacement:
-        if retained is not None:
-            logger.warning(
-                "Dropping retained artifact %s during same-release replacement",
-                retained.artifact_id,
-            )
-        retained = None
     if retained is not None:
         _install_artifact_modules(retained, kernel, replace=False)
 
@@ -312,7 +280,7 @@ def finalize_kernel_policy(
             active_version=candidate.version,
             pinned_id=candidate.artifact_id if target_policy == "pinned" else "",
             pinned_version=candidate.version if target_policy == "pinned" else "",
-            last_result=("same-release-replaced" if same_release_replacement else "initial"),
+            last_result="initial",
         )
         entries = [(candidate, "current", False)]
     elif candidate_is_current or policy_changed_without_kernel_change:
@@ -440,6 +408,14 @@ def _capture_artifact(
         raise FileNotFoundError(kernel_image)
     if not initramfs.is_file():
         raise FileNotFoundError(initramfs)
+
+    module_kernel = module_dir / "vmlinuz"
+    if not module_kernel.is_file():
+        raise RuntimeError(f"Kernel module tree is missing its matching image: {module_kernel}")
+    if not filecmp.cmp(kernel_image, module_kernel, shallow=False):
+        raise RuntimeError(
+            f"Kernel image {kernel_image} does not match module-tree image {module_kernel}"
+        )
 
     artifact_id = _artifact_id(version, kernel_image, initramfs, module_dir)
     artifact_path = ARTIFACT_ROOT / artifact_id
@@ -809,6 +785,10 @@ check_ready() {
         [ -e /sys/module/sbs ] || return 1
         if [ ! -e /sys/class/power_supply/BAT0 ] \
             && [ ! -e /sys/class/power_supply/macsmc-battery ]; then
+            return 1
+        fi
+        if dmesg 2>/dev/null | grep -Eq 'ftrace_(bug|modify_code_direct)|WARNING:.*ftrace'; then
+            printf 'arch-setup-kernel-health: Apple battery module emitted an ftrace warning\n' >&2
             return 1
         fi
     fi

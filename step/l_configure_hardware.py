@@ -10,7 +10,7 @@ from util.shell import chroot, run_cmd, write_file, build_path, HostName
 log = logging.getLogger(__name__)
 
 
-def l_configure_hardware(hostname: HostName) -> None:
+def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     """Configure hardware settings (TLP, sysctl IO tuning, BT/WiFi fixes, logind)."""
     _setup_sysctl_io_tuning()
 
@@ -20,7 +20,9 @@ def l_configure_hardware(hostname: HostName) -> None:
         _setup_numpad_xkb()
 
     if hostname == "macbook":
-        _setup_apple_battery()
+        if not kernel:
+            raise RuntimeError("MacBook hardware setup requires the configured kernel name")
+        _setup_apple_battery(kernel)
         _patch_tlp_macbook_plugin()
         _setup_tlp()
         _setup_macbook_logind()
@@ -119,7 +121,54 @@ SOUND_POWER_SAVE_CONTROLLER=Y
 """)
 
 
-def _setup_apple_battery() -> None:
+def _read_pacman_desc(path: Path) -> dict[str, str]:
+    """Read the scalar fields from a pacman local-database desc file."""
+    values: dict[str, str] = {}
+    field = ""
+    for line in path.read_text().splitlines():
+        if line.startswith("%") and line.endswith("%"):
+            field = line.strip("%")
+        elif line and field:
+            values[field] = line
+            field = ""
+    return values
+
+
+def _installed_package_metadata(package_name: str) -> dict[str, str]:
+    """Return the unique installed pacman record for a package."""
+    local_db = build_path("/var/lib/pacman/local")
+    matches = []
+    for desc in local_db.glob(f"{package_name}-*/desc"):
+        metadata = _read_pacman_desc(desc)
+        if metadata.get("NAME") == package_name:
+            matches.append(metadata)
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Expected one installed pacman record for {package_name}, found {len(matches)}"
+        )
+    return matches[0]
+
+
+def _verify_kernel_package_pair(kernel: str) -> None:
+    """Reject kernel/header rebuilds that only share a version string."""
+    kernel_metadata = _installed_package_metadata(kernel)
+    headers_metadata = _installed_package_metadata(f"{kernel}-headers")
+    for field in ("VERSION", "BUILDDATE"):
+        if kernel_metadata.get(field) != headers_metadata.get(field):
+            raise RuntimeError(
+                f"Kernel {kernel} and its headers are not the same package build: "
+                f"{field}={kernel_metadata.get(field)!r} versus "
+                f"{headers_metadata.get(field)!r}"
+            )
+    log.info(
+        "Kernel and headers match: %s %s (build %s)",
+        kernel,
+        kernel_metadata["VERSION"],
+        kernel_metadata["BUILDDATE"],
+    )
+
+
+def _setup_apple_battery(kernel: str) -> None:
     """Make the patched Apple battery driver load in the installed system.
 
     When build.py update --usb_kernel selects a live USB kernel, the MacBook
@@ -129,14 +178,16 @@ def _setup_apple_battery() -> None:
     with a failed BTF validation. Normal updates do not consult the live USB;
     a persisted pin is restored later in the build when one is active.
 
-    BTF is debug metadata and is not needed by applesmc-next, so remove it
-    from the two DKMS modules after they are built.  Apply that transformation
-    to both the installed modules and DKMS's own copies so ``dkms status``
-    continues to describe the installed files accurately.  Also load the
-    modules explicitly: applesmc is selected by a DMI alias rather than a
-    hardware uevent, so relying on udev alone is not sufficient on a fresh
-    image.
+    The kernel and header package build identities are checked before the
+    modules are finalized. BTF is debug metadata and is not needed by
+    applesmc-next, so remove it from the two DKMS modules after they are built.
+    Apply that transformation to both the installed modules and DKMS's own
+    copies so ``dkms status`` continues to describe the installed files
+    accurately. Also load the modules explicitly: applesmc is selected by a
+    DMI alias rather than a hardware uevent, so relying on udev alone is not
+    sufficient on a fresh image.
     """
+    _verify_kernel_package_pair(kernel)
     modules_load_path = build_path("/etc/modules-load.d/apple-battery.conf")
     write_file(modules_load_path, "sbs\napplesmc\n")
 

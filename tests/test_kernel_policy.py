@@ -8,7 +8,7 @@ import step.kernel_policy as kernel_policy
 
 
 class KernelPolicyTests(unittest.TestCase):
-    def test_same_release_update_promotes_candidate_without_fallback(self) -> None:
+    def test_same_release_update_refuses_to_remove_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             artifacts_root = root / "artifacts"
@@ -20,6 +20,10 @@ class KernelPolicyTests(unittest.TestCase):
                 artifact_path.mkdir(parents=True)
                 (artifact_path / "vmlinuz").write_bytes(b"same kernel image")
                 (artifact_path / "initramfs.img").write_bytes(b"initramfs")
+                (artifact_path / "modules" / version).mkdir(parents=True)
+                (artifact_path / "modules" / version / "vmlinuz").write_bytes(
+                    b"same kernel image"
+                )
                 (artifact_path / "metadata").write_text(
                     f"ARTIFACT_ID={artifact_id}\nVERSION={version}\n"
                 )
@@ -28,6 +32,9 @@ class KernelPolicyTests(unittest.TestCase):
             fallback = make_artifact("active")
             candidate = make_artifact("candidate")
             (candidate.path / "vmlinuz").write_bytes(b"different kernel image")
+            (candidate.path / "modules" / version / "vmlinuz").write_bytes(
+                b"different kernel image"
+            )
             state_path.write_text(
                 kernel_policy.PolicyState(
                     policy="latest",
@@ -44,35 +51,20 @@ class KernelPolicyTests(unittest.TestCase):
                 patch.object(kernel_policy, "_write_boot_entries"), \
                 patch.object(kernel_policy, "_remove_stale_boot_entries"), \
                 patch.object(kernel_policy, "_prune_artifacts"):
-                kernel_policy.finalize_kernel_policy(
-                    "disk",
-                    "linux-cachyos-lts",
-                    "macbook",
-                    "normal",
-                )
+                with self.assertRaisesRegex(RuntimeError, "same-release kernel"):
+                    kernel_policy.finalize_kernel_policy(
+                        "disk",
+                        "linux-cachyos-lts",
+                        "macbook",
+                        "normal",
+                    )
 
             updated = kernel_policy.PolicyState.from_file(state_path)
-            self.assertEqual(updated.active_id, candidate.artifact_id)
+            self.assertEqual(updated.active_id, fallback.artifact_id)
             self.assertEqual(updated.active_version, version)
-            self.assertEqual(updated.last_result, "same-release-replaced")
+            self.assertFalse(updated.last_result)
             self.assertFalse(updated.pending_id)
             self.assertFalse(updated.fallback_id)
-
-    def test_kernel_image_match_detects_different_rebuilds(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            first_path = root / "first"
-            second_path = root / "second"
-            first_path.mkdir()
-            second_path.mkdir()
-            (first_path / "vmlinuz").write_bytes(b"same kernel")
-            (second_path / "vmlinuz").write_bytes(b"same kernel")
-            first = kernel_policy.KernelArtifact("first", "6.1-cachyos-lts", first_path)
-            second = kernel_policy.KernelArtifact("second", "6.1-cachyos-lts", second_path)
-
-            self.assertTrue(kernel_policy._kernel_images_match(first, second))
-            (second_path / "vmlinuz").write_bytes(b"different kernel")
-            self.assertFalse(kernel_policy._kernel_images_match(first, second))
 
     def test_policy_state_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -104,6 +96,7 @@ class KernelPolicyTests(unittest.TestCase):
             (module_dir / "build").mkdir()
             (module_dir / "source").mkdir()
             (module_dir / "kernel/test.ko").write_bytes(b"module")
+            (module_dir / "vmlinuz").write_bytes(b"kernel")
             (module_dir / "modules.dep").write_text("")
 
             boot_dir = build_root / "boot"
@@ -126,6 +119,27 @@ class KernelPolicyTests(unittest.TestCase):
             self.assertTrue((artifact.path / "modules/6.1-cachyos-lts/kernel/test.ko").is_file())
             self.assertFalse((artifact.path / "modules/6.1-cachyos-lts/build").exists())
             self.assertFalse((artifact.path / "modules/6.1-cachyos-lts/source").exists())
+
+    def test_artifact_capture_rejects_mismatched_kernel_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build_root = root / "build"
+            module_dir = build_root / "usr/lib/modules/6.1-cachyos-lts"
+            (module_dir / "kernel").mkdir(parents=True)
+            (module_dir / "vmlinuz").write_bytes(b"module-tree kernel")
+            (module_dir / "modules.dep").write_text("")
+
+            boot_dir = build_root / "boot"
+            boot_dir.mkdir(parents=True)
+            (boot_dir / "vmlinuz-linux-cachyos-lts").write_bytes(b"boot kernel")
+            (boot_dir / "initramfs-linux-cachyos-lts.img").write_bytes(b"initramfs")
+
+            with self.assertRaisesRegex(RuntimeError, "does not match module-tree image"):
+                kernel_policy._capture_artifact(
+                    build_root,
+                    boot_dir,
+                    "linux-cachyos-lts",
+                )
 
     def test_replacing_modules_preserves_installed_headers(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -176,6 +190,7 @@ class KernelPolicyTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("macsmc-battery", kernel_policy._health_script())
+        self.assertIn("modify_code_direct", kernel_policy._health_script())
 
 
 if __name__ == "__main__":

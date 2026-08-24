@@ -33,7 +33,10 @@ def d_setup_os_core(
                 for pkg in packages
                 if pkg.startswith("linux-cachyos")
             ),
-            allow_version_mismatch=True,
+            # The MacBook battery DKMS stack must be built against the exact
+            # kernel image and headers.  A different live-USB image with the
+            # same release string is not a safe replacement.
+            allow_version_mismatch=hostname != "macbook",
         )
     # Filter genfstab to only include core mounts (/, /persist, /boot)
     # During build, bind mounts exist from /persist/path to /path for persisting dirs.
@@ -55,18 +58,23 @@ def d_setup_os_core(
     )
 
 
-def _use_live_usb_kernel(kernel: str, allow_version_mismatch: bool = False) -> None:
-    """Replace the repo-installed kernel with the live USB's kernel.
+def _use_live_usb_kernel(
+    kernel: str,
+    allow_version_mismatch: bool = False,
+    live_modules_root: Path | None = None,
+    build_root: Path = BUILD_ROOT,
+) -> None:
+    """Replace the repo-installed kernel with the live USB's kernel when safe.
 
-    Works around kernel regressions by using the known-good kernel from the
-    installer environment. The package name stays the same (just a different
-    version), so boot entries and mkinitcpio presets remain valid.
+    A MacBook cannot use a different live-USB image with repository headers:
+    the applesmc-next DKMS modules would be built for a different kernel ABI.
+    Callers that explicitly allow that transition are responsible for hosts
+    without this DKMS requirement.
     """
-    import glob
-
     # Find the kernel version dirs by matching the kernel name
-    live_modules = sorted(glob.glob(f"/usr/lib/modules/*-{kernel}"))
-    build_modules = sorted(glob.glob(f"{BUILD_ROOT}/usr/lib/modules/*-{kernel}"))
+    live_root = live_modules_root or Path("/usr/lib/modules")
+    live_modules = sorted(live_root.glob(f"*-{kernel}"))
+    build_modules = sorted((build_root / "usr/lib/modules").glob(f"*-{kernel}"))
 
     if not live_modules:
         raise RuntimeError(
@@ -82,7 +90,7 @@ def _use_live_usb_kernel(kernel: str, allow_version_mismatch: bool = False) -> N
     live_version = live_dir.name
     build_version = build_dir.name
     live_kernel = live_dir / "vmlinuz"
-    build_kernel = BUILD_ROOT / "boot" / f"vmlinuz-linux-{kernel}"
+    build_kernel = build_root / "boot" / f"vmlinuz-linux-{kernel}"
 
     if live_version != build_version and not allow_version_mismatch:
         logger.warning(
@@ -100,11 +108,19 @@ def _use_live_usb_kernel(kernel: str, allow_version_mismatch: bool = False) -> N
     # Repositories can rebuild a kernel without changing its package version.
     # Compare the actual image so a known-good live-USB build is not skipped
     # merely because both module directories have the same version name.
-    if (
-        live_version == build_version
-        and filecmp.cmp(live_kernel, build_kernel, shallow=False)
+    if live_version == build_version and filecmp.cmp(
+        live_kernel, build_kernel, shallow=False
     ):
         logger.info(f"Live USB kernel binary already matches ({live_version}), no replacement needed")
+        return
+
+    if not allow_version_mismatch:
+        logger.warning(
+            "Live USB kernel %s has a different binary from repository kernel %s; "
+            "keeping the repository kernel because DKMS modules require matching headers",
+            live_version,
+            build_version,
+        )
         return
 
     logger.info(
@@ -118,7 +134,7 @@ def _use_live_usb_kernel(kernel: str, allow_version_mismatch: bool = False) -> N
     # conflicts when the headers package is installed later in the build.
     target_dir = build_dir
     if live_version != build_version:
-        target_dir = BUILD_ROOT / "usr/lib/modules" / live_version
+        target_dir = build_root / "usr/lib/modules" / live_version
         run_cmd(f"rm -rf {build_dir}")
         logger.warning(
             f"Using live USB kernel version {live_version} instead of repository "

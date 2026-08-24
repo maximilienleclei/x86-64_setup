@@ -1,5 +1,6 @@
 import importlib
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -8,6 +9,14 @@ hardware = importlib.import_module("step.l_configure_hardware")
 
 
 class HardwareTests(unittest.TestCase):
+    def test_macbook_installs_kernel_headers_with_core_packages(self) -> None:
+        config_path = Path(__file__).parents[1] / "config/host/macbook.toml"
+        with config_path.open("rb") as stream:
+            packages = tomllib.load(stream)["packages"]
+
+        self.assertIn("linux-cachyos-lts-headers", packages["core"])
+        self.assertNotIn("linux-cachyos-lts-headers", packages["extra"])
+
     def test_objcopy_falls_back_to_binutils(self) -> None:
         def which(executable: str) -> str | None:
             return "/usr/bin/objcopy" if executable == "objcopy" else None
@@ -38,8 +47,35 @@ class HardwareTests(unittest.TestCase):
 
             self.assertEqual(
                 hardware._find_apple_dkms_modules(installed, dkms),
-                [installed_sbs, dkms_applesmc],
+                sorted([installed_sbs, dkms_applesmc]),
             )
+
+    def test_kernel_and_headers_must_be_the_same_package_build(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+
+            def write_desc(package: str, build_date: str) -> None:
+                desc = root / "var/lib/pacman/local" / f"{package}-6.1-1" / "desc"
+                desc.parent.mkdir(parents=True, exist_ok=True)
+                desc.write_text(
+                    f"%NAME%\n{package}\n\n"
+                    "%VERSION%\n6.1-1\n\n"
+                    f"%BUILDDATE%\n{build_date}\n"
+                )
+
+            write_desc("linux-cachyos-lts", "100")
+            write_desc("linux-cachyos-lts-headers", "100")
+
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                hardware._verify_kernel_package_pair("linux-cachyos-lts")
+
+                write_desc("linux-cachyos-lts-headers", "101")
+                with self.assertRaisesRegex(RuntimeError, "BUILDDATE"):
+                    hardware._verify_kernel_package_pair("linux-cachyos-lts")
 
 
 if __name__ == "__main__":
