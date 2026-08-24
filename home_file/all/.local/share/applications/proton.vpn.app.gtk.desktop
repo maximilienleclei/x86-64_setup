@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Proton VPN
+Comment=Proton VPN GUI client
+Exec=/usr/local/bin/protonvpn
+Terminal=false
+Type=Application
+Icon=proton-vpn-logo
+StartupWMClass=protonvpn-app
+Categories=Network;
