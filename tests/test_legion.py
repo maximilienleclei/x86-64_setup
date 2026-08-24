@@ -21,6 +21,7 @@ class LegionTests(unittest.TestCase):
             profile = tomllib.load(stream)
 
         self.assertEqual(profile["main_disk"], "/dev/nvme0n1")
+        self.assertEqual(profile["storage_letter"], "l")
         self.assertIn("linux-cachyos-nvidia-open", profile["packages"]["core"])
         self.assertIn("linux-firmware", profile["packages"]["core"])
         self.assertIn("lib32-nvidia-utils", profile["packages"]["extra"])

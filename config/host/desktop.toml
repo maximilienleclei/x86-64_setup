@@ -1,4 +1,4 @@
-storage_letter = "k"
+storage_letter = "a"
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 # Full RetroArch tier plus dedicated Wii U, Switch, PS3, and PS4 emulators.
 retroarch_level = 19
@@ -20,7 +20,7 @@ extra = [
 ]
 
 [[volume_storage]]
-label = "d"
+label = "c"
 path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G_50026B778588DA05-part1" # 380G
 filesystem = "ntfs"
 
@@ -35,14 +35,9 @@ path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1" # 7TB
 filesystem = "ext4"
 
 [[volume_storage]]
-label = "l"
+label = "b"
 path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
 filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
-
-[[volume_storage]]
-label = "m"
-path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part2" # 1TB
-filesystem = "ntfs"
 
 
