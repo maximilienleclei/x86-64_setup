@@ -136,6 +136,46 @@ def _install_native_cli_tools(username: str) -> None:
         "CODEX_NON_INTERACTIVE=1 sh",
         username,
     )
+    _remove_codex_installer_path(username)
+
+
+def _remove_codex_installer_path(username: str) -> None:
+    """Keep the raw Codex binary behind the app wrapper in shell PATH.
+
+    The native installer adds its CODEX_INSTALL_DIR to shell startup files.
+    That would bypass /usr/local/bin/codex, which is responsible for setting
+    CODEX_HOME to the app-local directory.
+    """
+    home = user_home(username)
+    codex_path_line = f'export PATH="/home/{username}/local/app/codex/bin:$PATH"'
+    start_marker = "# >>> Codex installer >>>"
+    end_marker = "# <<< Codex installer <<<"
+
+    for filename in [".bashrc", ".bash_profile", ".profile", ".zshrc"]:
+        startup_file = home / filename
+        if not startup_file.exists():
+            continue
+
+        cleaned: list[str] = []
+        in_codex_block = False
+        changed = False
+        for line in startup_file.read_text().splitlines(keepends=True):
+            stripped = line.rstrip("\r\n")
+            if stripped == start_marker:
+                in_codex_block = True
+                changed = True
+                continue
+            if in_codex_block:
+                if stripped == end_marker:
+                    in_codex_block = False
+                continue
+            if stripped == codex_path_line:
+                changed = True
+                continue
+            cleaned.append(line)
+
+        if changed and not in_codex_block:
+            startup_file.write_text("".join(cleaned))
 
 
 def _remove_obsolete_emulator_desktop_files(username: str) -> None:
