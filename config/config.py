@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from pathlib import Path
 from config.util import detect_hostname
 
 @dataclass
@@ -6,16 +7,21 @@ class PackagesConfig:
     core: list[str]
     extra: list[str]
 
+
 @dataclass
 class VolumeStorageConfig:
-    label: str
     path: str
     filesystem: str
     mount_options: str | None = None
     mount_point: str = field(init=False)
 
-    def __post_init__(self):
-        self.mount_point = f"~/local/storage/{self.label}"
+    @property
+    def raw_name(self) -> str:
+        """Return the device name encoded by the configured device path."""
+        return Path(self.path).name
+
+    def __post_init__(self) -> None:
+        self.mount_point = f"~/local/storage/{self.raw_name}"
 
 
 @dataclass
@@ -28,7 +34,6 @@ class Config:
     gpu_env_vars: str
     default_session: str
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
-    storage_letter: str | None = None
     legacy_username: str | None = None
     hostname: str = field(init=False)
 
@@ -37,12 +42,17 @@ class Config:
     def kernel(self) -> str:
         return next(pkg for pkg in self.packages.core if pkg.startswith("linux-cachyos"))
 
+    @property
+    def main_disk_name(self) -> str:
+        """Return the raw basename of the configured main disk path."""
+        return Path(self.main_disk).name
+
     def __post_init__(self):
         self.hostname = detect_hostname()
         self.packages = PackagesConfig(**self.packages)
-        # Filter out documentation fields that aren't part of the dataclass
-        doc_fields = {'type', 'disk_name', 'disk_nickname', 'purpose'}
+        # Ignore optional documentation fields when constructing volume entries.
+        doc_fields = {"type", "disk_name", "disk_nickname", "purpose"}
         self.volume_storage = [
-            VolumeStorageConfig(**{k: v for k, v in s.items() if k not in doc_fields})
-            for s in self.volume_storage
+            VolumeStorageConfig(**{k: v for k, v in storage.items() if k not in doc_fields})
+            for storage in self.volume_storage
         ]

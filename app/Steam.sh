@@ -62,7 +62,7 @@ for dir in \
   [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
 done
 
-# Dynamically resolve Steam library directories
+# Dynamically resolve Steam library directories from raw device names.
 steam_lib_binds=()
 for dir in ~/local/storage/*/play/steam; do
   [ -d "$dir" ] && steam_lib_binds+=(--bind "$dir" "$dir")

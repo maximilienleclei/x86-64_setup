@@ -86,19 +86,13 @@ extra = [
     "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
+# Linux-managed external volumes. The 1.8 TB SanDisk USB SSD is intentionally
+# absent because it will be used as a Windows boot disk.
 [[volume_storage]]
-label = "h"
-path = "/dev/disk/by-id/usb-SanDisk_Portable_SSD_323431324337343032373832-0:0-part1"
-filesystem = "btrfs"
-mount_options = "rw,noatime,compress=zstd:3,discard=async,space_cache=v2"
-
-[[volume_storage]]
-label = "i"
 path = "/dev/disk/by-id/usb-Seagate_One_Touch_w_PW_00000000NAE3M9PS-0:0-part1"
 filesystem = "ext4"
 
 [[volume_storage]]
-label = "j"
 path = "/dev/disk/by-id/usb-Generic_MassStorageClass_000000001536-0:1-part1"
 filesystem = "f2fs"
 mount_options = "rw,noatime,gc_merge"

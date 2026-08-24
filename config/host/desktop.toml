@@ -1,4 +1,3 @@
-storage_letter = "a"
 main_disk = "/dev/disk/by-id/nvme-KINGSTON_SNV3S2000G_50026B7785C93D6A"
 # Full RetroArch tier plus dedicated Wii U, Switch, PS3, and PS4 emulators.
 retroarch_level = 19
@@ -15,29 +14,23 @@ core = [
     "linux-firmware-realtek",
 ]
 extra = [
-    "ntfs-3g",             # NTFS filesystem driver for D, E, M partitions
+    "ntfs-3g",             # NTFS filesystem driver for Windows volumes
     "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
 
 [[volume_storage]]
-label = "c"
 path = "/dev/disk/by-id/ata-KINGSTON_SA400S37480G_50026B778588DA05-part1" # 380G
 filesystem = "ntfs"
 
 [[volume_storage]]
-label = "e"
 path = "/dev/disk/by-id/ata-KINGSTON_SA400S37240G_50026B76824E3531-part1"
 filesystem = "ntfs"
 
 [[volume_storage]]
-label = "g"
 path = "/dev/disk/by-id/ata-ST8000DM004-2U9188_ZR1686ET-part1" # 7TB
 filesystem = "ext4"
 
 [[volume_storage]]
-label = "b"
 path = "/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_50026B7686F78FFC-part1"
 filesystem = "btrfs"
 mount_options = "rw,noatime,compress=zstd:1,discard=async,space_cache=v2"
-
-

@@ -4,12 +4,12 @@ from util.shell import chroot, write_file, build_path, user_home, HostName
 def o_configure_session(
     username: str,
     hostname: HostName,
-    storage_letter: str | None,
+    main_disk_name: str,
     default_session: str,
 ) -> None:
     """Configure session settings (KDE, gamescope, SDDM)."""
     _setup_kde_settings(username, hostname)
-    _setup_dolphin_places(username, storage_letter)
+    _setup_dolphin_places(username, main_disk_name)
     _setup_gamemode_sessions(hostname, username)
     _setup_sddm_default_session(username, default_session)
     if hostname == "deck":
@@ -174,41 +174,44 @@ for (var i = 0; i < allPanels.length; i++) {
     chroot(f"sudo -u {username} balooctl6 disable")
 
 
-def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
-    """Add main disk storage path to Dolphin's sidebar places.
-
-    Generates user-places.xbel with the KDE default places plus the
-    storage entry so it appears in Dolphin's sidebar on first login.
-    """
-    if not storage_letter:
-        return
-
+def _setup_dolphin_places(username: str, main_disk_name: str) -> None:
+    """Add the raw main-disk mount path to Dolphin's sidebar places."""
     home = f"/home/{username}"
-
-    # KDE default places
     defaults = [
-        ("Home",      f"file://{home}",               "user-home",        True),
-        ("Desktop",   f"file://{home}/Desktop",        "user-desktop",     True),
-        ("Documents", f"file://{home}/Documents",      "folder-documents", True),
-        ("Downloads", f"file://{home}/Downloads",      "folder-downloads", True),
-        ("Music",     f"file://{home}/Music",          "folder-music",     True),
-        ("Pictures",  f"file://{home}/Pictures",       "folder-pictures",  True),
-        ("Videos",    f"file://{home}/Videos",          "folder-videos",    True),
+        ("Home", f"file://{home}", "user-home", True),
+        ("Desktop", f"file://{home}/Desktop", "user-desktop", True),
+        ("Documents", f"file://{home}/Documents", "folder-documents", True),
+        ("Downloads", f"file://{home}/Downloads", "folder-downloads", True),
+        ("Music", f"file://{home}/Music", "folder-music", True),
+        ("Pictures", f"file://{home}/Pictures", "folder-pictures", True),
+        ("Videos", f"file://{home}/Videos", "folder-videos", True),
     ]
 
     bookmarks = ""
     for idx, (title, href, icon, is_system) in enumerate(defaults):
         bookmarks += _xbel_bookmark(title, href, icon, f"default/{idx}", is_system)
 
-    # Storage entry
-    storage_href = f"file://{home}/local/storage/{storage_letter}"
-    bookmarks += _xbel_bookmark(storage_letter, storage_href, "drive-harddisk", "storage/0", False)
+    storage_href = f"file://{home}/local/storage/{main_disk_name}"
+    bookmarks += _xbel_bookmark(
+        main_disk_name, storage_href, "drive-harddisk", "storage/0", False
+    )
 
-    # Hide "Recent" entries from Dolphin sidebar
-    bookmarks += _xbel_bookmark("Recent Files", "recentlyused:/files",
-                                "document-open-recent", "recent-files", True, hidden=True)
-    bookmarks += _xbel_bookmark("Recent Locations", "recentlyused:/locations",
-                                "folder-open-recent", "recent-locations", True, hidden=True)
+    bookmarks += _xbel_bookmark(
+        "Recent Files",
+        "recentlyused:/files",
+        "document-open-recent",
+        "recent-files",
+        True,
+        hidden=True,
+    )
+    bookmarks += _xbel_bookmark(
+        "Recent Locations",
+        "recentlyused:/locations",
+        "folder-open-recent",
+        "recent-locations",
+        True,
+        hidden=True,
+    )
 
     xbel_content = f"""\
 <?xml version="1.0" encoding="UTF-8"?>
@@ -228,8 +231,12 @@ def _setup_dolphin_places(username: str, storage_letter: str | None) -> None:
 
 
 def _xbel_bookmark(
-    title: str, href: str, icon: str, entry_id: str,
-    is_system: bool, hidden: bool = False,
+    title: str,
+    href: str,
+    icon: str,
+    entry_id: str,
+    is_system: bool,
+    hidden: bool = False,
 ) -> str:
     """Generate a single XBEL bookmark entry."""
     system_str = "true" if is_system else "false"

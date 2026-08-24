@@ -1,4 +1,3 @@
-storage_letter = "d"
 main_disk = "/dev/nvme0n1"
 # Conservative full-speed tier at the Deck's native 1280x800 resolution:
 # arcade, DS, N64, PS1 HW, Dreamcast, PSP, and GameCube/Wii.

@@ -1,6 +1,7 @@
 import logging
 from typing import TYPE_CHECKING
-from util.shell import run_cmd, chroot, write_file, build_path
+
+from util.shell import chroot, write_file, build_path
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -8,26 +9,24 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter: str | None, username: str) -> None:
-    """
-    Creates mount point directories and sets up auto-mounting for volumes.
-    All mount points are owned by the user for home-like access.
-    """
+def p_setup_storage(
+    volume_storage: list["VolumeStorageConfig"],
+    main_disk_name: str,
+    username: str,
+) -> None:
+    """Mount configured volumes using names derived from their device paths."""
     storage_mount_points: list[str] = []
     usb_devices: list[tuple[str, str, str]] = []
 
-    # Handle @storage subvolume mount if storage_letter is set
-    if storage_letter:
-        mount_point = f"/home/{username}/local/storage/{storage_letter}"
-        chroot(f"mkdir -p {mount_point}")
-        chroot(f"chown {username}:{username} {mount_point}")
-        storage_mount_points.append(mount_point)
+    # Mount the @storage subvolume using the raw main-disk identifier.
+    mount_point = f"/home/{username}/local/storage/{main_disk_name}"
+    chroot(f"mkdir -p {mount_point}")
+    chroot(f"chown {username}:{username} {mount_point}")
+    storage_mount_points.append(mount_point)
 
-        # Add fstab entry for @storage subvolume
-        persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
-        mount_options = f"compress=zstd:1,discard=async,noatime,subvol=@storage,{persist_dep}"
-        fstab_entry = f"/dev/mapper/root {mount_point} btrfs {mount_options} 0 0\n"
-        _append_to_fstab(fstab_entry)
+    persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
+    mount_options = f"compress=zstd:1,discard=async,noatime,subvol=@storage,{persist_dep}"
+    _append_to_fstab(f"/dev/mapper/root {mount_point} btrfs {mount_options} 0 0\n")
 
     for storage in volume_storage:
         mount_point = _expand_mount_point(storage.mount_point, username)
@@ -36,25 +35,26 @@ def p_setup_storage(volume_storage: list["VolumeStorageConfig"], storage_letter:
         chroot(f"chown {username}:{username} {mount_point}")
         storage_mount_points.append(mount_point)
 
-        # Build mount options
-        # x-systemd.requires ensures storage mounts wait for persist bind mount service
+        # x-systemd.requires ensures storage mounts wait for persist bind mounts.
         is_usb = storage.path.startswith("/dev/disk/by-id/usb-")
-        persist_dep = "x-systemd.requires=mount-persisting-dirs.service"
-        base_options = f"nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5,{persist_dep}"
+        base_options = (
+            "nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5,"
+            f"{persist_dep}"
+        )
         if is_usb:
             base_options += ",noauto"
-        if storage.mount_options:
-            mount_options = f"{storage.mount_options},{base_options}"
-        else:
-            mount_options = f"defaults,{base_options}"
+        mount_options = (
+            f"{storage.mount_options},{base_options}"
+            if storage.mount_options
+            else f"defaults,{base_options}"
+        )
+        _append_to_fstab(
+            f"{storage.path} {mount_point} {storage.filesystem} {mount_options} 0 0\n"
+        )
 
-        fstab_entry = f"{storage.path} {mount_point} {storage.filesystem} {mount_options} 0 0\n"
-        _append_to_fstab(fstab_entry)
-
-        # Track USB devices for udev rules
-        if storage.path.startswith("/dev/disk/by-id/usb-"):
+        if is_usb:
             serial = storage.path.replace("/dev/disk/by-id/usb-", "").replace("-part1", "")
-            usb_devices.append((serial, storage.label, mount_point))
+            usb_devices.append((serial, storage.raw_name, mount_point))
 
     _create_ownership_service(storage_mount_points, username)
     _create_usb_udev_rules(usb_devices)
@@ -82,7 +82,10 @@ def _create_ownership_service(mount_points: list[str], username: str) -> None:
     if not mount_points:
         return
 
-    chown_cmds = " ".join(f"chown {username}:{username} {mp} 2>/dev/null;" for mp in mount_points)
+    chown_cmds = " ".join(
+        f"chown {username}:{username} {mount_point} 2>/dev/null;"
+        for mount_point in mount_points
+    )
 
     service_content = f"""[Unit]
 Description=Fix storage directory ownership
@@ -103,49 +106,43 @@ WantedBy=multi-user.target
 
 
 def _create_usb_udev_rules(usb_devices: list[tuple[str, str, str]]) -> None:
-    """Create udev rules and mount services for USB auto-mount.
-
-    Uses SYSTEMD_WANTS to trigger a simple mount service per drive,
-    avoiding the blockdev@ dependency issues with fstab-generated units.
-    """
+    """Create udev rules and mount services for configured USB volumes."""
     if not usb_devices:
         return
 
-    rules = "# Auto-mount USB storage devices on insertion\n"
-    for serial, label, mount_point in usb_devices:
-        service = f"mount-usb-{label}.service"
-        rules += f'ACTION=="add", SUBSYSTEM=="block", ENV{{ID_FS_UUID}}=="*", ENV{{ID_SERIAL}}=="{serial}", ENV{{DEVTYPE}}=="partition", TAG+="systemd", ENV{{SYSTEMD_WANTS}}="{service}"\n'
+    rules = "# Auto-mount configured USB storage devices on insertion\n"
+    for serial, raw_name, mount_point in usb_devices:
+        service = f"mount-usb-{raw_name}.service"
+        rules += (
+            'ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_UUID}=="*", '
+            f'ENV{{ID_SERIAL}}=="{serial}", ENV{{DEVTYPE}}=="partition", '
+            f'TAG+="systemd", ENV{{SYSTEMD_WANTS}}="{service}"\n'
+        )
 
         service_content = f"""[Unit]
-Description=Mount USB storage {label}
+Description=Mount USB storage {raw_name}
 
 [Service]
 Type=oneshot
 ExecStart=/bin/mount {mount_point}
 """
-        service_path = build_path(f"/etc/systemd/system/{service}")
-        write_file(service_path, service_content)
+        write_file(build_path(f"/etc/systemd/system/{service}"), service_content)
 
-    udev_path = build_path("/etc/udev/rules.d/99-usb-automount.rules")
-    write_file(udev_path, rules)
+    write_file(build_path("/etc/udev/rules.d/99-usb-automount.rules"), rules)
 
 
 def _create_usb_boot_mount_service(usb_devices: list[tuple[str, str, str]]) -> None:
-    """Create systemd service to mount USB drives already connected at boot.
-
-    Udev add events fire before fstab-generator creates mount units,
-    so drives present at boot miss auto-mount. This service picks
-    them up once the system is ready.
-    """
+    """Mount configured USB volumes that were already connected at boot."""
     if not usb_devices:
         return
 
     mount_cmds = " ".join(
-        f"mount {mp} 2>/dev/null;" for _, _, mp in usb_devices
+        f"mount {mount_point} 2>/dev/null;"
+        for _, _, mount_point in usb_devices
     )
 
     service_content = f"""[Unit]
-Description=Mount USB storage devices present at boot
+Description=Mount configured USB storage devices present at boot
 After=local-fs.target mount-persisting-dirs.service
 
 [Service]
@@ -163,15 +160,7 @@ WantedBy=multi-user.target
 
 
 def _configure_udisks2() -> None:
-    """Configure udisks2 to not power off USB drives on eject.
-
-    Prevents ejecting one drive from disconnecting other drives
-    on the same USB hub/controller. The drive will unmount but
-    stay powered - safe to physically remove after unmount.
-    """
-    # Udev rule to disable power-off for USB storage devices
-    rule = '# Disable power-off on eject for USB drives (prevents hub-sharing issues)\n'
+    """Keep USB devices powered when they are ejected from the desktop."""
+    rule = "# Disable power-off on eject for USB drives\n"
     rule += 'SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{UDISKS_CAN_POWER_OFF}="0"\n'
-
-    rule_path = build_path("/etc/udev/rules.d/99-usb-no-poweroff.rules")
-    write_file(rule_path, rule)
+    write_file(build_path("/etc/udev/rules.d/99-usb-no-poweroff.rules"), rule)

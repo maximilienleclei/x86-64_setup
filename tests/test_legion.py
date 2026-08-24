@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import config.util as config_util
+from config.config import VolumeStorageConfig
 
 
 class LegionTests(unittest.TestCase):
@@ -21,12 +22,24 @@ class LegionTests(unittest.TestCase):
             profile = tomllib.load(stream)
 
         self.assertEqual(profile["main_disk"], "/dev/nvme0n1")
-        self.assertEqual(profile["storage_letter"], "l")
+        self.assertNotIn("storage_letter", profile)
         self.assertIn("linux-cachyos-nvidia-open", profile["packages"]["core"])
         self.assertIn("linux-firmware", profile["packages"]["core"])
         self.assertIn("lib32-nvidia-utils", profile["packages"]["extra"])
         self.assertIn("nvidia-prime", profile["packages"]["extra"])
         self.assertIn("vulkan-radeon", profile["packages"]["extra"])
+
+    def test_storage_mount_name_comes_from_raw_device_id(self) -> None:
+        storage = VolumeStorageConfig(
+            path="/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_ABC-part1",
+            filesystem="btrfs",
+        )
+
+        self.assertEqual(storage.raw_name, "nvme-KINGSTON_SNV3S1000G_ABC-part1")
+        self.assertEqual(
+            storage.mount_point,
+            "~/local/storage/nvme-KINGSTON_SNV3S1000G_ABC-part1",
+        )
 
 
 if __name__ == "__main__":

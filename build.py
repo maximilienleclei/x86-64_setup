@@ -140,9 +140,23 @@ if __name__ == "__main__":
         k_configure_gpu(config.gpu_env_vars)
         l_configure_hardware(config.hostname, config.kernel)
         m_copy_home_files(config.username, config.hostname)
-        n_setup_apps(config.username, config.hostname, config.volume_storage, config.storage_letter)
-        o_configure_session(config.username, config.hostname, config.storage_letter, config.default_session)
-        p_setup_storage(config.volume_storage, config.storage_letter, config.username)
+        n_setup_apps(
+            config.username,
+            config.hostname,
+            config.volume_storage,
+            config.main_disk_name,
+        )
+        o_configure_session(
+            config.username,
+            config.hostname,
+            config.main_disk_name,
+            config.default_session,
+        )
+        p_setup_storage(
+            config.volume_storage,
+            config.main_disk_name,
+            config.username,
+        )
         q_setup_drivers(config.hostname)
 
         # Fix ownership of home directory before promoting @build to @clean.

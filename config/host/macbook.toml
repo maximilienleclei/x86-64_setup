@@ -1,4 +1,3 @@
-storage_letter = "m"
 main_disk = "/dev/nvme0n1"
 # Conservative full-speed tier: 2D systems and software-rendered PS1.
 retroarch_level = 10

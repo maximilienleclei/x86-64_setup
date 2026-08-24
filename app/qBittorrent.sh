@@ -2,17 +2,18 @@
 
 mkdir -p ~/local/app/qBittorrent
 
-# Ensure play/local dirs exist on every mounted storage drive
+# Ensure play/local dirs exist on every configured raw-device mount.
 for drive in ~/local/storage/*/; do
   [ -d "$drive" ] && mkdir -p "${drive}play/local"
 done
 
-# Dynamically resolve storage directories qBittorrent needs
 storage_binds=()
 for dir in ~/local/storage/*/play/local; do
-  [ -d "$dir" ] && storage_binds+=(-v "$dir:$dir")
+  [ -d "$dir" ] && storage_binds+=(--mount "type=bind,src=$dir,dst=$dir")
 done
-[ -d ~/local/storage/g/watch ] && storage_binds+=(-v "$HOME/local/storage/g/watch:$HOME/local/storage/g/watch")
+for dir in ~/local/storage/*/watch; do
+  [ -d "$dir" ] && storage_binds+=(--mount "type=bind,src=$dir,dst=$dir")
+done
 
 exec podman run --rm --replace \
   --name qbittorrent \

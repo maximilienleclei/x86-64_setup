@@ -15,7 +15,7 @@ def n_setup_apps(
     username: str,
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
-    storage_letter: str | None,
+    main_disk_name: str,
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
     _make_app_scripts_executable()
@@ -30,8 +30,8 @@ def n_setup_apps(
     _install_native_cli_tools(username)
     _remove_obsolete_emulator_desktop_files(username)
     _setup_sandboxed_qt_dark_theme(username)
-    _setup_steam_library_dirs(username, volume_storage, storage_letter)
-    _setup_qbittorrent(username, volume_storage, storage_letter)
+    _setup_steam_library_dirs(username, volume_storage, main_disk_name)
+    _setup_qbittorrent(username, volume_storage, main_disk_name)
     _remove_sandboxed_apps_dot_desktop_files()
 
     if hostname == "desktop":
@@ -210,20 +210,16 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 def _setup_steam_library_dirs(
     username: str,
     volume_storage: list["VolumeStorageConfig"],
-    storage_letter: str | None,
+    main_disk_name: str,
 ) -> None:
-    """Create mount point dirs inside Steam's sandbox home for game libraries.
-
-    bwrap needs these directories to exist so it can bind-mount the real
-    storage drives into the sandboxed home.
-    """
+    """Create raw-device mount directories inside Steam's sandbox home."""
     home = user_home(username)
-    letters = [s.label for s in volume_storage]
-    if storage_letter and storage_letter not in letters:
-        letters.insert(0, storage_letter)
+    storage_names = [storage.raw_name for storage in volume_storage]
+    if main_disk_name not in storage_names:
+        storage_names.insert(0, main_disk_name)
 
-    for letter in letters:
-        (home / f"local/app/Steam/local/storage/{letter}/play/steam").mkdir(
+    for storage_name in storage_names:
+        (home / f"local/app/Steam/local/storage/{storage_name}/play/steam").mkdir(
             parents=True, exist_ok=True
         )
 
@@ -289,22 +285,21 @@ WantedBy=default.target
 def _setup_qbittorrent(
     username: str,
     volume_storage: list["VolumeStorageConfig"],
-    storage_letter: str | None,
+    main_disk_name: str,
 ) -> None:
-    """Configure qBittorrent with per-drive categories and its Web UI."""
+    """Configure qBittorrent with one category per raw device name."""
     home = user_home(username)
     app_home = home / "local/app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
 
-    # Compute available partition letters for this host
-    letters = [s.label for s in volume_storage]
-    if storage_letter and storage_letter not in letters:
-        letters.insert(0, storage_letter)
+    storage_names = [storage.raw_name for storage in volume_storage]
+    if main_disk_name not in storage_names:
+        storage_names.insert(0, main_disk_name)
 
-    categories = _generate_categories(username, letters)
+    categories = _generate_categories(username, storage_names)
     write_file(config_dir / "categories.json", json.dumps(categories, indent=2) + "\n")
 
-    conf = _generate_qbittorrent_conf(username, letters)
+    conf = _generate_qbittorrent_conf(username, storage_names)
     write_file(config_dir / "qBittorrent.conf", conf)
 
     _setup_qbittorrent_service(username, home)
@@ -347,21 +342,21 @@ def _generate_webui_password_hash(password: str = "adminadmin") -> str:
     return f"@ByteArray(SHA512:100000:{b64_key}:{b64_salt})"
 
 
-def _generate_categories(username: str, letters: list[str]) -> dict:
-    """Generate categories.json mapping drive letters to storage paths."""
+def _generate_categories(username: str, storage_names: list[str]) -> dict:
+    """Generate categories.json keyed by raw device names."""
     return {
-        letter: {"save_path": f"/home/{username}/local/storage/{letter}"}
-        for letter in letters
+        storage_name: {"save_path": f"/home/{username}/local/storage/{storage_name}"}
+        for storage_name in storage_names
     }
 
 
-def _generate_qbittorrent_conf(username: str, letters: list[str]) -> str:
+def _generate_qbittorrent_conf(username: str, storage_names: list[str]) -> str:
     """Generate qBittorrent.conf with functional settings.
 
     Enables the local Web UI. GUI state (@ByteArray, @Size) is omitted —
     qBittorrent generates it on first launch.
     """
-    default_save = f"/home/{username}/local/storage/{letters[0]}"
+    default_save = f"/home/{username}/local/storage/{storage_names[0]}"
 
     return f"""[Application]
 FileLogger\\Age=1
