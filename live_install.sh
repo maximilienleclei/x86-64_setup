@@ -36,5 +36,13 @@ if ! command -v codex >/dev/null 2>&1; then
     exit 1
 fi
 
+log_dir="$payload_dir/logs"
+if mkdir -p "$log_dir"; then
+    export ARCH_SETUP_LOG_DIR="$log_dir"
+    echo "Install transcript will be saved to $log_dir"
+else
+    echo "Could not write to $log_dir; install transcript will use temporary storage" >&2
+fi
+
 echo "Codex installed at $codex_bin; live wrapper is $(command -v codex). Starting the Arch setup..."
 exec /usr/bin/python build.py install

@@ -10,6 +10,8 @@ used by `arch_setup`.
 - `../install` is the source for the executable live launcher.
 - `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
+- `logs/` stores live-install transcripts on the writable USB copy and is
+  ignored by Git.
 
 The repository root, including `.git/`, is copied into the ISO as
 `/arch_setup`. This lets Codex commit changes when the USB copy is writable.
@@ -50,6 +52,10 @@ boot medium remains mounted for live-session edits.
 The boot entries set `cow_spacesize=8G`, giving the live session headroom for
 the Codex installer and temporary package files. This is a tmpfs ceiling, not
 an 8 GB allocation at boot.
+
+Live installs write their transcript to `arch_setup/logs/` on the USB when
+that folder is writable. The same transcript is also copied to the installed
+system under `/var/log/boot/arch-setup/` after the target filesystem is ready.
 
 ## Refreshing the Arch base
 

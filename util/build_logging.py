@@ -88,7 +88,7 @@ def _journal_priority(level: int) -> int:
 
 
 class BuildLogManager:
-    """Route build logs to journald and a persistent target-side transcript."""
+    """Route build logs to journald, USB storage, and the target system."""
 
     def __init__(self, mode: str) -> None:
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -98,18 +98,29 @@ class BuildLogManager:
             Path(tempfile.gettempdir())
             / f"arch-setup-{mode}-{timestamp}-{os.getpid()}.log"
         )
+        self.transcript_path = self.temp_path
         self._formatter = logging.Formatter(
             "%(asctime)s %(levelname)s %(name)s: %(message)s"
         )
-        self._file_handler: logging.FileHandler | None = None
+        self._file_handlers: list[logging.FileHandler] = []
         self._journal_handler = _JournalHandler(self.journal)
         self._journal_handler.setFormatter(self._formatter)
-        self._add_file_handler(self.temp_path)
+        usb_log_dir = os.environ.get("ARCH_SETUP_LOG_DIR")
+        if usb_log_dir:
+            usb_path = Path(usb_log_dir) / self.temp_path.name
+            try:
+                usb_path.parent.mkdir(parents=True, exist_ok=True)
+                self._add_file_handler(usb_path)
+                self.transcript_path = usb_path
+            except OSError:
+                self._add_file_handler(self.temp_path)
+        else:
+            self._add_file_handler(self.temp_path)
 
         root_logger = logging.getLogger()
         root_logger.addHandler(self._journal_handler)
         self.journal.send(
-            f"Started automatic {mode} build logging; temporary transcript: {self.temp_path}",
+            f"Started automatic {mode} build logging; transcript: {self.transcript_path}",
             kind="lifecycle",
         )
 
@@ -117,24 +128,27 @@ class BuildLogManager:
         file_handler = logging.FileHandler(path, encoding="utf-8")
         file_handler.setFormatter(self._formatter)
         logging.getLogger().addHandler(file_handler)
-        self._file_handler = file_handler
+        self._file_handlers.append(file_handler)
 
-    def _remove_file_handler(self) -> None:
-        if self._file_handler is None:
-            return
-        self._file_handler.flush()
-        self._file_handler.close()
-        logging.getLogger().removeHandler(self._file_handler)
-        self._file_handler = None
+    def _flush_file_handlers(self) -> None:
+        for file_handler in self._file_handlers:
+            file_handler.flush()
+
+    def _remove_file_handlers(self) -> None:
+        for file_handler in self._file_handlers:
+            file_handler.flush()
+            file_handler.close()
+            logging.getLogger().removeHandler(file_handler)
+        self._file_handlers.clear()
 
     def promote_to_persisted(self, log_dir: Path) -> Path | None:
         """Move the transcript onto the persisted target filesystem."""
-        target_path = log_dir / self.temp_path.name
+        target_path = log_dir / self.transcript_path.name
 
         try:
             log_dir.mkdir(parents=True, exist_ok=True)
-            self._remove_file_handler()
-            shutil.copyfile(self.temp_path, target_path)
+            self._flush_file_handlers()
+            shutil.copyfile(self.transcript_path, target_path)
             self._add_file_handler(target_path)
             self.journal.send(
                 f"Persisted build transcript at {target_path}",
@@ -143,8 +157,8 @@ class BuildLogManager:
         except OSError as error:
             # A logging destination must never turn into a build failure. Keep
             # the temporary transcript active if the target path is unavailable.
-            if self._file_handler is None:
-                self._add_file_handler(self.temp_path)
+            if not self._file_handlers:
+                self._add_file_handler(self.transcript_path)
             self.journal.send(
                 f"Could not persist build transcript at {target_path}: {error}",
                 priority=4,
@@ -163,21 +177,21 @@ class BuildLogManager:
             if not line:
                 continue
             self.journal.send(line, kind="command")
-            if self._file_handler is not None:
-                record = logging.LogRecord(
-                    name="command",
-                    level=logging.INFO,
-                    pathname="",
-                    lineno=0,
-                    msg="%s",
-                    args=(line,),
-                    exc_info=None,
-                )
-                self._file_handler.handle(record)
+            record = logging.LogRecord(
+                name="command",
+                level=logging.INFO,
+                pathname="",
+                lineno=0,
+                msg="%s",
+                args=(line,),
+                exc_info=None,
+            )
+            for file_handler in self._file_handlers:
+                file_handler.handle(record)
 
     def prepare_for_cleanup(self) -> None:
         """Close target-mounted files before cleanup unmounts /mnt/build."""
-        self._remove_file_handler()
+        self._remove_file_handlers()
 
     def close(self) -> None:
         self.prepare_for_cleanup()

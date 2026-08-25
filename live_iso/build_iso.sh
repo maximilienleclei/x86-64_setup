@@ -64,6 +64,7 @@ rsync -a \
     --exclude='__pycache__/' \
     --exclude='*.pyc' \
     --exclude='codex.log' \
+    --exclude='logs/' \
     --exclude='macbook_disk_report.txt' \
     --exclude='live_wifi.conf' \
     --exclude='data/' \
