@@ -61,7 +61,6 @@ sed -i \
 
 mkdir -p "$(dirname "$payload")"
 rsync -a \
-    --exclude='.git/' \
     --exclude='__pycache__/' \
     --exclude='*.pyc' \
     --exclude='codex.log' \

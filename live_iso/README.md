@@ -11,8 +11,10 @@ used by `arch_setup`.
 - `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 
-The repository root is copied into the ISO as `/arch_setup`. Generated ISO
-files and mkarchiso work directories are kept outside this repository.
+The repository root, including `.git/`, is copied into the ISO as
+`/arch_setup`. This lets Codex commit changes when the USB copy is writable.
+Generated ISO files and mkarchiso work directories are kept outside this
+repository.
 
 ## Building
 
