@@ -1,11 +1,16 @@
 import filecmp
 import logging
+import re
+import subprocess
 import tempfile
 from pathlib import Path
+from typing import Literal
 from step.kernel_policy import KernelMode
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
 
 logger = logging.getLogger(__name__)
+
+CachyosRepoTier = Literal["znver4", "v4", "v3", "generic"]
 
 _CACHYOS_REPOSITORY_KEY = "F3B607488DB35A47"
 _CACHYOS_BOOTSTRAP_PACKAGES = (
@@ -13,6 +18,7 @@ _CACHYOS_BOOTSTRAP_PACKAGES = (
     "cachyos-mirrorlist",
     "cachyos-v3-mirrorlist",
     "cachyos-v4-mirrorlist",
+    "pacman",
 )
 _CACHYOS_BOOTSTRAP_CONFIG = """[options]
 Architecture = auto
@@ -23,6 +29,37 @@ GPGDir = /etc/pacman.d/gnupg
 [cachyos]
 Server = https://mirror.cachyos.org/repo/$arch/$repo
 """
+
+# CachyOS names the Zen 4/5 repository ``znver4``, but its packages use the
+# x86_64_v4 package architecture. Keep the generic x86_64 architecture first
+# so Arch packages remain valid in the same transaction.
+_REPO_TIER_ARCHITECTURE: dict[CachyosRepoTier, str | None] = {
+    "znver4": "x86_64_v4",
+    "v4": "x86_64_v4",
+    "v3": "x86_64_v3",
+    "generic": None,
+}
+
+# A selected optimized tier takes precedence over the less specialized tiers;
+# the generic CachyOS and Arch repositories are appended below as fallbacks.
+_REPO_TIER_PREFERENCE: dict[CachyosRepoTier, tuple[CachyosRepoTier, ...]] = {
+    "znver4": ("znver4", "v4", "v3"),
+    "v4": ("v4", "v3"),
+    "v3": ("v3",),
+    "generic": (),
+}
+
+_REPO_TIER_MIRRORLIST = {
+    "znver4": "cachyos-v4-mirrorlist",
+    "v4": "cachyos-v4-mirrorlist",
+    "v3": "cachyos-v3-mirrorlist",
+}
+
+_REPO_TIER_LABEL = {
+    "znver4": "CachyOS Zen 4/5 optimized repos",
+    "v4": "CachyOS x86-64-v4 fallback repos",
+    "v3": "CachyOS x86-64-v3 fallback repos",
+}
 
 
 def d_setup_os_core(
@@ -228,33 +265,94 @@ def _bootstrap_cachyos_packages() -> None:
             config_path.unlink(missing_ok=True)
 
 
-def _generate_pacman_conf(hostname: HostName) -> str:
-    """Generate pacman.conf with correct CachyOS repo order for the host."""
-    # Desktop (Zen 4): znver4 > v4 > v3 > generic > Arch
-    # Other hosts: v3 > generic > Arch
-    desktop_only = ""
-    if hostname == "desktop":
-        desktop_only = """
-# CachyOS Zen 4 optimized repos
-[cachyos-znver4]
-Include = /etc/pacman.d/cachyos-v4-mirrorlist
+def _command_output(command: list[str]) -> str:
+    """Return a command's stdout without making CPU detection fatal."""
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+    except OSError:
+        return ""
+    return result.stdout
 
-[cachyos-core-znver4]
-Include = /etc/pacman.d/cachyos-v4-mirrorlist
 
-[cachyos-extra-znver4]
-Include = /etc/pacman.d/cachyos-v4-mirrorlist
+def _native_cpu_target() -> str | None:
+    """Return GCC's native CPU target when GCC is available."""
+    output = _command_output(["gcc", "-march=native", "-Q", "--help=target"])
+    match = re.search(r"^\s+-march=\s+(\S+)\s*$", output, re.MULTILINE)
+    return match.group(1) if match else None
 
-# CachyOS v4 fallback repos
-[cachyos-v4]
-Include = /etc/pacman.d/cachyos-v4-mirrorlist
 
-[cachyos-core-v4]
-Include = /etc/pacman.d/cachyos-v4-mirrorlist
+def _select_cachyos_repo_tier(
+    native_target: str | None,
+    loader_output: str,
+) -> CachyosRepoTier:
+    """Map CPU capability output to CachyOS's repository tier names."""
+    if native_target in {"znver4", "znver5"}:
+        # CachyOS currently publishes Zen 5 packages in the znver4 repo.
+        return "znver4"
 
-[cachyos-extra-v4]
-Include = /etc/pacman.d/cachyos-v4-mirrorlist
+    for feature, tier in (("x86-64-v4", "v4"), ("x86-64-v3", "v3")):
+        supported = re.search(
+            rf"^\s*{re.escape(feature)}\s+\(supported,\s*searched\)",
+            loader_output,
+            re.MULTILINE,
+        )
+        if supported:
+            return tier  # type: ignore[return-value]
+
+    return "generic"
+
+
+def _detect_cachyos_repo_tier() -> CachyosRepoTier:
+    """Detect the best CachyOS tier, with a safe generic fallback."""
+    loader_output = _command_output(["/lib/ld-linux-x86-64.so.2", "--help"])
+    tier = _select_cachyos_repo_tier(_native_cpu_target(), loader_output)
+    logger.info(f"Selected CachyOS repository tier: {tier}")
+    return tier
+
+
+def _optimized_repo_blocks(repo_tier: CachyosRepoTier) -> str:
+    """Render optimized repositories in descending preference order."""
+    blocks = []
+    for tier in _REPO_TIER_PREFERENCE[repo_tier]:
+        mirrorlist = _REPO_TIER_MIRRORLIST[tier]
+        blocks.append(
+            f"""# {_REPO_TIER_LABEL[tier]}
+[cachyos-{tier}]
+Include = /etc/pacman.d/{mirrorlist}
+
+[cachyos-core-{tier}]
+Include = /etc/pacman.d/{mirrorlist}
+
+[cachyos-extra-{tier}]
+Include = /etc/pacman.d/{mirrorlist}
 """
+        )
+    return "\n".join(blocks)
+
+
+def _generate_pacman_conf(
+    hostname: HostName,
+    repo_tier: CachyosRepoTier | None = None,
+) -> str:
+    """Generate pacman.conf with CPU-appropriate CachyOS repo ordering."""
+    selected_tier = repo_tier or _detect_cachyos_repo_tier()
+    preferred_tiers = _REPO_TIER_PREFERENCE[selected_tier]
+    architectures = ["x86_64"]
+    for tier in preferred_tiers:
+        architecture = _REPO_TIER_ARCHITECTURE[tier]
+        if architecture and architecture not in architectures:
+            architectures.append(architecture)
+
+    logger.info(
+        f"Using CachyOS {selected_tier} preference for {hostname}: "
+        f"{' > '.join((*preferred_tiers, 'generic', 'Arch'))}"
+    )
+    optimized_repos = _optimized_repo_blocks(selected_tier)
 
     return f"""#
 # /etc/pacman.conf
@@ -262,7 +360,7 @@ Include = /etc/pacman.d/cachyos-v4-mirrorlist
 
 [options]
 HoldPkg     = pacman glibc
-Architecture = auto
+Architecture = {' '.join(architectures)}
 Color
 ILoveCandy
 VerbosePkgLists
@@ -271,16 +369,7 @@ ParallelDownloads = 10
 DownloadUser = alpm
 SigLevel    = Required DatabaseOptional
 LocalFileSigLevel = Optional
-{desktop_only}
-# CachyOS v3 repos (all hosts)
-[cachyos-v3]
-Include = /etc/pacman.d/cachyos-v3-mirrorlist
-
-[cachyos-core-v3]
-Include = /etc/pacman.d/cachyos-v3-mirrorlist
-
-[cachyos-extra-v3]
-Include = /etc/pacman.d/cachyos-v3-mirrorlist
+{optimized_repos}
 
 # CachyOS generic fallback
 [cachyos]

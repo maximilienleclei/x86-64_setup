@@ -7,13 +7,12 @@ used by `arch_setup`.
 
 - `profile/` is the Archiso releng profile and live-environment package list.
 - `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
-- `../arch-setup-install` is the source for the executable live launcher.
+- `../install` is the source for the executable live launcher.
 - `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 
-The repository root is copied into the ISO as `/arch_setup` and into the live
-root as `/usr/local/share/arch_setup`. Generated ISO files and mkarchiso work
-directories are kept outside this repository.
+The repository root is copied into the ISO as `/arch_setup`. Generated ISO
+files and mkarchiso work directories are kept outside this repository.
 
 ## Building
 
@@ -39,16 +38,16 @@ container support because `mkarchiso` creates filesystems and boot images.
 
 The script creates a temporary profile, injects the repository’s launcher,
 builds the live filesystem with `mkarchiso`, adds the repository payload at
-the ISO root and inside the live root, and writes a SHA-256 checksum beside
-the ISO.
+the ISO root, and writes a SHA-256 checksum beside the ISO.
 
 At runtime, the launcher first looks for a writable GUI-mounted
-`arch_setup/` copy, then the boot-media copy, and finally the embedded live
-root fallback. This lets live-session edits persist on a writable USB data
-partition without making installation depend on that partition.
+`arch_setup/` copy and then the boot-media copy at
+`/run/archiso/bootmnt/arch_setup`. The boot entries use `copytoram=n` so the
+boot medium remains mounted for live-session edits.
 
-The boot entries set `cow_spacesize=2G`, giving the live session enough
-writable overlay space for the Codex installer and temporary package files.
+The boot entries set `cow_spacesize=8G`, giving the live session headroom for
+the Codex installer and temporary package files. This is a tmpfs ceiling, not
+an 8 GB allocation at boot.
 
 ## Refreshing the Arch base
 

@@ -27,7 +27,38 @@ class OsCoreTests(unittest.TestCase):
         self.assertIn("cachyos-mirrorlist", bootstrap_install)
         self.assertIn("cachyos-v3-mirrorlist", bootstrap_install)
         self.assertIn("cachyos-v4-mirrorlist", bootstrap_install)
+        self.assertIn("cachyos-v4-mirrorlist pacman", bootstrap_install)
         self.assertIn("pacman-key --populate archlinux cachyos", commands)
+
+    def test_selects_cachyos_znver4_for_zen5(self) -> None:
+        self.assertEqual(
+            os_core._select_cachyos_repo_tier("znver5", ""),
+            "znver4",
+        )
+
+    def test_selects_v4_before_v3_when_no_zen_target_is_reported(self) -> None:
+        loader_output = "x86-64-v3 (supported, searched)\nx86-64-v4 (supported, searched)"
+        self.assertEqual(
+            os_core._select_cachyos_repo_tier("generic", loader_output),
+            "v4",
+        )
+
+    def test_generated_znver4_config_accepts_generic_and_optimized_packages(self) -> None:
+        pacman_config = os_core._generate_pacman_conf("legion", repo_tier="znver4")
+
+        self.assertIn("Architecture = x86_64 x86_64_v4 x86_64_v3", pacman_config)
+        self.assertLess(
+            pacman_config.index("[cachyos-znver4]"),
+            pacman_config.index("[cachyos-v4]"),
+        )
+        self.assertLess(
+            pacman_config.index("[cachyos-v4]"),
+            pacman_config.index("[cachyos-v3]"),
+        )
+        self.assertLess(
+            pacman_config.index("[cachyos-v3]"),
+            pacman_config.index("[cachyos]"),
+        )
 
     def test_macbook_refuses_a_different_same_release_usb_kernel(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

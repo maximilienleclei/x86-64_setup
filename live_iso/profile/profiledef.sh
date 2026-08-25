@@ -22,5 +22,5 @@ file_permissions=(
   ["/usr/local/bin/choose-mirror"]="0:0:755"
   ["/usr/local/bin/Installation_guide"]="0:0:755"
   ["/usr/local/bin/livecd-sound"]="0:0:755"
-  ["/usr/local/bin/arch-setup-install"]="0:0:755"
+  ["/usr/local/bin/install"]="0:0:755"
 )
