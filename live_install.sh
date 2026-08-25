@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-payload_dir="${1:-/run/archiso/bootmnt/arch_setup}"
+payload_dir="${1:-/usr/local/share/arch_setup}"
+
+if [[ ! -f "$payload_dir/build.py" && -f /run/archiso/bootmnt/arch_setup/build.py ]]; then
+    payload_dir=/run/archiso/bootmnt/arch_setup
+fi
 
 if [[ ! -f "$payload_dir/build.py" ]]; then
     echo "Could not find arch_setup at $payload_dir" >&2

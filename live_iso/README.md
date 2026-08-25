@@ -11,8 +11,9 @@ used by `arch_setup`.
 - `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 
-The repository root is copied into the ISO as `/arch_setup`. Generated ISO
-files and mkarchiso work directories are kept outside this repository.
+The repository root is copied into the ISO as `/arch_setup` and into the live
+root as `/usr/local/share/arch_setup`. Generated ISO files and mkarchiso work
+directories are kept outside this repository.
 
 ## Building
 
@@ -38,7 +39,13 @@ container support because `mkarchiso` creates filesystems and boot images.
 
 The script creates a temporary profile, injects the repository’s launcher,
 builds the live filesystem with `mkarchiso`, adds the repository payload at
-the ISO root, and writes a SHA-256 checksum beside the ISO.
+the ISO root and inside the live root, and writes a SHA-256 checksum beside
+the ISO.
+
+At runtime, the launcher first looks for a writable GUI-mounted
+`arch_setup/` copy, then the boot-media copy, and finally the embedded live
+root fallback. This lets live-session edits persist on a writable USB data
+partition without making installation depend on that partition.
 
 ## Refreshing the Arch base
 

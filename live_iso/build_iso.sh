@@ -30,6 +30,7 @@ trap 'rm -rf -- "$temp_root"' EXIT
 staged_profile="$temp_root/profile"
 staged_output="$temp_root/base-output"
 payload="$temp_root/payload/arch_setup"
+embedded_payload="$staged_profile/airootfs/usr/local/share/arch_setup"
 
 cp -a "$profile_source" "$staged_profile"
 
@@ -67,6 +68,12 @@ rsync -a \
     --exclude='trash/' \
     "$repo_root/" "$payload/"
 
+# Keep a fallback copy inside the live root. The launcher prefers a writable
+# arch_setup found on a GUI-mounted USB, but still works when the boot medium
+# is copied to RAM and its original mount is unavailable.
+mkdir -p "$(dirname "$embedded_payload")"
+rsync -a "$payload/" "$embedded_payload/"
+
 mkdir -p "$staged_output"
 mkarchiso -v -w "$temp_root/work" -o "$staged_output" "$staged_profile"
 
@@ -81,8 +88,8 @@ iso_name="archlinux-mt7927-setup-${date_tag}.iso"
 temporary_iso="$temp_root/$iso_name"
 final_iso="$output_dir/$iso_name"
 
-# Keep arch_setup outside the compressed live filesystem so the installer
-# source is visible at /run/archiso/bootmnt/arch_setup after boot.
+# Also keep arch_setup at the ISO root. A writable USB-mounted copy can be
+# edited during a live session and will take precedence over the fallback.
 xorriso \
     -indev "$base_iso" \
     -outdev "$temporary_iso" \
