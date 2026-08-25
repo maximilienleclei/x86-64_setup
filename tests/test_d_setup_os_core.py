@@ -10,13 +10,16 @@ os_core = importlib.import_module("step.d_setup_os_core")
 
 class OsCoreTests(unittest.TestCase):
     def test_bootstraps_cachyos_packages_from_official_repository(self) -> None:
-        with patch.object(os_core, "run_cmd") as run_cmd:
+        with (
+            patch.object(os_core, "run_cmd") as run_cmd,
+            patch.object(os_core, "configure_gpg_keyserver"),
+        ):
             os_core._bootstrap_cachyos_packages()
 
         commands = [call.args[0] for call in run_cmd.call_args_list]
         self.assertIn("pacman-key --init", commands)
         self.assertIn(
-            "pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com",
+            "pacman-key --recv-keys F3B607488DB35A47 --keyserver hkps://keyserver.ubuntu.com",
             commands,
         )
         self.assertIn("pacman-key --lsign-key F3B607488DB35A47", commands)
@@ -29,6 +32,30 @@ class OsCoreTests(unittest.TestCase):
         self.assertIn("cachyos-v4-mirrorlist", bootstrap_install)
         self.assertIn("cachyos-v4-mirrorlist pacman", bootstrap_install)
         self.assertIn("pacman-key --populate archlinux cachyos", commands)
+
+    def test_copies_public_keyring_readable_by_unprivileged_build_user(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with (
+                patch.object(os_core, "BUILD_ROOT", Path(temporary) / "build"),
+                patch.object(os_core, "run_cmd") as run_cmd,
+                patch.object(os_core, "_bootstrap_cachyos_packages"),
+                patch.object(os_core, "_generate_pacman_conf", return_value=""),
+                patch.object(os_core, "write_file"),
+            ):
+                os_core._copy_package_configs("legion")
+
+        commands = [call.args[0] for call in run_cmd.call_args_list]
+        keyring_dir = str(Path(temporary) / "build/etc/pacman.d/gnupg")
+        self.assertIn(f"chmod 755 {keyring_dir}", commands)
+        self.assertTrue(
+            any(
+                command.startswith(f"find {keyring_dir}")
+                and "pubring.gpg" in command
+                and "trustdb.gpg" in command
+                and "chmod a+r" in command
+                for command in commands
+            )
+        )
 
     def test_selects_cachyos_znver4_for_zen5(self) -> None:
         self.assertEqual(
@@ -47,6 +74,10 @@ class OsCoreTests(unittest.TestCase):
         pacman_config = os_core._generate_pacman_conf("legion", repo_tier="znver4")
 
         self.assertIn("Architecture = x86_64 x86_64_v4 x86_64_v3", pacman_config)
+        self.assertIn(
+            "Server = https://mirror.cachyos.org/repo/$arch_v4/$repo",
+            pacman_config,
+        )
         self.assertLess(
             pacman_config.index("[cachyos-znver4]"),
             pacman_config.index("[cachyos-v4]"),

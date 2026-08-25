@@ -1,6 +1,7 @@
 import logging
 
 from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
+from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 
 
 logger = logging.getLogger(__name__)
@@ -16,6 +17,8 @@ _PROTON_VPN_PACKAGES = (
     "python-proton-keyring-linux",
     "python-proton-vpn-api-core",
 )
+
+_AUR_GPG_HOME = "/var/tmp/arch-setup-aur-gnupg"
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
@@ -43,10 +46,40 @@ def _mount_cache_dirs(username: str) -> None:
 
 
 def _paru_install(packages: list[str], username: str) -> None:
-    """Install packages via paru."""
+    """Install packages via paru with resilient, verified key retrieval."""
     # --ask 4 auto-accepts removing conflicting packages (e.g. iptables -> iptables-nft)
     packages_str = " ".join(packages)
-    chroot_user(f"paru -S --noconfirm --ask 4 {packages_str}", username)
+    gpg_home = build_path(_AUR_GPG_HOME)
+    gpg_home.mkdir(parents=True, exist_ok=True)
+    gpg_home.chmod(0o700)
+
+    last_returncode = 1
+    for attempt, keyserver in enumerate(KEYSERVER_CANDIDATES, start=1):
+        configure_gpg_keyserver(gpg_home, keyserver)
+        chroot(f"chown -R {username}:{username} {_AUR_GPG_HOME}")
+        # Force a fresh dirmngr so a failed connection is not reused on the
+        # next attempt. Signature checks remain enabled in the config above.
+        chroot_user(
+            f"GNUPGHOME={_AUR_GPG_HOME} gpgconf --kill dirmngr >/dev/null 2>&1 || true",
+            username,
+        )
+        result = chroot_user(
+            f"GNUPGHOME={_AUR_GPG_HOME} paru -S --noconfirm --ask 4 {packages_str}",
+            username,
+            exit_on_non_zero_returncode=False,
+        )
+        last_returncode = result.returncode
+        if last_returncode == 0:
+            return
+
+        if attempt < len(KEYSERVER_CANDIDATES):
+            logger.warning(
+                "paru failed while using %s; retrying AUR installation with "
+                "another OpenPGP keyserver",
+                keyserver,
+            )
+
+    raise SystemExit(last_returncode or 1)
 
 
 def _install_supported_protonvpn_stack() -> None:

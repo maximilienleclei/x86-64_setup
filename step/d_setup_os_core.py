@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 from step.kernel_policy import KernelMode
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
+from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +225,18 @@ def _copy_package_configs(hostname: HostName) -> None:
     # live keyring with both Arch and CachyOS keys before this copy.
     run_cmd(f"cp /usr/share/pacman/keyrings/cachyos* {BUILD_ROOT}/usr/share/pacman/keyrings/")
     run_cmd(f"cp -a /etc/pacman.d/gnupg {BUILD_ROOT}/etc/pacman.d/")
+    # AUR builds run pacman as the unprivileged user for dependency and
+    # repository checks before sudo performs the package installation. Keep
+    # the keyring root-owned and non-writable, but expose its public data so
+    # those checks can verify repository signatures without trying to import
+    # an already-present key into an inaccessible keyring.
+    run_cmd(f"chmod 755 {BUILD_ROOT}/etc/pacman.d/gnupg")
+    run_cmd(
+        f"find {BUILD_ROOT}/etc/pacman.d/gnupg -maxdepth 1 -type f "
+        "\\( -name 'pubring.gpg' -o -name 'pubring.kbx' -o -name 'trustdb.gpg' "
+        "-o -name 'gpg.conf' -o -name 'dirmngr.conf' -o -name 'gpg-agent.conf' \\) "
+        "-exec chmod a+r {} +"
+    )
 
     # DNS resolution
     run_cmd(f"cp /etc/resolv.conf {BUILD_ROOT}/etc/resolv.conf")
@@ -238,10 +251,32 @@ def _bootstrap_cachyos_packages() -> None:
     """Download and verify CachyOS repository bootstrap packages online."""
     logger.info("Bootstrapping CachyOS repository metadata from the official mirror")
     run_cmd("pacman-key --init")
-    run_cmd(
-        "pacman-key --recv-keys "
-        f"{_CACHYOS_REPOSITORY_KEY} --keyserver keyserver.ubuntu.com"
-    )
+    key_result = None
+    pacman_gpg_dir = Path("/etc/pacman.d/gnupg")
+    for attempt, keyserver in enumerate(KEYSERVER_CANDIDATES, start=1):
+        configure_gpg_keyserver(pacman_gpg_dir, keyserver)
+        run_cmd(
+            "gpgconf --homedir /etc/pacman.d/gnupg --kill dirmngr "
+            ">/dev/null 2>&1 || true"
+        )
+        key_result = run_cmd(
+            "pacman-key --recv-keys "
+            f"{_CACHYOS_REPOSITORY_KEY} --keyserver {keyserver}",
+            exit_on_non_zero_returncode=False,
+        )
+        key_returncode = getattr(key_result, "returncode", 0)
+        if not isinstance(key_returncode, int):
+            key_returncode = 0
+        if key_returncode == 0:
+            break
+        if attempt < len(KEYSERVER_CANDIDATES):
+            logger.warning(
+                "Could not retrieve the CachyOS signing key from %s; trying "
+                "the next OpenPGP keyserver",
+                keyserver,
+            )
+    if key_result is None or key_returncode != 0:
+        raise SystemExit((key_returncode if key_result else 1) or 1)
     run_cmd(f"pacman-key --lsign-key {_CACHYOS_REPOSITORY_KEY}")
 
     config_path: Path | None = None
@@ -320,15 +355,19 @@ def _optimized_repo_blocks(repo_tier: CachyosRepoTier) -> str:
     blocks = []
     for tier in _REPO_TIER_PREFERENCE[repo_tier]:
         mirrorlist = _REPO_TIER_MIRRORLIST[tier]
+        arch_variable = "$arch_v4" if tier in ("znver4", "v4") else "$arch_v3"
         blocks.append(
             f"""# {_REPO_TIER_LABEL[tier]}
 [cachyos-{tier}]
+Server = https://mirror.cachyos.org/repo/{arch_variable}/$repo
 Include = /etc/pacman.d/{mirrorlist}
 
 [cachyos-core-{tier}]
+Server = https://mirror.cachyos.org/repo/{arch_variable}/$repo
 Include = /etc/pacman.d/{mirrorlist}
 
 [cachyos-extra-{tier}]
+Server = https://mirror.cachyos.org/repo/{arch_variable}/$repo
 Include = /etc/pacman.d/{mirrorlist}
 """
         )
@@ -373,6 +412,7 @@ LocalFileSigLevel = Optional
 
 # CachyOS generic fallback
 [cachyos]
+Server = https://mirror.cachyos.org/repo/$arch/$repo
 Include = /etc/pacman.d/cachyos-mirrorlist
 
 # Arch repos

@@ -5,7 +5,8 @@ from util.shell import CommandInfo
 
 logger = logging.getLogger(__name__)
 
-# Maps .desktop file stem to its pacman package name
+# Maps .desktop file stems to their pacman package names. Applications
+# managed as containers are intentionally not listed here.
 DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Brave": "brave-bin",
     "Cemu": "cemu",
@@ -15,7 +16,6 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Nextcloud": "nextcloud-client",
     "PCSX2": "pcsx2",
     "ProtonVPN": "proton-vpn-gtk-app",
-    "qBittorrent": "qbittorrent",
     "RetroArch": "retroarch",
     "RPCS3": "rpcs3-bin",
     "Ryujinx": "ryujinx",
