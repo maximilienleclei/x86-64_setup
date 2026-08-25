@@ -47,6 +47,9 @@ At runtime, the launcher first looks for a writable GUI-mounted
 root fallback. This lets live-session edits persist on a writable USB data
 partition without making installation depend on that partition.
 
+The boot entries set `cow_spacesize=2G`, giving the live session enough
+writable overlay space for the Codex installer and temporary package files.
+
 ## Refreshing the Arch base
 
 The checked-in profile is the known-good base for this setup. When a newer
