@@ -146,8 +146,9 @@ nodev	devtmpfs
 	ext4
 EOF
 
-echo "none / tmpfs rw 0 0" > "$proc_dir/mounts"
-
+# bubblewrap 0.12 exposes /proc/mounts as a procfs symlink and rejects a bind
+# mount over it. Keep the kernel-provided mount view while sanitizing the
+# regular proc files below.
 # Fake /sys/devices/system/cpu tree (must match 4-core cpuinfo)
 mkdir -p "$proc_dir/cpu"
 echo "0-3" > "$proc_dir/cpu/online"
@@ -251,7 +252,6 @@ exec bwrap \
   --ro-bind "$proc_dir/loadavg" /proc/loadavg \
   --ro-bind "$proc_dir/diskstats" /proc/diskstats \
   --ro-bind "$proc_dir/filesystems" /proc/filesystems \
-  --ro-bind "$proc_dir/mounts" /proc/mounts \
   --unshare-pid \
   --unshare-ipc \
   --unshare-uts \

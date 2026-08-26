@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=ShadPS4
-Exec=/home/maximilienleclei/cloud/arch_setup/app/emulator/ShadPS4.sh
+Exec=/usr/local/bin/arch-setup-shadps4
 Icon=shadps4-qtlauncher

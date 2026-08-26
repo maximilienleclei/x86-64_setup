@@ -15,6 +15,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_SANDBOXED_APP_WRAPPERS = {
+    "arch-setup-steam": "app/Steam.sh",
+    "arch-setup-cemu": "app/emulator/Cemu.sh",
+    "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
+    "arch-setup-retroarch": "app/emulator/RetroArch.sh",
+    "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
+    "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
+    "arch-setup-qbittorrent": "app/qBittorrent.sh",
+    "arch-setup-jellyfin": "app/Jellyfin.sh",
+}
+
 
 def n_setup_apps(
     username: str,
@@ -29,6 +40,7 @@ def n_setup_apps(
     _install_code_wrapper()
     _install_protonvpn_wrapper()
     _install_nextcloud_wrapper()
+    _install_sandboxed_app_wrappers()
     _setup_dropbox_autostart(username)
     _install_brave_wrapper()
     _install_brave_policies()
@@ -111,6 +123,18 @@ def _install_nextcloud_wrapper() -> None:
     )
 
 
+def _install_sandboxed_app_wrappers() -> None:
+    """Install wrappers whose launchers must not depend on the source checkout."""
+    project_root = Path(__file__).parent.parent
+    for command, relative_source in _SANDBOXED_APP_WRAPPERS.items():
+        wrapper_src = project_root / relative_source
+        write_file(
+            build_path(f"/usr/local/bin/{command}"),
+            wrapper_src.read_text(),
+            mode=0o755,
+        )
+
+
 def _setup_dropbox_autostart(username: str) -> None:
     """Enable Dropbox's packaged user service for session startup."""
     home = user_home(username)
@@ -160,7 +184,7 @@ def _create_app_directories(username: str) -> None:
         app_home.mkdir(parents=True, exist_ok=True)
 
     # Keep the game launcher and emulator homes inside Dropbox's game tree.
-    video_game_root = home / "cloud/dropbox/video_game"
+    video_game_root = home / "cloud/Dropbox/video_game"
     (video_game_root / "interface").mkdir(parents=True, exist_ok=True)
     for emulator in ["Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"]:
         (video_game_root / f"emulator/{emulator}").mkdir(parents=True, exist_ok=True)
@@ -306,7 +330,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/home/{username}/cloud/arch_setup/app/Jellyfin.sh
+ExecStart=/usr/local/bin/arch-setup-jellyfin
 ExecStop=podman stop jellyfin
 Restart=on-failure
 RestartSec=5
@@ -361,7 +385,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/home/{username}/cloud/arch_setup/app/qBittorrent.sh
+ExecStart=/usr/local/bin/arch-setup-qbittorrent
 ExecStop=podman stop qbittorrent
 Restart=on-failure
 RestartSec=5

@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=RPCS3
-Exec=/home/maximilienleclei/cloud/arch_setup/app/emulator/RPCS3.sh
+Exec=/usr/local/bin/arch-setup-rpcs3
 Icon=rpcs3

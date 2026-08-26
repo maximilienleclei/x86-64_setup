@@ -1,8 +1,8 @@
 #!/bin/bash
-mkdir -p ~/cloud/dropbox/video_game/emulator/RetroArch
+mkdir -p ~/cloud/Dropbox/video_game/emulator/RetroArch
 exec bwrap \
   --bind / / \
-  --bind ~/cloud/dropbox/video_game/emulator/RetroArch /home/max \
+  --bind ~/cloud/Dropbox/video_game/emulator/RetroArch /home/max \
   --unshare-net \
   --die-with-parent \
   -- /usr/bin/retroarch "$@"

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=VSCodium
-Exec=/home/maximilienleclei/cloud/arch_setup/app/VSCodium.sh %F
+Exec=/usr/local/bin/code %F
 Icon=vscodium
 MimeType=text/plain;inode/directory;

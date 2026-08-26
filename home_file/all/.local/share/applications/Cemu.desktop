@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Cemu
-Exec=/home/maximilienleclei/cloud/arch_setup/app/emulator/Cemu.sh
+Exec=/usr/local/bin/arch-setup-cemu
 Icon=info.cemu.Cemu
