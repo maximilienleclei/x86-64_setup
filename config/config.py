@@ -22,6 +22,7 @@ class VolumeStorageConfig:
     filesystem: str
     mount_options: str | None = None
     mount_name: str | None = None
+    removable: bool = False
     mount_point: str = field(init=False)
 
     @property

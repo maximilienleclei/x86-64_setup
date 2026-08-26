@@ -35,6 +35,7 @@ core = [
     "base",                  # Without: no core system, nothing works
     "base-devel",            # Without: can't build AUR packages (no fakeroot, make, gcc)
     "btrfs-progs",           # Without: can't manage btrfs, no snapshots/subvolumes
+    "f2fs-tools",            # Needed to create and manage the F2FS storage volume
     "openssh",               # Provides ssh-keygen for the automatic install key
     "cryptsetup",            # Without: can't unlock LUKS, boot fails
     "mkinitcpio",            # Without: can't create initramfs, boot fails
@@ -95,6 +96,8 @@ filesystem = "ext4"
 mount_name = "USB_HDD_2000GB"
 
 [[volume_storage]]
-path = "/dev/disk/by-id/usb-Generic_MassStorageClass_000000001536-0:1-part1"
+path = "UUID=b49704c3-d194-4283-9c7b-570763c0aa2f"
 filesystem = "f2fs"
+mount_name = "SD_512GB"
+removable = true
 mount_options = "rw,noatime,gc_merge"

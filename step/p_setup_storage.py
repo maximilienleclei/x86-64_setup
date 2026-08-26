@@ -17,7 +17,7 @@ def p_setup_storage(
 ) -> None:
     """Mount configured volumes using their configured storage names."""
     storage_mount_points: list[str] = []
-    usb_devices: list[tuple[str, str, str]] = []
+    removable_devices: list[tuple[str, str, str, str]] = []
 
     # Mount the @storage subvolume using the raw main-disk identifier.
     mount_point = storage_mount_path(username, main_disk_name)
@@ -38,11 +38,12 @@ def p_setup_storage(
 
         # x-systemd.requires ensures storage mounts wait for persist bind mounts.
         is_usb = storage.path.startswith("/dev/disk/by-id/usb-")
+        is_removable = storage.removable or is_usb
         base_options = (
             "nofail,x-systemd.device-timeout=10,x-systemd.unmount-timeout=5,"
             f"{persist_dep}"
         )
-        if is_usb:
+        if is_removable:
             base_options += ",noauto"
         mount_options = (
             f"{storage.mount_options},{base_options}"
@@ -53,13 +54,26 @@ def p_setup_storage(
             f"{storage.path} {mount_point} {storage.filesystem} {mount_options} 0 0\n"
         )
 
-        if is_usb:
-            serial = storage.path.replace("/dev/disk/by-id/usb-", "").replace("-part1", "")
-            usb_devices.append((serial, storage.raw_name, mount_point))
+        if is_removable:
+            if storage.path.startswith("UUID="):
+                match_property = "ID_FS_UUID"
+                match_value = storage.path.removeprefix("UUID=")
+                service_name = storage.directory_name
+            elif is_usb:
+                match_property = "ID_SERIAL"
+                match_value = storage.path.replace("/dev/disk/by-id/usb-", "").replace("-part1", "")
+                service_name = storage.raw_name
+            else:
+                raise ValueError(
+                    f"Removable storage path must use UUID= or a USB by-id path: {storage.path}"
+                )
+            removable_devices.append(
+                (match_property, match_value, service_name, mount_point)
+            )
 
     _create_ownership_service(storage_mount_points, username)
-    _create_usb_udev_rules(usb_devices)
-    _create_usb_boot_mount_service(usb_devices)
+    _create_usb_udev_rules(removable_devices)
+    _create_usb_boot_mount_service(removable_devices)
     _configure_udisks2()
 
 
@@ -106,22 +120,24 @@ WantedBy=multi-user.target
     chroot("systemctl enable fix-storage-ownership.service")
 
 
-def _create_usb_udev_rules(usb_devices: list[tuple[str, str, str]]) -> None:
-    """Create udev rules and mount services for configured USB volumes."""
-    if not usb_devices:
+def _create_usb_udev_rules(
+    removable_devices: list[tuple[str, str, str, str]],
+) -> None:
+    """Create udev rules and mount services for removable volumes."""
+    if not removable_devices:
         return
 
-    rules = "# Auto-mount configured USB storage devices on insertion\n"
-    for serial, raw_name, mount_point in usb_devices:
-        service = f"mount-usb-{raw_name}.service"
+    rules = "# Auto-mount configured removable storage devices on insertion\n"
+    for match_property, match_value, service_name, mount_point in removable_devices:
+        service = f"mount-usb-{service_name}.service"
         rules += (
-            'ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_UUID}=="*", '
-            f'ENV{{ID_SERIAL}}=="{serial}", ENV{{DEVTYPE}}=="partition", '
+            'ACTION=="add", SUBSYSTEM=="block", '
+            f'ENV{{{match_property}}}=="{match_value}", ENV{{DEVTYPE}}=="partition", '
             f'TAG+="systemd", ENV{{SYSTEMD_WANTS}}="{service}"\n'
         )
 
         service_content = f"""[Unit]
-Description=Mount USB storage {raw_name}
+Description=Mount removable storage {service_name}
 
 [Service]
 Type=oneshot
@@ -132,14 +148,16 @@ ExecStart=/bin/mount {mount_point}
     write_file(build_path("/etc/udev/rules.d/99-usb-automount.rules"), rules)
 
 
-def _create_usb_boot_mount_service(usb_devices: list[tuple[str, str, str]]) -> None:
-    """Mount configured USB volumes that were already connected at boot."""
-    if not usb_devices:
+def _create_usb_boot_mount_service(
+    removable_devices: list[tuple[str, str, str, str]],
+) -> None:
+    """Mount configured removable volumes that are already connected at boot."""
+    if not removable_devices:
         return
 
     mount_cmds = " ".join(
         f"mount {mount_point} 2>/dev/null;"
-        for _, _, mount_point in usb_devices
+        for _, _, _, mount_point in removable_devices
     )
 
     service_content = f"""[Unit]
