@@ -5,6 +5,24 @@ has_payload() {
     [[ -f "$1/build.py" && -f "$1/live_install.sh" ]]
 }
 
+
+remount_boot_media_rw() {
+    local boot_media="/run/archiso/bootmnt"
+    local options
+
+    [[ -d "$boot_media" ]] || return 0
+    options="$(findmnt -no OPTIONS --target "$boot_media" 2>/dev/null || true)"
+    [[ -n "$options" && ",$options," == *",ro,"* ]] || return 0
+
+    if /usr/bin/mount -o remount,rw "$boot_media" 2>/dev/null; then
+        echo "Remounted boot media read-write: $boot_media"
+    else
+        echo "Boot media is read-only; looking for a separate writable arch_setup copy." >&2
+    fi
+}
+
+remount_boot_media_rw
+
 is_writable_mount() {
     local options
     options="$(findmnt -no OPTIONS --target "$1" 2>/dev/null || true)"

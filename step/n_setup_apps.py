@@ -1,6 +1,8 @@
 import base64
+import errno
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -9,6 +11,8 @@ from util.shell import chroot, chroot_user, write_file, build_path, user_home, H
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
+
+logger = logging.getLogger(__name__)
 
 
 def n_setup_apps(
@@ -40,11 +44,28 @@ def n_setup_apps(
 
 
 def _make_app_scripts_executable() -> None:
-    """Ensure app/*.sh scripts are executable (cloud sync strips permissions)."""
+    """Restore executable bits when the payload allows source-file changes.
+
+    The live ISO payload is normally mounted read-only.  The installed wrapper
+    files receive mode 0755 in ``write_file()``, so a read-only source payload
+    must not abort the build here.
+    """
     project_root = Path(__file__).parent.parent
     app_dir = project_root / "app"
     for sh_file in app_dir.rglob("*.sh"):
-        sh_file.chmod(0o755)
+        if sh_file.stat().st_mode & 0o111 == 0o111:
+            continue
+        try:
+            sh_file.chmod(0o755)
+        except OSError as error:
+            if error.errno in {errno.EACCES, errno.EPERM, errno.EROFS}:
+                logger.warning(
+                    "Could not set executable bit on read-only payload file %s; "
+                    "installed copies set their own mode",
+                    sh_file,
+                )
+                continue
+            raise
 
 
 def _install_claude_wrapper() -> None:

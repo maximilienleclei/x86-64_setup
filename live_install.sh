@@ -8,6 +8,27 @@ if [[ ! -f "$payload_dir/build.py" ]]; then
     exit 1
 fi
 
+remount_boot_media_rw() {
+    local boot_media="/run/archiso/bootmnt"
+    local options
+
+    case "$payload_dir" in
+        "$boot_media"|"$boot_media"/*) ;;
+        *) return 0 ;;
+    esac
+
+    options="$(findmnt -no OPTIONS --target "$boot_media" 2>/dev/null || true)"
+    [[ -n "$options" && ",$options," == *",ro,"* ]] || return 0
+
+    if /usr/bin/mount -o remount,rw "$boot_media" 2>/dev/null; then
+        echo "Remounted boot media read-write: $boot_media"
+    else
+        echo "Boot media is read-only; USB transcript persistence is unavailable." >&2
+    fi
+}
+
+remount_boot_media_rw
+
 cd "$payload_dir"
 
 echo "Connecting the live environment to the internet..."

@@ -46,8 +46,11 @@ the ISO root, and writes a SHA-256 checksum beside the ISO.
 
 At runtime, the launcher first looks for a writable GUI-mounted
 `arch_setup/` copy and then the boot-media copy at
-`/run/archiso/bootmnt/arch_setup`. The boot entries use `copytoram=n` so the
-boot medium remains mounted for live-session edits.
+`/run/archiso/bootmnt/arch_setup`. When the boot-media copy is selected, the
+live launcher attempts to remount the USB read-write before creating `logs/`.
+The boot entries use `copytoram=n` so the boot medium remains mounted for
+live-session edits; a genuinely read-only medium still falls back to a
+temporary transcript.
 
 The boot entries set `cow_spacesize=8G`, giving the live session headroom for
 the Codex installer and temporary package files. This is a tmpfs ceiling, not
