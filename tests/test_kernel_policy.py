@@ -8,6 +8,56 @@ import step.kernel_policy as kernel_policy
 
 
 class KernelPolicyTests(unittest.TestCase):
+    def test_same_release_with_same_kernel_payload_allows_new_initramfs(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifacts_root = root / "artifacts"
+            state_path = root / "state"
+            version = "6.1-cachyos-lts"
+
+            def make_artifact(artifact_id: str, initramfs: bytes) -> kernel_policy.KernelArtifact:
+                artifact_path = artifacts_root / artifact_id
+                module_path = artifact_path / "modules" / version
+                module_path.mkdir(parents=True)
+                (artifact_path / "vmlinuz").write_bytes(b"same kernel image")
+                (artifact_path / "initramfs.img").write_bytes(initramfs)
+                (module_path / "vmlinuz").write_bytes(b"same kernel image")
+                (module_path / "modules.dep").write_bytes(b"same module tree")
+                (artifact_path / "metadata").write_text(
+                    f"ARTIFACT_ID={artifact_id}\nVERSION={version}\n"
+                )
+                return kernel_policy.KernelArtifact(artifact_id, version, artifact_path)
+
+            fallback = make_artifact("active", b"old initramfs")
+            candidate = make_artifact("candidate", b"new initramfs")
+            state_path.write_text(
+                kernel_policy.PolicyState(
+                    policy="latest",
+                    hostname="desktop",
+                    active_id=fallback.artifact_id,
+                    active_version=fallback.version,
+                ).as_text()
+            )
+
+            with patch.object(kernel_policy, "ARTIFACT_ROOT", artifacts_root), \
+                patch.object(kernel_policy, "STATE_PATH", state_path), \
+                patch.object(kernel_policy, "_capture_artifact", return_value=candidate), \
+                patch.object(kernel_policy, "_install_artifact_modules"), \
+                patch.object(kernel_policy, "_copy_artifact_to_esp"), \
+                patch.object(kernel_policy, "_write_boot_entries"), \
+                patch.object(kernel_policy, "_remove_stale_boot_entries"), \
+                patch.object(kernel_policy, "_prune_artifacts"):
+                kernel_policy.finalize_kernel_policy(
+                    "disk",
+                    "linux-cachyos-lts",
+                    "desktop",
+                    "normal",
+                )
+
+            updated = kernel_policy.PolicyState.from_file(state_path)
+            self.assertEqual(updated.pending_id, candidate.artifact_id)
+            self.assertEqual(updated.fallback_id, fallback.artifact_id)
+
     def test_same_release_update_refuses_to_remove_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -51,7 +101,7 @@ class KernelPolicyTests(unittest.TestCase):
                 patch.object(kernel_policy, "_write_boot_entries"), \
                 patch.object(kernel_policy, "_remove_stale_boot_entries"), \
                 patch.object(kernel_policy, "_prune_artifacts"):
-                with self.assertRaisesRegex(RuntimeError, "same-release kernel"):
+                with self.assertRaisesRegex(RuntimeError, "same-release kernel payload"):
                     kernel_policy.finalize_kernel_policy(
                         "disk",
                         "linux-cachyos-lts",

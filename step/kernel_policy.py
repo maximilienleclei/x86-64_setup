@@ -246,15 +246,16 @@ def finalize_kernel_policy(
         # the same 6.18.42-1-cachyos-lts version).  There can only be one
         # /usr/lib/modules/<release> tree in the root filesystem, so retaining
         # the candidate tree makes the fallback kernel load the wrong modules.
-        # Refuse the transition instead of deleting the only known-good boot
-        # entry.  A future kernel package must publish a distinct release name
-        # before it can be trialed alongside the current release.
+        # Artifact IDs also include the initramfs, which is expected to change
+        # whenever the new root is rebuilt.  Permit a regenerated initramfs
+        # when the kernel image and complete module tree are unchanged, but
+        # refuse an actual same-release kernel payload replacement.
         if (
-            candidate.artifact_id != fallback.artifact_id
-            and candidate.version == fallback.version
+            candidate.version == fallback.version
+            and not _kernel_payload_matches(candidate, fallback)
         ):
             raise RuntimeError(
-                f"Cannot safely replace same-release kernel {candidate.version}: "
+                f"Cannot safely replace same-release kernel payload {candidate.version}: "
                 f"candidate {candidate.artifact_id} differs from active "
                 f"{fallback.artifact_id}; refusing to remove the working fallback"
             )
@@ -469,6 +470,43 @@ def _copy_module_tree(source: Path, destination: Path) -> None:
             shutil.copytree(child, target, symlinks=True)
         else:
             shutil.copy2(child, target, follow_symlinks=False)
+
+
+def _kernel_payload_matches(first: KernelArtifact, second: KernelArtifact) -> bool:
+    """Return whether same-release artifacts share the image and module tree."""
+    if first.version != second.version:
+        return False
+
+    if not filecmp.cmp(first.path / "vmlinuz", second.path / "vmlinuz", shallow=False):
+        return False
+
+    first_modules = first.path / "modules" / first.version
+    second_modules = second.path / "modules" / second.version
+    return _module_tree_matches(first_modules, second_modules)
+
+
+def _module_tree_matches(first: Path, second: Path) -> bool:
+    """Compare module trees recursively, including file contents."""
+    if not first.is_dir() or not second.is_dir():
+        return False
+
+    comparison = filecmp.dircmp(first, second)
+    if (
+        comparison.left_only
+        or comparison.right_only
+        or comparison.common_funny
+        or comparison.funny_files
+    ):
+        return False
+
+    for name in comparison.common_files:
+        if not filecmp.cmp(first / name, second / name, shallow=False):
+            return False
+
+    return all(
+        _module_tree_matches(first / name, second / name)
+        for name in comparison.common_dirs
+    )
 
 
 def _install_artifact_modules(
