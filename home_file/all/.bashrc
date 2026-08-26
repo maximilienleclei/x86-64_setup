@@ -146,34 +146,5 @@ alias ee='e ~/.emacs'  # Expand variables in aliases
 alias eb='e ~/.bashrc'
 alias rb='source ~/.bashrc'
 
-# Set paths based on hostname
-if [ "$HOSTNAME" == "rorqual1" ] || [ "$HOSTNAME" == "ginkgo.criugm.qc.ca" ]; then
-    export AI_RESEARCH_PATH=/scratch/mleclei/Nextcloud/repos/maximilienleclei/ai_research/
-elif [ "$HOSTNAME" == "desktop" ] || [ "$HOSTNAME" == "macbook" ]; then
-    export AI_RESEARCH_PATH=~/Nextcloud/repos/maximilienleclei/ai_research/
-fi
-
-# Load modules for specific hosts
-if [ "$HOSTNAME" == "rorqual1" ]; then
-    module load apptainer
-fi
-
-# Change to research directory if set
-if [ -n "$AI_RESEARCH_PATH" ]; then
-    cd ${AI_RESEARCH_PATH}
-fi
-
-# # Auto-start SSH Agent
-# # Check if the agent is already running
-# if ! pgrep -u "$USER" ssh-agent > /dev/null; then
-#     eval "$(ssh-agent -s)" > /dev/null
-#     ssh-add ~/.ssh/id_ed25519
-# fi
-
-# # Ensure the socket environment variable is set for every tab
-# if [[ -z "$SSH_AUTH_SOCK" ]]; then
-#     export SSH_AUTH_SOCK=$(find /tmp/ssh-* -name agent.* -print -quit)
-# fi
-
 export PYTHONDONTWRITEBYTECODE=1
 export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
