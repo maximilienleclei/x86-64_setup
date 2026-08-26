@@ -73,6 +73,7 @@ mkinitcpio-archiso
 mkinitcpio-nfs-utils
 mmc-utils
 modemmanager
+networkmanager
 mtools
 nano
 nbd
