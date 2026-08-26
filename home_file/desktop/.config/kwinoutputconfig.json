@@ -37,7 +37,7 @@
         "scale": 2,
         "transform": "Normal",
         "overscan": 0,
-        "brightness": 0.3,
+        "brightness": 0.5,
         "sdrBrightness": 890,
         "maxPeakBrightnessOverride": 1090,
         "highDynamicRange": true,
