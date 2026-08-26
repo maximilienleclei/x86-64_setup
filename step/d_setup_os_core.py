@@ -1,11 +1,9 @@
-import filecmp
 import logging
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Literal
-from step.kernel_policy import KernelMode
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT, HostName
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 
@@ -63,37 +61,14 @@ _REPO_TIER_LABEL = {
 }
 
 
-def d_setup_os_core(
-    packages: list[str],
-    hostname: HostName,
-    kernel_mode: KernelMode = "normal",
-) -> None:
+def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     """Install base system via pacstrap with host-specific pacman configuration."""
     _copy_package_configs(hostname)
-    # Keep the loader entries and retained artifact directories on the ESP,
-    # but remove package-owned kernel filenames before pacstrap. @build is a
-    # fresh subvolume, so pacman would otherwise treat the old ESP files as
-    # unowned file conflicts. preserve_active_kernel() has already preserved
-    # the managed entries when an update needs them as a fallback.
-    run_cmd(
-        f"find {BUILD_ROOT}/boot -maxdepth 1 -type f "
-        "\\( -name 'vmlinuz-*' -o -name 'initramfs-*.img' -o -name '*-ucode.img' \\) "
-        "-delete"
-    )
+    # @build is a fresh subvolume while /boot is a persistent ESP. Clear the
+    # previous package-owned files before pacstrap installs the new kernel.
+    run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
-    if kernel_mode == "usb":
-        _use_live_usb_kernel(
-            kernel=next(
-                pkg.removeprefix("linux-")
-                for pkg in packages
-                if pkg.startswith("linux-cachyos")
-            ),
-            # The MacBook battery DKMS stack must be built against the exact
-            # kernel image and headers.  A different live-USB image with the
-            # same release string is not a safe replacement.
-            allow_version_mismatch=hostname != "macbook",
-        )
     # Filter genfstab to only include core mounts (/, /persist, /boot)
     # During build, bind mounts exist from /persist/path to /path for persisting dirs.
     # genfstab misreports these as btrfs subvolume mounts (subvol=@persist) instead of bind mounts.
@@ -112,101 +87,6 @@ def d_setup_os_core(
         f"sed -i 's#subvol=/@build#subvol=/@#g; s#subvol=@build#subvol=@#g' "
         f"{BUILD_ROOT}/etc/fstab"
     )
-
-
-def _use_live_usb_kernel(
-    kernel: str,
-    allow_version_mismatch: bool = False,
-    live_modules_root: Path | None = None,
-    build_root: Path = BUILD_ROOT,
-) -> None:
-    """Replace the repo-installed kernel with the live USB's kernel when safe.
-
-    A MacBook cannot use a different live-USB image with repository headers:
-    the applesmc-next DKMS modules would be built for a different kernel ABI.
-    Callers that explicitly allow that transition are responsible for hosts
-    without this DKMS requirement.
-    """
-    # Find the kernel version dirs by matching the kernel name
-    live_root = live_modules_root or Path("/usr/lib/modules")
-    live_modules = sorted(live_root.glob(f"*-{kernel}"))
-    build_modules = sorted((build_root / "usr/lib/modules").glob(f"*-{kernel}"))
-
-    if not live_modules:
-        raise RuntimeError(
-            f"No live USB {kernel} kernel found; --usb_kernel requires the live kernel"
-        )
-
-    if not build_modules:
-        raise RuntimeError(f"Could not find {kernel} modules in build target")
-
-    live_dir = Path(live_modules[0])
-    build_dir = Path(build_modules[0])
-
-    live_version = live_dir.name
-    build_version = build_dir.name
-    live_kernel = live_dir / "vmlinuz"
-    build_kernel = build_root / "boot" / f"vmlinuz-linux-{kernel}"
-
-    if live_version != build_version and not allow_version_mismatch:
-        logger.warning(
-            f"Live USB kernel {live_version} differs from repository kernel "
-            f"{build_version}; keeping the repository kernel"
-        )
-        return
-
-    if not live_kernel.is_file() or not build_kernel.is_file():
-        logger.warning(
-            f"Kernel image is missing for {build_version}; keeping the repository kernel"
-        )
-        return
-
-    # Repositories can rebuild a kernel without changing its package version.
-    # Compare the actual image so a known-good live-USB build is not skipped
-    # merely because both module directories have the same version name.
-    if live_version == build_version and filecmp.cmp(
-        live_kernel, build_kernel, shallow=False
-    ):
-        logger.info(f"Live USB kernel binary already matches ({live_version}), no replacement needed")
-        return
-
-    if not allow_version_mismatch:
-        logger.warning(
-            "Live USB kernel %s has a different binary from repository kernel %s; "
-            "keeping the repository kernel because DKMS modules require matching headers",
-            live_version,
-            build_version,
-        )
-        return
-
-    logger.info(
-        f"Replacing repo kernel {build_version} with live USB kernel "
-        f"{live_version} (kernel binary differs)"
-    )
-
-    # Replace runtime kernel modules. Do not copy header-owned directories from
-    # the live environment: pacman installs build/ and vdso/ through
-    # linux-cachyos-lts-headers, so copying them first creates unowned-file
-    # conflicts when the headers package is installed later in the build.
-    target_dir = build_dir
-    if live_version != build_version:
-        target_dir = build_root / "usr/lib/modules" / live_version
-        run_cmd(f"rm -rf {build_dir}")
-        logger.warning(
-            f"Using live USB kernel version {live_version} instead of repository "
-            f"version {build_version}; matching repository headers are not available"
-        )
-    run_cmd(f"rm -rf {target_dir}")
-    run_cmd(f"mkdir -p {target_dir}")
-    run_cmd(
-        f"find {live_dir} -mindepth 1 -maxdepth 1 "
-        f"! -name build ! -name source ! -name vdso "
-        f"-exec cp -a -- {{}} {target_dir}/ \\;"
-    )
-
-    # Replace vmlinuz on the boot partition (boot files use linux- prefix)
-    run_cmd(f"cp {live_kernel} {build_kernel}")
-
 
 def _copy_package_configs(hostname: HostName) -> None:
     """Bootstrap and copy package manager configs to the build target."""

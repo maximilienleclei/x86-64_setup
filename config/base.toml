@@ -9,7 +9,6 @@ persisting_dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
-    "/var/lib/arch-setup",   # Kernel policy, retained artifacts, and boot-assessment state
     "/var/log/boot",
     "/var/log/journal",
     "~/.cache/containers/",

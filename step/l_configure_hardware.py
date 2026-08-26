@@ -174,12 +174,9 @@ def _verify_kernel_package_pair(kernel: str) -> None:
 def _setup_apple_battery(kernel: str) -> None:
     """Make the patched Apple battery driver load in the installed system.
 
-    When build.py update --usb_kernel selects a live USB kernel, the MacBook
-    build may use it while installing headers from the repositories. CachyOS
-    can publish those with the same kernel version but different BTF data.
-    DKMS consequently builds valid modules that the running kernel rejects
-    with a failed BTF validation. Normal updates do not consult the live USB;
-    a persisted pin is restored later in the build when one is active.
+    CachyOS can publish kernel and header packages with the same version but
+    different build metadata. DKMS consequently builds valid-looking modules
+    that the running kernel rejects with a failed BTF validation.
 
     The kernel and header package build identities are checked before the
     modules are finalized. BTF is debug metadata and is not needed by

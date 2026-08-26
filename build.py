@@ -1,4 +1,3 @@
-import argparse
 import getpass
 import logging
 import os
@@ -27,12 +26,6 @@ from step import (
 )
 from config.loader import load_config
 from config.util import detect_hostname
-from step.kernel_policy import (
-    KernelMode,
-    finalize_kernel_policy,
-    preserve_active_kernel,
-    prepare_for_build,
-)
 from util.build_logging import (
     finish_build_logging,
     initialize_build_logging,
@@ -72,29 +65,11 @@ def unlock_luks(main_disk: str) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Build or update the immutable Arch system."
-    )
-    parser.add_argument("mode", choices=("install", "update"))
-    kernel_group = parser.add_mutually_exclusive_group()
-    kernel_group.add_argument(
-        "--usb_kernel",
-        action="store_true",
-        help="Use the live USB kernel and persist it as the kernel pin.",
-    )
-    kernel_group.add_argument(
-        "--latest_kernel",
-        action="store_true",
-        help="Clear an active kernel pin and trial the repository's latest kernel.",
-    )
-    args = parser.parse_args()
-    mode = args.mode
-    if mode == "install" and (args.usb_kernel or args.latest_kernel):
-        parser.error("kernel policy flags are only valid with update")
+    if len(sys.argv) != 2 or sys.argv[1] not in ("install", "update"):
+        print("Usage: sudo python build.py <install|update>")
+        sys.exit(1)
 
-    kernel_mode: KernelMode = (
-        "usb" if args.usb_kernel else "latest" if args.latest_kernel else "normal"
-    )
+    mode = sys.argv[1]
 
     if os.geteuid() != 0:
         logger.error("This script must be run with sudo")
@@ -120,17 +95,10 @@ if __name__ == "__main__":
         c_mount_persisting_dirs(
             config.persisting_dirs, config.username, config.legacy_username
         )
-        prepare_for_build(
-            config.kernel,
-            kernel_mode,
-            install=mode == "install",
-        )
-        if mode == "update":
-            preserve_active_kernel(config.kernel, config.main_disk)
         build_log_path = promote_build_log(BUILD_ROOT / "var/log/boot/arch-setup")
         if build_log_path:
             logger.info(f"Automatic build transcript: {build_log_path}")
-        d_setup_os_core(config.packages.core, config.hostname, kernel_mode)
+        d_setup_os_core(config.packages.core, config.hostname)
         e_enable_persistence_service()
         f_setup_bootloader(config.main_disk, config.kernel)
         g_setup_user(
@@ -169,17 +137,6 @@ if __name__ == "__main__":
         # bind mounts from @persist active, so this fixes both @build and @persist.
         from util.shell import chroot
         chroot(f"chown -R --from=root:root {config.username}:{config.username} /home/{config.username}")
-
-        # This is intentionally the last mutating build step. The state file
-        # and boot-counted entries are only staged after every root step has
-        # succeeded, so a failed build keeps the old boot selection intact.
-        finalize_kernel_policy(
-            config.main_disk,
-            config.kernel,
-            config.hostname,
-            kernel_mode,
-            install=mode == "install",
-        )
 
         success = True
         logger.info(f"Arch {mode} complete!")

@@ -1,16 +1,64 @@
 from pathlib import Path
+from util.misc import get_partition
 from util.shell import run_cmd, chroot, write_file, build_path, BUILD_ROOT
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
 def f_setup_bootloader(main_disk: str, kernel: str) -> None:
-    """Install bootloader support and generate the build's initramfs."""
-    del main_disk, kernel
+    """Set up systemd-boot, its Arch entry, and the build's initramfs."""
     chroot("bootctl install")
+    _configure_loader()
+    _create_boot_entry(main_disk, kernel)
     _install_impermanence_hooks()
     _configure_mkinitcpio()
     chroot("mkinitcpio -P")
+
+
+def _configure_loader() -> None:
+    """Configure systemd-boot loader settings."""
+    loader_conf = """default arch.conf
+timeout 10
+console-mode max
+editor yes
+"""
+    write_file(build_path("/boot/loader/loader.conf"), loader_conf)
+
+
+def _create_boot_entry(main_disk: str, kernel: str) -> None:
+    """Create the standard boot entry with LUKS and btrfs configuration."""
+    partition = get_partition(main_disk, 2)
+    boot_partition = get_partition(main_disk, 1)
+    run_cmd(f"blkid -s UUID -o value {partition} > /tmp/luks_uuid")
+    with open("/tmp/luks_uuid") as file:
+        luks_uuid = file.read().strip()
+    run_cmd("rm /tmp/luks_uuid")
+
+    # The EFI UUID lets the bootlog initcpio hook write diagnostics before
+    # LUKS is unlocked. It is intentionally separate from the encrypted root.
+    run_cmd(f"blkid -s UUID -o value {boot_partition} > /tmp/boot_uuid")
+    with open("/tmp/boot_uuid") as file:
+        boot_uuid = file.read().strip()
+    run_cmd("rm /tmp/boot_uuid")
+
+    options = (
+        f"bootlog=UUID={boot_uuid} rd.log=all rd.debug "
+        f"cryptdevice=UUID={luks_uuid}:root:allow-discards "
+        "root=/dev/mapper/root rootflags=subvol=@ rw"
+    )
+
+    microcode_images = sorted((BUILD_ROOT / "boot").glob("*-ucode.img"))
+    initrd_lines = "\n".join(f"initrd  /{image.name}" for image in microcode_images)
+    initramfs_line = f"initrd  /initramfs-{kernel}.img"
+    if initrd_lines:
+        initrd_lines += "\n"
+
+    boot_entry = f"""title   Arch
+linux   /vmlinuz-{kernel}
+{initrd_lines}{initramfs_line}
+options {options}
+"""
+    write_file(build_path("/boot/loader/entries/arch.conf"), boot_entry)
 
 
 def _install_impermanence_hooks() -> None:

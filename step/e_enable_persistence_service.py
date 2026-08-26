@@ -1,4 +1,3 @@
-from step.kernel_policy import install_kernel_health_service
 from util.shell import chroot, write_file, build_path
 
 
@@ -9,7 +8,6 @@ def e_enable_persistence_service() -> None:
     """
     _install_persist_mount_service()
     _install_initramfs_log_capture_service()
-    install_kernel_health_service()
 
 
 def _install_persist_mount_service() -> None:
