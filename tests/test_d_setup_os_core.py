@@ -27,6 +27,10 @@ class OsCoreTests(unittest.TestCase):
             command for command in commands if "cachyos-keyring" in command
         )
         self.assertIn("https://mirror.cachyos.org", os_core._CACHYOS_BOOTSTRAP_CONFIG)
+        self.assertIn(
+            "--overwrite '/usr/share/pacman/keyrings/*'",
+            bootstrap_install,
+        )
         self.assertIn("cachyos-mirrorlist", bootstrap_install)
         self.assertIn("cachyos-v3-mirrorlist", bootstrap_install)
         self.assertIn("cachyos-v4-mirrorlist", bootstrap_install)

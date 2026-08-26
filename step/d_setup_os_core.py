@@ -292,7 +292,8 @@ def _bootstrap_cachyos_packages() -> None:
 
         packages = " ".join(_CACHYOS_BOOTSTRAP_PACKAGES)
         run_cmd(
-            f"pacman --config {config_path} -Sy --noconfirm --needed {packages}"
+            f"pacman --config {config_path} -Sy --noconfirm --needed "
+            f"--overwrite '/usr/share/pacman/keyrings/*' {packages}"
         )
         run_cmd("pacman-key --populate archlinux cachyos")
     finally:
