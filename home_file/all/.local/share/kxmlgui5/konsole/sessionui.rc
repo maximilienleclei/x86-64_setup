@@ -1,6 +1,7 @@
 <?xml version='1.0'?>
 <!DOCTYPE gui SYSTEM 'kpartgui.dtd'>
-<gui name="session" version="1">
+<gui name="session" version="2">
+  <Menu name="session-popup-menu" noMerge="1" deleted="true"/>
   <ActionProperties scheme="Default">
     <Action name="edit_copy" shortcut="Ctrl+C"/>
     <Action name="edit_paste" shortcut="Ctrl+V"/>
