@@ -97,10 +97,16 @@ def _install_protonvpn_wrapper() -> None:
 
 
 def _install_nextcloud_wrapper() -> None:
-    """Install Nextcloud wrapper to /usr/local/bin/nextcloud."""
+    """Install Nextcloud wrappers to /usr/local/bin."""
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/Nextcloud.sh"
     write_file(build_path("/usr/local/bin/nextcloud"), wrapper_src.read_text(), mode=0o755)
+    open_url_src = project_root / "app/NextcloudOpenURL.sh"
+    write_file(
+        build_path("/usr/local/bin/nextcloud-open-url"),
+        open_url_src.read_text(),
+        mode=0o755,
+    )
 
 
 def _install_brave_wrapper() -> None:
