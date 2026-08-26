@@ -159,11 +159,6 @@ def _create_app_directories(username: str) -> None:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
-    # Keep cloud clients in the shared persistent cloud directory instead of
-    # their default top-level folders in the user's home directory.
-    for cloud_app in ["dropbox", "nextcloud", "proton_drive"]:
-        (home / f"cloud/{cloud_app}").mkdir(parents=True, exist_ok=True)
-
     # Keep the game launcher and emulator homes inside Dropbox's game tree.
     video_game_root = home / "cloud/dropbox/video_game"
     (video_game_root / "interface").mkdir(parents=True, exist_ok=True)
