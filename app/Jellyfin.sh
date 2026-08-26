@@ -1,8 +1,9 @@
 #!/bin/bash
-mkdir -p ~/local/app/Jellyfin/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
+mkdir -p ~/app/Jellyfin/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
+storage_root=~/mnt
 
 storage_binds=()
-for dir in ~/local/storage/*/watch; do
+for dir in "$storage_root"/*/watch; do
   [ -d "$dir" ] && storage_binds+=(--mount "type=bind,src=$dir,dst=$dir,ro")
 done
 
@@ -10,9 +11,9 @@ exec podman run --rm --replace \
   --name jellyfin \
   --network=host \
   --entrypoint /jellyfin/jellyfin \
-  -v ~/local/app/Jellyfin/.config/jellyfin:/config \
-  -v ~/local/app/Jellyfin/.local/share/jellyfin:/data \
-  -v ~/local/app/Jellyfin/.cache/jellyfin:/cache \
+  -v ~/app/Jellyfin/.config/jellyfin:/config \
+  -v ~/app/Jellyfin/.local/share/jellyfin:/data \
+  -v ~/app/Jellyfin/.cache/jellyfin:/cache \
   "${storage_binds[@]}" \
   docker.io/jellyfin/jellyfin \
   --webdir /jellyfin/jellyfin-web \

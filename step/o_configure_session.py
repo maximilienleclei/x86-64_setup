@@ -1,3 +1,4 @@
+from config.config import storage_mount_path
 from util.shell import chroot, write_file, build_path, user_home, HostName
 
 
@@ -191,7 +192,7 @@ def _setup_dolphin_places(username: str, main_disk_name: str) -> None:
     for idx, (title, href, icon, is_system) in enumerate(defaults):
         bookmarks += _xbel_bookmark(title, href, icon, f"default/{idx}", is_system)
 
-    storage_href = f"file://{home}/local/storage/{main_disk_name}"
+    storage_href = f"file://{storage_mount_path(username, main_disk_name)}"
     bookmarks += _xbel_bookmark(
         main_disk_name, storage_href, "drive-harddisk", "storage/0", False
     )

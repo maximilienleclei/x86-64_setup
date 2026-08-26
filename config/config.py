@@ -2,6 +2,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from config.util import detect_hostname
 
+STORAGE_MOUNT_ROOT = "mnt"
+
+
+def storage_mount_path(username: str, raw_name: str) -> str:
+    """Return the absolute mount path for a raw device name."""
+    return f"/home/{username}/{STORAGE_MOUNT_ROOT}/{raw_name}"
+
+
 @dataclass
 class PackagesConfig:
     core: list[str]
@@ -21,7 +29,7 @@ class VolumeStorageConfig:
         return Path(self.path).name
 
     def __post_init__(self) -> None:
-        self.mount_point = f"~/local/storage/{self.raw_name}"
+        self.mount_point = f"~/{STORAGE_MOUNT_ROOT}/{self.raw_name}"
 
 
 @dataclass

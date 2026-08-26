@@ -1,5 +1,5 @@
 #!/bin/bash
-CLAUDE_HOME="/home/max/local/app/claude"
+CLAUDE_HOME="/home/max/app/claude"
 HOST_XDG_CONFIG_HOME="/home/max/.config"
 HOST_XDG_DATA_HOME="/home/max/.local/share"
 CLAUDE_BIN="$CLAUDE_HOME/.local/bin/claude"

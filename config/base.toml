@@ -26,7 +26,8 @@ persisting_dirs = [
     "~/.pki",
     "~/.ssh",
     "~/cloud",
-    "~/local",
+    "~/app",
+    "~/mnt",
 ]
 
 [packages]

@@ -1,6 +1,7 @@
 import logging
 from typing import TYPE_CHECKING
 
+from config.config import storage_mount_path
 from util.shell import chroot, write_file, build_path
 
 if TYPE_CHECKING:
@@ -19,7 +20,7 @@ def p_setup_storage(
     usb_devices: list[tuple[str, str, str]] = []
 
     # Mount the @storage subvolume using the raw main-disk identifier.
-    mount_point = f"/home/{username}/local/storage/{main_disk_name}"
+    mount_point = storage_mount_path(username, main_disk_name)
     chroot(f"mkdir -p {mount_point}")
     chroot(f"chown {username}:{username} {mount_point}")
     storage_mount_points.append(mount_point)

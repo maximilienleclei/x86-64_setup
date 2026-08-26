@@ -1,18 +1,18 @@
 #!/bin/bash
 
-mkdir -p ~/local/app/Brave
+mkdir -p ~/app/Brave
 
 # All Brave launches share one per-user runtime directory so Chromium's
 # SingletonSocket remains reachable when a second wrapper invocation opens a
 # URL (for example, when Codex starts an OAuth login).
-brave_runtime_dir="${XDG_RUNTIME_DIR:-$HOME/local/app/Brave/.runtime}/brave"
+brave_runtime_dir="${XDG_RUNTIME_DIR:-$HOME/app/Brave/.runtime}/brave"
 mkdir -p "$brave_runtime_dir"
 chmod 700 "$brave_runtime_dir"
 
 # Remove stale profile locks only when no Brave process is running. The
 # /opt/brave-bin fallback also detects Brave through bubblewrap's host-side
 # command line when the process name is namespace-local.
-profile_dir="$HOME/local/app/Brave/.config/BraveSoftware/Brave-Browser"
+profile_dir="$HOME/app/Brave/.config/BraveSoftware/Brave-Browser"
 brave_is_running() {
   pgrep -u "$UID" -x brave >/dev/null 2>&1 ||
     pgrep -u "$UID" -f '[/]opt/brave-bin/brave' >/dev/null 2>&1
@@ -226,7 +226,7 @@ exec bwrap \
   --ro-bind /etc/ssl /etc/ssl \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   "${brave_policy_binds[@]}" \
-  --bind /home/max/local/app/Brave /home/max \
+  --bind /home/max/app/Brave /home/max \
   --bind /home/max/Downloads /home/max/Downloads \
   --bind "$brave_runtime_dir" /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \

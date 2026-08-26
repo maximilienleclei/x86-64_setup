@@ -47,7 +47,7 @@ class LegionTests(unittest.TestCase):
         self.assertEqual(storage.raw_name, "nvme-KINGSTON_SNV3S1000G_ABC-part1")
         self.assertEqual(
             storage.mount_point,
-            "~/local/storage/nvme-KINGSTON_SNV3S1000G_ABC-part1",
+            "~/mnt/nvme-KINGSTON_SNV3S1000G_ABC-part1",
         )
 
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-mkdir -p ~/local/app/ProtonVPN
+mkdir -p ~/app/ProtonVPN
 
 # Dynamically resolve GPU sysfs paths
 gpu_binds=()
@@ -94,7 +94,7 @@ exec bwrap \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   --ro-bind /etc/passwd /etc/passwd \
   --ro-bind /etc/group /etc/group \
-  --bind ~/local/app/ProtonVPN /home/max \
+  --bind ~/app/ProtonVPN /home/max \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \

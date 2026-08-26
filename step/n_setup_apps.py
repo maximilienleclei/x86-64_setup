@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from config.config import STORAGE_MOUNT_ROOT, storage_mount_path
 from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
 
 if TYPE_CHECKING:
@@ -155,7 +156,7 @@ def _create_app_directories(username: str) -> None:
 
     # Create directories for sandboxed applications
     for app in ["Nextcloud", "ProtonVPN", "Steam"]:
-        app_home = home / f"local/app/{app}"
+        app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
     # Keep cloud clients in the shared persistent cloud directory instead of
@@ -172,8 +173,8 @@ def _create_app_directories(username: str) -> None:
 
 def _install_native_cli_tools(username: str) -> None:
     """Install native Claude Code and Codex CLI builds into persistent app homes."""
-    claude_home = f"/home/{username}/local/app/claude"
-    codex_home = f"/home/{username}/local/app/codex"
+    claude_home = f"/home/{username}/app/claude"
+    codex_home = f"/home/{username}/app/codex"
 
     chroot_user(f"mkdir -p {claude_home} {codex_home}", username)
     chroot_user(
@@ -197,7 +198,7 @@ def _remove_codex_installer_path(username: str) -> None:
     CODEX_HOME to the app-local directory.
     """
     home = user_home(username)
-    codex_path_line = f'export PATH="/home/{username}/local/app/codex/bin:$PATH"'
+    codex_path_line = f'export PATH="/home/{username}/app/codex/bin:$PATH"'
     start_marker = "# >>> Codex installer >>>"
     end_marker = "# <<< Codex installer <<<"
 
@@ -252,9 +253,9 @@ LookAndFeelPackage=org.kde.breezedark.desktop
     content = color_scheme.read_text() + kde_settings
 
     for app in ["Nextcloud", "Steam"]:
-        write_file(home / f"local/app/{app}/.config/kdeglobals", content)
+        write_file(home / f"app/{app}/.config/kdeglobals", content)
 
-    chroot(f"chown -R {username}:{username} /home/{username}/local/app")
+    chroot(f"chown -R {username}:{username} /home/{username}/app")
 
 
 def _setup_steam_library_dirs(
@@ -269,7 +270,7 @@ def _setup_steam_library_dirs(
         storage_names.insert(0, main_disk_name)
 
     for storage_name in storage_names:
-        (home / f"local/app/Steam/local/storage/{storage_name}/play/steam").mkdir(
+        (home / f"app/Steam/{STORAGE_MOUNT_ROOT}/{storage_name}/play/steam").mkdir(
             parents=True, exist_ok=True
         )
 
@@ -339,7 +340,7 @@ def _setup_qbittorrent(
 ) -> None:
     """Configure qBittorrent with one category per raw device name."""
     home = user_home(username)
-    app_home = home / "local/app/qBittorrent"
+    app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
 
     storage_names = [storage.raw_name for storage in volume_storage]
@@ -354,7 +355,7 @@ def _setup_qbittorrent(
 
     _setup_qbittorrent_service(username, home)
 
-    chroot(f"chown -R {username}:{username} /home/{username}/local/app/qBittorrent")
+    chroot(f"chown -R {username}:{username} /home/{username}/app/qBittorrent")
 
 
 def _setup_qbittorrent_service(username: str, home: Path) -> None:
@@ -395,7 +396,7 @@ def _generate_webui_password_hash(password: str = "adminadmin") -> str:
 def _generate_categories(username: str, storage_names: list[str]) -> dict:
     """Generate categories.json keyed by raw device names."""
     return {
-        storage_name: {"save_path": f"/home/{username}/local/storage/{storage_name}"}
+        storage_name: {"save_path": storage_mount_path(username, storage_name)}
         for storage_name in storage_names
     }
 
@@ -406,7 +407,7 @@ def _generate_qbittorrent_conf(username: str, storage_names: list[str]) -> str:
     Enables the local Web UI. GUI state (@ByteArray, @Size) is omitted —
     qBittorrent generates it on first launch.
     """
-    default_save = f"/home/{username}/local/storage/{storage_names[0]}"
+    default_save = storage_mount_path(username, storage_names[0])
 
     return f"""[Application]
 FileLogger\\Age=1

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-mkdir -p ~/local/app/Steam
+mkdir -p ~/app/Steam
 
 # Dynamically resolve GPU sysfs paths
 gpu_binds=()
@@ -64,12 +64,13 @@ done
 
 # Dynamically resolve Steam library directories from raw device names.
 steam_lib_binds=()
-for dir in ~/local/storage/*/play/steam; do
+storage_root=~/mnt
+for dir in "$storage_root"/*/play/steam; do
   [ -d "$dir" ] && steam_lib_binds+=(--bind "$dir" "$dir")
 done
 
 # Custom Proton prefixes (used via STEAM_COMPAT_DATA_PATH in launch options)
-prefix_dir=~/local/proton_prefixes
+prefix_dir=~/app/proton_prefixes
 [ -d "$prefix_dir" ] && steam_lib_binds+=(--bind "$prefix_dir" "$prefix_dir")
 
 # X11/XAuth binds (optional — not available on gamescope/Wayland-only sessions)
@@ -169,7 +170,7 @@ exec bwrap \
   --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
   --ro-bind /etc/ld.so.conf /etc/ld.so.conf \
   --ro-bind /etc/ld.so.conf.d /etc/ld.so.conf.d \
-  --bind ~/local/app/Steam /home/max \
+  --bind ~/app/Steam /home/max \
   "${steam_lib_binds[@]}" \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
