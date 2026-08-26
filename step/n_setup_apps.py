@@ -111,21 +111,25 @@ def _install_nextcloud_wrapper() -> None:
 
 
 def _setup_dropbox_autostart(username: str) -> None:
-    """Start Dropbox automatically in the user's graphical session."""
+    """Enable Dropbox's packaged user service for session startup."""
     home = user_home(username)
+
+    # The packaged service uses Dropbox's Ayatana tray integration and
+    # restarts the client after an unexpected exit.  Do not also launch the
+    # desktop file: two Dropbox startup paths can race over the same client
+    # state and the generated XDG unit has no restart policy.
     autostart_path = home / ".config/autostart/dropbox.desktop"
-    autostart_content = """[Desktop Entry]
-Type=Application
-Name=Dropbox
-Comment=A free service that lets you bring your photos, docs, and videos anywhere and share them easily.
-Exec=/usr/bin/dropbox
-Icon=dropbox
-Terminal=false
-StartupNotify=false
-Categories=Network;
-"""
-    write_file(autostart_path, autostart_content)
-    chroot(f"chown {username}:{username} /home/{username}/.config/autostart/dropbox.desktop")
+    if autostart_path.exists() or autostart_path.is_symlink():
+        autostart_path.unlink()
+
+    wants_dir = home / ".config/systemd/user/default.target.wants"
+    wants_dir.mkdir(parents=True, exist_ok=True)
+    symlink_path = wants_dir / "dropbox.service"
+    if symlink_path.exists() or symlink_path.is_symlink():
+        symlink_path.unlink()
+    symlink_path.symlink_to("/usr/lib/systemd/user/dropbox.service")
+
+    chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
 
 
 def _install_brave_wrapper() -> None:
