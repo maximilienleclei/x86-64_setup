@@ -5,6 +5,15 @@ has_payload() {
     [[ -f "$1/build.py" && -f "$1/live_install.sh" ]]
 }
 
+# The ISO build environment also invokes the standard coreutils `install`
+# command while installing packages and generating initramfs files. Since the
+# live workflow intentionally uses this name as its one user-facing command,
+# delegate any normal install invocation to the absolute coreutils path. A
+# bare `install`, or an explicit arch_setup payload directory, starts our
+# workflow below.
+if [[ $# -gt 0 ]] && { [[ $# -ne 1 ]] || ! has_payload "$1"; }; then
+    exec /usr/bin/install "$@"
+fi
 
 remount_boot_media_rw() {
     local boot_media="/run/archiso/bootmnt"
