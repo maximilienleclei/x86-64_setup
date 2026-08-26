@@ -282,9 +282,9 @@ def _setup_steam_library_dirs(
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
 ) -> None:
-    """Create raw-device mount directories inside Steam's sandbox home."""
+    """Create storage mount directories inside Steam's sandbox home."""
     home = user_home(username)
-    storage_names = [storage.raw_name for storage in volume_storage]
+    storage_names = [storage.directory_name for storage in volume_storage]
     if main_disk_name not in storage_names:
         storage_names.insert(0, main_disk_name)
 
@@ -357,12 +357,12 @@ def _setup_qbittorrent(
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
 ) -> None:
-    """Configure qBittorrent with one category per raw device name."""
+    """Configure qBittorrent with one category per storage mount name."""
     home = user_home(username)
     app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
 
-    storage_names = [storage.raw_name for storage in volume_storage]
+    storage_names = [storage.directory_name for storage in volume_storage]
     if main_disk_name not in storage_names:
         storage_names.insert(0, main_disk_name)
 
@@ -413,7 +413,7 @@ def _generate_webui_password_hash(password: str = "adminadmin") -> str:
 
 
 def _generate_categories(username: str, storage_names: list[str]) -> dict:
-    """Generate categories.json keyed by raw device names."""
+    """Generate categories.json keyed by storage mount names."""
     return {
         storage_name: {"save_path": storage_mount_path(username, storage_name)}
         for storage_name in storage_names

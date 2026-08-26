@@ -38,7 +38,7 @@ class LegionTests(unittest.TestCase):
         self.assertIn("nvidia-prime", profile["packages"]["extra"])
         self.assertIn("vulkan-radeon", profile["packages"]["extra"])
 
-    def test_storage_mount_name_comes_from_raw_device_id(self) -> None:
+    def test_storage_mount_name_falls_back_to_raw_device_id(self) -> None:
         storage = VolumeStorageConfig(
             path="/dev/disk/by-id/nvme-KINGSTON_SNV3S1000G_ABC-part1",
             filesystem="btrfs",
@@ -49,6 +49,16 @@ class LegionTests(unittest.TestCase):
             storage.mount_point,
             "~/mnt/nvme-KINGSTON_SNV3S1000G_ABC-part1",
         )
+
+    def test_storage_mount_name_can_be_configured(self) -> None:
+        storage = VolumeStorageConfig(
+            path="/dev/disk/by-id/ata-KINGSTON_SA400S37480G_SERIAL-part1",
+            filesystem="btrfs",
+            mount_name="SATA_SSD_480GB",
+        )
+
+        self.assertEqual(storage.directory_name, "SATA_SSD_480GB")
+        self.assertEqual(storage.mount_point, "~/mnt/SATA_SSD_480GB")
 
 
 if __name__ == "__main__":

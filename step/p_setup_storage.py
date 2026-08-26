@@ -15,7 +15,7 @@ def p_setup_storage(
     main_disk_name: str,
     username: str,
 ) -> None:
-    """Mount configured volumes using names derived from their device paths."""
+    """Mount configured volumes using their configured storage names."""
     storage_mount_points: list[str] = []
     usb_devices: list[tuple[str, str, str]] = []
 

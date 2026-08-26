@@ -92,6 +92,7 @@ extra = [
 [[volume_storage]]
 path = "/dev/disk/by-id/usb-Seagate_One_Touch_w_PW_00000000NAE3M9PS-0:0-part1"
 filesystem = "ext4"
+mount_name = "USB_HDD_2000GB"
 
 [[volume_storage]]
 path = "/dev/disk/by-id/usb-Generic_MassStorageClass_000000001536-0:1-part1"

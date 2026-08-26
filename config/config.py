@@ -5,9 +5,9 @@ from config.util import detect_hostname
 STORAGE_MOUNT_ROOT = "mnt"
 
 
-def storage_mount_path(username: str, raw_name: str) -> str:
-    """Return the absolute mount path for a raw device name."""
-    return f"/home/{username}/{STORAGE_MOUNT_ROOT}/{raw_name}"
+def storage_mount_path(username: str, storage_name: str) -> str:
+    """Return the absolute mount path for a storage directory name."""
+    return f"/home/{username}/{STORAGE_MOUNT_ROOT}/{storage_name}"
 
 
 @dataclass
@@ -21,6 +21,7 @@ class VolumeStorageConfig:
     path: str
     filesystem: str
     mount_options: str | None = None
+    mount_name: str | None = None
     mount_point: str = field(init=False)
 
     @property
@@ -28,8 +29,13 @@ class VolumeStorageConfig:
         """Return the device name encoded by the configured device path."""
         return Path(self.path).name
 
+    @property
+    def directory_name(self) -> str:
+        """Return the configured mount directory name or raw device name."""
+        return self.mount_name or self.raw_name
+
     def __post_init__(self) -> None:
-        self.mount_point = f"~/{STORAGE_MOUNT_ROOT}/{self.raw_name}"
+        self.mount_point = f"~/{STORAGE_MOUNT_ROOT}/{self.directory_name}"
 
 
 @dataclass
