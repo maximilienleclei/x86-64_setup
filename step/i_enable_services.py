@@ -16,23 +16,23 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     home = user_home(username)
     mask_dir = home / ".config/systemd/user"
     mask_dir.mkdir(parents=True, exist_ok=True)
-    # GNOME Keyring provides Secret Service for applications such as Proton VPN.
-    # Keep KWallet's native D-Bus API available for KDE applications.
-    keyring_socket = mask_dir / "gnome-keyring-daemon.socket"
-    if keyring_socket.is_symlink() or keyring_socket.is_file():
-        keyring_socket.unlink()
+    # Use KWallet as the single active Secret Service provider. KDE applications
+    # use KWallet natively, while Proton VPN and other cross-desktop clients use
+    # KWallet's Secret Service compatibility service. GNOME Keyring remains
+    # package-installed only when Proton/QtKeychain dependencies require it.
+    for unit_name in ("gnome-keyring-daemon.socket", "gnome-keyring-daemon.service"):
+        unit_path = mask_dir / unit_name
+        if unit_path.exists() or unit_path.is_symlink():
+            unit_path.unlink()
+        unit_path.symlink_to("/dev/null")
 
-    # KDE's Secret Service bridge currently crashes while Proton VPN stores its
-    # login token. Use GNOME Keyring for Secret Service and retain KWallet for
-    # KDE-native wallet clients. KDE documents these settings as the supported
-    # migration path to a third-party Secret Service provider.
     chroot_user(
-        "kwriteconfig6 --file kwalletrc --group KSecretD --key Enabled false",
+        "kwriteconfig6 --file kwalletrc --group KSecretD --key Enabled true",
         username,
     )
     chroot_user(
         "kwriteconfig6 --file kwalletrc --group Migration "
-        "--key MigrateTo3rdParty true",
+        "--key MigrateTo3rdParty false",
         username,
     )
     # Document portal creates unwanted ~/.var/app/ directories for flatpak
