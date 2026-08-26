@@ -57,6 +57,7 @@ extra = [
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
+    "libappindicator",      # Dropbox tray integration under KDE Plasma
     "kate",
     "konsole",
     "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)

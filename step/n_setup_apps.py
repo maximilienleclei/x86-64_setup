@@ -28,6 +28,7 @@ def n_setup_apps(
     _install_code_wrapper()
     _install_protonvpn_wrapper()
     _install_nextcloud_wrapper()
+    _setup_dropbox_autostart(username)
     _install_brave_wrapper()
     _install_brave_policies()
     _create_app_directories(username)
@@ -107,6 +108,24 @@ def _install_nextcloud_wrapper() -> None:
         open_url_src.read_text(),
         mode=0o755,
     )
+
+
+def _setup_dropbox_autostart(username: str) -> None:
+    """Start Dropbox automatically in the user's graphical session."""
+    home = user_home(username)
+    autostart_path = home / ".config/autostart/dropbox.desktop"
+    autostart_content = """[Desktop Entry]
+Type=Application
+Name=Dropbox
+Comment=A free service that lets you bring your photos, docs, and videos anywhere and share them easily.
+Exec=/usr/bin/dropbox
+Icon=dropbox
+Terminal=false
+StartupNotify=false
+Categories=Network;
+"""
+    write_file(autostart_path, autostart_content)
+    chroot(f"chown {username}:{username} /home/{username}/.config/autostart/dropbox.desktop")
 
 
 def _install_brave_wrapper() -> None:
