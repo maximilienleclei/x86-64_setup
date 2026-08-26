@@ -1,4 +1,6 @@
 import logging
+import shutil
+from pathlib import Path
 
 from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
@@ -19,6 +21,9 @@ _PROTON_VPN_PACKAGES = (
 )
 
 _AUR_GPG_HOME = "/var/tmp/arch-setup-aur-gnupg"
+_QCA_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/qca-qt6"
+_QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
+_QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
@@ -27,6 +32,7 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     chroot(f"chown -R {username}:{username} /home/{username}")
     _paru_install(extra_packages, username)
     _install_supported_protonvpn_stack()
+    _install_qca_openssl_compatibility_package(username)
 
 
 def _mount_cache_dirs(username: str) -> None:
@@ -131,6 +137,53 @@ def _protonvpn_version_is_supported() -> bool:
     command = (
         "sh -c 'version=$(pacman -Q proton-vpn-gtk-app | cut -d\" \" -f2); "
         f"test \"$(vercmp \"$version\" \"{_PROTON_VPN_MIN_VERSION}\")\" -ge 0'"
+    )
+    result = chroot(command, exit_on_non_zero_returncode=False)
+    return result.returncode == 0
+
+
+def _install_qca_openssl_compatibility_package(username: str) -> None:
+    """Build qca-qt6 with the OpenSSL 3 provider-ordering fix.
+
+    KWallet's Secret Service daemon loads QCA's OpenSSL plugin during wallet
+    startup. With OpenSSL 3.6, qca-qt6 2.3.10-8 can load the legacy provider
+    without first retaining the default provider, which leaves cipher setup
+    without an implementation and crashes ksecretd. The upstream fix is
+    small and is kept as a source patch until the distribution package
+    contains it.
+    """
+    if not _qca_compatibility_package_is_needed():
+        return
+
+    if not _QCA_PACKAGE_SOURCE.is_dir():
+        raise RuntimeError(
+            f"Missing local qca-qt6 package source: {_QCA_PACKAGE_SOURCE}"
+        )
+
+    package_target = build_path(_QCA_PACKAGE_TARGET)
+    if package_target.exists():
+        shutil.rmtree(package_target)
+    shutil.copytree(_QCA_PACKAGE_SOURCE, package_target, dirs_exist_ok=True)
+    try:
+        chroot(f"chown -R {username}:{username} {_QCA_PACKAGE_TARGET}")
+        chroot_user(
+            f"cd {_QCA_PACKAGE_TARGET} && makepkg --cleanbuild --syncdeps --noconfirm",
+            username,
+        )
+        chroot(
+            "sh -c 'pacman -U --noconfirm "
+            f"{_QCA_PACKAGE_TARGET}/qca-qt6-*.pkg.tar.zst'"
+        )
+    finally:
+        shutil.rmtree(package_target, ignore_errors=True)
+
+
+def _qca_compatibility_package_is_needed() -> bool:
+    """Return whether qca-qt6 predates the locally patched package."""
+    command = (
+        "sh -c 'version=$(pacman -Q qca-qt6 2>/dev/null | cut -d\" \" -f2); "
+        f"test -z \"$version\" || test \"$(vercmp \"$version\" "
+        f'"{_QCA_COMPATIBILITY_VERSION}")\" -lt 0\''
     )
     result = chroot(command, exit_on_non_zero_returncode=False)
     return result.returncode == 0

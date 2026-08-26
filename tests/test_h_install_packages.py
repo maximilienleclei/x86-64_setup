@@ -1,0 +1,78 @@
+import importlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+h_install_packages = importlib.import_module("step.h_install_packages")
+
+
+class PackageInstallTests(unittest.TestCase):
+    def test_qca_package_recipe_contains_default_provider_fix(self) -> None:
+        package_dir = Path(__file__).parent.parent / "package/qca-qt6"
+        pkgbuild = (package_dir / "PKGBUILD").read_text()
+        patch_text = (
+            package_dir / "qca-qt6-openssl-default-provider.patch"
+        ).read_text()
+
+        self.assertIn("pkgname=qca-qt6", pkgbuild)
+        self.assertIn("pkgrel=8.1", pkgbuild)
+        self.assertIn("qca-qt6-openssl-default-provider.patch", pkgbuild)
+        self.assertIn('OSSL_PROVIDER_try_load(nullptr, "default", 1);', patch_text)
+        self.assertNotIn("SKIP", pkgbuild)
+
+    def test_qca_compatibility_build_copies_and_installs_local_package(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            (source / "PKGBUILD").write_text("pkgname=qca-qt6\n")
+            build_root = root / "build"
+
+            with (
+                patch.object(h_install_packages, "_QCA_PACKAGE_SOURCE", source),
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(h_install_packages, "chroot") as chroot,
+                patch.object(h_install_packages, "chroot_user") as chroot_user,
+                patch.object(h_install_packages.shutil, "rmtree") as rmtree,
+                patch.object(
+                    h_install_packages,
+                    "_qca_compatibility_package_is_needed",
+                    return_value=True,
+                ),
+            ):
+                h_install_packages._install_qca_openssl_compatibility_package("max")
+
+            target = build_root / "var/tmp/arch-setup-qca-qt6"
+            self.assertEqual((target / "PKGBUILD").read_text(), "pkgname=qca-qt6\n")
+            chroot.assert_any_call("chown -R max:max /var/tmp/arch-setup-qca-qt6")
+            chroot.assert_any_call(
+                "sh -c 'pacman -U --noconfirm "
+                "/var/tmp/arch-setup-qca-qt6/qca-qt6-*.pkg.tar.zst'"
+            )
+            rmtree.assert_called_once_with(target, ignore_errors=True)
+            chroot_user.assert_called_once_with(
+                "cd /var/tmp/arch-setup-qca-qt6 && "
+                "makepkg --cleanbuild --syncdeps --noconfirm",
+                "max",
+            )
+
+    def test_qca_compatibility_build_skips_newer_distribution_package(self) -> None:
+        with patch.object(
+            h_install_packages,
+            "chroot",
+            return_value=type("Result", (), {"returncode": 1})(),
+        ) as chroot:
+            self.assertFalse(h_install_packages._qca_compatibility_package_is_needed())
+
+        chroot.assert_called_once()
+        self.assertIn("2.3.10-8.1", chroot.call_args.args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
