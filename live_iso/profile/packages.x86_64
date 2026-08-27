@@ -58,6 +58,7 @@ mediatek-mt7927-dkms
 linux-atm
 linux-firmware
 linux-firmware-marvell
+linux-firmware-realtek
 livecd-sounds
 lsscsi
 lvm2
