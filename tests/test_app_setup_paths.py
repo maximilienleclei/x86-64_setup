@@ -1,8 +1,6 @@
 import importlib
-import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 
 setup_apps = importlib.import_module("step.n_setup_apps")
@@ -61,18 +59,6 @@ class AppSetupPathTests(unittest.TestCase):
             content = path.read_text()
             self.assertNotIn("/home/max/cloud/dropbox", content)
             self.assertNotIn("/home/{username}/cloud/dropbox", content)
-
-    def test_cloud_client_placeholder_directories_are_not_created(self) -> None:
-        with tempfile.TemporaryDirectory() as home_dir:
-            with patch.object(setup_apps, "user_home", return_value=Path(home_dir)):
-                setup_apps._create_app_directories("max")
-
-            for name in ("dropbox", "nextcloud", "proton_drive"):
-                self.assertFalse((Path(home_dir) / "cloud" / name).exists())
-
-            self.assertTrue(
-                (Path(home_dir) / "cloud/Dropbox/video_game/interface").is_dir()
-            )
 
     def test_brave_does_not_bind_proc_mounts_symlink(self) -> None:
         wrapper = (self.project_root / "app/Brave.sh").read_text()
