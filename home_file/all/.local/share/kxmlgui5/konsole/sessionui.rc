@@ -1,6 +1,7 @@
 <?xml version='1.0'?>
 <!DOCTYPE gui SYSTEM 'kpartgui.dtd'>
-<gui name="session" version="2">
+<!-- Keep this override newer than Konsole 26.08's shipped sessionui.rc. -->
+<gui name="session" version="37">
   <Menu name="session-popup-menu" noMerge="1" deleted="true"/>
   <ActionProperties scheme="Default">
     <Action name="edit_copy" shortcut="Ctrl+C"/>
