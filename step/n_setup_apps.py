@@ -178,16 +178,15 @@ def _create_app_directories(username: str) -> None:
     """Create app directories that sandboxed applications expect."""
     home = user_home(username)
 
-    # Create directories for sandboxed applications
+    # Create persistent homes for sandboxed applications.
     for app in ["Nextcloud", "ProtonVPN", "Steam"]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
-    # Keep the game launcher and emulator homes inside Dropbox's game tree.
-    video_game_root = home / "cloud/Dropbox/video_game"
-    (video_game_root / "interface").mkdir(parents=True, exist_ok=True)
+    # Keep emulator homes in the synced game's private configuration tree.
+    video_game_self_root = home / "cloud/Dropbox/video_game/self"
     for emulator in ["Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"]:
-        (video_game_root / f"emulator/{emulator}").mkdir(parents=True, exist_ok=True)
+        (video_game_self_root / emulator).mkdir(parents=True, exist_ok=True)
 
 
 def _install_native_cli_tools(username: str) -> None:
