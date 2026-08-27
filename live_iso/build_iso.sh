@@ -50,6 +50,18 @@ if ! compgen -G "$localrepo/*.pkg.tar.*" >/dev/null; then
     exit 1
 fi
 
+# Git checkouts on filesystems without symlink support can materialize these
+# tracked repository links as text files containing their target names. Recreate
+# the links in the temporary profile so pacman reads the compressed databases.
+for repository_link in arch-setup-live.db arch-setup-live.files; do
+    repository_archive="$localrepo/${repository_link}.tar.gz"
+    if [[ ! -f "$repository_archive" ]]; then
+        echo "Missing local repository database archive: $repository_archive" >&2
+        exit 1
+    fi
+    ln -sfn "${repository_link}.tar.gz" "$localrepo/$repository_link"
+done
+
 # pacman sees the local repository while mkarchiso is running. The source
 # profile uses a placeholder so the repository remains portable inside this
 # checked-in tree.
