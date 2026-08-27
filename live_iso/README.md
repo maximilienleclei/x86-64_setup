@@ -9,6 +9,7 @@ used by `arch_setup`.
 - `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
 - `../install` is the source for the executable live launcher.
 - `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
+- `flash_iso.sh` writes the latest verified build to the dedicated setup USB.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 - `logs/` stores live-install transcripts on the writable USB copy and is
   ignored by Git.
@@ -38,7 +39,9 @@ bash live_iso/build_iso_container.sh
 
 The container recipe is defined by `Containerfile` and
 `builder-packages.txt`. The runtime needs network access and privileged
-container support because `mkarchiso` creates filesystems and boot images.
+container support because `mkarchiso` creates filesystems and boot images. The
+Podman path uses rootful Podman automatically because rootless containers cannot
+perform the mounts required by `mkarchiso`.
 
 The script creates a temporary profile, injects the repository’s launcher,
 builds the live filesystem with `mkarchiso`, adds the repository payload at
@@ -59,6 +62,27 @@ an 8 GB allocation at boot.
 Live installs write their transcript to `arch_setup/logs/` on the USB when
 that folder is writable. The same transcript is also copied to the installed
 system under `/var/log/boot/arch-setup/` after the target filesystem is ready.
+
+## Build and flash the setup USB
+
+The normal Linux workflow is now:
+
+```bash
+bash live_iso/build_iso_container.sh
+bash live_iso/flash_iso.sh --yes
+```
+
+The flash helper selects the newest
+`archlinux-mt7927-setup-*.iso` from `../arch_setup_iso_output`, verifies its
+adjacent `.sha256` file, confirms the USB model and serial, and refuses to
+continue if any partition is mounted. It writes to the dedicated whole-device
+path:
+
+`/dev/disk/by-id/usb-SanDisk_Cruzer_4C530001260517123301-0:0`
+
+The `--yes` option skips the final confirmation after those checks. Omit it to
+review the target and type `FLASH` interactively. This operation overwrites the
+USB; do not substitute a partition path such as `-part1`.
 
 ## Refreshing the Arch base
 
