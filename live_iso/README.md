@@ -69,7 +69,7 @@ The normal Linux workflow is now:
 
 ```bash
 bash live_iso/build_iso_container.sh
-bash live_iso/flash_iso.sh --yes
+sudo bash live_iso/flash_iso.sh --yes
 ```
 
 The flash helper selects the newest
