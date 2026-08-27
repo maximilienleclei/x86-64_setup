@@ -117,9 +117,9 @@
         "lidClosed": false,
         "outputs": [
           { "outputIndex": 0, "enabled": true, "position": { "x": 2560, "y": 0 }, "priority": 2, "replicationSource": "" },
-          { "outputIndex": 1, "enabled": true, "position": { "x": 1280, "y": 0 }, "priority": 1, "replicationSource": "" },
+          { "outputIndex": 1, "enabled": true, "position": { "x": 1280, "y": 0 }, "priority": 0, "replicationSource": "" },
           { "outputIndex": 2, "enabled": false, "position": { "x": 0, "y": 0 }, "priority": 3, "replicationSource": "" },
-          { "outputIndex": 3, "enabled": true, "position": { "x": 0, "y": 0 }, "priority": 0, "replicationSource": "" }
+          { "outputIndex": 3, "enabled": true, "position": { "x": 0, "y": 0 }, "priority": 1, "replicationSource": "" }
         ]
       },
       {
