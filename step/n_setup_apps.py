@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from config.config import STORAGE_MOUNT_ROOT, storage_mount_path
+from config.config import STORAGE_MOUNT_ROOT
 from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
 
 if TYPE_CHECKING:
@@ -49,7 +49,7 @@ def n_setup_apps(
     _remove_obsolete_emulator_desktop_files(username)
     _setup_sandboxed_qt_dark_theme(username)
     _setup_steam_library_dirs(username, volume_storage, main_disk_name)
-    _setup_qbittorrent(username, volume_storage, main_disk_name)
+    _setup_qbittorrent(username)
     _remove_sandboxed_apps_dot_desktop_files()
 
     if hostname == "desktop":
@@ -353,22 +353,13 @@ WantedBy=default.target
 
 def _setup_qbittorrent(
     username: str,
-    volume_storage: list["VolumeStorageConfig"],
-    main_disk_name: str,
 ) -> None:
-    """Configure qBittorrent with one category per storage mount name."""
+    """Configure qBittorrent and its user service."""
     home = user_home(username)
     app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
 
-    storage_names = [storage.directory_name for storage in volume_storage]
-    if main_disk_name not in storage_names:
-        storage_names.insert(0, main_disk_name)
-
-    categories = _generate_categories(username, storage_names)
-    write_file(config_dir / "categories.json", json.dumps(categories, indent=2) + "\n")
-
-    conf = _generate_qbittorrent_conf(username, storage_names)
+    conf = _generate_qbittorrent_conf(username)
     write_file(config_dir / "qBittorrent.conf", conf)
 
     _setup_qbittorrent_service(username, home)
@@ -411,22 +402,13 @@ def _generate_webui_password_hash(password: str = "adminadmin") -> str:
     return f"@ByteArray(SHA512:100000:{b64_key}:{b64_salt})"
 
 
-def _generate_categories(username: str, storage_names: list[str]) -> dict:
-    """Generate categories.json keyed by storage mount names."""
-    return {
-        storage_name: {"save_path": storage_mount_path(username, storage_name)}
-        for storage_name in storage_names
-    }
-
-
-def _generate_qbittorrent_conf(username: str, storage_names: list[str]) -> str:
+def _generate_qbittorrent_conf(username: str) -> str:
     """Generate qBittorrent.conf with functional settings.
 
-    Enables the local Web UI. GUI state (@ByteArray, @Size) is omitted —
-    qBittorrent generates it on first launch.
+    Downloads stay in qBittorrent's persistent application directory. GUI
+    state (@ByteArray, @Size) is omitted — qBittorrent generates it on first
+    launch.
     """
-    default_save = storage_mount_path(username, storage_names[0])
-
     return f"""[Application]
 FileLogger\\Age=1
 FileLogger\\AgeType=1
@@ -439,7 +421,7 @@ GUI\\Notifications\\TorrentAdded=false
 
 [BitTorrent]
 MergeTrackersEnabled=true
-Session\\DefaultSavePath={default_save}
+Session\\DefaultSavePath=/config/downloads
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=false
 Session\\StartPaused=false
