@@ -26,6 +26,8 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-jellyfin": "app/Jellyfin.sh",
 }
 
+_FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
+
 
 def n_setup_apps(
     username: str,
@@ -42,6 +44,8 @@ def n_setup_apps(
     _install_nextcloud_wrapper()
     _install_sandboxed_app_wrappers()
     _setup_dropbox_autostart(username)
+    _install_forticlient_wrapper(hostname)
+    _disable_forticlient_autostart(hostname)
     _install_brave_wrapper()
     _install_brave_policies()
     _create_app_directories(username)
@@ -55,6 +59,34 @@ def n_setup_apps(
     if hostname == "desktop":
         _setup_jellyfin(username)
 
+
+def _disable_forticlient_autostart(hostname: HostName) -> None:
+    """Keep FortiClient installed but require an explicit user launch.
+
+    The AUR package's post-install hook creates a system-wide autostart
+    symlink for its tray launcher. FortiClient should be entirely manual on
+    these hosts, so remove both possible vendor entries after package setup.
+    """
+    if hostname not in _FORTICLIENT_HOSTS:
+        return
+
+    for filename in ("Fortitray.desktop", "Fortivpn.desktop"):
+        autostart_path = build_path(f"/etc/xdg/autostart/{filename}")
+        if autostart_path.exists() or autostart_path.is_symlink():
+            autostart_path.unlink()
+
+
+def _install_forticlient_wrapper(hostname: HostName) -> None:
+    """Start FortiClient's tray only when its GUI is explicitly launched."""
+    wrapper_path = build_path("/usr/local/bin/arch-setup-forticlient")
+    if hostname not in _FORTICLIENT_HOSTS:
+        if wrapper_path.exists() or wrapper_path.is_symlink():
+            wrapper_path.unlink()
+        return
+
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/FortiClient.sh"
+    write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
 
 
 def _make_app_scripts_executable() -> None:

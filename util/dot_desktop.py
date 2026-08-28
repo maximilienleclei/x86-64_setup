@@ -12,6 +12,7 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Cemu": "cemu",
     "Dolphin": "dolphin-emu",
     "DuckStation": "duckstation-qt-bin",
+    "forticlient": "forticlient-vpn",
     "mGBA": "mgba-qt",
     "Nextcloud": "nextcloud-client",
     "PCSX2": "pcsx2",

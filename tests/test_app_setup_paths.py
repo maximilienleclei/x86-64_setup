@@ -29,6 +29,7 @@ class AppSetupPathTests(unittest.TestCase):
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
             "Cemu.desktop": "/usr/local/bin/arch-setup-cemu",
+            "forticlient.desktop": "/usr/local/bin/arch-setup-forticlient %U",
             "RPCS3.desktop": "/usr/local/bin/arch-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/arch-setup-retroarch",
             "Ryujinx.desktop": "/usr/local/bin/arch-setup-ryujinx",

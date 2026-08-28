@@ -1,6 +1,9 @@
 from util.shell import chroot, chroot_user, user_home, HostName
 
 
+_FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
+
+
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
     # NTP time synchronization
@@ -11,6 +14,10 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     chroot("systemctl enable NetworkManager")
     # Bluetooth daemon
     chroot("systemctl enable bluetooth")
+
+    # FortiClient is available on demand but must not start with the system.
+    if hostname in _FORTICLIENT_HOSTS:
+        chroot("systemctl disable forticlient.service")
 
     # Mask user services that aren't needed
     home = user_home(username)

@@ -18,6 +18,8 @@ core = [
 ]
 
 extra = [
+    "forticlient-vpn",          # FortiClient VPN-only client (AUR)
+    "gtk2",                     # FortiClient's legacy GTK2 tray component
     "intel-media-driver",      # Intel GPU hardware acceleration for video decode/encode
     "applesmc-next-dkms",       # Battery charge threshold support for Intel MacBooks
     "upower",                    # Desktop battery/power service

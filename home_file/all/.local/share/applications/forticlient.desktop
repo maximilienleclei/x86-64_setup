@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=FortiClient
+GenericName=VPN Client
+Comment=FortiClient VPN
+Exec=/usr/local/bin/arch-setup-forticlient %U
+Icon=forticlient
+Type=Application
+Terminal=false
+Categories=Network;Security;
