@@ -72,8 +72,8 @@ def p_setup_storage(
             )
 
     _create_ownership_service(storage_mount_points, username)
-    _create_usb_udev_rules(removable_devices)
-    _create_usb_boot_mount_service(removable_devices)
+    _create_usb_udev_rules(removable_devices, username)
+    _create_usb_boot_mount_service(removable_devices, username)
     _configure_udisks2()
 
 
@@ -122,6 +122,7 @@ WantedBy=multi-user.target
 
 def _create_usb_udev_rules(
     removable_devices: list[tuple[str, str, str, str]],
+    username: str,
 ) -> None:
     """Create udev rules and mount services for removable volumes."""
     if not removable_devices:
@@ -142,6 +143,7 @@ Description=Mount removable storage {service_name}
 [Service]
 Type=oneshot
 ExecStart=/bin/mount {mount_point}
+ExecStartPost=/bin/chown {username}:{username} {mount_point}
 """
         write_file(build_path(f"/etc/systemd/system/{service}"), service_content)
 
@@ -150,13 +152,15 @@ ExecStart=/bin/mount {mount_point}
 
 def _create_usb_boot_mount_service(
     removable_devices: list[tuple[str, str, str, str]],
+    username: str,
 ) -> None:
     """Mount configured removable volumes that are already connected at boot."""
     if not removable_devices:
         return
 
     mount_cmds = " ".join(
-        f"mount {mount_point} 2>/dev/null;"
+        f"mount {mount_point} 2>/dev/null || true; "
+        f"chown {username}:{username} {mount_point} 2>/dev/null;"
         for _, _, _, mount_point in removable_devices
     )
 
