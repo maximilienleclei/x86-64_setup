@@ -96,6 +96,23 @@ class HardwareTests(unittest.TestCase):
                 config,
             )
 
+    def test_external_autosuspend_rule_is_written_to_the_build_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                hardware._disable_external_autosuspend()
+
+            rule = (
+                root / "etc/udev/rules.d/63-disable-edimax-autosuspend.rules"
+            ).read_text()
+            self.assertIn('ATTR{idVendor}=="7392"', rule)
+            self.assertIn('ATTR{idProduct}=="a611"', rule)
+            self.assertIn('ATTR{power/control}="on"', rule)
+
 
 if __name__ == "__main__":
     unittest.main()

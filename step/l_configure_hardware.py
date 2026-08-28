@@ -17,6 +17,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     if hostname == "desktop":
         _disable_internal_bt()
         _disable_external_wifi()
+        _disable_external_autosuspend()
         _setup_rtw89_fw_fix()
         _setup_numpad_xkb()
 
@@ -357,6 +358,23 @@ def _disable_external_wifi() -> None:
         "/etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
     )
     write_file(config_path, source_path.read_text())
+
+
+def _disable_external_autosuspend() -> None:
+    """Keep the Edimax Bluetooth/Wi-Fi USB device awake on the desktop.
+
+    USB runtime autosuspend is disabled for this exact adapter only. The
+    Wi-Fi interface remains unmanaged, while Bluetooth stays responsive;
+    other USB devices, including removable storage, keep their own policy.
+    """
+    source_path = (
+        Path(__file__).resolve().parents[1]
+        / "config/desktop/udev/63-disable-edimax-autosuspend.rules"
+    )
+    udev_path = build_path(
+        "/etc/udev/rules.d/63-disable-edimax-autosuspend.rules"
+    )
+    write_file(udev_path, source_path.read_text())
 
 
 def _setup_rtw89_fw_fix() -> None:
