@@ -63,7 +63,7 @@ class LegionTests(unittest.TestCase):
     def test_removable_storage_can_use_a_filesystem_uuid(self) -> None:
         storage = VolumeStorageConfig(
             path="UUID=b49704c3-d194-4283-9c7b-570763c0aa2f",
-            filesystem="f2fs",
+            filesystem="ext4",
             mount_name="SD_512GB",
             removable=True,
         )

@@ -27,7 +27,6 @@ efibootmgr
 espeakup
 ethtool
 exfatprogs
-f2fs-tools
 fatresize
 foot-terminfo
 fsarchiver
