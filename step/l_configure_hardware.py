@@ -343,19 +343,20 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0852"
 
 
 def _disable_external_wifi() -> None:
-    """Disable Wi-Fi on the Edimax combo dongle while retaining Bluetooth.
+    """Keep Wi-Fi on the Edimax combo dongle unmanaged while retaining Bluetooth.
 
-    The EW-7611ULB exposes Bluetooth on USB interfaces 00/01 and Wi-Fi on
-    interface 02. Deauthorizing only interface 02 prevents NetworkManager
-    and rtl8xxxu from using the Wi-Fi half of the dongle, without affecting
-    the Bluetooth controller or any other Wi-Fi adapter.
+    The EW-7611ULB's permanent Wi-Fi MAC identifies only its Wi-Fi interface.
+    NetworkManager leaves that interface down and does not scan with it,
+    while the separate Bluetooth interfaces remain available and managed.
     """
     source_path = (
         Path(__file__).resolve().parents[1]
-        / "config/desktop/udev/62-disable-edimax-wifi.rules"
+        / "config/desktop/NetworkManager/61-disable-edimax-wifi.conf"
     )
-    udev_path = build_path("/etc/udev/rules.d/62-disable-edimax-wifi.rules")
-    write_file(udev_path, source_path.read_text())
+    config_path = build_path(
+        "/etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
+    )
+    write_file(config_path, source_path.read_text())
 
 
 def _setup_rtw89_fw_fix() -> None:

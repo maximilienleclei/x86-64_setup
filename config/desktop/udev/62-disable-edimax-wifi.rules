@@ -1,3 +1,0 @@
-# Disable only the Wi-Fi interface of the Edimax EW-7611ULB combo dongle.
-# Interfaces 00 and 01 provide Bluetooth and remain authorized.
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ATTRS{idVendor}=="7392", ATTRS{idProduct}=="a611", ATTR{bInterfaceNumber}=="02", ATTR{authorized}="0"

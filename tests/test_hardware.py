@@ -87,11 +87,14 @@ class HardwareTests(unittest.TestCase):
             ):
                 hardware._disable_external_wifi()
 
-            rule = (root / "etc/udev/rules.d/62-disable-edimax-wifi.rules").read_text()
-            self.assertIn('ATTRS{idVendor}=="7392"', rule)
-            self.assertIn('ATTRS{idProduct}=="a611"', rule)
-            self.assertIn('ATTR{bInterfaceNumber}=="02"', rule)
-            self.assertIn('ATTR{authorized}="0"', rule)
+            config = (
+                root / "etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
+            ).read_text()
+            self.assertIn("[keyfile]", config)
+            self.assertIn(
+                "unmanaged-devices=mac:74:DA:38:F6:C9:1A;",
+                config,
+            )
 
 
 if __name__ == "__main__":
