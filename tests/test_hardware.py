@@ -77,6 +77,22 @@ class HardwareTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "BUILDDATE"):
                     hardware._verify_kernel_package_pair("linux-cachyos-lts")
 
+    def test_external_wifi_rule_is_written_to_the_build_root(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                hardware._disable_external_wifi()
+
+            rule = (root / "etc/udev/rules.d/62-disable-edimax-wifi.rules").read_text()
+            self.assertIn('ATTRS{idVendor}=="7392"', rule)
+            self.assertIn('ATTRS{idProduct}=="a611"', rule)
+            self.assertIn('ATTR{bInterfaceNumber}=="02"', rule)
+            self.assertIn('ATTR{authorized}="0"', rule)
+
 
 if __name__ == "__main__":
     unittest.main()

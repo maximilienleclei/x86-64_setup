@@ -16,6 +16,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
 
     if hostname == "desktop":
         _disable_internal_bt()
+        _disable_external_wifi()
         _setup_rtw89_fw_fix()
         _setup_numpad_xkb()
 
@@ -339,6 +340,22 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0852"
 """
     udev_path = build_path("/etc/udev/rules.d/61-disable-internal-bt.rules")
     write_file(udev_path, udev_rule)
+
+
+def _disable_external_wifi() -> None:
+    """Disable Wi-Fi on the Edimax combo dongle while retaining Bluetooth.
+
+    The EW-7611ULB exposes Bluetooth on USB interfaces 00/01 and Wi-Fi on
+    interface 02. Deauthorizing only interface 02 prevents NetworkManager
+    and rtl8xxxu from using the Wi-Fi half of the dongle, without affecting
+    the Bluetooth controller or any other Wi-Fi adapter.
+    """
+    source_path = (
+        Path(__file__).resolve().parents[1]
+        / "config/desktop/udev/62-disable-edimax-wifi.rules"
+    )
+    udev_path = build_path("/etc/udev/rules.d/62-disable-edimax-wifi.rules")
+    write_file(udev_path, source_path.read_text())
 
 
 def _setup_rtw89_fw_fix() -> None:
