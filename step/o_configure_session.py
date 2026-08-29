@@ -60,6 +60,9 @@ InputMethod=qtvirtualkeyboard
 
 def _setup_kde_settings(username: str, hostname: HostName) -> None:
     """Configure KDE Plasma settings."""
+    # Always show hidden files in Dolphin.
+    chroot(f"sudo -u {username} kwriteconfig6 --file dolphinrc --group General --key ShowHiddenFiles true")
+
     # Numpad accented characters (desktop only, XKB variant set in l_configure_hardware)
     if hostname == "desktop":
         chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key LayoutList us")
