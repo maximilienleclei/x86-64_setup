@@ -411,14 +411,20 @@ def _setup_numpad_xkb() -> None:
     us_symbols = xkb_dir / "symbols" / "us"
     with open(us_symbols, "a") as f:
         f.write("""
-// US layout with numpad accented characters for desktop
+// US layout with French accented characters on the numpad for desktop
 partial xkb_symbols "numpad_accents" {
     include "us(basic)"
-    key <NMLK> { [ agrave ] };
+    key <NMLK> { [ acircumflex ] };
     key <KP1>  { [ idiaeresis ] };
-    key <KP4>  { [ eacute ] };
-    key <KP5>  { [ ecircumflex ] };
-    key <KP6>  { [ egrave ] };
+    key <KP2>  { [ ocircumflex ] };
+    key <KP3>  { [ ucircumflex ] };
+    key <KP4>  { [ ecircumflex ] };
+    key <KP5>  { [ egrave ] };
+    key <KP6>  { [ icircumflex ] };
+    key <KP7>  { [ agrave ] };
+    key <KP8>  { [ ccedilla ] };
+    key <KP9>  { [ eacute ] };
+    key <KP0>  { [ ugrave ] };
 };
 """)
     log.info("Appended numpad_accents variant to %s", us_symbols)
