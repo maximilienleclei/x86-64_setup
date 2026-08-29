@@ -15,9 +15,10 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     # Bluetooth daemon
     chroot("systemctl enable bluetooth")
 
-    # FortiClient is available on demand but must not start with the system.
+    # FortiClient's scheduler is the headless VPN backend.  Keep the GUI and
+    # tray manual, but start this service so the sandboxed clients can use it.
     if hostname in _FORTICLIENT_HOSTS:
-        chroot("systemctl disable forticlient.service")
+        chroot("systemctl enable forticlient.service")
 
     # Mask user services that aren't needed
     home = user_home(username)

@@ -27,11 +27,24 @@ class FortiClientTests(unittest.TestCase):
         wrapper = (self.project_root / "app/FortiClient.sh").read_text()
 
         self.assertIn("pgrep -u", wrapper)
-        self.assertIn("setsid /opt/forticlient/fortitray", wrapper)
         self.assertIn(
-            'exec /opt/forticlient/gui/FortiClient "$@"',
+            "setsid bwrap \"${sandbox_args[@]}\" -- /opt/forticlient/fortitray",
             wrapper,
         )
+        self.assertIn("exec bwrap", wrapper)
+        self.assertIn(
+            "/opt/forticlient/gui/FortiClient \"$@\"",
+            wrapper,
+        )
+        self.assertIn("--setenv DISPLAY \"$DISPLAY\"", wrapper)
+        self.assertIn("--ro-bind /opt/forticlient /opt/forticlient", wrapper)
+        self.assertIn(
+            'forticlient_runtime_binds+=(--ro-bind "$path" "$path")',
+            wrapper,
+        )
+        self.assertIn("for path in /run/forticlient", wrapper)
+        self.assertIn("--dev-bind /dev/net/tun /dev/net/tun", wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
 
     def test_gui_desktop_entry_uses_manual_wrapper(self) -> None:
         desktop = (
@@ -79,7 +92,7 @@ class FortiClientTests(unittest.TestCase):
 
             self.assertEqual(autostart_entry.read_text(), "vendor entry\n")
 
-    def test_forticlient_scheduler_is_disabled_for_supported_host(self) -> None:
+    def test_forticlient_scheduler_is_enabled_for_supported_host(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             with (
@@ -89,9 +102,9 @@ class FortiClientTests(unittest.TestCase):
             ):
                 enable_services.i_enable_services("max", "legion")
 
-            chroot.assert_any_call("systemctl disable forticlient.service")
+            chroot.assert_any_call("systemctl enable forticlient.service")
             self.assertNotIn(
-                call("systemctl enable forticlient.service"),
+                call("systemctl disable forticlient.service"),
                 chroot.call_args_list,
             )
 
