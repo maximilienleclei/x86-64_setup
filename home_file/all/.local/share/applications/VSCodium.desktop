@@ -1,6 +1,11 @@
 [Desktop Entry]
 Type=Application
 Name=VSCodium
+Comment=Code Editing. Redefined.
+GenericName=Text Editor
 Exec=/usr/local/bin/code %F
 Icon=vscodium
+StartupNotify=false
+StartupWMClass=VSCodium
+Categories=Utility;Development;IDE;
 MimeType=text/plain;inode/directory;

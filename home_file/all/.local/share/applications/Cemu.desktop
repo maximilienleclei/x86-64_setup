@@ -1,5 +1,12 @@
 [Desktop Entry]
+Version=1.0
 Type=Application
 Name=Cemu
+GenericName=Wii U Emulator
+Comment=Software to emulate Wii U games and applications on PC
 Exec=/usr/local/bin/arch-setup-cemu
 Icon=info.cemu.Cemu
+Terminal=false
+Categories=Game;Emulator;
+Keywords=Nintendo;
+MimeType=application/x-wii-u-rom;

@@ -18,6 +18,49 @@ class RetroArchDesktopTests(unittest.TestCase):
         self.assertIn("Icon=com.libretro.RetroArch", desktop)
         self.assertIn("Categories=Game;Emulator;", desktop)
 
+    def test_other_custom_entries_keep_application_metadata(self) -> None:
+        project_root = Path(__file__).parents[1]
+        expected = {
+            "Brave.desktop": (
+                "GenericName=Web Browser",
+                "Comment=Access the Internet",
+            ),
+            "Cemu.desktop": (
+                "GenericName=Wii U Emulator",
+                "Comment=Software to emulate Wii U games and applications on PC",
+            ),
+            "Nextcloud.desktop": (
+                "GenericName=Folder Sync",
+                "Comment=Nextcloud desktop synchronization client",
+            ),
+            "RPCS3.desktop": (
+                "GenericName=PlayStation 3 Emulator",
+                "Comment=An open-source PlayStation 3 emulator/debugger written in C++.",
+            ),
+            "Ryujinx.desktop": (
+                "GenericName=Nintendo Switch Emulator",
+                "Comment=A Nintendo Switch Emulator",
+            ),
+            "ShadPS4.desktop": ("Comment=Launcher for shadPS4 emulator",),
+            "Steam.desktop": (
+                "Comment=Application for managing and playing games on Steam",
+            ),
+            "VSCodium.desktop": (
+                "GenericName=Text Editor",
+                "Comment=Code Editing. Redefined.",
+            ),
+            "qBittorrent.desktop": (
+                "GenericName=BitTorrent client",
+                "Comment=Open the qBittorrent Web UI",
+            ),
+        }
+
+        desktop_root = project_root / "home_file/all/.local/share/applications"
+        for filename, fields in expected.items():
+            desktop = (desktop_root / filename).read_text()
+            for field in fields:
+                self.assertIn(field, desktop, filename)
+
 
 if __name__ == "__main__":
     unittest.main()

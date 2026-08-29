@@ -1,5 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=RPCS3
-Exec=/usr/local/bin/arch-setup-rpcs3
+GenericName=PlayStation 3 Emulator
+Comment=An open-source PlayStation 3 emulator/debugger written in C++.
+Exec=/usr/local/bin/arch-setup-rpcs3 %f
 Icon=rpcs3
+Categories=Game;Emulator;
+StartupWMClass=rpcs3

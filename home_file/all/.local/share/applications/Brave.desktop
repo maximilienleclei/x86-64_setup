@@ -1,6 +1,12 @@
 [Desktop Entry]
+Version=1.0
 Type=Application
 Name=Brave
+GenericName=Web Browser
+Comment=Access the Internet
 Exec=/usr/local/bin/brave %U
 Icon=brave-desktop
+StartupNotify=true
+StartupWMClass=brave-browser
+Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
