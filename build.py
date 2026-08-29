@@ -8,6 +8,7 @@ from step import (
     a_wipe_partition_format,
     b_create_mount_subvolumes,
     c_mount_persisting_dirs,
+    configure_main_partition_name,
     d_setup_os_core,
     e_enable_persistence_service,
     f_setup_bootloader,
@@ -87,9 +88,15 @@ if __name__ == "__main__":
             # operation. Credentials are prompted at runtime and kept out of
             # the repository, ISO, target filesystem, and build log.
             connect_live_wifi()
-            a_wipe_partition_format(config.main_disk)
+            a_wipe_partition_format(
+                config.main_disk, config.main_partition_name
+            )
         else:
             unlock_luks(config.main_disk)
+            if config.main_partition_name:
+                configure_main_partition_name(
+                    config.main_disk, config.main_partition_name
+                )
 
         b_create_mount_subvolumes(config.main_disk, mode=mode)
         c_mount_persisting_dirs(
@@ -122,7 +129,9 @@ if __name__ == "__main__":
         o_configure_session(
             config.username,
             config.hostname,
-            config.main_disk_name,
+            config.main_disk,
+            config.main_partition_name,
+            config.dolphin_show_nextcloud,
             config.default_session,
         )
         p_setup_storage(

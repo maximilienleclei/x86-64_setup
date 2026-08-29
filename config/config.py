@@ -48,6 +48,8 @@ class Config:
     packages: PackagesConfig
     gpu_env_vars: str
     default_session: str
+    main_partition_name: str | None = None
+    dolphin_show_nextcloud: bool = True
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     legacy_username: str | None = None
     hostname: str = field(init=False)

@@ -1,16 +1,27 @@
-from config.config import storage_mount_path
+import os
+import subprocess
+from pathlib import Path
+
+from util.misc import get_partition
 from util.shell import chroot, write_file, build_path, user_home, HostName
 
 
 def o_configure_session(
     username: str,
     hostname: HostName,
-    main_disk_name: str,
+    main_disk: str,
+    main_partition_name: str | None,
+    show_nextcloud: bool,
     default_session: str,
 ) -> None:
     """Configure session settings (KDE, gamescope, SDDM)."""
     _setup_kde_settings(username, hostname)
-    _setup_dolphin_places(username, main_disk_name)
+    _setup_dolphin_places(
+        username,
+        main_disk,
+        main_partition_name,
+        show_nextcloud,
+    )
     _setup_gamemode_sessions(hostname, username)
     _setup_sddm_default_session(username, default_session)
     if hostname == "deck":
@@ -175,26 +186,64 @@ for (var i = 0; i < allPanels.length; i++) {
     chroot(f"sudo -u {username} balooctl6 disable")
 
 
-def _setup_dolphin_places(username: str, main_disk_name: str) -> None:
-    """Add the raw main-disk mount path to Dolphin's sidebar places."""
+def _setup_dolphin_places(
+    username: str,
+    main_disk: str,
+    main_partition_name: str | None,
+    show_nextcloud: bool,
+) -> None:
+    """Configure Dolphin's Places list and system-device visibility."""
+    main_partition = get_partition(main_disk, 2)
+    root_device = "/dev/mapper/root"
+    xbel_content = _render_dolphin_places(
+        username,
+        show_nextcloud,
+        main_partition_name is not None,
+        _udisks_udi(main_partition),
+        _device_uuid(main_partition),
+        _udisks_udi(root_device),
+        _device_uuid(root_device),
+    )
+
     home = f"/home/{username}"
-    defaults = [
-        ("Home", f"file://{home}", "user-home", True),
-        ("Desktop", f"file://{home}/Desktop", "user-desktop", True),
-        ("Documents", f"file://{home}/Documents", "folder-documents", True),
-        ("Downloads", f"file://{home}/Downloads", "folder-downloads", True),
-        ("Music", f"file://{home}/Music", "folder-music", True),
-        ("Pictures", f"file://{home}/Pictures", "folder-pictures", True),
-        ("Videos", f"file://{home}/Videos", "folder-videos", True),
-    ]
+    places_path = user_home(username) / ".local/share/user-places.xbel"
+    write_file(places_path, xbel_content)
+    chroot(f"chown {username}:{username} {home}/.local/share/user-places.xbel")
 
-    bookmarks = ""
-    for idx, (title, href, icon, is_system) in enumerate(defaults):
-        bookmarks += _xbel_bookmark(title, href, icon, f"default/{idx}", is_system)
 
-    storage_href = f"file://{storage_mount_path(username, main_disk_name)}"
+def _render_dolphin_places(
+    username: str,
+    show_nextcloud: bool,
+    show_main_partition: bool,
+    main_partition_udi: str,
+    main_partition_uuid: str,
+    root_udi: str,
+    root_uuid: str,
+) -> str:
+    """Render the XBEL state used for a host's Dolphin sidebar."""
+    home = f"/home/{username}"
+    bookmarks = _xbel_bookmark(
+        "Home", f"file://{home}", "user-home", "default/0", True
+    )
     bookmarks += _xbel_bookmark(
-        main_disk_name, storage_href, "drive-harddisk", "storage/0", False
+        "Downloads", f"file://{home}/Downloads", "folder-downloads", "default/3", True
+    )
+
+    if show_nextcloud:
+        bookmarks += _xbel_bookmark(
+            "Nextcloud",
+            f"file://{home}/cloud/Nextcloud",
+            "folder",
+            "custom/1",
+            False,
+        )
+
+    bookmarks += _xbel_bookmark(
+        "Dropbox",
+        f"file://{home}/cloud/Dropbox",
+        "folder",
+        "custom/0",
+        False,
     )
 
     bookmarks += _xbel_bookmark(
@@ -214,6 +263,17 @@ def _setup_dolphin_places(username: str, main_disk_name: str) -> None:
         hidden=True,
     )
 
+    bookmarks += _xbel_device_separator(
+        main_partition_udi,
+        main_partition_uuid,
+        hidden=not show_main_partition,
+    )
+    bookmarks += _xbel_device_separator(
+        root_udi,
+        root_uuid,
+        hidden=True,
+    )
+
     xbel_content = f"""\
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xbel>
@@ -221,14 +281,59 @@ def _setup_dolphin_places(username: str, main_disk_name: str) -> None:
  <info>
   <metadata owner="http://www.kde.org">
    <kde_places_version>4</kde_places_version>
+   <withRecentlyUsed>true</withRecentlyUsed>
+   <GroupState-RecentlySaved-IsHidden>true</GroupState-RecentlySaved-IsHidden>
   </metadata>
  </info>
 {bookmarks}</xbel>
 """
+    return xbel_content
 
-    places_path = user_home(username) / ".local/share/user-places.xbel"
-    write_file(places_path, xbel_content)
-    chroot(f"chown {username}:{username} {home}/.local/share/user-places.xbel")
+
+def _device_uuid(device: str) -> str:
+    """Return the filesystem or partition UUID used by Dolphin's device record."""
+    try:
+        result = subprocess.run(
+            ["blkid", "-s", "UUID", "-o", "value", device],
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise RuntimeError(f"Could not read UUID for {device}") from error
+
+    uuid = result.stdout.strip()
+    if not uuid:
+        raise RuntimeError(f"No UUID found for {device}")
+    return uuid
+
+
+def _udisks_udi(device: str) -> str:
+    """Return the UDisks object path for a block device node."""
+    device_name = Path(os.path.realpath(device)).name
+    escaped_name = "".join(
+        character
+        if character.isalnum() or character == "_"
+        else f"_{ord(character):02x}"
+        for character in device_name
+    )
+    return f"/org/freedesktop/UDisks2/block_devices/{escaped_name}"
+
+
+def _xbel_device_separator(udi: str, uuid: str, hidden: bool) -> str:
+    """Generate a Dolphin device record used to persist its hidden state."""
+    hidden_str = "true" if hidden else "false"
+    return f""" <separator>
+  <info>
+   <metadata owner="http://www.kde.org">
+    <UDI>{udi}</UDI>
+    <uuid>{uuid}</uuid>
+    <isSystemItem>true</isSystemItem>
+    <IsHidden>{hidden_str}</IsHidden>
+   </metadata>
+  </info>
+ </separator>
+"""
 
 
 def _xbel_bookmark(
