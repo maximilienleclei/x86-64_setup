@@ -13,13 +13,13 @@ log = logging.getLogger(__name__)
 def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     """Configure hardware settings (TLP, sysctl IO tuning, BT/WiFi fixes, logind)."""
     _setup_sysctl_io_tuning()
+    _setup_numpad_xkb()
 
     if hostname == "desktop":
         _disable_internal_bt()
         _disable_external_wifi()
         _disable_external_autosuspend()
         _setup_rtw89_fw_fix()
-        _setup_numpad_xkb()
 
     if hostname == "macbook":
         if not kernel:
@@ -400,7 +400,8 @@ def _setup_numpad_xkb() -> None:
     """Add XKB variant that maps numpad keys to accented characters.
 
     Appends a 'numpad_accents' variant to the US symbols file and registers
-    it in evdev.xml. The KDE layout is set in o_configure_session.
+    it in evdev.xml for every host. The KDE layout is set in
+    o_configure_session.
     """
     # /usr/share/X11/xkb is an absolute symlink (-> /usr/share/xkeyboard-config-2)
     # that escapes the build root when followed. Resolve it within the build root.

@@ -63,11 +63,10 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     # Always show hidden files in Dolphin.
     chroot(f"sudo -u {username} kwriteconfig6 --file dolphinrc --group General --key ShowHiddenFiles true")
 
-    # Numpad accented characters (desktop only, XKB variant set in l_configure_hardware)
-    if hostname == "desktop":
-        chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key LayoutList us")
-        chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key VariantList numpad_accents")
-        chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key Use true")
+    # Numpad accented characters (XKB variant set in l_configure_hardware)
+    chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key LayoutList us")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key VariantList numpad_accents")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kxkbrc --group Layout --key Use true")
 
     # Dark mode
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
