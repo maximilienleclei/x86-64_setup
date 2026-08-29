@@ -1,9 +1,5 @@
 <!DOCTYPE Menu PUBLIC '-//freedesktop//DTD Menu 1.0//EN' 'http://www.freedesktop.org/standards/menu-spec/menu-1.0.dtd'>
 <Menu>
- <Layout>
-  <Merge type="menus"/>
-  <Menuname>Applications</Menuname>
- </Layout>
  <Menu>
   <Name>Development</Name>
   <Deleted/>
@@ -46,6 +42,11 @@
  </Menu>
  <Menu>
   <Name>Help</Name>
+  <Deleted/>
+ </Menu>
+ <Layout/>
+ <Menu>
+  <Name>Applications</Name>
   <Deleted/>
  </Menu>
 </Menu>
