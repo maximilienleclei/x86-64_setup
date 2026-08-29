@@ -1,5 +1,11 @@
 [Desktop Entry]
+Version=1.5
 Type=Application
 Name=RetroArch
-Exec=/usr/local/bin/arch-setup-retroarch
-Icon=retroarch
+GenericName=Game emulator frontend
+Comment=Unified frontend for many game console emulators, frameworks and media players
+Exec=/usr/local/bin/arch-setup-retroarch %F
+Icon=com.libretro.RetroArch
+Categories=Game;Emulator;
+StartupNotify=true
+StartupWMClass=retroarch
