@@ -1,9 +1,12 @@
 import importlib
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 
 places = importlib.import_module("step.o_configure_session")
+partition = importlib.import_module("step.a_wipe_partition_format")
 
 
 class DolphinPlacesTests(unittest.TestCase):
@@ -48,8 +51,8 @@ class DolphinPlacesTests(unittest.TestCase):
             content,
         )
 
-    def test_deck_omits_nextcloud_place_and_hides_main_partition(self) -> None:
-        content = self._render(show_nextcloud=False, show_main_partition=False)
+    def test_deck_omits_nextcloud_place_but_shows_named_main_partition(self) -> None:
+        content = self._render(show_nextcloud=False, show_main_partition=True)
 
         self.assertNotIn("<title>Nextcloud</title>", content)
         self.assertIn("<title>Dropbox</title>", content)
@@ -57,9 +60,19 @@ class DolphinPlacesTests(unittest.TestCase):
             "<UDI>/org/freedesktop/UDisks2/block_devices/nvme0n1p2</UDI>\n"
             "    <uuid>luks-uuid</uuid>\n"
             "    <isSystemItem>true</isSystemItem>\n"
-            "    <IsHidden>true</IsHidden>",
+            "    <IsHidden>false</IsHidden>",
             content,
         )
+
+    def test_partition_name_template_uses_actual_disk_capacity(self) -> None:
+        blockdev_result = SimpleNamespace(stdout="2000398934016\n")
+        with patch.object(partition.subprocess, "run", return_value=blockdev_result):
+            self.assertEqual(
+                partition.resolve_main_partition_name(
+                    "/dev/nvme0n1", "NVMe_SSD_{size_gb}GB"
+                ),
+                "NVMe_SSD_2000GB",
+            )
 
     def test_udisks_udi_escapes_device_name(self) -> None:
         self.assertEqual(
@@ -69,9 +82,11 @@ class DolphinPlacesTests(unittest.TestCase):
 
     def test_host_profiles_keep_partition_name_and_nextcloud_host_specific(self) -> None:
         root = Path(__file__).parents[1]
+        base = (root / "config/base.toml").read_text()
         desktop = (root / "config/host/desktop.toml").read_text()
         deck = (root / "config/host/deck.toml").read_text()
 
+        self.assertIn('main_partition_name = "NVMe_SSD_{size_gb}GB"', base)
         self.assertIn('main_partition_name = "NVMe_SSD_2000GB"', desktop)
         self.assertIn("dolphin_show_nextcloud = false", deck)
 

@@ -23,6 +23,7 @@ from step import (
     o_configure_session,
     p_setup_storage,
     q_setup_drivers,
+    resolve_main_partition_name,
     z_cleanup,
 )
 from config.loader import load_config
@@ -83,19 +84,22 @@ if __name__ == "__main__":
 
     success = False
     try:
+        main_partition_name = resolve_main_partition_name(
+            config.main_disk, config.main_partition_name
+        )
         if mode == "install":
             # Ensure the live environment is online before any destructive
             # operation. Credentials are prompted at runtime and kept out of
             # the repository, ISO, target filesystem, and build log.
             connect_live_wifi()
             a_wipe_partition_format(
-                config.main_disk, config.main_partition_name
+                config.main_disk, main_partition_name
             )
         else:
             unlock_luks(config.main_disk)
-            if config.main_partition_name:
+            if main_partition_name:
                 configure_main_partition_name(
-                    config.main_disk, config.main_partition_name
+                    config.main_disk, main_partition_name
                 )
 
         b_create_mount_subvolumes(config.main_disk, mode=mode)
@@ -130,7 +134,7 @@ if __name__ == "__main__":
             config.username,
             config.hostname,
             config.main_disk,
-            config.main_partition_name,
+            main_partition_name,
             config.dolphin_show_nextcloud,
             config.default_session,
         )

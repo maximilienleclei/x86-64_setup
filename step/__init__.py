@@ -1,6 +1,7 @@
 from step.a_wipe_partition_format import (
     a_wipe_partition_format,
     configure_main_partition_name,
+    resolve_main_partition_name,
 )
 from step.b_create_mount_subvolumes import b_create_mount_subvolumes
 from step.c_mount_persisting_dirs import c_mount_persisting_dirs
@@ -23,6 +24,7 @@ from step.z_cleanup import z_cleanup
 __all__ = [
     "a_wipe_partition_format",
     "configure_main_partition_name",
+    "resolve_main_partition_name",
     "b_create_mount_subvolumes",
     "c_mount_persisting_dirs",
     "d_setup_os_core",

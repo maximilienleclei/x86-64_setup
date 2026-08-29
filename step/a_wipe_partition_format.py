@@ -2,11 +2,35 @@ import getpass
 import logging
 import os
 import shlex
+import subprocess
 import tempfile
 from util.shell import run_cmd
 from util.misc import get_partition
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_main_partition_name(
+    main_disk: str, configured_name: str | None
+) -> str | None:
+    """Resolve a host-specific GPT name template using the disk's capacity."""
+    if configured_name is None or "{size_gb}" not in configured_name:
+        return configured_name
+
+    try:
+        result = subprocess.run(
+            ["blockdev", "--getsize64", main_disk],
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+        size_bytes = int(result.stdout.strip())
+        size_gb = round(size_bytes / 1_000_000_000)
+        return configured_name.format(size_gb=size_gb)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise RuntimeError(
+            f"Could not resolve main partition name for {main_disk}"
+        ) from error
 
 
 def a_wipe_partition_format(
