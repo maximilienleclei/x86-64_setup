@@ -46,6 +46,7 @@ core = [
 extra = [
     "bluez",                # Bluetooth
     "brave-bin",
+    "bubblewrap",           # Required by the isolated third-party app launchers
     #"cachyos-gaming-meta",  # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",
@@ -70,6 +71,7 @@ extra = [
     "plasma-meta",          # Without: no desktop environment (no GUI)
     "podman",
     "podman-compose",
+    "proton-pass-bin",      # Proton Pass desktop client (AUR, official Proton binary)
     "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
     "python",

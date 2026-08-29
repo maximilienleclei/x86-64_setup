@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _SANDBOXED_APP_WRAPPERS = {
+    "arch-setup-proton-pass": "app/ProtonPass.sh",
     "arch-setup-steam": "app/Steam.sh",
     "arch-setup-cemu": "app/emulator/Cemu.sh",
     "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
@@ -211,7 +212,7 @@ def _create_app_directories(username: str) -> None:
     home = user_home(username)
 
     # Create persistent homes for sandboxed applications.
-    for app in ["FortiClientVPN", "Nextcloud", "ProtonVPN", "Steam"]:
+    for app in ["FortiClientVPN", "Nextcloud", "ProtonPass", "ProtonVPN", "Steam"]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
@@ -343,6 +344,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "shadps4-qtlauncher.desktop",
         "steam.desktop",
         "com.nextcloud.desktopclient.nextcloud.desktop",
+        "proton-pass.desktop",
         "proton.vpn.app.gtk.desktop",
     ]
     for name in desktop_files:

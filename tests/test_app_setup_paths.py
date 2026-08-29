@@ -13,6 +13,7 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_sandboxed_wrappers_have_stable_install_commands(self) -> None:
         expected = {
+            "arch-setup-proton-pass": "app/ProtonPass.sh",
             "arch-setup-steam": "app/Steam.sh",
             "arch-setup-cemu": "app/emulator/Cemu.sh",
             "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
@@ -32,6 +33,7 @@ class AppSetupPathTests(unittest.TestCase):
         expected = {
             "Cemu.desktop": "/usr/local/bin/arch-setup-cemu",
             "forticlient.desktop": "/usr/local/bin/arch-setup-forticlient %U",
+            "ProtonPass.desktop": "/usr/local/bin/arch-setup-proton-pass %U",
             "RPCS3.desktop": "/usr/local/bin/arch-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/arch-setup-retroarch",
             "Ryujinx.desktop": "/usr/local/bin/arch-setup-ryujinx",

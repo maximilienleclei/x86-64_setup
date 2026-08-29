@@ -16,6 +16,7 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "mGBA": "mgba-qt",
     "Nextcloud": "nextcloud-client",
     "PCSX2": "pcsx2",
+    "ProtonPass": "proton-pass-bin",
     "ProtonVPN": "proton-vpn-gtk-app",
     "RetroArch": "retroarch",
     "RPCS3": "rpcs3-bin",
