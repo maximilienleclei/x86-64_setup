@@ -1,0 +1,11 @@
+# Keep XDG user directories below a single hidden directory so the home
+# directory remains uncluttered while applications still have standard paths.
+XDG_DESKTOP_DIR="$HOME/Desktop"
+XDG_DOWNLOAD_DIR="$HOME/Downloads"
+XDG_TEMPLATES_DIR="$HOME/.local/share/user-dirs/Templates"
+XDG_PUBLICSHARE_DIR="$HOME/.local/share/user-dirs/Public"
+XDG_DOCUMENTS_DIR="$HOME/.local/share/user-dirs/Documents"
+XDG_MUSIC_DIR="$HOME/.local/share/user-dirs/Music"
+XDG_PICTURES_DIR="$HOME/.local/share/user-dirs/Pictures"
+XDG_VIDEOS_DIR="$HOME/.local/share/user-dirs/Videos"
+XDG_PROJECTS_DIR="$HOME/.local/share/user-dirs/Projects"
