@@ -77,6 +77,45 @@ class HardwareTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "BUILDDATE"):
                     hardware._verify_kernel_package_pair("linux-cachyos-lts")
 
+    def test_deck_battery_limit_uses_stable_hwmon_name(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ), patch.object(hardware, "chroot") as chroot:
+                hardware._setup_battery_charge_limit("deck")
+
+            helper = root / "usr/local/libexec/arch-setup-battery-limit"
+            service = root / "etc/systemd/system/arch-setup-battery-limit.service"
+            self.assertIn("steamdeck_hwmon", helper.read_text())
+            self.assertIn("max_battery_charge_level", helper.read_text())
+            self.assertIn("80% battery charge limit", service.read_text())
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
+            chroot.assert_called_once_with(
+                "systemctl enable arch-setup-battery-limit.service"
+            )
+
+    def test_legion_battery_limit_prefers_standard_abi_and_has_ideapad_fallback(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ), patch.object(hardware, "chroot"):
+                hardware._setup_battery_charge_limit("legion")
+
+            helper = (root / "usr/local/libexec/arch-setup-battery-limit").read_text()
+            self.assertIn("charge_control_end_threshold", helper)
+            self.assertIn("charge_types", helper)
+            self.assertIn("charge_type", helper)
+            self.assertIn("Long_Life", helper)
+            self.assertIn("conservation_mode", helper)
+
     def test_external_wifi_rule_is_written_to_the_build_root(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
