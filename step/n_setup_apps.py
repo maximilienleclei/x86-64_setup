@@ -211,7 +211,7 @@ def _create_app_directories(username: str) -> None:
     home = user_home(username)
 
     # Create persistent homes for sandboxed applications.
-    for app in ["FortiClient", "Nextcloud", "ProtonVPN", "Steam"]:
+    for app in ["FortiClientVPN", "Nextcloud", "ProtonVPN", "Steam"]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
