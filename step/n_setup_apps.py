@@ -336,6 +336,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "dolphin-emu.desktop",
         "pcsx2.desktop",
         "retroarch.desktop",
+        "com.libretro.RetroArch.desktop",
         "Cemu.desktop",
         "ryujinx.desktop",
         "rpcs3.desktop",

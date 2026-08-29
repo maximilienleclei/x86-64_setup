@@ -1,6 +1,8 @@
 import importlib
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 setup_apps = importlib.import_module("step.n_setup_apps")
@@ -43,6 +45,22 @@ class AppSetupPathTests(unittest.TestCase):
             desktop = (desktop_root / filename).read_text()
             self.assertIn(f"Exec={command}", desktop)
             self.assertNotIn("/home/maximilienleclei/cloud/arch_setup", desktop)
+
+    def test_sandboxed_app_cleanup_removes_current_retroarch_entry(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            applications_dir = Path(temp_dir) / "usr/share/applications"
+            applications_dir.mkdir(parents=True)
+            package_entry = applications_dir / "com.libretro.RetroArch.desktop"
+            package_entry.write_text("[Desktop Entry]\nName=RetroArch\n")
+
+            with patch.object(
+                setup_apps,
+                "build_path",
+                side_effect=lambda path: Path(temp_dir) / path.lstrip("/"),
+            ):
+                setup_apps._remove_sandboxed_apps_dot_desktop_files()
+
+            self.assertFalse(package_entry.exists())
 
     def test_dropbox_paths_match_the_synced_directory_case(self) -> None:
         files = [
