@@ -38,6 +38,10 @@ class LiveIsoTests(unittest.TestCase):
         self.assertIn('cp "$base_iso" "$final_iso"', build_script)
         self.assertIn("findfs LABEL=ARCH_SETUP_DATA", install_script)
         self.assertIn('writable_data_mount="/run/arch-setup-data"', install_script)
+        self.assertIn(
+            'findmnt -rn --mountpoint "$writable_data_mount"',
+            install_script,
+        )
 
 
 if __name__ == "__main__":

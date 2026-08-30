@@ -46,7 +46,9 @@ mount_writable_data_partition() {
     [[ -n "$data_device" ]] || return 0
 
     mkdir -p "$writable_data_mount"
-    if ! findmnt -rn --target "$writable_data_mount" >/dev/null 2>&1; then
+    # --target also matches the parent /run mount, so use --mountpoint to
+    # determine whether this exact directory already has the data volume.
+    if ! findmnt -rn --mountpoint "$writable_data_mount" >/dev/null 2>&1; then
         mount "$data_device" "$writable_data_mount" 2>/dev/null || return 0
     fi
 }
