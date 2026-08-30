@@ -9,6 +9,29 @@ session = importlib.import_module("step.o_configure_session")
 
 
 class SessionConfigurationTests(unittest.TestCase):
+    def test_configures_toronto_weather_widget(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            weather_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget.js"
+            ).read_text()
+
+        self.assertIn('const weatherWidget = "org.kde.plasma.weather";', weather_script)
+        self.assertIn('const weatherProvider = "envcan";', weather_script)
+        self.assertIn('const weatherPlaceDisplayName = "Toronto, ON";', weather_script)
+        self.assertIn('const weatherPlaceInfo = "ON|s0000458";', weather_script)
+        self.assertIn('writeEntry("showTemperatureInCompactMode", true)', weather_script)
+        self.assertIn('writeEntry("showTemperatureInBadge", true)', weather_script)
+        self.assertIn('writeConfig("extraItems", extraItems.join(","))', weather_script)
+
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(session, "chroot") as chroot:
             session._disable_idle_screen_lock("max")

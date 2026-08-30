@@ -60,6 +60,7 @@ extra = [
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
     "kdeconnect",           # KDE Connect desktop/device integration
+    "kdeplasma-addons",     # Weather Report widget
     "libappindicator",      # Dropbox/FortiClient tray integration under KDE Plasma
     "kate",
     "konsole",
