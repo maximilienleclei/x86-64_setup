@@ -94,6 +94,11 @@ class AppSetupPathTests(unittest.TestCase):
         wrapper = (self.project_root / "app/Brave.sh").read_text()
         self.assertNotIn('proc_dir/mounts" /proc/mounts', wrapper)
 
+    def test_brave_keeps_chromium_sandbox_enabled(self) -> None:
+        wrapper = (self.project_root / "app/Brave.sh").read_text()
+        self.assertNotIn("--no-sandbox", wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
+
     def test_qbittorrent_does_not_map_storage_directories(self) -> None:
         wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
         self.assertNotIn("play/local", wrapper)

@@ -260,4 +260,4 @@ exec bwrap \
   --cap-drop ALL \
   --new-session \
   --die-with-parent \
-  -- /opt/brave-bin/brave --no-sandbox --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-features=WebUIDarkMode "$@"
+  -- /opt/brave-bin/brave --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-features=WebUIDarkMode "$@"
