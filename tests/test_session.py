@@ -116,6 +116,35 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn("panel.floating = false;", panel_script)
         self.assertIn("panel.reloadConfig();", panel_script)
 
+    def test_replaces_stock_launcher_with_custom_launcher(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            launcher_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/"
+                "use_flat_application_launcher_replace.js"
+            ).read_text()
+
+        self.assertIn('const defaultLauncher = "org.kde.plasma.kickoff";', launcher_script)
+        self.assertIn('const flatLauncher = "org.prosume.plasma.kickoffflat";', launcher_script)
+        self.assertIn('const plasmaConfig = ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "Containments");', launcher_script)
+        self.assertIn('const configuredOrder = generalConfig.readEntry("AppletOrder", "");', launcher_script)
+        self.assertIn("const launchers = panel.widgets(defaultLauncher);", launcher_script)
+        self.assertIn("const oldOrder = readAppletOrder(panel);", launcher_script)
+        self.assertIn("const replacement = panel.addWidget(flatLauncher);", launcher_script)
+        self.assertIn('if (String(widgetId) === String(launcher.id)) {', launcher_script)
+        self.assertIn('desiredOrder.push(String(replacement.id));', launcher_script)
+        self.assertIn("launcher.remove();", launcher_script)
+        self.assertIn('generalConfig.writeEntry("AppletOrder", order.join(";"));', launcher_script)
+        self.assertNotIn('writeEntry("plugin", flatLauncher)', launcher_script)
+
     def test_places_desktop_panel_on_aoc_screen(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
