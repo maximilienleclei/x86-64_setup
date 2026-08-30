@@ -4,7 +4,7 @@
         "Id": "org.prosume.plasma.kickoffflat",
         "Name": "Flat Application Launcher",
         "Description": "Application launcher with categories hidden from the sidebar",
-        "Icon": "start-here-kde",
+        "Icon": "archlinux-logo",
         "Category": "Application Launchers",
         "License": "GPL-2.0-or-later",
         "Version": "1.0",
