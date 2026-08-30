@@ -24,6 +24,7 @@ def o_configure_session(
     )
     _setup_gamemode_sessions(hostname, username)
     _setup_sddm_default_session(username, default_session)
+    _setup_sddm_autologin(username, default_session)
     if hostname == "deck":
         _setup_virtual_keyboard(username)
 
@@ -41,6 +42,17 @@ Session={default_session}
 """
     state_path = build_path("/var/lib/sddm/state.conf")
     write_file(state_path, state_content)
+
+
+def _setup_sddm_autologin(username: str, default_session: str) -> None:
+    """Start the configured user's desktop immediately after boot unlock."""
+    autologin_content = f"""[Autologin]
+User={username}
+Session={Path(default_session).name}
+"""
+    sddm_dir = build_path("/etc/sddm.conf.d")
+    sddm_dir.mkdir(parents=True, exist_ok=True)
+    write_file(sddm_dir / "autologin.conf", autologin_content)
 
 
 def _setup_virtual_keyboard(username: str) -> None:
@@ -212,11 +224,12 @@ for (const panel of panels()) {
 
 
 def _disable_idle_screen_lock(username: str) -> None:
-    """Keep display blanking while disabling automatic inactivity locking."""
-    chroot(
-        f"sudo -u {username} kwriteconfig6 --file kscreenlockerrc "
-        "--group Daemon --key Autolock false"
-    )
+    """Keep display blanking without locking on idle or resume."""
+    for key in ("Autolock", "LockOnResume"):
+        chroot(
+            f"sudo -u {username} kwriteconfig6 --file kscreenlockerrc "
+            f"--group Daemon --key {key} false"
+        )
 
 
 def _setup_dolphin_places(

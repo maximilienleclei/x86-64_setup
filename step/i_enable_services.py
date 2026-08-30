@@ -1,4 +1,4 @@
-from util.shell import chroot, user_home, HostName
+from util.shell import chroot, user_home, write_file, build_path, HostName
 
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
@@ -33,12 +33,14 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     # Use KWallet as the single active Secret Service provider. KDE applications
     # use KWallet natively, while Proton VPN and other cross-desktop clients use
     # KWallet's Secret Service compatibility service. GNOME Keyring remains
-    # package-installed only when Proton/QtKeychain dependencies require it.
+    # package-installed only when Proton/QtKeychain dependencies require it;
+    # its PAM hooks are removed below so it cannot compete for Secret Service.
     for unit_name in ("gnome-keyring-daemon.socket", "gnome-keyring-daemon.service"):
         unit_path = mask_dir / unit_name
         if unit_path.exists() or unit_path.is_symlink():
             unit_path.unlink()
         unit_path.symlink_to("/dev/null")
+    _disable_gnome_keyring_pam_hooks()
 
     # Run directly as the user instead of through a login-shell `su`. The
     # latter sources the target's terminal profile and can fail in the
@@ -61,3 +63,20 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         chroot("systemctl enable tlp.service")
         # Mask systemd-rfkill services (conflicts with TLP's radio device management)
         chroot("systemctl mask systemd-rfkill.service systemd-rfkill.socket")
+
+
+def _disable_gnome_keyring_pam_hooks() -> None:
+    """Leave KWallet as the only Secret Service provider for SDDM sessions."""
+    for service in ("sddm", "sddm-autologin"):
+        pam_path = build_path(f"/etc/pam.d/{service}")
+        if not pam_path.is_file():
+            continue
+
+        content = pam_path.read_text()
+        filtered = "".join(
+            line
+            for line in content.splitlines(keepends=True)
+            if "pam_gnome_keyring.so" not in line
+        )
+        if filtered != content:
+            write_file(pam_path, filtered)

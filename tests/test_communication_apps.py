@@ -113,6 +113,41 @@ class CommunicationAppTests(unittest.TestCase):
             commands,
         )
 
+    def test_sddm_does_not_start_a_competing_gnome_keyring(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            pam_dir = build_root / "etc/pam.d"
+            pam_dir.mkdir(parents=True)
+            for service in ("sddm", "sddm-autologin"):
+                (pam_dir / service).write_text(
+                    "auth include system-login\n"
+                    "-auth optional pam_gnome_keyring.so\n"
+                    "-auth optional pam_kwallet5.so\n"
+                    "session include system-login\n"
+                    "-session optional pam_gnome_keyring.so auto_start\n"
+                    "-session optional pam_kwallet5.so auto_start\n"
+                )
+
+            with patch.object(
+                enable_services,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                enable_services._disable_gnome_keyring_pam_hooks()
+
+            for service in ("sddm", "sddm-autologin"):
+                pam_config = (pam_dir / service).read_text()
+                self.assertNotIn("pam_gnome_keyring.so", pam_config)
+                self.assertIn("pam_kwallet5.so", pam_config)
+
+    def test_ksecretd_starts_before_autologin_apps(self) -> None:
+        autostart = self.project_root / "home_file/all/.config/autostart/ksecretd.desktop"
+        content = autostart.read_text()
+
+        self.assertIn("Exec=/usr/bin/ksecretd", content)
+        self.assertIn("OnlyShowIn=KDE;", content)
+        self.assertIn("X-KDE-autostart-phase=0", content)
+
     def test_managed_desktop_entries_use_the_isolated_launchers(self) -> None:
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
         expected = {

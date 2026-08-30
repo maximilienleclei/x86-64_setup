@@ -63,6 +63,7 @@ extra = [
     "libappindicator",      # Dropbox/FortiClient tray integration under KDE Plasma
     "kate",
     "konsole",
+    "kwalletmanager",       # One-time GUI to change KWallet to an empty password
     "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
     "ludusavi-bin",
     "nextcloud-client",
