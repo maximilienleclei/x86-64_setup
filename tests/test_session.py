@@ -198,9 +198,22 @@ class SessionConfigurationTests(unittest.TestCase):
             ):
                 session._setup_plasma_panel_repair("desktop")
 
+            display_ready_script = (
+                build_root / "usr/local/bin/arch-setup-plasma-display-ready"
+            )
             repair_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-panel"
             )
+            kscreen_dropin = (
+                build_root
+                / "etc/systemd/user/plasma-kscreen.service.d/"
+                "arch-setup-display-order.conf"
+            ).read_text()
+            plasmashell_dropin = (
+                build_root
+                / "etc/systemd/user/plasma-plasmashell.service.d/"
+                "arch-setup-display-order.conf"
+            ).read_text()
             service = (
                 build_root
                 / "etc/systemd/user/arch-setup-plasma-panel.service"
@@ -211,9 +224,15 @@ class SessionConfigurationTests(unittest.TestCase):
                 "arch-setup-plasma-panel.service"
             )
             wants_target = os.readlink(wants_link)
+            subprocess.run(["bash", "-n", str(display_ready_script)], check=True)
             subprocess.run(["bash", "-n", str(repair_script)], check=True)
+            display_ready_script = display_ready_script.read_text()
             repair_script = repair_script.read_text()
+            legacy_link_remaining = legacy_link.is_symlink()
 
+        self.assertIn('"$runtime_dir"/wayland-*', display_ready_script)
+        self.assertIn("QT_QPA_PLATFORM=wayland", display_ready_script)
+        self.assertIn("for attempt in {1..20}", display_ready_script)
         self.assertIn("kscreen-doctor --json", repair_script)
         self.assertIn('readonly target_output="DP-1"', repair_script)
         self.assertIn("new Panel", repair_script)
@@ -233,12 +252,15 @@ class SessionConfigurationTests(unittest.TestCase):
         )
         self.assertIn("TimeoutStartSec=150", service)
         self.assertEqual(wants_target, "../arch-setup-plasma-panel.service")
-        self.assertFalse(
-            (
-                build_root
-                / "etc/systemd/user/default.target.wants/"
-                "arch-setup-plasma-panel.service"
-            ).is_symlink()
+        self.assertFalse(legacy_link_remaining)
+        self.assertIn("After=plasma-kwin_wayland.service", kscreen_dropin)
+        self.assertIn(
+            "After=plasma-kwin_wayland.service plasma-kscreen.service",
+            plasmashell_dropin,
+        )
+        self.assertIn(
+            "ExecStartPre=/usr/local/bin/arch-setup-plasma-display-ready",
+            plasmashell_dropin,
         )
 
     def test_does_not_install_plasma_panel_repair_for_deck(self) -> None:
