@@ -146,5 +146,8 @@ alias ee='e ~/.emacs'  # Expand variables in aliases
 alias eb='e ~/.bashrc'
 alias rb='source ~/.bashrc'
 
-export PYTHONDONTWRITEBYTECODE=1
+# Keep Python bytecode caches in Dropbox instead of creating __pycache__
+# directories beside source files or disabling the cache altogether.
+unset PYTHONDONTWRITEBYTECODE
+export PYTHONPYCACHEPREFIX=/home/max/cloud/Dropbox/.cache/python
 export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
