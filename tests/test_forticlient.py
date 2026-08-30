@@ -31,6 +31,11 @@ class FortiClientTests(unittest.TestCase):
             "setsid bwrap \"${sandbox_args[@]}\" -- /opt/forticlient/fortitray",
             wrapper,
         )
+        self.assertIn("systemd-run", wrapper)
+        self.assertIn(
+            'pkexec_bridge="/usr/local/bin/arch-setup-forticlient-pkexec"',
+            wrapper,
+        )
         self.assertIn("exec bwrap", wrapper)
         self.assertIn(
             "/opt/forticlient/gui/FortiClient \"$@\"",
@@ -47,6 +52,57 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("for path in /run/forticlient", wrapper)
         self.assertIn("--dev-bind /dev/net/tun /dev/net/tun", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
+
+    def test_pkexec_bridge_runs_vendor_actions_outside_the_sandbox(self) -> None:
+        bridge = (self.project_root / "app/FortiClientPkexec.sh").read_text()
+
+        self.assertIn("systemd-run", bridge)
+        self.assertIn("/usr/bin/pkexec \"$@\"", bridge)
+        self.assertIn(
+            "systemctl --user --no-block stop 'app-forticlient@*.service'",
+            bridge,
+        )
+        self.assertIn(
+            '[ "$2" = "/opt/forticlient/stop-forticlient.sh" ]',
+            bridge,
+        )
+
+    def test_supported_install_writes_pkexec_bridge(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                setup_apps,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                setup_apps._install_forticlient_wrapper("desktop")
+
+            bridge_path = root / "usr/local/bin/arch-setup-forticlient-pkexec"
+            self.assertEqual(
+                bridge_path.read_text(),
+                (self.project_root / "app/FortiClientPkexec.sh").read_text(),
+            )
+            self.assertTrue(bridge_path.stat().st_mode & 0o111)
+
+    def test_unsupported_install_removes_pkexec_bridge(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bin_dir = root / "usr/local/bin"
+            bin_dir.mkdir(parents=True)
+            wrapper_path = bin_dir / "arch-setup-forticlient"
+            bridge_path = bin_dir / "arch-setup-forticlient-pkexec"
+            wrapper_path.write_text("old wrapper\n")
+            bridge_path.write_text("old bridge\n")
+
+            with patch.object(
+                setup_apps,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                setup_apps._install_forticlient_wrapper("deck")
+
+            self.assertFalse(wrapper_path.exists())
+            self.assertFalse(bridge_path.exists())
 
     def test_gui_desktop_entry_uses_manual_wrapper(self) -> None:
         desktop = (

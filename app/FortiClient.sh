@@ -75,7 +75,7 @@ for dir in \
     /usr/lib/clang /usr/lib/gcc /usr/lib/cmake /usr/lib/ldscripts \
     /usr/lib/perl5 /usr/lib/lua /usr/lib/guile /usr/lib/tcl8.6 \
     /usr/lib/dracut /usr/lib/initcpio /usr/lib/firmware /usr/lib/modules \
-    /usr/lib/systemd /usr/lib/udev /usr/lib/sddm \
+    /usr/lib/udev /usr/lib/sddm \
     /usr/lib/firewalld /usr/lib/NetworkManager /usr/lib/ModemManager \
     /usr/lib/bluetooth /usr/lib/pppd /usr/lib/cryptsetup \
     /usr/lib/ntfs-3g /usr/lib/e2fsprogs /usr/lib/ostree /usr/lib/libostree \
@@ -99,14 +99,25 @@ done
 
 # FortiClient invokes these host tools for its tray actions, certificate
 # setup, and optional external protocol handlers.  Keep the command surface
-# explicit instead of exposing the host's entire /usr/bin.
+# explicit instead of exposing the host's entire /usr/bin.  systemd-run is
+# used by the pkexec bridge because bubblewrap disables setuid escalation.
 command_binds=()
 for command in \
-    bash certutil gio gdbus killall modutil pkexec systemctl xdg-open \
+    bash certutil gio gdbus killall modutil systemctl systemd-run xdg-open \
 ; do
     command_path="/usr/bin/$command"
     [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")
 done
+
+pkexec_bridge="/usr/local/bin/arch-setup-forticlient-pkexec"
+if [ -x "$pkexec_bridge" ]; then
+    command_binds+=(--ro-bind "$pkexec_bridge" /usr/bin/pkexec)
+elif [ -x /usr/bin/pkexec ]; then
+    # Keep the wrapper usable during upgrades before the setup step has
+    # installed the bridge.  The unbridged copy cannot elevate in the sandbox,
+    # but it is preferable to hiding the vendor command entirely.
+    command_binds+=(--ro-bind /usr/bin/pkexec /usr/bin/pkexec)
+fi
 
 # Runtime sockets are owned by the root FortiClient scheduler.  The GUI and
 # tray need to connect to them, but should not be able to replace the files.

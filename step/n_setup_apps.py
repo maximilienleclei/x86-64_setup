@@ -103,16 +103,22 @@ def _disable_forticlient_autostart(hostname: HostName) -> None:
 
 
 def _install_forticlient_wrapper(hostname: HostName) -> None:
-    """Start FortiClient's tray only when its GUI is explicitly launched."""
+    """Install the manual launcher and its sandbox pkexec bridge."""
     wrapper_path = build_path("/usr/local/bin/arch-setup-forticlient")
+    pkexec_bridge_path = build_path(
+        "/usr/local/bin/arch-setup-forticlient-pkexec"
+    )
     if hostname not in _FORTICLIENT_HOSTS:
-        if wrapper_path.exists() or wrapper_path.is_symlink():
-            wrapper_path.unlink()
+        for path in (wrapper_path, pkexec_bridge_path):
+            if path.exists() or path.is_symlink():
+                path.unlink()
         return
 
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/FortiClient.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
+    pkexec_bridge_src = project_root / "app/FortiClientPkexec.sh"
+    write_file(pkexec_bridge_path, pkexec_bridge_src.read_text(), mode=0o755)
 
 
 def _make_app_scripts_executable() -> None:
