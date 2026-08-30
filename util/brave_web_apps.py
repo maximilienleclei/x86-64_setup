@@ -1,0 +1,204 @@
+"""Catalog and desktop-entry rendering for Brave web applications."""
+
+from dataclasses import dataclass
+from urllib.parse import quote, urlsplit
+
+
+BRAVE_WEB_APP_DESKTOP_PREFIX = "arch-setup-brave-"
+BRAVE_WEB_APP_ICON_DIR = ".local/share/icons/arch-setup/brave-web-apps"
+BRAVE_FAVICON_SERVICE = "https://www.google.com/s2/favicons"
+
+
+@dataclass(frozen=True)
+class BraveWebApp:
+    """A website that should be exposed as an app-mode Brave launcher."""
+
+    app_id: str
+    name: str
+    description: str
+    url: str
+    favicon_host: str | None = None
+
+
+# Amazon uses the Canadian storefront for this Canadian installation.
+BRAVE_WEB_APPS = (
+    BraveWebApp(
+        "google-maps",
+        "Google Maps",
+        "Find places, get directions, and explore the world",
+        "https://maps.google.com/",
+    ),
+    BraveWebApp(
+        "proton-mail",
+        "Proton Mail",
+        "Secure email from Proton",
+        "https://mail.proton.me/",
+        "proton.me",
+    ),
+    BraveWebApp(
+        "proton-calendar",
+        "Proton Calendar",
+        "Private calendar and scheduling from Proton",
+        "https://calendar.proton.me/",
+        "proton.me",
+    ),
+    BraveWebApp(
+        "amazon",
+        "Amazon",
+        "Shop online at Amazon Canada",
+        "https://www.amazon.ca/",
+    ),
+    BraveWebApp(
+        "proton-drive",
+        "Proton Drive",
+        "Encrypted cloud storage from Proton",
+        "https://drive.proton.me/",
+        "proton.me",
+    ),
+    BraveWebApp(
+        "youtube",
+        "YouTube",
+        "Watch and share videos",
+        "https://www.youtube.com/",
+    ),
+    BraveWebApp(
+        "microsoft-teams",
+        "Microsoft Teams",
+        "Meet, chat, and collaborate with Microsoft Teams",
+        "https://teams.microsoft.com/",
+    ),
+    BraveWebApp(
+        "instagram",
+        "Instagram",
+        "Share photos, videos, and messages",
+        "https://www.instagram.com/",
+    ),
+    BraveWebApp(
+        "facebook",
+        "Facebook",
+        "Connect with friends and communities",
+        "https://www.facebook.com/",
+    ),
+    BraveWebApp(
+        "x",
+        "X",
+        "Read and share what's happening on X",
+        "https://x.com/",
+    ),
+    BraveWebApp(
+        "bluesky",
+        "Bluesky",
+        "Social networking on the Bluesky network",
+        "https://bsky.app/",
+    ),
+    BraveWebApp(
+        "threads",
+        "Threads",
+        "Text-based conversations from Instagram",
+        "https://www.threads.com/",
+    ),
+    BraveWebApp(
+        "discord",
+        "Discord",
+        "Chat and hang out with communities",
+        "https://discord.com/app",
+    ),
+    BraveWebApp(
+        "tiktok",
+        "TikTok",
+        "Watch and share short-form videos",
+        "https://www.tiktok.com/",
+    ),
+    BraveWebApp(
+        "linkedin",
+        "LinkedIn",
+        "Professional networking and career opportunities",
+        "https://www.linkedin.com/feed/",
+    ),
+    BraveWebApp(
+        "reddit",
+        "Reddit",
+        "Communities, discussions, and links",
+        "https://www.reddit.com/",
+    ),
+    BraveWebApp(
+        "dropbox",
+        "Dropbox (Web)",
+        "Access files and collaborate in Dropbox",
+        "https://www.dropbox.com/home",
+    ),
+    BraveWebApp(
+        "chatgpt",
+        "ChatGPT",
+        "AI assistant for conversations and tasks",
+        "https://chatgpt.com/",
+    ),
+    BraveWebApp(
+        "ground-news",
+        "Ground News",
+        "Compare news coverage from across the political spectrum",
+        "https://ground.news/",
+    ),
+    BraveWebApp(
+        "google-meet",
+        "Google Meet",
+        "Video meetings and calls from Google",
+        "https://meet.google.com/",
+    ),
+    BraveWebApp(
+        "google-docs",
+        "Google Docs",
+        "Create and edit online documents",
+        "https://docs.google.com/document/",
+    ),
+    BraveWebApp(
+        "google-slides",
+        "Google Slides",
+        "Create and edit online presentations",
+        "https://docs.google.com/presentation/",
+        "slides.google.com",
+    ),
+    BraveWebApp(
+        "google-sheets",
+        "Google Sheets",
+        "Create and edit online spreadsheets",
+        "https://docs.google.com/spreadsheets/",
+        "sheets.google.com",
+    ),
+)
+
+
+def desktop_filename(app: BraveWebApp) -> str:
+    """Return the stable filename for a managed web-app launcher."""
+    return f"{BRAVE_WEB_APP_DESKTOP_PREFIX}{app.app_id}.desktop"
+
+
+def icon_filename(app: BraveWebApp) -> str:
+    """Return the stable filename for a downloaded web-app icon."""
+    return f"{app.app_id}.png"
+
+
+def favicon_url(app: BraveWebApp) -> str:
+    """Return a PNG favicon URL for the website's hostname."""
+    hostname = app.favicon_host or urlsplit(app.url).hostname
+    if hostname is None:
+        raise ValueError(f"Web app URL has no hostname: {app.url}")
+    return f"{BRAVE_FAVICON_SERVICE}?sz=128&domain={quote(hostname, safe='')}"
+
+
+def desktop_entry(app: BraveWebApp, icon: str) -> str:
+    """Render a desktop entry for an app-mode Brave window."""
+    return (
+        "[Desktop Entry]\n"
+        "Version=1.0\n"
+        "Type=Application\n"
+        f"Name={app.name}\n"
+        "GenericName=Web App\n"
+        f"Comment={app.description}\n"
+        f"Exec=/usr/local/bin/brave --app={app.url}\n"
+        f"Icon={icon}\n"
+        "Terminal=false\n"
+        "StartupNotify=true\n"
+        "Categories=Network;WebBrowser;\n"
+        f"X-Arch-Setup-Brave-WebApp={app.app_id}\n"
+    )

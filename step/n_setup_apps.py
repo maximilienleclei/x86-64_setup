@@ -6,8 +6,20 @@ import logging
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from config.config import STORAGE_MOUNT_ROOT
+from util.brave_web_apps import (
+    BRAVE_WEB_APP_DESKTOP_PREFIX,
+    BRAVE_WEB_APP_ICON_DIR,
+    BRAVE_WEB_APPS,
+    BraveWebApp,
+    desktop_entry,
+    desktop_filename,
+    favicon_url,
+    icon_filename,
+)
 from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
 
 if TYPE_CHECKING:
@@ -49,6 +61,7 @@ def n_setup_apps(
     _disable_forticlient_autostart(hostname)
     _install_brave_wrapper()
     _install_brave_policies()
+    _install_brave_web_apps(username)
     _create_app_directories(username)
     _install_native_cli_tools(username)
     _remove_obsolete_emulator_desktop_files(username)
@@ -205,6 +218,56 @@ def _install_brave_policies() -> None:
     policy_content = json.dumps(policies, indent=2) + "\n"
     policy_path = build_path("/etc/brave/policies/managed/20-personal-defaults.json")
     write_file(policy_path, policy_content)
+
+
+def _install_brave_web_apps(username: str) -> None:
+    """Install managed Brave web-app launchers and their website icons."""
+    home = user_home(username)
+    applications_dir = home / ".local/share/applications"
+    icon_dir = home / BRAVE_WEB_APP_ICON_DIR
+    applications_dir.mkdir(parents=True, exist_ok=True)
+    icon_dir.mkdir(parents=True, exist_ok=True)
+
+    current_desktop_files = {desktop_filename(app) for app in BRAVE_WEB_APPS}
+    for path in applications_dir.glob(f"{BRAVE_WEB_APP_DESKTOP_PREFIX}*.desktop"):
+        if path.name not in current_desktop_files:
+            path.unlink()
+
+    current_icon_files = {icon_filename(app) for app in BRAVE_WEB_APPS}
+    for path in icon_dir.glob("*.png"):
+        if path.name not in current_icon_files:
+            path.unlink()
+
+    for app in BRAVE_WEB_APPS:
+        icon_path = icon_dir / icon_filename(app)
+        icon_value = f"/home/{username}/{BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}"
+        if not _download_brave_web_app_icon(app, icon_path):
+            # Keep an older downloaded icon if one exists; otherwise use the
+            # packaged Brave icon so the launcher remains usable offline.
+            if not icon_path.exists():
+                icon_value = "brave-desktop"
+
+        write_file(
+            applications_dir / desktop_filename(app),
+            desktop_entry(app, icon_value),
+        )
+
+
+def _download_brave_web_app_icon(app: BraveWebApp, icon_path: Path) -> bool:
+    """Download a web-app icon without making setup depend on the download."""
+    favicon = favicon_url(app)
+    try:
+        request = Request(favicon, headers={"User-Agent": "arch-setup"})
+        with urlopen(request, timeout=5) as response:
+            content = response.read()
+            content_type = response.headers.get_content_type()
+        if not content or content_type != "image/png":
+            raise ValueError(f"unexpected favicon response type: {content_type}")
+        icon_path.write_bytes(content)
+        return True
+    except (OSError, URLError, ValueError) as error:
+        logger.warning("Could not download Brave web-app icon %s: %s", favicon, error)
+        return False
 
 
 def _create_app_directories(username: str) -> None:
