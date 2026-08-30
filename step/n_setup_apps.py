@@ -294,6 +294,8 @@ def _setup_dropbox_autostart(username: str) -> None:
 
     service_content = f"""[Unit]
 Description=Dropbox
+After=graphical-session.target
+PartOf=graphical-session.target
 
 [Service]
 Type=simple
@@ -311,20 +313,30 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
 """
     service_path = build_path("/etc/systemd/user/dropbox.service")
     write_file(service_path, service_content)
 
     # systemctl --user cannot be used in the build chroot. A global user-unit
-    # enablement starts this service for the configured desktop user without
-    # creating ~/.config/systemd/user/default.target.wants/dropbox.service.
-    wants_dir = build_path("/etc/systemd/user/default.target.wants")
+    # enablement starts this service with the graphical session's imported
+    # DISPLAY/WAYLAND_DISPLAY environment, without creating a per-user
+    # enablement link.
+    wants_dir = build_path("/etc/systemd/user/graphical-session.target.wants")
     wants_dir.mkdir(parents=True, exist_ok=True)
     symlink_path = wants_dir / "dropbox.service"
     if symlink_path.exists() or symlink_path.is_symlink():
         symlink_path.unlink()
     symlink_path.symlink_to("../dropbox.service")
+
+    # Older images started Dropbox from default.target, before the graphical
+    # session had imported its display environment. Remove that early-start
+    # link when updating an existing installation.
+    legacy_symlink_path = build_path(
+        "/etc/systemd/user/default.target.wants/dropbox.service"
+    )
+    if legacy_symlink_path.exists() or legacy_symlink_path.is_symlink():
+        legacy_symlink_path.unlink()
 
 
 def _setup_dropbox_browser_handler(username: str) -> None:

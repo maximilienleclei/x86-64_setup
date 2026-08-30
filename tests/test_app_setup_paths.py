@@ -143,6 +143,11 @@ class AppSetupPathTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home/max"
+            legacy_global_wants_path = (
+                root / "etc/systemd/user/default.target.wants/dropbox.service"
+            )
+            legacy_global_wants_path.parent.mkdir(parents=True)
+            legacy_global_wants_path.symlink_to("../dropbox.service")
             autostart_path = home / ".config/autostart/dropbox.desktop"
             autostart_path.parent.mkdir(parents=True)
             autostart_path.write_text("legacy")
@@ -189,13 +194,18 @@ class AppSetupPathTests(unittest.TestCase):
                 "Environment=XDG_CACHE_HOME=/home/max/app/Dropbox/.cache", service
             )
             self.assertIn("Environment=XDG_CURRENT_DESKTOP=X-Generic", service)
+            self.assertIn("After=graphical-session.target", service)
+            self.assertIn("PartOf=graphical-session.target", service)
             self.assertIn("ExecStart=/usr/local/bin/dropbox", service)
             self.assertIn("KillMode=control-group", service)
 
             global_wants_path = (
-                root / "etc/systemd/user/default.target.wants/dropbox.service"
+                root
+                / "etc/systemd/user/graphical-session.target.wants/dropbox.service"
             )
             self.assertEqual(os.readlink(global_wants_path), "../dropbox.service")
+            self.assertFalse(legacy_global_wants_path.exists())
+            self.assertFalse(legacy_global_wants_path.is_symlink())
             self.assertFalse(autostart_path.exists())
             self.assertFalse(user_wants_path.exists())
             self.assertFalse(user_wants_path.is_symlink())
