@@ -187,12 +187,12 @@ class SessionConfigurationTests(unittest.TestCase):
             'const mediaControllerWidget = "org.kde.plasma.mediacontroller";',
             media_controller_script,
         )
+        self.assertIn('widget.readConfig("extraItems", "")', media_controller_script)
         self.assertIn(
-            'for (const key of ["extraItems", "hiddenItems", "shownItems"])',
+            'widget.writeConfig("extraItems", remainingItems.join(","));',
             media_controller_script,
         )
-        self.assertIn('widget.writeConfig(key, remaining.join(","));', media_controller_script)
-        self.assertIn("widget.reloadConfig();", media_controller_script)
+        self.assertNotIn("widget.reloadConfig();", media_controller_script)
 
     def test_keeps_notifications_visible_in_tray(self) -> None:
         with TemporaryDirectory() as temporary:
