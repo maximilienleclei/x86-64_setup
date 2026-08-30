@@ -185,6 +185,12 @@ class SessionConfigurationTests(unittest.TestCase):
     def test_installs_idempotent_plasma_panel_repair(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
+            legacy_wants_dir = (
+                build_root / "etc/systemd/user/default.target.wants"
+            )
+            legacy_wants_dir.mkdir(parents=True)
+            legacy_link = legacy_wants_dir / "arch-setup-plasma-panel.service"
+            legacy_link.symlink_to("../arch-setup-plasma-panel.service")
             with patch.object(
                 session,
                 "build_path",
@@ -201,7 +207,7 @@ class SessionConfigurationTests(unittest.TestCase):
             ).read_text()
             wants_link = (
                 build_root
-                / "etc/systemd/user/default.target.wants/"
+                / "etc/systemd/user/graphical-session.target.wants/"
                 "arch-setup-plasma-panel.service"
             )
             wants_target = os.readlink(wants_link)
@@ -217,12 +223,23 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn("panel.floating = false;", repair_script)
         self.assertIn("panel.length >= 100", repair_script)
         self.assertIn("systemctl --user restart plasma-plasmashell.service", repair_script)
-        self.assertIn("After=plasma-kscreen.service plasma-plasmashell.service", service)
+        self.assertIn(
+            "After=graphical-session.target plasma-kscreen.service "
+            "plasma-plasmashell.service",
+            service,
+        )
         self.assertIn(
             "ExecStart=/usr/local/bin/arch-setup-plasma-panel", service
         )
         self.assertIn("TimeoutStartSec=150", service)
         self.assertEqual(wants_target, "../arch-setup-plasma-panel.service")
+        self.assertFalse(
+            (
+                build_root
+                / "etc/systemd/user/default.target.wants/"
+                "arch-setup-plasma-panel.service"
+            ).is_symlink()
+        )
 
     def test_does_not_install_plasma_panel_repair_for_deck(self) -> None:
         with TemporaryDirectory() as temporary:
