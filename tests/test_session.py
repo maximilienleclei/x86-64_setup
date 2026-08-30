@@ -98,6 +98,24 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', power_script)
         self.assertIn('widget.reloadConfig();', power_script)
 
+    def test_docks_floating_panels(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            panel_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/disable_floating_panels.js"
+            ).read_text()
+
+        self.assertIn("panel.floating = false;", panel_script)
+        self.assertIn("panel.reloadConfig();", panel_script)
+
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(session, "chroot") as chroot:
             session._disable_idle_screen_lock("max")

@@ -407,6 +407,19 @@ for (var i = 0; i < allPanels.length; i++) {
 """
     write_file(updates_dir / "clear_taskbar_launchers.js", clear_launchers_script)
 
+    # Plasma 6.7 can create floating panels by default.  Floating panels are
+    # not rendered correctly by our multi-monitor layout after a clean build,
+    # so keep the taskbar docked to the screen edge.
+    disable_floating_panels_script = """\
+for (const panel of panels()) {
+    if (panel.floating) {
+        panel.floating = false;
+        panel.reloadConfig();
+    }
+}
+"""
+    write_file(updates_dir / "disable_floating_panels.js", disable_floating_panels_script)
+
     # Use the custom Kickoff variant that keeps application categories in the
     # source model but hides them from the launcher's sidebar.
     flat_launcher_script = """\
