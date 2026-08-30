@@ -233,6 +233,54 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('"org.kde.plasma.brightness"', power_script)
         self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', power_script)
         self.assertIn('widget.reloadConfig();', power_script)
+
+    def test_hides_power_management_on_desktop(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            power_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/"
+                "hide_power_management.js"
+            )
+            self.assertTrue(power_script.exists())
+            power_script = power_script.read_text()
+
+        self.assertIn(
+            'const powerManagementWidget = "org.kde.plasma.battery";',
+            power_script,
+        )
+        self.assertIn('widget.readConfig("extraItems", "")', power_script)
+        self.assertIn(
+            'widget.writeConfig("extraItems", remainingItems.join(","));',
+            power_script,
+        )
+        self.assertNotIn("widget.reloadConfig();", power_script)
+
+    def test_does_not_hide_power_management_on_non_desktop_hosts(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "legion")
+
+            power_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/"
+                "hide_power_management.js"
+            )
+
+        self.assertFalse(power_script.exists())
+
     def test_keeps_kdeconnect_visible_in_tray(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)

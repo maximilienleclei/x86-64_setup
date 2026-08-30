@@ -1092,6 +1092,42 @@ for (const panel of panels()) {
 }
 """
     write_file(updates_dir / "keep_power_management_visible.js", keep_power_management_visible_script)
+
+    if hostname == "desktop":
+        # Hide the Power Management applet on the desktop.  Removing it from
+        # the enabled tray applets keeps it out of both the panel and its
+        # overflow without affecting the laptop power controls.
+        hide_power_management_script = """\
+const powerManagementWidget = "org.kde.plasma.battery";
+
+for (const panel of panels()) {
+    const widgets = panel.widgets();
+    for (const widget of widgets) {
+        if (widget.type !== "org.kde.plasma.systemtray") {
+            continue;
+        }
+
+        widget.currentConfigGroup = ["General"];
+        const current = widget.readConfig("extraItems", "");
+        const existingItems = current ? current.split(",") : [];
+        const remainingItems = [];
+        for (const item of existingItems) {
+            if (item !== powerManagementWidget) {
+                remainingItems.push(item);
+            }
+        }
+
+        if (remainingItems.length !== existingItems.length) {
+            widget.writeConfig("extraItems", remainingItems.join(","));
+        }
+    }
+}
+"""
+        write_file(
+            updates_dir / "hide_power_management.js",
+            hide_power_management_script,
+        )
+
     # Keep KDE Connect in the main tray instead of the overflow.  It is a
     # passive applet when no phone is connected, so shownItems is needed in
     # addition to extraItems to prevent Plasma from hiding it automatically.
