@@ -95,5 +95,18 @@ class OsCoreTests(unittest.TestCase):
             pacman_config.index("[cachyos]"),
         )
 
+    def test_macbook_forces_generic_cachyos_architecture(self) -> None:
+        pacman_config = os_core._generate_pacman_conf("macbook", repo_tier="v3")
+
+        self.assertIn("Architecture = x86_64\n", pacman_config)
+        self.assertNotIn("x86_64_v3", pacman_config)
+        self.assertNotIn("x86_64_v4", pacman_config)
+        self.assertNotIn("[cachyos-v3]", pacman_config)
+        self.assertNotIn("[cachyos-v4]", pacman_config)
+        self.assertIn(
+            "Server = https://mirror.cachyos.org/repo/$arch/$repo",
+            pacman_config,
+        )
+
 if __name__ == "__main__":
     unittest.main()

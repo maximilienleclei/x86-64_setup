@@ -259,8 +259,14 @@ def _generate_pacman_conf(
     hostname: HostName,
     repo_tier: CachyosRepoTier | None = None,
 ) -> str:
-    """Generate pacman.conf with CPU-appropriate CachyOS repo ordering."""
-    selected_tier = repo_tier or _detect_cachyos_repo_tier()
+    """Generate pacman.conf with host- and CPU-appropriate repo ordering."""
+    # The MacBook has a known black-screen issue with x86-64-v3 kernels.
+    # Keep its package architecture and CachyOS repository generic even when
+    # the CPU advertises v3 support.
+    if hostname == "macbook":
+        selected_tier: CachyosRepoTier = "generic"
+    else:
+        selected_tier = repo_tier or _detect_cachyos_repo_tier()
     preferred_tiers = _REPO_TIER_PREFERENCE[selected_tier]
     architectures = ["x86_64"]
     for tier in preferred_tiers:
