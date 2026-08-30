@@ -225,6 +225,10 @@ fi
 # passwd-derived state paths back into the private app home.
 bwrap_args=(
     --bind / /
+    # Provide standard device nodes such as /dev/null. The browser launched
+    # for Dropbox sign-in runs another bubblewrap sandbox and also needs the
+    # host DRM devices for GPU initialization, bound below when available.
+    --dev /dev
     --tmpfs "/home/{username}"
     --dir "/home/{username}/app"
     --bind "/home/{username}/app" "/home/{username}/app"
@@ -247,6 +251,11 @@ bwrap_args=(
 if [ -d "/home/{username}/Downloads" ]; then
     bwrap_args+=(
         --bind "/home/{username}/Downloads" "/home/{username}/Downloads"
+    )
+fi
+if [ -d "/dev/dri" ]; then
+    bwrap_args+=(
+        --dev-bind "/dev/dri" "/dev/dri"
     )
 fi
 

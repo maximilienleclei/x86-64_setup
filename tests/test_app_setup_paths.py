@@ -174,6 +174,8 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('dropbox_home="/home/max/app/Dropbox"', wrapper)
             self.assertIn('dropbox_entry="$dropbox_home/.dropbox-dist/dropboxd"', wrapper)
             self.assertIn('dropbox_entry="/usr/bin/dropbox"', wrapper)
+            self.assertIn("--dev /dev", wrapper)
+            self.assertIn('--dev-bind "/dev/dri" "/dev/dri"', wrapper)
             self.assertIn("--tmpfs \"/home/max\"", wrapper)
             self.assertIn(
                 '--symlink "$dropbox_home/.dropbox" "/home/max/.dropbox"',
