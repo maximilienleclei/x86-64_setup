@@ -1195,6 +1195,49 @@ for (const panel of panels()) {
 """
     write_file(updates_dir / "remove_unused_tray_items.js", remove_unused_tray_items_script)
 
+    # Hide Plasma's Media Player applet from the system-tray overflow.
+    # Removing it from all tray lists keeps it disabled even when an MPRIS
+    # player is active and Plasma would otherwise recreate the overflow entry.
+    hide_media_controller_script = """\
+const mediaControllerWidget = "org.kde.plasma.mediacontroller";
+
+function removeMediaController(value) {
+    const existingItems = value ? value.split(",") : [];
+    const remainingItems = [];
+    for (const item of existingItems) {
+        if (item !== mediaControllerWidget) {
+            remainingItems.push(item);
+        }
+    }
+    return remainingItems;
+}
+
+for (const panel of panels()) {
+    const widgets = panel.widgets();
+    for (const widget of widgets) {
+        if (widget.type !== "org.kde.plasma.systemtray") {
+            continue;
+        }
+
+        widget.currentConfigGroup = ["General"];
+        let changed = false;
+        for (const key of ["extraItems", "hiddenItems", "shownItems"]) {
+            const current = widget.readConfig(key, "");
+            const remaining = removeMediaController(current);
+            const currentItems = current ? current.split(",") : [];
+            if (remaining.length !== currentItems.length) {
+                widget.writeConfig(key, remaining.join(","));
+                changed = true;
+            }
+        }
+        if (changed) {
+            widget.reloadConfig();
+        }
+    }
+}
+"""
+    write_file(updates_dir / "hide_media_controller.js", hide_media_controller_script)
+
     # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
     # Defaults are hardcoded in the taskmanager .so; override via desktop script
     clear_launchers_script = """\

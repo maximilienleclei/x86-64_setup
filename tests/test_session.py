@@ -167,6 +167,33 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('widget.remove();', cleanup_script)
         self.assertIn('widget.type === "org.kde.plasma.showdesktop"', cleanup_script)
 
+    def test_hides_media_controller_from_tray_overflow(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            media_controller_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/"
+                "hide_media_controller.js"
+            ).read_text()
+
+        self.assertIn(
+            'const mediaControllerWidget = "org.kde.plasma.mediacontroller";',
+            media_controller_script,
+        )
+        self.assertIn(
+            'for (const key of ["extraItems", "hiddenItems", "shownItems"])',
+            media_controller_script,
+        )
+        self.assertIn('widget.writeConfig(key, remaining.join(","));', media_controller_script)
+        self.assertIn("widget.reloadConfig();", media_controller_script)
+
     def test_keeps_notifications_visible_in_tray(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
