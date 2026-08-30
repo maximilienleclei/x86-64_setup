@@ -61,19 +61,19 @@ class RetroArchDesktopTests(unittest.TestCase):
             for field in fields:
                 self.assertIn(field, desktop, filename)
 
-    def test_qbittorrent_launcher_uses_brave_app_mode(self) -> None:
+    def test_qbittorrent_launcher_opens_url_in_brave(self) -> None:
         project_root = Path(__file__).parents[1]
         desktop = (
             project_root / "home_file/all/.local/share/applications/qBittorrent.desktop"
         ).read_text()
 
         self.assertIn(
-            'Exec=/usr/local/bin/brave "--app=http://127.0.0.1:8080"',
+            'Exec=/usr/local/bin/brave "http://localhost:8080"',
             desktop,
         )
-        self.assertIn("Name=qBittorrent (Web)", desktop)
-        self.assertIn("StartupWMClass=brave-127.0.0.1__-Default", desktop)
-        self.assertNotIn("StartupWMClass=brave-localhost__-Default", desktop)
+        self.assertIn("Name=qBittorrent", desktop)
+        self.assertNotIn("--app=", desktop)
+        self.assertNotIn("StartupWMClass=", desktop)
         self.assertNotIn("Exec=xdg-open", desktop)
 
 
