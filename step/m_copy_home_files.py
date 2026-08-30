@@ -1,6 +1,10 @@
+import logging
+import shlex
 from pathlib import Path
 from util.shell import run_cmd, chroot, user_home, HostName
 from util.dot_desktop import remove_uninstalled_desktop_files
+
+logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).parent.parent
 _OBSOLETE_HOME_DESKTOP_FILES = ("ProtonVPN.desktop",)
@@ -19,6 +23,8 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
     if host_home_file.exists():
         run_cmd(f"cp -r {host_home_file}/. {home}/")
 
+    _create_configured_xdg_directories(home)
+
     _remove_obsolete_home_desktop_files(home / ".local/share/applications")
 
     # Remove desktop files for packages not installed on this host
@@ -27,6 +33,56 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
 
     # Fix ownership
     chroot(f"chown -R {username}:{username} /home/{username}")
+
+
+def _create_configured_xdg_directories(home: Path) -> None:
+    """Materialize directories declared by the managed XDG configuration.
+
+    The xdg-user-dirs service may reset missing custom paths instead of
+    creating them. Create paths below the build user's home while assembling
+    the clean root so the configuration remains valid after boot. These
+    directories are intentionally created in the clean root, not added to the
+    persistence manifest; their contents remain ephemeral by design.
+    """
+    config_path = home / ".config/user-dirs.dirs"
+    if not config_path.is_file():
+        return
+
+    resolved_home = home.resolve()
+    for line in config_path.read_text().splitlines():
+        entry = line.strip()
+        if not entry or entry.startswith("#") or "=" not in entry:
+            continue
+
+        key, raw_value = entry.split("=", 1)
+        if not key.startswith("XDG_") or not key.endswith("_DIR"):
+            continue
+
+        try:
+            values = shlex.split(raw_value, comments=False)
+        except ValueError:
+            logger.warning("Ignoring malformed XDG user directory entry: %s", line)
+            continue
+        if len(values) != 1:
+            continue
+
+        value = values[0]
+        if value == "$HOME":
+            directory = resolved_home
+        elif value.startswith("$HOME/"):
+            directory = resolved_home / value.removeprefix("$HOME/")
+        elif value.startswith("/"):
+            directory = Path(value)
+        else:
+            continue
+
+        directory = directory.resolve()
+        if not directory.is_relative_to(resolved_home):
+            logger.warning(
+                "Skipping XDG user directory outside home: %s", directory
+            )
+            continue
+        directory.mkdir(parents=True, exist_ok=True)
 
 
 def _remove_obsolete_home_desktop_files(apps_dir: Path) -> None:

@@ -4,11 +4,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from config.loader import load_config
+
 
 persistence = importlib.import_module("step.c_mount_persisting_dirs")
 
 
 class PersistencePathTests(unittest.TestCase):
+    def test_persists_downloads(self) -> None:
+        self.assertIn("~/Downloads", load_config("desktop").persisting_dirs)
+
     def test_migrates_legacy_dropbox_state_into_app_home(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

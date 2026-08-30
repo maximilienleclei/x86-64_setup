@@ -23,6 +23,7 @@ persisting_dirs = [
     "~/.local/share/kwalletd",
     "~/.pki",
     "~/.ssh",
+    "~/Downloads",
     "~/cloud",
     "~/app",                 # Persistent application homes, including Dropbox state
     "~/mnt",
