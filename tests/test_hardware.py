@@ -9,6 +9,25 @@ hardware = importlib.import_module("step.l_configure_hardware")
 
 
 class HardwareTests(unittest.TestCase):
+    def test_laptop_logind_suspends_on_lid_close_and_power_button(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                hardware._setup_laptop_logind()
+
+            config = (
+                root / "etc/systemd/logind.conf.d/no-sleep.conf"
+            ).read_text()
+
+        self.assertIn("HandlePowerKey=suspend\n", config)
+        self.assertIn("HandleLidSwitch=suspend\n", config)
+        self.assertIn("HandleLidSwitchExternalPower=suspend\n", config)
+        self.assertIn("HandleLidSwitchDocked=suspend\n", config)
+
     def test_macbook_installs_kernel_headers_with_core_packages(self) -> None:
         config_path = Path(__file__).parents[1] / "config/host/macbook.toml"
         with config_path.open("rb") as stream:

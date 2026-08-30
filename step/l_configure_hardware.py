@@ -441,10 +441,11 @@ def _find_objcopy() -> str:
 
 
 def _setup_laptop_logind() -> None:
-    """Configure logind to suspend when a laptop lid closes."""
+    """Configure logind to suspend when a laptop lid closes or power is pressed."""
     logind_dir = build_path("/etc/systemd/logind.conf.d")
     logind_dir.mkdir(parents=True, exist_ok=True)
     write_file(logind_dir / "no-sleep.conf", """[Login]
+HandlePowerKey=suspend
 HandleSuspendKey=suspend
 HandleLidSwitch=suspend
 HandleLidSwitchExternalPower=suspend
