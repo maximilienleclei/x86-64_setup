@@ -264,6 +264,11 @@ def desktop_filename(app: BraveWebApp) -> str:
     return f"{BRAVE_WEB_APP_DESKTOP_PREFIX}{app.app_id}.desktop"
 
 
+def desktop_id(app: BraveWebApp) -> str:
+    """Return the stable desktop/application ID for a managed web app."""
+    return desktop_filename(app).removesuffix(".desktop")
+
+
 def icon_filename(app: BraveWebApp) -> str:
     """Return the stable filename for a downloaded web-app icon."""
     return f"{app.app_id}.png"
@@ -279,6 +284,7 @@ def favicon_url(app: BraveWebApp) -> str:
 
 def desktop_entry(app: BraveWebApp, icon: str) -> str:
     """Render a desktop entry for an app-mode Brave window."""
+    app_id = desktop_id(app)
     return (
         "[Desktop Entry]\n"
         "Version=1.0\n"
@@ -286,11 +292,11 @@ def desktop_entry(app: BraveWebApp, icon: str) -> str:
         f"Name={app.name} (Web)\n"
         "GenericName=Web App\n"
         f"Comment={app.description}\n"
-        f'Exec=/usr/local/bin/brave "--app={app.url}" "--class={app.app_id}"\n'
+        f'Exec=/usr/local/bin/brave "--app={app.url}" "--class={app_id}"\n'
         f"Icon={icon}\n"
         "Terminal=false\n"
         "StartupNotify=true\n"
-        f"StartupWMClass={app.app_id}\n"
+        f"StartupWMClass={app_id}\n"
         "Categories=Network;WebBrowser;\n"
         f"X-Arch-Setup-Brave-WebApp={app.app_id}\n"
     )

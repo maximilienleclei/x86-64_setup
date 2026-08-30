@@ -59,9 +59,10 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("systemd-run", bridge)
         self.assertIn("/usr/bin/pkexec \"$@\"", bridge)
         self.assertIn(
-            "systemctl --user --no-block stop 'app-forticlient@*.service'",
+            '/usr/bin/sleep 1; /usr/bin/systemctl --user stop "app-forticlient@*.service"',
             bridge,
         )
+        self.assertNotIn("systemctl --user --no-block stop", bridge)
         self.assertIn("busctl --system --no-pager get-property", bridge)
         self.assertIn("forticlient_2eservice", bridge)
         self.assertIn("printf 'SUDOPROMPT\\n'", bridge)

@@ -71,9 +71,15 @@ class BraveWebAppTests(unittest.TestCase):
                 f'Exec=/usr/local/bin/brave "--app={app.url}"',
                 desktop,
             )
-            self.assertIn(f'"--class={app.app_id}"', desktop)
+            self.assertIn(
+                f'"--class={brave_web_apps.desktop_id(app)}"',
+                desktop,
+            )
             self.assertIn(f"Icon={icon}", desktop)
-            self.assertIn(f"StartupWMClass={app.app_id}", desktop)
+            self.assertIn(
+                f"StartupWMClass={brave_web_apps.desktop_id(app)}",
+                desktop,
+            )
             self.assertIn("Categories=Network;WebBrowser;", desktop)
 
     def test_install_writes_entries_and_icons_and_removes_stale_managed_files(self) -> None:
@@ -116,8 +122,14 @@ class BraveWebAppTests(unittest.TestCase):
                     f"Icon=/home/max/{brave_web_apps.BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}",
                     desktop,
                 )
-                self.assertIn(f'"--class={app.app_id}"', desktop)
-                self.assertIn(f"StartupWMClass={app.app_id}", desktop)
+                self.assertIn(
+                    f'"--class={brave_web_apps.desktop_id(app)}"',
+                    desktop,
+                )
+                self.assertIn(
+                    f"StartupWMClass={brave_web_apps.desktop_id(app)}",
+                    desktop,
+                )
 
     def test_existing_icons_are_kept_without_refreshing_them(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

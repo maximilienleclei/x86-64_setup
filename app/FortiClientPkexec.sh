@@ -58,8 +58,16 @@ fi
     /usr/bin/pkexec "$@"
 
 # The vendor command above stops the privileged scheduler, but its following
-# killall cannot cross bubblewrap's PID namespace.  Stop the transient user
-# app unit as well, which removes both the tray and GUI processes cleanly.
+# killall cannot cross bubblewrap's PID namespace.  Defer stopping the user app
+# unit until this helper has returned: FortiTray calls pkexec synchronously and
+# stopping its own cgroup from inside that callback can crash the tray.
 if [ "$shutdown_command" = true ]; then
-    /usr/bin/systemctl --user --no-block stop 'app-forticlient@*.service' >/dev/null 2>&1 || true
+    /usr/bin/systemd-run \
+        --user \
+        --quiet \
+        --collect \
+        --service-type=exec \
+        /usr/bin/bash \
+        -c '/usr/bin/sleep 1; /usr/bin/systemctl --user stop "app-forticlient@*.service"' \
+        >/dev/null 2>&1 || true
 fi
