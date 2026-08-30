@@ -1,6 +1,4 @@
-import base64
 import errno
-import hashlib
 import json
 import logging
 import os
@@ -45,7 +43,6 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-retroarch": "app/emulator/RetroArch.sh",
     "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
     "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
-    "arch-setup-qbittorrent": "app/qBittorrent.sh",
     "arch-setup-jellyfin": "app/Jellyfin.sh",
 }
 
@@ -853,60 +850,44 @@ WantedBy=default.target
 def _setup_qbittorrent(
     username: str,
 ) -> None:
-    """Configure qBittorrent and its user service."""
+    """Configure the native qBittorrent GUI and its tray behavior."""
     home = user_home(username)
     app_home = home / "app/qBittorrent"
-    config_dir = app_home / ".config/qBittorrent"
+    config_dir = home / ".config/qBittorrent"
+
+    # Keep downloads in the existing persistent application tree while using
+    # qBittorrent's normal XDG locations for the native GUI profile.
+    (app_home / "downloads").mkdir(parents=True, exist_ok=True)
 
     conf = _generate_qbittorrent_conf(username)
     write_file(config_dir / "qBittorrent.conf", conf)
 
-    _setup_qbittorrent_service(username, home)
+    _remove_legacy_qbittorrent_setup(home)
 
-    chroot(f"chown -R {username}:{username} /home/{username}/app/qBittorrent")
-
-
-def _setup_qbittorrent_service(username: str, home: Path) -> None:
-    """Install systemd user service for qBittorrent (runs in podman container)."""
-    service = f"""[Unit]
-Description=qBittorrent
-After=network-online.target
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/arch-setup-qbittorrent
-ExecStop=podman stop qbittorrent
-Restart=on-failure
-RestartSec=5
-TimeoutStartSec=infinity
-
-[Install]
-WantedBy=default.target
-"""
-    write_file(home / ".config/systemd/user/qbittorrent.service", service)
-
-    wants_dir = home / ".config/systemd/user/default.target.wants"
-    wants_dir.mkdir(parents=True, exist_ok=True)
-    symlink_path = wants_dir / "qbittorrent.service"
-    if not symlink_path.exists():
-        symlink_path.symlink_to("../qbittorrent.service")
+    chroot(
+        f"chown -R {username}:{username} "
+        f"/home/{username}/app/qBittorrent "
+        f"/home/{username}/.config/qBittorrent"
+    )
 
 
-def _generate_webui_password_hash(password: str = "adminadmin") -> str:
-    """Generate PBKDF2-SHA512 hash for qBittorrent Web UI password."""
-    salt = os.urandom(16)
-    key = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 100000)
-    b64_key = base64.b64encode(key).decode()
-    b64_salt = base64.b64encode(salt).decode()
-    return f"@ByteArray(SHA512:100000:{b64_key}:{b64_salt})"
+def _remove_legacy_qbittorrent_setup(home: Path) -> None:
+    """Remove the old user service and installed container launcher."""
+    legacy_paths = (
+        home / ".config/systemd/user/qbittorrent.service",
+        home / ".config/systemd/user/default.target.wants/qbittorrent.service",
+        build_path("/usr/local/bin/arch-setup-qbittorrent"),
+    )
+    for path in legacy_paths:
+        if path.exists() or path.is_symlink():
+            path.unlink()
 
 
 def _generate_qbittorrent_conf(username: str) -> str:
     """Generate qBittorrent.conf with functional settings.
 
-    Downloads stay in qBittorrent's persistent application directory. GUI
-    state (@ByteArray, @Size) is omitted — qBittorrent generates it on first
-    launch.
+    The native GUI starts hidden in the system tray. Downloads stay in
+    qBittorrent's persistent application directory.
     """
     return f"""[Application]
 FileLogger\\Age=1
@@ -920,10 +901,14 @@ GUI\\Notifications\\TorrentAdded=false
 
 [BitTorrent]
 MergeTrackersEnabled=true
-Session\\DefaultSavePath=/config/downloads
+Session\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=false
 Session\\StartPaused=false
+
+[GUI]
+StartUpWindowState=Hidden
+
 [Core]
 AutoDeleteAddedTorrentFile=Never
 
@@ -934,14 +919,14 @@ Accepted=true
 MigrationVersion=8
 
 [Preferences]
+General\\CloseToTray=true
 General\\Locale=en
+General\\MinimizeToTray=true
+General\\NoSplashScreen=true
+General\\StartMinimized=true
+General\\SystrayEnabled=true
 Search\\SearchEnabled=true
-WebUI\\Address=127.0.0.1
-WebUI\\AuthSubnetWhitelistEnabled=true
-WebUI\\AuthSubnetWhitelist=127.0.0.0/8
-WebUI\\Enabled=true
-WebUI\\Password_PBKDF2="{_generate_webui_password_hash()}"
-WebUI\\Port=8080
+WebUI\\Enabled=false
 
 [RSS]
 AutoDownloader\\DownloadRepacks=true

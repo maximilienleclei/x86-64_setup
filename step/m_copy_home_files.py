@@ -10,6 +10,7 @@ PROJECT_ROOT = Path(__file__).parent.parent
 _OBSOLETE_HOME_DESKTOP_FILES = (
     "ProtonVPN.desktop",
     "VideoGameInterface.desktop",
+    "qBittorrent.desktop",
 )
 
 

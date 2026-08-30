@@ -27,7 +27,6 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-retroarch": "app/emulator/RetroArch.sh",
             "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
             "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
-            "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
         }
 
@@ -244,22 +243,27 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertNotIn("--no-sandbox", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
 
-    def test_qbittorrent_does_not_map_storage_directories(self) -> None:
-        wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
-        self.assertNotIn("play/local", wrapper)
-        self.assertNotIn("storage_root", wrapper)
-        self.assertNotIn("storage_binds", wrapper)
-
-    def test_qbittorrent_setup_has_no_per_storage_categories(self) -> None:
+    def test_qbittorrent_uses_native_gui_and_tray_settings(self) -> None:
         source = (self.project_root / "step/n_setup_apps.py").read_text()
-        self.assertNotIn("_generate_categories", source)
-        self.assertNotIn("categories.json", source)
-        self.assertIn("Session\\\\DefaultSavePath=/config/downloads", source)
+        base_config = (self.project_root / "config/base.toml").read_text()
+        self.assertIn('"qbittorrent",', base_config)
+        self.assertIn(
+            "Session\\\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads",
+            source,
+        )
+        self.assertIn("General\\\\SystrayEnabled=true", source)
+        self.assertIn("General\\\\StartMinimized=true", source)
+        self.assertIn("WebUI\\\\Enabled=false", source)
+        self.assertNotIn("_setup_qbittorrent_service", source)
+        self.assertNotIn(
+            "ExecStart=/usr/local/bin/arch-setup-qbittorrent",
+            source,
+        )
 
     def test_generated_services_use_installed_wrappers(self) -> None:
         source = (self.project_root / "step/n_setup_apps.py").read_text()
         self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
-        self.assertIn("ExecStart=/usr/local/bin/arch-setup-qbittorrent", source)
+        self.assertNotIn("ExecStart=/usr/local/bin/arch-setup-qbittorrent", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
 

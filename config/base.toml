@@ -76,6 +76,7 @@ extra = [
     "proton-pass-bin",      # Proton Pass desktop client (AUR, official Proton binary)
     "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
+    "qbittorrent",
     "python",
     "python-dbus",
     "python-pip",

@@ -30,23 +30,7 @@ deprioritize() {
 }
 
 deprioritize steam
-
-# qBittorrent runs in a podman container (separate PID namespace),
-# so pgrep can't see its processes. Use podman top to get host PIDs.
-if podman container exists qbittorrent 2>/dev/null; then
-    pids=$(podman top qbittorrent hpid 2>/dev/null | tail -n +2 || true)
-    if [[ -z "$pids" ]]; then
-        echo "No qbittorrent container processes found"
-    else
-        count=0
-        for pid in $pids; do
-            ionice -c3 -p "$pid" 2>/dev/null && { ((count++)); deprioritized_pids+=("$pid"); } || true
-        done
-        echo "Set $count qbittorrent container process(es) to idle"
-    fi
-else
-    echo "No qbittorrent container found"
-fi
+deprioritize qbittorrent
 
 if [[ ${#deprioritized_pids[@]} -gt 0 ]]; then
     echo "Restoring default IO priority in ${duration_min}m"

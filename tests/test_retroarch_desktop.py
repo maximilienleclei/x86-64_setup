@@ -49,10 +49,6 @@ class RetroArchDesktopTests(unittest.TestCase):
                 "GenericName=Text Editor",
                 "Comment=Code Editing. Redefined.",
             ),
-            "qBittorrent.desktop": (
-                "GenericName=BitTorrent client",
-                "Comment=Open the qBittorrent Web UI",
-            ),
         }
 
         desktop_root = project_root / "home_file/all/.local/share/applications"
@@ -61,20 +57,20 @@ class RetroArchDesktopTests(unittest.TestCase):
             for field in fields:
                 self.assertIn(field, desktop, filename)
 
-    def test_qbittorrent_launcher_opens_url_in_brave(self) -> None:
+    def test_qbittorrent_uses_the_package_desktop_entry(self) -> None:
         project_root = Path(__file__).parents[1]
-        desktop = (
-            project_root / "home_file/all/.local/share/applications/qBittorrent.desktop"
-        ).read_text()
-
-        self.assertIn(
-            'Exec=/usr/local/bin/brave "http://localhost:8080"',
-            desktop,
+        self.assertFalse(
+            (
+                project_root
+                / "home_file/all/.local/share/applications/qBittorrent.desktop"
+            ).exists()
         )
-        self.assertIn("Name=qBittorrent", desktop)
-        self.assertNotIn("--app=", desktop)
-        self.assertNotIn("StartupWMClass=", desktop)
-        self.assertNotIn("Exec=xdg-open", desktop)
+
+        autostart = (
+            project_root / "home_file/all/.config/autostart/qBittorrent.desktop"
+        ).read_text()
+        self.assertIn("Exec=/usr/bin/qbittorrent", autostart)
+        self.assertIn("X-KDE-autostart-phase=2", autostart)
 
 
 if __name__ == "__main__":
