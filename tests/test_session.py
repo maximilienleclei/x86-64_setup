@@ -58,6 +58,26 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('widget.remove();', cleanup_script)
         self.assertIn('widget.type === "org.kde.plasma.showdesktop"', cleanup_script)
 
+    def test_keeps_notifications_visible_in_tray(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            notification_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/keep_notifications_visible.js"
+            ).read_text()
+
+        self.assertIn('const notificationWidget = "org.kde.plasma.notifications";', notification_script)
+        self.assertIn('widget.writeConfig("extraItems", extraItems.join(","))', notification_script)
+        self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', notification_script)
+        self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', notification_script)
+
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(session, "chroot") as chroot:
             session._disable_idle_screen_lock("max")
