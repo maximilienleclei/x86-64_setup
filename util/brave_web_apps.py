@@ -18,6 +18,7 @@ class BraveWebApp:
     description: str
     url: str
     favicon_host: str | None = None
+    desktop_only: bool = False
 
 
 # Amazon uses the Canadian storefront for this Canadian installation.
@@ -165,6 +166,75 @@ BRAVE_WEB_APPS = (
         "https://docs.google.com/spreadsheets/",
         "sheets.google.com",
     ),
+    BraveWebApp(
+        "bmo",
+        "BMO",
+        "Sign in to BMO online banking",
+        "https://www1.bmo.com/banking/digital/ciam-mfe/login?lang=en",
+        "bmo.com",
+    ),
+    BraveWebApp(
+        "centre-etudiant",
+        "Centre étudiant",
+        "Université de Montréal student services portal",
+        "https://academique-dmz.synchro.umontreal.ca/psp/acprpr9/?cmd=login&languageCd=CFR&",
+        "umontreal.ca",
+    ),
+    BraveWebApp(
+        "rbc",
+        "RBC",
+        "Sign in to RBC online banking",
+        "https://secure.royalbank.com/statics/login-service-ui/index#/full/signin?LANGUAGE=ENGLISH",
+        "royalbank.com",
+    ),
+    BraveWebApp(
+        "steam",
+        "Steam (Web)",
+        "Browse the Steam store and community",
+        "https://store.steampowered.com/",
+    ),
+    BraveWebApp(
+        "telegram",
+        "Telegram",
+        "Cloud-based messaging on Telegram",
+        "https://web.telegram.org/",
+        "telegram.org",
+    ),
+    BraveWebApp(
+        "whatsapp",
+        "WhatsApp",
+        "Private messaging and calls on WhatsApp",
+        "https://web.whatsapp.com/",
+        "whatsapp.com",
+    ),
+    BraveWebApp(
+        "wise",
+        "Wise",
+        "Manage international money transfers with Wise",
+        "https://wise.com/login",
+    ),
+    BraveWebApp(
+        "proton-meet",
+        "Proton Meet",
+        "Private video meetings from Proton",
+        "https://meet.proton.me/",
+        "proton.me",
+    ),
+    BraveWebApp(
+        "weather",
+        "Weather",
+        "Check the weather with Google Search",
+        "https://www.google.com/search?q=weather&ie=UTF-8",
+        "www.google.com",
+    ),
+    BraveWebApp(
+        "jellyfin",
+        "Jellyfin",
+        "Watch media from the local Jellyfin server",
+        "http://localhost:8096/",
+        "jellyfin.org",
+        True,
+    ),
 )
 
 
@@ -195,7 +265,7 @@ def desktop_entry(app: BraveWebApp, icon: str) -> str:
         f"Name={app.name}\n"
         "GenericName=Web App\n"
         f"Comment={app.description}\n"
-        f"Exec=/usr/local/bin/brave --app={app.url}\n"
+        f'Exec=/usr/local/bin/brave "--app={app.url}"\n'
         f"Icon={icon}\n"
         "Terminal=false\n"
         "StartupNotify=true\n"

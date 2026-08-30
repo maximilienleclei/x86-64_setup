@@ -61,7 +61,7 @@ def n_setup_apps(
     _disable_forticlient_autostart(hostname)
     _install_brave_wrapper()
     _install_brave_policies()
-    _install_brave_web_apps(username)
+    _install_brave_web_apps(username, hostname)
     _create_app_directories(username)
     _install_native_cli_tools(username)
     _remove_obsolete_emulator_desktop_files(username)
@@ -220,7 +220,7 @@ def _install_brave_policies() -> None:
     write_file(policy_path, policy_content)
 
 
-def _install_brave_web_apps(username: str) -> None:
+def _install_brave_web_apps(username: str, hostname: HostName) -> None:
     """Install managed Brave web-app launchers and their website icons."""
     home = user_home(username)
     applications_dir = home / ".local/share/applications"
@@ -228,17 +228,23 @@ def _install_brave_web_apps(username: str) -> None:
     applications_dir.mkdir(parents=True, exist_ok=True)
     icon_dir.mkdir(parents=True, exist_ok=True)
 
-    current_desktop_files = {desktop_filename(app) for app in BRAVE_WEB_APPS}
+    apps = tuple(
+        app
+        for app in BRAVE_WEB_APPS
+        if not app.desktop_only or hostname == "desktop"
+    )
+
+    current_desktop_files = {desktop_filename(app) for app in apps}
     for path in applications_dir.glob(f"{BRAVE_WEB_APP_DESKTOP_PREFIX}*.desktop"):
         if path.name not in current_desktop_files:
             path.unlink()
 
-    current_icon_files = {icon_filename(app) for app in BRAVE_WEB_APPS}
+    current_icon_files = {icon_filename(app) for app in apps}
     for path in icon_dir.glob("*.png"):
         if path.name not in current_icon_files:
             path.unlink()
 
-    for app in BRAVE_WEB_APPS:
+    for app in apps:
         icon_path = icon_dir / icon_filename(app)
         icon_value = f"/home/{username}/{BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}"
         if not _download_brave_web_app_icon(app, icon_path):

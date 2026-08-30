@@ -35,6 +35,16 @@ class BraveWebAppTests(unittest.TestCase):
             "google-docs",
             "google-slides",
             "google-sheets",
+            "bmo",
+            "centre-etudiant",
+            "rbc",
+            "steam",
+            "telegram",
+            "whatsapp",
+            "wise",
+            "proton-meet",
+            "weather",
+            "jellyfin",
         }
 
         apps = brave_web_apps.BRAVE_WEB_APPS
@@ -45,7 +55,7 @@ class BraveWebAppTests(unittest.TestCase):
         for app in apps:
             self.assertTrue(app.name)
             self.assertTrue(app.description)
-            self.assertTrue(app.url.startswith("https://"))
+            self.assertTrue(app.url.startswith(("http://", "https://")))
 
     def test_desktop_entries_use_brave_app_mode_and_configured_metadata(self) -> None:
         for app in brave_web_apps.BRAVE_WEB_APPS:
@@ -54,7 +64,10 @@ class BraveWebAppTests(unittest.TestCase):
 
             self.assertIn(f"Name={app.name}", desktop)
             self.assertIn(f"Comment={app.description}", desktop)
-            self.assertIn(f"Exec=/usr/local/bin/brave --app={app.url}", desktop)
+            self.assertIn(
+                f'Exec=/usr/local/bin/brave "--app={app.url}"',
+                desktop,
+            )
             self.assertIn(f"Icon={icon}", desktop)
             self.assertIn("Categories=Network;WebBrowser;", desktop)
 
@@ -80,7 +93,7 @@ class BraveWebAppTests(unittest.TestCase):
                     side_effect=download_icon,
                 ),
             ):
-                setup_apps._install_brave_web_apps("max")
+                setup_apps._install_brave_web_apps("max", "desktop")
 
             self.assertFalse((applications_dir / "arch-setup-brave-old.desktop").exists())
             self.assertFalse((icon_dir / "old.png").exists())
@@ -111,7 +124,7 @@ class BraveWebAppTests(unittest.TestCase):
                     return_value=False,
                 ),
             ):
-                setup_apps._install_brave_web_apps("max")
+                setup_apps._install_brave_web_apps("max", "desktop")
 
             applications_dir = home / ".local/share/applications"
             for app in brave_web_apps.BRAVE_WEB_APPS:
@@ -119,6 +132,45 @@ class BraveWebAppTests(unittest.TestCase):
                     applications_dir / brave_web_apps.desktop_filename(app)
                 ).read_text()
                 self.assertIn("Icon=brave-desktop", desktop)
+
+    def test_desktop_only_web_apps_are_not_installed_on_other_hosts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            applications_dir = home / ".local/share/applications"
+            icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+            applications_dir.mkdir(parents=True)
+            icon_dir.mkdir(parents=True)
+
+            jellyfin = next(
+                app
+                for app in brave_web_apps.BRAVE_WEB_APPS
+                if app.app_id == "jellyfin"
+            )
+            (applications_dir / brave_web_apps.desktop_filename(jellyfin)).write_text(
+                "old\n"
+            )
+            (icon_dir / brave_web_apps.icon_filename(jellyfin)).write_bytes(b"old")
+
+            def download_icon(app, icon_path):
+                icon_path.write_bytes(f"icon:{app.app_id}".encode())
+                return True
+
+            with (
+                patch.object(setup_apps, "user_home", return_value=home),
+                patch.object(
+                    setup_apps,
+                    "_download_brave_web_app_icon",
+                    side_effect=download_icon,
+                ),
+            ):
+                setup_apps._install_brave_web_apps("max", "deck")
+
+            self.assertFalse(
+                (applications_dir / brave_web_apps.desktop_filename(jellyfin)).exists()
+            )
+            self.assertFalse(
+                (icon_dir / brave_web_apps.icon_filename(jellyfin)).exists()
+            )
 
 
 if __name__ == "__main__":
