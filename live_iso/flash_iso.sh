@@ -61,7 +61,10 @@ while (($#)); do
     shift
 done
 
-for command_name in blockdev dd find lsblk sed sha256sum sort stat sync udevadm; do
+for command_name in \
+    awk blockdev chown dd find id lsblk mkdir mkfs.ext4 mount mountpoint \
+    partprobe rmdir rsync sed sha256sum sort sfdisk stat sync umount udevadm \
+    mktemp; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "Required command not found: $command_name" >&2
         exit 1
@@ -123,6 +126,13 @@ if (( iso_size > device_size )); then
     exit 1
 fi
 
+minimum_data_bytes=$((128 * 1024 * 1024))
+if (( device_size - iso_size < minimum_data_bytes )); then
+    echo "The dedicated setup USB does not have enough room for a writable data partition" >&2
+    echo "Need at least $((minimum_data_bytes / 1024 / 1024)) MiB after the ISO" >&2
+    exit 1
+fi
+
 echo "ISO:    $iso_path"
 echo "Target: $usb_device ($device_model, $device_serial)"
 echo "This will overwrite the entire USB device."
@@ -136,4 +146,52 @@ fi
 
 dd if="$iso_path" of="$usb_device" bs=4M status=progress conv=fsync
 sync
+
+# The ISO occupies the first partitions of the hybrid image and is mounted
+# read-only by design. Add a normal writable filesystem after it so users can
+# replace arch_setup/ without rebuilding the boot image. The ISO currently has
+# two partition slots, so sfdisk appends this as partition 3.
+printf ',,83\n' | sfdisk --append "$usb_device"
+partprobe "$usb_device"
+udevadm settle --timeout=10
+
+data_partition="$(lsblk -nrpo NAME,TYPE "$usb_device" | awk '$2 == "part" { last = $1 } END { print last }')"
+if [[ -z "$data_partition" || ! -b "$data_partition" ]]; then
+    echo "Could not find the new writable data partition" >&2
+    exit 1
+fi
+
+data_partition_bytes="$(blockdev --getsize64 "$data_partition")"
+if (( data_partition_bytes < minimum_data_bytes )); then
+    echo "The new writable data partition is smaller than expected" >&2
+    exit 1
+fi
+
+mkfs.ext4 -F -L ARCH_SETUP_DATA "$data_partition"
+
+data_mount="$(mktemp -d /run/arch-setup-data.XXXXXX)"
+cleanup_data_mount() {
+    if mountpoint -q "$data_mount"; then
+        umount "$data_mount" || true
+    fi
+    rmdir "$data_mount" 2>/dev/null || true
+}
+trap cleanup_data_mount EXIT
+
+mount "$data_partition" "$data_mount"
+mkdir -p "$data_mount/arch_setup"
+rsync -a --delete "$repo_root/" "$data_mount/arch_setup/"
+
+# ext4 keeps normal Unix ownership, unlike a FAT volume. Give the copied
+# checkout to the user who owns the source checkout so the GUI can edit it.
+data_owner_uid="$(stat -c '%u' "$repo_root")"
+data_owner_gid="$(stat -c '%g' "$repo_root")"
+if [[ -n "${SUDO_USER:-}" ]] && id -u "$SUDO_USER" >/dev/null 2>&1; then
+    data_owner_uid="$(id -u "$SUDO_USER")"
+    data_owner_gid="$(id -g "$SUDO_USER")"
+fi
+chown -R "$data_owner_uid:$data_owner_gid" "$data_mount/arch_setup"
+chown "$data_owner_uid:$data_owner_gid" "$data_mount"
+sync
+
 echo "USB flash completed: $usb_device"

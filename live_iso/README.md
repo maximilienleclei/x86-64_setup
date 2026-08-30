@@ -9,13 +9,17 @@ used by `arch_setup`.
 - `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
 - `../install` is the source for the executable live launcher.
 - `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
-- `flash_iso.sh` writes the latest verified build to the dedicated setup USB.
+- `flash_iso.sh` writes the latest verified build to the dedicated setup USB
+  and initializes its writable `ARCH_SETUP_DATA` partition.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 - `logs/` stores live-install transcripts on the writable USB copy and is
   ignored by Git.
 
 The repository root, including `.git/`, is copied into the ISO as
-`/arch_setup`. This lets Codex commit changes when the USB copy is writable.
+`/arch_setup`. That copy is a read-only fallback. When the ISO is flashed by
+`flash_iso.sh`, the remaining USB space is formatted as an ext4 volume labeled
+`ARCH_SETUP_DATA` and initialized with a writable copy of the repository. This
+is the copy to edit, replace, and commit from the live environment.
 Generated ISO files and mkarchiso work directories are kept outside this
 repository.
 
@@ -55,6 +59,11 @@ The boot entries use `copytoram=n` so the boot medium remains mounted for
 live-session edits; a genuinely read-only medium still falls back to a
 temporary transcript.
 
+After flashing, the writable copy normally appears in the file manager as
+`ARCH_SETUP_DATA`. Copy or replace its `arch_setup/` directory as needed; the
+launcher will prefer that writable copy automatically. The ISO volume itself
+will still appear as `ARCH_YYYYMM` and remains read-only.
+
 The boot entries set `cow_spacesize=8G`, giving the live session headroom for
 the Codex installer and temporary package files. This is a tmpfs ceiling, not
 an 8 GB allocation at boot.
@@ -82,7 +91,8 @@ path:
 
 The `--yes` option skips the final confirmation after those checks. Omit it to
 review the target and type `FLASH` interactively. This operation overwrites the
-USB; do not substitute a partition path such as `-part1`.
+USB, recreates the writable data partition, and initializes it from the current
+checkout; do not substitute a partition path such as `-part1`.
 
 ## Refreshing the Arch base
 
