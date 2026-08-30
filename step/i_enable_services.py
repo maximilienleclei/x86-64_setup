@@ -42,17 +42,19 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         unit_path.symlink_to("/dev/null")
     _disable_gnome_keyring_pam_hooks()
 
-    # Run directly as the user instead of through a login-shell `su`. The
-    # latter sources the target's terminal profile and can fail in the
-    # non-interactive chroot used by update builds.
+    # Write the user's config by absolute path as root, then restore ownership.
+    # Running either `su` or `sudo -u` inside this non-interactive chroot is
+    # unreliable while PAM/session services are still being assembled.
+    kwallet_config = f"/home/{username}/.config/kwalletrc"
     chroot(
-        f"sudo -u {username} kwriteconfig6 --file kwalletrc "
+        f"kwriteconfig6 --file {kwallet_config} "
         "--group KSecretD --key Enabled true"
     )
     chroot(
-        f"sudo -u {username} kwriteconfig6 --file kwalletrc "
+        f"kwriteconfig6 --file {kwallet_config} "
         "--group Migration --key MigrateTo3rdParty false"
     )
+    chroot(f"chown {username}:{username} {kwallet_config}")
     # Document portal creates unwanted ~/.var/app/ directories for flatpak
     (mask_dir / "xdg-document-portal.service").symlink_to("/dev/null")
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")

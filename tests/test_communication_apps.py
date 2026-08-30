@@ -92,7 +92,7 @@ class CommunicationAppTests(unittest.TestCase):
                 )
                 self.assertEqual(enabled, should_enable, hostname)
 
-    def test_kwallet_setup_avoids_login_shell_tty_dependency(self) -> None:
+    def test_kwallet_setup_avoids_chroot_session_dependencies(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             with (
@@ -103,13 +103,17 @@ class CommunicationAppTests(unittest.TestCase):
 
         commands = [call.args[0] for call in chroot.call_args_list]
         self.assertIn(
-            "sudo -u max kwriteconfig6 --file kwalletrc "
+            "kwriteconfig6 --file /home/max/.config/kwalletrc "
             "--group KSecretD --key Enabled true",
             commands,
         )
         self.assertIn(
-            "sudo -u max kwriteconfig6 --file kwalletrc "
+            "kwriteconfig6 --file /home/max/.config/kwalletrc "
             "--group Migration --key MigrateTo3rdParty false",
+            commands,
+        )
+        self.assertIn(
+            "chown max:max /home/max/.config/kwalletrc",
             commands,
         )
 
