@@ -116,6 +116,25 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn("panel.floating = false;", panel_script)
         self.assertIn("panel.reloadConfig();", panel_script)
 
+    def test_places_desktop_panel_on_aoc_screen(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            panel_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/place_panel_on_aoc.js"
+            ).read_text()
+
+        self.assertIn("const aocScreen = Math.max(0, screenCount - 2);", panel_script)
+        self.assertIn("panel.screen = aocScreen;", panel_script)
+        self.assertIn("panel.reloadConfig();", panel_script)
+
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(session, "chroot") as chroot:
             session._disable_idle_screen_lock("max")

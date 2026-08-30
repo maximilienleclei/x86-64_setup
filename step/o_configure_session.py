@@ -420,6 +420,22 @@ for (const panel of panels()) {
 """
     write_file(updates_dir / "disable_floating_panels.js", disable_floating_panels_script)
 
+    if hostname == "desktop":
+        # The managed desktop layouts place the AOC at the second-to-last
+        # logical screen: screen 1 in the normal three-display setup and
+        # screen 2 when all four configured outputs are active.
+        place_panel_on_aoc_script = """\
+const aocScreen = Math.max(0, screenCount - 2);
+
+for (const panel of panels()) {
+    if (panel.screen !== aocScreen) {
+        panel.screen = aocScreen;
+        panel.reloadConfig();
+    }
+}
+"""
+        write_file(updates_dir / "place_panel_on_aoc.js", place_panel_on_aoc_script)
+
     # Use the custom Kickoff variant that keeps application categories in the
     # source model but hides them from the launcher's sidebar.
     flat_launcher_script = """\
