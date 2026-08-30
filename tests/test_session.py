@@ -182,23 +182,61 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('widget.reloadConfig();', kdeconnect_script)
 
 
-    def test_docks_floating_panels(self) -> None:
+    def test_installs_idempotent_plasma_panel_repair(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
                 session,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ):
+                session._setup_plasma_panel_repair("desktop")
 
-            panel_script = (
+            repair_script = (
+                build_root / "usr/local/bin/arch-setup-plasma-panel"
+            )
+            service = (
                 build_root
-                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/disable_floating_panels.js"
+                / "etc/systemd/user/arch-setup-plasma-panel.service"
             ).read_text()
+            wants_link = (
+                build_root
+                / "etc/systemd/user/default.target.wants/"
+                "arch-setup-plasma-panel.service"
+            )
+            wants_target = os.readlink(wants_link)
+            subprocess.run(["bash", "-n", str(repair_script)], check=True)
+            repair_script = repair_script.read_text()
 
-        self.assertIn("panel.floating = false;", panel_script)
-        self.assertIn("panel.reloadConfig();", panel_script)
+        self.assertIn("kscreen-doctor --json", repair_script)
+        self.assertIn('readonly target_output="DP-1"', repair_script)
+        self.assertIn("new Panel", repair_script)
+        self.assertIn('panel.addWidget("org.kde.plasma.icontasks")', repair_script)
+        self.assertIn("panel.screen = targetScreen;", repair_script)
+        self.assertIn('panel.location = "bottom";', repair_script)
+        self.assertIn("panel.floating = false;", repair_script)
+        self.assertIn("panel.length >= 100", repair_script)
+        self.assertIn("systemctl --user restart plasma-plasmashell.service", repair_script)
+        self.assertIn("After=plasma-kscreen.service plasma-plasmashell.service", service)
+        self.assertIn(
+            "ExecStart=/usr/local/bin/arch-setup-plasma-panel", service
+        )
+        self.assertIn("TimeoutStartSec=150", service)
+        self.assertEqual(wants_target, "../arch-setup-plasma-panel.service")
+
+    def test_does_not_install_plasma_panel_repair_for_deck(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                session._setup_plasma_panel_repair("deck")
+
+            self.assertFalse(
+                (build_root / "usr/local/bin/arch-setup-plasma-panel").exists()
+            )
 
     def test_replaces_stock_launcher_with_custom_launcher(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -228,25 +266,6 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn("launcher.remove();", launcher_script)
         self.assertIn('generalConfig.writeEntry("AppletOrder", order.join(";"));', launcher_script)
         self.assertNotIn('writeEntry("plugin", flatLauncher)', launcher_script)
-
-    def test_places_desktop_panel_on_aoc_screen(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                session,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
-
-            panel_script = (
-                build_root
-                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/place_panel_on_aoc.js"
-            ).read_text()
-
-        self.assertIn("const aocScreen = Math.max(0, screenCount - 2);", panel_script)
-        self.assertIn("panel.screen = aocScreen;", panel_script)
-        self.assertIn("panel.reloadConfig();", panel_script)
 
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(session, "chroot") as chroot:
