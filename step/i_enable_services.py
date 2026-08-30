@@ -6,6 +6,10 @@ _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
+    # OpenSSH server - accept remote connections on every installed host.
+    # sshd.service pulls in sshdgenkeys.service on first boot when host keys
+    # have not been generated yet.
+    chroot("systemctl enable sshd.service")
     # NTP time synchronization
     chroot("systemctl enable systemd-timesyncd")
     # Display manager - provides login screen

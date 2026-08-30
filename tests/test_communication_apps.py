@@ -102,6 +102,22 @@ class CommunicationAppTests(unittest.TestCase):
                 )
                 self.assertEqual(enabled, should_enable, hostname)
 
+    def test_sshd_is_enabled_on_every_host(self) -> None:
+        for hostname in ("desktop", "macbook", "legion", "deck"):
+            with TemporaryDirectory() as temporary:
+                home = Path(temporary) / "home/max"
+                with (
+                    patch.object(enable_services, "chroot") as chroot,
+                    patch.object(enable_services, "user_home", return_value=home),
+                ):
+                    enable_services.i_enable_services("max", hostname)
+
+                enabled = any(
+                    call.args == ("systemctl enable sshd.service",)
+                    for call in chroot.call_args_list
+                )
+                self.assertTrue(enabled, hostname)
+
     def test_kwallet_setup_avoids_chroot_session_dependencies(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
