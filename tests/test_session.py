@@ -1,4 +1,6 @@
 import importlib
+import os
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +11,57 @@ session = importlib.import_module("step.o_configure_session")
 
 
 class SessionConfigurationTests(unittest.TestCase):
+    def test_installs_desktop_aoc_brightness_service(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                session._setup_aoc_brightness("desktop")
+
+            script = (
+                build_root / "usr/local/bin/arch-setup-aoc-brightness"
+            ).read_text()
+            service = (
+                build_root
+                / "etc/systemd/user/arch-setup-aoc-brightness.service"
+            ).read_text()
+            wants_link = (
+                build_root
+                / "etc/systemd/user/default.target.wants/"
+                "arch-setup-aoc-brightness.service"
+            )
+            wants_target = os.readlink(wants_link)
+            subprocess.run(
+                ["bash", "-n", str(build_root / "usr/local/bin/arch-setup-aoc-brightness")],
+                check=True,
+            )
+
+        self.assertIn('readonly target_label="Q27G3XMN"', script)
+        self.assertIn("target_brightness=5000", script)
+        self.assertIn("SetBrightness", script)
+        self.assertIn("plasma-powerdevil.service", service)
+        self.assertIn(
+            "ExecStart=/usr/local/bin/arch-setup-aoc-brightness", service
+        )
+        self.assertEqual(wants_target, "../arch-setup-aoc-brightness.service")
+
+    def test_does_not_install_aoc_brightness_service_on_other_hosts(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                session._setup_aoc_brightness("macbook")
+
+            self.assertFalse(
+                (build_root / "usr/local/bin/arch-setup-aoc-brightness").exists()
+            )
+
     def test_configures_toronto_weather_widget(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
