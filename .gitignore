@@ -1,4 +1,16 @@
 __pycache__/
+*.py[cod]
+*$py.class
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyright/
+.coverage
+.coverage.*
+.tox/
+.nox/
+*.egg-info/
 logs/
 live_wifi.conf
 data/

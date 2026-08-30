@@ -5,7 +5,15 @@
 # see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)
 # for examples
 
-# If not running interactively, don't do anything
+# Keep Python bytecode, conventional caches, and temporary files outside the
+# Dropbox tree. This must run before the non-interactive-shell return so
+# scripts and tools inherit the same locations.
+export PYTHONPYCACHEPREFIX=/home/max/.cache/python
+export XDG_CACHE_HOME=/home/max/.cache
+export TMPDIR=/tmp
+unset PYTHONDONTWRITEBYTECODE
+
+# If not running interactively, don't do anything else
 case $- in
     *i*) ;;
       *) return;;
@@ -146,8 +154,4 @@ alias ee='e ~/.emacs'  # Expand variables in aliases
 alias eb='e ~/.bashrc'
 alias rb='source ~/.bashrc'
 
-# Keep Python bytecode caches outside Dropbox instead of creating __pycache__
-# directories beside source files or disabling the cache altogether.
-unset PYTHONDONTWRITEBYTECODE
-export PYTHONPYCACHEPREFIX=/home/max/.cache/python
 export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1

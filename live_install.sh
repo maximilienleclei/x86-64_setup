@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The live launcher can itself be started from a Dropbox checkout. Keep all
+# Python caches and temporary data in the live system instead of beside the
+# payload.
+live_runtime_root="/var/tmp/arch-setup"
+export PYTHONPYCACHEPREFIX="$live_runtime_root/python"
+export XDG_CACHE_HOME="$live_runtime_root/cache"
+export TMPDIR=/tmp
+unset PYTHONDONTWRITEBYTECODE
+
 payload_dir="${1:-/run/archiso/bootmnt/arch_setup}"
 
 if [[ ! -f "$payload_dir/build.py" ]]; then
