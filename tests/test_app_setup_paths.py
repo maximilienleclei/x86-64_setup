@@ -113,6 +113,16 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertNotIn("--no-sandbox", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
 
+    def test_brave_only_binds_optional_downloads_directory_when_present(self) -> None:
+        wrapper = (self.project_root / "app/Brave.sh").read_text()
+        self.assertIn("downloads_binds=()", wrapper)
+        self.assertIn("if [ -d /home/max/Downloads ]; then", wrapper)
+        self.assertIn('"${downloads_binds[@]}"', wrapper)
+        self.assertNotIn(
+            "--bind /home/max/Downloads /home/max/Downloads \\",
+            wrapper,
+        )
+
     def test_qbittorrent_does_not_map_storage_directories(self) -> None:
         wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
         self.assertNotIn("play/local", wrapper)
