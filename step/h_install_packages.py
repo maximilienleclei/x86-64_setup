@@ -108,8 +108,15 @@ def _install_supported_protonvpn_stack() -> None:
 
     testing_config_path = build_path("/etc/pacman-proton-testing.conf")
     pacman_config = build_path("/etc/pacman.conf").read_text()
-    marker = "# CachyOS v3 repos (all hosts)"
-    if marker not in pacman_config:
+    markers = (
+        "# CachyOS v3 repos (all hosts)",
+        "# CachyOS generic fallback",
+    )
+    marker = next(
+        (candidate for candidate in markers if candidate in pacman_config),
+        None,
+    )
+    if marker is None:
         raise RuntimeError("Could not locate the generated Arch repository section")
 
     testing_repo = (

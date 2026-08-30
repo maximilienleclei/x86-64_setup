@@ -73,6 +73,40 @@ class PackageInstallTests(unittest.TestCase):
         chroot.assert_called_once()
         self.assertIn("2.3.10-8.1", chroot.call_args.args[0])
 
+    def test_proton_testing_fallback_supports_generic_pacman_config(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pacman_config = root / "etc/pacman.conf"
+            pacman_config.parent.mkdir(parents=True)
+            pacman_config.write_text(
+                "[options]\n"
+                "# CachyOS generic fallback\n"
+                "[cachyos]\n"
+            )
+
+            with (
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ),
+                patch.object(
+                    h_install_packages,
+                    "_protonvpn_version_is_supported",
+                    return_value=False,
+                ),
+                patch.object(h_install_packages, "write_file") as write_file,
+                patch.object(h_install_packages, "chroot"),
+            ):
+                h_install_packages._install_supported_protonvpn_stack()
+
+            generated_config = write_file.call_args.args[1]
+            self.assertIn("[extra-testing]", generated_config)
+            self.assertLess(
+                generated_config.index("[extra-testing]"),
+                generated_config.index("# CachyOS generic fallback"),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
