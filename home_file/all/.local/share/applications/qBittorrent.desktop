@@ -4,7 +4,7 @@ Type=Application
 Name=qBittorrent
 GenericName=BitTorrent client
 Comment=Open the qBittorrent Web UI
-Exec=xdg-open http://localhost:8080
+Exec=/usr/local/bin/brave "--app=http://localhost:8080"
 Icon=/usr/share/swcatalog/icons/archlinux-arch-extra/128x128/qbittorrent_qbittorrent.png
 Terminal=false
 Categories=Network;FileTransfer;P2P;

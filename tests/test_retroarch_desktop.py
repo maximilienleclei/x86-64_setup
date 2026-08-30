@@ -61,6 +61,18 @@ class RetroArchDesktopTests(unittest.TestCase):
             for field in fields:
                 self.assertIn(field, desktop, filename)
 
+    def test_qbittorrent_launcher_uses_brave_app_mode(self) -> None:
+        project_root = Path(__file__).parents[1]
+        desktop = (
+            project_root / "home_file/all/.local/share/applications/qBittorrent.desktop"
+        ).read_text()
+
+        self.assertIn(
+            'Exec=/usr/local/bin/brave "--app=http://localhost:8080"',
+            desktop,
+        )
+        self.assertNotIn("Exec=xdg-open", desktop)
+
 
 if __name__ == "__main__":
     unittest.main()
