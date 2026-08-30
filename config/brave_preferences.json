@@ -1,0 +1,20 @@
+{
+  "brave.sidebar.sidebar_show_option": 3,
+  "brave.new_tab_page.shows_options": 0,
+  "brave.new_tab_page.show_background_image": true,
+  "brave.new_tab_page.show_clock": false,
+  "brave.new_tab_page.show_stats": false,
+  "brave.new_tab_page.show_rewards": false,
+  "brave.new_tab_page.show_brave_news": false,
+  "brave.new_tab_page.show_together": false,
+  "brave.new_tab_page.show_brave_vpn": false,
+  "brave.brave_search.show-ntp-search": false,
+  "brave.brave_search.show-ntp-chat": false,
+  "ntp.shortcust_visible": false,
+  "ntp.custom_links_visible": false,
+  "brave.new_tab_page.background": {
+    "type": "brave",
+    "random": true,
+    "selected_value": ""
+  }
+}

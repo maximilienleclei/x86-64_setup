@@ -69,6 +69,7 @@ def n_setup_apps(
     _install_brave_policies()
     _install_brave_web_apps(username, hostname)
     _create_app_directories(username)
+    _install_brave_profile_preferences(username)
     _install_native_cli_tools(username)
     _remove_obsolete_emulator_desktop_files(username)
     _setup_sandboxed_qt_dark_theme(username)
@@ -226,6 +227,64 @@ def _install_brave_policies() -> None:
     write_file(policy_path, policy_content)
 
 
+def _install_brave_profile_preferences(username: str) -> None:
+    """Seed the user's Brave profile with the requested UI defaults."""
+    project_root = Path(__file__).parent.parent
+    defaults_src = project_root / "config/brave_preferences.json"
+    defaults = json.loads(defaults_src.read_text())
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Brave preferences must be a JSON object: {defaults_src}")
+
+    preferences_path = (
+        user_home(username)
+        / "app/Brave/.config/BraveSoftware/Brave-Browser/Default/Preferences"
+    )
+    if preferences_path.exists():
+        try:
+            preferences = json.loads(preferences_path.read_text())
+        except (OSError, json.JSONDecodeError) as error:
+            logger.warning(
+                "Could not update Brave preferences at %s: %s",
+                preferences_path,
+                error,
+            )
+            return
+        if not isinstance(preferences, dict):
+            logger.warning(
+                "Could not update Brave preferences at %s: top-level JSON value "
+                "is not an object",
+                preferences_path,
+            )
+            return
+    else:
+        preferences = {}
+
+    for preference_name, value in defaults.items():
+        _set_nested_preference(preferences, preference_name, value)
+
+    # Chromium stores this file as compact JSON. Preserve existing preference
+    # ordering and Unicode while avoiding a large pretty-print-only rewrite.
+    write_file(
+        preferences_path,
+        json.dumps(preferences, ensure_ascii=False, separators=(",", ":")) + "\n",
+    )
+
+
+def _set_nested_preference(
+    preferences: dict[str, object], name: str, value: object
+) -> None:
+    """Set a dot-delimited preference without replacing sibling settings."""
+    path = name.split(".")
+    parent = preferences
+    for key in path[:-1]:
+        child = parent.get(key)
+        if not isinstance(child, dict):
+            child = {}
+            parent[key] = child
+        parent = child
+    parent[path[-1]] = value
+
+
 def _install_brave_web_apps(username: str, hostname: HostName) -> None:
     """Install managed Brave web-app launchers and their website icons."""
     home = user_home(username)
@@ -288,6 +347,7 @@ def _create_app_directories(username: str) -> None:
 
     # Create persistent homes for sandboxed applications.
     for app in [
+        "Brave",
         "FortiClientVPN",
         "KDEConnect",
         "Nextcloud",
