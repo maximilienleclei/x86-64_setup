@@ -1,0 +1,190 @@
+#!/usr/bin/python
+"""Keep the Legion on its HDMI TV when that output is connected.
+
+KWin's display configuration is session-local, so this helper applies the
+desired layout through kscreen-doctor whenever DRM reports a hotplug event.
+It also runs once when Plasma starts, which covers a TV that was connected
+before login.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import select
+import signal
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+
+
+HDMI_PREFIX = "HDMI-A-"
+PANEL_PREFIX = "eDP-"
+HOTPLUG_SETTLE_SECONDS = 1
+WATCH_RETRY_SECONDS = 5
+
+log = logging.getLogger("legion-display")
+stop_requested = threading.Event()
+
+
+@dataclass(frozen=True)
+class Output:
+    name: str
+    connected: bool
+    enabled: bool
+
+
+def _read_outputs() -> list[Output] | None:
+    """Read the outputs currently known to the Plasma Wayland session."""
+    try:
+        result = subprocess.run(
+            ["kscreen-doctor", "--json"],
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+        payload = json.loads(result.stdout)
+        outputs = payload["outputs"]
+        return [
+            Output(
+                name=output["name"],
+                connected=bool(output["connected"]),
+                enabled=bool(output["enabled"]),
+            )
+            for output in outputs
+            if output.get("name")
+        ]
+    except (
+        OSError,
+        subprocess.CalledProcessError,
+        json.JSONDecodeError,
+        KeyError,
+        TypeError,
+    ) as error:
+        log.warning("Could not read the Plasma display configuration: %s", error)
+        return None
+
+
+def _desired_outputs(outputs: list[Output]) -> set[str] | None:
+    """Return the outputs that should remain enabled.
+
+    This Legion model has one native HDMI connector, which is the intended TV
+    connection. If it is absent, return to the internal panel so unplugging the
+    TV never leaves the laptop with no usable display.
+    """
+    connected = [output for output in outputs if output.connected]
+    hdmi_outputs = sorted(
+        output.name
+        for output in connected
+        if output.name.startswith(HDMI_PREFIX)
+    )
+    if hdmi_outputs:
+        return {hdmi_outputs[0]}
+
+    panel_outputs = {
+        output.name
+        for output in connected
+        if output.name.startswith(PANEL_PREFIX)
+    }
+    return panel_outputs or None
+
+
+def apply_profile() -> bool:
+    """Apply the TV-only layout, or the internal-panel fallback."""
+    outputs = _read_outputs()
+    if outputs is None:
+        return False
+
+    desired = _desired_outputs(outputs)
+    if desired is None:
+        log.warning("No connected HDMI or internal panel output was found")
+        return False
+
+    changes = []
+    for output in outputs:
+        should_enable = output.connected and output.name in desired
+        if output.connected and output.enabled != should_enable:
+            state = "enable" if should_enable else "disable"
+            changes.append(f"output.{output.name}.{state}")
+
+    if not changes:
+        return True
+
+    try:
+        subprocess.run(["kscreen-doctor", *changes], check=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        log.warning("Could not apply the Legion display profile: %s", error)
+        return False
+
+    log.info("Applied Legion display profile: %s", ", ".join(sorted(desired)))
+    return True
+
+
+def _stop(*_: object) -> None:
+    stop_requested.set()
+
+
+def _watch() -> None:
+    """Apply at login and re-apply after DRM connector changes."""
+    apply_profile()
+
+    while not stop_requested.is_set():
+        monitor = None
+        try:
+            monitor = subprocess.Popen(
+                ["udevadm", "monitor", "--udev", "--subsystem-match=drm"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+            if monitor.stdout is None:
+                raise OSError("udevadm monitor did not provide stdout")
+
+            while not stop_requested.is_set():
+                ready, _, _ = select.select([monitor.stdout], [], [], WATCH_RETRY_SECONDS)
+                if ready:
+                    if not monitor.stdout.readline():
+                        break
+                    if not stop_requested.wait(HOTPLUG_SETTLE_SECONDS):
+                        apply_profile()
+                elif monitor.poll() is not None:
+                    break
+        except (OSError, ValueError) as error:
+            log.warning("Display hotplug monitor unavailable: %s", error)
+            if not stop_requested.wait(WATCH_RETRY_SECONDS):
+                apply_profile()
+        finally:
+            if monitor is not None and monitor.poll() is None:
+                monitor.terminate()
+                try:
+                    monitor.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    monitor.kill()
+
+        if not stop_requested.is_set():
+            stop_requested.wait(1)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="keep applying the profile after display hotplug events",
+    )
+    args = parser.parse_args()
+
+    if args.watch:
+        signal.signal(signal.SIGINT, _stop)
+        signal.signal(signal.SIGTERM, _stop)
+        _watch()
+        return 0
+
+    return 0 if apply_profile() else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

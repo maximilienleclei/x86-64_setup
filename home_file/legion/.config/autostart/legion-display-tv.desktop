@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Legion TV display profile
+Comment=Use the TV alone when the Legion's HDMI output is connected
+Exec=/usr/bin/python /home/max/.local/bin/display-tv --watch
+TryExec=/usr/bin/python
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2
