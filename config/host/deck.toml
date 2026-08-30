@@ -5,7 +5,6 @@ dolphin_show_nextcloud = false
 # arcade, DS, N64, PS1 HW, Dreamcast, PSP, and GameCube/Wii.
 retroarch_level = 17
 emulator_level = 0
-default_session = "/usr/share/wayland-sessions/gamemode.desktop"
 gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=25G

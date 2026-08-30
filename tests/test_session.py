@@ -1,6 +1,7 @@
 import importlib
 import os
 import subprocess
+import tomllib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -121,7 +122,7 @@ class SessionConfigurationTests(unittest.TestCase):
             weather_wants_target, "../arch-setup-weather-widget.service"
         )
 
-    def test_does_not_install_weather_repair_for_deck(self) -> None:
+    def test_installs_weather_repair_for_deck(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
@@ -131,9 +132,14 @@ class SessionConfigurationTests(unittest.TestCase):
             ):
                 session._setup_weather_widget_repair("deck")
 
-            self.assertFalse(
-                (build_root / "usr/local/bin/arch-setup-weather-widget").exists()
+            weather_script = build_root / "usr/local/bin/arch-setup-weather-widget"
+            weather_service = (
+                build_root
+                / "etc/systemd/user/arch-setup-weather-widget.service"
             )
+            self.assertTrue(weather_script.exists())
+            self.assertTrue(weather_service.exists())
+            subprocess.run(["bash", "-n", str(weather_script)], check=True)
 
     def test_removes_unused_tray_items_and_peek_desktop(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -304,7 +310,7 @@ class SessionConfigurationTests(unittest.TestCase):
             plasmashell_dropin,
         )
 
-    def test_does_not_install_plasma_panel_repair_for_deck(self) -> None:
+    def test_installs_plasma_panel_repair_for_deck(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
@@ -314,9 +320,15 @@ class SessionConfigurationTests(unittest.TestCase):
             ):
                 session._setup_plasma_panel_repair("deck")
 
-            self.assertFalse(
-                (build_root / "usr/local/bin/arch-setup-plasma-panel").exists()
+            display_ready_script = (
+                build_root / "usr/local/bin/arch-setup-plasma-display-ready"
             )
+            repair_script = build_root / "usr/local/bin/arch-setup-plasma-panel"
+            self.assertTrue(display_ready_script.exists())
+            self.assertTrue(repair_script.exists())
+            self.assertIn('readonly target_output=""', repair_script.read_text())
+            subprocess.run(["bash", "-n", str(display_ready_script)], check=True)
+            subprocess.run(["bash", "-n", str(repair_script)], check=True)
 
     def test_replaces_stock_launcher_with_custom_launcher(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -377,6 +389,40 @@ class SessionConfigurationTests(unittest.TestCase):
                 (build_root / "etc/sddm.conf.d/autologin.conf").read_text(),
                 "[Autologin]\nUser=max\nSession=plasma.desktop\n",
             )
+
+    def test_deck_uses_the_shared_plasma_session(self) -> None:
+        project_root = Path(__file__).parents[1]
+        with (project_root / "config/base.toml").open("rb") as stream:
+            base_config = tomllib.load(stream)
+        with (project_root / "config/host/deck.toml").open("rb") as stream:
+            deck_config = tomllib.load(stream)
+
+        self.assertEqual(
+            deck_config.get("default_session", base_config["default_session"]),
+            base_config["default_session"],
+        )
+
+    def test_removes_legacy_deck_gamemode_session(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            legacy_script = build_root / "usr/local/bin/gamemode-session"
+            legacy_desktop = (
+                build_root / "usr/share/wayland-sessions/gamemode.desktop"
+            )
+            legacy_script.parent.mkdir(parents=True)
+            legacy_desktop.parent.mkdir(parents=True)
+            legacy_script.write_text("legacy Deck gamescope session\n")
+            legacy_desktop.write_text("legacy desktop entry\n")
+
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                session._setup_gamemode_sessions("deck", "max")
+
+            self.assertFalse(legacy_script.exists())
+            self.assertFalse(legacy_desktop.exists())
 
     def test_gamemode_sessions_use_the_installed_steam_launcher(self) -> None:
         with TemporaryDirectory() as temporary:
