@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=qBittorrent
+Name=qBittorrent (Web)
 GenericName=BitTorrent client
 Comment=Open the qBittorrent Web UI
 Exec=/usr/local/bin/brave "--app=http://localhost:8080"

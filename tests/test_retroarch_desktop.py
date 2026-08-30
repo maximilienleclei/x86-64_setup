@@ -71,6 +71,7 @@ class RetroArchDesktopTests(unittest.TestCase):
             'Exec=/usr/local/bin/brave "--app=http://localhost:8080"',
             desktop,
         )
+        self.assertIn("Name=qBittorrent (Web)", desktop)
         self.assertNotIn("Exec=xdg-open", desktop)
 
 
