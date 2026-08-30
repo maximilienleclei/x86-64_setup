@@ -256,9 +256,10 @@ class SessionConfigurationTests(unittest.TestCase):
             'const powerManagementWidget = "org.kde.plasma.battery";',
             power_script,
         )
-        self.assertIn('widget.readConfig("extraItems", "")', power_script)
+        self.assertIn('widget.readConfig(key, "")', power_script)
+        self.assertIn('for (const key of ["extraItems", "hiddenItems", "shownItems"])', power_script)
         self.assertIn(
-            'widget.writeConfig("extraItems", remainingItems.join(","));',
+            'widget.writeConfig(key, remainingItems.join(","));',
             power_script,
         )
         self.assertNotIn("widget.reloadConfig();", power_script)

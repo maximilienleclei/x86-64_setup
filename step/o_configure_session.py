@@ -1108,17 +1108,19 @@ for (const panel of panels()) {
         }
 
         widget.currentConfigGroup = ["General"];
-        const current = widget.readConfig("extraItems", "");
-        const existingItems = current ? current.split(",") : [];
-        const remainingItems = [];
-        for (const item of existingItems) {
-            if (item !== powerManagementWidget) {
-                remainingItems.push(item);
+        for (const key of ["extraItems", "hiddenItems", "shownItems"]) {
+            const current = widget.readConfig(key, "");
+            const existingItems = current ? current.split(",") : [];
+            const remainingItems = [];
+            for (const item of existingItems) {
+                if (item !== powerManagementWidget) {
+                    remainingItems.push(item);
+                }
             }
-        }
 
-        if (remainingItems.length !== existingItems.length) {
-            widget.writeConfig("extraItems", remainingItems.join(","));
+            if (remainingItems.length !== existingItems.length) {
+                widget.writeConfig(key, remainingItems.join(","));
+            }
         }
     }
 }
