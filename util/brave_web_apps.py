@@ -20,6 +20,8 @@ class BraveWebApp:
     url: str
     favicon_host: str | None = None
     desktop_only: bool = False
+    icon_url: str | None = None
+    icon_revision: int = 1
 
 
 # Amazon uses the Canadian storefront for this Canadian installation.
@@ -36,6 +38,8 @@ BRAVE_WEB_APPS = (
         "Secure email from Proton",
         "https://mail.proton.me/",
         "proton.me",
+        icon_url="https://mail.proton.me/assets/apple-touch-icon-1024x1024.png",
+        icon_revision=2,
     ),
     BraveWebApp(
         "proton-calendar",
@@ -43,6 +47,11 @@ BRAVE_WEB_APPS = (
         "Private calendar and scheduling from Proton",
         "https://calendar.proton.me/",
         "proton.me",
+        icon_url=(
+            "https://calendar.proton.me/assets/"
+            "apple-touch-icon-1024x1024.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "amazon",
@@ -56,6 +65,8 @@ BRAVE_WEB_APPS = (
         "Encrypted cloud storage from Proton",
         "https://drive.proton.me/",
         "proton.me",
+        icon_url="https://drive.proton.me/assets/apple-touch-icon-1024x1024.png",
+        icon_revision=2,
     ),
     BraveWebApp(
         "youtube",
@@ -146,12 +157,24 @@ BRAVE_WEB_APPS = (
         "Google Meet",
         "Video meetings and calls from Google",
         "https://meet.google.com/",
+        icon_url=(
+            "https://www.gstatic.com/images/branding/productlogos/"
+            "meet_2026/v2/web-512dp/"
+            "logo_meet_2026_color_1x_web_512dp.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "google-docs",
         "Google Docs",
         "Create and edit online documents",
         "https://docs.google.com/document/",
+        icon_url=(
+            "https://www.gstatic.com/images/branding/productlogos/"
+            "docs_2026/v2/web-512dp/"
+            "logo_docs_2026_color_1x_web_512dp.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "google-slides",
@@ -159,6 +182,12 @@ BRAVE_WEB_APPS = (
         "Create and edit online presentations",
         "https://docs.google.com/presentation/",
         "slides.google.com",
+        icon_url=(
+            "https://www.gstatic.com/images/branding/productlogos/"
+            "slides_2026/v2/web-512dp/"
+            "logo_slides_2026_color_1x_web_512dp.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "google-sheets",
@@ -166,6 +195,12 @@ BRAVE_WEB_APPS = (
         "Create and edit online spreadsheets",
         "https://docs.google.com/spreadsheets/",
         "sheets.google.com",
+        icon_url=(
+            "https://www.gstatic.com/images/branding/productlogos/"
+            "sheets_2026q3/v1/web-512dp/"
+            "logo_sheets_2026q3_color_1x_web_512dp.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "bmo",
@@ -173,6 +208,11 @@ BRAVE_WEB_APPS = (
         "Sign in to BMO online banking",
         "https://www1.bmo.com/banking/digital/ciam-mfe/login?lang=en",
         "bmo.com",
+        icon_url=(
+            "https://www1.bmo.com/banking/digital/assets/favicon/"
+            "favicon-196x196.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "centre-etudiant",
@@ -187,6 +227,11 @@ BRAVE_WEB_APPS = (
         "Sign in to RBC online banking",
         "https://secure.royalbank.com/statics/login-service-ui/index#/full/signin?LANGUAGE=ENGLISH",
         "royalbank.com",
+        icon_url=(
+            "https://play-lh.googleusercontent.com/"
+            "eXROcu_vQR_c513JZxgxeIBBa9vRr1cXEjWGFGc1E0ovFHCYU2m1kG2jPo48Nk7ZnU7S2Rlm1onYOb71kktq6A=s0"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "steam",
@@ -207,6 +252,11 @@ BRAVE_WEB_APPS = (
         "Private messaging and calls on WhatsApp",
         "https://web.whatsapp.com/",
         "whatsapp.com",
+        icon_url=(
+            "https://play-lh.googleusercontent.com/"
+            "Gqxk4T0uZsDwFp07DE-508hkyvcNmgFuRwPiwTEfF7D7OzGv1FdHDzEyMxNsSBZLOJlGpe3ULvVM2RgrRAlBqA=s0"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "wise",
@@ -220,6 +270,8 @@ BRAVE_WEB_APPS = (
         "Private video meetings from Proton",
         "https://meet.proton.me/",
         "proton.me",
+        icon_url="https://meet.proton.me/assets/apple-touch-icon-1024x1024.png",
+        icon_revision=2,
     ),
     BraveWebApp(
         "weather",
@@ -288,7 +340,8 @@ def wayland_app_id(app: BraveWebApp) -> str:
 
 def icon_filename(app: BraveWebApp) -> str:
     """Return the stable filename for a downloaded web-app icon."""
-    return f"{app.app_id}.png"
+    revision = "" if app.icon_revision == 1 else f"-v{app.icon_revision}"
+    return f"{app.app_id}{revision}.png"
 
 
 def icon_theme_name(app: BraveWebApp) -> str:
@@ -307,6 +360,11 @@ def favicon_url(app: BraveWebApp) -> str:
     if hostname is None:
         raise ValueError(f"Web app URL has no hostname: {app.url}")
     return f"{BRAVE_FAVICON_SERVICE}?sz=128&domain={quote(hostname, safe='')}"
+
+
+def web_app_icon_url(app: BraveWebApp) -> str:
+    """Return the configured product icon or the website favicon fallback."""
+    return app.icon_url or favicon_url(app)
 
 
 def desktop_entry(app: BraveWebApp, icon: str) -> str:

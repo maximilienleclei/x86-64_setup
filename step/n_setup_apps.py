@@ -19,10 +19,10 @@ from util.brave_web_apps import (
     BraveWebApp,
     desktop_entry,
     desktop_filename,
-    favicon_url,
     icon_filename,
     icon_theme_filename,
     icon_theme_name,
+    web_app_icon_url,
 )
 from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
 
@@ -561,7 +561,7 @@ def _download_brave_web_app_icon(app: BraveWebApp, icon_path: Path) -> bool:
     file means a later setup cannot replace a user's established app icon with
     a new favicon chosen by the website.
     """
-    favicon = favicon_url(app)
+    favicon = web_app_icon_url(app)
     try:
         request = Request(favicon, headers={"User-Agent": "arch-setup"})
         with urlopen(request, timeout=5) as response:

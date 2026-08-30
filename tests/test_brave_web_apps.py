@@ -76,6 +76,32 @@ class BraveWebAppTests(unittest.TestCase):
             "brave-academique-dmz.synchro.umontreal.ca__psp_acprpr9_-Default",
         )
 
+    def test_affected_apps_use_product_icons_and_a_new_cache_revision(self) -> None:
+        expected_sources = {
+            "proton-mail": "mail.proton.me/assets/apple-touch-icon-1024x1024.png",
+            "proton-calendar": "calendar.proton.me/assets/apple-touch-icon-1024x1024.png",
+            "proton-drive": "drive.proton.me/assets/apple-touch-icon-1024x1024.png",
+            "proton-meet": "meet.proton.me/assets/apple-touch-icon-1024x1024.png",
+            "google-meet": "productlogos/meet_2026/v2/web-512dp/",
+            "google-docs": "productlogos/docs_2026/v2/web-512dp/",
+            "google-slides": "productlogos/slides_2026/v2/web-512dp/",
+            "google-sheets": "productlogos/sheets_2026q3/v1/web-512dp/",
+            "bmo": "bmo.com/banking/digital/assets/favicon/favicon-196x196.png",
+            "rbc": "play-lh.googleusercontent.com/eXROcu_vQR_c513JZxgxeIBBa9vRr1cXEjWGFGc1E0ovFHCYU2m1kG2jPo48Nk7ZnU7S2Rlm1onYOb71kktq6A=s0",
+            "whatsapp": "play-lh.googleusercontent.com/Gqxk4T0uZsDwFp07DE-508hkyvcNmgFuRwPiwTEfF7D7OzGv1FdHDzEyMxNsSBZLOJlGpe3ULvVM2RgrRAlBqA=s0",
+        }
+        apps = {app.app_id: app for app in brave_web_apps.BRAVE_WEB_APPS}
+
+        for app_id, source in expected_sources.items():
+            app = apps[app_id]
+            self.assertIsNotNone(app.icon_url)
+            self.assertIn(source, app.icon_url)
+            self.assertEqual(app.icon_revision, 2)
+            self.assertEqual(
+                brave_web_apps.icon_filename(app), f"{app_id}-v2.png"
+            )
+            self.assertEqual(brave_web_apps.web_app_icon_url(app), app.icon_url)
+
     def test_desktop_entries_use_brave_app_mode_and_configured_metadata(self) -> None:
         for app in brave_web_apps.BRAVE_WEB_APPS:
             icon = brave_web_apps.icon_theme_name(app)
@@ -175,6 +201,47 @@ class BraveWebAppTests(unittest.TestCase):
                 frozen_icon,
             )
             download_icon.assert_not_called()
+
+    def test_new_product_icon_revision_replaces_the_old_cached_favicon(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+            icon_theme_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_THEME_DIR
+            icon_dir.mkdir(parents=True)
+            icon_theme_dir.mkdir(parents=True)
+            app = next(
+                app for app in brave_web_apps.BRAVE_WEB_APPS if app.app_id == "bmo"
+            )
+            old_icon_path = icon_dir / "bmo.png"
+            old_theme_path = icon_theme_dir / "arch-setup-brave-bmo.png"
+            old_icon_path.write_bytes(b"old favicon")
+            old_theme_path.write_bytes(b"old favicon")
+
+            def download_icon(downloaded_app, icon_path):
+                self.assertIs(downloaded_app, app)
+                self.assertEqual(icon_path.name, "bmo-v2.png")
+                icon_path.write_bytes(b"product icon")
+                return True
+
+            with (
+                patch.object(setup_apps, "user_home", return_value=home),
+                patch.object(setup_apps, "BRAVE_WEB_APPS", (app,)),
+                patch.object(
+                    setup_apps,
+                    "_download_brave_web_app_icon",
+                    side_effect=download_icon,
+                ),
+            ):
+                setup_apps._install_brave_web_apps("max", "desktop")
+
+            self.assertFalse(old_icon_path.exists())
+            self.assertEqual(
+                (icon_dir / "bmo-v2.png").read_bytes(), b"product icon"
+            )
+            self.assertEqual(
+                old_theme_path.read_bytes(),
+                b"product icon",
+            )
 
     def test_install_keeps_a_launcher_icon_when_favicon_downloads_fail(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
