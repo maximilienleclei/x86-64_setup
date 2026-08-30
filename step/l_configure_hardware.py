@@ -136,6 +136,9 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     if hostname in ("legion", "deck"):
         _setup_battery_charge_limit(hostname)
 
+    if hostname in ("macbook", "legion", "deck"):
+        _install_battery_charge_launcher()
+
 
 def _setup_tlp() -> None:
     """Configure TLP power management for the MacBook."""
@@ -263,6 +266,13 @@ WantedBy=multi-user.target
 """,
     )
     chroot(f"systemctl enable {_BATTERY_LIMIT_SERVICE}")
+
+
+def _install_battery_charge_launcher() -> None:
+    """Install the graphical 80%/100% battery charge switch."""
+    source_path = Path(__file__).resolve().parents[1] / "app/BatteryCharge.sh"
+    launcher_path = build_path("/usr/local/bin/arch-setup-battery-charge")
+    write_file(launcher_path, source_path.read_text(), mode=0o755)
 
 
 def _read_pacman_desc(path: Path) -> dict[str, str]:

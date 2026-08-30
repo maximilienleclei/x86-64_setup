@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=100% Charge
+Comment=Allow the battery to charge to 100%
+Exec=/usr/local/bin/arch-setup-battery-charge 100
+Icon=battery-100-charging
+Terminal=false
+Categories=Settings;
