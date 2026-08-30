@@ -39,7 +39,6 @@ class BraveWebAppTests(unittest.TestCase):
             "centre-etudiant",
             "rbc",
             "steam",
-            "telegram",
             "whatsapp",
             "wise",
             "proton-meet",

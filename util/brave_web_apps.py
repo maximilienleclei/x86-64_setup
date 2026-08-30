@@ -240,13 +240,6 @@ BRAVE_WEB_APPS = (
         "https://store.steampowered.com/",
     ),
     BraveWebApp(
-        "telegram",
-        "Telegram",
-        "Cloud-based messaging on Telegram",
-        "https://web.telegram.org/",
-        "telegram.org",
-    ),
-    BraveWebApp(
         "whatsapp",
         "WhatsApp",
         "Private messaging and calls on WhatsApp",
