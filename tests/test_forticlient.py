@@ -59,7 +59,12 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("systemd-run", bridge)
         self.assertIn("/usr/bin/pkexec \"$@\"", bridge)
         self.assertIn(
-            '/usr/bin/sleep 1; /usr/bin/systemctl --user stop "app-forticlient@*.service"',
+            '/usr/bin/sleep 2; /usr/bin/systemctl --user stop "app-forticlient@*.service"',
+            bridge,
+        )
+        self.assertIn("--on-active=3s", bridge)
+        self.assertIn(
+            "/usr/bin/pkexec \\\n        /usr/bin/systemd-run \\\n        --system",
             bridge,
         )
         self.assertNotIn("systemctl --user --no-block stop", bridge)

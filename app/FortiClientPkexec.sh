@@ -47,19 +47,43 @@ if [ "$scheduler_start_command" = true ] \
     exit 0
 fi
 
-/usr/bin/systemd-run \
-    --user \
-    --quiet \
-    --collect \
-    --pipe \
-    --wait \
-    "${run_environment[@]}" \
-    -- \
-    /usr/bin/pkexec "$@"
+# FortiTray waits synchronously for pkexec from its Quit callback.  Stopping
+# forticlient.service before pkexec returns tears down the scheduler's IPC
+# while the tray is still running and causes FortiTray 7.4.3 to segfault.  For
+# the vendor shutdown action, authorize a systemd timer instead; the timer
+# stops the scheduler after the tray callback has returned.  Other vendor
+# actions still run through pkexec unchanged.
+if [ "$shutdown_command" = true ]; then
+    /usr/bin/systemd-run \
+        --user \
+        --quiet \
+        --collect \
+        --pipe \
+        --wait \
+        "${run_environment[@]}" \
+        -- \
+        /usr/bin/pkexec \
+        /usr/bin/systemd-run \
+        --system \
+        --quiet \
+        --collect \
+        --on-active=3s \
+        /usr/bin/systemctl stop forticlient
+else
+    /usr/bin/systemd-run \
+        --user \
+        --quiet \
+        --collect \
+        --pipe \
+        --wait \
+        "${run_environment[@]}" \
+        -- \
+        /usr/bin/pkexec "$@"
+fi
 
-# The vendor command above stops the privileged scheduler, but its following
-# killall cannot cross bubblewrap's PID namespace.  Defer stopping the user app
-# unit until this helper has returned: FortiTray calls pkexec synchronously and
+# The vendor shutdown path also needs to stop the user app unit because its
+# following killall cannot cross bubblewrap's PID namespace.  Defer that stop
+# until this helper has returned: FortiTray calls pkexec synchronously and
 # stopping its own cgroup from inside that callback can crash the tray.
 if [ "$shutdown_command" = true ]; then
     /usr/bin/systemd-run \
@@ -68,6 +92,6 @@ if [ "$shutdown_command" = true ]; then
         --collect \
         --service-type=exec \
         /usr/bin/bash \
-        -c '/usr/bin/sleep 1; /usr/bin/systemctl --user stop "app-forticlient@*.service"' \
+        -c '/usr/bin/sleep 2; /usr/bin/systemctl --user stop "app-forticlient@*.service"' \
         >/dev/null 2>&1 || true
 fi
