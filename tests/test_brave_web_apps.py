@@ -197,6 +197,15 @@ class BraveWebAppTests(unittest.TestCase):
                 ).read_text()
                 self.assertIn("Icon=brave-desktop", desktop)
 
+    def test_rebuilds_kde_service_cache_with_configured_locale(self) -> None:
+        with patch.object(setup_apps, "chroot_user") as chroot_user:
+            setup_apps._rebuild_kde_service_cache("max")
+
+        chroot_user.assert_called_once_with(
+            "env LANG=en_CA.UTF-8 LC_ALL=en_CA.UTF-8 kbuildsycoca6 --noincremental",
+            "max",
+        )
+
     def test_desktop_only_web_apps_are_not_installed_on_other_hosts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"

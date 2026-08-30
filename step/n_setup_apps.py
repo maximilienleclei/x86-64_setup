@@ -51,6 +51,7 @@ _SANDBOXED_APP_WRAPPERS = {
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 _DROPBOX_STATE_DIRS = (".dropbox", ".dropbox-dist")
+_KDE_SERVICE_CACHE_LOCALE = "en_CA.UTF-8"
 
 
 def n_setup_apps(
@@ -72,6 +73,7 @@ def n_setup_apps(
     _install_brave_wrapper()
     _install_brave_policies()
     _install_brave_web_apps(username, hostname)
+    _rebuild_kde_service_cache(username)
     _create_app_directories(username)
     _setup_dropbox_state_paths(username)
     _install_dropbox_wrapper(username)
@@ -527,6 +529,17 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
             applications_dir / desktop_filename(app),
             desktop_entry(app, icon_value),
         )
+
+
+def _rebuild_kde_service_cache(username: str) -> None:
+    """Refresh KDE's service cache after installing user desktop files."""
+    chroot_user(
+        "env "
+        f"LANG={_KDE_SERVICE_CACHE_LOCALE} "
+        f"LC_ALL={_KDE_SERVICE_CACHE_LOCALE} "
+        "kbuildsycoca6 --noincremental",
+        username,
+    )
 
 
 def _download_brave_web_app_icon(app: BraveWebApp, icon_path: Path) -> bool:
