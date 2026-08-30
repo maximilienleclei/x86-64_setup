@@ -20,6 +20,7 @@ if [ "$#" -eq 2 ] \
     && [ "$2" = "/opt/forticlient/stop-forticlient.sh" ]; then
     shutdown_command=true
 fi
+shutdown_marker=/home/max/.forticlient-shutdown-requested
 
 # The GUI probes the scheduler with `ps` before it starts.  The sandbox has a
 # private PID namespace, so that probe cannot see the host scheduler and would
@@ -54,7 +55,10 @@ fi
 # tray is terminated before the callback can return.  Other vendor actions
 # still run through pkexec unchanged.
 if [ "$shutdown_command" = true ]; then
-    /usr/bin/systemd-run \
+    # Set this before waiting for polkit.  The tray supervisor must not
+    # mistake the vendor tray's intentional exit for a crash and restart it.
+    : > "$shutdown_marker"
+    if ! /usr/bin/systemd-run \
         --user \
         --quiet \
         --collect \
@@ -68,7 +72,10 @@ if [ "$shutdown_command" = true ]; then
         --quiet \
         --collect \
         --on-active=3s \
-        /usr/bin/systemctl stop forticlient
+        /usr/bin/systemctl stop forticlient; then
+        rm -f "$shutdown_marker"
+        exit 1
+    fi
 else
     /usr/bin/systemd-run \
         --user \

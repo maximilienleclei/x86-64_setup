@@ -16,6 +16,12 @@ forticlient_home="/home/max/app/FortiClientVPN"
 legacy_app_home="/home/max/app/FortiClient"
 mkdir -p "$forticlient_home"
 
+# The tray supervisor uses this marker to distinguish an intentional Quit
+# from an unexpected FortiTray exit.  It lives at the root of the sandboxed
+# home, which maps to this directory through the /home/max bind below.
+shutdown_marker="$forticlient_home/.forticlient-shutdown-requested"
+rm -f "$shutdown_marker"
+
 # Keep state from the original app directory if this wrapper has already
 # been launched before the directory was renamed to FortiClientVPN.
 if [ -d "$legacy_app_home" ] && [ -z "$(find "$forticlient_home" -mindepth 1 -print -quit 2>/dev/null)" ]; then
@@ -219,7 +225,13 @@ while [[ "$(/usr/bin/busctl --system --no-pager get-property org.freedesktop.sys
 done
 /usr/bin/sleep 1
 while :; do
+    if [ -e /home/max/.forticlient-shutdown-requested ]; then
+        exit 0
+    fi
     /opt/forticlient/fortitray
+    if [ -e /home/max/.forticlient-shutdown-requested ]; then
+        exit 0
+    fi
     /usr/bin/sleep 1
 done' \
         >/dev/null 2>&1 &

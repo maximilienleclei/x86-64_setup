@@ -59,6 +59,14 @@ class FortiClientTests(unittest.TestCase):
         )
         self.assertIn("ulimit -c 0", wrapper)
         self.assertIn("while :; do", wrapper)
+        self.assertIn(
+            'shutdown_marker="$forticlient_home/.forticlient-shutdown-requested"',
+            wrapper,
+        )
+        self.assertIn(
+            "[ -e /home/max/.forticlient-shutdown-requested ]",
+            wrapper,
+        )
 
     def test_pkexec_bridge_runs_vendor_actions_outside_the_sandbox(self) -> None:
         bridge = (self.project_root / "app/FortiClientPkexec.sh").read_text()
@@ -73,6 +81,12 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("--no-block", bridge)
         self.assertIn("/usr/bin/killall fortitray", bridge)
         self.assertIn("exit 1", bridge)
+        self.assertIn(
+            "shutdown_marker=/home/max/.forticlient-shutdown-requested",
+            bridge,
+        )
+        self.assertIn(': > "$shutdown_marker"', bridge)
+        self.assertIn('rm -f "$shutdown_marker"', bridge)
         self.assertNotIn("systemctl --user --no-block stop", bridge)
         self.assertIn("busctl --system --no-pager get-property", bridge)
         self.assertIn("forticlient_2eservice", bridge)
