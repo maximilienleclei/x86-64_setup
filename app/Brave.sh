@@ -185,6 +185,11 @@ for vid in /dev/video*; do
   [ -e "$vid" ] && webcam_binds+=(--dev-bind "$vid" "$vid")
 done
 
+downloads_binds=()
+if [ -d /home/max/Downloads ]; then
+  downloads_binds+=(--bind /home/max/Downloads /home/max/Downloads)
+fi
+
 # Avoid reusing Chromium's cached HTTP/3 path on networks where QUIC/IPv6 is unreliable.
 exec bwrap \
   --clearenv \
@@ -228,7 +233,7 @@ exec bwrap \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   "${brave_policy_binds[@]}" \
   --bind /home/max/app/Brave /home/max \
-  --bind /home/max/Downloads /home/max/Downloads \
+  "${downloads_binds[@]}" \
   --bind "$brave_runtime_dir" /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \

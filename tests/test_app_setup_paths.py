@@ -1,4 +1,5 @@
 import importlib
+import os
 from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
@@ -90,23 +91,127 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertNotIn("/home/max/cloud/dropbox", content)
             self.assertNotIn("/home/{username}/cloud/dropbox", content)
 
-    def test_dropbox_state_is_kept_in_the_persistent_app_home(self) -> None:
+    def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
+            dropbox_home = home / "app/Dropbox"
+            dropbox_home.mkdir(parents=True)
+            for state_dir in (".dropbox", ".dropbox-dist"):
+                (home / state_dir).mkdir()
+                (home / state_dir / "marker").write_text(state_dir)
+                (dropbox_home / state_dir).mkdir()
+
+            stale_link = home / ".dropbox-dist-old-j0btujkg"
+            stale_link.symlink_to("app/Dropbox/.dropbox-dist")
+            update_tmp = home / ".dropbox-dist-tmp-example"
+            update_tmp.mkdir()
+            (update_tmp / "marker").write_text("tmp")
+
             with patch.object(setup_apps, "user_home", return_value=home):
-                setup_apps._create_app_directories("max")
                 setup_apps._setup_dropbox_state_paths("max")
 
             for state_dir in (".dropbox", ".dropbox-dist"):
                 state_path = home / state_dir
-                app_state_path = home / "app/Dropbox" / state_dir
+                app_state_path = dropbox_home / state_dir
                 self.assertTrue(app_state_path.is_dir())
-                self.assertTrue(state_path.is_symlink())
-                self.assertEqual(state_path.resolve(), app_state_path.resolve())
+                self.assertFalse(state_path.exists())
+                self.assertFalse(state_path.is_symlink())
+                self.assertEqual((app_state_path / "marker").read_text(), state_dir)
+
+            self.assertFalse(stale_link.exists())
+            self.assertFalse(stale_link.is_symlink())
+            self.assertFalse(update_tmp.exists())
+            self.assertEqual(
+                (dropbox_home / update_tmp.name / "marker").read_text(), "tmp"
+            )
+
+    def test_dropbox_startup_keeps_home_and_startup_links_out_of_user_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home/max"
+            autostart_path = home / ".config/autostart/dropbox.desktop"
+            autostart_path.parent.mkdir(parents=True)
+            autostart_path.write_text("legacy")
+            user_wants_path = (
+                home / ".config/systemd/user/default.target.wants/dropbox.service"
+            )
+            user_wants_path.parent.mkdir(parents=True)
+            user_wants_path.symlink_to("/usr/lib/systemd/user/dropbox.service")
+
+            with (
+                patch.object(setup_apps, "user_home", return_value=home),
+                patch.object(
+                    setup_apps,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ),
+                patch.object(setup_apps, "chroot"),
+            ):
+                setup_apps._install_dropbox_wrapper("max")
+                setup_apps._install_dropbox_browser_wrapper("max")
+                setup_apps._setup_dropbox_autostart("max")
+
+            wrapper = (root / "usr/local/bin/dropbox").read_text()
+            self.assertIn('dropbox_home="/home/max/app/Dropbox"', wrapper)
+            self.assertIn('dropbox_entry="$dropbox_home/.dropbox-dist/dropboxd"', wrapper)
+            self.assertIn('dropbox_entry="/usr/bin/dropbox"', wrapper)
+            self.assertIn("--tmpfs \"/home/max\"", wrapper)
+            self.assertIn(
+                '--symlink "$dropbox_home/.dropbox" "/home/max/.dropbox"',
+                wrapper,
+            )
+            self.assertIn(
+                "--setenv XDG_CURRENT_DESKTOP X-Generic",
+                wrapper,
+            )
+            self.assertIn('exec bwrap "${bwrap_args[@]}"', wrapper)
+
+            service = (root / "etc/systemd/user/dropbox.service").read_text()
+            self.assertIn("Environment=HOME=/home/max/app/Dropbox", service)
+            self.assertIn(
+                "Environment=XDG_CONFIG_HOME=/home/max/app/Dropbox/.config", service
+            )
+            self.assertIn(
+                "Environment=XDG_CACHE_HOME=/home/max/app/Dropbox/.cache", service
+            )
+            self.assertIn("Environment=XDG_CURRENT_DESKTOP=X-Generic", service)
+            self.assertIn("ExecStart=/usr/local/bin/dropbox", service)
+            self.assertIn("KillMode=control-group", service)
+
+            global_wants_path = (
+                root / "etc/systemd/user/default.target.wants/dropbox.service"
+            )
+            self.assertEqual(os.readlink(global_wants_path), "../dropbox.service")
+            self.assertFalse(autostart_path.exists())
+            self.assertFalse(user_wants_path.exists())
+            self.assertFalse(user_wants_path.is_symlink())
+
+            browser_wrapper = (
+                root / "usr/local/bin/arch-setup-dropbox-browser"
+            ).read_text()
+            self.assertIn('export HOME="/home/max"', browser_wrapper)
+            self.assertIn('exec /usr/local/bin/brave "$@"', browser_wrapper)
+
+            browser_desktop = (
+                home / "app/Dropbox/.local/share/applications/dropbox-brave.desktop"
+            ).read_text()
+            self.assertIn(
+                "Exec=/usr/local/bin/arch-setup-dropbox-browser %U", browser_desktop
+            )
+            mimeapps = (home / "app/Dropbox/.config/mimeapps.list").read_text()
+            self.assertIn(
+                "x-scheme-handler/https=dropbox-brave.desktop", mimeapps
+            )
 
     def test_brave_does_not_bind_proc_mounts_symlink(self) -> None:
         wrapper = (self.project_root / "app/Brave.sh").read_text()
         self.assertNotIn('proc_dir/mounts" /proc/mounts', wrapper)
+
+    def test_brave_binds_downloads_only_when_it_exists(self) -> None:
+        wrapper = (self.project_root / "app/Brave.sh").read_text()
+        self.assertIn("downloads_binds=()", wrapper)
+        self.assertIn("if [ -d /home/max/Downloads ]; then", wrapper)
+        self.assertIn('"${downloads_binds[@]}"', wrapper)
 
     def test_brave_keeps_chromium_sandbox_enabled(self) -> None:
         wrapper = (self.project_root / "app/Brave.sh").read_text()
