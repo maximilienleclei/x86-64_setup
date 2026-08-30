@@ -269,6 +269,18 @@ def desktop_id(app: BraveWebApp) -> str:
     return desktop_filename(app).removesuffix(".desktop")
 
 
+def wayland_app_id(app: BraveWebApp) -> str:
+    """Return Brave's native Wayland app ID for a default-profile app window.
+
+    Brave derives the app ID for ``--app=URL`` windows from the URL host and
+    the profile name.  The managed browser always uses its Default profile.
+    """
+    hostname = urlsplit(app.url).hostname
+    if hostname is None:
+        raise ValueError(f"Web app URL has no hostname: {app.url}")
+    return f"brave-{hostname}__-Default"
+
+
 def icon_filename(app: BraveWebApp) -> str:
     """Return the stable filename for a downloaded web-app icon."""
     return f"{app.app_id}.png"
@@ -284,7 +296,7 @@ def favicon_url(app: BraveWebApp) -> str:
 
 def desktop_entry(app: BraveWebApp, icon: str) -> str:
     """Render a desktop entry for an app-mode Brave window."""
-    app_id = desktop_id(app)
+    app_id = wayland_app_id(app)
     return (
         "[Desktop Entry]\n"
         "Version=1.0\n"
@@ -292,7 +304,7 @@ def desktop_entry(app: BraveWebApp, icon: str) -> str:
         f"Name={app.name} (Web)\n"
         "GenericName=Web App\n"
         f"Comment={app.description}\n"
-        f'Exec=/usr/local/bin/brave "--app={app.url}" "--class={app_id}"\n'
+        f'Exec=/usr/local/bin/brave "--app={app.url}"\n'
         f"Icon={icon}\n"
         "Terminal=false\n"
         "StartupNotify=true\n"

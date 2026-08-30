@@ -60,6 +60,22 @@ class BraveWebAppTests(unittest.TestCase):
             self.assertTrue(app.description)
             self.assertTrue(app.url.startswith(("http://", "https://")))
 
+    def test_wayland_app_ids_follow_brave_app_window_names(self) -> None:
+        apps = {app.app_id: app for app in brave_web_apps.BRAVE_WEB_APPS}
+
+        self.assertEqual(
+            brave_web_apps.wayland_app_id(apps["reddit"]),
+            "brave-www.reddit.com__-Default",
+        )
+        self.assertEqual(
+            brave_web_apps.wayland_app_id(apps["google-maps"]),
+            "brave-maps.google.com__-Default",
+        )
+        self.assertEqual(
+            brave_web_apps.wayland_app_id(apps["centre-etudiant"]),
+            "brave-academique-dmz.synchro.umontreal.ca__-Default",
+        )
+
     def test_desktop_entries_use_brave_app_mode_and_configured_metadata(self) -> None:
         for app in brave_web_apps.BRAVE_WEB_APPS:
             icon = f"/home/max/.local/share/icons/{app.app_id}.png"
@@ -71,13 +87,10 @@ class BraveWebAppTests(unittest.TestCase):
                 f'Exec=/usr/local/bin/brave "--app={app.url}"',
                 desktop,
             )
-            self.assertIn(
-                f'"--class={brave_web_apps.desktop_id(app)}"',
-                desktop,
-            )
+            self.assertNotIn("--class=", desktop)
             self.assertIn(f"Icon={icon}", desktop)
             self.assertIn(
-                f"StartupWMClass={brave_web_apps.desktop_id(app)}",
+                f"StartupWMClass={brave_web_apps.wayland_app_id(app)}",
                 desktop,
             )
             self.assertIn("Categories=Network;WebBrowser;", desktop)
@@ -122,12 +135,9 @@ class BraveWebAppTests(unittest.TestCase):
                     f"Icon=/home/max/{brave_web_apps.BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}",
                     desktop,
                 )
+                self.assertNotIn("--class=", desktop)
                 self.assertIn(
-                    f'"--class={brave_web_apps.desktop_id(app)}"',
-                    desktop,
-                )
-                self.assertIn(
-                    f"StartupWMClass={brave_web_apps.desktop_id(app)}",
+                    f"StartupWMClass={brave_web_apps.wayland_app_id(app)}",
                     desktop,
                 )
 
