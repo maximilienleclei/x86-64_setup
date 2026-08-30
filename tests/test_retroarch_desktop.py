@@ -68,10 +68,12 @@ class RetroArchDesktopTests(unittest.TestCase):
         ).read_text()
 
         self.assertIn(
-            'Exec=/usr/local/bin/brave "--app=http://localhost:8080"',
+            'Exec=/usr/local/bin/brave "--app=http://127.0.0.1:8080"',
             desktop,
         )
         self.assertIn("Name=qBittorrent (Web)", desktop)
+        self.assertIn("StartupWMClass=brave-127.0.0.1__-Default", desktop)
+        self.assertNotIn("StartupWMClass=brave-localhost__-Default", desktop)
         self.assertNotIn("Exec=xdg-open", desktop)
 
 
