@@ -191,7 +191,7 @@ for (const panel of panels()) {
 """
     write_file(updates_dir / "setup_weather_widget.js", weather_script)
 
-    # Hide "Disks & Devices" and keep the battery indicator in the system tray.
+    # Keep the battery and network indicators always visible in the system tray.
     hide_devicenotifier_script = """\
 var allPanels = panels();
 for (var i = 0; i < allPanels.length; i++) {
@@ -200,20 +200,8 @@ for (var i = 0; i < allPanels.length; i++) {
         var w = widgets[j];
         if (w.type === "org.kde.plasma.systemtray") {
             w.currentConfigGroup = ["General"];
-            var existing = w.readConfig("hiddenItems", "");
-            var items = existing ? existing.split(",") : [];
-            var toHide = ["org.kde.plasma.devicenotifier", "org.kde.plasma.clipboard"];
-            var changed = false;
-            for (var k = 0; k < toHide.length; k++) {
-                if (items.indexOf(toHide[k]) === -1) {
-                    items.push(toHide[k]);
-                    changed = true;
-                }
-            }
-            if (changed) {
-                w.writeConfig("hiddenItems", items.join(","));
-            }
-
+            var existingHidden = w.readConfig("hiddenItems", "");
+            var hiddenItems = existingHidden ? existingHidden.split(",") : [];
             var existingShown = w.readConfig("shownItems", "");
             var shownItems = existingShown ? existingShown.split(",") : [];
             var alwaysShown = [
@@ -224,9 +212,9 @@ for (var i = 0; i < allPanels.length; i++) {
             var shownChanged = false;
             for (var k = 0; k < alwaysShown.length; k++) {
                 var item = alwaysShown[k];
-                var hiddenIndex = items.indexOf(item);
+                var hiddenIndex = hiddenItems.indexOf(item);
                 if (hiddenIndex !== -1) {
-                    items.splice(hiddenIndex, 1);
+                    hiddenItems.splice(hiddenIndex, 1);
                     hiddenChanged = true;
                 }
                 if (shownItems.indexOf(item) === -1) {
@@ -235,7 +223,7 @@ for (var i = 0; i < allPanels.length; i++) {
                 }
             }
             if (hiddenChanged) {
-                w.writeConfig("hiddenItems", items.join(","));
+                w.writeConfig("hiddenItems", hiddenItems.join(","));
             }
             if (shownChanged) {
                 w.writeConfig("shownItems", shownItems.join(","));
@@ -245,6 +233,59 @@ for (var i = 0; i < allPanels.length; i++) {
 }
 """
     write_file(updates_dir / "hide_devicenotifier.js", hide_devicenotifier_script)
+
+    # Disable unused system-tray entries so Plasma has no overflow popup, and
+    # remove the separate Peek at Desktop button from the panel.
+    remove_unused_tray_items_script = """\
+const disabledTrayItems = [
+    "org.kde.plasma.clipboard",
+    "org.kde.plasma.devicenotifier",
+    "org.kde.plasma.vault",
+    "org.kde.kscreen",
+    "org.kde.plasma.printmanager"
+];
+
+function removeTrayItems(value) {
+    const existing = value ? value.split(",") : [];
+    const remaining = [];
+    for (const item of existing) {
+        if (disabledTrayItems.indexOf(item) === -1) {
+            remaining.push(item);
+        }
+    }
+    return remaining;
+}
+
+for (const panel of panels()) {
+    const widgets = panel.widgets();
+    for (let i = widgets.length - 1; i >= 0; i--) {
+        const widget = widgets[i];
+        if (widget.type === "org.kde.plasma.showdesktop") {
+            widget.remove();
+            continue;
+        }
+
+        if (widget.type !== "org.kde.plasma.systemtray") {
+            continue;
+        }
+
+        widget.currentConfigGroup = ["General"];
+        let changed = false;
+        for (const key of ["extraItems", "hiddenItems", "shownItems"]) {
+            const current = widget.readConfig(key, "");
+            const remaining = removeTrayItems(current);
+            if (remaining.length !== (current ? current.split(",").length : 0)) {
+                widget.writeConfig(key, remaining.join(","));
+                changed = true;
+            }
+        }
+        if (changed) {
+            widget.reloadConfig();
+        }
+    }
+}
+"""
+    write_file(updates_dir / "remove_unused_tray_items.js", remove_unused_tray_items_script)
 
     # Remove default pinned taskbar launchers (Dolphin, Discover, Settings)
     # Defaults are hardcoded in the taskmanager .so; override via desktop script

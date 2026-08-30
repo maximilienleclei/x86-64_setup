@@ -32,6 +32,32 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('writeEntry("showTemperatureInBadge", true)', weather_script)
         self.assertIn('writeConfig("extraItems", extraItems.join(","))', weather_script)
 
+    def test_removes_unused_tray_items_and_peek_desktop(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            cleanup_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/remove_unused_tray_items.js"
+            ).read_text()
+
+        for item in (
+            "org.kde.plasma.clipboard",
+            "org.kde.plasma.devicenotifier",
+            "org.kde.plasma.vault",
+            "org.kde.kscreen",
+            "org.kde.plasma.printmanager",
+        ):
+            self.assertIn(item, cleanup_script)
+        self.assertIn('widget.remove();', cleanup_script)
+        self.assertIn('widget.type === "org.kde.plasma.showdesktop"', cleanup_script)
+
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(session, "chroot") as chroot:
             session._disable_idle_screen_lock("max")
