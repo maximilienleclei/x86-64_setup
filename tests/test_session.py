@@ -106,6 +106,28 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('"org.kde.plasma.brightness"', power_script)
         self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', power_script)
         self.assertIn('widget.reloadConfig();', power_script)
+    def test_keeps_kdeconnect_visible_in_tray(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ), patch.object(session, "chroot"):
+                session._setup_kde_settings("max", "desktop")
+
+            kdeconnect_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/"
+                "keep_kdeconnect_visible.js"
+            ).read_text()
+
+        self.assertIn('const kdeConnectWidget = "org.kde.kdeconnect";', kdeconnect_script)
+        self.assertIn('widget.writeConfig("extraItems", extraItems.join(","))', kdeconnect_script)
+        self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', kdeconnect_script)
+        self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', kdeconnect_script)
+        self.assertIn('widget.reloadConfig();', kdeconnect_script)
+
 
     def test_docks_floating_panels(self) -> None:
         with TemporaryDirectory() as temporary:
