@@ -45,6 +45,9 @@ class BraveWebAppTests(unittest.TestCase):
             "proton-meet",
             "weather",
             "jellyfin",
+            "simexp",
+            "neuromod",
+            "mila",
         }
 
         apps = brave_web_apps.BRAVE_WEB_APPS

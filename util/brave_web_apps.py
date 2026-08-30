@@ -235,6 +235,27 @@ BRAVE_WEB_APPS = (
         "jellyfin.org",
         True,
     ),
+    BraveWebApp(
+        "simexp",
+        "simexp",
+        "Open the simexp Slack workspace",
+        "https://app.slack.com/client/T030JN299/C030JN29M",
+        "slack.com",
+    ),
+    BraveWebApp(
+        "neuromod",
+        "neuromod",
+        "Open the neuromod Slack workspace",
+        "https://app.slack.com/client/TBD7ND51B/CBE4X967R",
+        "slack.com",
+    ),
+    BraveWebApp(
+        "mila",
+        "Mila",
+        "Open the Mila Slack workspace",
+        "https://app.slack.com/client/T1L755RDX/C09ECQNF3T8",
+        "slack.com",
+    ),
 )
 
 
