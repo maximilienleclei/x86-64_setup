@@ -19,7 +19,7 @@
         </entry>
         <entry name="favorites" type="StringList">
             <label>List of general favorites. Supported values are menu id's (usually .desktop file names), special URLs that expand into default applications (e.g. preferred://browser), document URLs and KPeople contact URIs.</label>
-            <default>preferred://browser,org.kde.kontact.desktop,systemsettings.desktop,org.kde.dolphin.desktop,org.kde.discover.desktop</default>
+            <default>Brave.desktop,arch-setup-brave-chatgpt.desktop,org.kde.dolphin.desktop,arch-setup-brave-dropbox.desktop,forticlient.desktop,arch-setup-brave-google-docs.desktop,arch-setup-brave-google-maps.desktop,arch-setup-brave-google-sheets.desktop,arch-setup-brave-google-slides.desktop,org.kde.konsole.desktop,arch-setup-brave-microsoft-teams.desktop,arch-setup-brave-mila.desktop,arch-setup-brave-neuromod.desktop,arch-setup-brave-proton-calendar.desktop,arch-setup-brave-proton-mail.desktop,arch-setup-brave-simexp.desktop,systemsettings.desktop</default>
         </entry>
         <entry name="systemFavorites" type="StringList">
             <label>List of system action favorites.</label>
