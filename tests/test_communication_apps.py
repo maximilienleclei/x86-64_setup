@@ -191,6 +191,11 @@ class CommunicationAppTests(unittest.TestCase):
             for app in ("KDEConnect", "Signal", "WeChat"):
                 self.assertTrue((home / f"app/{app}").is_dir(), app)
 
+            for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
+                self.assertTrue((home / f"app/{emulator}").is_dir(), emulator)
+
+            self.assertFalse((home / "cloud/Dropbox/video_game").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

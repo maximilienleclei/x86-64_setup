@@ -1,8 +1,8 @@
 #!/bin/bash
-mkdir -p /home/max/cloud/Dropbox/video_game/self/Ryujinx
+mkdir -p /home/max/app/Ryujinx
 exec bwrap \
   --bind / / \
-  --bind /home/max/cloud/Dropbox/video_game/self/Ryujinx /home/max \
+  --bind /home/max/app/Ryujinx /home/max \
   --unshare-net \
   --die-with-parent \
   -- /usr/bin/ryujinx "$@"

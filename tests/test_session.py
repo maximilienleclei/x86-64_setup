@@ -279,6 +279,26 @@ class SessionConfigurationTests(unittest.TestCase):
                 "[Autologin]\nUser=max\nSession=plasma.desktop\n",
             )
 
+    def test_gamemode_sessions_use_the_installed_steam_launcher(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                session._setup_desktop_gamemode_sessions("max")
+
+            generated_scripts = (
+                build_root / "usr/local/bin/gamemode-aoc",
+                build_root / "usr/local/bin/gamemode-tv",
+            )
+
+            for path in generated_scripts:
+                content = path.read_text()
+                self.assertIn("/usr/local/bin/arch-setup-steam", content)
+                self.assertNotIn("video_game", content)
+
 
 if __name__ == "__main__":
     unittest.main()

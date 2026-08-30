@@ -7,7 +7,10 @@ from util.dot_desktop import remove_uninstalled_desktop_files
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).parent.parent
-_OBSOLETE_HOME_DESKTOP_FILES = ("ProtonVPN.desktop",)
+_OBSOLETE_HOME_DESKTOP_FILES = (
+    "ProtonVPN.desktop",
+    "VideoGameInterface.desktop",
+)
 
 
 def m_copy_home_files(username: str, hostname: HostName) -> None:

@@ -945,7 +945,7 @@ def _setup_gamemode_sessions(hostname: HostName, username: str) -> None:
 
 def _setup_desktop_gamemode_sessions(username: str) -> None:
     """Create two gamescope sessions for desktop: AOC (DP-1) and TV (DP-2)."""
-    launcher = f"/home/{username}/cloud/Dropbox/video_game/interface/run.sh"
+    launcher = "/usr/local/bin/arch-setup-steam"
 
     # Session for AOC monitor (DP-1, 2560x1440 180Hz)
     aoc_script = f"""#!/bin/bash
@@ -984,7 +984,7 @@ DesktopNames=gamescope
 
 def _setup_macbook_gamemode_session(username: str) -> None:
     """Create gamescope session for the MacBook on its native display."""
-    launcher = f"/home/{username}/cloud/Dropbox/video_game/interface/run.sh"
+    launcher = "/usr/local/bin/arch-setup-steam"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - gamescope on native display
@@ -1005,7 +1005,7 @@ DesktopNames=gamescope
 
 def _setup_legion_gamemode_session(username: str) -> None:
     """Create an NVIDIA-offloaded gamescope session for the Legion."""
-    launcher = f"/home/{username}/cloud/Dropbox/video_game/interface/run.sh"
+    launcher = "/usr/local/bin/arch-setup-steam"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - NVIDIA dGPU gamescope session
@@ -1025,12 +1025,12 @@ DesktopNames=gamescope
 
 
 def _setup_deck_gamemode_session(username: str) -> None:
-    """Create gamescope session for Steam Deck with custom game launcher."""
-    launcher = f"/home/{username}/cloud/Dropbox/video_game/interface/run.sh"
+    """Create gamescope session for Steam Deck with Steam integration."""
+    launcher = "/usr/local/bin/arch-setup-steam"
 
     gamemode_script = f"""#!/bin/bash
 # Gaming Mode - Steam Deck gamescope session
-gamescope -- {launcher}
+exec gamescope -e -- {launcher} -gamepadui -steamos3 -steamdeck
 """
     write_file(build_path("/usr/local/bin/gamemode-session"), gamemode_script, mode=0o755)
 

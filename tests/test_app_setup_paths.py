@@ -74,22 +74,36 @@ class AppSetupPathTests(unittest.TestCase):
 
             self.assertFalse(package_entry.exists())
 
-    def test_dropbox_paths_match_the_synced_directory_case(self) -> None:
+    def test_emulator_homes_do_not_use_the_dropbox_game_tree(self) -> None:
         files = [
             self.project_root / "app/emulator/Cemu.sh",
             self.project_root / "app/emulator/RPCS3.sh",
             self.project_root / "app/emulator/RetroArch.sh",
             self.project_root / "app/emulator/Ryujinx.sh",
             self.project_root / "app/emulator/ShadPS4.sh",
-            self.project_root / "home_file/all/.local/share/applications/VideoGameInterface.desktop",
             self.project_root / "step/n_setup_apps.py",
             self.project_root / "step/o_configure_session.py",
         ]
 
         for path in files:
             content = path.read_text()
-            self.assertNotIn("/home/max/cloud/dropbox", content)
-            self.assertNotIn("/home/{username}/cloud/dropbox", content)
+            self.assertNotIn("video_game", content)
+
+    def test_emulator_homes_are_persistent_app_directories(self) -> None:
+        source = (self.project_root / "step/n_setup_apps.py").read_text()
+
+        for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
+            self.assertIn(f'"{emulator}"', source)
+
+        for name in (
+            "Cemu.sh",
+            "RPCS3.sh",
+            "RetroArch.sh",
+            "Ryujinx.sh",
+            "ShadPS4.sh",
+        ):
+            wrapper = (self.project_root / "app/emulator" / name).read_text()
+            self.assertIn("/home/max/app/", wrapper)
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
         with TemporaryDirectory() as temporary:
