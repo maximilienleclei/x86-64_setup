@@ -82,7 +82,6 @@ class CommunicationAppTests(unittest.TestCase):
                 home = Path(temporary) / "home/max"
                 with (
                     patch.object(enable_services, "chroot") as chroot,
-                    patch.object(enable_services, "chroot_user"),
                     patch.object(enable_services, "user_home", return_value=home),
                 ):
                     enable_services.i_enable_services("max", hostname)
@@ -92,6 +91,27 @@ class CommunicationAppTests(unittest.TestCase):
                     for call in chroot.call_args_list
                 )
                 self.assertEqual(enabled, should_enable, hostname)
+
+    def test_kwallet_setup_avoids_login_shell_tty_dependency(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            with (
+                patch.object(enable_services, "chroot") as chroot,
+                patch.object(enable_services, "user_home", return_value=home),
+            ):
+                enable_services.i_enable_services("max", "deck")
+
+        commands = [call.args[0] for call in chroot.call_args_list]
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kwalletrc "
+            "--group KSecretD --key Enabled true",
+            commands,
+        )
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kwalletrc "
+            "--group Migration --key MigrateTo3rdParty false",
+            commands,
+        )
 
     def test_managed_desktop_entries_use_the_isolated_launchers(self) -> None:
         desktop_root = self.project_root / "home_file/all/.local/share/applications"

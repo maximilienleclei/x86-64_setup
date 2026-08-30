@@ -99,7 +99,6 @@ class FortiClientTests(unittest.TestCase):
             home = Path(temporary) / "home/max"
             with (
                 patch.object(enable_services, "chroot") as chroot,
-                patch.object(enable_services, "chroot_user"),
                 patch.object(enable_services, "user_home", return_value=home),
             ):
                 enable_services.i_enable_services("max", "legion")

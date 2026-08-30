@@ -1,4 +1,4 @@
-from util.shell import chroot, chroot_user, user_home, HostName
+from util.shell import chroot, user_home, HostName
 
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
@@ -40,14 +40,16 @@ def i_enable_services(username: str, hostname: HostName) -> None:
             unit_path.unlink()
         unit_path.symlink_to("/dev/null")
 
-    chroot_user(
-        "kwriteconfig6 --file kwalletrc --group KSecretD --key Enabled true",
-        username,
+    # Run directly as the user instead of through a login-shell `su`. The
+    # latter sources the target's terminal profile and can fail in the
+    # non-interactive chroot used by update builds.
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwalletrc "
+        "--group KSecretD --key Enabled true"
     )
-    chroot_user(
-        "kwriteconfig6 --file kwalletrc --group Migration "
-        "--key MigrateTo3rdParty false",
-        username,
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kwalletrc "
+        "--group Migration --key MigrateTo3rdParty false"
     )
     # Document portal creates unwanted ~/.var/app/ directories for flatpak
     (mask_dir / "xdg-document-portal.service").symlink_to("/dev/null")
