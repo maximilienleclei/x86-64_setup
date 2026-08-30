@@ -73,12 +73,12 @@ class BraveWebAppTests(unittest.TestCase):
         )
         self.assertEqual(
             brave_web_apps.wayland_app_id(apps["centre-etudiant"]),
-            "brave-academique-dmz.synchro.umontreal.ca__-Default",
+            "brave-academique-dmz.synchro.umontreal.ca__psp_acprpr9_-Default",
         )
 
     def test_desktop_entries_use_brave_app_mode_and_configured_metadata(self) -> None:
         for app in brave_web_apps.BRAVE_WEB_APPS:
-            icon = f"/home/max/.local/share/icons/{app.app_id}.png"
+            icon = brave_web_apps.icon_theme_name(app)
             desktop = brave_web_apps.desktop_entry(app, icon)
 
             self.assertIn(f"Name={app.name} (Web)", desktop)
@@ -100,10 +100,13 @@ class BraveWebAppTests(unittest.TestCase):
             home = Path(temporary) / "home/max"
             applications_dir = home / ".local/share/applications"
             icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+            icon_theme_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_THEME_DIR
             applications_dir.mkdir(parents=True)
             icon_dir.mkdir(parents=True)
+            icon_theme_dir.mkdir(parents=True)
             (applications_dir / "arch-setup-brave-old.desktop").write_text("old\n")
             (icon_dir / "old.png").write_bytes(b"old")
+            (icon_theme_dir / "arch-setup-brave-old.png").write_bytes(b"old")
 
             def download_icon(app, icon_path):
                 icon_path.write_bytes(f"icon:{app.app_id}".encode())
@@ -121,18 +124,22 @@ class BraveWebAppTests(unittest.TestCase):
 
             self.assertFalse((applications_dir / "arch-setup-brave-old.desktop").exists())
             self.assertFalse((icon_dir / "old.png").exists())
+            self.assertFalse((icon_theme_dir / "arch-setup-brave-old.png").exists())
 
             for app in brave_web_apps.BRAVE_WEB_APPS:
                 desktop_path = applications_dir / brave_web_apps.desktop_filename(app)
                 icon_path = icon_dir / brave_web_apps.icon_filename(app)
+                icon_theme_path = icon_theme_dir / brave_web_apps.icon_theme_filename(app)
                 desktop = desktop_path.read_text()
 
                 self.assertTrue(desktop_path.is_file())
                 self.assertTrue(icon_path.is_file())
+                self.assertTrue(icon_theme_path.is_file())
+                self.assertEqual(icon_theme_path.read_bytes(), icon_path.read_bytes())
                 self.assertIn(f"Name={app.name} (Web)", desktop)
                 self.assertIn(f"Comment={app.description}", desktop)
                 self.assertIn(
-                    f"Icon=/home/max/{brave_web_apps.BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}",
+                    f"Icon={brave_web_apps.icon_theme_name(app)}",
                     desktop,
                 )
                 self.assertNotIn("--class=", desktop)
@@ -146,6 +153,7 @@ class BraveWebAppTests(unittest.TestCase):
             home = Path(temporary) / "home/max"
             icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
             icon_dir.mkdir(parents=True)
+            icon_theme_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_THEME_DIR
             app = brave_web_apps.BRAVE_WEB_APPS[0]
             icon_path = icon_dir / brave_web_apps.icon_filename(app)
             frozen_icon = b"frozen icon"
@@ -162,6 +170,10 @@ class BraveWebAppTests(unittest.TestCase):
                 setup_apps._install_brave_web_apps("max", "desktop")
 
             self.assertEqual(icon_path.read_bytes(), frozen_icon)
+            self.assertEqual(
+                (icon_theme_dir / brave_web_apps.icon_theme_filename(app)).read_bytes(),
+                frozen_icon,
+            )
             download_icon.assert_not_called()
 
     def test_install_keeps_a_launcher_icon_when_favicon_downloads_fail(self) -> None:
@@ -190,8 +202,10 @@ class BraveWebAppTests(unittest.TestCase):
             home = Path(temporary) / "home/max"
             applications_dir = home / ".local/share/applications"
             icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+            icon_theme_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_THEME_DIR
             applications_dir.mkdir(parents=True)
             icon_dir.mkdir(parents=True)
+            icon_theme_dir.mkdir(parents=True)
 
             jellyfin = next(
                 app
@@ -202,6 +216,9 @@ class BraveWebAppTests(unittest.TestCase):
                 "old\n"
             )
             (icon_dir / brave_web_apps.icon_filename(jellyfin)).write_bytes(b"old")
+            (icon_theme_dir / brave_web_apps.icon_theme_filename(jellyfin)).write_bytes(
+                b"old"
+            )
 
             def download_icon(app, icon_path):
                 icon_path.write_bytes(f"icon:{app.app_id}".encode())
@@ -222,6 +239,9 @@ class BraveWebAppTests(unittest.TestCase):
             )
             self.assertFalse(
                 (icon_dir / brave_web_apps.icon_filename(jellyfin)).exists()
+            )
+            self.assertFalse(
+                (icon_theme_dir / brave_web_apps.icon_theme_filename(jellyfin)).exists()
             )
 
 

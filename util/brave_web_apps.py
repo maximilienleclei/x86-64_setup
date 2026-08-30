@@ -6,6 +6,7 @@ from urllib.parse import quote, urlsplit
 
 BRAVE_WEB_APP_DESKTOP_PREFIX = "arch-setup-brave-"
 BRAVE_WEB_APP_ICON_DIR = ".local/share/icons/arch-setup/brave-web-apps"
+BRAVE_WEB_APP_ICON_THEME_DIR = ".local/share/icons/hicolor/128x128/apps"
 BRAVE_FAVICON_SERVICE = "https://www.google.com/s2/favicons"
 
 
@@ -272,18 +273,32 @@ def desktop_id(app: BraveWebApp) -> str:
 def wayland_app_id(app: BraveWebApp) -> str:
     """Return Brave's native Wayland app ID for a default-profile app window.
 
-    Brave derives the app ID for ``--app=URL`` windows from the URL host and
-    the profile name.  The managed browser always uses its Default profile.
+    Brave derives the app ID for ``--app=URL`` windows from the URL host,
+    path, and profile name.  The managed browser always uses its Default
+    profile.  Chromium represents the root path as ``/`` and Linux's app-ID
+    normalization turns each slash into an underscore.
     """
-    hostname = urlsplit(app.url).hostname
+    parsed_url = urlsplit(app.url)
+    hostname = parsed_url.hostname
     if hostname is None:
         raise ValueError(f"Web app URL has no hostname: {app.url}")
-    return f"brave-{hostname}__-Default"
+    path = parsed_url.path or "/"
+    return f"brave-{hostname}_{path.replace('/', '_')}-Default"
 
 
 def icon_filename(app: BraveWebApp) -> str:
     """Return the stable filename for a downloaded web-app icon."""
     return f"{app.app_id}.png"
+
+
+def icon_theme_name(app: BraveWebApp) -> str:
+    """Return the stable theme name exposed to desktop environments."""
+    return desktop_id(app)
+
+
+def icon_theme_filename(app: BraveWebApp) -> str:
+    """Return the managed PNG filename in the hicolor icon theme."""
+    return f"{icon_theme_name(app)}.png"
 
 
 def favicon_url(app: BraveWebApp) -> str:

@@ -14,12 +14,15 @@ from config.config import STORAGE_MOUNT_ROOT
 from util.brave_web_apps import (
     BRAVE_WEB_APP_DESKTOP_PREFIX,
     BRAVE_WEB_APP_ICON_DIR,
+    BRAVE_WEB_APP_ICON_THEME_DIR,
     BRAVE_WEB_APPS,
     BraveWebApp,
     desktop_entry,
     desktop_filename,
     favicon_url,
     icon_filename,
+    icon_theme_filename,
+    icon_theme_name,
 )
 from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
 
@@ -472,8 +475,10 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
     home = user_home(username)
     applications_dir = home / ".local/share/applications"
     icon_dir = home / BRAVE_WEB_APP_ICON_DIR
+    icon_theme_dir = home / BRAVE_WEB_APP_ICON_THEME_DIR
     applications_dir.mkdir(parents=True, exist_ok=True)
     icon_dir.mkdir(parents=True, exist_ok=True)
+    icon_theme_dir.mkdir(parents=True, exist_ok=True)
 
     apps = tuple(
         app
@@ -491,16 +496,32 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
         if path.name not in current_icon_files:
             path.unlink()
 
+    current_icon_theme_files = {icon_theme_filename(app) for app in apps}
+    for path in icon_theme_dir.glob(f"{BRAVE_WEB_APP_DESKTOP_PREFIX}*.png"):
+        if path.name not in current_icon_theme_files:
+            path.unlink()
+
     for app in apps:
         icon_path = icon_dir / icon_filename(app)
-        icon_value = f"/home/{username}/{BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}"
-        if not icon_path.is_file() and not _download_brave_web_app_icon(
-            app, icon_path
-        ):
+        if not icon_path.is_file():
             # Keep an older downloaded icon if one exists; otherwise use the
             # packaged Brave icon so the launcher remains usable offline.
-            if not icon_path.is_file():
-                icon_value = "brave-desktop"
+            _download_brave_web_app_icon(app, icon_path)
+
+        icon_theme_path = icon_theme_dir / icon_theme_filename(app)
+        icon_value = "brave-desktop"
+        if icon_path.is_file():
+            try:
+                shutil.copyfile(icon_path, icon_theme_path)
+                icon_value = icon_theme_name(app)
+            except OSError as error:
+                logger.warning(
+                    "Could not install Brave web-app icon %s: %s",
+                    icon_theme_path,
+                    error,
+                )
+        elif icon_theme_path.exists():
+            icon_theme_path.unlink()
 
         write_file(
             applications_dir / desktop_filename(app),
