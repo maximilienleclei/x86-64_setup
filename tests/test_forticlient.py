@@ -28,9 +28,10 @@ class FortiClientTests(unittest.TestCase):
 
         self.assertIn("pgrep -u", wrapper)
         self.assertIn(
-            "setsid bwrap \"${sandbox_args[@]}\" -- /opt/forticlient/fortitray",
+            "setsid bwrap \\\n        \"${sandbox_args[@]}\" \\\n        --",
             wrapper,
         )
+        self.assertIn("/opt/forticlient/fortitray", wrapper)
         self.assertIn("systemd-run", wrapper)
         self.assertIn(
             'pkexec_bridge="/usr/local/bin/arch-setup-forticlient-pkexec"',
@@ -52,21 +53,26 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("for path in /run/forticlient", wrapper)
         self.assertIn("--dev-bind /dev/net/tun /dev/net/tun", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
+        self.assertIn(
+            "/usr/bin/systemctl --system --quiet is-active forticlient.service",
+            wrapper,
+        )
+        self.assertIn("ulimit -c 0", wrapper)
+        self.assertIn("while :; do", wrapper)
 
     def test_pkexec_bridge_runs_vendor_actions_outside_the_sandbox(self) -> None:
         bridge = (self.project_root / "app/FortiClientPkexec.sh").read_text()
 
         self.assertIn("systemd-run", bridge)
         self.assertIn("/usr/bin/pkexec \"$@\"", bridge)
-        self.assertIn(
-            '/usr/bin/sleep 2; /usr/bin/systemctl --user stop "app-forticlient@*.service"',
-            bridge,
-        )
         self.assertIn("--on-active=3s", bridge)
         self.assertIn(
             "/usr/bin/pkexec \\\n        /usr/bin/systemd-run \\\n        --system",
             bridge,
         )
+        self.assertIn("--no-block", bridge)
+        self.assertIn("/usr/bin/killall fortitray", bridge)
+        self.assertIn("exit 1", bridge)
         self.assertNotIn("systemctl --user --no-block stop", bridge)
         self.assertIn("busctl --system --no-pager get-property", bridge)
         self.assertIn("forticlient_2eservice", bridge)

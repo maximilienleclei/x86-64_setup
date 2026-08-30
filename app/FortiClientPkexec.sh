@@ -50,9 +50,9 @@ fi
 # FortiTray waits synchronously for pkexec from its Quit callback.  Stopping
 # forticlient.service before pkexec returns tears down the scheduler's IPC
 # while the tray is still running and causes FortiTray 7.4.3 to segfault.  For
-# the vendor shutdown action, authorize a systemd timer instead; the timer
-# stops the scheduler after the tray callback has returned.  Other vendor
-# actions still run through pkexec unchanged.
+# the vendor shutdown action, authorize a delayed systemd stop instead; the
+# tray is terminated before the callback can return.  Other vendor actions
+# still run through pkexec unchanged.
 if [ "$shutdown_command" = true ]; then
     /usr/bin/systemd-run \
         --user \
@@ -82,16 +82,22 @@ else
 fi
 
 # The vendor shutdown path also needs to stop the user app unit because its
-# following killall cannot cross bubblewrap's PID namespace.  Defer that stop
-# until this helper has returned: FortiTray calls pkexec synchronously and
-# stopping its own cgroup from inside that callback can crash the tray.
+# following killall cannot cross bubblewrap's PID namespace.  Request that
+# stop before allowing the vendor callback to continue, then terminate the
+# tray itself.  FortiTray's Quit callback is not safe to return through on
+# version 7.4.3: it crashes in a worker thread immediately after pkexec.
 if [ "$shutdown_command" = true ]; then
     /usr/bin/systemd-run \
         --user \
         --quiet \
         --collect \
+        --no-block \
         --service-type=exec \
-        /usr/bin/bash \
-        -c '/usr/bin/sleep 2; /usr/bin/systemctl --user stop "app-forticlient@*.service"' \
+        /usr/bin/systemctl \
+        --user \
+        stop \
+        "app-forticlient@*.service" \
         >/dev/null 2>&1 || true
+    /usr/bin/killall fortitray >/dev/null 2>&1 || true
+    exit 1
 fi

@@ -103,7 +103,7 @@ done
 # used by the pkexec bridge because bubblewrap disables setuid escalation.
 command_binds=()
 for command in \
-    bash busctl certutil gio gdbus killall modutil systemctl systemd-run xdg-open \
+    bash busctl certutil gio gdbus killall modutil sleep systemctl systemd-run xdg-open \
 ; do
     command_path="/usr/bin/$command"
     [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")
@@ -208,7 +208,21 @@ sandbox_args=(
 # environment, but without --die-with-parent so closing the GUI leaves the
 # tray available for status and disconnect actions.
 if ! pgrep -u "$(id -u)" -x fortitray >/dev/null 2>&1; then
-    setsid bwrap "${sandbox_args[@]}" -- /opt/forticlient/fortitray >/dev/null 2>&1 &
+    setsid bwrap \
+        "${sandbox_args[@]}" \
+        -- \
+        /usr/bin/bash \
+        -c \
+        'ulimit -c 0
+while ! /usr/bin/systemctl --system --quiet is-active forticlient.service; do
+    /usr/bin/sleep 1
+done
+/usr/bin/sleep 1
+while :; do
+    /opt/forticlient/fortitray
+    /usr/bin/sleep 1
+done' \
+        >/dev/null 2>&1 &
 fi
 
 exec bwrap \
