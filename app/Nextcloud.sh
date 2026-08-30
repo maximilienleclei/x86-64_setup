@@ -62,6 +62,13 @@ for lib in \
   [ -f "$lib" ] && libs+=("$lib")
 done
 
+# libheif is optional.  Keep the bind conditional because bubblewrap rejects
+# a bind source that is missing, while Nextcloud itself does not require it.
+libheif_binds=()
+if [ -d /usr/lib/libheif ]; then
+  libheif_binds+=(--ro-bind /usr/lib/libheif /usr/lib/libheif)
+fi
+
 # Build --ro-bind args for each library
 lib_binds=()
 for lib in "${libs[@]}"; do
@@ -108,7 +115,7 @@ exec bwrap \
   --ro-bind /usr/lib/gbm /usr/lib/gbm \
   --ro-bind /usr/lib/locale /usr/lib/locale \
   --ro-bind /usr/lib/libproxy /usr/lib/libproxy \
-  --ro-bind /usr/lib/libheif /usr/lib/libheif \
+  "${libheif_binds[@]}" \
   --ro-bind /usr/bin/nextcloud /usr/bin/nextcloud \
   --ro-bind /usr/lib/qt6/plugins/platforms/libqwayland.so /usr/lib/qt6/plugins/platforms/libqwayland.so \
   --ro-bind /usr/lib/qt6/plugins/tls /usr/lib/qt6/plugins/tls \

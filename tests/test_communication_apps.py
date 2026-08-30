@@ -50,6 +50,16 @@ class CommunicationAppTests(unittest.TestCase):
             self.assertNotIn("--ro-bind /home/max /home/max", wrapper)
             self.assertNotIn("$HOME", wrapper)
 
+    def test_nextcloud_treats_optional_libheif_as_optional(self) -> None:
+        wrapper = (self.project_root / "app/Nextcloud.sh").read_text()
+
+        self.assertIn("if [ -d /usr/lib/libheif ]; then", wrapper)
+        self.assertIn('"${libheif_binds[@]}"', wrapper)
+        self.assertNotIn(
+            "  --ro-bind /usr/lib/libheif /usr/lib/libheif \\",
+            wrapper.splitlines(),
+        )
+
     def test_signal_keeps_keyring_integration_without_plaintext_storage(self) -> None:
         wrapper = (self.project_root / "app/Signal.sh").read_text()
 
