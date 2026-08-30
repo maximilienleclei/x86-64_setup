@@ -4,6 +4,8 @@ set -euo pipefail
 
 signal_home="/home/max/app/Signal"
 sandbox_home="/home/max"
+signal_config="$signal_home/.config/Signal/config.json"
+native_signal_config="/home/max/.config/Signal/config.json"
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     echo "Signal requires an active desktop session." >&2
@@ -16,6 +18,15 @@ if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
 fi
 
 mkdir -p "$signal_home"
+
+# Signal's first-run safe-storage bootstrap can produce a database key that
+# SQLCipher cannot reopen from inside this restricted bubblewrap environment.
+# Reuse only the encrypted key metadata from the native profile when it is
+# available; the native database and attachments remain outside this profile.
+if [ ! -e "$signal_config" ] && [ -f "$native_signal_config" ]; then
+    mkdir -p "$(dirname "$signal_config")"
+    install -m 600 "$native_signal_config" "$signal_config"
+fi
 
 # Prefer native Wayland on Plasma, but retain an X11 fallback for sessions
 # where Wayland is unavailable or Signal is launched through XWayland.

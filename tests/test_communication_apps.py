@@ -66,6 +66,9 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn('--ro-bind /usr/lib/signal-desktop /usr/lib/signal-desktop', wrapper)
         self.assertIn('"/usr/lib/signal-desktop/signal-desktop"', wrapper)
         self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
+        self.assertIn('signal_config="$signal_home/.config/Signal/config.json"', wrapper)
+        self.assertIn('native_signal_config="/home/max/.config/Signal/config.json"', wrapper)
+        self.assertIn('install -m 600 "$native_signal_config" "$signal_config"', wrapper)
         self.assertNotIn("--password-store=basic", wrapper)
 
     def test_wechat_mounts_the_vendor_runtime_and_media_devices(self) -> None:
