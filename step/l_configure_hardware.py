@@ -323,6 +323,22 @@ def _verify_kernel_package_pair(kernel: str) -> None:
     )
 
 
+def _installed_kernel_releases(kernel: str) -> list[str]:
+    """Return module releases for the configured target kernel package."""
+    modules_root = build_path("/usr/lib/modules")
+    kernel_suffix = kernel.removeprefix("linux")
+    releases = sorted(
+        path.name
+        for path in modules_root.iterdir()
+        if path.is_dir() and path.name.endswith(kernel_suffix)
+    )
+    if not releases:
+        raise RuntimeError(
+            f"Could not find installed module release for {kernel} in {modules_root}"
+        )
+    return releases
+
+
 def _setup_apple_battery(kernel: str) -> None:
     """Make the patched Apple battery driver load in the installed system.
 
@@ -344,7 +360,10 @@ def _setup_apple_battery(kernel: str) -> None:
     write_file(modules_load_path, "sbs\napplesmc\n")
 
     _strip_apple_dkms_btf()
-    chroot("depmod -a")
+    # arch-chroot does not change uname(2), so bare depmod would inspect the
+    # live USB's kernel rather than the kernel installed in the target.
+    for kernel_release in _installed_kernel_releases(kernel):
+        chroot(f"depmod -a {shlex.quote(kernel_release)}")
     # The DKMS package hook ran before the BTF sections were removed.  Rebuild
     # the image so its module metadata is consistent with the final files.
     chroot("mkinitcpio -P")

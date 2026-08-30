@@ -3,7 +3,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 hardware = importlib.import_module("step.l_configure_hardware")
 
@@ -111,6 +111,31 @@ class HardwareTests(unittest.TestCase):
                 write_desc("linux-cachyos-lts-headers", "101")
                 with self.assertRaisesRegex(RuntimeError, "BUILDDATE"):
                     hardware._verify_kernel_package_pair("linux-cachyos-lts")
+
+    def test_apple_battery_depmod_targets_installed_kernel(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "usr/lib/modules/6.18.42-1-cachyos-lts").mkdir(parents=True)
+            # The live USB kernel must not be selected just because it is the
+            # kernel visible through uname inside arch-chroot.
+            (root / "usr/lib/modules/7.1.11-arch1-1").mkdir()
+
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ), patch.object(hardware, "_verify_kernel_package_pair"), patch.object(
+                hardware, "_strip_apple_dkms_btf"
+            ), patch.object(hardware, "chroot") as chroot:
+                hardware._setup_apple_battery("linux-cachyos-lts")
+
+            self.assertEqual(
+                chroot.call_args_list,
+                [
+                    call("depmod -a 6.18.42-1-cachyos-lts"),
+                    call("mkinitcpio -P"),
+                ],
+            )
 
     def test_deck_battery_limit_uses_stable_hwmon_name(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
