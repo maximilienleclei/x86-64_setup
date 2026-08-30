@@ -90,6 +90,20 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertNotIn("/home/max/cloud/dropbox", content)
             self.assertNotIn("/home/{username}/cloud/dropbox", content)
 
+    def test_dropbox_state_is_kept_in_the_persistent_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            with patch.object(setup_apps, "user_home", return_value=home):
+                setup_apps._create_app_directories("max")
+                setup_apps._setup_dropbox_state_paths("max")
+
+            for state_dir in (".dropbox", ".dropbox-dist"):
+                state_path = home / state_dir
+                app_state_path = home / "app/Dropbox" / state_dir
+                self.assertTrue(app_state_path.is_dir())
+                self.assertTrue(state_path.is_symlink())
+                self.assertEqual(state_path.resolve(), app_state_path.resolve())
+
     def test_brave_does_not_bind_proc_mounts_symlink(self) -> None:
         wrapper = (self.project_root / "app/Brave.sh").read_text()
         self.assertNotIn('proc_dir/mounts" /proc/mounts', wrapper)

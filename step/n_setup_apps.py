@@ -46,6 +46,7 @@ _SANDBOXED_APP_WRAPPERS = {
 }
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
+_DROPBOX_STATE_DIRS = (".dropbox", ".dropbox-dist")
 
 
 def n_setup_apps(
@@ -69,6 +70,7 @@ def n_setup_apps(
     _install_brave_policies()
     _install_brave_web_apps(username, hostname)
     _create_app_directories(username)
+    _setup_dropbox_state_paths(username)
     _install_brave_profile_preferences(username)
     _install_native_cli_tools(username)
     _remove_obsolete_emulator_desktop_files(username)
@@ -348,6 +350,7 @@ def _create_app_directories(username: str) -> None:
     # Create persistent homes for sandboxed applications.
     for app in [
         "Brave",
+        "Dropbox",
         "FortiClientVPN",
         "KDEConnect",
         "Nextcloud",
@@ -364,6 +367,34 @@ def _create_app_directories(username: str) -> None:
     video_game_self_root = home / "cloud/Dropbox/video_game/self"
     for emulator in ["Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"]:
         (video_game_self_root / emulator).mkdir(parents=True, exist_ok=True)
+
+
+def _setup_dropbox_state_paths(username: str) -> None:
+    """Keep Dropbox's client state in its persistent app home."""
+    home = user_home(username)
+    dropbox_home = home / "app/Dropbox"
+    dropbox_home.mkdir(parents=True, exist_ok=True)
+
+    for state_dir in _DROPBOX_STATE_DIRS:
+        legacy_path = home / state_dir
+        app_path = dropbox_home / state_dir
+        expected_target = Path("app/Dropbox") / state_dir
+
+        if legacy_path.is_symlink():
+            if legacy_path.resolve(strict=False) == app_path.resolve(strict=False):
+                continue
+        if legacy_path.exists() or legacy_path.is_symlink():
+            if app_path.exists() or app_path.is_symlink():
+                raise RuntimeError(
+                    "Cannot relocate Dropbox state: both "
+                    f"{legacy_path} and {app_path} exist"
+                )
+            legacy_path.rename(app_path)
+
+        if not app_path.exists() and not app_path.is_symlink():
+            app_path.mkdir(parents=True)
+        if not legacy_path.exists() and not legacy_path.is_symlink():
+            legacy_path.symlink_to(expected_target, target_is_directory=True)
 
 
 def _install_native_cli_tools(username: str) -> None:

@@ -1,0 +1,46 @@
+import importlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+persistence = importlib.import_module("step.c_mount_persisting_dirs")
+
+
+class PersistencePathTests(unittest.TestCase):
+    def test_migrates_legacy_dropbox_state_into_app_home(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            legacy_home = root / "persist/home/max"
+            for state_dir in (".dropbox", ".dropbox-dist"):
+                state_path = legacy_home / state_dir
+                state_path.mkdir(parents=True)
+                (state_path / "marker").write_text(state_dir)
+
+            with patch.object(persistence, "BUILD_ROOT", root):
+                persistence._migrate_legacy_dropbox_state(["~/app"], "max")
+
+            for state_dir in (".dropbox", ".dropbox-dist"):
+                self.assertFalse((legacy_home / state_dir).exists())
+                migrated_path = legacy_home / "app/Dropbox" / state_dir
+                self.assertEqual((migrated_path / "marker").read_text(), state_dir)
+
+    def test_refuses_to_merge_existing_dropbox_state(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            legacy_path = root / "persist/home/max/.dropbox"
+            target_path = root / "persist/home/max/app/Dropbox/.dropbox"
+            legacy_path.mkdir(parents=True)
+            target_path.mkdir(parents=True)
+
+            with patch.object(persistence, "BUILD_ROOT", root):
+                with self.assertRaisesRegex(RuntimeError, "both"):
+                    persistence._migrate_legacy_dropbox_state(["~/app"], "max")
+
+            self.assertTrue(legacy_path.is_dir())
+            self.assertTrue(target_path.is_dir())
+
+
+if __name__ == "__main__":
+    unittest.main()

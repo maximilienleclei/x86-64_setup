@@ -18,15 +18,13 @@ persisting_dirs = [
     "~/.cache/paru/clone",
     "~/.cache/pip",
     "~/.cache/fontconfig",
-    "~/.dropbox",            # Dropbox account and client state
-    "~/.dropbox-dist",       # Dropbox self-updating client data
     "~/.local/share/containers/",
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
     "~/.pki",
     "~/.ssh",
     "~/cloud",
-    "~/app",
+    "~/app",                 # Persistent application homes, including Dropbox state
     "~/mnt",
 ]
 
