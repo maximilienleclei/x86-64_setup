@@ -184,6 +184,27 @@ for (var i = 0; i < allPanels.length; i++) {
 """
     write_file(updates_dir / "clear_taskbar_launchers.js", clear_launchers_script)
 
+    # Use the custom Kickoff variant that keeps application categories in the
+    # source model but hides them from the launcher's sidebar.
+    flat_launcher_script = """\
+const defaultLauncher = "org.kde.plasma.kickoff";
+const flatLauncher = "org.prosume.plasma.kickoffflat";
+const plasmaConfig = ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "Containments");
+
+for (const panel of panels()) {
+    const panelConfig = ConfigFile(plasmaConfig, String(panel.id));
+    const appletsConfig = ConfigFile(panelConfig, "Applets");
+
+    for (const widgetId of panel.widgetIds) {
+        const widget = panel.widgetById(widgetId);
+        if (widget.type === defaultLauncher) {
+            ConfigFile(appletsConfig, String(widgetId)).writeEntry("plugin", flatLauncher);
+        }
+    }
+}
+"""
+    write_file(updates_dir / "use_flat_application_launcher.js", flat_launcher_script)
+
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
 
