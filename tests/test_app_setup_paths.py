@@ -27,6 +27,7 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-retroarch": "app/emulator/RetroArch.sh",
             "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
             "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
+            "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
         }
 
@@ -255,15 +256,20 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertIn("General\\\\StartMinimized=true", source)
         self.assertIn("WebUI\\\\Enabled=false", source)
         self.assertNotIn("_setup_qbittorrent_service", source)
-        self.assertNotIn(
-            "ExecStart=/usr/local/bin/arch-setup-qbittorrent",
-            source,
-        )
+        self.assertIn("app/qBittorrent.sh", source)
+
+        wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
+        self.assertIn("exec bwrap", wrapper)
+        self.assertIn('--bind "$qbit_config" "$qbit_config"', wrapper)
+        self.assertIn('--bind "$qbit_data" "$qbit_data"', wrapper)
+        self.assertIn('--bind "$qbit_downloads" "$qbit_downloads"', wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
+        self.assertIn("--unshare-pid", wrapper)
+        self.assertNotIn("--unshare-net", wrapper)
 
     def test_generated_services_use_installed_wrappers(self) -> None:
         source = (self.project_root / "step/n_setup_apps.py").read_text()
         self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
-        self.assertNotIn("ExecStart=/usr/local/bin/arch-setup-qbittorrent", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
 

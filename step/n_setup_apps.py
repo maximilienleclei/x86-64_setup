@@ -43,6 +43,7 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-retroarch": "app/emulator/RetroArch.sh",
     "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
     "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
+    "arch-setup-qbittorrent": "app/qBittorrent.sh",
     "arch-setup-jellyfin": "app/Jellyfin.sh",
 }
 
@@ -872,11 +873,10 @@ def _setup_qbittorrent(
 
 
 def _remove_legacy_qbittorrent_setup(home: Path) -> None:
-    """Remove the old user service and installed container launcher."""
+    """Remove the old qBittorrent user service."""
     legacy_paths = (
         home / ".config/systemd/user/qbittorrent.service",
         home / ".config/systemd/user/default.target.wants/qbittorrent.service",
-        build_path("/usr/local/bin/arch-setup-qbittorrent"),
     )
     for path in legacy_paths:
         if path.exists() or path.is_symlink():
