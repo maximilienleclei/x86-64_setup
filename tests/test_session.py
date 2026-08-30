@@ -23,6 +23,10 @@ class SessionConfigurationTests(unittest.TestCase):
                 build_root
                 / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget.js"
             ).read_text()
+            weather_followup_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget_v2.js"
+            ).read_text()
 
         self.assertIn('const weatherWidget = "org.kde.plasma.weather";', weather_script)
         self.assertIn('const weatherProvider = "envcan";', weather_script)
@@ -31,6 +35,11 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('writeEntry("showTemperatureInCompactMode", true)', weather_script)
         self.assertIn('writeEntry("showTemperatureInBadge", true)', weather_script)
         self.assertIn('writeConfig("extraItems", extraItems.join(","))', weather_script)
+
+        self.assertIn('writeConfig("hiddenItems", hiddenItems.join(","))', weather_followup_script)
+        self.assertIn('writeConfig("shownItems", shownItems.join(","))', weather_followup_script)
+        self.assertIn('const weatherPlaceInfo = "ON|s0000458";', weather_followup_script)
+        self.assertIn('configureWeatherChildren(panel, widget)', weather_followup_script)
 
     def test_removes_unused_tray_items_and_peek_desktop(self) -> None:
         with TemporaryDirectory() as temporary:
