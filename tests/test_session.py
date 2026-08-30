@@ -80,6 +80,21 @@ class SessionConfigurationTests(unittest.TestCase):
                 build_root
                 / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget_v2.js"
             ).read_text()
+            weather_repair_script = (
+                build_root / "usr/local/bin/arch-setup-weather-widget"
+            )
+            weather_service = (
+                build_root
+                / "etc/systemd/user/arch-setup-weather-widget.service"
+            ).read_text()
+            weather_wants_link = (
+                build_root
+                / "etc/systemd/user/graphical-session.target.wants/"
+                "arch-setup-weather-widget.service"
+            )
+            weather_wants_target = os.readlink(weather_wants_link)
+            subprocess.run(["bash", "-n", str(weather_repair_script)], check=True)
+            weather_repair_script = weather_repair_script.read_text()
 
         self.assertIn('const weatherWidget = "org.kde.plasma.weather";', weather_script)
         self.assertIn('const weatherProvider = "envcan";', weather_script)
@@ -93,6 +108,32 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertIn('writeConfig("shownItems", shownItems.join(","))', weather_followup_script)
         self.assertIn('const weatherPlaceInfo = "ON|s0000458";', weather_followup_script)
         self.assertIn('configureWeatherChildren(panel, widget)', weather_followup_script)
+        self.assertIn("for attempt in {1..90}", weather_repair_script)
+        self.assertIn('org.kde.PlasmaShell.evaluateScript', weather_repair_script)
+        self.assertIn('print(configured ? "configured" : "waiting")', weather_repair_script)
+        self.assertIn('writeEntry("placeInfo", weatherPlaceInfo)', weather_repair_script)
+        self.assertIn(
+            "ExecStart=/usr/local/bin/arch-setup-weather-widget",
+            weather_service,
+        )
+        self.assertIn("TimeoutStartSec=100", weather_service)
+        self.assertEqual(
+            weather_wants_target, "../arch-setup-weather-widget.service"
+        )
+
+    def test_does_not_install_weather_repair_for_deck(self) -> None:
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with patch.object(
+                session,
+                "build_path",
+                side_effect=lambda path: build_root / path.lstrip("/"),
+            ):
+                session._setup_weather_widget_repair("deck")
+
+            self.assertFalse(
+                (build_root / "usr/local/bin/arch-setup-weather-widget").exists()
+            )
 
     def test_removes_unused_tray_items_and_peek_desktop(self) -> None:
         with TemporaryDirectory() as temporary:
