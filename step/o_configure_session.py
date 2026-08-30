@@ -72,6 +72,8 @@ def _setup_kde_settings(username: str, hostname: HostName) -> None:
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop")
     chroot(f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General --key ColorScheme BreezeDark")
 
+    _disable_idle_screen_lock(username)
+
     # Disable idle auto-suspend. Configure laptop lid close as suspend;
     # PowerDevil may otherwise inhibit logind while the session is running.
     for profile in ["AC", "Battery", "LowBattery"]:
@@ -207,6 +209,14 @@ for (const panel of panels()) {
 
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs)
     chroot(f"sudo -u {username} balooctl6 disable")
+
+
+def _disable_idle_screen_lock(username: str) -> None:
+    """Keep display blanking while disabling automatic inactivity locking."""
+    chroot(
+        f"sudo -u {username} kwriteconfig6 --file kscreenlockerrc "
+        "--group Daemon --key Autolock false"
+    )
 
 
 def _setup_dolphin_places(
