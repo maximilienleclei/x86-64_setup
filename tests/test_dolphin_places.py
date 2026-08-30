@@ -28,6 +28,20 @@ class DolphinPlacesTests(unittest.TestCase):
             content.index("<title>Nextcloud</title>"),
             content.index("<title>Dropbox</title>"),
         )
+        self.assertLess(
+            content.index("<title>Dropbox</title>"),
+            content.index("<title>Trash</title>"),
+        )
+        self.assertLess(
+            content.index("<title>Trash</title>"),
+            content.index("<title>Recent Files</title>"),
+        )
+        self.assertIn(
+            '<bookmark href="trash:/">\n'
+            "  <title>Trash</title>",
+            content,
+        )
+        self.assertIn('<bookmark:icon name="user-trash"/>', content)
         for title in ("Desktop", "Documents", "Music", "Pictures", "Videos"):
             self.assertNotIn(f"<title>{title}</title>", content)
         self.assertNotIn("<title>NVMe_SSD_2000GB</title>", content)
@@ -56,6 +70,7 @@ class DolphinPlacesTests(unittest.TestCase):
 
         self.assertNotIn("<title>Nextcloud</title>", content)
         self.assertIn("<title>Dropbox</title>", content)
+        self.assertIn('<bookmark href="trash:/">', content)
         self.assertIn(
             "<UDI>/org/freedesktop/UDisks2/block_devices/nvme0n1p2</UDI>\n"
             "    <uuid>luks-uuid</uuid>\n"

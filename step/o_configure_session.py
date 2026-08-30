@@ -500,6 +500,13 @@ def _render_dolphin_places(
         "custom/0",
         False,
     )
+    bookmarks += _xbel_bookmark(
+        "Trash",
+        "trash:/",
+        "user-trash",
+        "custom/2",
+        False,
+    )
 
     bookmarks += _xbel_bookmark(
         "Recent Files",
