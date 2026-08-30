@@ -103,7 +103,7 @@ done
 # used by the pkexec bridge because bubblewrap disables setuid escalation.
 command_binds=()
 for command in \
-    bash certutil gio gdbus killall modutil systemctl systemd-run xdg-open \
+    bash busctl certutil gio gdbus killall modutil systemctl systemd-run xdg-open \
 ; do
     command_path="/usr/bin/$command"
     [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")

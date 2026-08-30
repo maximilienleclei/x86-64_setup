@@ -21,6 +21,32 @@ if [ "$#" -eq 2 ] \
     shutdown_command=true
 fi
 
+# The GUI probes the scheduler with `ps` before it starts.  The sandbox has a
+# private PID namespace, so that probe cannot see the host scheduler and would
+# otherwise trigger an unnecessary polkit prompt on every launch.  Query the
+# service through the host system bus instead and return the marker expected by
+# the GUI when it is already running.  If it is actually stopped, fall through
+# to the real host pkexec below so FortiClient can start it normally.
+scheduler_start_command=false
+if [ "$#" -eq 4 ] \
+    && [ "$1" = "--disable-internal-agent" ] \
+    && [ "$2" = "/bin/bash" ] \
+    && [ "$3" = "-c" ] \
+    && [[ "$4" == *"systemctl start forticlient"* ]]; then
+    scheduler_start_command=true
+fi
+
+if [ "$scheduler_start_command" = true ] \
+    && [[ "$(
+        /usr/bin/busctl --system --no-pager get-property \
+            org.freedesktop.systemd1 \
+            /org/freedesktop/systemd1/unit/forticlient_2eservice \
+            org.freedesktop.systemd1.Unit ActiveState 2>/dev/null
+    )" = 's "active"' ]]; then
+    printf 'SUDOPROMPT\n'
+    exit 0
+fi
+
 /usr/bin/systemd-run \
     --user \
     --quiet \

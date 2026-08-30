@@ -62,6 +62,11 @@ class FortiClientTests(unittest.TestCase):
             "systemctl --user --no-block stop 'app-forticlient@*.service'",
             bridge,
         )
+        self.assertIn("busctl --system --no-pager get-property", bridge)
+        self.assertIn("forticlient_2eservice", bridge)
+        self.assertIn("printf 'SUDOPROMPT\\n'", bridge)
+        self.assertNotIn('"$([', bridge)
+        self.assertNotIn('])" =', bridge)
         self.assertIn(
             '[ "$2" = "/opt/forticlient/stop-forticlient.sh" ]',
             bridge,
