@@ -1,4 +1,6 @@
+import base64
 import importlib
+import struct
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,6 +106,24 @@ class DolphinPlacesTests(unittest.TestCase):
         self.assertIn('main_partition_name = "NVMe_SSD_{size_gb}GB"', base)
         self.assertIn('main_partition_name = "NVMe_SSD_2000GB"', desktop)
         self.assertIn("dolphin_show_nextcloud = false", deck)
+
+    def test_desktop_dolphin_state_keeps_places_panel_wide(self) -> None:
+        state_path = (
+            Path(__file__).parents[1]
+            / "home_file/desktop/.local/state/dolphinstaterc"
+        )
+        state = state_path.read_text()
+        encoded_state = next(
+            line.split("=", 1)[1]
+            for line in state.splitlines()
+            if line.startswith("State=")
+        )
+        state_bytes = base64.b64decode(encoded_state)
+
+        # QMainWindow stores the left dock area's width at this offset.
+        places_width = struct.unpack(">i", state_bytes[17:21])[0]
+        self.assertEqual(places_width, 220)
+        self.assertNotIn("RestorePositionForNextInstance", state)
 
 
 if __name__ == "__main__":
