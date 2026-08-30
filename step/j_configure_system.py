@@ -49,9 +49,15 @@ SystemMaxFileSize=32M
     # /var/log/journal is bind-mounted from @persist by our local-fs service.
     # Make the native journal flush wait for that bind mount so early boot
     # messages are moved out of /run/log/journal and survive the next reboot.
+    # Because systemd-journal-flush.service has DefaultDependencies=no, it is
+    # otherwise not stopped during a normal shutdown. Its ExecStop must run
+    # before umount.target so journald relinquishes the persistent journal
+    # files before the bind mount is unmounted.
     flush_dropin = """[Unit]
 Requires=mount-persisting-dirs.service
 After=mount-persisting-dirs.service
+Before=umount.target
+Conflicts=umount.target
 """
     write_file(
         build_path(
