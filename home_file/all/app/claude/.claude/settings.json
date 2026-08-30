@@ -1,0 +1,7 @@
+{
+  "theme": "dark-daltonized",
+  "skipDangerousModePermissionPrompt": true,
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  }
+}
