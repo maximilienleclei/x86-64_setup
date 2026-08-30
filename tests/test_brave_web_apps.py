@@ -71,7 +71,9 @@ class BraveWebAppTests(unittest.TestCase):
                 f'Exec=/usr/local/bin/brave "--app={app.url}"',
                 desktop,
             )
+            self.assertIn(f'"--class={app.app_id}"', desktop)
             self.assertIn(f"Icon={icon}", desktop)
+            self.assertIn(f"StartupWMClass={app.app_id}", desktop)
             self.assertIn("Categories=Network;WebBrowser;", desktop)
 
     def test_install_writes_entries_and_icons_and_removes_stale_managed_files(self) -> None:
@@ -114,6 +116,31 @@ class BraveWebAppTests(unittest.TestCase):
                     f"Icon=/home/max/{brave_web_apps.BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}",
                     desktop,
                 )
+                self.assertIn(f'"--class={app.app_id}"', desktop)
+                self.assertIn(f"StartupWMClass={app.app_id}", desktop)
+
+    def test_existing_icons_are_kept_without_refreshing_them(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+            icon_dir.mkdir(parents=True)
+            app = brave_web_apps.BRAVE_WEB_APPS[0]
+            icon_path = icon_dir / brave_web_apps.icon_filename(app)
+            frozen_icon = b"frozen icon"
+            icon_path.write_bytes(frozen_icon)
+
+            with (
+                patch.object(setup_apps, "user_home", return_value=home),
+                patch.object(setup_apps, "BRAVE_WEB_APPS", (app,)),
+                patch.object(
+                    setup_apps,
+                    "_download_brave_web_app_icon",
+                ) as download_icon,
+            ):
+                setup_apps._install_brave_web_apps("max", "desktop")
+
+            self.assertEqual(icon_path.read_bytes(), frozen_icon)
+            download_icon.assert_not_called()
 
     def test_install_keeps_a_launcher_icon_when_favicon_downloads_fail(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

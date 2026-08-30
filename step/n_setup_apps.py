@@ -494,10 +494,12 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
     for app in apps:
         icon_path = icon_dir / icon_filename(app)
         icon_value = f"/home/{username}/{BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}"
-        if not _download_brave_web_app_icon(app, icon_path):
+        if not icon_path.is_file() and not _download_brave_web_app_icon(
+            app, icon_path
+        ):
             # Keep an older downloaded icon if one exists; otherwise use the
             # packaged Brave icon so the launcher remains usable offline.
-            if not icon_path.exists():
+            if not icon_path.is_file():
                 icon_value = "brave-desktop"
 
         write_file(
@@ -507,7 +509,12 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
 
 
 def _download_brave_web_app_icon(app: BraveWebApp, icon_path: Path) -> bool:
-    """Download a web-app icon without making setup depend on the download."""
+    """Download a web-app icon without making setup depend on the download.
+
+    The caller only invokes this for a missing icon.  Keeping the downloaded
+    file means a later setup cannot replace a user's established app icon with
+    a new favicon chosen by the website.
+    """
     favicon = favicon_url(app)
     try:
         request = Request(favicon, headers={"User-Agent": "arch-setup"})

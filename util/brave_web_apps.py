@@ -286,10 +286,11 @@ def desktop_entry(app: BraveWebApp, icon: str) -> str:
         f"Name={app.name} (Web)\n"
         "GenericName=Web App\n"
         f"Comment={app.description}\n"
-        f'Exec=/usr/local/bin/brave "--app={app.url}"\n'
+        f'Exec=/usr/local/bin/brave "--app={app.url}" "--class={app.app_id}"\n'
         f"Icon={icon}\n"
         "Terminal=false\n"
         "StartupNotify=true\n"
+        f"StartupWMClass={app.app_id}\n"
         "Categories=Network;WebBrowser;\n"
         f"X-Arch-Setup-Brave-WebApp={app.app_id}\n"
     )
