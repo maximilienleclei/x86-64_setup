@@ -214,7 +214,7 @@ if ! pgrep -u "$(id -u)" -x fortitray >/dev/null 2>&1; then
         /usr/bin/bash \
         -c \
         'ulimit -c 0
-while ! /usr/bin/systemctl --system --quiet is-active forticlient.service; do
+while [[ "$(/usr/bin/busctl --system --no-pager get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/forticlient_2eservice org.freedesktop.systemd1.Unit ActiveState 2>/dev/null)" != '\''s "active"'\'' ]]; do
     /usr/bin/sleep 1
 done
 /usr/bin/sleep 1

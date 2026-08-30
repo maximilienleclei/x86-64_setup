@@ -54,7 +54,7 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("--dev-bind /dev/net/tun /dev/net/tun", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertIn(
-            "/usr/bin/systemctl --system --quiet is-active forticlient.service",
+            "busctl --system --no-pager get-property org.freedesktop.systemd1",
             wrapper,
         )
         self.assertIn("ulimit -c 0", wrapper)
