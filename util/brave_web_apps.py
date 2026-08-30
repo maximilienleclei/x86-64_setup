@@ -124,7 +124,7 @@ BRAVE_WEB_APPS = (
     ),
     BraveWebApp(
         "dropbox",
-        "Dropbox (Web)",
+        "Dropbox",
         "Access files and collaborate in Dropbox",
         "https://www.dropbox.com/home",
     ),
@@ -189,7 +189,7 @@ BRAVE_WEB_APPS = (
     ),
     BraveWebApp(
         "steam",
-        "Steam (Web)",
+        "Steam",
         "Browse the Steam store and community",
         "https://store.steampowered.com/",
     ),
@@ -262,7 +262,7 @@ def desktop_entry(app: BraveWebApp, icon: str) -> str:
         "[Desktop Entry]\n"
         "Version=1.0\n"
         "Type=Application\n"
-        f"Name={app.name}\n"
+        f"Name={app.name} (Web)\n"
         "GenericName=Web App\n"
         f"Comment={app.description}\n"
         f'Exec=/usr/local/bin/brave "--app={app.url}"\n'

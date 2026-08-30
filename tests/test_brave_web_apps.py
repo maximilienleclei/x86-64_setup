@@ -62,7 +62,7 @@ class BraveWebAppTests(unittest.TestCase):
             icon = f"/home/max/.local/share/icons/{app.app_id}.png"
             desktop = brave_web_apps.desktop_entry(app, icon)
 
-            self.assertIn(f"Name={app.name}", desktop)
+            self.assertIn(f"Name={app.name} (Web)", desktop)
             self.assertIn(f"Comment={app.description}", desktop)
             self.assertIn(
                 f'Exec=/usr/local/bin/brave "--app={app.url}"',
@@ -105,7 +105,7 @@ class BraveWebAppTests(unittest.TestCase):
 
                 self.assertTrue(desktop_path.is_file())
                 self.assertTrue(icon_path.is_file())
-                self.assertIn(f"Name={app.name}", desktop)
+                self.assertIn(f"Name={app.name} (Web)", desktop)
                 self.assertIn(f"Comment={app.description}", desktop)
                 self.assertIn(
                     f"Icon=/home/max/{brave_web_apps.BRAVE_WEB_APP_ICON_DIR}/{icon_path.name}",
