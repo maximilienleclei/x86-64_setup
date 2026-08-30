@@ -118,6 +118,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         _disable_external_wifi()
         _disable_external_autosuspend()
         _setup_rtw89_fw_fix()
+        _setup_power_button_logind()
 
     if hostname == "macbook":
         if not kernel:
@@ -131,7 +132,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         _setup_laptop_logind()
 
     if hostname == "deck":
-        _setup_deck_logind()
+        _setup_power_button_logind()
 
     if hostname in ("legion", "deck"):
         _setup_battery_charge_limit(hostname)
@@ -597,7 +598,7 @@ partial xkb_symbols "numpad_accents" {
     log.info("Registered numpad_accents variant in %s", evdev_xml)
 
 
-def _setup_deck_logind() -> None:
+def _setup_power_button_logind() -> None:
     """Configure systemd-logind power button to suspend instead of power off."""
     logind_dir = build_path("/etc/systemd/logind.conf.d")
     logind_dir.mkdir(parents=True, exist_ok=True)

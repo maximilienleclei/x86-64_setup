@@ -28,6 +28,22 @@ class HardwareTests(unittest.TestCase):
         self.assertIn("HandleLidSwitchExternalPower=suspend\n", config)
         self.assertIn("HandleLidSwitchDocked=suspend\n", config)
 
+    def test_power_button_logind_suspends(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                hardware,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                hardware._setup_power_button_logind()
+
+            config = (
+                root / "etc/systemd/logind.conf.d/power-button.conf"
+            ).read_text()
+
+        self.assertEqual(config, "[Login]\nHandlePowerKey=suspend\n")
+
     def test_macbook_installs_kernel_headers_with_core_packages(self) -> None:
         config_path = Path(__file__).parents[1] / "config/host/macbook.toml"
         with config_path.open("rb") as stream:
