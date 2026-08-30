@@ -59,6 +59,7 @@ extra = [
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
     "iptables-nft",         # Without: no firewall (fine on home network)
+    "kdeconnect",           # KDE Connect desktop/device integration
     "libappindicator",      # Dropbox/FortiClient tray integration under KDE Plasma
     "kate",
     "konsole",
@@ -78,6 +79,7 @@ extra = [
     "python-dbus",
     "python-pip",
     "rsync",
+    "signal-desktop",       # Signal Private Messenger desktop client
     "sddm",
     "steam",
     "tailscale",
@@ -85,6 +87,7 @@ extra = [
     "tree",
     "unzip",
     "vscodium-bin",
+    "wechat-bin",           # Tencent WeChat official Linux binary (AUR)
     "xdg-utils",            # Dropbox links and file-manager integration
     "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]

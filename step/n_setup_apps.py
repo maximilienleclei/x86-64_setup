@@ -29,6 +29,12 @@ logger = logging.getLogger(__name__)
 
 _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-proton-pass": "app/ProtonPass.sh",
+    "arch-setup-signal": "app/Signal.sh",
+    "signal-desktop": "app/Signal.sh",
+    "arch-setup-wechat": "app/WeChat.sh",
+    "wechat": "app/WeChat.sh",
+    "arch-setup-kdeconnect": "app/KDEConnect.sh",
+    "kdeconnect-app": "app/KDEConnect.sh",
     "arch-setup-steam": "app/Steam.sh",
     "arch-setup-cemu": "app/emulator/Cemu.sh",
     "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
@@ -281,7 +287,16 @@ def _create_app_directories(username: str) -> None:
     home = user_home(username)
 
     # Create persistent homes for sandboxed applications.
-    for app in ["FortiClientVPN", "Nextcloud", "ProtonPass", "ProtonVPN", "Steam"]:
+    for app in [
+        "FortiClientVPN",
+        "KDEConnect",
+        "Nextcloud",
+        "ProtonPass",
+        "ProtonVPN",
+        "Signal",
+        "Steam",
+        "WeChat",
+    ]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
@@ -372,7 +387,7 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 """
     content = color_scheme.read_text() + kde_settings
 
-    for app in ["Nextcloud", "Steam"]:
+    for app in ["KDEConnect", "Nextcloud", "Signal", "Steam", "WeChat"]:
         write_file(home / f"app/{app}/.config/kdeglobals", content)
 
     chroot(f"chown -R {username}:{username} /home/{username}/app")
@@ -415,6 +430,9 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "com.nextcloud.desktopclient.nextcloud.desktop",
         "proton-pass.desktop",
         "proton.vpn.app.gtk.desktop",
+        "signal.desktop",
+        "wechat.desktop",
+        "org.kde.kdeconnect.app.desktop",
     ]
     for name in desktop_files:
         path = build_path(f"/usr/share/applications/{name}")

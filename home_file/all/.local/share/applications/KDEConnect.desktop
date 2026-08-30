@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=KDE Connect
+GenericName=Device Synchronization
+Comment=Connect your devices
+Exec=/usr/local/bin/arch-setup-kdeconnect %U
+Icon=kdeconnect
+Terminal=false
+StartupNotify=true
+Categories=Qt;KDE;Network;

@@ -14,6 +14,12 @@ class AppSetupPathTests(unittest.TestCase):
     def test_sandboxed_wrappers_have_stable_install_commands(self) -> None:
         expected = {
             "arch-setup-proton-pass": "app/ProtonPass.sh",
+            "arch-setup-signal": "app/Signal.sh",
+            "signal-desktop": "app/Signal.sh",
+            "arch-setup-wechat": "app/WeChat.sh",
+            "wechat": "app/WeChat.sh",
+            "arch-setup-kdeconnect": "app/KDEConnect.sh",
+            "kdeconnect-app": "app/KDEConnect.sh",
             "arch-setup-steam": "app/Steam.sh",
             "arch-setup-cemu": "app/emulator/Cemu.sh",
             "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
@@ -33,13 +39,16 @@ class AppSetupPathTests(unittest.TestCase):
         expected = {
             "Cemu.desktop": "/usr/local/bin/arch-setup-cemu",
             "forticlient.desktop": "/usr/local/bin/arch-setup-forticlient %U",
+            "KDEConnect.desktop": "/usr/local/bin/arch-setup-kdeconnect %U",
             "ProtonPass.desktop": "/usr/local/bin/arch-setup-proton-pass %U",
             "RPCS3.desktop": "/usr/local/bin/arch-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/arch-setup-retroarch",
             "Ryujinx.desktop": "/usr/local/bin/arch-setup-ryujinx",
             "ShadPS4.desktop": "/usr/local/bin/arch-setup-shadps4",
+            "Signal.desktop": "/usr/local/bin/arch-setup-signal %U",
             "Steam.desktop": "/usr/local/bin/arch-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
+            "WeChat.desktop": "/usr/local/bin/arch-setup-wechat %U",
         }
 
         desktop_root = self.project_root / "home_file/all/.local/share/applications"

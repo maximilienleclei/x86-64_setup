@@ -13,17 +13,20 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Dolphin": "dolphin-emu",
     "DuckStation": "duckstation-qt-bin",
     "forticlient": "forticlient-vpn",
+    "KDEConnect": "kdeconnect",
     "mGBA": "mgba-qt",
     "Nextcloud": "nextcloud-client",
     "PCSX2": "pcsx2",
     "ProtonPass": "proton-pass-bin",
     "ProtonVPN": "proton-vpn-gtk-app",
+    "Signal": "signal-desktop",
     "RetroArch": "retroarch",
     "RPCS3": "rpcs3-bin",
     "Ryujinx": "ryujinx",
     "ShadPS4": "shadps4-qtlauncher-pre-release-bin",
     "Steam": "steam",
     "VSCodium": "vscodium-bin",
+    "WeChat": "wechat-bin",
 }
 
 

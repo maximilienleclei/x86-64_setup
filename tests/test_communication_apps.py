@@ -1,0 +1,127 @@
+import importlib
+import tomllib
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+
+enable_services = importlib.import_module("step.i_enable_services")
+setup_apps = importlib.import_module("step.n_setup_apps")
+
+
+class CommunicationAppTests(unittest.TestCase):
+    project_root = Path(__file__).parents[1]
+
+    def _extra_packages(self, profile: str) -> list[str]:
+        with (self.project_root / f"config/{profile}.toml").open("rb") as stream:
+            return tomllib.load(stream)["packages"]["extra"]
+
+    def test_base_profile_installs_isolated_clients(self) -> None:
+        packages = self._extra_packages("base")
+
+        for package in ("bubblewrap", "kdeconnect", "signal-desktop", "wechat-bin"):
+            self.assertIn(package, packages)
+
+    def test_headscale_is_limited_to_the_always_on_desktop(self) -> None:
+        self.assertIn("headscale", self._extra_packages("host/desktop"))
+        for hostname in ("deck", "legion", "macbook"):
+            self.assertNotIn("headscale", self._extra_packages(f"host/{hostname}"))
+
+    def test_gui_wrappers_use_private_homes_and_process_isolation(self) -> None:
+        wrappers = {
+            "Signal": "signal_home=\"/home/max/app/Signal\"",
+            "WeChat": "wechat_home=\"/home/max/app/WeChat\"",
+            "KDEConnect": "kdeconnect_home=\"/home/max/app/KDEConnect\"",
+        }
+
+        for name, home_declaration in wrappers.items():
+            wrapper = (self.project_root / f"app/{name}.sh").read_text()
+            self.assertIn(home_declaration, wrapper)
+            self.assertIn('--bind "$', wrapper)
+            for option in (
+                "--unshare-pid",
+                "--unshare-ipc",
+                "--unshare-uts",
+                "--unshare-cgroup",
+                "--cap-drop ALL",
+            ):
+                self.assertIn(option, wrapper, name)
+            self.assertNotIn("--ro-bind /home/max /home/max", wrapper)
+            self.assertNotIn("$HOME", wrapper)
+
+    def test_signal_keeps_keyring_integration_without_plaintext_storage(self) -> None:
+        wrapper = (self.project_root / "app/Signal.sh").read_text()
+
+        self.assertIn('--ro-bind /usr/lib/signal-desktop /usr/lib/signal-desktop', wrapper)
+        self.assertIn('"/usr/lib/signal-desktop/signal-desktop"', wrapper)
+        self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
+        self.assertNotIn("--password-store=basic", wrapper)
+
+    def test_wechat_mounts_the_vendor_runtime_and_media_devices(self) -> None:
+        wrapper = (self.project_root / "app/WeChat.sh").read_text()
+
+        self.assertIn("--ro-bind /opt/wechat /opt/wechat", wrapper)
+        self.assertIn('"/opt/wechat/wechat"', wrapper)
+        self.assertIn('--setenv QT_QPA_PLATFORM "$qt_platform"', wrapper)
+        self.assertIn("camera_binds", wrapper)
+        self.assertIn("audio_binds", wrapper)
+
+    def test_kde_connect_keeps_native_daemon_integration_and_shares_only_state(self) -> None:
+        wrapper = (self.project_root / "app/KDEConnect.sh").read_text()
+
+        self.assertIn("The daemon remains host-native", wrapper)
+        self.assertIn("/home/max/.config/kdeconnect", wrapper)
+        self.assertIn("/home/max/.local/share/kdeconnect", wrapper)
+        self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
+        self.assertNotIn("--unshare-net", wrapper)
+
+    def test_headscale_is_enabled_only_on_desktop(self) -> None:
+        for hostname, should_enable in (("desktop", True), ("deck", False)):
+            with TemporaryDirectory() as temporary:
+                home = Path(temporary) / "home/max"
+                with (
+                    patch.object(enable_services, "chroot") as chroot,
+                    patch.object(enable_services, "chroot_user"),
+                    patch.object(enable_services, "user_home", return_value=home),
+                ):
+                    enable_services.i_enable_services("max", hostname)
+
+                enabled = any(
+                    call.args == ("systemctl enable headscale.service",)
+                    for call in chroot.call_args_list
+                )
+                self.assertEqual(enabled, should_enable, hostname)
+
+    def test_managed_desktop_entries_use_the_isolated_launchers(self) -> None:
+        desktop_root = self.project_root / "home_file/all/.local/share/applications"
+        expected = {
+            "Signal.desktop": ("arch-setup-signal", "signal-desktop"),
+            "WeChat.desktop": ("arch-setup-wechat", "wechat"),
+            "KDEConnect.desktop": ("arch-setup-kdeconnect", "kdeconnect"),
+        }
+
+        for filename, (launcher, icon) in expected.items():
+            desktop = (desktop_root / filename).read_text()
+            self.assertIn(f"Exec=/usr/local/bin/{launcher} %U", desktop)
+            self.assertIn(f"Icon={icon}", desktop)
+
+    def test_vendor_desktop_cleanup_leaves_kde_connect_daemon_autostart(self) -> None:
+        source = (self.project_root / "step/n_setup_apps.py").read_text()
+
+        for filename in ("signal.desktop", "wechat.desktop", "org.kde.kdeconnect.app.desktop"):
+            self.assertIn(f'"{filename}"', source)
+        self.assertNotIn('"org.kde.kdeconnect.daemon.desktop"', source)
+
+    def test_persistent_homes_are_created_for_all_gui_clients(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            with patch.object(setup_apps, "user_home", return_value=home):
+                setup_apps._create_app_directories("max")
+
+            for app in ("KDEConnect", "Signal", "WeChat"):
+                self.assertTrue((home / f"app/{app}").is_dir(), app)
+
+
+if __name__ == "__main__":
+    unittest.main()

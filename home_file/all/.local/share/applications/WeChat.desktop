@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WeChat
+GenericName=Instant Messenger
+Comment=WeChat desktop client
+Exec=/usr/local/bin/arch-setup-wechat %U
+Icon=wechat
+Terminal=false
+StartupNotify=true
+Categories=Network;Chat;
