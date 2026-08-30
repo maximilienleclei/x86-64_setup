@@ -29,6 +29,16 @@ class LiveIsoTests(unittest.TestCase):
         self.assertIn("ARCH_SETUP_DATA", readme)
         self.assertIn("writable copy", readme)
 
+    def test_new_iso_keeps_repository_payload_out_of_boot_image(self) -> None:
+        build_script = (Path(__file__).parents[1] / "live_iso/build_iso.sh").read_text()
+        install_script = (Path(__file__).parents[1] / "install").read_text()
+
+        self.assertNotIn('"$repo_root/" "$payload/"', build_script)
+        self.assertNotIn('-map "$payload" /arch_setup', build_script)
+        self.assertIn('cp "$base_iso" "$final_iso"', build_script)
+        self.assertIn("findfs LABEL=ARCH_SETUP_DATA", install_script)
+        self.assertIn('writable_data_mount="/run/arch-setup-data"', install_script)
+
 
 if __name__ == "__main__":
     unittest.main()

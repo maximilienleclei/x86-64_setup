@@ -32,6 +32,25 @@ remount_boot_media_rw() {
 
 remount_boot_media_rw
 
+writable_data_mount="/run/arch-setup-data"
+
+mount_writable_data_partition() {
+    local data_device
+
+    # A normal installed system should not have this live-media helper mount
+    # arbitrary devices. The Archiso boot mount identifies the live session.
+    [[ -d "/run/archiso/bootmnt" ]] || return 0
+    [[ -f "$writable_data_mount/arch_setup/build.py" ]] && return 0
+
+    data_device="$(findfs LABEL=ARCH_SETUP_DATA 2>/dev/null || true)"
+    [[ -n "$data_device" ]] || return 0
+
+    mkdir -p "$writable_data_mount"
+    if ! findmnt -rn --target "$writable_data_mount" >/dev/null 2>&1; then
+        mount "$data_device" "$writable_data_mount" 2>/dev/null || return 0
+    fi
+}
+
 is_writable_mount() {
     local options
     options="$(findmnt -no OPTIONS --target "$1" 2>/dev/null || true)"
@@ -41,7 +60,7 @@ is_writable_mount() {
 find_writable_payload() {
     local search_root build_file candidate
 
-    for search_root in /run/media /media /mnt; do
+    for search_root in /run/media /media /mnt "$writable_data_mount"; do
         [[ -d "$search_root" ]] || continue
 
         while IFS= read -r -d '' build_file; do
@@ -66,7 +85,13 @@ if [[ -z "$payload" ]]; then
 fi
 
 if [[ -z "$payload" ]]; then
-    for fallback in /run/archiso/bootmnt/arch_setup /usr/local/share/arch_setup; do
+    mount_writable_data_partition
+    payload="$(find_writable_payload || true)"
+fi
+
+if [[ -z "$payload" ]]; then
+    for fallback in "$writable_data_mount/arch_setup" \
+        /run/archiso/bootmnt/arch_setup /usr/local/share/arch_setup; do
         if has_payload "$fallback"; then
             payload="$fallback"
             break
@@ -76,7 +101,7 @@ fi
 
 if [[ -z "$payload" ]] || ! has_payload "$payload"; then
     echo "Could not find a usable arch_setup directory." >&2
-    echo "Checked writable GUI mounts, /run/archiso/bootmnt/arch_setup," >&2
+    echo "Checked ARCH_SETUP_DATA, writable GUI mounts, the legacy boot-media copy," >&2
     echo "and /usr/local/share/arch_setup." >&2
     exit 1
 fi

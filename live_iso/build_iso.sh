@@ -15,7 +15,7 @@ require_command() {
     fi
 }
 
-for command_name in mkarchiso xorriso rsync sed find; do
+for command_name in find mkarchiso sed; do
     require_command "$command_name"
 done
 
@@ -34,7 +34,6 @@ trap 'rm -rf -- "$temp_root"' EXIT
 
 staged_profile="$temp_root/profile"
 staged_output="$temp_root/base-output"
-payload="$temp_root/payload/arch_setup"
 
 cp -a "$profile_source" "$staged_profile"
 
@@ -71,19 +70,6 @@ sed -i \
     "s|__ARCH_SETUP_LOCALREPO__|$localrepo_replacement|g" \
     "$staged_profile/pacman.conf"
 
-mkdir -p "$(dirname "$payload")"
-rsync -a \
-    --exclude='__pycache__/' \
-    --exclude='*.pyc' \
-    --exclude='codex.log' \
-    --exclude='logs/' \
-    --exclude='macbook_disk_report.txt' \
-    --exclude='live_wifi.conf' \
-    --exclude='data/' \
-    --exclude='temp/' \
-    --exclude='trash/' \
-    "$repo_root/" "$payload/"
-
 mkdir -p "$staged_output"
 mkarchiso -v -w "$temp_root/work" -o "$staged_output" "$staged_profile"
 
@@ -95,20 +81,11 @@ fi
 
 date_tag="$(date +%y%m%d)"
 iso_name="archlinux-mt7927-setup-${date_tag}.iso"
-temporary_iso="$temp_root/$iso_name"
 final_iso="$output_dir/$iso_name"
 
-# Keep arch_setup outside the compressed live filesystem so the installer
-# source is visible at /run/archiso/bootmnt/arch_setup after boot.
-xorriso \
-    -indev "$base_iso" \
-    -outdev "$temporary_iso" \
-    -map "$payload" /arch_setup \
-    -boot_image any replay \
-    -commit \
-    -end
-
-cp "$temporary_iso" "$final_iso"
+# Keep the repository out of the ISO. flash_iso.sh puts the single writable
+# checkout on ARCH_SETUP_DATA, and the live bootstrap finds it by label.
+cp "$base_iso" "$final_iso"
 
 package_list="$(find "$temp_root/work" -path '*/iso/arch/pkglist.x86_64.txt' -type f -print -quit)"
 if [[ -n "$package_list" ]]; then

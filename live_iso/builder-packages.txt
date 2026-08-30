@@ -1,3 +1,2 @@
 archiso
 xorriso
-rsync

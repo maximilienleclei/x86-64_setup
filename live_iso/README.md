@@ -15,11 +15,11 @@ used by `arch_setup`.
 - `logs/` stores live-install transcripts on the writable USB copy and is
   ignored by Git.
 
-The repository root, including `.git/`, is copied into the ISO as
-`/arch_setup`. That copy is a read-only fallback. When the ISO is flashed by
-`flash_iso.sh`, the remaining USB space is formatted as an ext4 volume labeled
-`ARCH_SETUP_DATA` and initialized with a writable copy of the repository. This
-is the copy to edit, replace, and commit from the live environment.
+The ISO contains the live environment and a small bootstrap launcher, but no
+`arch_setup/` repository payload. When the ISO is flashed by `flash_iso.sh`,
+the remaining USB space is formatted as an ext4 volume labeled
+`ARCH_SETUP_DATA` and initialized with the one writable copy of the repository.
+This is the copy to edit, replace, and commit from the live environment.
 Generated ISO files and mkarchiso work directories are kept outside this
 repository.
 
@@ -47,22 +47,22 @@ container support because `mkarchiso` creates filesystems and boot images. The
 Podman path uses rootful Podman automatically because rootless containers cannot
 perform the mounts required by `mkarchiso`.
 
-The script creates a temporary profile, injects the repository’s launcher,
-builds the live filesystem with `mkarchiso`, adds the repository payload at
-the ISO root, and writes a SHA-256 checksum beside the ISO.
+The script creates a temporary profile, injects the repository’s bootstrap
+launcher, builds the live filesystem with `mkarchiso`, and writes a SHA-256
+checksum beside the ISO.
 
 At runtime, the launcher first looks for a writable GUI-mounted
-`arch_setup/` copy and then the boot-media copy at
-`/run/archiso/bootmnt/arch_setup`. When the boot-media copy is selected, the
-live launcher attempts to remount the USB read-write before creating `logs/`.
-The boot entries use `copytoram=n` so the boot medium remains mounted for
-live-session edits; a genuinely read-only medium still falls back to a
-temporary transcript.
+`arch_setup/` copy. If the data volume has not been auto-mounted, it locates
+`ARCH_SETUP_DATA` by filesystem label and mounts it before selecting the
+checkout. The boot entries use `copytoram=n` so the boot medium remains
+mounted, while the project checkout and live-install transcript stay on the
+writable data volume.
 
 After flashing, the writable copy normally appears in the file manager as
 `ARCH_SETUP_DATA`. Copy or replace its `arch_setup/` directory as needed; the
 launcher will prefer that writable copy automatically. The ISO volume itself
-will still appear as `ARCH_YYYYMM` and remains read-only.
+will still appear as `ARCH_YYYYMM` and remains read-only; it contains no
+second repository copy.
 
 The boot entries set `cow_spacesize=8G`, giving the live session headroom for
 the Codex installer and temporary package files. This is a tmpfs ceiling, not
