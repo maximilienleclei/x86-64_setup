@@ -144,6 +144,14 @@ class PackageInstallTests(unittest.TestCase):
             self.assertEqual((target / "PKGBUILD").read_text(), "pkgname=qca-qt6\n")
             chroot.assert_any_call("chown -R max:max /var/tmp/arch-setup-qca-qt6")
             chroot.assert_any_call(
+                "mkdir -p /var/cache/arch-setup/local-packages/sources/qca-qt6 "
+                "/var/cache/arch-setup/local-packages/packages/qca-qt6"
+            )
+            chroot.assert_any_call(
+                "chown max:max /var/cache/arch-setup/local-packages/sources/qca-qt6 "
+                "/var/cache/arch-setup/local-packages/packages/qca-qt6"
+            )
+            chroot.assert_any_call(
                 "pacman -U --noconfirm "
                 "/var/cache/arch-setup/local-packages/packages/qca-qt6/"
                 "qca-qt6-2.3.10-8.1-x86_64.pkg.tar.zst"
