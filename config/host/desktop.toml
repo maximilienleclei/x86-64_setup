@@ -9,11 +9,10 @@ AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
 
-# Headscale is a desktop-only service. Keep its configuration and SQLite
-# database in @persist because the active root is restored from @clean at boot.
+# Tailscale keeps the desktop node identity and Tailnet Lock state here. The
+# active root is restored from @clean at boot, so the daemon state must persist.
 persisting_dirs = [
-    "/etc/headscale",
-    "/var/lib/headscale",
+    "/var/lib/tailscale",
 ]
 
 [packages]
@@ -25,7 +24,6 @@ core = [
 ]
 extra = [
     "forticlient-vpn",      # FortiClient VPN-only client (AUR)
-    "headscale",            # Self-hosted Tailscale coordination server
     "gtk2",                 # FortiClient's legacy GTK2 tray component
     "ntfs-3g",             # NTFS filesystem driver for Windows volumes
     "vulkan-radeon",       # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)

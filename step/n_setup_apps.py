@@ -64,7 +64,7 @@ def n_setup_apps(
     _install_codex_wrapper()
     _install_code_wrapper()
     _install_protonvpn_wrapper()
-    _install_headscale_wrapper(hostname)
+    _install_tailscaled_wrapper(hostname)
     _install_nextcloud_wrapper()
     _install_sandboxed_app_wrappers()
     _install_forticlient_wrapper(hostname)
@@ -178,11 +178,11 @@ def _install_protonvpn_wrapper() -> None:
     write_file(build_path("/usr/local/bin/protonvpn"), wrapper_src.read_text(), mode=0o755)
 
 
-def _install_headscale_wrapper(hostname: HostName) -> None:
-    """Install Headscale's bwrap launcher and service hardening on desktop."""
-    wrapper_path = build_path("/usr/local/bin/arch-setup-headscale")
+def _install_tailscaled_wrapper(hostname: HostName) -> None:
+    """Install the desktop Tailscale bubblewrap launcher and service drop-in."""
+    wrapper_path = build_path("/usr/local/bin/arch-setup-tailscaled")
     dropin_path = build_path(
-        "/etc/systemd/system/headscale.service.d/10-bwrap.conf"
+        "/etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
     )
 
     if hostname != "desktop":
@@ -192,20 +192,22 @@ def _install_headscale_wrapper(hostname: HostName) -> None:
         return
 
     project_root = Path(__file__).parent.parent
-    wrapper_src = project_root / "app/Headscale.sh"
+    wrapper_src = project_root / "app/Tailscale.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
 
-    # The package unit already applies strong systemd restrictions.  Its
-    # namespace and syscall filters would prevent bubblewrap from creating its
-    # own mount/user/PID/etc. namespaces, so allow only those bwrap operations
-    # while retaining the rest of the package unit's hardening.
+    # tailscaled must retain the host network namespace and the two
+    # capabilities needed for its kernel TUN interface and routes. The
+    # wrapper drops every other capability from the daemon itself.
     dropin = """[Service]
 ExecStart=
-ExecStart=/usr/local/bin/arch-setup-headscale
-AmbientCapabilities=
-CapabilityBoundingSet=
+ExecStart=/usr/local/bin/arch-setup-tailscaled
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+ReadWritePaths=/var/lib/tailscale /run/tailscale
 RestrictNamespaces=
-RestrictNamespaces=mnt user pid ipc uts cgroup
+RestrictNamespaces=mnt pid ipc uts cgroup
 SystemCallFilter=
 SystemCallFilter=@system-service @chown @mount @process
 """

@@ -19,11 +19,10 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     # Bluetooth daemon
     chroot("systemctl enable bluetooth")
 
-    # Headscale is a self-hosted coordination server.  Keep it on the
-    # always-on desktop only; its package-provided unit already applies the
-    # upstream service sandbox and runs as the dedicated headscale user.
+    # The always-on desktop is the Tailscale node that hosts the services we
+    # reach remotely. Keep its node identity and daemon running at boot.
     if hostname == "desktop":
-        chroot("systemctl enable headscale.service")
+        chroot("systemctl enable tailscaled.service")
 
     # FortiClient's scheduler is the headless VPN backend.  Keep the GUI and
     # tray manual, but start this service so the sandboxed clients can use it.
