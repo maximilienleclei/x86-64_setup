@@ -14,6 +14,7 @@ def _create_app_directories(username: str) -> None:
     # Create persistent homes for sandboxed applications.
     for app in [
         "Brave",
+        "Apollo",
         "Cemu",
         "Dropbox",
         "FortiClientVPN",
@@ -31,6 +32,32 @@ def _create_app_directories(username: str) -> None:
     ]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
+
+
+def _setup_apollo(username: str) -> None:
+    """Move Apollo's native config into its persistent application home."""
+    home = user_home(username)
+    app_home = home / "app/Apollo"
+    app_config = app_home / ".config/sunshine"
+    legacy_config = home / ".config/sunshine"
+
+    app_config.parent.mkdir(parents=True, exist_ok=True)
+    if legacy_config.exists() or legacy_config.is_symlink():
+        if app_config.exists() or app_config.is_symlink():
+            raise RuntimeError(
+                "Cannot migrate Apollo state: both "
+                f"{legacy_config} and {app_config} exist"
+            )
+        if not legacy_config.is_dir():
+            raise RuntimeError(
+                f"Cannot migrate Apollo state: {legacy_config} is not a directory"
+            )
+        legacy_config.rename(app_config)
+
+    app_config.mkdir(parents=True, exist_ok=True)
+    # Apollo's udev rules grant virtual input devices to this group.
+    chroot(f"usermod --append --groups input {username}")
+    chroot(f"chown -R {username}:{username} {app_home}")
 
 
 def _install_native_cli_tools(username: str) -> None:
