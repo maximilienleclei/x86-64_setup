@@ -169,7 +169,6 @@ exec /usr/bin/bwrap \
     --symlink /usr/lib /lib \
     --symlink /usr/lib /lib64 \
     --symlink /usr/bin /bin \
-    --symlink /usr/bin/bash /usr/bin/sh \
     --ro-bind /usr/lib/ld-linux-x86-64.so.2 /usr/lib/ld-linux-x86-64.so.2 \
     --ro-bind /usr/share/fonts /usr/share/fonts \
     --ro-bind /usr/share/glvnd /usr/share/glvnd \

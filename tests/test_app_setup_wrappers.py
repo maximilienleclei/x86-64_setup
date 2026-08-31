@@ -123,6 +123,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('apollo_binary="$(readlink -f /usr/bin/apollo', wrapper)
         self.assertIn("--ro-bind /usr/bin /usr/bin", wrapper)
         self.assertNotIn('--ro-bind "$apollo_binary" /usr/bin/apollo', wrapper)
+        self.assertNotIn("--symlink /usr/bin/bash /usr/bin/sh", wrapper)
         self.assertNotIn("/usr/bin/apollo-0.4.8", wrapper)
         self.assertIn("capture_args+=(capture=x11)", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
