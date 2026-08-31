@@ -2,7 +2,7 @@
 set -euo pipefail
 
 has_payload() {
-    [[ -f "$1/build.py" && -f "$1/live_install.sh" ]]
+    [[ -f "$1/build.py" && -f "$1/arch_iso_setup/live_install.sh" ]]
 }
 
 # The ISO build environment also invokes the standard coreutils `install`
@@ -110,4 +110,4 @@ fi
 
 echo "Using arch_setup from: $payload"
 cd "$payload"
-exec /usr/bin/bash "$payload/live_install.sh" "$payload"
+exec /usr/bin/bash "$payload/arch_iso_setup/live_install.sh" "$payload"

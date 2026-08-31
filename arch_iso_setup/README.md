@@ -8,7 +8,7 @@ used by `arch_setup`.
 - `profile/` is the Archiso releng profile and live-environment package list.
 - `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
 - `../install` is the source for the executable live launcher.
-- `../live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
+- `live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `flash_iso.sh` writes the latest verified build to the dedicated setup USB
   and initializes its writable `ARCH_SETUP_DATA` partition.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.

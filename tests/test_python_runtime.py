@@ -95,7 +95,9 @@ class PythonRuntimeTests(unittest.TestCase):
             self.assertFalse(path.resolve().is_relative_to(self.dropbox_root))
 
     def test_live_installer_uses_external_runtime_locations(self) -> None:
-        live_installer = (self.project_root / "live_install.sh").read_text()
+        live_installer = (
+            self.project_root / "arch_iso_setup/live_install.sh"
+        ).read_text()
 
         self.assertIn(
             'export PYTHONPYCACHEPREFIX="$live_runtime_root/python"',

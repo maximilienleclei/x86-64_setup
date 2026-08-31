@@ -3,6 +3,21 @@ from pathlib import Path
 
 
 class ArchIsoSetupTests(unittest.TestCase):
+    def test_live_scripts_are_kept_with_iso_setup(self) -> None:
+        project_root = Path(__file__).parents[1]
+
+        self.assertTrue((project_root / "arch_iso_setup/live_install.sh").is_file())
+        self.assertTrue((project_root / "arch_iso_setup/live_codex.sh").is_file())
+        self.assertFalse((project_root / "live_install.sh").exists())
+        self.assertFalse((project_root / "live_codex.sh").exists())
+
+        install_script = (project_root / "install").read_text()
+        self.assertIn('"$1/arch_iso_setup/live_install.sh"', install_script)
+        self.assertIn(
+            '"$payload/arch_iso_setup/live_install.sh" "$payload"',
+            install_script,
+        )
+
     def test_profile_includes_deck_realtek_wifi_firmware(self) -> None:
         package_path = Path(__file__).parents[1] / "arch_iso_setup/profile/packages.x86_64"
         packages = {
