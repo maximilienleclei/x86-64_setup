@@ -55,7 +55,6 @@ extra = [
     "dropbox", # Dropbox desktop client (AUR)
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
-    "gamescope",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
     "iptables-nft", # Without: no firewall (fine on home network)

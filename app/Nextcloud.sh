@@ -86,7 +86,7 @@ for card in /sys/class/drm/card[0-9]*; do
   [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
 done
 
-# Wayland display args (run headless when no display is available, e.g. gamescope)
+# Wayland display args (run headless when no display is available)
 wayland_args=()
 if [ -n "$WAYLAND_DISPLAY" ]; then
   wayland_args+=(

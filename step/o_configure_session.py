@@ -4,7 +4,6 @@ import step.oc_configure_plasma_panel as plasma_panel
 import step.od_configure_plasma_weather as plasma_weather
 import step.oe_configure_plasma_settings as plasma_settings
 import step.of_configure_dolphin_places as dolphin
-import step.og_configure_gamemode as gamemode
 from util.shell import HostName
 
 
@@ -16,7 +15,7 @@ def o_configure_session(
     show_nextcloud: bool,
     default_session: str,
 ) -> None:
-    """Configure session settings (KDE, gamescope, SDDM)."""
+    """Configure session settings (KDE and SDDM)."""
     plasma_panel._setup_plasma_panel_repair(hostname)
     plasma_weather._setup_weather_widget_repair(hostname)
     plasma_settings._setup_kde_settings(username, hostname)
@@ -26,7 +25,6 @@ def o_configure_session(
         main_partition_name,
         show_nextcloud,
     )
-    gamemode._setup_gamemode_sessions(hostname, username)
     sddm._setup_sddm_default_session(username, default_session)
     sddm._setup_sddm_autologin(username, default_session)
     display._setup_aoc_brightness(hostname)

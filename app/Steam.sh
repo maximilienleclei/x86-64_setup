@@ -73,7 +73,7 @@ done
 prefix_dir=~/app/proton_prefixes
 [ -d "$prefix_dir" ] && steam_lib_binds+=(--bind "$prefix_dir" "$prefix_dir")
 
-# X11/XAuth binds (optional — not available on gamescope/Wayland-only sessions)
+# X11/XAuth binds (optional — only needed for X11 sessions)
 x11_binds=()
 XAUTH=$(xauth info 2>/dev/null | head -1 | awk '{print $3}')
 if [ -n "$DISPLAY" ]; then

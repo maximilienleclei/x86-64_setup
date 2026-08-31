@@ -13,7 +13,6 @@ plasma_panel = importlib.import_module("step.oc_configure_plasma_panel")
 plasma_weather = importlib.import_module("step.od_configure_plasma_weather")
 plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
 sddm = importlib.import_module("step.oa_configure_sddm")
-gamemode = importlib.import_module("step.og_configure_gamemode")
 
 
 class SessionConfigurationTests(unittest.TestCase):
@@ -491,49 +490,6 @@ class SessionConfigurationTests(unittest.TestCase):
             deck_config.get("default_session", base_config["default_session"]),
             base_config["default_session"],
         )
-
-    def test_removes_legacy_deck_gamemode_session(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            legacy_script = build_root / "usr/local/bin/gamemode-session"
-            legacy_desktop = (
-                build_root / "usr/share/wayland-sessions/gamemode.desktop"
-            )
-            legacy_script.parent.mkdir(parents=True)
-            legacy_desktop.parent.mkdir(parents=True)
-            legacy_script.write_text("legacy Deck gamescope session\n")
-            legacy_desktop.write_text("legacy desktop entry\n")
-
-            with patch.object(
-                gamemode,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                gamemode._setup_gamemode_sessions("deck", "max")
-
-            self.assertFalse(legacy_script.exists())
-            self.assertFalse(legacy_desktop.exists())
-
-    def test_gamemode_sessions_use_the_installed_steam_launcher(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                gamemode,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                gamemode._setup_desktop_gamemode_sessions("max")
-
-            generated_scripts = (
-                build_root / "usr/local/bin/gamemode-aoc",
-                build_root / "usr/local/bin/gamemode-tv",
-            )
-
-            for path in generated_scripts:
-                content = path.read_text()
-                self.assertIn("/usr/local/bin/arch-setup-steam", content)
-                self.assertNotIn("video_game", content)
-
 
 if __name__ == "__main__":
     unittest.main()
