@@ -59,6 +59,42 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
+    def test_apollo_isolation_preserves_streaming_devices_and_capability(self) -> None:
+        wrapper = (self.project_root / "app/Apollo.sh").read_text()
+
+        self.assertIn("exec /usr/bin/bwrap", wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
+        self.assertIn("--cap-add CAP_SYS_ADMIN", wrapper)
+        self.assertIn("--dev-bind \"$path\" \"$path\"", wrapper)
+        self.assertIn("/dev/uinput", wrapper)
+        self.assertIn("/dev/uhid", wrapper)
+        self.assertIn("--ro-bind /usr/local/bin/arch-setup-steam /usr/bin/steam", wrapper)
+        self.assertIn('--bind "$apollo_config" "$sandbox_home/.config/sunshine"', wrapper)
+        self.assertIn('--bind "$steam_home" "$sandbox_home/app/Steam"', wrapper)
+        self.assertNotIn("--unshare-net", wrapper)
+
+    def test_apollo_service_dropin_uses_the_installed_wrapper(self) -> None:
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                app_services,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                app_services._install_apollo_service()
+
+            dropin = (
+                root / "etc/systemd/user/apollo.service.d/10-bwrap.conf"
+            ).read_text()
+            self.assertIn("ExecStart=\n", dropin)
+            self.assertIn(
+                "ExecStart=/usr/local/bin/arch-setup-apollo", dropin
+            )
+            self.assertIn("SupplementaryGroups=input", dropin)
+
 
 if __name__ == "__main__":
     unittest.main()

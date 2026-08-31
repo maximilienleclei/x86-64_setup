@@ -31,6 +31,7 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-shadps4": "app/ShadPS4.sh",
             "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
+            "arch-setup-apollo": "app/Apollo.sh",
         }
 
         self.assertEqual(set(app_wrappers._SANDBOXED_APP_WRAPPERS), set(expected))
@@ -52,6 +53,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Steam.desktop": "/usr/local/bin/arch-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
             "WeChat.desktop": "/usr/local/bin/arch-setup-wechat %U",
+            "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
         }
 
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
@@ -106,6 +108,26 @@ class AppSetupPathTests(unittest.TestCase):
         ):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
+
+    def test_apollo_state_is_migrated_into_its_persistent_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            legacy_config = home / ".config/sunshine"
+            legacy_config.mkdir(parents=True)
+            (legacy_config / "sunshine.conf").write_text("marker")
+            app_home = home / "app/Apollo"
+
+            with (
+                patch.object(app_data, "user_home", return_value=home),
+                patch.object(app_data, "chroot") as chroot,
+            ):
+                app_data._setup_apollo("max")
+
+            app_config = app_home / ".config/sunshine"
+            self.assertEqual((app_config / "sunshine.conf").read_text(), "marker")
+            self.assertFalse(legacy_config.exists())
+            chroot.assert_any_call("usermod --append --groups input max")
+            chroot.assert_any_call(f"chown -R max:max {app_home}")
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
         with TemporaryDirectory() as temporary:

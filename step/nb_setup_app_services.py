@@ -7,6 +7,21 @@ logger = logging.getLogger(__name__)
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 _TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
+
+
+def _install_apollo_service() -> None:
+    """Run Apollo through its installed bubblewrap launcher."""
+    dropin_path = build_path(
+        "/etc/systemd/user/apollo.service.d/10-bwrap.conf"
+    )
+    dropin = """[Service]
+ExecStart=
+ExecStart=/usr/local/bin/arch-setup-apollo
+SupplementaryGroups=input
+"""
+    write_file(dropin_path, dropin)
+
+
 def _disable_forticlient_autostart(hostname: HostName) -> None:
     """Keep FortiClient installed but require an explicit user launch.
 
