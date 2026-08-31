@@ -2,15 +2,18 @@
 Description=Tailscale System Tray
 Documentation=https://tailscale.com/docs/
 Requires=dbus.service
-After=dbus.service
-PartOf=default.target
+After=graphical-session.target dbus.service
+PartOf=graphical-session.target
 
 [Service]
 Type=simple
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=XDG_CURRENT_DESKTOP=KDE
 ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u
 ExecStart=/usr/bin/tailscale systray
 Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target

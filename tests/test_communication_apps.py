@@ -198,43 +198,93 @@ class CommunicationAppTests(unittest.TestCase):
 
     def test_tailscale_systray_is_a_desktop_user_service(self) -> None:
         with TemporaryDirectory() as temporary:
-            home = Path(temporary) / "home/max"
-            with patch.object(setup_apps, "user_home", return_value=home):
+            root = Path(temporary)
+            home = root / "home/max"
+            with (
+                patch.object(
+                    setup_apps,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ),
+                patch.object(setup_apps, "user_home", return_value=home),
+            ):
                 setup_apps._install_tailscale_systray("max", "desktop")
 
-            service_path = home / ".config/systemd/user/tailscale-systray.service"
-            wants_path = home / (
-                ".config/systemd/user/default.target.wants/tailscale-systray.service"
+            service_path = root / "etc/systemd/user/tailscale-systray.service"
+            wants_path = root / (
+                "etc/systemd/user/graphical-session.target.wants/"
+                "tailscale-systray.service"
             )
             service = service_path.read_text()
 
             self.assertIn("ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u", service)
             self.assertIn("ExecStart=/usr/bin/tailscale systray", service)
+            self.assertIn("After=graphical-session.target dbus.service", service)
+            self.assertIn("PartOf=graphical-session.target", service)
+            self.assertIn(
+                "Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus",
+                service,
+            )
+            self.assertIn("Environment=XDG_RUNTIME_DIR=/run/user/%U", service)
+            self.assertIn("Environment=XDG_CURRENT_DESKTOP=KDE", service)
+            self.assertIn("WantedBy=graphical-session.target", service)
             self.assertIn("Restart=on-failure", service)
             self.assertTrue(wants_path.is_symlink())
             self.assertEqual(wants_path.readlink(), Path("../tailscale-systray.service"))
+            self.assertFalse(
+                (home / ".config/systemd/user/tailscale-systray.service").exists()
+            )
+            self.assertFalse(
+                (home / ".config/systemd/user/default.target.wants/tailscale-systray.service").exists()
+            )
             self.assertFalse(
                 (home / ".config/autostart/tailscale-systray.desktop").exists()
             )
 
     def test_tailscale_systray_setup_is_removed_from_non_desktop_builds(self) -> None:
         with TemporaryDirectory() as temporary:
-            home = Path(temporary) / "home/max"
+            root = Path(temporary)
+            home = root / "home/max"
+            global_service_path = root / "etc/systemd/user/tailscale-systray.service"
+            global_wants_path = root / (
+                "etc/systemd/user/graphical-session.target.wants/"
+                "tailscale-systray.service"
+            )
+            global_default_wants_path = root / (
+                "etc/systemd/user/default.target.wants/tailscale-systray.service"
+            )
             service_path = home / ".config/systemd/user/tailscale-systray.service"
             wants_path = home / (
                 ".config/systemd/user/default.target.wants/tailscale-systray.service"
             )
             autostart_path = home / ".config/autostart/tailscale-systray.desktop"
-            for path in (service_path, wants_path, autostart_path):
+            for path in (
+                global_service_path,
+                global_wants_path,
+                global_default_wants_path,
+                service_path,
+                wants_path,
+                autostart_path,
+            ):
                 path.parent.mkdir(parents=True, exist_ok=True)
-                if path == wants_path:
+                if path in (global_wants_path, global_default_wants_path, wants_path):
                     path.symlink_to("../tailscale-systray.service")
                 else:
                     path.write_text("legacy\n")
 
-            with patch.object(setup_apps, "user_home", return_value=home):
+            with (
+                patch.object(
+                    setup_apps,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ),
+                patch.object(setup_apps, "user_home", return_value=home),
+            ):
                 setup_apps._install_tailscale_systray("max", "deck")
 
+            self.assertFalse(global_service_path.exists())
+            self.assertFalse(global_wants_path.exists())
+            self.assertFalse(global_default_wants_path.exists())
             self.assertFalse(service_path.exists())
             self.assertFalse(wants_path.exists())
             self.assertFalse(autostart_path.exists())

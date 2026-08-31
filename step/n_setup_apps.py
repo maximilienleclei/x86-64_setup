@@ -217,16 +217,31 @@ SystemCallFilter=@system-service @chown @mount @process
 
 
 def _install_tailscale_systray(username: str, hostname: HostName) -> None:
-    """Install the desktop Tailscale tray as a persistent user service."""
+    """Install the desktop Tailscale tray after the graphical session starts."""
     home = user_home(username)
-    service_path = home / ".config/systemd/user/tailscale-systray.service"
-    wants_path = home / (
+    service_path = build_path("/etc/systemd/user/tailscale-systray.service")
+    wants_path = build_path(
+        "/etc/systemd/user/graphical-session.target.wants/"
+        "tailscale-systray.service"
+    )
+    legacy_global_wants_path = build_path(
+        "/etc/systemd/user/default.target.wants/tailscale-systray.service"
+    )
+    legacy_home_service_path = home / ".config/systemd/user/tailscale-systray.service"
+    legacy_home_wants_path = home / (
         ".config/systemd/user/default.target.wants/tailscale-systray.service"
     )
     legacy_autostart_path = home / ".config/autostart/tailscale-systray.desktop"
 
+    legacy_paths = (
+        legacy_global_wants_path,
+        legacy_home_service_path,
+        legacy_home_wants_path,
+        legacy_autostart_path,
+    )
+
     if hostname != "desktop":
-        for path in (service_path, wants_path, legacy_autostart_path):
+        for path in (service_path, wants_path, *legacy_paths):
             if path.exists() or path.is_symlink():
                 path.unlink()
         return
@@ -242,9 +257,13 @@ def _install_tailscale_systray(username: str, hostname: HostName) -> None:
         wants_path.unlink()
     wants_path.symlink_to("../tailscale-systray.service")
 
-    # Remove the older XDG autostart entry so the tray is not launched twice.
-    if legacy_autostart_path.exists() or legacy_autostart_path.is_symlink():
-        legacy_autostart_path.unlink()
+    # The user manager starts graphical-session.target after KDE imports the
+    # display and session-D-Bus environment. Remove older early-start and XDG
+    # autostart entries so the tray is not launched before that handoff or
+    # launched twice.
+    for path in legacy_paths:
+        if path.exists() or path.is_symlink():
+            path.unlink()
 
 
 def _install_nextcloud_wrapper() -> None:
