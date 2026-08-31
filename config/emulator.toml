@@ -22,8 +22,8 @@ retroarch = [
     "libretro-dolphin", # Dolphin (GameCube/Wii)
     # Desktop/Legion-safe: the 3DS core needs more headroom than the Deck provides.
     # libretro-lrps2-git is temporarily excluded because its current upstream
-    # source requires a generated file that our local recipe does not make.
-    "libretro-azahar-git", # Azahar (3DS, project-owned recipe)
+    # source requires a generated file that the AUR build recipe does not make.
+    "libretro-azahar-git", # Azahar (3DS, AUR)
 ]
 
 # Dedicated emulators for systems without an appropriate RetroArch core.
@@ -33,5 +33,5 @@ packages = [
     "cemu", # 1 - Wii U
     "ryujinx", # 2 - Nintendo Switch
     "rpcs3-bin", # 3 - PlayStation 3
-    "shadps4-qtlauncher-pre-release-bin", # 4 - PlayStation 4 (local recipe)
+    "shadps4-qtlauncher-pre-release-bin", # 4 - PlayStation 4
 ]

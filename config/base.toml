@@ -16,6 +16,7 @@ persisting_dirs = [
     "/var/log/journal",
     "~/.cache/containers/",
     "~/.cache/mesa_shader_cache",
+    "~/.cache/paru/clone",
     "~/.cache/pip",
     "~/.cache/fontconfig",
     "~/.local/share/containers/",
@@ -34,12 +35,13 @@ persisting_dirs = [
 core = [
     "arch-install-scripts", # Without: can't run genfstab, no /etc/fstab, boot fails
     "base", # Without: no core system, nothing works
-    "base-devel", # Without: local package recipes cannot build (no fakeroot, make, gcc)
+    "base-devel", # Without: can't build AUR packages (no fakeroot, make, gcc)
     "btrfs-progs", # Without: can't manage btrfs, no snapshots/subvolumes
     "openssh", # SSH client/server and ssh-keygen for the install key
     "cryptsetup", # Without: can't unlock LUKS, boot fails
     "mkinitcpio", # Without: can't create initramfs, boot fails
-    "sudo", # Without: makepkg can't install synced build dependencies
+    "paru", # AUR helper, needed to install extra packages
+    "sudo", # Without: paru can't elevate privileges, package installs fail
 ]
 
 extra = [
@@ -51,7 +53,7 @@ extra = [
     "cachyos-settings",
     "curl", # Native Claude Code and Codex installers
     "dolphin",
-    "dropbox", # Dropbox desktop client (local recipe from the vendor archive)
+    "dropbox", # Dropbox desktop client (AUR)
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
@@ -72,7 +74,7 @@ extra = [
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",
     "podman-compose",
-    "proton-pass-bin", # Proton Pass desktop client (local recipe from Proton)
+    "proton-pass-bin", # Proton Pass desktop client (AUR, official Proton binary)
     "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
     "qbittorrent",
@@ -82,14 +84,14 @@ extra = [
     "rsync",
     "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
-    "sunshine", # CachyOS repository package for the self-hosted game stream server
+    "sunshine-bin", # Prebuilt self-hosted game stream server
     "steam",
     "tailscale",
     "tmux",
     "tree",
     "unzip",
-    "vscodium", # CachyOS repository package without Microsoft branding/telemetry
-    "wechat-bin", # Tencent WeChat official Linux binary (local recipe)
+    "vscodium-bin",
+    "wechat-bin", # Tencent WeChat official Linux binary (AUR)
     "xdg-utils", # Dropbox links and file-manager integration
     "xdg-dbus-proxy", # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]

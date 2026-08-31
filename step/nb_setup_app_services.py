@@ -49,7 +49,7 @@ ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-sunshine
 def _disable_forticlient_autostart(hostname: HostName) -> None:
     """Keep FortiClient installed but require an explicit user launch.
 
-    The vendor package's post-install hook creates a system-wide autostart
+    The AUR package's post-install hook creates a system-wide autostart
     symlink for its tray launcher. FortiClient should be entirely manual on
     these hosts, so remove both possible vendor entries after package setup.
     """

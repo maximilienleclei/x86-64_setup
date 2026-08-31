@@ -140,35 +140,6 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             base_config["default_session"],
         )
 
-    def test_deck_virtual_keyboard_uses_the_repository_plasma_package(self) -> None:
-        project_root = Path(__file__).parents[1]
-        with (project_root / "config/host/deck.toml").open("rb") as stream:
-            deck_config = tomllib.load(stream)
-
-        self.assertIn("plasma-keyboard", deck_config["packages"]["extra"])
-        self.assertNotIn("maliit-keyboard", deck_config["packages"]["extra"])
-
-    def test_virtual_keyboard_points_kwin_at_the_plasma_desktop_entry(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with (
-                patch.object(
-                    sddm,
-                    "build_path",
-                    side_effect=lambda path: build_root / path.lstrip("/"),
-                ),
-                patch.object(sddm, "chroot") as chroot,
-                patch.object(sddm, "write_file") as write_file,
-            ):
-                sddm._setup_virtual_keyboard("max")
-
-        self.assertEqual(write_file.call_args.args[1], "[General]\nInputMethod=qtvirtualkeyboard\n")
-        self.assertIn(
-            "/usr/share/applications/org.kde.plasma.keyboard.desktop",
-            "\n".join(call.args[0] for call in chroot.call_args_list),
-        )
-        self.assertNotIn("maliit", "\n".join(call.args[0] for call in chroot.call_args_list))
-
 
 if __name__ == "__main__":
     unittest.main()

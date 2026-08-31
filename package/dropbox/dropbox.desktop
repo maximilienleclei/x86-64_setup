@@ -1,8 +1,0 @@
-[Desktop Entry]
-Name=Dropbox
-Comment=Sync files and folders with Dropbox
-Exec=dropbox
-Icon=dropbox
-Terminal=false
-Type=Application
-Categories=Network;FileTransfer;

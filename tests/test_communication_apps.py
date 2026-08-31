@@ -20,7 +20,7 @@ class CommunicationAppTests(unittest.TestCase):
         packages = self._extra_packages("base")
 
         for package in (
-            "sunshine",
+            "sunshine-bin",
             "bubblewrap",
             "kdeconnect",
             "signal-desktop",

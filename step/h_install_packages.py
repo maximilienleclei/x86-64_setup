@@ -3,6 +3,7 @@ import shutil
 from pathlib import Path
 
 from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
+from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 
 
 logger = logging.getLogger(__name__)
@@ -19,114 +20,72 @@ _PROTON_VPN_PACKAGES = (
     "python-proton-vpn-api-core",
 )
 
-_LOCAL_PACKAGE_SOURCE_ROOT = Path(__file__).resolve().parent.parent / "package"
-_LOCAL_PACKAGE_TARGET = "/var/tmp/arch-setup-local-packages"
-_LEGACY_PACKAGE_NAMES = (
-    "paru",
-    "sunshine-bin",
-    "vscodium-bin",
-    "maliit-keyboard",
-)
-_LOCAL_PACKAGE_SOURCES = {
-    "dropbox": "dropbox",
-    "libretro-gearsystem": "libretro-gearsystem",
-    "ludusavi-bin": "ludusavi-bin",
-    "proton-ge-custom-bin": "proton-ge-custom-bin",
-    "proton-pass-bin": "proton-pass-bin",
-    "wechat-bin": "wechat-bin",
-    "cemu": "cemu",
-    "libretro-azahar-git": "azahar-git",
-    "rpcs3-bin": "rpcs3-bin",
-    "shadps4-qtlauncher-pre-release-bin": "shadps4-qtlauncher-pre-release-bin",
-    "forticlient-vpn": "forticlient-vpn",
-    "applesmc-next-dkms": "applesmc-next-dkms",
-    "mediatek-mt7927-dkms": "mediatek-mt7927-dkms",
-}
+_AUR_GPG_HOME = "/var/tmp/arch-setup-aur-gnupg"
 _QCA_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
-    """Install repository packages and build project-owned packages locally."""
-    _mount_pip_cache(username)
+    """Install extra packages via paru (AUR helper)."""
+    _mount_cache_dirs(username)
     chroot(f"chown -R {username}:{username} /home/{username}")
-    _remove_legacy_package_names()
-    repository_packages, local_packages = _split_extra_packages(extra_packages)
-    if repository_packages:
-        chroot(
-            "pacman -S --noconfirm --needed "
-            + " ".join(repository_packages)
-        )
-    _install_local_packages(local_packages, username)
+    _paru_install(extra_packages, username)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
 
 
-def _mount_pip_cache(username: str) -> None:
-    """Bind mount the pip cache used by local package builds."""
+def _mount_cache_dirs(username: str) -> None:
+    """Bind mount paru and pip cache directories for persistence across rebuilds."""
+    persist_paru = BUILD_ROOT / "persist/home" / username / ".cache/paru/clone"
     persist_pip = BUILD_ROOT / "persist/home" / username / ".cache/pip"
+    build_paru = BUILD_ROOT / "home" / username / ".cache/paru/clone"
     build_pip = BUILD_ROOT / "home" / username / ".cache/pip"
 
-    for path in [persist_pip, build_pip]:
+    # Create directories
+    for path in [persist_paru, persist_pip, build_paru, build_pip]:
         path.mkdir(parents=True, exist_ok=True)
 
+    # Bind mount persist to build
+    run_cmd(f"mount --bind {persist_paru} {build_paru}")
     run_cmd(f"mount --bind {persist_pip} {build_pip}")
 
 
-def _split_extra_packages(packages: list[str]) -> tuple[list[str], list[str]]:
-    """Separate repository packages from recipes maintained in this project."""
-    repository_packages = []
-    local_packages = []
-    for package in packages:
-        if package in _LOCAL_PACKAGE_SOURCES:
-            local_packages.append(package)
-        else:
-            repository_packages.append(package)
-    return repository_packages, local_packages
+def _paru_install(packages: list[str], username: str) -> None:
+    """Install packages via paru with resilient, verified key retrieval."""
+    # --ask 4 auto-accepts removing conflicting packages (e.g. iptables -> iptables-nft)
+    packages_str = " ".join(packages)
+    gpg_home = build_path(_AUR_GPG_HOME)
+    gpg_home.mkdir(parents=True, exist_ok=True)
+    gpg_home.chmod(0o700)
 
-
-def _remove_legacy_package_names() -> None:
-    """Remove package names from the former helper/replacement setup."""
-    for package in _LEGACY_PACKAGE_NAMES:
-        chroot(
-            f"pacman -Q {package} >/dev/null 2>&1 && "
-            f"pacman -R --noconfirm {package} || true"
+    last_returncode = 1
+    for attempt, keyserver in enumerate(KEYSERVER_CANDIDATES, start=1):
+        configure_gpg_keyserver(gpg_home, keyserver)
+        chroot(f"chown -R {username}:{username} {_AUR_GPG_HOME}")
+        # Force a fresh dirmngr so a failed connection is not reused on the
+        # next attempt. Signature checks remain enabled in the config above.
+        chroot_user(
+            f"GNUPGHOME={_AUR_GPG_HOME} gpgconf --kill dirmngr >/dev/null 2>&1 || true",
+            username,
         )
+        result = chroot_user(
+            f"GNUPGHOME={_AUR_GPG_HOME} paru -S --noconfirm --ask 4 {packages_str}",
+            username,
+            exit_on_non_zero_returncode=False,
+        )
+        last_returncode = result.returncode
+        if last_returncode == 0:
+            return
 
-
-def _install_local_packages(packages: list[str], username: str) -> None:
-    """Build and install project-owned package recipes inside the target."""
-    if not packages:
-        return
-
-    package_target = build_path(_LOCAL_PACKAGE_TARGET)
-    if package_target.exists():
-        shutil.rmtree(package_target)
-    package_target.mkdir(parents=True)
-
-    try:
-        for package in packages:
-            source_name = _LOCAL_PACKAGE_SOURCES[package]
-            source_path = _LOCAL_PACKAGE_SOURCE_ROOT / source_name
-            if not source_path.is_dir():
-                raise RuntimeError(f"Missing local package source: {source_path}")
-
-            target_path = package_target / source_name
-            shutil.copytree(source_path, target_path)
-            target = f"{_LOCAL_PACKAGE_TARGET}/{source_name}"
-            chroot(f"chown -R {username}:{username} {target}")
-            chroot_user(
-                f"cd {target} && makepkg --cleanbuild --syncdeps --noconfirm",
-                username,
+        if attempt < len(KEYSERVER_CANDIDATES):
+            logger.warning(
+                "paru failed while using %s; retrying AUR installation with "
+                "another OpenPGP keyserver",
+                keyserver,
             )
-            artifact_glob = f"{target}/{package}-*.pkg.tar.*"
-            chroot(
-                "sh -c 'pacman -U --noconfirm "
-                f"{artifact_glob}'"
-            )
-    finally:
-        shutil.rmtree(package_target, ignore_errors=True)
+
+    raise SystemExit(last_returncode or 1)
 
 
 def _install_supported_protonvpn_stack() -> None:

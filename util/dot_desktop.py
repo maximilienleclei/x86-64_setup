@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 # managed as containers are intentionally not listed here.
 DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Brave": "brave-bin",
-    "Sunshine": "sunshine",
+    "Sunshine": "sunshine-bin",
     "Cemu": "cemu",
     "Dolphin": "dolphin-emu",
     "DuckStation": "duckstation-qt-bin",
@@ -27,7 +27,7 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Ryujinx": "ryujinx",
     "ShadPS4": "shadps4-qtlauncher-pre-release-bin",
     "Steam": "steam",
-    "VSCodium": "vscodium",
+    "VSCodium": "vscodium-bin",
     "WeChat": "wechat-bin",
 }
 
