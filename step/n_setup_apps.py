@@ -48,6 +48,7 @@ _SANDBOXED_APP_WRAPPERS = {
 }
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
+_TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
 _DROPBOX_STATE_DIRS = (".dropbox", ".dropbox-dist")
 _KDE_SERVICE_CACHE_LOCALE = "en_CA.UTF-8"
 
@@ -180,13 +181,13 @@ def _install_protonvpn_wrapper() -> None:
 
 
 def _install_tailscaled_wrapper(hostname: HostName) -> None:
-    """Install the desktop Tailscale bubblewrap launcher and service drop-in."""
+    """Install the Tailscale bubblewrap launcher and service drop-in."""
     wrapper_path = build_path("/usr/local/bin/arch-setup-tailscaled")
     dropin_path = build_path(
         "/etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
     )
 
-    if hostname != "desktop":
+    if hostname not in _TAILSCALE_HOSTS:
         for path in (wrapper_path, dropin_path):
             if path.exists() or path.is_symlink():
                 path.unlink()
@@ -217,7 +218,7 @@ SystemCallFilter=@system-service @chown @mount @process
 
 
 def _install_tailscale_systray(username: str, hostname: HostName) -> None:
-    """Install the desktop Tailscale tray after the graphical session starts."""
+    """Install the Tailscale tray after the graphical session starts."""
     home = user_home(username)
     service_path = build_path("/etc/systemd/user/tailscale-systray.service")
     wants_path = build_path(
@@ -240,7 +241,7 @@ def _install_tailscale_systray(username: str, hostname: HostName) -> None:
         legacy_autostart_path,
     )
 
-    if hostname != "desktop":
+    if hostname not in _TAILSCALE_HOSTS:
         for path in (service_path, wants_path, *legacy_paths):
             if path.exists() or path.is_symlink():
                 path.unlink()

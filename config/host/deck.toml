@@ -10,6 +10,12 @@ AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=25G
 """
 
+# Keep the Tailscale client identity and Tailnet Lock state across the
+# impermanent root restored at boot.
+persisting_dirs = [
+    "/var/lib/tailscale",
+]
+
 [packages]
 core = [
     "amd-ucode",

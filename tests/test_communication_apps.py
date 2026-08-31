@@ -27,44 +27,45 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn("tailscale", self._extra_packages("base"))
         self.assertNotIn("headscale", self._extra_packages("host/desktop"))
 
-    def test_tailscaled_wrapper_and_service_dropin_are_installed_on_desktop(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                setup_apps,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                setup_apps._install_tailscaled_wrapper("desktop")
+    def test_tailscaled_wrapper_and_service_dropin_are_installed_on_all_hosts(self) -> None:
+        for hostname in ("desktop", "macbook", "deck", "legion"):
+            with self.subTest(hostname=hostname), TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                with patch.object(
+                    setup_apps,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ):
+                    setup_apps._install_tailscaled_wrapper(hostname)
 
-            wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
-            dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
-            self.assertEqual(
-                wrapper_path.read_text(),
-                (self.project_root / "app/Tailscale.sh").read_text(),
-            )
-            self.assertTrue(wrapper_path.stat().st_mode & 0o111)
+                wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
+                dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
+                self.assertEqual(
+                    wrapper_path.read_text(),
+                    (self.project_root / "app/Tailscale.sh").read_text(),
+                )
+                self.assertTrue(wrapper_path.stat().st_mode & 0o111)
 
-            dropin = dropin_path.read_text()
-            self.assertIn(
-                "ExecStart=\nExecStart=/usr/local/bin/arch-setup-tailscaled",
-                dropin,
-            )
-            self.assertIn("NotifyAccess=all", dropin)
-            self.assertIn("NoNewPrivileges=true", dropin)
-            self.assertIn("ProtectSystem=strict", dropin)
-            self.assertIn(
-                "ReadWritePaths=/var/lib/tailscale /run/tailscale",
-                dropin,
-            )
-            self.assertIn(
-                "RestrictNamespaces=mnt pid ipc uts cgroup",
-                dropin,
-            )
-            self.assertIn(
-                "SystemCallFilter=@system-service @chown @mount @process",
-                dropin,
-            )
+                dropin = dropin_path.read_text()
+                self.assertIn(
+                    "ExecStart=\nExecStart=/usr/local/bin/arch-setup-tailscaled",
+                    dropin,
+                )
+                self.assertIn("NotifyAccess=all", dropin)
+                self.assertIn("NoNewPrivileges=true", dropin)
+                self.assertIn("ProtectSystem=strict", dropin)
+                self.assertIn(
+                    "ReadWritePaths=/var/lib/tailscale /run/tailscale",
+                    dropin,
+                )
+                self.assertIn(
+                    "RestrictNamespaces=mnt pid ipc uts cgroup",
+                    dropin,
+                )
+                self.assertIn(
+                    "SystemCallFilter=@system-service @chown @mount @process",
+                    dropin,
+                )
 
     def test_tailscaled_wrapper_keeps_network_and_tun_access_but_drops_extra_caps(self) -> None:
         wrapper = (self.project_root / "app/Tailscale.sh").read_text()
@@ -85,7 +86,7 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn("--unshare-uts", wrapper)
         self.assertIn("--unshare-cgroup", wrapper)
 
-    def test_tailscaled_wrapper_is_removed_from_non_desktop_builds(self) -> None:
+    def test_tailscaled_wrapper_is_removed_from_unsupported_builds(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
@@ -100,7 +101,7 @@ class CommunicationAppTests(unittest.TestCase):
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ):
-                setup_apps._install_tailscaled_wrapper("deck")
+                setup_apps._install_tailscaled_wrapper("unsupported")
 
             self.assertFalse(wrapper_path.exists())
             self.assertFalse(dropin_path.exists())
@@ -166,8 +167,14 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
-    def test_tailscaled_is_enabled_only_on_desktop(self) -> None:
-        for hostname, should_enable in (("desktop", True), ("deck", False)):
+    def test_tailscaled_is_enabled_on_all_supported_hosts(self) -> None:
+        for hostname, should_enable in (
+            ("desktop", True),
+            ("macbook", True),
+            ("deck", True),
+            ("legion", True),
+            ("unsupported", False),
+        ):
             with TemporaryDirectory() as temporary:
                 home = Path(temporary) / "home/max"
                 with (
@@ -182,13 +189,13 @@ class CommunicationAppTests(unittest.TestCase):
                 )
                 self.assertEqual(enabled, should_enable, hostname)
 
-    def test_tailscale_state_is_persistent_only_on_desktop(self) -> None:
+    def test_tailscale_state_is_persistent_on_all_supported_hosts(self) -> None:
         for hostname in ("desktop", "deck", "legion", "macbook"):
             with (self.project_root / f"config/host/{hostname}.toml").open("rb") as stream:
                 config = tomllib.load(stream)
 
             paths = config.get("persisting_dirs", [])
-            if hostname == "desktop":
+            if hostname in {"desktop", "macbook", "deck", "legion"}:
                 self.assertEqual(
                     paths,
                     ["/var/lib/tailscale"],
@@ -196,7 +203,7 @@ class CommunicationAppTests(unittest.TestCase):
             else:
                 self.assertNotIn("/var/lib/tailscale", paths)
 
-    def test_tailscale_systray_is_a_desktop_user_service(self) -> None:
+    def test_tailscale_systray_is_installed_for_graphical_hosts(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home/max"
@@ -208,7 +215,7 @@ class CommunicationAppTests(unittest.TestCase):
                 ),
                 patch.object(setup_apps, "user_home", return_value=home),
             ):
-                setup_apps._install_tailscale_systray("max", "desktop")
+                setup_apps._install_tailscale_systray("max", "macbook")
 
             service_path = root / "etc/systemd/user/tailscale-systray.service"
             wants_path = root / (
@@ -241,7 +248,7 @@ class CommunicationAppTests(unittest.TestCase):
                 (home / ".config/autostart/tailscale-systray.desktop").exists()
             )
 
-    def test_tailscale_systray_setup_is_removed_from_non_desktop_builds(self) -> None:
+    def test_tailscale_systray_setup_is_removed_from_unsupported_builds(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home/max"
@@ -280,7 +287,7 @@ class CommunicationAppTests(unittest.TestCase):
                 ),
                 patch.object(setup_apps, "user_home", return_value=home),
             ):
-                setup_apps._install_tailscale_systray("max", "deck")
+                setup_apps._install_tailscale_systray("max", "unsupported")
 
             self.assertFalse(global_service_path.exists())
             self.assertFalse(global_wants_path.exists())

@@ -2,6 +2,7 @@ from util.shell import chroot, user_home, write_file, build_path, HostName
 
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
+_TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
 
 
 def i_enable_services(username: str, hostname: HostName) -> None:
@@ -19,9 +20,9 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     # Bluetooth daemon
     chroot("systemctl enable bluetooth")
 
-    # The always-on desktop is the Tailscale node that hosts the services we
-    # reach remotely. Keep its node identity and daemon running at boot.
-    if hostname == "desktop":
+    # Every graphical host is a Tailscale node. Keep its daemon and node
+    # identity available at boot so the tray can manage the local client.
+    if hostname in _TAILSCALE_HOSTS:
         chroot("systemctl enable tailscaled.service")
 
     # FortiClient's scheduler is the headless VPN backend.  Keep the GUI and
