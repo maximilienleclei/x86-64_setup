@@ -17,7 +17,6 @@ def _install_apollo_service() -> None:
     dropin = """[Service]
 ExecStart=
 ExecStart=/usr/local/bin/arch-setup-apollo
-SupplementaryGroups=input
 """
     write_file(dropin_path, dropin)
 

@@ -20,12 +20,12 @@ fi
 mkdir -p "$apollo_config" "$steam_home"
 
 display_binds=()
+capture_args=()
+wayland_socket=""
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
-    display_binds+=(
-        --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
-        --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-    )
-elif [ -n "${DISPLAY:-}" ]; then
+    wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+fi
+if [ -n "${DISPLAY:-}" ]; then
     display_binds+=(--setenv DISPLAY "$DISPLAY")
     if [ -d /tmp/.X11-unix ]; then
         display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
@@ -38,7 +38,20 @@ elif [ -n "${DISPLAY:-}" ]; then
             --ro-bind "$xauthority" "$xauthority"
         )
     fi
-else
+    # An unprivileged bubblewrap user namespace cannot provide the host-level
+    # CAP_SYS_ADMIN required by KMS capture. Xwayland remains available on
+    # this desktop, so use the working X11 capture path when both protocols
+    # are present; explicit command-line options can still override this.
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        capture_args+=(capture=x11)
+    fi
+elif [ -n "$wayland_socket" ]; then
+    display_binds+=(
+        --setenv WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
+        --ro-bind "$wayland_socket" "$wayland_socket"
+    )
+fi
+if [ ${#display_binds[@]} -eq 0 ]; then
     echo "Apollo requires a Wayland or X11 display." >&2
     exit 1
 fi
@@ -171,4 +184,4 @@ exec /usr/bin/bwrap \
     --cap-add CAP_SYS_ADMIN \
     --new-session \
     --die-with-parent \
-    -- /usr/bin/apollo "$@"
+    -- /usr/bin/apollo "${capture_args[@]}" "$@"

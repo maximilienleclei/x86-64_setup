@@ -71,6 +71,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--ro-bind /usr/local/bin/arch-setup-steam /usr/bin/steam", wrapper)
         self.assertIn('--bind "$apollo_config" "$sandbox_home/.config/sunshine"', wrapper)
         self.assertIn('--bind "$steam_home" "$sandbox_home/app/Steam"', wrapper)
+        self.assertIn("capture_args+=(capture=x11)", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
     def test_apollo_service_dropin_uses_the_installed_wrapper(self) -> None:
@@ -93,7 +94,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             self.assertIn(
                 "ExecStart=/usr/local/bin/arch-setup-apollo", dropin
             )
-            self.assertIn("SupplementaryGroups=input", dropin)
+            self.assertNotIn("SupplementaryGroups=", dropin)
 
 
 if __name__ == "__main__":
