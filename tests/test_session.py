@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 
 plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
+plasma_basics = importlib.import_module("step.oea_configure_plasma_basics")
 sddm = importlib.import_module("step.oa_configure_sddm")
 
 
@@ -24,6 +25,33 @@ class SessionSystemConfigurationTests(unittest.TestCase):
                 "--group Daemon --key LockOnResume false",
             ],
         )
+
+    def test_macbook_power_events_shutdown_in_every_power_profile(self) -> None:
+        commands: list[str] = []
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            plasma_basics._setup_plasma_basics(
+                "max",
+                "macbook",
+                chroot_fn=commands.append,
+                build_path_fn=lambda path: build_root / path.lstrip("/"),
+                write_file_fn=lambda path, content: path.write_text(content),
+            )
+
+        power_commands = "\n".join(
+            command for command in commands if "--file powerdevilrc" in command
+        )
+        for profile in ("AC", "Battery", "LowBattery"):
+            self.assertIn(
+                f"--group {profile} --group SuspendAndShutdown --key LidAction 8",
+                power_commands,
+            )
+            self.assertIn(
+                f"--group {profile} --group SuspendAndShutdown --key PowerButtonAction 8",
+                power_commands,
+            )
+
+        self.assertNotIn("--key LidAction 1", power_commands)
 
     def test_configures_sddm_autologin_with_session_filename(self) -> None:
         with TemporaryDirectory() as temporary:

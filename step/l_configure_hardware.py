@@ -23,7 +23,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
         battery._setup_apple_battery(kernel)
         battery._patch_tlp_macbook_plugin()
         battery._setup_tlp()
-        logind._setup_laptop_logind()
+        logind._setup_macbook_logind()
 
     if hostname == "legion":
         logind._setup_laptop_logind()

@@ -42,7 +42,7 @@ def _setup_plasma_basics(
 
     _disable_idle_screen_lock(username, chroot_fn=chroot_fn)
 
-    # Disable idle auto-suspend. Configure laptop lid close as suspend;
+    # Disable idle auto-suspend. Configure laptop lid behavior explicitly;
     # PowerDevil may otherwise inhibit logind while the session is running.
     for profile in ["AC", "Battery", "LowBattery"]:
         chroot_fn(
@@ -50,7 +50,23 @@ def _setup_plasma_basics(
             f"--group {profile} --group SuspendAndShutdown "
             "--key AutoSuspendAction 0"
         )
-        if hostname in ("macbook", "legion"):
+        if hostname == "macbook":
+            # Suspend is broken on this MacBook, so close-lid and power-button
+            # actions must shut down instead.
+            chroot_fn(
+                f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
+                f"--group {profile} --group SuspendAndShutdown --key LidAction 8"
+            )
+            chroot_fn(
+                f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
+                f"--group {profile} --group SuspendAndShutdown --key PowerButtonAction 8"
+            )
+            chroot_fn(
+                f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
+                f"--group {profile} --group SuspendAndShutdown "
+                "--key InhibitLidActionWhenExternalMonitorPresent false"
+            )
+        elif hostname == "legion":
             chroot_fn(
                 f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
                 f"--group {profile} --group SuspendAndShutdown --key LidAction 1"

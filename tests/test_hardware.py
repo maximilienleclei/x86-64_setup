@@ -30,6 +30,26 @@ class HardwareTests(unittest.TestCase):
         self.assertIn("HandleLidSwitchExternalPower=suspend\n", config)
         self.assertIn("HandleLidSwitchDocked=suspend\n", config)
 
+    def test_macbook_logind_shuts_down_on_lid_close_and_power_button(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                logind,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                logind._setup_macbook_logind()
+
+            config = (
+                root / "etc/systemd/logind.conf.d/no-sleep.conf"
+            ).read_text()
+
+        self.assertIn("HandlePowerKey=poweroff\n", config)
+        self.assertIn("HandleSuspendKey=poweroff\n", config)
+        self.assertIn("HandleLidSwitch=poweroff\n", config)
+        self.assertIn("HandleLidSwitchExternalPower=poweroff\n", config)
+        self.assertIn("HandleLidSwitchDocked=poweroff\n", config)
+
     def test_power_button_logind_suspends(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
