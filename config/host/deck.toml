@@ -14,14 +14,14 @@ MESA_SHADER_CACHE_MAX_SIZE=25G
 core = [
     "amd-ucode",
     "linux-cachyos-deckify",
-    "linux-firmware-amdgpu",  # APU Graphics (Van Gogh)
-    "linux-firmware-cirrus",  # Speaker amplifiers (CS35L41)
-    "linux-firmware-other",   # Gyro, IMU, and trackpad controllers
+    "linux-firmware-amdgpu", # APU Graphics (Van Gogh)
+    "linux-firmware-cirrus", # Speaker amplifiers (CS35L41)
+    "linux-firmware-other", # Gyro, IMU, and trackpad controllers
     "linux-firmware-realtek", # RTL8822CE
 ]
 
 extra = [
-    "vulkan-radeon",          # RADV Vulkan driver for AMD APU (Van Gogh RDNA 2)
-    "qt6-virtualkeyboard",    # Virtual keyboard for SDDM lock screen
-    "maliit-keyboard",        # Virtual keyboard for KDE Plasma desktop
+    "vulkan-radeon", # RADV Vulkan driver for AMD APU (Van Gogh RDNA 2)
+    "qt6-virtualkeyboard", # Virtual keyboard for SDDM lock screen
+    "maliit-keyboard", # Virtual keyboard for KDE Plasma desktop
 ]

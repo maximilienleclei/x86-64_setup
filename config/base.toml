@@ -11,7 +11,7 @@ persisting_dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
-    "/var/lib/tailscale",    # Tailscale node identity and Tailnet Lock state
+    "/var/lib/tailscale", # Tailscale node identity and Tailnet Lock state
     "/var/log/boot",
     "/var/log/journal",
     "~/.cache/containers/",
@@ -26,55 +26,55 @@ persisting_dirs = [
     "~/.ssh",
     "~/Downloads",
     "~/cloud",
-    "~/app",                 # Persistent application homes, including Dropbox state
+    "~/app", # Persistent application homes, including Dropbox state
     "~/mnt",
 ]
 
 [packages]
 core = [
-    "arch-install-scripts",  # Without: can't run genfstab, no /etc/fstab, boot fails
-    "base",                  # Without: no core system, nothing works
-    "base-devel",            # Without: can't build AUR packages (no fakeroot, make, gcc)
-    "btrfs-progs",           # Without: can't manage btrfs, no snapshots/subvolumes
-    "openssh",               # SSH client/server and ssh-keygen for the install key
-    "cryptsetup",            # Without: can't unlock LUKS, boot fails
-    "mkinitcpio",            # Without: can't create initramfs, boot fails
-    "paru",                  # AUR helper, needed to install extra packages
-    "sudo",                  # Without: paru can't elevate privileges, package installs fail
+    "arch-install-scripts", # Without: can't run genfstab, no /etc/fstab, boot fails
+    "base", # Without: no core system, nothing works
+    "base-devel", # Without: can't build AUR packages (no fakeroot, make, gcc)
+    "btrfs-progs", # Without: can't manage btrfs, no snapshots/subvolumes
+    "openssh", # SSH client/server and ssh-keygen for the install key
+    "cryptsetup", # Without: can't unlock LUKS, boot fails
+    "mkinitcpio", # Without: can't create initramfs, boot fails
+    "paru", # AUR helper, needed to install extra packages
+    "sudo", # Without: paru can't elevate privileges, package installs fail
 ]
 
 extra = [
-    "bluez",                # Bluetooth
+    "bluez", # Bluetooth
     "brave-bin",
-    "bubblewrap",           # Required by the isolated third-party app launchers
-    #"cachyos-gaming-meta",  # Useful gaming resources
+    "bubblewrap", # Required by the isolated third-party app launchers
+    #"cachyos-gaming-meta", # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",
-    "curl",                 # Native Claude Code and Codex installers
+    "curl", # Native Claude Code and Codex installers
     "dolphin",
-    "dropbox",              # Dropbox desktop client (AUR)
-    "efibootmgr",           # Without: can't manage UEFI boot entries, bootloader setup fails
+    "dropbox", # Dropbox desktop client (AUR)
+    "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     "gamescope",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
-    "iptables-nft",         # Without: no firewall (fine on home network)
-    "kdeconnect",           # KDE Connect desktop/device integration
-    "kdeplasma-addons",     # Weather Report widget
-    "libappindicator",      # Dropbox/FortiClient tray integration under KDE Plasma
+    "iptables-nft", # Without: no firewall (fine on home network)
+    "kdeconnect", # KDE Connect desktop/device integration
+    "kdeplasma-addons", # Weather Report widget
+    "libappindicator", # Dropbox/FortiClient tray integration under KDE Plasma
     "kate",
     "konsole",
-    "kwalletmanager",       # One-time GUI to change KWallet to an empty password
-    "networkmanager",       # Without: no network connectivity (no WiFi/Ethernet management)
+    "kwalletmanager", # One-time GUI to change KWallet to an empty password
+    "networkmanager", # Without: no network connectivity (no WiFi/Ethernet management)
     "ludusavi-bin",
     "nextcloud-client",
     "noto-fonts-cjk",
-    "perl-file-mimeinfo",   # Dropbox file-manager integration
-    "pipewire-alsa",        # Without: Wine/ALSA apps bypass PipeWire, no game audio
-    "plasma-meta",          # Without: no desktop environment (no GUI)
+    "perl-file-mimeinfo", # Dropbox file-manager integration
+    "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
+    "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",
     "podman-compose",
-    "proton-pass-bin",      # Proton Pass desktop client (AUR, official Proton binary)
+    "proton-pass-bin", # Proton Pass desktop client (AUR, official Proton binary)
     "proton-vpn-gtk-app",
     "proton-ge-custom-bin",
     "qbittorrent",
@@ -82,7 +82,7 @@ extra = [
     "python-dbus",
     "python-pip",
     "rsync",
-    "signal-desktop",       # Signal Private Messenger desktop client
+    "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
     "steam",
     "tailscale",
@@ -90,9 +90,9 @@ extra = [
     "tree",
     "unzip",
     "vscodium-bin",
-    "wechat-bin",           # Tencent WeChat official Linux binary (AUR)
-    "xdg-utils",            # Dropbox links and file-manager integration
-    "xdg-dbus-proxy",       # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
+    "wechat-bin", # Tencent WeChat official Linux binary (AUR)
+    "xdg-utils", # Dropbox links and file-manager integration
+    "xdg-dbus-proxy", # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
 # Linux-managed external volumes. The 1.8 TB SanDisk USB SSD is intentionally

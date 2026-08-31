@@ -11,18 +11,18 @@ core = [
     "intel-ucode",
     "linux-cachyos-lts",
     "linux-cachyos-lts-headers", # Keep kernel and DKMS headers in the same pacstrap transaction
-    "linux-firmware-intel",    # CPU microcode and Iris Plus 640 graphics
+    "linux-firmware-intel", # CPU microcode and Iris Plus 640 graphics
     "linux-firmware-broadcom", # Wi-Fi and Bluetooth (BCM4350)
-    "linux-firmware-cirrus",   # Audio chip (CS8409) initialization
-    "linux-firmware-other"     # Miscellaneous sensors and internal components
+    "linux-firmware-cirrus", # Audio chip (CS8409) initialization
+    "linux-firmware-other" # Miscellaneous sensors and internal components
 ]
 
 extra = [
-    "forticlient-vpn",          # FortiClient VPN-only client (AUR)
-    "gtk2",                     # FortiClient's legacy GTK2 tray component
-    "intel-media-driver",      # Intel GPU hardware acceleration for video decode/encode
-    "applesmc-next-dkms",       # Battery charge threshold support for Intel MacBooks
-    "upower",                    # Desktop battery/power service
-    "tlp",                     # Advanced power management
-    "tlp-rdw",                 # TLP radio device wizard for better Wi-Fi/Bluetooth power management
+    "forticlient-vpn", # FortiClient VPN-only client (AUR)
+    "gtk2", # FortiClient's legacy GTK2 tray component
+    "intel-media-driver", # Intel GPU hardware acceleration for video decode/encode
+    "applesmc-next-dkms", # Battery charge threshold support for Intel MacBooks
+    "upower", # Desktop battery/power service
+    "tlp", # Advanced power management
+    "tlp-rdw", # TLP radio device wizard for better Wi-Fi/Bluetooth power management
 ]
