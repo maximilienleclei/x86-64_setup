@@ -166,7 +166,6 @@ exec /usr/bin/bwrap \
     --ro-bind /usr/lib /usr/lib \
     --ro-bind /usr/share /usr/share \
     "${command_binds[@]}" \
-    --ro-bind "$apollo_binary" /usr/bin/apollo \
     --symlink /usr/lib /lib \
     --symlink /usr/lib /lib64 \
     --symlink /usr/bin /bin \
