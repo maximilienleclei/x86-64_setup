@@ -3,6 +3,7 @@ from util.misc import get_partition
 from util.shell import run_cmd, chroot, write_file, build_path, BUILD_ROOT
 
 PROJECT_ROOT = Path(__file__).parent.parent
+INITCPIO_DIR = PROJECT_ROOT / "config/initcpio"
 
 
 def f_setup_bootloader(main_disk: str, kernel: str) -> None:
@@ -63,8 +64,8 @@ options {options}
 
 def _install_impermanence_hooks() -> None:
     """Install custom initcpio hooks for impermanence (restore @ from @clean on boot)."""
-    hooks_dir = PROJECT_ROOT / "initcpio_impermanence"
-    bootlog_dir = PROJECT_ROOT / "initcpio_bootlog"
+    hooks_dir = INITCPIO_DIR / "impermanence"
+    bootlog_dir = INITCPIO_DIR / "bootlog"
     initcpio_hooks = build_path("/usr/lib/initcpio/hooks")
     initcpio_install = build_path("/usr/lib/initcpio/install")
     run_cmd(f"cp {hooks_dir}/hook {initcpio_hooks}/impermanence")
