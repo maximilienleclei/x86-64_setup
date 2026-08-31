@@ -26,6 +26,53 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--no-sandbox", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
 
+    def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
+        wrappers = {
+            "Cemu": 'app_home="/home/max/app/Cemu"',
+            "RPCS3": 'app_home="/home/max/app/RPCS3"',
+            "RetroArch": 'app_home="/home/max/app/RetroArch"',
+            "Ryujinx": 'app_home="/home/max/app/Ryujinx"',
+            "ShadPS4": 'app_home="/home/max/app/ShadPS4"',
+        }
+
+        for name, home_declaration in wrappers.items():
+            with self.subTest(name=name):
+                wrapper = (self.project_root / f"app/{name}.sh").read_text()
+                self.assertIn(home_declaration, wrapper)
+                self.assertIn("--ro-bind / /", wrapper)
+                self.assertIn("--tmpfs /home", wrapper)
+                self.assertIn('--bind "$app_home" /home/max', wrapper)
+                self.assertIn("--dev /dev", wrapper)
+                self.assertIn("--tmpfs /tmp", wrapper)
+                self.assertIn("--unshare-net", wrapper)
+                self.assertIn("--cap-drop ALL", wrapper)
+                self.assertNotIn("--bind / /", wrapper)
+
+    def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:
+        wrapper = (self.project_root / "app/VSCodium.sh").read_text()
+
+        self.assertIn("--ro-bind / /", wrapper)
+        self.assertIn('--bind "$real_home" "$real_home"', wrapper)
+        self.assertIn("--dev /dev", wrapper)
+        self.assertIn("--tmpfs /tmp", wrapper)
+        self.assertIn("--unshare-net", wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
+        self.assertNotIn("--dev-bind / /", wrapper)
+
+    def test_ludusavi_keeps_real_home_for_save_scanning_and_restoring(self) -> None:
+        wrapper = (self.project_root / "app/Ludusavi.sh").read_text()
+
+        self.assertIn("--ro-bind / /", wrapper)
+        self.assertIn('--bind "$real_home" "$real_home"', wrapper)
+        self.assertIn("--setenv HOME \"$real_home\"", wrapper)
+        self.assertIn(
+            '--setenv XDG_CONFIG_HOME "$ludusavi_home/.config"',
+            wrapper,
+        )
+        self.assertIn("/usr/bin/ludusavi", wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
+        self.assertNotIn("--unshare-net", wrapper)
+
     def test_qbittorrent_uses_native_gui_and_tray_settings(self) -> None:
         source = "\n".join(
             (

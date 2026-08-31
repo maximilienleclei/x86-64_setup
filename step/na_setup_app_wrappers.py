@@ -22,6 +22,7 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-shadps4": "app/ShadPS4.sh",
     "arch-setup-qbittorrent": "app/qBittorrent.sh",
     "arch-setup-jellyfin": "app/Jellyfin.sh",
+    "arch-setup-ludusavi": "app/Ludusavi.sh",
 }
 def _make_app_scripts_executable() -> None:
     """Restore executable bits when the payload allows source-file changes.

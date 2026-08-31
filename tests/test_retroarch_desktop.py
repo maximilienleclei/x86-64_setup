@@ -49,6 +49,9 @@ class RetroArchDesktopTests(unittest.TestCase):
                 "GenericName=Text Editor",
                 "Comment=Code Editing. Redefined.",
             ),
+            "Ludusavi.desktop": (
+                "Comment=Tool for backing up your PC video game save data.",
+            ),
         }
 
         desktop_root = project_root / "home_file/all/.local/share/applications"

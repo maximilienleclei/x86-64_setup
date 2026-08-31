@@ -18,6 +18,7 @@ def _create_app_directories(username: str) -> None:
         "Dropbox",
         "FortiClientVPN",
         "KDEConnect",
+        "Ludusavi",
         "Nextcloud",
         "ProtonPass",
         "ProtonVPN",
@@ -31,6 +32,28 @@ def _create_app_directories(username: str) -> None:
     ]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
+
+
+def _setup_ludusavi(username: str) -> None:
+    """Move Ludusavi's native config into its persistent application home."""
+    home = user_home(username)
+    app_config = home / "app/Ludusavi/.config/ludusavi"
+    legacy_config = home / ".config/ludusavi"
+
+    app_config.parent.mkdir(parents=True, exist_ok=True)
+    if legacy_config.exists() or legacy_config.is_symlink():
+        if app_config.exists() or app_config.is_symlink():
+            raise RuntimeError(
+                "Cannot migrate Ludusavi state: both "
+                f"{legacy_config} and {app_config} exist"
+            )
+        if not legacy_config.is_dir():
+            raise RuntimeError(
+                f"Cannot migrate Ludusavi state: {legacy_config} is not a directory"
+            )
+        legacy_config.rename(app_config)
+
+    app_config.mkdir(parents=True, exist_ok=True)
 
 
 def _install_native_cli_tools(username: str) -> None:

@@ -31,6 +31,7 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-shadps4": "app/ShadPS4.sh",
             "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
+            "arch-setup-ludusavi": "app/Ludusavi.sh",
         }
 
         self.assertEqual(set(app_wrappers._SANDBOXED_APP_WRAPPERS), set(expected))
@@ -52,6 +53,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Steam.desktop": "/usr/local/bin/arch-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
             "WeChat.desktop": "/usr/local/bin/arch-setup-wechat %U",
+            "Ludusavi.desktop": "/usr/local/bin/arch-setup-ludusavi",
         }
 
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
@@ -60,12 +62,18 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn(f"Exec={command}", desktop)
             self.assertNotIn("/home/maximilienleclei/cloud/arch_setup", desktop)
 
-    def test_sandboxed_app_cleanup_removes_current_retroarch_entry(self) -> None:
+    def test_sandboxed_app_cleanup_removes_vendor_entries(self) -> None:
         with TemporaryDirectory() as temp_dir:
             applications_dir = Path(temp_dir) / "usr/share/applications"
             applications_dir.mkdir(parents=True)
-            package_entry = applications_dir / "com.libretro.RetroArch.desktop"
-            package_entry.write_text("[Desktop Entry]\nName=RetroArch\n")
+            package_entries = {
+                "com.libretro.RetroArch.desktop": "RetroArch",
+                "com.mtkennerly.ludusavi.desktop": "Ludusavi",
+            }
+            for filename, name in package_entries.items():
+                (applications_dir / filename).write_text(
+                    f"[Desktop Entry]\nName={name}\n"
+                )
 
             with patch.object(
                 cleanup,
@@ -74,7 +82,8 @@ class AppSetupPathTests(unittest.TestCase):
             ):
                 cleanup._remove_sandboxed_apps_dot_desktop_files()
 
-            self.assertFalse(package_entry.exists())
+            for filename in package_entries:
+                self.assertFalse((applications_dir / filename).exists())
 
     def test_emulator_homes_do_not_use_the_dropbox_game_tree(self) -> None:
         files = [
@@ -106,6 +115,22 @@ class AppSetupPathTests(unittest.TestCase):
         ):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
+
+    def test_ludusavi_config_is_moved_into_its_persistent_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            legacy_config = home / ".config/ludusavi"
+            legacy_config.mkdir(parents=True)
+            (legacy_config / "config.yaml").write_text("marker: legacy\n")
+
+            with patch.object(app_data, "user_home", return_value=home):
+                app_data._setup_ludusavi("max")
+
+            app_config = home / "app/Ludusavi/.config/ludusavi"
+            self.assertFalse(legacy_config.exists())
+            self.assertEqual(
+                (app_config / "config.yaml").read_text(), "marker: legacy\n"
+            )
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
         with TemporaryDirectory() as temporary:

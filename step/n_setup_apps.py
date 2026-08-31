@@ -35,6 +35,7 @@ def n_setup_apps(
     brave._install_brave_web_apps(username, hostname)
     brave._rebuild_kde_service_cache(username)
     app_data._create_app_directories(username)
+    app_data._setup_ludusavi(username)
     dropbox.nd_setup_dropbox(username)
     brave._install_brave_profile_preferences(username)
     app_data._install_native_cli_tools(username)
