@@ -136,7 +136,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertEqual((app_config / "sunshine.conf").read_text(), "marker")
             self.assertFalse(legacy_config.exists())
             chroot.assert_any_call("usermod --append --groups input max")
-            chroot.assert_any_call(f"chown -R max:max {app_home}")
+            chroot.assert_any_call("chown -R max:max /home/max/app/Apollo")
 
     def test_ludusavi_config_is_moved_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:

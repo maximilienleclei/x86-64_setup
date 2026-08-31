@@ -120,6 +120,13 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--ro-bind /usr/local/bin/arch-setup-steam /usr/bin/steam", wrapper)
         self.assertIn('--bind "$apollo_config" "$sandbox_home/.config/sunshine"', wrapper)
         self.assertIn('--bind "$steam_home" "$sandbox_home/app/Steam"', wrapper)
+        self.assertIn('apollo_binary="$(readlink -f /usr/bin/apollo', wrapper)
+        self.assertIn("--ro-bind /usr/bin /usr/bin", wrapper)
+        self.assertNotIn('--ro-bind "$apollo_binary" /usr/bin/apollo', wrapper)
+        self.assertNotIn("--symlink /usr/bin/bash /usr/bin/sh", wrapper)
+        self.assertIn("--setenv LC_ALL en_CA.UTF-8", wrapper)
+        self.assertNotIn("--setenv LC_ALL en_US.UTF-8", wrapper)
+        self.assertNotIn("/usr/bin/apollo-0.4.8", wrapper)
         self.assertIn("capture_args+=(capture=x11)", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
