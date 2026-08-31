@@ -267,8 +267,8 @@ def _build_or_install_local_package(
 
     logger.info("Building local package: %s", package)
     _clear_package_artifact_cache(artifact_cache_dir)
-    chroot(f"mkdir -p {source_cache_target} {artifact_cache_target}")
     chroot(
+        f"mkdir -p {source_cache_target} {artifact_cache_target} && "
         f"chown {username}:{username} {source_cache_target} {artifact_cache_target}"
     )
 
