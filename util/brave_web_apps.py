@@ -141,6 +141,12 @@ BRAVE_WEB_APPS = (
         "https://www.dropbox.com/home",
     ),
     BraveWebApp(
+        "tailscale",
+        "Tailscale",
+        "Manage devices and access controls in Tailscale",
+        "https://console.tailscale.com/admin/machines",
+    ),
+    BraveWebApp(
         "chatgpt",
         "ChatGPT",
         "AI assistant for conversations and tasks",

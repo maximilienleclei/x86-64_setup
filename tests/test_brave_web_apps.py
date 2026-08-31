@@ -29,6 +29,7 @@ class BraveWebAppTests(unittest.TestCase):
             "linkedin",
             "reddit",
             "dropbox",
+            "tailscale",
             "chatgpt",
             "ground-news",
             "google-meet",
