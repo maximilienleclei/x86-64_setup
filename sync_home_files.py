@@ -45,7 +45,6 @@ from util.shell import run_cmd
 from util.dot_desktop import remove_uninstalled_desktop_files
 from config.loader import load_config
 from config.util import detect_hostname
-from step.m_copy_home_files import _remove_obsolete_home_desktop_files
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
@@ -90,9 +89,6 @@ if __name__ == "__main__":
     # Sync to live home
     live_home = f"/home/{config.username}"
     rsync_to_home(live_home)
-    _remove_obsolete_home_desktop_files(
-        Path(live_home) / ".local/share/applications"
-    )
     remove_uninstalled_desktop_files(
         Path(live_home) / ".local/share/applications", run_cmd
     )
@@ -101,9 +97,6 @@ if __name__ == "__main__":
     with mount_clean() as clean:
         clean_home = f"{clean}/home/{config.username}"
         rsync_to_home(clean_home)
-        _remove_obsolete_home_desktop_files(
-            Path(clean_home) / ".local/share/applications"
-        )
         remove_uninstalled_desktop_files(
             Path(clean_home) / ".local/share/applications", run_cmd
         )

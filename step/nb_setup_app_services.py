@@ -7,43 +7,27 @@ logger = logging.getLogger(__name__)
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 _TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
-_SUNSHINE_SERVICE = "app-dev.lizardbyte.app.Sunshine.service"
 
 
-def _install_sunshine_service(username: str) -> None:
-    """Run Sunshine through bubblewrap and start it with the desktop session."""
+def _install_apollo_service(username: str) -> None:
+    """Run Apollo through bubblewrap and start it with the desktop session."""
     dropin_path = build_path(
-        f"/etc/systemd/user/{_SUNSHINE_SERVICE}.d/10-bwrap.conf"
+        "/etc/systemd/user/apollo.service.d/10-bwrap.conf"
     )
     dropin = """[Service]
 ExecStart=
-ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-sunshine
+ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
 """
     write_file(dropin_path, dropin)
 
-    # Remove the old service override and autostart link when rebuilding an
-    # installation that previously used Apollo.
-    legacy_dropin = build_path(
-        "/etc/systemd/user/apollo.service.d/10-bwrap.conf"
-    )
-    if legacy_dropin.exists() or legacy_dropin.is_symlink():
-        legacy_dropin.unlink()
-
     wants_path = user_home(username) / (
         ".config/systemd/user/xdg-desktop-autostart.target.wants/"
-        "sunshine.service"
+        "apollo.service"
     )
     wants_path.parent.mkdir(parents=True, exist_ok=True)
     if wants_path.exists() or wants_path.is_symlink():
         wants_path.unlink()
-    wants_path.symlink_to(f"/usr/lib/systemd/user/{_SUNSHINE_SERVICE}")
-
-    legacy_wants_path = user_home(username) / (
-        ".config/systemd/user/xdg-desktop-autostart.target.wants/"
-        "apollo.service"
-    )
-    if legacy_wants_path.exists() or legacy_wants_path.is_symlink():
-        legacy_wants_path.unlink()
+    wants_path.symlink_to("/usr/lib/systemd/user/apollo.service")
 
 
 def _disable_forticlient_autostart(hostname: HostName) -> None:

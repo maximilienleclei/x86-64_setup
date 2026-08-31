@@ -144,7 +144,7 @@ class CommunicationServiceTests(unittest.TestCase):
             with patch.object(app_data, "user_home", return_value=home):
                 app_data._create_app_directories("max")
 
-            for app in ("Sunshine", "KDEConnect", "Signal", "WeChat"):
+            for app in ("Apollo", "KDEConnect", "Signal", "WeChat"):
                 self.assertTrue((home / f"app/{app}").is_dir(), app)
 
             for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):

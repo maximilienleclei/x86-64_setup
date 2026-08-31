@@ -22,7 +22,7 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-shadps4": "app/ShadPS4.sh",
     "arch-setup-qbittorrent": "app/qBittorrent.sh",
     "arch-setup-jellyfin": "app/Jellyfin.sh",
-    "arch-setup-sunshine": "app/Sunshine.sh",
+    "arch-setup-apollo": "app/Apollo.sh",
     "arch-setup-ludusavi": "app/Ludusavi.sh",
 }
 def _make_app_scripts_executable() -> None:
@@ -101,10 +101,3 @@ def _install_sandboxed_app_wrappers() -> None:
             wrapper_src.read_text(),
             mode=0o755,
         )
-
-    # Remove the launcher installed by older images after Apollo was replaced
-    # with Sunshine.  The package transaction does not remove locally managed
-    # files that are no longer present in the source tree.
-    legacy_wrapper = build_path("/usr/local/bin/arch-setup-apollo")
-    if legacy_wrapper.exists() or legacy_wrapper.is_symlink():
-        legacy_wrapper.unlink()

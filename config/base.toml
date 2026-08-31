@@ -84,7 +84,7 @@ extra = [
     "rsync",
     "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
-    "sunshine-bin", # Prebuilt self-hosted game stream server
+    "apollo", # Self-hosted game stream server
     "steam",
     "tailscale",
     "tmux",

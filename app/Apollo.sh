@@ -2,26 +2,26 @@
 
 set -euo pipefail
 
-sunshine_home="/home/max/app/Sunshine"
-sunshine_config="$sunshine_home/.config/sunshine"
+apollo_home="/home/max/app/Apollo"
+apollo_config="$apollo_home/.config/sunshine"
 steam_home="/home/max/app/Steam"
 sandbox_home="/home/max"
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    echo "Sunshine requires an active desktop session." >&2
+    echo "Apollo requires an active desktop session." >&2
     exit 1
 fi
 
 if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    echo "Sunshine requires the user's session D-Bus." >&2
+    echo "Apollo requires the user's session D-Bus." >&2
     exit 1
 fi
 
-mkdir -p "$sunshine_config" "$steam_home"
+mkdir -p "$apollo_config" "$steam_home"
 
-sunshine_binary="$(readlink -f /usr/bin/sunshine 2>/dev/null || true)"
-if [ -z "$sunshine_binary" ] || [ ! -x "$sunshine_binary" ]; then
-    echo "Sunshine executable is not installed at /usr/bin/sunshine." >&2
+apollo_binary="$(readlink -f /usr/bin/apollo 2>/dev/null || true)"
+if [ -z "$apollo_binary" ] || [ ! -x "$apollo_binary" ]; then
+    echo "Apollo executable is not installed at /usr/bin/apollo." >&2
     exit 1
 fi
 
@@ -58,11 +58,11 @@ elif [ -n "$wayland_socket" ]; then
     )
 fi
 if [ ${#display_binds[@]} -eq 0 ]; then
-    echo "Sunshine requires a Wayland or X11 display." >&2
+    echo "Apollo requires a Wayland or X11 display." >&2
     exit 1
 fi
 
-# Sunshine's KMS/VAAPI paths need the graphics metadata as well as the DRM
+# Apollo's KMS/VAAPI paths need the graphics metadata as well as the DRM
 # device nodes. Keep sysfs read-only and expose only the device tree needed to
 # resolve DRM cards and their PCI devices.
 gpu_binds=()
@@ -75,7 +75,7 @@ for path in /dev/dri /dev/uinput /dev/uhid; do
     [ -e "$path" ] && device_binds+=(--dev-bind "$path" "$path")
 done
 
-# Sunshine launches the configured games and desktop helpers itself. Expose the
+# Apollo launches the configured games and desktop helpers itself. Expose the
 # normal system command surface read-only, but replace its default `steam`
 # command with this setup's own sandboxed Steam launcher.
 command_binds=(
@@ -111,7 +111,7 @@ if [ -S /run/dbus/system_bus_socket ]; then
     system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
 
-# Keep Sunshine state in its persistent application home. Steam's existing
+# Keep Apollo state in its persistent application home. Steam's existing
 # wrapper expects its own app home and storage paths to remain at these names,
 # so bind only those writable trees into the otherwise empty HOME.
 home_binds=(
@@ -121,7 +121,7 @@ home_binds=(
     --dir "$sandbox_home/app"
     --dir "$sandbox_home/app/Steam"
     --dir "$sandbox_home/mnt"
-    --bind "$sunshine_config" "$sandbox_home/.config/sunshine"
+    --bind "$apollo_config" "$sandbox_home/.config/sunshine"
     --bind "$steam_home" "$sandbox_home/app/Steam"
 )
 
@@ -194,4 +194,4 @@ exec /usr/bin/bwrap \
     --cap-add CAP_SYS_ADMIN \
     --new-session \
     --die-with-parent \
-    -- /usr/bin/sunshine "${capture_args[@]}" "$@"
+    -- /usr/bin/apollo "${capture_args[@]}" "$@"

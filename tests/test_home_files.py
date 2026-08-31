@@ -51,17 +51,6 @@ class HomeFileTests(unittest.TestCase):
 
             self.assertFalse(obsolete.exists())
 
-    def test_removes_the_old_apollo_desktop_entry(self) -> None:
-        with TemporaryDirectory() as temporary:
-            apps_dir = Path(temporary) / ".local/share/applications"
-            apps_dir.mkdir(parents=True)
-            obsolete = apps_dir / "Apollo.desktop"
-            obsolete.write_text("[Desktop Entry]\n")
-
-            home_files._remove_obsolete_home_desktop_files(apps_dir)
-
-            self.assertFalse(obsolete.exists())
-
 
 if __name__ == "__main__":
     unittest.main()
