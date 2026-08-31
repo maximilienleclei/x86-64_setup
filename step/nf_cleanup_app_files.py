@@ -33,6 +33,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "wechat.desktop",
         "org.kde.kdeconnect.app.desktop",
         "apollo.desktop",
+        "com.mtkennerly.ludusavi.desktop",
     ]
     for name in desktop_files:
         path = build_path(f"/usr/share/applications/{name}")

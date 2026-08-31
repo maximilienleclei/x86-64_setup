@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ludusavi
+Comment=Tool for backing up your PC video game save data.
+Exec=/usr/local/bin/arch-setup-ludusavi
+Icon=com.mtkennerly.ludusavi
+Terminal=false
+Categories=Game;
+Keywords=game;games;backup;save;saves;

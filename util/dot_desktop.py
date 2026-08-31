@@ -15,6 +15,7 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "DuckStation": "duckstation-qt-bin",
     "forticlient": "forticlient-vpn",
     "KDEConnect": "kdeconnect",
+    "Ludusavi": "ludusavi-bin",
     "mGBA": "mgba-qt",
     "Nextcloud": "nextcloud-client",
     "PCSX2": "pcsx2",
