@@ -30,7 +30,7 @@ retroarch = [
 # Each host sets emulator_level = N to install a prefix of this list.
 
 packages = [
-    "cemu", # 1 - Wii U
+    "cemu-bin", # 1 - Wii U
     "ryujinx", # 2 - Nintendo Switch
     "rpcs3-bin", # 3 - PlayStation 3
     "shadps4-qtlauncher-pre-release-bin", # 4 - PlayStation 4

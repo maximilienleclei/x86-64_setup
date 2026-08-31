@@ -9,6 +9,7 @@ app_wrappers = importlib.import_module("step.na_setup_app_wrappers")
 app_data = importlib.import_module("step.ne_setup_app_data")
 dropbox = importlib.import_module("step.nd_setup_dropbox")
 cleanup = importlib.import_module("step.nf_cleanup_app_files")
+dot_desktop = importlib.import_module("util.dot_desktop")
 
 
 class AppSetupPathTests(unittest.TestCase):
@@ -39,6 +40,13 @@ class AppSetupPathTests(unittest.TestCase):
         for command, source in expected.items():
             self.assertEqual(app_wrappers._SANDBOXED_APP_WRAPPERS[command], source)
             self.assertTrue((self.project_root / source).is_file())
+
+    def test_cemu_bin_uses_its_installed_binary_name(self) -> None:
+        wrapper = (self.project_root / "app/Cemu.sh").read_text()
+
+        self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP["Cemu"], "cemu-bin")
+        self.assertIn("-- /usr/bin/cemu", wrapper)
+        self.assertNotIn("/usr/bin/Cemu", wrapper)
 
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
@@ -73,6 +81,7 @@ class AppSetupPathTests(unittest.TestCase):
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
                 "dev.lizardbyte.app.Sunshine.desktop": "Sunshine",
                 "sunshine.desktop": "Sunshine",
+                "info.cemu.Cemu.desktop": "Cemu",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(

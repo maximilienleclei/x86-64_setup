@@ -22,6 +22,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "retroarch.desktop",
         "com.libretro.RetroArch.desktop",
         "Cemu.desktop",
+        "info.cemu.Cemu.desktop",
         "ryujinx.desktop",
         "rpcs3.desktop",
         "shadps4-qtlauncher.desktop",

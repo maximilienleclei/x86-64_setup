@@ -140,6 +140,36 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             base_config["default_session"],
         )
 
+    def test_deck_uses_the_repository_plasma_keyboard(self) -> None:
+        project_root = Path(__file__).parents[1]
+        with (project_root / "config/host/deck.toml").open("rb") as stream:
+            deck_config = tomllib.load(stream)
+
+        self.assertIn("plasma-keyboard", deck_config["packages"]["extra"])
+        self.assertNotIn("maliit-keyboard", deck_config["packages"]["extra"])
+
+    def test_deck_virtual_keyboard_uses_the_plasma_desktop_entry(self) -> None:
+        commands: list[str] = []
+        with TemporaryDirectory() as temporary:
+            with (
+                patch.object(
+                    sddm,
+                    "build_path",
+                    side_effect=lambda path: Path(temporary) / path.lstrip("/"),
+                ),
+                patch.object(sddm, "write_file"),
+                patch.object(sddm, "chroot", side_effect=commands.append),
+            ):
+                sddm._setup_virtual_keyboard("max")
+
+        self.assertTrue(
+            any(
+                "org.kde.plasma.keyboard.desktop" in command
+                for command in commands
+            )
+        )
+        self.assertFalse(any("maliit-keyboard" in command for command in commands))
+
 
 if __name__ == "__main__":
     unittest.main()

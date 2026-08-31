@@ -40,4 +40,4 @@ exec bwrap \
   --new-session \
   "${display_binds[@]}" \
   --die-with-parent \
-  -- /usr/bin/Cemu "$@"
+  -- /usr/bin/cemu "$@"

@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "Brave": "brave-bin",
     "Sunshine": "sunshine-bin",
-    "Cemu": "cemu",
+    "Cemu": "cemu-bin",
     "Dolphin": "dolphin-emu",
     "DuckStation": "duckstation-qt-bin",
     "forticlient": "forticlient-vpn",
