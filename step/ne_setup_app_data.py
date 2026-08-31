@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from config.config import STORAGE_MOUNT_ROOT
-from util.shell import chroot, write_file, build_path, user_home
+from util.shell import chroot, chroot_user, write_file, build_path, user_home
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
