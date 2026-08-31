@@ -19,7 +19,13 @@ class CommunicationAppTests(unittest.TestCase):
     def test_base_profile_installs_isolated_clients(self) -> None:
         packages = self._extra_packages("base")
 
-        for package in ("bubblewrap", "kdeconnect", "signal-desktop", "wechat-bin"):
+        for package in (
+            "apollo",
+            "bubblewrap",
+            "kdeconnect",
+            "signal-desktop",
+            "wechat-bin",
+        ):
             self.assertIn(package, packages)
 
     def test_tailscale_is_installed_from_the_base_profile(self) -> None:
