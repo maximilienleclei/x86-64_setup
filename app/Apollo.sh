@@ -159,7 +159,7 @@ exec /usr/bin/bwrap \
     --setenv XDG_CURRENT_DESKTOP KDE \
     --setenv KDE_FULL_SESSION true \
     --setenv KDE_SESSION_VERSION 6 \
-    --setenv LC_ALL en_US.UTF-8 \
+    --setenv LC_ALL en_CA.UTF-8 \
     --setenv TZ UTC \
     "${display_binds[@]}" \
     --ro-bind /usr/bin /usr/bin \
