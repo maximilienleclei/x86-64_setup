@@ -1,0 +1,48 @@
+_pkgname=mediatek-mt7927
+
+_check_wifi_firmware() {
+  local fw=/usr/lib/firmware/mediatek/mt7927/WIFI_RAM_CODE_MT6639_2_1
+  if [[ ! -e "${fw}.bin" && ! -e "${fw}.bin.zst" ]]; then
+    cat <<'EOF'
+==> WARNING: no MT7927 WiFi firmware found on this system.
+    This package does not ship WIFI_RAM_CODE_MT6639_2_1.bin because newer
+    firmware may already be provided by linux-firmware.
+EOF
+  fi
+}
+
+_check_bt_optin() {
+  local d vid pid
+  for d in /sys/bus/usb/devices/*; do
+    [[ -r "$d/idVendor" && -r "$d/idProduct" ]] || continue
+    read -r vid < "$d/idVendor" 2>/dev/null || continue
+    read -r pid < "$d/idProduct" 2>/dev/null || continue
+    [[ "$vid" == 0489 && "$pid" == e156 ]] || continue
+    if ! grep -qiE '^[[:space:]]*BUILD_BT=(y|yes|1|true)' \
+        /etc/mediatek-mt7927-dkms.conf 2>/dev/null; then
+      cat <<'EOF'
+==> NOTE: Bluetooth device 0489:e156 detected.
+    Enable its optional modules with BUILD_BT=yes in
+    /etc/mediatek-mt7927-dkms.conf, then run sudo dkms autoinstall.
+EOF
+    fi
+    return
+  done
+}
+
+post_install() {
+  _check_wifi_firmware
+  _check_bt_optin
+}
+
+post_upgrade() {
+  post_install
+}
+
+pre_remove() {
+  local ver
+  ver=$(dkms status "$_pkgname" 2>/dev/null | grep -oP "${_pkgname}[,/ ]+\K[0-9.]+" | head -1 || true)
+  if [[ -n "$ver" ]]; then
+    dkms remove "${_pkgname}/${ver}" --all || true
+  fi
+}

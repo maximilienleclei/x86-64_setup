@@ -1,0 +1,55 @@
+pkgname=dropbox
+pkgver=264.4.3421
+pkgrel=1
+pkgdesc="A free service that lets you bring your photos, docs, and videos anywhere and share them easily."
+arch=(x86_64)
+url="https://www.dropbox.com"
+license=(custom:Dropbox)
+depends=(
+  libsm
+  libxslt
+  libxmu
+  libxdamage
+  libxrender
+  libxxf86vm
+  libxcomposite
+  fontconfig
+  dbus
+)
+optdepends=(
+  'perl-file-mimeinfo: opening dropbox folder on some desktop environments'
+  'xdg-utils: for the Dropbox website and file-manager integration'
+  'libappindicator-gtk3: themed tray icon support under KDE Plasma'
+)
+options=(!strip)
+source=(
+  "https://edge.dropboxstatic.com/dbx-releng/client/dropbox-lnx.x86_64-${pkgver}.tar.gz"
+  DropboxGlyph_Blue.svg
+  dropbox.desktop
+  dropbox.service
+  dropbox@.service
+  LICENSE
+)
+sha256sums=(
+  4aa06821de43b5e1cf4f27f83cb5f0bca82d01107c758091d7895f0d723f5411
+  275a4b793a5f9ddb5e32ce9bb6c7ad6145a8757834572e2bcbd449d1b4881e15
+  c299e4fa91950e6850621e1c3636f13b6f3b2e2a196c02f16f908a78940823a7
+  5ea25085d97708d9c9ffe3d0754dab3e09937ba8111a80b67e443dae3c15503e
+  85ccabbe4e1f2dc67a480bc074d949578b148168a656dcb19860bb9c4f7b3e8a
+  ec0d516df516794538d63c86086b649425d5760acd3210643159f0af23c4bfcb
+)
+
+package() {
+  install -d "$pkgdir/opt"
+  cp -dr --no-preserve=ownership "$srcdir/.dropbox-dist/dropbox-lnx.x86_64-${pkgver}" "$pkgdir/opt/dropbox"
+  chmod 755 "$pkgdir/opt/dropbox"/*.so
+
+  install -d "$pkgdir/usr/bin"
+  ln -s ../../opt/dropbox/dropbox "$pkgdir/usr/bin/dropbox"
+
+  install -Dm644 "$srcdir/dropbox.desktop" -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$srcdir/DropboxGlyph_Blue.svg" "$pkgdir/usr/share/pixmaps/dropbox.svg"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$srcdir/dropbox.service" -t "$pkgdir/usr/lib/systemd/user"
+  install -Dm644 "$srcdir/dropbox@.service" -t "$pkgdir/usr/lib/systemd/system"
+}

@@ -38,6 +38,6 @@ InputMethod=qtvirtualkeyboard
     sddm_dir.mkdir(parents=True, exist_ok=True)
     write_file(sddm_dir / "virtualkeyboard.conf", sddm_conf)
 
-    # KDE Plasma: enable Maliit virtual keyboard
+    # KDE Plasma: enable the repository-provided Plasma virtual keyboard
     chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Wayland --key VirtualKeyboardEnabled true")
-    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/share/applications/com.github.nickvergessen.maliit-keyboard.desktop")
+    chroot(f"sudo -u {username} kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/share/applications/org.kde.plasma.keyboard.desktop")

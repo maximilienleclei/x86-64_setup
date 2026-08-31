@@ -1,0 +1,68 @@
+pkgname=wechat-bin
+pkgver=4.1.1.8
+pkgrel=1
+pkgdesc="WeChat desktop client for Linux"
+arch=(x86_64)
+url="https://weixin.qq.com/"
+license=(LicenseRef-proprietary)
+options=(!debug !strip)
+depends=(
+  nss
+  xcb-util-renderutil
+  xcb-util-keysyms
+  xcb-util-image
+  xcb-util-wm
+  libxkbcommon-x11
+  libxkbcommon
+  libxcb
+  gcc-libs
+  nspr
+  glibc
+  zlib
+  libxcomposite
+  glib2
+  libxrender
+  libxext
+  alsa-lib
+  dbus
+  libxrandr
+  fontconfig
+  pango
+  freetype2
+  libxfixes
+  cairo
+  libx11
+  expat
+  libvlc
+  libxdamage
+  libdrm
+  mesa
+  libglvnd
+  libpulse
+  hicolor-icon-theme
+)
+optdepends=(
+  'ttf-twemoji: emoji font support'
+  'libjack.so: JACK audio plugin support'
+  'at-spi2-core: accessibility in the browser component'
+)
+source_x86_64=(
+  "wechat-x86-${pkgver}.deb::https://dldir1v6.qq.com/weixin/Universal/Linux/WeChatLinux_x86_64.deb"
+)
+sha256sums_x86_64=(
+  c9765e87ee5133bf4bb50d585c1814fafd995e3fb0da62c5ed07259b43dada7b
+)
+
+package() {
+  tar -xf data.tar.xz ./opt
+  cp -r opt "$pkgdir/"
+  tar -xf data.tar.xz ./usr
+  cp -r usr "$pkgdir/"
+
+  install -d "$pkgdir/usr/share/licenses/$pkgname"
+  printf '%s\n' "https://www.wechat.com/us/service_terms.html" \
+    >"$pkgdir/usr/share/licenses/$pkgname/ToS.txt"
+  sed -i 's|/usr/bin/wechat|/opt/wechat/wechat|g' \
+    "$pkgdir/usr/share/applications"/*.desktop
+  ln -sf /opt/wechat/wechat "$pkgdir/usr/bin/wechat"
+}

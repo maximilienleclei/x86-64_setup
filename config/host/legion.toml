@@ -18,7 +18,7 @@ core = [
 ]
 
 extra = [
-    "forticlient-vpn", # FortiClient VPN-only client (AUR)
+    "forticlient-vpn", # FortiClient VPN-only client (local recipe)
     "gtk2", # FortiClient's legacy GTK2 tray component
     "mediatek-mt7927-dkms", # MT7927 Wi-Fi/Bluetooth driver for this Legion model
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
