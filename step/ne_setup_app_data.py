@@ -14,7 +14,7 @@ def _create_app_directories(username: str) -> None:
     # Create persistent homes for sandboxed applications.
     for app in [
         "Brave",
-        "Apollo",
+        "Sunshine",
         "Cemu",
         "Dropbox",
         "FortiClientVPN",
@@ -35,32 +35,56 @@ def _create_app_directories(username: str) -> None:
         app_home.mkdir(parents=True, exist_ok=True)
 
 
-def _setup_apollo(username: str) -> None:
-    """Move Apollo's native config into its persistent application home."""
+def _setup_sunshine(username: str) -> None:
+    """Move Sunshine's native config into its persistent application home."""
     home = user_home(username)
-    app_home = home / "app/Apollo"
+    app_home = home / "app/Sunshine"
     app_config = app_home / ".config/sunshine"
     legacy_config = home / ".config/sunshine"
+    legacy_app_home = home / "app/Apollo"
+
+    app_home.mkdir(parents=True, exist_ok=True)
+    _migrate_legacy_app_home(legacy_app_home, app_home)
 
     app_config.parent.mkdir(parents=True, exist_ok=True)
     if legacy_config.exists() or legacy_config.is_symlink():
         if app_config.exists() or app_config.is_symlink():
             raise RuntimeError(
-                "Cannot migrate Apollo state: both "
+                "Cannot migrate Sunshine state: both "
                 f"{legacy_config} and {app_config} exist"
             )
         if not legacy_config.is_dir():
             raise RuntimeError(
-                f"Cannot migrate Apollo state: {legacy_config} is not a directory"
+                f"Cannot migrate Sunshine state: {legacy_config} is not a directory"
             )
         legacy_config.rename(app_config)
 
     app_config.mkdir(parents=True, exist_ok=True)
-    # Apollo's udev rules grant virtual input devices to this group.
+    # Sunshine's udev rules grant virtual input devices to this group.
     chroot(f"usermod --append --groups input {username}")
     # ``app_home`` is a host-side build path (under /mnt/build), while
     # ``chroot`` resolves absolute paths from the target root.
-    chroot(f"chown -R {username}:{username} /home/{username}/app/Apollo")
+    chroot(f"chown -R {username}:{username} /home/{username}/app/Sunshine")
+
+
+def _migrate_legacy_app_home(legacy_app_home: Path, app_home: Path) -> None:
+    """Move files from the old Apollo home into Sunshine's home."""
+    if not (legacy_app_home.exists() or legacy_app_home.is_symlink()):
+        return
+    if legacy_app_home.is_symlink():
+        raise RuntimeError(
+            f"Cannot migrate Sunshine state: {legacy_app_home} is a symlink"
+        )
+
+    for entry in legacy_app_home.iterdir():
+        destination = app_home / entry.name
+        if destination.exists() or destination.is_symlink():
+            raise RuntimeError(
+                "Cannot migrate Sunshine state: both "
+                f"{legacy_app_home} and {app_home} contain {entry.name}"
+            )
+        entry.rename(destination)
+    legacy_app_home.rmdir()
 
 
 def _setup_ludusavi(username: str) -> None:

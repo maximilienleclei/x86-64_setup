@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).parent.parent
 _OBSOLETE_HOME_DESKTOP_FILES = (
+    "Apollo.desktop",
     "ProtonVPN.desktop",
     "VideoGameInterface.desktop",
     "qBittorrent.desktop",
@@ -93,5 +94,5 @@ def _remove_obsolete_home_desktop_files(apps_dir: Path) -> None:
     """Remove launchers superseded by the current desktop-entry overrides."""
     for name in _OBSOLETE_HOME_DESKTOP_FILES:
         path = apps_dir / name
-        if path.exists():
+        if path.exists() or path.is_symlink():
             path.unlink()

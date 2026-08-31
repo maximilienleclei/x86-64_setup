@@ -33,6 +33,8 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "wechat.desktop",
         "org.kde.kdeconnect.app.desktop",
         "apollo.desktop",
+        "sunshine.desktop",
+        "dev.lizardbyte.app.Sunshine.desktop",
         "com.mtkennerly.ludusavi.desktop",
     ]
     for name in desktop_files:

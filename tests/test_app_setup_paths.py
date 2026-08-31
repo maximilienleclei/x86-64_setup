@@ -31,7 +31,7 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-shadps4": "app/ShadPS4.sh",
             "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
-            "arch-setup-apollo": "app/Apollo.sh",
+            "arch-setup-sunshine": "app/Sunshine.sh",
             "arch-setup-ludusavi": "app/Ludusavi.sh",
         }
 
@@ -54,7 +54,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Steam.desktop": "/usr/local/bin/arch-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
             "WeChat.desktop": "/usr/local/bin/arch-setup-wechat %U",
-            "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
+            "Sunshine.desktop": "/usr/bin/systemctl --user start --no-block sunshine.service",
             "Ludusavi.desktop": "/usr/local/bin/arch-setup-ludusavi",
         }
 
@@ -71,6 +71,8 @@ class AppSetupPathTests(unittest.TestCase):
             package_entries = {
                 "com.libretro.RetroArch.desktop": "RetroArch",
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
+                "dev.lizardbyte.app.Sunshine.desktop": "Sunshine",
+                "sunshine.desktop": "Sunshine",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(
@@ -118,25 +120,48 @@ class AppSetupPathTests(unittest.TestCase):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
 
-    def test_apollo_state_is_migrated_into_its_persistent_app_home(self) -> None:
+    def test_sunshine_state_is_migrated_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             legacy_config = home / ".config/sunshine"
             legacy_config.mkdir(parents=True)
             (legacy_config / "sunshine.conf").write_text("marker")
-            app_home = home / "app/Apollo"
+            app_home = home / "app/Sunshine"
 
             with (
                 patch.object(app_data, "user_home", return_value=home),
                 patch.object(app_data, "chroot") as chroot,
             ):
-                app_data._setup_apollo("max")
+                app_data._setup_sunshine("max")
 
             app_config = app_home / ".config/sunshine"
             self.assertEqual((app_config / "sunshine.conf").read_text(), "marker")
             self.assertFalse(legacy_config.exists())
             chroot.assert_any_call("usermod --append --groups input max")
-            chroot.assert_any_call("chown -R max:max /home/max/app/Apollo")
+            chroot.assert_any_call("chown -R max:max /home/max/app/Sunshine")
+
+    def test_sunshine_migrates_the_previous_apollo_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            legacy_home = home / "app/Apollo"
+            legacy_config = legacy_home / ".config/sunshine"
+            legacy_config.mkdir(parents=True)
+            (legacy_config / "sunshine.conf").write_text("marker")
+            (legacy_home / "apps.json").write_text("legacy")
+
+            with (
+                patch.object(app_data, "user_home", return_value=home),
+                patch.object(app_data, "chroot"),
+            ):
+                app_data._setup_sunshine("max")
+
+            app_home = home / "app/Sunshine"
+            self.assertEqual(
+                (app_home / ".config/sunshine/sunshine.conf").read_text(),
+                "marker",
+            )
+            self.assertEqual((app_home / "apps.json").read_text(), "legacy")
+            self.assertFalse(legacy_home.exists())
 
     def test_ludusavi_config_is_moved_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:

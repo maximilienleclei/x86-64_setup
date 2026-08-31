@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Apollo
+Name=Sunshine
 GenericName=Game Stream Server
 Comment=Self-hosted game stream server
-Exec=/usr/bin/systemctl --user start --no-block apollo.service
-Icon=apollo
+Exec=/usr/bin/systemctl --user start --no-block sunshine.service
+Icon=sunshine
 Terminal=false
 Categories=Network;Game;
