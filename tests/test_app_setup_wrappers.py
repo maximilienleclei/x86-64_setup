@@ -92,7 +92,8 @@ class AppSetupWrapperTests(unittest.TestCase):
             ).read_text()
             self.assertIn("ExecStart=\n", dropin)
             self.assertIn(
-                "ExecStart=/usr/local/bin/arch-setup-apollo", dropin
+                "ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo",
+                dropin,
             )
             self.assertNotIn("SupplementaryGroups=", dropin)
 
