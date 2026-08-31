@@ -184,7 +184,11 @@ LookAndFeelPackage=org.kde.breezedark.desktop
     for app in ["KDEConnect", "Nextcloud", "Signal", "Steam", "WeChat"]:
         write_file(home / f"app/{app}/.config/kdeglobals", content)
 
-    chroot(f"chown -R {username}:{username} /home/{username}/app")
+    config_files = [
+        f"/home/{username}/app/{app}/.config/kdeglobals"
+        for app in ["KDEConnect", "Nextcloud", "Signal", "Steam", "WeChat"]
+    ]
+    chroot(f"chown {username}:{username} " + " ".join(config_files))
 
 
 def _setup_steam_library_dirs(

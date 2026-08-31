@@ -36,8 +36,13 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
     apps_dir = home / ".local/share/applications"
     remove_uninstalled_desktop_files(apps_dir, chroot)
 
-    # Fix ownership
-    chroot(f"chown -R {username}:{username} /home/{username}")
+    # Fix ownership on the non-persistent home tree. Persistent directories
+    # are bind-mounted from the live system and may be modified concurrently
+    # by running applications, so do not recurse into those mounts.
+    chroot(
+        f"find /home/{username} -xdev "
+        f"-exec chown {username}:{username} {{}} +"
+    )
 
 
 def _create_configured_xdg_directories(home: Path) -> None:

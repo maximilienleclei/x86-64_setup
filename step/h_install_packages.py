@@ -29,7 +29,11 @@ _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
 def h_install_packages(extra_packages: list[str], username: str) -> None:
     """Install extra packages via paru (AUR helper)."""
     _mount_cache_dirs(username)
-    chroot(f"chown -R {username}:{username} /home/{username}")
+    chroot(
+        f"chown -R {username}:{username} "
+        f"/home/{username}/.cache/paru/clone "
+        f"/home/{username}/.cache/pip"
+    )
     _paru_install(extra_packages, username)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)

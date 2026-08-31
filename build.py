@@ -183,11 +183,15 @@ if __name__ == "__main__":
         )
         q_setup_drivers(config.hostname)
 
-        # Fix ownership of home directory before promoting @build to @clean.
-        # Build steps run as root, leaving files root-owned. The chroot has
-        # bind mounts from @persist active, so this fixes both @build and @persist.
+        # Fix ownership of the non-persistent home tree before promoting
+        # @build to @clean. Persistent directories are bind-mounted from the
+        # live system and may be modified concurrently by running apps.
         from util.shell import chroot
-        chroot(f"chown -R --from=root:root {config.username}:{config.username} /home/{config.username}")
+        chroot(
+            f"find /home/{config.username} -xdev "
+            f"-exec chown --from=root:root "
+            f"{config.username}:{config.username} {{}} +"
+        )
 
         success = True
         logger.info(f"Arch {mode} complete!")
