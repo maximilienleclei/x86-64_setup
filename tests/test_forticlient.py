@@ -187,6 +187,7 @@ class FortiClientTests(unittest.TestCase):
             with (
                 patch.object(enable_services, "chroot") as chroot,
                 patch.object(enable_services, "user_home", return_value=home),
+                patch.object(enable_services, "write_file"),
             ):
                 enable_services.i_enable_services("max", "legion")
 

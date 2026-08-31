@@ -1,8 +1,34 @@
+from pathlib import Path
+
 from util.shell import chroot, user_home, write_file, build_path, HostName
 
 
 _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 _TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_KWALLET_INITIALIZER_SOURCE = _PROJECT_ROOT / "config/kwallet/initialize.py"
+_KWALLET_INITIALIZER_TARGET = "/usr/local/libexec/arch-setup-kwallet"
+_KWALLET_CONFIG = """[Wallet]
+First Use=false
+Launch Manager=false
+Close When Idle=false
+Prompt on Open=false
+Leave Open=true
+Enabled=true
+Idle Timeout=10
+Default Wallet=kdewallet
+Use One Wallet=true
+Local Wallet=kdewallet
+
+[KSecretD]
+Enabled=true
+
+[Migration]
+MigrateTo3rdParty=false
+
+[org.freedesktop.secrets]
+apiEnabled=true
+"""
 
 
 def i_enable_services(username: str, hostname: HostName) -> None:
@@ -46,19 +72,26 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         unit_path.symlink_to("/dev/null")
     _disable_gnome_keyring_pam_hooks()
 
-    # Write the user's config by absolute path as root, then restore ownership.
-    # Running either `su` or `sudo -u` inside this non-interactive chroot is
-    # unreliable while PAM/session services are still being assembled.
-    kwallet_config = f"/home/{username}/.config/kwalletrc"
+    # Keep this file in the clean root with complete, deterministic content.
+    # In particular, never inherit a stale "Default Wallet" value such as
+    # Default__3_ from a previous interactive session.
+    kwallet_config_path = build_path(f"/home/{username}/.config/kwalletrc")
+    write_file(kwallet_config_path, _KWALLET_CONFIG)
+    chroot(f"chown {username}:{username} /home/{username}/.config/kwalletrc")
+
+    # KWallet's normal first-use flow is graphical.  Use its own PAM startup
+    # hand-off to create/unlock the empty canonical wallet while the image is
+    # being assembled, so a freshly recreated device never needs a one-time
+    # GUI repair. Existing encrypted wallets are preserved by the helper.
+    initializer = build_path(_KWALLET_INITIALIZER_TARGET)
+    write_file(initializer, _KWALLET_INITIALIZER_SOURCE.read_text(), mode=0o755)
     chroot(
-        f"kwriteconfig6 --file {kwallet_config} "
-        "--group KSecretD --key Enabled true"
+        f"runuser -u {username} -- env HOME=/home/{username} "
+        f"XDG_CONFIG_HOME=/home/{username}/.config "
+        f"XDG_DATA_HOME=/home/{username}/.local/share "
+        "QT_QPA_PLATFORM=offscreen "
+        f"dbus-run-session -- {_KWALLET_INITIALIZER_TARGET} --initialize"
     )
-    chroot(
-        f"kwriteconfig6 --file {kwallet_config} "
-        "--group Migration --key MigrateTo3rdParty false"
-    )
-    chroot(f"chown {username}:{username} {kwallet_config}")
     # Document portal creates unwanted ~/.var/app/ directories for flatpak
     (mask_dir / "xdg-document-portal.service").symlink_to("/dev/null")
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd")
