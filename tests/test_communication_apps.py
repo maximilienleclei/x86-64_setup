@@ -85,6 +85,63 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn("--unshare-uts", wrapper)
         self.assertIn("--unshare-cgroup", wrapper)
 
+    def test_tailscale_systray_is_sandboxed_and_uses_the_installed_wrapper(self) -> None:
+        wrapper = (self.project_root / "app/TailscaleSystray.sh").read_text()
+
+        for option in (
+            "exec bwrap",
+            "--ro-bind /run/tailscale /run/tailscale",
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--unshare-uts",
+            "--unshare-cgroup",
+            "--cap-drop ALL",
+            "--new-session",
+            "--die-with-parent",
+        ):
+            self.assertIn(option, wrapper)
+
+        self.assertIn('--tmpfs /home', wrapper)
+        self.assertIn('--bind "$tray_home" "$sandbox_home"', wrapper)
+        self.assertIn(
+            '--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"',
+            wrapper,
+        )
+        self.assertIn('"${display_binds[@]}"', wrapper)
+        self.assertIn('"${command_binds[@]}"', wrapper)
+        self.assertIn('"${etc_binds[@]}"', wrapper)
+        self.assertIn('"${share_binds[@]}"', wrapper)
+        self.assertNotIn('--ro-bind /home/max /home/max', wrapper)
+        self.assertNotIn('$HOME', wrapper)
+
+    def test_tailscale_systray_wrapper_and_service_are_installed_together(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home/max"
+            with (
+                patch.object(
+                    setup_apps,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ),
+                patch.object(setup_apps, "user_home", return_value=home),
+            ):
+                setup_apps._install_tailscale_systray("max", "desktop")
+
+            wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
+            service_path = root / "etc/systemd/user/tailscale-systray.service"
+            self.assertEqual(
+                wrapper_path.read_text(),
+                (self.project_root / "app/TailscaleSystray.sh").read_text(),
+            )
+            self.assertTrue(wrapper_path.stat().st_mode & 0o111)
+            service = service_path.read_text()
+            self.assertIn(
+                "ExecStart=/usr/local/bin/arch-setup-tailscale-systray",
+                service,
+            )
+            self.assertNotIn("ExecStart=/usr/bin/tailscale systray", service)
+
     def test_tailscaled_wrapper_is_removed_from_unsupported_builds(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

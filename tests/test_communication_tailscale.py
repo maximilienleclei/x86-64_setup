@@ -62,6 +62,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
                 setup_apps._install_tailscale_systray("max", "macbook")
 
             service_path = root / "etc/systemd/user/tailscale-systray.service"
+            wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
             wants_path = root / (
                 "etc/systemd/user/graphical-session.target.wants/"
                 "tailscale-systray.service"
@@ -69,7 +70,9 @@ class CommunicationTailscaleTests(unittest.TestCase):
             service = service_path.read_text()
 
             self.assertIn("ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u", service)
-            self.assertIn("ExecStart=/usr/bin/tailscale systray", service)
+            self.assertIn(
+                "ExecStart=/usr/local/bin/arch-setup-tailscale-systray", service
+            )
             self.assertIn("After=graphical-session.target dbus.service", service)
             self.assertIn("PartOf=graphical-session.target", service)
             self.assertIn(
@@ -82,6 +85,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
             self.assertIn("Restart=on-failure", service)
             self.assertTrue(wants_path.is_symlink())
             self.assertEqual(wants_path.readlink(), Path("../tailscale-systray.service"))
+            self.assertTrue(wrapper_path.stat().st_mode & 0o111)
             self.assertFalse(
                 (home / ".config/systemd/user/tailscale-systray.service").exists()
             )
@@ -97,6 +101,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
             root = Path(temporary)
             home = root / "home/max"
             global_service_path = root / "etc/systemd/user/tailscale-systray.service"
+            wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
             global_wants_path = root / (
                 "etc/systemd/user/graphical-session.target.wants/"
                 "tailscale-systray.service"
@@ -110,6 +115,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
             )
             autostart_path = home / ".config/autostart/tailscale-systray.desktop"
             for path in (
+                wrapper_path,
                 global_service_path,
                 global_wants_path,
                 global_default_wants_path,
@@ -134,6 +140,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
                 setup_apps._install_tailscale_systray("max", "unsupported")
 
             self.assertFalse(global_service_path.exists())
+            self.assertFalse(wrapper_path.exists())
             self.assertFalse(global_wants_path.exists())
             self.assertFalse(global_default_wants_path.exists())
             self.assertFalse(service_path.exists())

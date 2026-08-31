@@ -82,6 +82,7 @@ SystemCallFilter=@system-service @chown @mount @process
 def _install_tailscale_systray(username: str, hostname: HostName) -> None:
     """Install the Tailscale tray after the graphical session starts."""
     home = user_home(username)
+    wrapper_path = build_path("/usr/local/bin/arch-setup-tailscale-systray")
     service_path = build_path("/etc/systemd/user/tailscale-systray.service")
     wants_path = build_path(
         "/etc/systemd/user/graphical-session.target.wants/"
@@ -104,12 +105,14 @@ def _install_tailscale_systray(username: str, hostname: HostName) -> None:
     )
 
     if hostname not in _TAILSCALE_HOSTS:
-        for path in (service_path, wants_path, *legacy_paths):
+        for path in (wrapper_path, service_path, wants_path, *legacy_paths):
             if path.exists() or path.is_symlink():
                 path.unlink()
         return
 
     project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/TailscaleSystray.sh"
+    write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
     service_src = project_root / (
         "home_file/desktop/.config/systemd/user/tailscale-systray.service"
     )

@@ -11,7 +11,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
 Environment=XDG_RUNTIME_DIR=/run/user/%U
 Environment=XDG_CURRENT_DESKTOP=KDE
 ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u
-ExecStart=/usr/bin/tailscale systray
+ExecStart=/usr/local/bin/arch-setup-tailscale-systray
 Restart=on-failure
 RestartSec=5
 
