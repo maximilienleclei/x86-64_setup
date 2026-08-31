@@ -4,7 +4,8 @@
 KWin's display configuration is session-local, so this helper applies the
 desired layout through kscreen-doctor whenever DRM reports a hotplug event.
 It also runs once when Plasma starts, which covers a TV that was connected
-before login.
+before login. After a hotplug transition settles, it reruns the managed
+Plasma panel repair so the taskbar follows the active display.
 """
 
 from __future__ import annotations
@@ -16,12 +17,13 @@ import select
 import signal
 import subprocess
 import threading
-import time
 from dataclasses import dataclass
+from typing import TextIO
 
 
 HDMI_PREFIX = "HDMI-A-"
 PANEL_PREFIX = "eDP-"
+PANEL_REPAIR_SERVICE = "arch-setup-plasma-panel.service"
 HOTPLUG_SETTLE_SECONDS = 1
 WATCH_RETRY_SECONDS = 5
 
@@ -34,6 +36,12 @@ class Output:
     name: str
     connected: bool
     enabled: bool
+
+
+@dataclass(frozen=True)
+class ProfileApplication:
+    success: bool
+    changed: bool
 
 
 def _read_outputs() -> list[Output] | None:
@@ -91,16 +99,16 @@ def _desired_outputs(outputs: list[Output]) -> set[str] | None:
     return panel_outputs or None
 
 
-def apply_profile() -> bool:
+def _apply_profile() -> ProfileApplication:
     """Apply the TV-only layout, or the internal-panel fallback."""
     outputs = _read_outputs()
     if outputs is None:
-        return False
+        return ProfileApplication(success=False, changed=False)
 
     desired = _desired_outputs(outputs)
     if desired is None:
         log.warning("No connected HDMI or internal panel output was found")
-        return False
+        return ProfileApplication(success=False, changed=False)
 
     changes = []
     for output in outputs:
@@ -110,25 +118,66 @@ def apply_profile() -> bool:
             changes.append(f"output.{output.name}.{state}")
 
     if not changes:
-        return True
+        return ProfileApplication(success=True, changed=False)
 
     try:
         subprocess.run(["kscreen-doctor", *changes], check=True)
     except (OSError, subprocess.CalledProcessError) as error:
         log.warning("Could not apply the Legion display profile: %s", error)
-        return False
+        return ProfileApplication(success=False, changed=False)
 
     log.info("Applied Legion display profile: %s", ", ".join(sorted(desired)))
+    return ProfileApplication(success=True, changed=True)
+
+
+def apply_profile() -> bool:
+    """Apply the display profile and report whether it succeeded."""
+    return _apply_profile().success
+
+
+def request_panel_repair() -> bool:
+    """Rerun the taskbar repair service after a display transition."""
+    try:
+        subprocess.run(
+            ["systemctl", "--user", "restart", PANEL_REPAIR_SERVICE],
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        # Older installations may not have the panel service until the next
+        # arch_setup update. The display profile should still work without it.
+        log.warning("Could not request the Plasma panel repair: %s", error)
+        return False
     return True
+
+
+def _apply_profile_and_repair(*, force_repair: bool = False) -> bool:
+    """Apply the profile and repair Plasma when the topology may have moved."""
+    application = _apply_profile()
+    if application.success and (application.changed or force_repair):
+        request_panel_repair()
+    return application.success
 
 
 def _stop(*_: object) -> None:
     stop_requested.set()
 
 
+def _wait_for_hotplug_quiet(stream: TextIO) -> bool:
+    """Wait until the DRM event stream has been quiet for one settle period."""
+    while not stop_requested.is_set():
+        ready, _, _ = select.select(
+            [stream], [], [], HOTPLUG_SETTLE_SECONDS
+        )
+        if not ready:
+            return True
+        if not stream.readline():
+            return False
+    return False
+
+
 def _watch() -> None:
     """Apply at login and re-apply after DRM connector changes."""
-    apply_profile()
+    _apply_profile_and_repair()
 
     while not stop_requested.is_set():
         monitor = None
@@ -144,18 +193,21 @@ def _watch() -> None:
                 raise OSError("udevadm monitor did not provide stdout")
 
             while not stop_requested.is_set():
-                ready, _, _ = select.select([monitor.stdout], [], [], WATCH_RETRY_SECONDS)
+                ready, _, _ = select.select(
+                    [monitor.stdout], [], [], WATCH_RETRY_SECONDS
+                )
                 if ready:
-                    if not monitor.stdout.readline():
+                    if not _wait_for_hotplug_quiet(monitor.stdout):
                         break
-                    if not stop_requested.wait(HOTPLUG_SETTLE_SECONDS):
-                        apply_profile()
+                    # Keep this synchronous so a burst of connector events
+                    # cannot queue overlapping panel repairs or shell restarts.
+                    _apply_profile_and_repair(force_repair=True)
                 elif monitor.poll() is not None:
                     break
         except (OSError, ValueError) as error:
             log.warning("Display hotplug monitor unavailable: %s", error)
             if not stop_requested.wait(WATCH_RETRY_SECONDS):
-                apply_profile()
+                _apply_profile_and_repair(force_repair=True)
         finally:
             if monitor is not None and monitor.poll() is None:
                 monitor.terminate()
@@ -183,7 +235,7 @@ def main() -> int:
         _watch()
         return 0
 
-    return 0 if apply_profile() else 1
+    return 0 if _apply_profile_and_repair() else 1
 
 
 if __name__ == "__main__":

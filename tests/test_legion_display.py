@@ -1,16 +1,35 @@
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from unittest.mock import patch
 
 
 class LegionDisplayTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
     script = project_root / "home_file/legion/.local/bin/display-tv"
     autostart = project_root / "home_file/legion/.config/autostart/legion-display-tv.desktop"
+
+    def _load_script_module(self):
+        loader = importlib.machinery.SourceFileLoader(
+            "legion_display_tv_test", str(self.script)
+        )
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        if spec is None:
+            raise RuntimeError("Could not load display-tv test module")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[loader.name] = module
+        try:
+            loader.exec_module(module)
+        finally:
+            sys.modules.pop(loader.name, None)
+        return module
 
     def _run_profile(self, outputs: list[dict[str, object]]) -> list[str]:
         with tempfile.TemporaryDirectory() as temporary:
@@ -28,6 +47,9 @@ class LegionDisplayTests(unittest.TestCase):
                 "fi\n"
             )
             doctor.chmod(0o755)
+            systemctl = fake_bin / "systemctl"
+            systemctl.write_text("#!/bin/sh\nexit 0\n")
+            systemctl.chmod(0o755)
 
             environment = os.environ.copy()
             environment["PATH"] = f"{fake_bin}:{environment['PATH']}"
@@ -79,6 +101,87 @@ class LegionDisplayTests(unittest.TestCase):
             desktop_entry,
         )
         self.assertIn("OnlyShowIn=KDE;", desktop_entry)
+
+    def test_display_transition_requests_panel_repair(self) -> None:
+        display_tv = self._load_script_module()
+
+        with (
+            patch.object(
+                display_tv,
+                "_apply_profile",
+                return_value=display_tv.ProfileApplication(
+                    success=True, changed=True
+                ),
+            ),
+            patch.object(display_tv, "request_panel_repair") as repair,
+        ):
+            self.assertTrue(display_tv._apply_profile_and_repair())
+
+        repair.assert_called_once_with()
+
+    def test_hotplug_rechecks_panel_even_when_profile_needs_no_change(self) -> None:
+        display_tv = self._load_script_module()
+
+        with (
+            patch.object(
+                display_tv,
+                "_apply_profile",
+                return_value=display_tv.ProfileApplication(
+                    success=True, changed=False
+                ),
+            ),
+            patch.object(display_tv, "request_panel_repair") as repair,
+        ):
+            self.assertTrue(
+                display_tv._apply_profile_and_repair(force_repair=True)
+            )
+
+        repair.assert_called_once_with()
+
+    def test_panel_repair_failure_does_not_break_display_profile(self) -> None:
+        display_tv = self._load_script_module()
+
+        with (
+            patch.object(
+                display_tv,
+                "_apply_profile",
+                return_value=display_tv.ProfileApplication(
+                    success=True, changed=True
+                ),
+            ),
+            patch.object(display_tv, "request_panel_repair", return_value=False),
+        ):
+            self.assertTrue(display_tv._apply_profile_and_repair())
+
+    def test_panel_repair_restarts_the_user_service(self) -> None:
+        display_tv = self._load_script_module()
+
+        with patch.object(display_tv.subprocess, "run") as run:
+            self.assertTrue(display_tv.request_panel_repair())
+
+        run.assert_called_once_with(
+            [
+                "systemctl",
+                "--user",
+                "restart",
+                "arch-setup-plasma-panel.service",
+            ],
+            check=True,
+        )
+
+    def test_hotplug_events_are_debounced_until_the_stream_is_quiet(self) -> None:
+        display_tv = self._load_script_module()
+        stream = io.StringIO("event-1\nevent-2\n")
+        display_tv.stop_requested.clear()
+
+        with patch.object(
+            display_tv.select,
+            "select",
+            side_effect=[([stream], [], []), ([stream], [], []), ([], [], [])],
+        ):
+            self.assertTrue(display_tv._wait_for_hotplug_quiet(stream))
+
+        self.assertEqual(stream.read(), "")
 
 
 if __name__ == "__main__":
