@@ -2,9 +2,9 @@ import unittest
 from pathlib import Path
 
 
-class LiveIsoTests(unittest.TestCase):
+class ArchIsoSetupTests(unittest.TestCase):
     def test_profile_includes_deck_realtek_wifi_firmware(self) -> None:
-        package_path = Path(__file__).parents[1] / "live_iso/profile/packages.x86_64"
+        package_path = Path(__file__).parents[1] / "arch_iso_setup/profile/packages.x86_64"
         packages = {
             line.split("#", 1)[0].strip()
             for line in package_path.read_text().splitlines()
@@ -14,8 +14,8 @@ class LiveIsoTests(unittest.TestCase):
         self.assertIn("linux-firmware-realtek", packages)
 
     def test_flash_workflow_adds_and_populates_writable_data_partition(self) -> None:
-        flash_script = (Path(__file__).parents[1] / "live_iso/flash_iso.sh").read_text()
-        readme = (Path(__file__).parents[1] / "live_iso/README.md").read_text()
+        flash_script = (Path(__file__).parents[1] / "arch_iso_setup/flash_iso.sh").read_text()
+        readme = (Path(__file__).parents[1] / "arch_iso_setup/README.md").read_text()
 
         for expected in (
             "sfdisk --append",
@@ -30,7 +30,7 @@ class LiveIsoTests(unittest.TestCase):
         self.assertIn("writable copy", readme)
 
     def test_new_iso_keeps_repository_payload_out_of_boot_image(self) -> None:
-        build_script = (Path(__file__).parents[1] / "live_iso/build_iso.sh").read_text()
+        build_script = (Path(__file__).parents[1] / "arch_iso_setup/build_iso.sh").read_text()
         install_script = (Path(__file__).parents[1] / "install").read_text()
 
         self.assertNotIn('"$repo_root/" "$payload/"', build_script)

@@ -7,4 +7,4 @@ RUN pacman -Syu --noconfirm $(sed '/^[[:space:]]*#/d;/^[[:space:]]*$/d' /tmp/bui
 
 WORKDIR /work
 
-ENTRYPOINT ["/usr/bin/bash", "/work/arch_setup/live_iso/build_iso.sh"]
+ENTRYPOINT ["/usr/bin/bash", "/work/arch_setup/arch_iso_setup/build_iso.sh"]

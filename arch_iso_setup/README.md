@@ -1,4 +1,4 @@
-# Custom live ISO
+# Custom Arch ISO setup
 
 This directory contains every custom input needed to build the Arch live ISO
 used by `arch_setup`.
@@ -29,7 +29,7 @@ Build from an Arch or CachyOS environment with `archiso`, `xorriso`, and
 `rsync` installed:
 
 ```bash
-bash live_iso/build_iso.sh
+bash arch_iso_setup/build_iso.sh
 ```
 
 By default, output goes to `../arch_setup_iso_output`. Set
@@ -38,7 +38,7 @@ By default, output goes to `../arch_setup_iso_output`. Set
 If the host does not have Archiso installed, use Docker or Podman instead:
 
 ```bash
-bash live_iso/build_iso_container.sh
+bash arch_iso_setup/build_iso_container.sh
 ```
 
 The container recipe is defined by `Containerfile` and
@@ -77,8 +77,8 @@ system under `/var/log/boot/arch-setup/` after the target filesystem is ready.
 The normal Linux workflow is now:
 
 ```bash
-bash live_iso/build_iso_container.sh
-sudo bash live_iso/flash_iso.sh --yes
+bash arch_iso_setup/build_iso_container.sh
+sudo bash arch_iso_setup/flash_iso.sh --yes
 ```
 
 The flash helper selects the newest
