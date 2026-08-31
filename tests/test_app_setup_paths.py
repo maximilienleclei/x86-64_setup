@@ -24,11 +24,11 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-kdeconnect": "app/KDEConnect.sh",
             "kdeconnect-app": "app/KDEConnect.sh",
             "arch-setup-steam": "app/Steam.sh",
-            "arch-setup-cemu": "app/emulator/Cemu.sh",
-            "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
-            "arch-setup-retroarch": "app/emulator/RetroArch.sh",
-            "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
-            "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
+            "arch-setup-cemu": "app/Cemu.sh",
+            "arch-setup-rpcs3": "app/RPCS3.sh",
+            "arch-setup-retroarch": "app/RetroArch.sh",
+            "arch-setup-ryujinx": "app/Ryujinx.sh",
+            "arch-setup-shadps4": "app/ShadPS4.sh",
             "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
         }
@@ -78,11 +78,11 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_emulator_homes_do_not_use_the_dropbox_game_tree(self) -> None:
         files = [
-            self.project_root / "app/emulator/Cemu.sh",
-            self.project_root / "app/emulator/RPCS3.sh",
-            self.project_root / "app/emulator/RetroArch.sh",
-            self.project_root / "app/emulator/Ryujinx.sh",
-            self.project_root / "app/emulator/ShadPS4.sh",
+            self.project_root / "app/Cemu.sh",
+            self.project_root / "app/RPCS3.sh",
+            self.project_root / "app/RetroArch.sh",
+            self.project_root / "app/Ryujinx.sh",
+            self.project_root / "app/ShadPS4.sh",
             self.project_root / "step/n_setup_apps.py",
             self.project_root / "step/o_configure_session.py",
         ]
@@ -104,7 +104,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Ryujinx.sh",
             "ShadPS4.sh",
         ):
-            wrapper = (self.project_root / "app/emulator" / name).read_text()
+            wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
