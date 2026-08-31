@@ -105,6 +105,100 @@ class CommunicationAppTests(unittest.TestCase):
                 )
                 self.assertEqual(enabled, should_enable, hostname)
 
+    def test_headscale_state_is_persistent_only_on_desktop(self) -> None:
+        for hostname in ("desktop", "deck", "legion", "macbook"):
+            with (self.project_root / f"config/host/{hostname}.toml").open("rb") as stream:
+                config = tomllib.load(stream)
+
+            paths = config.get("persisting_dirs", [])
+            if hostname == "desktop":
+                self.assertEqual(
+                    paths,
+                    ["/etc/headscale", "/var/lib/headscale"],
+                )
+            else:
+                self.assertNotIn("/etc/headscale", paths)
+                self.assertNotIn("/var/lib/headscale", paths)
+
+    def test_headscale_wrapper_and_service_dropin_are_installed_on_desktop(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                setup_apps,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                setup_apps._install_headscale_wrapper("desktop")
+
+            wrapper_path = root / "usr/local/bin/arch-setup-headscale"
+            dropin_path = root / "etc/systemd/system/headscale.service.d/10-bwrap.conf"
+            self.assertEqual(
+                wrapper_path.read_text(),
+                (self.project_root / "app/Headscale.sh").read_text(),
+            )
+            self.assertTrue(wrapper_path.stat().st_mode & 0o111)
+
+            dropin = dropin_path.read_text()
+            self.assertIn(
+                "ExecStart=\nExecStart=/usr/local/bin/arch-setup-headscale",
+                dropin,
+            )
+            self.assertIn(
+                "RestrictNamespaces=mnt user pid ipc uts cgroup",
+                dropin,
+            )
+            self.assertIn(
+                "SystemCallFilter=@system-service @chown @mount @process",
+                dropin,
+            )
+            self.assertIn("AmbientCapabilities=\n", dropin)
+            self.assertIn("CapabilityBoundingSet=\n", dropin)
+
+    def test_headscale_wrapper_is_private_but_keeps_host_network(self) -> None:
+        wrapper = (self.project_root / "app/Headscale.sh").read_text()
+
+        for path in (
+            "/etc/headscale",
+            "/var/lib/headscale",
+            "/run/headscale",
+        ):
+            self.assertIn(path, wrapper)
+        for option in (
+            "--unshare-user",
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--unshare-uts",
+            "--unshare-cgroup",
+            "--cap-drop ALL",
+            "--disable-userns",
+            "--die-with-parent",
+        ):
+            self.assertIn(option, wrapper)
+
+        # Caddy reaches Headscale through its host-loopback listener.
+        self.assertNotIn("--unshare-net", wrapper)
+        self.assertIn("host network namespace shared", wrapper)
+
+    def test_headscale_wrapper_is_removed_from_non_desktop_builds(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            wrapper_path = root / "usr/local/bin/arch-setup-headscale"
+            dropin_path = root / "etc/systemd/system/headscale.service.d/10-bwrap.conf"
+            wrapper_path.parent.mkdir(parents=True)
+            dropin_path.parent.mkdir(parents=True)
+            wrapper_path.write_text("old wrapper\n")
+            dropin_path.write_text("old dropin\n")
+
+            with patch.object(
+                setup_apps,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                setup_apps._install_headscale_wrapper("deck")
+
+            self.assertFalse(wrapper_path.exists())
+            self.assertFalse(dropin_path.exists())
+
     def test_sshd_is_enabled_on_every_host(self) -> None:
         for hostname in ("desktop", "macbook", "legion", "deck"):
             with TemporaryDirectory() as temporary:

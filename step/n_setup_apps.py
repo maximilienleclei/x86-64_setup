@@ -64,6 +64,7 @@ def n_setup_apps(
     _install_codex_wrapper()
     _install_code_wrapper()
     _install_protonvpn_wrapper()
+    _install_headscale_wrapper(hostname)
     _install_nextcloud_wrapper()
     _install_sandboxed_app_wrappers()
     _install_forticlient_wrapper(hostname)
@@ -175,6 +176,40 @@ def _install_protonvpn_wrapper() -> None:
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/ProtonVPN.sh"
     write_file(build_path("/usr/local/bin/protonvpn"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_headscale_wrapper(hostname: HostName) -> None:
+    """Install Headscale's bwrap launcher and service hardening on desktop."""
+    wrapper_path = build_path("/usr/local/bin/arch-setup-headscale")
+    dropin_path = build_path(
+        "/etc/systemd/system/headscale.service.d/10-bwrap.conf"
+    )
+
+    if hostname != "desktop":
+        for path in (wrapper_path, dropin_path):
+            if path.exists() or path.is_symlink():
+                path.unlink()
+        return
+
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/Headscale.sh"
+    write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
+
+    # The package unit already applies strong systemd restrictions.  Its
+    # namespace and syscall filters would prevent bubblewrap from creating its
+    # own mount/user/PID/etc. namespaces, so allow only those bwrap operations
+    # while retaining the rest of the package unit's hardening.
+    dropin = """[Service]
+ExecStart=
+ExecStart=/usr/local/bin/arch-setup-headscale
+AmbientCapabilities=
+CapabilityBoundingSet=
+RestrictNamespaces=
+RestrictNamespaces=mnt user pid ipc uts cgroup
+SystemCallFilter=
+SystemCallFilter=@system-service @chown @mount @process
+"""
+    write_file(dropin_path, dropin)
 
 
 def _install_nextcloud_wrapper() -> None:

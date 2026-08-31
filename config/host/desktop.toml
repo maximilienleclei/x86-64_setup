@@ -8,6 +8,14 @@ gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
+
+# Headscale is a desktop-only service. Keep its configuration and SQLite
+# database in @persist because the active root is restored from @clean at boot.
+persisting_dirs = [
+    "/etc/headscale",
+    "/var/lib/headscale",
+]
+
 [packages]
 core = [
     "amd-ucode",
