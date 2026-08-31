@@ -19,6 +19,7 @@ class CommunicationServiceTests(unittest.TestCase):
                 with (
                     patch.object(enable_services, "chroot") as chroot,
                     patch.object(enable_services, "user_home", return_value=home),
+                    patch.object(enable_services, "write_file"),
                 ):
                     enable_services.i_enable_services("max", hostname)
 
@@ -28,30 +29,59 @@ class CommunicationServiceTests(unittest.TestCase):
                 )
                 self.assertTrue(enabled, hostname)
 
-    def test_kwallet_setup_avoids_chroot_session_dependencies(self) -> None:
+    def test_kwallet_setup_is_deterministic_and_noninteractive(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             with (
                 patch.object(enable_services, "chroot") as chroot,
                 patch.object(enable_services, "user_home", return_value=home),
+                patch.object(enable_services, "write_file") as write_file,
             ):
                 enable_services.i_enable_services("max", "deck")
 
         commands = [call.args[0] for call in chroot.call_args_list]
         self.assertIn(
-            "kwriteconfig6 --file /home/max/.config/kwalletrc "
-            "--group KSecretD --key Enabled true",
-            commands,
-        )
-        self.assertIn(
-            "kwriteconfig6 --file /home/max/.config/kwalletrc "
-            "--group Migration --key MigrateTo3rdParty false",
-            commands,
-        )
-        self.assertIn(
             "chown max:max /home/max/.config/kwalletrc",
             commands,
         )
+        self.assertIn(
+            "runuser -u max -- env HOME=/home/max "
+            "XDG_CONFIG_HOME=/home/max/.config "
+            "XDG_DATA_HOME=/home/max/.local/share "
+            "QT_QPA_PLATFORM=offscreen "
+            "dbus-run-session -- /usr/local/libexec/arch-setup-kwallet --initialize",
+            commands,
+        )
+
+        config_write = next(
+            call
+            for call in write_file.call_args_list
+            if call.args
+            and str(call.args[0]).endswith("/home/max/.config/kwalletrc")
+        )
+        config = config_write.args[1]
+        self.assertIn("Default Wallet=kdewallet", config)
+        self.assertIn("Use One Wallet=true", config)
+        self.assertIn("First Use=false", config)
+        self.assertIn("[KSecretD]\nEnabled=true", config)
+        self.assertIn("[Migration]\nMigrateTo3rdParty=false", config)
+
+        initializer_write = next(
+            call
+            for call in write_file.call_args_list
+            if call.args
+            and str(call.args[0]).endswith("/usr/local/libexec/arch-setup-kwallet")
+        )
+        self.assertEqual(initializer_write.kwargs["mode"], 0o755)
+
+    def test_kwallet_initializer_is_installed_as_a_python_script(self) -> None:
+        initializer = self.project_root / "config/kwallet/initialize.py"
+        content = initializer.read_text()
+
+        self.assertIn("--pam-login", content)
+        self.assertIn("hashlib.pbkdf2_hmac", content)
+        self.assertIn('WALLET_NAME = "kdewallet"', content)
+        self.assertIn("QT_QPA_PLATFORM", content)
 
     def test_sddm_does_not_start_a_competing_gnome_keyring(self) -> None:
         with TemporaryDirectory() as temporary:
