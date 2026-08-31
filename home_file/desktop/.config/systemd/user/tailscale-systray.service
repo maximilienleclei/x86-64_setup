@@ -1,0 +1,16 @@
+[Unit]
+Description=Tailscale System Tray
+Documentation=https://tailscale.com/docs/
+Requires=dbus.service
+After=dbus.service
+PartOf=default.target
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u
+ExecStart=/usr/bin/tailscale systray
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

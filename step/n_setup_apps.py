@@ -65,6 +65,7 @@ def n_setup_apps(
     _install_code_wrapper()
     _install_protonvpn_wrapper()
     _install_tailscaled_wrapper(hostname)
+    _install_tailscale_systray(username, hostname)
     _install_nextcloud_wrapper()
     _install_sandboxed_app_wrappers()
     _install_forticlient_wrapper(hostname)
@@ -213,6 +214,37 @@ SystemCallFilter=
 SystemCallFilter=@system-service @chown @mount @process
 """
     write_file(dropin_path, dropin)
+
+
+def _install_tailscale_systray(username: str, hostname: HostName) -> None:
+    """Install the desktop Tailscale tray as a persistent user service."""
+    home = user_home(username)
+    service_path = home / ".config/systemd/user/tailscale-systray.service"
+    wants_path = home / (
+        ".config/systemd/user/default.target.wants/tailscale-systray.service"
+    )
+    legacy_autostart_path = home / ".config/autostart/tailscale-systray.desktop"
+
+    if hostname != "desktop":
+        for path in (service_path, wants_path, legacy_autostart_path):
+            if path.exists() or path.is_symlink():
+                path.unlink()
+        return
+
+    project_root = Path(__file__).parent.parent
+    service_src = project_root / (
+        "home_file/desktop/.config/systemd/user/tailscale-systray.service"
+    )
+    write_file(service_path, service_src.read_text())
+
+    wants_path.parent.mkdir(parents=True, exist_ok=True)
+    if wants_path.exists() or wants_path.is_symlink():
+        wants_path.unlink()
+    wants_path.symlink_to("../tailscale-systray.service")
+
+    # Remove the older XDG autostart entry so the tray is not launched twice.
+    if legacy_autostart_path.exists() or legacy_autostart_path.is_symlink():
+        legacy_autostart_path.unlink()
 
 
 def _install_nextcloud_wrapper() -> None:

@@ -196,16 +196,48 @@ class CommunicationAppTests(unittest.TestCase):
             else:
                 self.assertNotIn("/var/lib/tailscale", paths)
 
-    def test_tailscale_systray_autostarts_only_on_desktop(self) -> None:
-        tray_path = (
-            self.project_root
-            / "home_file/desktop/.config/autostart/tailscale-systray.desktop"
-        )
-        tray = tray_path.read_text()
+    def test_tailscale_systray_is_a_desktop_user_service(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            with patch.object(setup_apps, "user_home", return_value=home):
+                setup_apps._install_tailscale_systray("max", "desktop")
 
-        self.assertIn("Exec=/usr/bin/tailscale systray", tray)
-        self.assertIn("X-KDE-autostart-phase=2", tray)
-        self.assertNotIn("sudo", tray)
+            service_path = home / ".config/systemd/user/tailscale-systray.service"
+            wants_path = home / (
+                ".config/systemd/user/default.target.wants/tailscale-systray.service"
+            )
+            service = service_path.read_text()
+
+            self.assertIn("ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u", service)
+            self.assertIn("ExecStart=/usr/bin/tailscale systray", service)
+            self.assertIn("Restart=on-failure", service)
+            self.assertTrue(wants_path.is_symlink())
+            self.assertEqual(wants_path.readlink(), Path("../tailscale-systray.service"))
+            self.assertFalse(
+                (home / ".config/autostart/tailscale-systray.desktop").exists()
+            )
+
+    def test_tailscale_systray_setup_is_removed_from_non_desktop_builds(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            service_path = home / ".config/systemd/user/tailscale-systray.service"
+            wants_path = home / (
+                ".config/systemd/user/default.target.wants/tailscale-systray.service"
+            )
+            autostart_path = home / ".config/autostart/tailscale-systray.desktop"
+            for path in (service_path, wants_path, autostart_path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if path == wants_path:
+                    path.symlink_to("../tailscale-systray.service")
+                else:
+                    path.write_text("legacy\n")
+
+            with patch.object(setup_apps, "user_home", return_value=home):
+                setup_apps._install_tailscale_systray("max", "deck")
+
+            self.assertFalse(service_path.exists())
+            self.assertFalse(wants_path.exists())
+            self.assertFalse(autostart_path.exists())
 
     def test_sshd_is_enabled_on_every_host(self) -> None:
         for hostname in ("desktop", "macbook", "legion", "deck"):

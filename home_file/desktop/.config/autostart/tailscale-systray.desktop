@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Tailscale
-Comment=Manage the Tailscale connection
-Exec=/usr/bin/tailscale systray
-Terminal=false
-X-KDE-autostart-phase=2
