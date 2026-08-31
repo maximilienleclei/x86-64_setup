@@ -125,6 +125,15 @@ class DolphinPlacesTests(unittest.TestCase):
         self.assertEqual(places_width, 220)
         self.assertNotIn("RestorePositionForNextInstance", state)
 
+    def test_desktop_dolphin_icon_labels_use_huge_width(self) -> None:
+        config_path = (
+            Path(__file__).parents[1] / "home_file/desktop/.config/dolphinrc"
+        )
+        config = config_path.read_text()
+
+        self.assertIn("[IconsMode]", config)
+        self.assertIn("TextWidthIndex=3", config)
+
 
 if __name__ == "__main__":
     unittest.main()

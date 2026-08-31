@@ -1,0 +1,3 @@
+[IconsMode]
+# Give long folder and file names more room in Dolphin's main icon view.
+TextWidthIndex=3
