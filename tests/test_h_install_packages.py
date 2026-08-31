@@ -1,4 +1,5 @@
 import importlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,6 +82,24 @@ class PackageInstallTests(unittest.TestCase):
         self.assertIn('OSSL_PROVIDER_try_load(nullptr, "default", 1);', patch_text)
         self.assertNotIn("SKIP", pkgbuild)
 
+    def test_azahar_recipe_uses_bundled_unavailable_dependencies(self) -> None:
+        pkgbuild = (
+            Path(__file__).parent.parent / "package/azahar-git/PKGBUILD"
+        ).read_text()
+
+        for source_name in (
+            '"$_pkgbase-cpp-jwt::git+https://github.com/arun11299/cpp-jwt.git"',
+            '"$_pkgbase-cubeb::git+https://github.com/mozilla/cubeb.git"',
+            '"$_pkgbase-vma::git+https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git"',
+        ):
+            self.assertIn(source_name, pkgbuild)
+        for option in (
+            "DISABLE_SYSTEM_CPP_JWT=ON",
+            "DISABLE_SYSTEM_CUBEB=ON",
+            "DISABLE_SYSTEM_VMA=ON",
+        ):
+            self.assertIn(option, pkgbuild)
+
     def test_qca_compatibility_build_copies_and_installs_local_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -88,6 +107,16 @@ class PackageInstallTests(unittest.TestCase):
             source.mkdir()
             (source / "PKGBUILD").write_text("pkgname=qca-qt6\n")
             build_root = root / "build"
+
+            def build_package(_command: str, _username: str) -> None:
+                artifact_dir = (
+                    build_root
+                    / "var/cache/arch-setup/local-packages/packages/qca-qt6"
+                )
+                artifact_dir.mkdir(parents=True, exist_ok=True)
+                (
+                    artifact_dir / "qca-qt6-2.3.10-8.1-x86_64.pkg.tar.zst"
+                ).write_text("package")
 
             with (
                 patch.object(h_install_packages, "_QCA_PACKAGE_SOURCE", source),
@@ -97,7 +126,11 @@ class PackageInstallTests(unittest.TestCase):
                     side_effect=lambda path: build_root / path.lstrip("/"),
                 ),
                 patch.object(h_install_packages, "chroot") as chroot,
-                patch.object(h_install_packages, "chroot_user") as chroot_user,
+                patch.object(
+                    h_install_packages,
+                    "chroot_user",
+                    side_effect=build_package,
+                ) as chroot_user,
                 patch.object(h_install_packages.shutil, "rmtree") as rmtree,
                 patch.object(
                     h_install_packages,
@@ -111,15 +144,65 @@ class PackageInstallTests(unittest.TestCase):
             self.assertEqual((target / "PKGBUILD").read_text(), "pkgname=qca-qt6\n")
             chroot.assert_any_call("chown -R max:max /var/tmp/arch-setup-qca-qt6")
             chroot.assert_any_call(
-                "sh -c 'pacman -U --noconfirm "
-                "/var/tmp/arch-setup-qca-qt6/qca-qt6-*.pkg.tar.zst'"
+                "pacman -U --noconfirm "
+                "/var/cache/arch-setup/local-packages/packages/qca-qt6/"
+                "qca-qt6-2.3.10-8.1-x86_64.pkg.tar.zst"
             )
             rmtree.assert_called_once_with(target, ignore_errors=True)
             chroot_user.assert_called_once_with(
                 "cd /var/tmp/arch-setup-qca-qt6 && "
-                "makepkg --cleanbuild --syncdeps --noconfirm",
+                "SRCDEST=/var/cache/arch-setup/local-packages/sources/qca-qt6 "
+                "PKGDEST=/var/cache/arch-setup/local-packages/packages/qca-qt6 "
+                "makepkg --cleanbuild --force --syncdeps --noconfirm",
                 "max",
             )
+
+    def test_local_package_cache_reuses_matching_static_build(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            (source / "PKGBUILD").write_text("pkgname=example\n")
+            build_root = root / "build"
+            artifact_dir = (
+                build_root
+                / "var/cache/arch-setup/local-packages/packages/example"
+            )
+            artifact_dir.mkdir(parents=True)
+            artifact = artifact_dir / "example-1-1-x86_64.pkg.tar.zst"
+            artifact.write_text("package")
+            (artifact_dir / ".arch-setup-cache.json").write_text(
+                json.dumps(
+                    {
+                        "artifacts": [artifact.name],
+                        "recipe_hash": h_install_packages._recipe_digest(source),
+                    }
+                )
+            )
+
+            with (
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(h_install_packages, "chroot") as chroot,
+                patch.object(h_install_packages, "chroot_user") as chroot_user,
+            ):
+                h_install_packages._build_or_install_local_package(
+                    source,
+                    "example",
+                    "max",
+                    cache_name="example",
+                    work_target="/var/tmp/arch-setup-local-packages/example",
+                )
+
+            chroot.assert_called_once_with(
+                "pacman -U --noconfirm "
+                "/var/cache/arch-setup/local-packages/packages/example/"
+                "example-1-1-x86_64.pkg.tar.zst"
+            )
+            chroot_user.assert_not_called()
 
     def test_qca_compatibility_build_skips_newer_distribution_package(self) -> None:
         with patch.object(

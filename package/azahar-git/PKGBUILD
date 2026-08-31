@@ -16,8 +16,6 @@ makedepends=(
 	'boost'
 	'boost-libs'
 	'cmake'
-	'cpp-jwt'
-	'cubeb'
 	'ffmpeg4.4'
 	'fmt'
 	'git'
@@ -37,7 +35,6 @@ makedepends=(
 	'sdl2'
 	'spirv-headers'
 	'vulkan-headers'
-	'vulkan-memory-allocator'
 	'zydis'
 )
 checkdepends=('catch2')
@@ -49,6 +46,9 @@ source=(
 	"$_pkgbase-mcl::git+https://github.com/azahar-emu/mcl.git"
 	"$_pkgbase-sirit::git+https://github.com/azahar-emu/sirit.git"
 	"$_pkgbase-soundtouch::git+https://github.com/azahar-emu/soundtouch.git"
+	"$_pkgbase-cpp-jwt::git+https://github.com/arun11299/cpp-jwt.git"
+	"$_pkgbase-cubeb::git+https://github.com/mozilla/cubeb.git"
+	"$_pkgbase-vma::git+https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git"
 	"dds-ktx::git+https://github.com/septag/dds-ktx.git"
 	"faad2::git+https://github.com/knik0/faad2.git"
 	"libretro-common::git+https://github.com/libretro/libretro-common.git"
@@ -59,7 +59,8 @@ source=(
 	"xxhash::git+https://github.com/Cyan4973/xxHash.git"
 	"zstd::git+https://github.com/facebook/zstd.git"
 )
-b2sums=('SKIP'{,,,,,,,,,,,,,,,})
+b2sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
+	'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 pkgver() {
 	cd $_pkgbase
@@ -75,11 +76,14 @@ prepare() {
 	git config submodule.externals/libretro-common.url ../libretro-common
 	git config submodule.externals/xxHash.url ../xxhash
 	git config submodule.faad2.url ../faad2
+	git config submodule.cpp-jwt.url ../$_pkgbase-cpp-jwt
+	git config submodule.cubeb.url ../$_pkgbase-cubeb
 	git config submodule.lodepng.url ../lodepng
 	git config submodule.nihstro.url ../nihstro
 	git config submodule.sirit.url ../$_pkgbase-sirit
 	git config submodule.soundtouch.url ../$_pkgbase-soundtouch
 	git config submodule.teakra.url ../teakra
+	git config submodule.vma.url ../$_pkgbase-vma
 	git config submodule.xbyak.url ../xbyak
 	git config submodule.zstd.url ../zstd
 	git -c protocol.file.allow=always submodule update
@@ -111,7 +115,11 @@ build() {
 		-D ENABLE_LTO=OFF
 		-D ENABLE_ROOM_STANDALONE=OFF
 		-D ENABLE_TESTS="$CHECKFUNC"
+		-D DISABLE_SYSTEM_CPP_JWT=ON
+		-D DISABLE_SYSTEM_CUBEB=ON
 		-D USE_SYSTEM_LIBS=ON
+		-D DISABLE_SYSTEM_VMA=ON
+		-D USE_SANITIZERS=OFF
 		-W no-dev
 	)
 	local flags

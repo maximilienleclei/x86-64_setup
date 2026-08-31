@@ -8,6 +8,7 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",
     "/var/cache/pacman/pkg",
+    "/var/cache/arch-setup/local-packages",
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",

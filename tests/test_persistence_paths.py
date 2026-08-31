@@ -14,6 +14,12 @@ class PersistencePathTests(unittest.TestCase):
     def test_persists_downloads(self) -> None:
         self.assertIn("~/Downloads", load_config("desktop").persisting_dirs)
 
+    def test_persists_local_package_build_cache(self) -> None:
+        self.assertIn(
+            "/var/cache/arch-setup/local-packages",
+            load_config("desktop").persisting_dirs,
+        )
+
     def test_migrates_legacy_dropbox_state_into_app_home(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
