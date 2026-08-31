@@ -9,6 +9,25 @@ h_install_packages = importlib.import_module("step.h_install_packages")
 
 
 class PackageInstallTests(unittest.TestCase):
+    def test_package_install_prepares_paru_state_directory(self) -> None:
+        with (
+            patch.object(h_install_packages, "_mount_cache_dirs"),
+            patch.object(h_install_packages, "chroot") as chroot,
+            patch.object(h_install_packages, "_paru_install"),
+            patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
+            patch.object(
+                h_install_packages,
+                "_install_qca_openssl_compatibility_package",
+            ),
+        ):
+            h_install_packages.h_install_packages([], "max")
+
+        chroot.assert_any_call("mkdir -p /home/max/.local/state")
+        chroot.assert_any_call(
+            "chown -R max:max /home/max/.cache/paru/clone "
+            "/home/max/.cache/pip /home/max/.local/state"
+        )
+
     def test_qca_package_recipe_contains_default_provider_fix(self) -> None:
         package_dir = Path(__file__).parent.parent / "package/qca-qt6"
         pkgbuild = (package_dir / "PKGBUILD").read_text()
