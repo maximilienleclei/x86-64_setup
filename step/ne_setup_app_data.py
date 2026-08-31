@@ -58,7 +58,9 @@ def _setup_apollo(username: str) -> None:
     app_config.mkdir(parents=True, exist_ok=True)
     # Apollo's udev rules grant virtual input devices to this group.
     chroot(f"usermod --append --groups input {username}")
-    chroot(f"chown -R {username}:{username} {app_home}")
+    # ``app_home`` is a host-side build path (under /mnt/build), while
+    # ``chroot`` resolves absolute paths from the target root.
+    chroot(f"chown -R {username}:{username} /home/{username}/app/Apollo")
 
 
 def _setup_ludusavi(username: str) -> None:

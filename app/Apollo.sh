@@ -19,6 +19,12 @@ fi
 
 mkdir -p "$apollo_config" "$steam_home"
 
+apollo_binary="$(readlink -f /usr/bin/apollo 2>/dev/null || true)"
+if [ -z "$apollo_binary" ] || [ ! -x "$apollo_binary" ]; then
+    echo "Apollo executable is not installed at /usr/bin/apollo." >&2
+    exit 1
+fi
+
 display_binds=()
 capture_args=()
 wayland_socket=""
@@ -160,7 +166,7 @@ exec /usr/bin/bwrap \
     --ro-bind /usr/lib /usr/lib \
     --ro-bind /usr/share /usr/share \
     "${command_binds[@]}" \
-    --ro-bind /usr/bin/apollo-0.4.8 /usr/bin/apollo \
+    --ro-bind "$apollo_binary" /usr/bin/apollo \
     --symlink /usr/lib /lib \
     --symlink /usr/lib /lib64 \
     --symlink /usr/bin /bin \
