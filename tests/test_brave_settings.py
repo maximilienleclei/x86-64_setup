@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-setup_apps = importlib.import_module("step.n_setup_apps")
+setup_apps = importlib.import_module("step.nc_setup_brave")
 
 
 class BraveSettingsTests(unittest.TestCase):

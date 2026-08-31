@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import call, patch
 
 
-setup_apps = importlib.import_module("step.n_setup_apps")
+setup_apps = importlib.import_module("step.nb_setup_app_services")
 enable_services = importlib.import_module("step.i_enable_services")
 
 

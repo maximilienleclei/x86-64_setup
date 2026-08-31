@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 
 enable_services = importlib.import_module("step.i_enable_services")
-setup_apps = importlib.import_module("step.n_setup_apps")
+setup_apps = importlib.import_module("step.nb_setup_app_services")
+app_data = importlib.import_module("step.ne_setup_app_data")
 
 
 class CommunicationAppTests(unittest.TestCase):
@@ -384,7 +385,7 @@ class CommunicationAppTests(unittest.TestCase):
             self.assertIn(f"Icon={icon}", desktop)
 
     def test_vendor_desktop_cleanup_leaves_kde_connect_daemon_autostart(self) -> None:
-        source = (self.project_root / "step/n_setup_apps.py").read_text()
+        source = (self.project_root / "step/nf_cleanup_app_files.py").read_text()
 
         for filename in ("signal.desktop", "wechat.desktop", "org.kde.kdeconnect.app.desktop"):
             self.assertIn(f'"{filename}"', source)
@@ -393,8 +394,8 @@ class CommunicationAppTests(unittest.TestCase):
     def test_persistent_homes_are_created_for_all_gui_clients(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
-            with patch.object(setup_apps, "user_home", return_value=home):
-                setup_apps._create_app_directories("max")
+            with patch.object(app_data, "user_home", return_value=home):
+                app_data._create_app_directories("max")
 
             for app in ("KDEConnect", "Signal", "WeChat"):
                 self.assertTrue((home / f"app/{app}").is_dir(), app)

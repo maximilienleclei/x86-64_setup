@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 
 brave_web_apps = importlib.import_module("util.brave_web_apps")
-setup_apps = importlib.import_module("step.n_setup_apps")
+setup_apps = importlib.import_module("step.nc_setup_brave")
 
 
 class BraveWebAppTests(unittest.TestCase):

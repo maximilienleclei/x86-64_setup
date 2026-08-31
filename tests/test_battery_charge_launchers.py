@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-hardware = importlib.import_module("step.l_configure_hardware")
+hardware = importlib.import_module("step.la_configure_battery")
 
 
 class BatteryChargeLauncherTests(unittest.TestCase):

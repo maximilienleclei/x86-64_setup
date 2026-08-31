@@ -1,0 +1,101 @@
+import errno
+import logging
+from pathlib import Path
+
+from util.shell import build_path, write_file
+
+logger = logging.getLogger(__name__)
+
+_SANDBOXED_APP_WRAPPERS = {
+    "arch-setup-proton-pass": "app/ProtonPass.sh",
+    "arch-setup-signal": "app/Signal.sh",
+    "signal-desktop": "app/Signal.sh",
+    "arch-setup-wechat": "app/WeChat.sh",
+    "wechat": "app/WeChat.sh",
+    "arch-setup-kdeconnect": "app/KDEConnect.sh",
+    "kdeconnect-app": "app/KDEConnect.sh",
+    "arch-setup-steam": "app/Steam.sh",
+    "arch-setup-cemu": "app/emulator/Cemu.sh",
+    "arch-setup-rpcs3": "app/emulator/RPCS3.sh",
+    "arch-setup-retroarch": "app/emulator/RetroArch.sh",
+    "arch-setup-ryujinx": "app/emulator/Ryujinx.sh",
+    "arch-setup-shadps4": "app/emulator/ShadPS4.sh",
+    "arch-setup-qbittorrent": "app/qBittorrent.sh",
+    "arch-setup-jellyfin": "app/Jellyfin.sh",
+}
+def _make_app_scripts_executable() -> None:
+    """Restore executable bits when the payload allows source-file changes.
+
+    The live ISO payload is normally mounted read-only.  The installed wrapper
+    files receive mode 0755 in ``write_file()``, so a read-only source payload
+    must not abort the build here.
+    """
+    project_root = Path(__file__).parent.parent
+    app_dir = project_root / "app"
+    for sh_file in app_dir.rglob("*.sh"):
+        if sh_file.stat().st_mode & 0o111 == 0o111:
+            continue
+        try:
+            sh_file.chmod(0o755)
+        except OSError as error:
+            if error.errno in {errno.EACCES, errno.EPERM, errno.EROFS}:
+                logger.warning(
+                    "Could not set executable bit on read-only payload file %s; "
+                    "installed copies set their own mode",
+                    sh_file,
+                )
+                continue
+            raise
+
+
+def _install_claude_wrapper() -> None:
+    """Install the app-local Claude Code wrapper to /usr/local/bin/claude."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/claude.sh"
+    write_file(build_path("/usr/local/bin/claude"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_codex_wrapper() -> None:
+    """Install the app-local Codex CLI wrapper to /usr/local/bin/codex."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/codex.sh"
+    write_file(build_path("/usr/local/bin/codex"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_code_wrapper() -> None:
+    """Install VSCodium wrapper to /usr/local/bin/ so 'code .' opens VSCodium."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/VSCodium.sh"
+    write_file(build_path("/usr/local/bin/code"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_protonvpn_wrapper() -> None:
+    """Install ProtonVPN wrapper to /usr/local/bin/protonvpn."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/ProtonVPN.sh"
+    write_file(build_path("/usr/local/bin/protonvpn"), wrapper_src.read_text(), mode=0o755)
+
+
+def _install_nextcloud_wrapper() -> None:
+    """Install Nextcloud wrappers to /usr/local/bin."""
+    project_root = Path(__file__).parent.parent
+    wrapper_src = project_root / "app/Nextcloud.sh"
+    write_file(build_path("/usr/local/bin/nextcloud"), wrapper_src.read_text(), mode=0o755)
+    open_url_src = project_root / "app/NextcloudOpenURL.sh"
+    write_file(
+        build_path("/usr/local/bin/nextcloud-open-url"),
+        open_url_src.read_text(),
+        mode=0o755,
+    )
+
+
+def _install_sandboxed_app_wrappers() -> None:
+    """Install wrappers whose launchers must not depend on the source checkout."""
+    project_root = Path(__file__).parent.parent
+    for command, relative_source in _SANDBOXED_APP_WRAPPERS.items():
+        wrapper_src = project_root / relative_source
+        write_file(
+            build_path(f"/usr/local/bin/{command}"),
+            wrapper_src.read_text(),
+            mode=0o755,
+        )

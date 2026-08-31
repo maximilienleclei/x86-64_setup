@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 
-places = importlib.import_module("step.o_configure_session")
+places = importlib.import_module("step.of_configure_dolphin_places")
 partition = importlib.import_module("step.a_wipe_partition_format")
 
 

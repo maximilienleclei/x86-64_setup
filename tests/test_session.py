@@ -8,7 +8,12 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 
-session = importlib.import_module("step.o_configure_session")
+display = importlib.import_module("step.ob_configure_display")
+plasma_panel = importlib.import_module("step.oc_configure_plasma_panel")
+plasma_weather = importlib.import_module("step.od_configure_plasma_weather")
+plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
+sddm = importlib.import_module("step.oa_configure_sddm")
+gamemode = importlib.import_module("step.og_configure_gamemode")
 
 
 class SessionConfigurationTests(unittest.TestCase):
@@ -16,11 +21,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                display,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_aoc_brightness("desktop")
+                display._setup_aoc_brightness("desktop")
 
             script = (
                 build_root / "usr/local/bin/arch-setup-aoc-brightness"
@@ -53,11 +58,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                display,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_aoc_brightness("macbook")
+                display._setup_aoc_brightness("macbook")
 
             self.assertFalse(
                 (build_root / "usr/local/bin/arch-setup-aoc-brightness").exists()
@@ -66,12 +71,21 @@ class SessionConfigurationTests(unittest.TestCase):
     def test_configures_toronto_weather_widget(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
-            with patch.object(
-                session,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            with (
+                patch.object(
+                    plasma_weather,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(
+                    plasma_settings,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(plasma_settings, "chroot"),
+            ):
+                plasma_weather._setup_weather_widget_repair("desktop")
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             weather_script = (
                 build_root
@@ -126,11 +140,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_weather,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_weather_widget_repair("deck")
+                plasma_weather._setup_weather_widget_repair("deck")
 
             weather_script = build_root / "usr/local/bin/arch-setup-weather-widget"
             weather_service = (
@@ -145,11 +159,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             cleanup_script = (
                 build_root
@@ -171,11 +185,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             media_controller_script = (
                 build_root
@@ -198,11 +212,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             notification_script = (
                 build_root
@@ -218,11 +232,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             power_script = (
                 build_root
@@ -238,11 +252,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             power_script = (
                 build_root
@@ -268,11 +282,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "legion")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "legion")
 
             power_script = (
                 build_root
@@ -286,11 +300,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             kdeconnect_script = (
                 build_root
@@ -315,11 +329,11 @@ class SessionConfigurationTests(unittest.TestCase):
             legacy_link = legacy_wants_dir / "arch-setup-plasma-panel.service"
             legacy_link.symlink_to("../arch-setup-plasma-panel.service")
             with patch.object(
-                session,
+                plasma_panel,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_plasma_panel_repair("desktop")
+                plasma_panel._setup_plasma_panel_repair("desktop")
 
             display_ready_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-display-ready"
@@ -390,11 +404,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_panel,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_plasma_panel_repair("deck")
+                plasma_panel._setup_plasma_panel_repair("deck")
 
             display_ready_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-display-ready"
@@ -410,11 +424,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                plasma_settings,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
-            ), patch.object(session, "chroot"):
-                session._setup_kde_settings("max", "desktop")
+            ), patch.object(plasma_settings, "chroot"):
+                plasma_settings._setup_kde_settings("max", "desktop")
 
             launcher_script = (
                 build_root
@@ -436,8 +450,8 @@ class SessionConfigurationTests(unittest.TestCase):
         self.assertNotIn('writeEntry("plugin", flatLauncher)', launcher_script)
 
     def test_disables_idle_screen_locking(self) -> None:
-        with patch.object(session, "chroot") as chroot:
-            session._disable_idle_screen_lock("max")
+        with patch.object(plasma_settings, "chroot") as chroot:
+            plasma_settings._disable_idle_screen_lock("max")
 
         self.assertEqual(
             [call.args[0] for call in chroot.call_args_list],
@@ -453,11 +467,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                sddm,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_sddm_autologin(
+                sddm._setup_sddm_autologin(
                     "max", "/usr/share/wayland-sessions/plasma.desktop"
                 )
 
@@ -491,11 +505,11 @@ class SessionConfigurationTests(unittest.TestCase):
             legacy_desktop.write_text("legacy desktop entry\n")
 
             with patch.object(
-                session,
+                gamemode,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_gamemode_sessions("deck", "max")
+                gamemode._setup_gamemode_sessions("deck", "max")
 
             self.assertFalse(legacy_script.exists())
             self.assertFalse(legacy_desktop.exists())
@@ -504,11 +518,11 @@ class SessionConfigurationTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
             with patch.object(
-                session,
+                gamemode,
                 "build_path",
                 side_effect=lambda path: build_root / path.lstrip("/"),
             ):
-                session._setup_desktop_gamemode_sessions("max")
+                gamemode._setup_desktop_gamemode_sessions("max")
 
             generated_scripts = (
                 build_root / "usr/local/bin/gamemode-aoc",

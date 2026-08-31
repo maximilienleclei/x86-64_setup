@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
-hardware = importlib.import_module("step.l_configure_hardware")
+hardware = importlib.import_module("step.la_configure_battery")
+desktop_io = importlib.import_module("step.lb_configure_desktop_io")
+logind = importlib.import_module("step.ld_configure_logind")
 
 
 class HardwareTests(unittest.TestCase):
@@ -13,11 +15,11 @@ class HardwareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             with patch.object(
-                hardware,
+                logind,
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ):
-                hardware._setup_laptop_logind()
+                logind._setup_laptop_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/no-sleep.conf"
@@ -32,11 +34,11 @@ class HardwareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             with patch.object(
-                hardware,
+                logind,
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ):
-                hardware._setup_power_button_logind()
+                logind._setup_power_button_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/power-button.conf"
@@ -180,11 +182,11 @@ class HardwareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             with patch.object(
-                hardware,
+                desktop_io,
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ):
-                hardware._disable_external_wifi()
+                desktop_io._disable_external_wifi()
 
             config = (
                 root / "etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
@@ -199,11 +201,11 @@ class HardwareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             with patch.object(
-                hardware,
+                desktop_io,
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ):
-                hardware._disable_external_autosuspend()
+                desktop_io._disable_external_autosuspend()
 
             rule = (
                 root / "etc/udev/rules.d/63-disable-edimax-autosuspend.rules"

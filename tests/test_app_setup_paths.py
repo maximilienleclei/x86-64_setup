@@ -6,7 +6,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-setup_apps = importlib.import_module("step.n_setup_apps")
+app_wrappers = importlib.import_module("step.na_setup_app_wrappers")
+app_data = importlib.import_module("step.ne_setup_app_data")
+dropbox = importlib.import_module("step.nd_setup_dropbox")
+cleanup = importlib.import_module("step.nf_cleanup_app_files")
 
 
 class AppSetupPathTests(unittest.TestCase):
@@ -31,9 +34,9 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-jellyfin": "app/Jellyfin.sh",
         }
 
-        self.assertEqual(set(setup_apps._SANDBOXED_APP_WRAPPERS), set(expected))
+        self.assertEqual(set(app_wrappers._SANDBOXED_APP_WRAPPERS), set(expected))
         for command, source in expected.items():
-            self.assertEqual(setup_apps._SANDBOXED_APP_WRAPPERS[command], source)
+            self.assertEqual(app_wrappers._SANDBOXED_APP_WRAPPERS[command], source)
             self.assertTrue((self.project_root / source).is_file())
 
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
@@ -66,11 +69,11 @@ class AppSetupPathTests(unittest.TestCase):
             package_entry.write_text("[Desktop Entry]\nName=RetroArch\n")
 
             with patch.object(
-                setup_apps,
+                cleanup,
                 "build_path",
                 side_effect=lambda path: Path(temp_dir) / path.lstrip("/"),
             ):
-                setup_apps._remove_sandboxed_apps_dot_desktop_files()
+                cleanup._remove_sandboxed_apps_dot_desktop_files()
 
             self.assertFalse(package_entry.exists())
 
@@ -90,7 +93,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertNotIn("video_game", content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        source = (self.project_root / "step/n_setup_apps.py").read_text()
+        source = (self.project_root / "step/ne_setup_app_data.py").read_text()
 
         for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
             self.assertIn(f'"{emulator}"', source)
@@ -121,8 +124,8 @@ class AppSetupPathTests(unittest.TestCase):
             update_tmp.mkdir()
             (update_tmp / "marker").write_text("tmp")
 
-            with patch.object(setup_apps, "user_home", return_value=home):
-                setup_apps._setup_dropbox_state_paths("max")
+            with patch.object(dropbox, "user_home", return_value=home):
+                dropbox._setup_dropbox_state_paths("max")
 
             for state_dir in (".dropbox", ".dropbox-dist"):
                 state_path = home / state_dir
@@ -158,17 +161,16 @@ class AppSetupPathTests(unittest.TestCase):
             user_wants_path.symlink_to("/usr/lib/systemd/user/dropbox.service")
 
             with (
-                patch.object(setup_apps, "user_home", return_value=home),
+                patch.object(dropbox, "user_home", return_value=home),
                 patch.object(
-                    setup_apps,
+                    dropbox,
                     "build_path",
                     side_effect=lambda path: root / path.lstrip("/"),
                 ),
-                patch.object(setup_apps, "chroot"),
             ):
-                setup_apps._install_dropbox_wrapper("max")
-                setup_apps._install_dropbox_browser_wrapper("max")
-                setup_apps._setup_dropbox_autostart("max")
+                dropbox._install_dropbox_wrapper("max")
+                dropbox._install_dropbox_browser_wrapper("max")
+                dropbox._setup_dropbox_autostart("max")
 
             wrapper = (root / "usr/local/bin/dropbox").read_text()
             self.assertIn('dropbox_home="/home/max/app/Dropbox"', wrapper)
@@ -245,7 +247,12 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertIn("--cap-drop ALL", wrapper)
 
     def test_qbittorrent_uses_native_gui_and_tray_settings(self) -> None:
-        source = (self.project_root / "step/n_setup_apps.py").read_text()
+        source = "\n".join(
+            (
+                (self.project_root / "step/ne_setup_app_data.py").read_text(),
+                (self.project_root / "step/na_setup_app_wrappers.py").read_text(),
+            )
+        )
         base_config = (self.project_root / "config/base.toml").read_text()
         self.assertIn('"qbittorrent",', base_config)
         self.assertIn(
@@ -268,7 +275,7 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertNotIn("--unshare-net", wrapper)
 
     def test_generated_services_use_installed_wrappers(self) -> None:
-        source = (self.project_root / "step/n_setup_apps.py").read_text()
+        source = (self.project_root / "step/nb_setup_app_services.py").read_text()
         self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
