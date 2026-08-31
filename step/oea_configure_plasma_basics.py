@@ -1,6 +1,14 @@
 from util.shell import HostName, build_path, chroot, write_file
 
 
+_CRITICAL_BATTERY_LEVEL = 25
+_CRITICAL_BATTERY_ACTIONS = {
+    "macbook": 8,  # PowerDevil::PowerButtonAction::Shutdown
+    "legion": 1,  # PowerDevil::PowerButtonAction::Sleep
+    "deck": 1,  # PowerDevil::PowerButtonAction::Sleep
+}
+
+
 def _setup_plasma_basics(
     username: str,
     hostname: HostName,
@@ -73,10 +81,6 @@ def _setup_plasma_basics(
             )
             chroot_fn(
                 f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
-                f"--group {profile} --group SuspendAndShutdown --key SleepMode 1"
-            )
-            chroot_fn(
-                f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
                 f"--group {profile} --group SuspendAndShutdown "
                 "--key InhibitLidActionWhenExternalMonitorPresent false"
             )
@@ -85,6 +89,20 @@ def _setup_plasma_basics(
                 f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
                 f"--group {profile} --group SuspendAndShutdown --key LidAction 8"
             )
+
+        if hostname in ("legion", "deck"):
+            # Critical-battery Sleep uses the sleep mode of the active
+            # PowerDevil profile. Keep it on suspend-to-RAM for every profile.
+            chroot_fn(
+                f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
+                f"--group {profile} --group SuspendAndShutdown --key SleepMode 1"
+            )
+
+    _configure_critical_battery_action(
+        username,
+        hostname,
+        chroot_fn=chroot_fn,
+    )
 
     # Night Color (blue light filter, 2500K from 6pm to 7am)
     for key, value in (
@@ -130,6 +148,29 @@ for (var i = 0; i < allDesktops.length; i++) {
     )
     updates_dir.mkdir(parents=True, exist_ok=True)
     write_file_fn(updates_dir / "set_bing_wallpaper.js", potd_script)
+
+
+def _configure_critical_battery_action(
+    username: str,
+    hostname: HostName,
+    *,
+    chroot_fn=chroot,
+) -> None:
+    """Set the host's critical-battery action and its 25% trigger level."""
+    action = _CRITICAL_BATTERY_ACTIONS.get(hostname)
+    if action is None:
+        return
+
+    # PowerDevil's critical-battery notification gives the user 60 seconds
+    # and a Cancel action before it performs Sleep or Shutdown.
+    for key, value in (
+        ("BatteryCriticalLevel", _CRITICAL_BATTERY_LEVEL),
+        ("BatteryCriticalAction", action),
+    ):
+        chroot_fn(
+            f"sudo -u {username} kwriteconfig6 --file powerdevilrc "
+            f"--group BatteryManagement --key {key} {value}"
+        )
 
 
 def _disable_idle_screen_lock(username: str, *, chroot_fn=chroot) -> None:

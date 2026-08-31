@@ -53,6 +53,64 @@ class SessionSystemConfigurationTests(unittest.TestCase):
 
         self.assertNotIn("--key LidAction 1", power_commands)
 
+    def test_supported_hosts_configure_cancelable_critical_battery_actions(self) -> None:
+        expected_actions = {
+            "deck": 1,
+            "legion": 1,
+            "macbook": 8,
+        }
+        for hostname, action in expected_actions.items():
+            commands: list[str] = []
+            with TemporaryDirectory() as temporary:
+                build_root = Path(temporary)
+                plasma_basics._setup_plasma_basics(
+                    "max",
+                    hostname,
+                    chroot_fn=commands.append,
+                    build_path_fn=lambda path: build_root / path.lstrip("/"),
+                    write_file_fn=lambda path, content: path.write_text(content),
+                )
+
+            self.assertTrue(
+                any(
+                    "--group BatteryManagement --key BatteryCriticalLevel 25" in command
+                    for command in commands
+                )
+            )
+            self.assertTrue(
+                any(
+                    f"--group BatteryManagement --key BatteryCriticalAction {action}"
+                    in command
+                    for command in commands
+                )
+            )
+
+            profile_sleep_modes = [
+                command
+                for command in commands
+                if "--key SleepMode 1" in command
+            ]
+            if hostname in ("deck", "legion"):
+                self.assertEqual(len(profile_sleep_modes), 3)
+            else:
+                self.assertFalse(profile_sleep_modes)
+
+    def test_desktop_does_not_configure_critical_battery_action(self) -> None:
+        commands: list[str] = []
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            plasma_basics._setup_plasma_basics(
+                "max",
+                "desktop",
+                chroot_fn=commands.append,
+                build_path_fn=lambda path: build_root / path.lstrip("/"),
+                write_file_fn=lambda path, content: path.write_text(content),
+            )
+
+        self.assertFalse(
+            any("--group BatteryManagement" in command for command in commands)
+        )
+
     def test_configures_sddm_autologin_with_session_filename(self) -> None:
         with TemporaryDirectory() as temporary:
             build_root = Path(temporary)
