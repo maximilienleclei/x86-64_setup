@@ -28,7 +28,7 @@ def n_setup_apps(
     services._install_tailscale_systray(username, hostname)
     wrappers._install_nextcloud_wrapper()
     wrappers._install_sandboxed_app_wrappers()
-    services._install_apollo_service()
+    services._install_apollo_service(username)
     services._install_forticlient_wrapper(hostname)
     services._disable_forticlient_autostart(hostname)
     brave._install_brave_wrapper()

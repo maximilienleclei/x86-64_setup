@@ -9,8 +9,8 @@ _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 _TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
 
 
-def _install_apollo_service() -> None:
-    """Run Apollo through its installed bubblewrap launcher."""
+def _install_apollo_service(username: str) -> None:
+    """Run Apollo through bubblewrap and start it with the desktop session."""
     dropin_path = build_path(
         "/etc/systemd/user/apollo.service.d/10-bwrap.conf"
     )
@@ -19,6 +19,15 @@ ExecStart=
 ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
 """
     write_file(dropin_path, dropin)
+
+    wants_path = user_home(username) / (
+        ".config/systemd/user/xdg-desktop-autostart.target.wants/"
+        "apollo.service"
+    )
+    wants_path.parent.mkdir(parents=True, exist_ok=True)
+    if wants_path.exists() or wants_path.is_symlink():
+        wants_path.unlink()
+    wants_path.symlink_to("/usr/lib/systemd/user/apollo.service")
 
 
 def _disable_forticlient_autostart(hostname: HostName) -> None:

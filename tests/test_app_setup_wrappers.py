@@ -1,6 +1,8 @@
 import importlib
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 
 app_data = importlib.import_module("step.ne_setup_app_data")
@@ -75,17 +77,15 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--unshare-net", wrapper)
 
     def test_apollo_service_dropin_uses_the_installed_wrapper(self) -> None:
-        from tempfile import TemporaryDirectory
-        from unittest.mock import patch
-
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
+            home = root / "home/max"
             with patch.object(
                 app_services,
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                app_services._install_apollo_service()
+            ), patch.object(app_services, "user_home", return_value=home):
+                app_services._install_apollo_service("max")
 
             dropin = (
                 root / "etc/systemd/user/apollo.service.d/10-bwrap.conf"
@@ -96,6 +96,15 @@ class AppSetupWrapperTests(unittest.TestCase):
                 dropin,
             )
             self.assertNotIn("SupplementaryGroups=", dropin)
+            wants_path = home / (
+                ".config/systemd/user/xdg-desktop-autostart.target.wants/"
+                "apollo.service"
+            )
+            self.assertTrue(wants_path.is_symlink())
+            self.assertEqual(
+                wants_path.readlink(),
+                Path("/usr/lib/systemd/user/apollo.service"),
+            )
 
 
 if __name__ == "__main__":
