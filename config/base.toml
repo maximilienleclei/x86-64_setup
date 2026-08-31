@@ -11,6 +11,7 @@ persisting_dirs = [
     "/var/lib/bluetooth",
     "/var/lib/containers",
     "/var/lib/NetworkManager",
+    "/var/lib/tailscale",    # Tailscale node identity and Tailnet Lock state
     "/var/log/boot",
     "/var/log/journal",
     "~/.cache/containers/",

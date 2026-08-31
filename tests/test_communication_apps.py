@@ -189,19 +189,17 @@ class CommunicationAppTests(unittest.TestCase):
                 )
                 self.assertEqual(enabled, should_enable, hostname)
 
-    def test_tailscale_state_is_persistent_on_all_supported_hosts(self) -> None:
+    def test_tailscale_state_is_persistent_from_the_base_profile(self) -> None:
+        with (self.project_root / "config/base.toml").open("rb") as stream:
+            base_config = tomllib.load(stream)
+
+        self.assertIn("/var/lib/tailscale", base_config["persisting_dirs"])
+
         for hostname in ("desktop", "deck", "legion", "macbook"):
             with (self.project_root / f"config/host/{hostname}.toml").open("rb") as stream:
-                config = tomllib.load(stream)
+                host_config = tomllib.load(stream)
 
-            paths = config.get("persisting_dirs", [])
-            if hostname in {"desktop", "macbook", "deck", "legion"}:
-                self.assertEqual(
-                    paths,
-                    ["/var/lib/tailscale"],
-                )
-            else:
-                self.assertNotIn("/var/lib/tailscale", paths)
+            self.assertNotIn("persisting_dirs", host_config, hostname)
 
     def test_tailscale_systray_is_installed_for_graphical_hosts(self) -> None:
         with TemporaryDirectory() as temporary:

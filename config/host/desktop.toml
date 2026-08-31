@@ -9,12 +9,6 @@ AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
 
-# Tailscale keeps the desktop node identity and Tailnet Lock state here. The
-# active root is restored from @clean at boot, so the daemon state must persist.
-persisting_dirs = [
-    "/var/lib/tailscale",
-]
-
 [packages]
 core = [
     "amd-ucode",
