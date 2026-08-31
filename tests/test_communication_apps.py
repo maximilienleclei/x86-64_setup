@@ -50,6 +50,7 @@ class CommunicationAppTests(unittest.TestCase):
                 "ExecStart=\nExecStart=/usr/local/bin/arch-setup-tailscaled",
                 dropin,
             )
+            self.assertIn("NotifyAccess=all", dropin)
             self.assertIn("NoNewPrivileges=true", dropin)
             self.assertIn("ProtectSystem=strict", dropin)
             self.assertIn(

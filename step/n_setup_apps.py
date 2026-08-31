@@ -201,6 +201,7 @@ def _install_tailscaled_wrapper(hostname: HostName) -> None:
     dropin = """[Service]
 ExecStart=
 ExecStart=/usr/local/bin/arch-setup-tailscaled
+NotifyAccess=all
 NoNewPrivileges=true
 ProtectHome=true
 ProtectSystem=strict
