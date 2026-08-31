@@ -72,10 +72,10 @@ class PlasmaPanelRepairTests(unittest.TestCase):
         self.assertIn("panel.length >= 100", repair_script)
         self.assertIn("systemctl --user restart plasma-plasmashell.service", repair_script)
         self.assertIn(
-            "After=graphical-session.target plasma-kscreen.service "
-            "plasma-plasmashell.service",
+            "After=plasma-kscreen.service plasma-plasmashell.service",
             service,
         )
+        self.assertNotIn("After=graphical-session.target", service)
         self.assertIn(
             "ExecStart=/usr/local/bin/arch-setup-plasma-panel", service
         )

@@ -9,7 +9,9 @@ def _install_plasma_panel_service(
     """Install and enable the graphical-session Plasma panel repair service."""
     service_content = """[Unit]
 Description=Ensure the Plasma taskbar panel is available
-After=graphical-session.target plasma-kscreen.service plasma-plasmashell.service
+# This service is pulled in by graphical-session.target, so ordering it after
+# that target would create a cycle and can suppress dependent repairs.
+After=plasma-kscreen.service plasma-plasmashell.service
 Wants=plasma-kscreen.service plasma-plasmashell.service
 PartOf=graphical-session.target
 
