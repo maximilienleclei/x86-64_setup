@@ -71,6 +71,10 @@ class BraveWebAppTests(unittest.TestCase):
             brave_web_apps.wayland_app_id(apps["centre-etudiant"]),
             "brave-academique-dmz.synchro.umontreal.ca__psp_acprpr9_-Default",
         )
+        self.assertEqual(
+            brave_web_apps.wayland_desktop_filename(apps["reddit"]),
+            "brave-www.reddit.com__-Default.desktop",
+        )
 
     def test_affected_apps_use_product_icons_and_a_new_cache_revision(self) -> None:
         expected_sources = {
@@ -116,6 +120,14 @@ class BraveWebAppTests(unittest.TestCase):
                 desktop,
             )
             self.assertIn("Categories=Network;WebBrowser;", desktop)
+
+            window_desktop = brave_web_apps.wayland_desktop_entry(app, icon)
+            self.assertIn(f"Icon={icon}", window_desktop)
+            self.assertIn("NoDisplay=true", window_desktop)
+            self.assertIn(
+                f"X-Arch-Setup-Brave-WebApp={app.app_id}",
+                window_desktop,
+            )
 
 
 if __name__ == "__main__":

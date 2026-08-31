@@ -16,6 +16,8 @@ from util.brave_web_apps import (
     icon_filename,
     icon_theme_filename,
     icon_theme_name,
+    wayland_desktop_entry,
+    wayland_desktop_filename,
     web_app_icon_url,
 )
 from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
@@ -119,6 +121,19 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
         if path.name not in current_desktop_files:
             path.unlink()
 
+    current_wayland_desktop_files = {
+        wayland_desktop_filename(app) for app in apps
+    }
+    for path in applications_dir.glob("brave-*.desktop"):
+        if path.name in current_wayland_desktop_files:
+            continue
+        try:
+            content = path.read_text()
+        except OSError:
+            continue
+        if "X-Arch-Setup-Brave-WebApp=" in content:
+            path.unlink()
+
     current_icon_files = {icon_filename(app) for app in apps}
     for path in icon_dir.glob("*.png"):
         if path.name not in current_icon_files:
@@ -154,6 +169,10 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
         write_file(
             applications_dir / desktop_filename(app),
             desktop_entry(app, icon_value),
+        )
+        write_file(
+            applications_dir / wayland_desktop_filename(app),
+            wayland_desktop_entry(app, icon_value),
         )
 
 

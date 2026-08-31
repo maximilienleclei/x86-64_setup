@@ -20,6 +20,11 @@ class BraveWebAppInstallTests(unittest.TestCase):
             icon_dir.mkdir(parents=True)
             icon_theme_dir.mkdir(parents=True)
             (applications_dir / "arch-setup-brave-old.desktop").write_text("old\n")
+            (applications_dir / "brave-old.example__-Default.desktop").write_text(
+                "[Desktop Entry]\n"
+                "Icon=old\n"
+                "X-Arch-Setup-Brave-WebApp=old\n"
+            )
             (icon_dir / "old.png").write_bytes(b"old")
             (icon_theme_dir / "arch-setup-brave-old.png").write_bytes(b"old")
 
@@ -38,16 +43,24 @@ class BraveWebAppInstallTests(unittest.TestCase):
                 setup_apps._install_brave_web_apps("max", "desktop")
 
             self.assertFalse((applications_dir / "arch-setup-brave-old.desktop").exists())
+            self.assertFalse(
+                (applications_dir / "brave-old.example__-Default.desktop").exists()
+            )
             self.assertFalse((icon_dir / "old.png").exists())
             self.assertFalse((icon_theme_dir / "arch-setup-brave-old.png").exists())
 
             for app in brave_web_apps.BRAVE_WEB_APPS:
                 desktop_path = applications_dir / brave_web_apps.desktop_filename(app)
+                wayland_desktop_path = (
+                    applications_dir / brave_web_apps.wayland_desktop_filename(app)
+                )
                 icon_path = icon_dir / brave_web_apps.icon_filename(app)
                 icon_theme_path = icon_theme_dir / brave_web_apps.icon_theme_filename(app)
                 desktop = desktop_path.read_text()
+                wayland_desktop = wayland_desktop_path.read_text()
 
                 self.assertTrue(desktop_path.is_file())
+                self.assertTrue(wayland_desktop_path.is_file())
                 self.assertTrue(icon_path.is_file())
                 self.assertTrue(icon_theme_path.is_file())
                 self.assertEqual(icon_theme_path.read_bytes(), icon_path.read_bytes())
@@ -62,6 +75,11 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     f"StartupWMClass={brave_web_apps.wayland_app_id(app)}",
                     desktop,
                 )
+                self.assertIn(
+                    f"Icon={brave_web_apps.icon_theme_name(app)}",
+                    wayland_desktop,
+                )
+                self.assertIn("NoDisplay=true", wayland_desktop)
 
     def test_existing_icons_are_kept_without_refreshing_them(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -180,6 +198,11 @@ class BraveWebAppInstallTests(unittest.TestCase):
             (applications_dir / brave_web_apps.desktop_filename(jellyfin)).write_text(
                 "old\n"
             )
+            (
+                applications_dir / brave_web_apps.wayland_desktop_filename(jellyfin)
+            ).write_text(
+                "old\nX-Arch-Setup-Brave-WebApp=jellyfin\n"
+            )
             (icon_dir / brave_web_apps.icon_filename(jellyfin)).write_bytes(b"old")
             (icon_theme_dir / brave_web_apps.icon_theme_filename(jellyfin)).write_bytes(
                 b"old"
@@ -201,6 +224,12 @@ class BraveWebAppInstallTests(unittest.TestCase):
 
             self.assertFalse(
                 (applications_dir / brave_web_apps.desktop_filename(jellyfin)).exists()
+            )
+            self.assertFalse(
+                (
+                    applications_dir
+                    / brave_web_apps.wayland_desktop_filename(jellyfin)
+                ).exists()
             )
             self.assertFalse(
                 (icon_dir / brave_web_apps.icon_filename(jellyfin)).exists()

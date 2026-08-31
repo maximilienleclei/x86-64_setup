@@ -337,6 +337,11 @@ def wayland_app_id(app: BraveWebApp) -> str:
     return f"brave-{hostname}_{path.replace('/', '_')}-Default"
 
 
+def wayland_desktop_filename(app: BraveWebApp) -> str:
+    """Return the desktop-entry filename KWin uses for the Wayland app ID."""
+    return f"{wayland_app_id(app)}.desktop"
+
+
 def icon_filename(app: BraveWebApp) -> str:
     """Return the stable filename for a downloaded web-app icon."""
     revision = "" if app.icon_revision == 1 else f"-v{app.icon_revision}"
@@ -366,9 +371,15 @@ def web_app_icon_url(app: BraveWebApp) -> str:
     return app.icon_url or favicon_url(app)
 
 
-def desktop_entry(app: BraveWebApp, icon: str) -> str:
+def desktop_entry(
+    app: BraveWebApp,
+    icon: str,
+    *,
+    no_display: bool = False,
+) -> str:
     """Render a desktop entry for an app-mode Brave window."""
     app_id = wayland_app_id(app)
+    no_display_entry = "NoDisplay=true\n" if no_display else ""
     return (
         "[Desktop Entry]\n"
         "Version=1.0\n"
@@ -382,5 +393,11 @@ def desktop_entry(app: BraveWebApp, icon: str) -> str:
         "StartupNotify=true\n"
         f"StartupWMClass={app_id}\n"
         "Categories=Network;WebBrowser;\n"
+        f"{no_display_entry}"
         f"X-Arch-Setup-Brave-WebApp={app.app_id}\n"
     )
+
+
+def wayland_desktop_entry(app: BraveWebApp, icon: str) -> str:
+    """Render the hidden desktop entry used for KWin's Wayland icon lookup."""
+    return desktop_entry(app, icon, no_display=True)
