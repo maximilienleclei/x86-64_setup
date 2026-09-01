@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import call, patch
 
 hardware = importlib.import_module("step.la_configure_battery")
+apple_btf = importlib.import_module("step.lae_patch_apple_btf")
 desktop_io = importlib.import_module("step.lb_configure_desktop_io")
 logind = importlib.import_module("step.ld_configure_logind")
 
@@ -85,6 +86,29 @@ class HardwareTests(unittest.TestCase):
         with patch.object(hardware.shutil, "which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "Neither llvm-objcopy"):
                 hardware._find_objcopy()
+
+    def test_btf_strip_resolves_injected_objcopy_function(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            module_path = root / "usr/lib/modules/6.1/updates/dkms/applesmc.ko"
+            module_path.parent.mkdir(parents=True)
+            module_path.write_bytes(b"module")
+            commands: list[str] = []
+
+            apple_btf._strip_apple_dkms_btf(
+                build_path_fn=lambda path: root / path.lstrip("/"),
+                run_cmd_fn=commands.append,
+                find_modules_fn=lambda *_: [module_path],
+                find_objcopy_fn=lambda: "/usr/bin/objcopy",
+            )
+
+        self.assertEqual(
+            commands,
+            [
+                f"/usr/bin/objcopy --remove-section=.BTF "
+                f"--remove-section=.BTF.base --remove-section=.BTF.ext {module_path}"
+            ],
+        )
 
     def test_finds_installed_and_dkms_module_copies(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

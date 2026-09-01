@@ -1,6 +1,7 @@
 import logging
 import shlex
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from util.shell import build_path, run_cmd
@@ -57,7 +58,7 @@ def _strip_apple_dkms_btf(
     build_path_fn=build_path,
     run_cmd_fn=run_cmd,
     find_modules_fn=_find_apple_dkms_modules,
-    find_objcopy_fn=None,
+    find_objcopy_fn: Callable[[], str] | None = None,
 ) -> None:
     """Remove incompatible BTF sections from applesmc-next DKMS modules."""
     dkms_modules = find_modules_fn(
@@ -68,7 +69,10 @@ def _strip_apple_dkms_btf(
     if not dkms_modules:
         raise RuntimeError("MacBook battery DKMS modules were not found")
 
-    objcopy = find_objcopy_fn or _find_objcopy()
+    # The facade injects the resolver so tests and the build-host lookup use
+    # the same path. Resolve it before interpolating the command; passing the
+    # callable itself would produce a shell command containing its repr.
+    objcopy = find_objcopy_fn() if find_objcopy_fn else _find_objcopy()
     for module_path in dkms_modules:
         quoted_module = shlex.quote(str(module_path))
         if module_path.suffix == ".zst":
