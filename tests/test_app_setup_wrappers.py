@@ -53,6 +53,19 @@ class AppSetupWrapperTests(unittest.TestCase):
     def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:
         wrapper = (self.project_root / "app/VSCodium.sh").read_text()
 
+        self.assertIn('codium_runtime_dir="$codium_home/.runtime"', wrapper)
+        self.assertIn('mkdir -p "$codium_runtime_dir"', wrapper)
+        self.assertIn('chmod 700 "$codium_runtime_dir"', wrapper)
+        self.assertIn('--setenv XDG_RUNTIME_DIR "$codium_runtime_dir"', wrapper)
+        self.assertIn(
+            '--ro-bind "$XDG_RUNTIME_DIR/bus" "$codium_runtime_dir/bus"',
+            wrapper,
+        )
+        self.assertIn(
+            '--ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" '
+            '"$codium_runtime_dir/$WAYLAND_DISPLAY"',
+            wrapper,
+        )
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn('--bind "$real_home" "$real_home"', wrapper)
         self.assertIn("--dev /dev", wrapper)
