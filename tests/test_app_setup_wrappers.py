@@ -100,15 +100,40 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--bind "$qbit_data" "$qbit_data"', wrapper)
         self.assertIn('--bind "$qbit_downloads" "$qbit_downloads"', wrapper)
         self.assertIn(
-            'qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrents"',
+            'qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"',
+            wrapper,
+        )
+        self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrents", wrapper)
+        self.assertIn(
+            'qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"',
             wrapper,
         )
         self.assertIn(
-            '--dir "$sandbox_home/cloud/Dropbox/consume/watch/torrents"',
+            '--dir "$sandbox_home/cloud/Dropbox/consume/watch/torrent"',
             wrapper,
         )
         self.assertIn(
-            'home_binds+=(--ro-bind "$qbit_torrent_watch" "$qbit_torrent_watch")',
+            '--dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"',
+            wrapper,
+        )
+        self.assertIn(
+            'torrent_ro_binds+=(--ro-bind "$path" "$path")',
+            wrapper,
+        )
+        self.assertIn(
+            'content_rw_binds+=(--bind "$path" "$path")',
+            wrapper,
+        )
+        for path in (
+            "/home/max/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows",
+            "/home/max/mnt/SATA_HDD_8000GB/watch-content",
+            "/home/max/consume-play-digital-content-19851120 Windows",
+            "/home/max/mnt/NVMe_SSD_1000GB",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(f'"{path}"', wrapper)
+        self.assertIn(
+            'home_binds+=("${torrent_ro_binds[@]}" "${content_rw_binds[@]}")',
             wrapper,
         )
         self.assertIn("--cap-drop ALL", wrapper)

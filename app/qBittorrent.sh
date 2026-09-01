@@ -5,7 +5,14 @@ set -euo pipefail
 qbit_config="/home/max/.config/qBittorrent"
 qbit_data="/home/max/.local/share/qBittorrent"
 qbit_downloads="/home/max/app/qBittorrent/downloads"
-qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrents"
+qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
+qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
+qbit_rw_mounts=(
+    "/home/max/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows"
+    "/home/max/mnt/SATA_HDD_8000GB/watch-content"
+    "/home/max/consume-play-digital-content-19851120 Windows"
+    "/home/max/mnt/NVMe_SSD_1000GB"
+)
 sandbox_home="/home/max"
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
@@ -84,6 +91,16 @@ do
     [ -e "$path" ] && etc_binds+=(--ro-bind "$path" "$path")
 done
 
+torrent_ro_binds=()
+for path in "$qbit_torrent_watch" "$qbit_torrent_play"; do
+    [ -d "$path" ] && torrent_ro_binds+=(--ro-bind "$path" "$path")
+done
+
+content_rw_binds=()
+for path in "${qbit_rw_mounts[@]}"; do
+    [ -d "$path" ] && content_rw_binds+=(--bind "$path" "$path")
+done
+
 # Rebuild only the home paths qBittorrent needs inside the sandbox. The
 # profile/data directories remain writable so qBittorrent can save state;
 # ordinary home files are not visible.
@@ -101,15 +118,22 @@ home_binds=(
     --dir "$sandbox_home/cloud/Dropbox"
     --dir "$sandbox_home/cloud/Dropbox/consume"
     --dir "$sandbox_home/cloud/Dropbox/consume/watch"
-    --dir "$sandbox_home/cloud/Dropbox/consume/watch/torrents"
+    --dir "$sandbox_home/cloud/Dropbox/consume/watch/torrent"
+    --dir "$sandbox_home/cloud/Dropbox/consume/play"
+    --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
+    --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"
+    --dir "$sandbox_home/mnt"
+    --dir "$sandbox_home/mnt/SATA_HDD_8000GB"
+    --dir "$sandbox_home/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows"
+    --dir "$sandbox_home/mnt/SATA_HDD_8000GB/watch-content"
+    --dir "$sandbox_home/mnt/NVMe_SSD_1000GB"
+    --dir "$sandbox_home/consume-play-digital-content-19851120 Windows"
     --dir "$sandbox_home/Downloads"
     --bind "$qbit_config" "$qbit_config"
     --bind "$qbit_data" "$qbit_data"
     --bind "$qbit_downloads" "$qbit_downloads"
 )
-if [ -d "$qbit_torrent_watch" ]; then
-    home_binds+=(--ro-bind "$qbit_torrent_watch" "$qbit_torrent_watch")
-fi
+home_binds+=("${torrent_ro_binds[@]}" "${content_rw_binds[@]}")
 if [ -d /home/max/Downloads ]; then
     home_binds+=(--ro-bind /home/max/Downloads /home/max/Downloads)
 fi
