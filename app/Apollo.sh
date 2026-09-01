@@ -77,10 +77,13 @@ done
 
 # Apollo launches the configured games and desktop helpers itself. Expose the
 # normal system command surface read-only, but replace its default `steam`
-# command with this setup's own sandboxed Steam launcher.
+# command with this setup's own sandboxed Steam launcher. Its tray's "Open
+# Apollo" action calls xdg-open, so route that call through the desktop portal;
+# the host session can then resolve the user's custom Brave desktop entry.
 command_binds=(
     --ro-bind /usr/local/bin/arch-setup-steam /usr/local/bin/arch-setup-steam
     --ro-bind /usr/local/bin/arch-setup-steam /usr/bin/steam
+    --ro-bind /usr/local/bin/arch-setup-open-url /usr/bin/xdg-open
 )
 
 etc_binds=()

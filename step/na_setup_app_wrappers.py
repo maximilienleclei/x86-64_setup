@@ -23,6 +23,8 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-qbittorrent": "app/qBittorrent.sh",
     "arch-setup-jellyfin": "app/Jellyfin.sh",
     "arch-setup-apollo": "app/Apollo.sh",
+    "arch-setup-moonlight": "app/Moonlight.sh",
+    "moonlight": "app/Moonlight.sh",
     "arch-setup-ludusavi": "app/Ludusavi.sh",
 }
 def _make_app_scripts_executable() -> None:
@@ -79,16 +81,18 @@ def _install_protonvpn_wrapper() -> None:
 
 
 def _install_nextcloud_wrapper() -> None:
-    """Install Nextcloud wrappers to /usr/local/bin."""
+    """Install Nextcloud and shared portal URL wrappers."""
     project_root = Path(__file__).parent.parent
     wrapper_src = project_root / "app/Nextcloud.sh"
     write_file(build_path("/usr/local/bin/nextcloud"), wrapper_src.read_text(), mode=0o755)
     open_url_src = project_root / "app/NextcloudOpenURL.sh"
-    write_file(
-        build_path("/usr/local/bin/nextcloud-open-url"),
-        open_url_src.read_text(),
-        mode=0o755,
-    )
+    open_url = open_url_src.read_text()
+    for command in ("nextcloud-open-url", "arch-setup-open-url"):
+        write_file(
+            build_path(f"/usr/local/bin/{command}"),
+            open_url,
+            mode=0o755,
+        )
 
 
 def _install_sandboxed_app_wrappers() -> None:

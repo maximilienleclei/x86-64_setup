@@ -118,6 +118,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("/dev/uinput", wrapper)
         self.assertIn("/dev/uhid", wrapper)
         self.assertIn("--ro-bind /usr/local/bin/arch-setup-steam /usr/bin/steam", wrapper)
+        self.assertIn(
+            "--ro-bind /usr/local/bin/arch-setup-open-url /usr/bin/xdg-open",
+            wrapper,
+        )
         self.assertIn('--bind "$apollo_config" "$sandbox_home/.config/sunshine"', wrapper)
         self.assertIn('--bind "$steam_home" "$sandbox_home/app/Steam"', wrapper)
         self.assertIn('apollo_binary="$(readlink -f /usr/bin/apollo', wrapper)

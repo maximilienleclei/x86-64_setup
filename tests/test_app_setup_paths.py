@@ -48,6 +48,26 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertIn("-- /usr/bin/cemu", wrapper)
         self.assertNotIn("/usr/bin/Cemu", wrapper)
 
+    def test_nextcloud_installs_the_shared_portal_url_wrapper_for_apollo(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                app_wrappers,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                app_wrappers._install_nextcloud_wrapper()
+
+            expected = (
+                self.project_root / "app/NextcloudOpenURL.sh"
+            ).read_text()
+            for command in ("nextcloud-open-url", "arch-setup-open-url"):
+                wrapper = (root / f"usr/local/bin/{command}").read_text()
+                self.assertEqual(wrapper, expected)
+                self.assertTrue(
+                    (root / f"usr/local/bin/{command}").stat().st_mode & 0o111
+                )
+
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
             "Cemu.desktop": "/usr/local/bin/arch-setup-cemu",
