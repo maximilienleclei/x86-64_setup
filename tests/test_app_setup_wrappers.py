@@ -104,6 +104,10 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
+            '--dir "$sandbox_home/cloud/Dropbox/consume/watch/torrents"',
+            wrapper,
+        )
+        self.assertIn(
             'home_binds+=(--ro-bind "$qbit_torrent_watch" "$qbit_torrent_watch")',
             wrapper,
         )

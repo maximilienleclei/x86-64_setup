@@ -101,6 +101,7 @@ home_binds=(
     --dir "$sandbox_home/cloud/Dropbox"
     --dir "$sandbox_home/cloud/Dropbox/consume"
     --dir "$sandbox_home/cloud/Dropbox/consume/watch"
+    --dir "$sandbox_home/cloud/Dropbox/consume/watch/torrents"
     --dir "$sandbox_home/Downloads"
     --bind "$qbit_config" "$qbit_config"
     --bind "$qbit_data" "$qbit_data"
