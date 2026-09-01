@@ -85,6 +85,7 @@ extra = [
     "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
     "apollo", # Self-hosted game stream server
+    "moonlight-qt", # Game-streaming client
     "steam",
     "tailscale",
     "tmux",

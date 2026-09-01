@@ -21,6 +21,7 @@ class CommunicationAppTests(unittest.TestCase):
 
         for package in (
             "apollo",
+            "moonlight-qt",
             "bubblewrap",
             "kdeconnect",
             "signal-desktop",
