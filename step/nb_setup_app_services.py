@@ -10,12 +10,20 @@ _TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
 
 
 def _install_apollo_service(username: str) -> None:
-    """Run Apollo through bubblewrap and start it with the desktop session."""
+    """Run Apollo with host DRM access and start it with the desktop session."""
     dropin_path = build_path(
+        "/etc/systemd/user/apollo.service.d/10-kms.conf"
+    )
+    legacy_dropin_path = build_path(
         "/etc/systemd/user/apollo.service.d/10-bwrap.conf"
     )
+    if legacy_dropin_path.exists() or legacy_dropin_path.is_symlink():
+        legacy_dropin_path.unlink()
+
     dropin = """[Service]
 ExecStart=
+# KMS capture needs the host namespace; the Apollo executable owns only the
+# cap_sys_admin file capability required by its DRM capture path.
 ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
 """
     write_file(dropin_path, dropin)

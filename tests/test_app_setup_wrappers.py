@@ -145,37 +145,32 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
-    def test_apollo_isolation_preserves_streaming_devices_and_capability(self) -> None:
+    def test_apollo_uses_host_kms_and_sandboxed_helpers(self) -> None:
         wrapper = (self.project_root / "app/Apollo.sh").read_text()
 
-        self.assertIn("exec /usr/bin/bwrap", wrapper)
-        self.assertIn("--cap-drop ALL", wrapper)
-        self.assertIn("--cap-add CAP_SYS_ADMIN", wrapper)
-        self.assertIn("--dev-bind \"$path\" \"$path\"", wrapper)
-        self.assertIn("/dev/uinput", wrapper)
-        self.assertIn("/dev/uhid", wrapper)
-        self.assertIn("--ro-bind /usr/local/bin/arch-setup-steam /usr/bin/steam", wrapper)
+        self.assertIn('export XDG_CONFIG_HOME="$apollo_home/.config"', wrapper)
         self.assertIn(
-            "--ro-bind /usr/local/bin/arch-setup-open-url /usr/bin/xdg-open",
+            'ln -sfn /usr/local/bin/arch-setup-steam "$apollo_bin/steam"',
             wrapper,
         )
-        self.assertIn('--bind "$apollo_config" "$sandbox_home/.config/sunshine"', wrapper)
-        self.assertIn('--bind "$steam_home" "$sandbox_home/app/Steam"', wrapper)
+        self.assertIn(
+            'ln -sfn /usr/local/bin/arch-setup-open-url "$apollo_bin/xdg-open"',
+            wrapper,
+        )
+        self.assertIn('exec "$apollo_binary" capture=kms "$@"', wrapper)
         self.assertIn('apollo_binary="$(readlink -f /usr/bin/apollo', wrapper)
-        self.assertIn("--ro-bind /usr/bin /usr/bin", wrapper)
-        self.assertNotIn('--ro-bind "$apollo_binary" /usr/bin/apollo', wrapper)
-        self.assertNotIn("--symlink /usr/bin/bash /usr/bin/sh", wrapper)
-        self.assertIn("--setenv LC_ALL en_CA.UTF-8", wrapper)
-        self.assertNotIn("--setenv LC_ALL en_US.UTF-8", wrapper)
-        self.assertNotIn("/usr/bin/apollo-0.4.8", wrapper)
-        self.assertIn("capture_args+=(capture=x11)", wrapper)
-        self.assertNotIn("--unshare-net", wrapper)
-        self.assertNotIn("--unshare-ipc", wrapper)
+        self.assertNotIn("bwrap", wrapper)
+        self.assertNotIn("capture=x11", wrapper)
 
     def test_apollo_service_dropin_uses_the_installed_wrapper(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             home = root / "home/max"
+            legacy_dropin = (
+                root / "etc/systemd/user/apollo.service.d/10-bwrap.conf"
+            )
+            legacy_dropin.parent.mkdir(parents=True)
+            legacy_dropin.write_text("legacy\n")
             with patch.object(
                 app_services,
                 "build_path",
@@ -184,13 +179,15 @@ class AppSetupWrapperTests(unittest.TestCase):
                 app_services._install_apollo_service("max")
 
             dropin = (
-                root / "etc/systemd/user/apollo.service.d/10-bwrap.conf"
+                root / "etc/systemd/user/apollo.service.d/10-kms.conf"
             ).read_text()
+            self.assertFalse(legacy_dropin.exists())
             self.assertIn("ExecStart=\n", dropin)
             self.assertIn(
                 "ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo",
                 dropin,
             )
+            self.assertIn("cap_sys_admin", dropin)
             self.assertNotIn("SupplementaryGroups=", dropin)
             wants_path = home / (
                 ".config/systemd/user/xdg-desktop-autostart.target.wants/"
