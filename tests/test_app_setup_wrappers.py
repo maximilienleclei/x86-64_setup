@@ -99,6 +99,14 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--bind "$qbit_config" "$qbit_config"', wrapper)
         self.assertIn('--bind "$qbit_data" "$qbit_data"', wrapper)
         self.assertIn('--bind "$qbit_downloads" "$qbit_downloads"', wrapper)
+        self.assertIn(
+            'qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrents"',
+            wrapper,
+        )
+        self.assertIn(
+            'home_binds+=(--ro-bind "$qbit_torrent_watch" "$qbit_torrent_watch")',
+            wrapper,
+        )
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertIn("--unshare-pid", wrapper)
         self.assertNotIn("--unshare-net", wrapper)

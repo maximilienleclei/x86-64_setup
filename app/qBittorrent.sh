@@ -5,6 +5,7 @@ set -euo pipefail
 qbit_config="/home/max/.config/qBittorrent"
 qbit_data="/home/max/.local/share/qBittorrent"
 qbit_downloads="/home/max/app/qBittorrent/downloads"
+qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrents"
 sandbox_home="/home/max"
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
@@ -96,11 +97,18 @@ home_binds=(
     --dir "$sandbox_home/app"
     --dir "$sandbox_home/app/qBittorrent"
     --dir "$sandbox_home/app/qBittorrent/downloads"
+    --dir "$sandbox_home/cloud"
+    --dir "$sandbox_home/cloud/Dropbox"
+    --dir "$sandbox_home/cloud/Dropbox/consume"
+    --dir "$sandbox_home/cloud/Dropbox/consume/watch"
     --dir "$sandbox_home/Downloads"
     --bind "$qbit_config" "$qbit_config"
     --bind "$qbit_data" "$qbit_data"
     --bind "$qbit_downloads" "$qbit_downloads"
 )
+if [ -d "$qbit_torrent_watch" ]; then
+    home_binds+=(--ro-bind "$qbit_torrent_watch" "$qbit_torrent_watch")
+fi
 if [ -d /home/max/Downloads ]; then
     home_binds+=(--ro-bind /home/max/Downloads /home/max/Downloads)
 fi
