@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Moonlight
+Comment=Stream games and other applications from another PC running Sunshine or GeForce Experience
+Exec=/usr/local/bin/arch-setup-moonlight
+Icon=moonlight
+Terminal=false
+Categories=Qt;Game;Network;RemoteAccess;
+Keywords=nvidia;gamestream;stream;sunshine;remote play;

@@ -33,6 +33,8 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
             "arch-setup-apollo": "app/Apollo.sh",
+            "arch-setup-moonlight": "app/Moonlight.sh",
+            "moonlight": "app/Moonlight.sh",
             "arch-setup-ludusavi": "app/Ludusavi.sh",
         }
 
@@ -83,6 +85,7 @@ class AppSetupPathTests(unittest.TestCase):
             "VSCodium.desktop": "/usr/local/bin/code %F",
             "WeChat.desktop": "/usr/local/bin/arch-setup-wechat %U",
             "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
+            "Moonlight.desktop": "/usr/local/bin/arch-setup-moonlight",
             "Ludusavi.desktop": "/usr/local/bin/arch-setup-ludusavi",
         }
 
@@ -100,6 +103,7 @@ class AppSetupPathTests(unittest.TestCase):
                 "com.libretro.RetroArch.desktop": "RetroArch",
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
                 "info.cemu.Cemu.desktop": "Cemu",
+                "com.moonlight_stream.Moonlight.desktop": "Moonlight",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(

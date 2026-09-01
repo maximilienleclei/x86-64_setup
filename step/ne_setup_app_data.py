@@ -20,6 +20,7 @@ def _create_app_directories(username: str) -> None:
         "FortiClientVPN",
         "KDEConnect",
         "Ludusavi",
+        "Moonlight",
         "Nextcloud",
         "ProtonPass",
         "ProtonVPN",
