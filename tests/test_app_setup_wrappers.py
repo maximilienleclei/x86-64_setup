@@ -148,13 +148,17 @@ class AppSetupWrapperTests(unittest.TestCase):
     def test_jellyfin_exposes_watch_content_read_only(self) -> None:
         wrapper = (self.project_root / "app/Jellyfin.sh").read_text()
 
-        self.assertIn('storage_root="/home/max/mnt"', wrapper)
-        self.assertIn('for dir in "$storage_root"/*/watch-content; do', wrapper)
         self.assertIn(
-            'storage_binds+=(--mount "type=bind,src=$dir,dst=$dir,ro")',
+            'media_path="/home/max/mnt/SATA_HDD_8000GB/watch-content"',
             wrapper,
         )
-        self.assertNotIn('"$storage_root"/*/watch;', wrapper)
+        self.assertIn('if [ -d "$media_path" ]; then', wrapper)
+        self.assertIn(
+            'storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")',
+            wrapper,
+        )
+        self.assertNotIn("watch-content; do", wrapper)
+        self.assertNotIn("/home/max/mnt/*/watch-content", wrapper)
 
     def test_apollo_uses_host_kms_and_sandboxed_helpers(self) -> None:
         wrapper = (self.project_root / "app/Apollo.sh").read_text()

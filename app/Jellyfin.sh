@@ -1,12 +1,12 @@
 #!/bin/bash
 jellyfin_home="/home/max/app/Jellyfin"
 mkdir -p "$jellyfin_home"/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
-storage_root="/home/max/mnt"
+media_path="/home/max/mnt/SATA_HDD_8000GB/watch-content"
 
 storage_binds=()
-for dir in "$storage_root"/*/watch-content; do
-  [ -d "$dir" ] && storage_binds+=(--mount "type=bind,src=$dir,dst=$dir,ro")
-done
+if [ -d "$media_path" ]; then
+  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")
+fi
 
 exec podman run --rm --replace \
   --name jellyfin \
