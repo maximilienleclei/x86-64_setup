@@ -72,6 +72,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--tmpfs /tmp", wrapper)
         self.assertIn("--unshare-net", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
+        self.assertNotIn("--die-with-parent", wrapper)
         self.assertNotIn("--dev-bind / /", wrapper)
 
     def test_ludusavi_keeps_real_home_for_save_scanning_and_restoring(self) -> None:

@@ -60,5 +60,4 @@ exec bwrap \
   --setenv HOME "$codium_home" \
   "${runtime_binds[@]}" \
   "${display_binds[@]}" \
-  --die-with-parent \
   -- /usr/bin/codium "$@"
