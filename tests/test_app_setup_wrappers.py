@@ -145,6 +145,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("/usr/bin/apollo-0.4.8", wrapper)
         self.assertIn("capture_args+=(capture=x11)", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
+        self.assertNotIn("--unshare-ipc", wrapper)
 
     def test_apollo_service_dropin_uses_the_installed_wrapper(self) -> None:
         with TemporaryDirectory() as temporary:

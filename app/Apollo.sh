@@ -151,6 +151,10 @@ runtime_binds=(
     --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"
 )
 
+# Keep the host IPC namespace. Apollo's X11 MIT-SHM capture exchanges SysV
+# shared-memory IDs with the host X server; separating IPC namespaces makes
+# every image request fail and Apollo's capture reinitialization path can
+# segfault.
 exec /usr/bin/bwrap \
     --clearenv \
     --setenv PATH /usr/bin:/usr/local/bin \
@@ -189,7 +193,6 @@ exec /usr/bin/bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     --unshare-pid \
-    --unshare-ipc \
     --unshare-uts \
     --unshare-cgroup \
     --hostname localhost \
