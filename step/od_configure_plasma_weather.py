@@ -35,7 +35,7 @@ function configureWeatherChildren(panel, systemTray) {
 
     for (const childId of childAppletsConfig.groupList) {
         const childConfig = ConfigFile(childAppletsConfig, String(childId));
-        if (childConfig.readEntry("plugin", "") === weatherWidget) {
+        if (childConfig.readEntry("plugin") === weatherWidget) {
             configureWeatherApplet(childConfig);
             configured = true;
         }
@@ -97,11 +97,29 @@ for (const panel of panels()) {
 print(configured ? "configured" : "waiting");
 PLASMA_SCRIPT
 
+reload_plasmashell() {
+    /usr/bin/systemctl --user restart plasma-plasmashell.service || return 1
+
+    for reload_attempt in {1..30}; do
+        if /usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
+            org.kde.PlasmaShell.evaluateScript 'print("ready")' \
+            >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
 for attempt in {1..90}; do
     state="$(/usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
         org.kde.PlasmaShell.evaluateScript "$plasma_script" \
         2>/dev/null || true)"
     if [[ "$state" == *"configured"* ]]; then
+        if ! reload_plasmashell; then
+            echo "Could not reload Plasma after configuring the Toronto weather widget" >&2
+            exit 1
+        fi
         echo "Toronto weather widget configured"
         exit 0
     fi
@@ -130,7 +148,7 @@ ExecStart=/usr/local/bin/arch-setup-weather-widget
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=5
-TimeoutStartSec=100
+TimeoutStartSec=150
 
 [Install]
 WantedBy=graphical-session.target

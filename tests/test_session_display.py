@@ -128,10 +128,15 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         self.assertIn('print(configured ? "configured" : "waiting")', weather_repair_script)
         self.assertIn('writeEntry("placeInfo", weatherPlaceInfo)', weather_repair_script)
         self.assertIn(
+            "/usr/bin/systemctl --user restart plasma-plasmashell.service",
+            weather_repair_script,
+        )
+        self.assertIn("for reload_attempt in {1..30}", weather_repair_script)
+        self.assertIn(
             "ExecStart=/usr/local/bin/arch-setup-weather-widget",
             weather_service,
         )
-        self.assertIn("TimeoutStartSec=100", weather_service)
+        self.assertIn("TimeoutStartSec=150", weather_service)
         self.assertEqual(
             weather_wants_target, "../arch-setup-weather-widget.service"
         )
