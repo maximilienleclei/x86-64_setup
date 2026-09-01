@@ -145,6 +145,17 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
+    def test_jellyfin_exposes_watch_content_read_only(self) -> None:
+        wrapper = (self.project_root / "app/Jellyfin.sh").read_text()
+
+        self.assertIn('storage_root="/home/max/mnt"', wrapper)
+        self.assertIn('for dir in "$storage_root"/*/watch-content; do', wrapper)
+        self.assertIn(
+            'storage_binds+=(--mount "type=bind,src=$dir,dst=$dir,ro")',
+            wrapper,
+        )
+        self.assertNotIn('"$storage_root"/*/watch;', wrapper)
+
     def test_apollo_uses_host_kms_and_sandboxed_helpers(self) -> None:
         wrapper = (self.project_root / "app/Apollo.sh").read_text()
 
