@@ -9,7 +9,10 @@ _FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
 _TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
 
 
-def _install_apollo_service(username: str) -> None:
+def _install_apollo_service(
+    username: str,
+    output_name: str | None = None,
+) -> None:
     """Run Apollo with host DRM access and start it with the desktop session."""
     dropin_path = build_path(
         "/etc/systemd/user/apollo.service.d/10-kms.conf"
@@ -20,9 +23,14 @@ def _install_apollo_service(username: str) -> None:
     if legacy_dropin_path.exists() or legacy_dropin_path.is_symlink():
         legacy_dropin_path.unlink()
 
-    dropin = """[Service]
+    output_environment = (
+        f"Environment=APOLLO_OUTPUT_NAME={output_name}\n"
+        if output_name is not None
+        else ""
+    )
+    dropin = f"""[Service]
 ExecStart=
-# KMS capture needs the host namespace; the Apollo executable owns only the
+{output_environment}# KMS capture needs the host namespace; the Apollo executable owns only the
 # cap_sys_admin file capability required by its DRM capture path.
 ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
 """

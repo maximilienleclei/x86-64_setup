@@ -49,4 +49,8 @@ export PATH="$apollo_bin:${PATH:-/usr/bin:/usr/local/bin}"
 # KMS captures the complete Wayland desktop, including native Plasma windows.
 # Later command-line options may still override this default when debugging an
 # X11 session explicitly.
-exec "$apollo_binary" capture=kms "$@"
+capture_args=(capture=kms)
+if [ -n "${APOLLO_OUTPUT_NAME:-}" ]; then
+    capture_args+=(output_name="$APOLLO_OUTPUT_NAME")
+fi
+exec "$apollo_binary" "${capture_args[@]}" "$@"

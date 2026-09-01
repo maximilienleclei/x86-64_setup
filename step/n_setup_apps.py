@@ -17,6 +17,7 @@ def n_setup_apps(
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
+    apollo_output_name: str | None = None,
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
     wrappers._make_app_scripts_executable()
@@ -28,7 +29,7 @@ def n_setup_apps(
     services._install_tailscale_systray(username, hostname)
     wrappers._install_nextcloud_wrapper()
     wrappers._install_sandboxed_app_wrappers()
-    services._install_apollo_service(username)
+    services._install_apollo_service(username, apollo_output_name)
     services._install_forticlient_wrapper(hostname)
     services._disable_forticlient_autostart(hostname)
     brave._install_brave_wrapper()

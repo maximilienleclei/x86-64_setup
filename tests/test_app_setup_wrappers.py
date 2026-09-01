@@ -157,7 +157,13 @@ class AppSetupWrapperTests(unittest.TestCase):
             'ln -sfn /usr/local/bin/arch-setup-open-url "$apollo_bin/xdg-open"',
             wrapper,
         )
-        self.assertIn('exec "$apollo_binary" capture=kms "$@"', wrapper)
+        self.assertIn("capture_args=(capture=kms)", wrapper)
+        self.assertIn(
+            'capture_args+=(output_name="$APOLLO_OUTPUT_NAME")', wrapper
+        )
+        self.assertIn(
+            'exec "$apollo_binary" "${capture_args[@]}" "$@"', wrapper
+        )
         self.assertIn('apollo_binary="$(readlink -f /usr/bin/apollo', wrapper)
         self.assertNotIn("bwrap", wrapper)
         self.assertNotIn("capture=x11", wrapper)
@@ -176,13 +182,14 @@ class AppSetupWrapperTests(unittest.TestCase):
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ), patch.object(app_services, "user_home", return_value=home):
-                app_services._install_apollo_service("max")
+                app_services._install_apollo_service("max", "2")
 
             dropin = (
                 root / "etc/systemd/user/apollo.service.d/10-kms.conf"
             ).read_text()
             self.assertFalse(legacy_dropin.exists())
             self.assertIn("ExecStart=\n", dropin)
+            self.assertIn("Environment=APOLLO_OUTPUT_NAME=2\n", dropin)
             self.assertIn(
                 "ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo",
                 dropin,
