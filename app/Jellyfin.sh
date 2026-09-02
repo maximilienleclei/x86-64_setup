@@ -1,7 +1,7 @@
 #!/bin/bash
 jellyfin_home="/home/max/app/Jellyfin"
 mkdir -p "$jellyfin_home"/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
-media_path="/home/max/mnt/SATA_HDD_8000GB/watch-content"
+media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"
 
 storage_binds=()
 if [ -d "$media_path" ]; then

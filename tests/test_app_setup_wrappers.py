@@ -117,6 +117,10 @@ class AppSetupWrapperTests(unittest.TestCase):
             'qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"',
             wrapper,
         )
+        self.assertIn(
+            'qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"',
+            wrapper,
+        )
         self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrents", wrapper)
         self.assertIn(
             'qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"',
@@ -127,29 +131,31 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            '--dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"',
+            '--dir "$sandbox_home/cloud/Dropbox/consume/listen/torrent"',
             wrapper,
         )
         self.assertIn(
-            'torrent_ro_binds+=(--ro-bind "$path" "$path")',
+            '--dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"',
             wrapper,
         )
+        self.assertIn('torrent_rw_binds+=(--bind "$path" "$path")', wrapper)
         self.assertIn(
             'content_rw_binds+=(--bind "$path" "$path")',
             wrapper,
         )
         for path in (
             "/home/max/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows",
-            "/home/max/mnt/SATA_HDD_8000GB/watch-content",
+            "/home/max/mnt/SATA_HDD_8000GB/watch#content",
             "/home/max/consume-play-digital-content-19851120 Windows",
             "/home/max/mnt/NVMe_SSD_1000GB",
         ):
             with self.subTest(path=path):
                 self.assertIn(f'"{path}"', wrapper)
         self.assertIn(
-            'home_binds+=("${torrent_ro_binds[@]}" "${content_rw_binds[@]}")',
+            'home_binds+=("${torrent_rw_binds[@]}" "${content_rw_binds[@]}")',
             wrapper,
         )
+        self.assertNotIn("watch-content", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertIn("--unshare-pid", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
@@ -163,7 +169,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         wrapper = (self.project_root / "app/Jellyfin.sh").read_text()
 
         self.assertIn(
-            'media_path="/home/max/mnt/SATA_HDD_8000GB/watch-content"',
+            'media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"',
             wrapper,
         )
         self.assertIn('if [ -d "$media_path" ]; then', wrapper)
@@ -173,6 +179,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         self.assertNotIn("watch-content; do", wrapper)
         self.assertNotIn("/home/max/mnt/*/watch-content", wrapper)
+        self.assertNotIn("watch-content", wrapper)
 
     def test_apollo_uses_host_kms_and_sandboxed_helpers(self) -> None:
         wrapper = (self.project_root / "app/Apollo.sh").read_text()
