@@ -7,9 +7,9 @@ set -u
 
 read -r -d '' plasma_script <<'PLASMA_SCRIPT' || true
 const weatherWidget = "org.kde.plasma.weather";
-const weatherProvider = "envcan";
-const weatherPlaceDisplayName = "Toronto, ON";
-const weatherPlaceInfo = "ON|s0000458";
+const weatherProvider = "bbcukmet";
+const weatherPlaceDisplayName = "Toronto, Canada, CA";
+const weatherPlaceInfo = "Toronto, Canada, CA|6167865";
 
 function configureWeatherApplet(appletConfig) {
     const configuration = ConfigFile(appletConfig, "Configuration");
