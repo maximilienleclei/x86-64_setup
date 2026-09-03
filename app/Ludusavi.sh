@@ -5,7 +5,11 @@ set -euo pipefail
 ludusavi_home="/home/max/app/Ludusavi"
 backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
 sandbox_home="/home/max"
-mkdir -p "$ludusavi_home" "$backup_path"
+mkdir -p \
+  "$ludusavi_home/.config" \
+  "$ludusavi_home/.local" \
+  "$ludusavi_home/.cache" \
+  "$backup_path"
 
 # Ludusavi's configuration and cache live in its private application home.
 # Restore access is limited to the explicit game application homes and the
@@ -41,7 +45,13 @@ done
 
 home_binds=(
   --tmpfs /home
-  --bind "$ludusavi_home" "$sandbox_home"
+  --dir "$sandbox_home"
+  --dir "$sandbox_home/.config"
+  --bind "$ludusavi_home/.config" "$sandbox_home/.config"
+  --dir "$sandbox_home/.local"
+  --bind "$ludusavi_home/.local" "$sandbox_home/.local"
+  --dir "$sandbox_home/.cache"
+  --bind "$ludusavi_home/.cache" "$sandbox_home/.cache"
   --dir "$sandbox_home/app"
   --dir "$sandbox_home/cloud"
   --dir "$sandbox_home/cloud/Dropbox"

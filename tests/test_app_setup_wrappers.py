@@ -85,7 +85,9 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn('--tmpfs /home', wrapper)
-        self.assertIn('--bind "$ludusavi_home" "$sandbox_home"', wrapper)
+        self.assertIn('--bind "$ludusavi_home/.config" "$sandbox_home/.config"', wrapper)
+        self.assertIn('--bind "$ludusavi_home/.local" "$sandbox_home/.local"', wrapper)
+        self.assertIn('--bind "$ludusavi_home/.cache" "$sandbox_home/.cache"', wrapper)
         self.assertIn('--bind "$backup_path" "$backup_path"', wrapper)
         self.assertIn('--bind "$path" "$path"', wrapper)
         self.assertNotIn('--bind "$real_home" "$real_home"', wrapper)
