@@ -6,6 +6,7 @@ qbit_home="/home/max/app/qBittorrent"
 qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
 qbit_downloads="$qbit_home/downloads"
+qbit_lockfile="$qbit_config/lockfile"
 qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
 qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"
 qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
@@ -31,6 +32,13 @@ if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
 fi
 
 mkdir -p "$qbit_home" "$qbit_config" "$qbit_data" "$qbit_downloads"
+
+# qBittorrent records its isolated PID namespace as PID 2. Remove only a
+# lockfile that is no longer held so a clean restart is not mistaken for a
+# second qBittorrent instance. An active instance keeps this file open.
+if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile" 2>/dev/null; then
+    rm -f "$qbit_lockfile"
+fi
 
 # qBittorrent is a network client, so the network namespace remains shared
 # with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are

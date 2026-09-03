@@ -126,6 +126,11 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--setenv HOME "$qbit_home"', wrapper)
         self.assertIn('--setenv XDG_CONFIG_HOME "$qbit_home/.config"', wrapper)
         self.assertIn('--setenv XDG_DATA_HOME "$qbit_home/.local/share"', wrapper)
+        self.assertIn('qbit_lockfile="$qbit_config/lockfile"', wrapper)
+        self.assertIn(
+            'if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile"',
+            wrapper,
+        )
         self.assertNotIn('/home/max/.config/qBittorrent', wrapper)
         self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
         self.assertIn(
