@@ -1,4 +1,5 @@
 import logging
+import shlex
 
 from util.shell import run_cmd, write_file, build_path, BUILD_ROOT
 
@@ -123,7 +124,11 @@ def _mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str) -> N
 
         persist_path.mkdir(parents=True, exist_ok=True)
         build_path_dir.mkdir(parents=True, exist_ok=True)
-        run_cmd(f"mount --bind {persist_path} {build_path_dir}")
+        run_cmd(
+            "mount --bind "
+            f"{shlex.quote(str(persist_path))} "
+            f"{shlex.quote(str(build_path_dir))}"
+        )
 
 
 def _generate_cleanup_bash_section(expanded_paths: list[str]) -> str:

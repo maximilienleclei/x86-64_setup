@@ -14,7 +14,30 @@ class PersistencePathTests(unittest.TestCase):
     def test_persists_downloads(self) -> None:
         self.assertIn("~/Downloads", load_config("desktop").persisting_dirs)
         self.assertIn("~/cloud", load_config("desktop").persisting_dirs)
+        self.assertIn(
+            "~/consume#play#digital#content#19851120 Windows",
+            load_config("desktop").persisting_dirs,
+        )
         self.assertNotIn("~/ludusavi-backup", load_config("desktop").persisting_dirs)
+
+    def test_bind_setup_quotes_persistent_paths_with_spaces(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = "~/consume#play#digital#content#19851120 Windows"
+
+            with (
+                patch.object(persistence, "BUILD_ROOT", root),
+                patch.object(persistence, "run_cmd") as run_cmd,
+            ):
+                persistence._mkdir_bind_persistence_dirs([path], "max")
+
+            expanded = "/home/max/consume#play#digital#content#19851120 Windows"
+            self.assertEqual(
+                run_cmd.call_args.args[0],
+                "mount --bind "
+                f"'{root}/persist{expanded}' "
+                f"'{root}{expanded}'",
+            )
 
     def test_migrates_legacy_dropbox_state_into_app_home(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -159,10 +159,13 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         for path in (
-            "/home/max/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows",
+            "/home/max/consume#play#digital#content#19851120 Windows",
             "/home/max/mnt/SATA_HDD_8000GB/watch#content",
-            "/home/max/consume-play-digital-content-19851120 Windows",
             "/home/max/mnt/NVMe_SSD_1000GB",
+            "/home/max/mnt/SATA_SSD_240GB",
+            "/home/max/mnt/SATA_SSD_480GB",
+            "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows",
+            "/home/max/mnt/USB_HDD_2000GB",
         ):
             with self.subTest(path=path):
                 self.assertIn(f'"{path}"', wrapper)

@@ -10,10 +10,13 @@ qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
 qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"
 qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
 qbit_rw_mounts=(
-    "/home/max/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows"
+    "/home/max/consume#play#digital#content#19851120 Windows"
     "/home/max/mnt/SATA_HDD_8000GB/watch#content"
-    "/home/max/consume-play-digital-content-19851120 Windows"
     "/home/max/mnt/NVMe_SSD_1000GB"
+    "/home/max/mnt/SATA_SSD_240GB"
+    "/home/max/mnt/SATA_SSD_480GB"
+    "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows"
+    "/home/max/mnt/USB_HDD_2000GB"
 )
 sandbox_home="/home/max"
 
@@ -126,10 +129,13 @@ home_binds=(
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"
     --dir "$sandbox_home/mnt"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB"
-    --dir "$sandbox_home/mnt/SATA_HDD_8000GB/play-digital-content-19851120 Windows"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB/watch#content"
+    --dir "$sandbox_home/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows"
     --dir "$sandbox_home/mnt/NVMe_SSD_1000GB"
-    --dir "$sandbox_home/consume-play-digital-content-19851120 Windows"
+    --dir "$sandbox_home/mnt/SATA_SSD_240GB"
+    --dir "$sandbox_home/mnt/SATA_SSD_480GB"
+    --dir "$sandbox_home/mnt/USB_HDD_2000GB"
+    --dir "$sandbox_home/consume#play#digital#content#19851120 Windows"
     --dir "$sandbox_home/Downloads"
 )
 home_binds+=("${torrent_rw_binds[@]}" "${content_rw_binds[@]}")

@@ -26,6 +26,7 @@ persisting_dirs = [
     "~/.ssh",
     "~/Downloads",
     "~/cloud",
+    "~/consume#play#digital#content#19851120 Windows",
     "~/app", # Persistent application homes, including Dropbox state
     "~/mnt",
 ]
