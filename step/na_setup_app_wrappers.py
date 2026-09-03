@@ -14,6 +14,7 @@ _SANDBOXED_APP_WRAPPERS = {
     "wechat": "app/WeChat.sh",
     "arch-setup-kdeconnect": "app/KDEConnect.sh",
     "kdeconnect-app": "app/KDEConnect.sh",
+    "arch-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
     "arch-setup-steam": "app/Steam.sh",
     "arch-setup-cemu": "app/Cemu.sh",
     "arch-setup-rpcs3": "app/RPCS3.sh",

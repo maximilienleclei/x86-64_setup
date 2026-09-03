@@ -221,12 +221,14 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn("camera_binds", wrapper)
         self.assertIn("audio_binds", wrapper)
 
-    def test_kde_connect_keeps_native_daemon_integration_and_shares_only_state(self) -> None:
+    def test_kde_connect_keeps_native_daemon_integration_with_private_state(self) -> None:
         wrapper = (self.project_root / "app/KDEConnect.sh").read_text()
 
         self.assertIn("The daemon remains host-native", wrapper)
-        self.assertIn("/home/max/.config/kdeconnect", wrapper)
-        self.assertIn("/home/max/.local/share/kdeconnect", wrapper)
+        self.assertIn('kdeconnect_home="/home/max/app/KDEConnect"', wrapper)
+        self.assertIn('--bind "$kdeconnect_home" "$sandbox_home"', wrapper)
+        self.assertNotIn("/home/max/.config/kdeconnect", wrapper)
+        self.assertNotIn("/home/max/.local/share/kdeconnect", wrapper)
         self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 

@@ -2,13 +2,14 @@
 
 set -euo pipefail
 
-real_home="/home/max"
-ludusavi_home="$real_home/app/Ludusavi"
-mkdir -p "$ludusavi_home" "$real_home/ludusavi-backup"
+ludusavi_home="/home/max/app/Ludusavi"
+backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+sandbox_home="/home/max"
+mkdir -p "$ludusavi_home" "$backup_path"
 
-# Ludusavi needs the real HOME so its manifest can find saves in standard
-# locations. Keep its own config, cache, and data below the persistent app
-# home, while allowing the real home to remain writable for restores.
+# Ludusavi's configuration and cache live in its private application home.
+# Restore access is limited to the explicit game application homes and the
+# Dropbox-backed backup directory below.
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
     && [ -n "${XDG_RUNTIME_DIR:-}" ] \
@@ -16,18 +17,46 @@ if [ -n "${WAYLAND_DISPLAY:-}" ] \
   display_binds+=(--ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY")
 elif [ -n "${DISPLAY:-}" ]; then
   [ -d /tmp/.X11-unix ] && display_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
-  xauthority="${XAUTHORITY:-$real_home/.Xauthority}"
+  xauthority="${XAUTHORITY:-/home/max/.Xauthority}"
   [ -f "$xauthority" ] && display_binds+=(--setenv XAUTHORITY "$xauthority" --ro-bind "$xauthority" "$xauthority")
 fi
 
 device_binds=()
 [ -d /dev/dri ] && device_binds+=(--dev-bind /dev/dri /dev/dri)
 
+# Ludusavi needs write access to the application homes where this setup keeps
+# game data. Keep the list explicit so its restore operation cannot write to
+# unrelated application state or the user's general home.
+save_binds=()
+for path in \
+  /home/max/app/Cemu \
+  /home/max/app/RPCS3 \
+  /home/max/app/RetroArch \
+  /home/max/app/Ryujinx \
+  /home/max/app/ShadPS4 \
+  /home/max/app/Steam
+do
+  [ -d "$path" ] && save_binds+=(--bind "$path" "$path")
+done
+
+home_binds=(
+  --tmpfs /home
+  --bind "$ludusavi_home" "$sandbox_home"
+  --dir "$sandbox_home/app"
+  --dir "$sandbox_home/cloud"
+  --dir "$sandbox_home/cloud/Dropbox"
+  --dir "$sandbox_home/cloud/Dropbox/consume"
+  --dir "$sandbox_home/cloud/Dropbox/consume/play"
+  --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
+  --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/self"
+  --bind "$backup_path" "$backup_path"
+)
+home_binds+=("${save_binds[@]}")
+
 # Manifest updates and optional cloud synchronization require the host
 # network namespace, so network isolation is intentionally not enabled here.
 exec bwrap \
   --ro-bind / / \
-  --bind "$real_home" "$real_home" \
   --dev /dev \
   "${device_binds[@]}" \
   --tmpfs /tmp \
@@ -40,11 +69,13 @@ exec bwrap \
   --hostname localhost \
   --cap-drop ALL \
   --new-session \
-  --setenv HOME "$real_home" \
-  --setenv XDG_CONFIG_HOME "$ludusavi_home/.config" \
-  --setenv XDG_CACHE_HOME "$ludusavi_home/.cache" \
-  --setenv XDG_DATA_HOME "$ludusavi_home/.local/share" \
+  --setenv HOME "$sandbox_home" \
+  --setenv XDG_CONFIG_HOME "$sandbox_home/.config" \
+  --setenv XDG_CACHE_HOME "$sandbox_home/.cache" \
+  --setenv XDG_DATA_HOME "$sandbox_home/.local/share" \
+  --setenv XDG_STATE_HOME "$sandbox_home/.local/state" \
   --setenv TMPDIR /tmp \
+  "${home_binds[@]}" \
   "${display_binds[@]}" \
   --die-with-parent \
   -- /usr/bin/ludusavi "$@"

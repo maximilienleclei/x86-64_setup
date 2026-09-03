@@ -20,25 +20,8 @@ mkdir -p \
     "$kdeconnect_home/.local/share/kdeconnect"
 
 # The daemon remains host-native so it can own the KDE session D-Bus service,
-# discover devices on the LAN, and integrate with Plasma. Share only its KDE
-# Connect state with this isolated GUI rather than the user's whole home.
-kdeconnect_state_binds=()
-if [ -d /home/max/.config/kdeconnect ]; then
-    kdeconnect_state_binds+=(
-        --bind /home/max/.config/kdeconnect /home/max/.config/kdeconnect
-    )
-fi
-if [ -f /home/max/.config/kdeconnectrc ]; then
-    touch "$kdeconnect_home/.config/kdeconnectrc"
-    kdeconnect_state_binds+=(
-        --bind /home/max/.config/kdeconnectrc /home/max/.config/kdeconnectrc
-    )
-fi
-if [ -d /home/max/.local/share/kdeconnect ]; then
-    kdeconnect_state_binds+=(
-        --bind /home/max/.local/share/kdeconnect /home/max/.local/share/kdeconnect
-    )
-fi
+# discover devices on the LAN, and integrate with Plasma. Both the daemon and
+# this GUI use the persistent KDEConnect home instead of the user's home.
 
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -135,7 +118,10 @@ if [ -S /run/dbus/system_bus_socket ]; then
     system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
 
-home_binds=(--bind "$kdeconnect_home" "$sandbox_home")
+home_binds=(
+    --tmpfs /home
+    --bind "$kdeconnect_home" "$sandbox_home"
+)
 if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
@@ -182,7 +168,6 @@ exec bwrap \
     --ro-bind /etc/group /etc/group \
     --ro-bind /etc/machine-id /etc/machine-id \
     "${home_binds[@]}" \
-    "${kdeconnect_state_binds[@]}" \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
     --tmpfs /tmp \

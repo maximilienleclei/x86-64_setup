@@ -27,7 +27,6 @@ persisting_dirs = [
     "~/Downloads",
     "~/cloud",
     "~/app", # Persistent application homes, including Dropbox state
-    "~/ludusavi-backup", # Ludusavi backup destination
     "~/mnt",
 ]
 

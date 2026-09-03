@@ -2,9 +2,10 @@
 
 set -euo pipefail
 
-qbit_config="/home/max/.config/qBittorrent"
-qbit_data="/home/max/.local/share/qBittorrent"
-qbit_downloads="/home/max/app/qBittorrent/downloads"
+qbit_home="/home/max/app/qBittorrent"
+qbit_config="$qbit_home/.config/qBittorrent"
+qbit_data="$qbit_home/.local/share/qBittorrent"
+qbit_downloads="$qbit_home/downloads"
 qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
 qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"
 qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
@@ -26,7 +27,7 @@ if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
     exit 1
 fi
 
-mkdir -p "$qbit_config" "$qbit_data" "$qbit_downloads"
+mkdir -p "$qbit_home" "$qbit_config" "$qbit_data" "$qbit_downloads"
 
 # qBittorrent is a network client, so the network namespace remains shared
 # with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are
@@ -108,13 +109,11 @@ done
 home_binds=(
     --tmpfs "$sandbox_home"
     --dir "$sandbox_home/.config"
-    --dir "$sandbox_home/.config/qBittorrent"
     --dir "$sandbox_home/.local"
     --dir "$sandbox_home/.local/share"
-    --dir "$sandbox_home/.local/share/qBittorrent"
     --dir "$sandbox_home/app"
     --dir "$sandbox_home/app/qBittorrent"
-    --dir "$sandbox_home/app/qBittorrent/downloads"
+    --bind "$qbit_home" "$qbit_home"
     --dir "$sandbox_home/cloud"
     --dir "$sandbox_home/cloud/Dropbox"
     --dir "$sandbox_home/cloud/Dropbox/consume"
@@ -132,9 +131,6 @@ home_binds=(
     --dir "$sandbox_home/mnt/NVMe_SSD_1000GB"
     --dir "$sandbox_home/consume-play-digital-content-19851120 Windows"
     --dir "$sandbox_home/Downloads"
-    --bind "$qbit_config" "$qbit_config"
-    --bind "$qbit_data" "$qbit_data"
-    --bind "$qbit_downloads" "$qbit_downloads"
 )
 home_binds+=("${torrent_rw_binds[@]}" "${content_rw_binds[@]}")
 if [ -d /home/max/Downloads ]; then
@@ -149,9 +145,12 @@ fi
 exec bwrap \
     --clearenv \
     --setenv PATH /usr/bin \
-    --setenv HOME "$sandbox_home" \
+    --setenv HOME "$qbit_home" \
     --setenv USER max \
     --setenv LOGNAME max \
+    --setenv XDG_CONFIG_HOME "$qbit_home/.config" \
+    --setenv XDG_DATA_HOME "$qbit_home/.local/share" \
+    --setenv XDG_CACHE_HOME "$qbit_home/.cache" \
     --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
     --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
     --setenv XDG_CURRENT_DESKTOP KDE \

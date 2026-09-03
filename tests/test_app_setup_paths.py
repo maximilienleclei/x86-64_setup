@@ -24,6 +24,7 @@ class AppSetupPathTests(unittest.TestCase):
             "wechat": "app/WeChat.sh",
             "arch-setup-kdeconnect": "app/KDEConnect.sh",
             "kdeconnect-app": "app/KDEConnect.sh",
+            "arch-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
             "arch-setup-steam": "app/Steam.sh",
             "arch-setup-cemu": "app/Cemu.sh",
             "arch-setup-rpcs3": "app/RPCS3.sh",
@@ -176,15 +177,77 @@ class AppSetupPathTests(unittest.TestCase):
             home = Path(temporary) / "home/max"
             legacy_config = home / ".config/ludusavi"
             legacy_config.mkdir(parents=True)
-            (legacy_config / "config.yaml").write_text("marker: legacy\n")
+            (legacy_config / "config.yaml").write_text(
+                "backup:\n"
+                "  path: /home/max/ludusavi-backup\n"
+                "restore:\n"
+                "  path: /home/max/ludusavi-backup\n"
+                "marker: legacy\n"
+            )
 
             with patch.object(app_data, "user_home", return_value=home):
                 app_data._setup_ludusavi("max")
 
             app_config = home / "app/Ludusavi/.config/ludusavi"
             self.assertFalse(legacy_config.exists())
+            config = (app_config / "config.yaml").read_text()
+            self.assertIn("marker: legacy\n", config)
             self.assertEqual(
-                (app_config / "config.yaml").read_text(), "marker: legacy\n"
+                config.count(
+                    "path: /home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+                ),
+                2,
+            )
+
+    def test_qbittorrent_state_is_moved_into_its_persistent_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            legacy_config = home / ".config/qBittorrent"
+            legacy_data = home / ".local/share/qBittorrent"
+            legacy_config.mkdir(parents=True)
+            legacy_data.mkdir(parents=True)
+            (legacy_config / "legacy.conf").write_text("config")
+            (legacy_data / "legacy.fastresume").write_text("data")
+
+            with (
+                patch.object(app_data, "user_home", return_value=home),
+                patch.object(app_data, "chroot"),
+            ):
+                app_data._setup_qbittorrent("max")
+
+            app_home = home / "app/qBittorrent"
+            self.assertFalse(legacy_config.exists())
+            self.assertFalse(legacy_data.exists())
+            self.assertEqual(
+                (app_home / ".config/qBittorrent/legacy.conf").read_text(),
+                "config",
+            )
+            self.assertEqual(
+                (app_home / ".local/share/qBittorrent/legacy.fastresume").read_text(),
+                "data",
+            )
+            config = (app_home / ".config/qBittorrent/qBittorrent.conf").read_text()
+            self.assertIn(
+                "FileLogger\\Path=/home/max/app/qBittorrent/.local/share/"
+                "qBittorrent/logs",
+                config,
+            )
+
+    def test_kdeconnect_state_is_moved_into_its_persistent_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            legacy_config = home / ".config/kdeconnect"
+            legacy_config.mkdir(parents=True)
+            (legacy_config / "certificate.pem").write_text("certificate")
+
+            with patch.object(app_data, "user_home", return_value=home):
+                app_data._setup_kdeconnect("max")
+
+            target = home / "app/KDEConnect/.config/kdeconnect"
+            self.assertFalse(legacy_config.exists())
+            self.assertEqual(
+                (target / "certificate.pem").read_text(),
+                "certificate",
             )
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:

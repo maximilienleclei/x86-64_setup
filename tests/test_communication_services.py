@@ -138,6 +138,25 @@ class CommunicationServiceTests(unittest.TestCase):
             self.assertIn(f'"{filename}"', source)
         self.assertNotIn('"org.kde.kdeconnect.daemon.desktop"', source)
 
+    def test_kde_connect_daemon_launchers_override_package_defaults(self) -> None:
+        autostart = (
+            self.project_root
+            / "home_file/all/.config/autostart/org.kde.kdeconnect.daemon.desktop"
+        )
+        dbus_service = (
+            self.project_root
+            / "home_file/all/.local/share/dbus-1/services/org.kde.kdeconnect.service"
+        )
+
+        self.assertIn(
+            "Exec=/usr/local/bin/arch-setup-kdeconnectd",
+            autostart.read_text(),
+        )
+        self.assertIn(
+            "Exec=/usr/local/bin/arch-setup-kdeconnectd",
+            dbus_service.read_text(),
+        )
+
     def test_persistent_homes_are_created_for_all_gui_clients(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"

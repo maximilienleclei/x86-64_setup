@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.kde.kdeconnect
+Exec=/usr/local/bin/arch-setup-kdeconnectd

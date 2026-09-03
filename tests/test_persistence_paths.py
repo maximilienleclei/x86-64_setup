@@ -13,6 +13,8 @@ persistence = importlib.import_module("step.c_mount_persisting_dirs")
 class PersistencePathTests(unittest.TestCase):
     def test_persists_downloads(self) -> None:
         self.assertIn("~/Downloads", load_config("desktop").persisting_dirs)
+        self.assertIn("~/cloud", load_config("desktop").persisting_dirs)
+        self.assertNotIn("~/ludusavi-backup", load_config("desktop").persisting_dirs)
 
     def test_migrates_legacy_dropbox_state_into_app_home(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -45,6 +47,39 @@ class PersistencePathTests(unittest.TestCase):
 
             self.assertTrue(legacy_path.is_dir())
             self.assertTrue(target_path.is_dir())
+
+    def test_migrates_legacy_ludusavi_backups_into_dropbox(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            legacy_path = root / "persist/home/max/ludusavi-backup"
+            legacy_path.mkdir(parents=True)
+            (legacy_path / "game-backup").write_text("marker")
+
+            with patch.object(persistence, "BUILD_ROOT", root):
+                persistence._migrate_legacy_ludusavi_backups("max")
+
+            target_path = root / (
+                "persist/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+            )
+            self.assertFalse(legacy_path.exists())
+            self.assertEqual((target_path / "game-backup").read_text(), "marker")
+
+    def test_removes_empty_legacy_ludusavi_backup_when_target_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            legacy_path = root / "persist/home/max/ludusavi-backup"
+            target_path = root / (
+                "persist/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+            )
+            legacy_path.mkdir(parents=True)
+            target_path.mkdir(parents=True)
+            (target_path / "existing").write_text("keep")
+
+            with patch.object(persistence, "BUILD_ROOT", root):
+                persistence._migrate_legacy_ludusavi_backups("max")
+
+            self.assertFalse(legacy_path.exists())
+            self.assertEqual((target_path / "existing").read_text(), "keep")
 
 
 if __name__ == "__main__":

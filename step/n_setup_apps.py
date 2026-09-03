@@ -38,6 +38,7 @@ def n_setup_apps(
     brave._rebuild_kde_service_cache(username)
     app_data._create_app_directories(username)
     app_data._setup_apollo(username)
+    app_data._setup_kdeconnect(username)
     app_data._setup_ludusavi(username)
     dropbox.nd_setup_dropbox(username)
     brave._install_brave_profile_preferences(username)

@@ -75,14 +75,23 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--die-with-parent", wrapper)
         self.assertNotIn("--dev-bind / /", wrapper)
 
-    def test_ludusavi_keeps_real_home_for_save_scanning_and_restoring(self) -> None:
+    def test_ludusavi_uses_private_home_and_explicit_save_roots(self) -> None:
         wrapper = (self.project_root / "app/Ludusavi.sh").read_text()
 
         self.assertIn("--ro-bind / /", wrapper)
-        self.assertIn('--bind "$real_home" "$real_home"', wrapper)
-        self.assertIn("--setenv HOME \"$real_home\"", wrapper)
+        self.assertIn('ludusavi_home="/home/max/app/Ludusavi"', wrapper)
         self.assertIn(
-            '--setenv XDG_CONFIG_HOME "$ludusavi_home/.config"',
+            'backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"',
+            wrapper,
+        )
+        self.assertIn('--tmpfs /home', wrapper)
+        self.assertIn('--bind "$ludusavi_home" "$sandbox_home"', wrapper)
+        self.assertIn('--bind "$backup_path" "$backup_path"', wrapper)
+        self.assertIn('--bind "$path" "$path"', wrapper)
+        self.assertNotIn('--bind "$real_home" "$real_home"', wrapper)
+        self.assertIn("--setenv HOME \"$sandbox_home\"", wrapper)
+        self.assertIn(
+            '--setenv XDG_CONFIG_HOME "$sandbox_home/.config"',
             wrapper,
         )
         self.assertIn("/usr/bin/ludusavi", wrapper)
@@ -110,9 +119,13 @@ class AppSetupWrapperTests(unittest.TestCase):
 
         wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
         self.assertIn("exec bwrap", wrapper)
-        self.assertIn('--bind "$qbit_config" "$qbit_config"', wrapper)
-        self.assertIn('--bind "$qbit_data" "$qbit_data"', wrapper)
-        self.assertIn('--bind "$qbit_downloads" "$qbit_downloads"', wrapper)
+        self.assertIn('qbit_home="/home/max/app/qBittorrent"', wrapper)
+        self.assertIn('--bind "$qbit_home" "$qbit_home"', wrapper)
+        self.assertIn('--setenv HOME "$qbit_home"', wrapper)
+        self.assertIn('--setenv XDG_CONFIG_HOME "$qbit_home/.config"', wrapper)
+        self.assertIn('--setenv XDG_DATA_HOME "$qbit_home/.local/share"', wrapper)
+        self.assertNotIn('/home/max/.config/qBittorrent', wrapper)
+        self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
         self.assertIn(
             'qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"',
             wrapper,
@@ -159,6 +172,45 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertIn("--unshare-pid", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
+
+    def test_kdeconnect_gui_and_daemon_use_the_private_app_home(self) -> None:
+        gui_wrapper = (self.project_root / "app/KDEConnect.sh").read_text()
+        daemon_wrapper = (
+            self.project_root / "app/KDEConnectDaemon.sh"
+        ).read_text()
+
+        self.assertIn('kdeconnect_home="/home/max/app/KDEConnect"', gui_wrapper)
+        self.assertIn('--tmpfs /home', gui_wrapper)
+        self.assertIn('--bind "$kdeconnect_home" "$sandbox_home"', gui_wrapper)
+        self.assertNotIn('/home/max/.config/kdeconnect', gui_wrapper)
+        self.assertNotIn('/home/max/.local/share/kdeconnect', gui_wrapper)
+
+        for setting in (
+            'HOME="$kdeconnect_home"',
+            'XDG_CONFIG_HOME="$kdeconnect_home/.config"',
+            'XDG_DATA_HOME="$kdeconnect_home/.local/share"',
+            'XDG_STATE_HOME="$kdeconnect_home/.local/state"',
+            'XDG_CACHE_HOME="$kdeconnect_home/.cache"',
+        ):
+            self.assertIn(setting, daemon_wrapper)
+        self.assertIn('/usr/bin/kdeconnectd', daemon_wrapper)
+
+    def test_claude_uses_only_app_local_xdg_directories(self) -> None:
+        wrapper = (self.project_root / "app/claude.sh").read_text()
+
+        for setting in (
+            'CLAUDE_XDG_CONFIG_HOME="$CLAUDE_HOME/.config"',
+            'CLAUDE_XDG_DATA_HOME="$CLAUDE_HOME/.local/share"',
+            'CLAUDE_XDG_STATE_HOME="$CLAUDE_HOME/.local/state"',
+            'CLAUDE_XDG_CACHE_HOME="$CLAUDE_HOME/.cache"',
+            'XDG_CONFIG_HOME="$CLAUDE_XDG_CONFIG_HOME"',
+            'XDG_DATA_HOME="$CLAUDE_XDG_DATA_HOME"',
+            'XDG_STATE_HOME="$CLAUDE_XDG_STATE_HOME"',
+            'XDG_CACHE_HOME="$CLAUDE_XDG_CACHE_HOME"',
+        ):
+            self.assertIn(setting, wrapper)
+        self.assertNotIn('HOST_XDG_CONFIG_HOME', wrapper)
+        self.assertNotIn('HOST_XDG_DATA_HOME', wrapper)
 
     def test_generated_services_use_installed_wrappers(self) -> None:
         source = (self.project_root / "step/nb_setup_app_services.py").read_text()

@@ -1,8 +1,14 @@
 from pathlib import Path
+import shutil
 from typing import TYPE_CHECKING
 
 from config.config import STORAGE_MOUNT_ROOT
 from util.shell import chroot, chroot_user, write_file, build_path, user_home
+
+
+_LUDUSAVI_BACKUP_RELATIVE_PATH = (
+    "cloud/Dropbox/consume/play/digital/self/Ludusavi"
+)
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -54,7 +60,7 @@ def _setup_apollo(username: str) -> None:
             raise RuntimeError(
                 f"Cannot migrate Apollo state: {legacy_config} is not a directory"
             )
-        legacy_config.rename(app_config)
+        shutil.move(str(legacy_config), str(app_config))
 
     app_config.mkdir(parents=True, exist_ok=True)
     # Apollo's udev rules grant virtual input devices to this group.
@@ -65,7 +71,7 @@ def _setup_apollo(username: str) -> None:
 
 
 def _setup_ludusavi(username: str) -> None:
-    """Move Ludusavi's native config into its persistent application home."""
+    """Move Ludusavi's config into its app home and set its backup paths."""
     home = user_home(username)
     app_config = home / "app/Ludusavi/.config/ludusavi"
     legacy_config = home / ".config/ludusavi"
@@ -81,9 +87,105 @@ def _setup_ludusavi(username: str) -> None:
             raise RuntimeError(
                 f"Cannot migrate Ludusavi state: {legacy_config} is not a directory"
             )
-        legacy_config.rename(app_config)
+        shutil.move(str(legacy_config), str(app_config))
 
     app_config.mkdir(parents=True, exist_ok=True)
+    _set_ludusavi_backup_paths(
+        app_config / "config.yaml",
+        f"/home/{username}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}",
+    )
+
+
+def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:
+    """Set Ludusavi's backup and restore paths without discarding its settings."""
+    content = config_path.read_text() if config_path.exists() else "---\n"
+    lines = content.splitlines(keepends=True)
+    sections = {"backup", "restore"}
+    seen_sections: set[str] = set()
+    seen_paths: set[str] = set()
+    current_section: str | None = None
+    rewritten: list[str] = []
+
+    def add_missing_path(section: str) -> None:
+        if section in sections and section in seen_sections and section not in seen_paths:
+            rewritten.append(f"  path: {backup_path}\n")
+            seen_paths.add(section)
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not line[0].isspace() and stripped.endswith(":"):
+            add_missing_path(current_section or "")
+            current_section = stripped[:-1]
+            if current_section in sections:
+                seen_sections.add(current_section)
+
+        if current_section in sections and line.startswith("  path:"):
+            ending = "\n" if line.endswith("\n") else ""
+            rewritten.append(f"  path: {backup_path}{ending}")
+            seen_paths.add(current_section)
+        else:
+            rewritten.append(line)
+
+    add_missing_path(current_section or "")
+    if rewritten and not rewritten[-1].endswith("\n"):
+        rewritten.append("\n")
+    for section in ("backup", "restore"):
+        if section not in seen_sections:
+            rewritten.extend(
+                (
+                    f"{section}:\n",
+                    f"  path: {backup_path}\n",
+                )
+            )
+
+    write_file(config_path, "".join(rewritten))
+
+
+def _migrate_app_state_path(
+    legacy_path: Path,
+    app_path: Path,
+    description: str,
+) -> None:
+    """Move one legacy app state path, refusing to overwrite app-local state."""
+    if not legacy_path.exists() and not legacy_path.is_symlink():
+        return
+
+    if app_path.exists() or app_path.is_symlink():
+        if legacy_path.is_dir() and app_path.is_dir() and not any(app_path.iterdir()):
+            app_path.rmdir()
+        else:
+            raise RuntimeError(
+                f"Cannot migrate {description}: both "
+                f"{legacy_path} and {app_path} exist"
+            )
+
+    app_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(legacy_path), str(app_path))
+
+
+def _setup_kdeconnect(username: str) -> None:
+    """Move KDE Connect daemon state into its persistent application home."""
+    home = user_home(username)
+    app_home = home / "app/KDEConnect"
+
+    _migrate_app_state_path(
+        home / ".config/kdeconnect",
+        app_home / ".config/kdeconnect",
+        "KDE Connect configuration",
+    )
+    _migrate_app_state_path(
+        home / ".config/kdeconnectrc",
+        app_home / ".config/kdeconnectrc",
+        "KDE Connect settings",
+    )
+    _migrate_app_state_path(
+        home / ".local/share/kdeconnect",
+        app_home / ".local/share/kdeconnect",
+        "KDE Connect data",
+    )
+
+    (app_home / ".config/kdeconnect").mkdir(parents=True, exist_ok=True)
+    (app_home / ".local/share/kdeconnect").mkdir(parents=True, exist_ok=True)
 
 
 def _install_native_cli_tools(username: str) -> None:
@@ -191,10 +293,22 @@ def _setup_qbittorrent(
     """Configure the native qBittorrent GUI and its tray behavior."""
     home = user_home(username)
     app_home = home / "app/qBittorrent"
-    config_dir = home / ".config/qBittorrent"
+    config_dir = app_home / ".config/qBittorrent"
+    data_dir = app_home / ".local/share/qBittorrent"
 
-    # Keep downloads in the existing persistent application tree while using
-    # qBittorrent's normal XDG locations for the native GUI profile.
+    _migrate_app_state_path(
+        home / ".config/qBittorrent",
+        config_dir,
+        "qBittorrent configuration",
+    )
+    _migrate_app_state_path(
+        home / ".local/share/qBittorrent",
+        data_dir,
+        "qBittorrent data",
+    )
+
+    # Keep both downloads and the native qBittorrent GUI profile in the
+    # persistent application tree.
     (app_home / "downloads").mkdir(parents=True, exist_ok=True)
 
     conf = _generate_qbittorrent_conf(username)
@@ -204,8 +318,7 @@ def _setup_qbittorrent(
 
     chroot(
         f"chown -R {username}:{username} "
-        f"/home/{username}/app/qBittorrent "
-        f"/home/{username}/.config/qBittorrent"
+        f"/home/{username}/app/qBittorrent"
     )
 
 
@@ -233,7 +346,7 @@ FileLogger\\Backup=true
 FileLogger\\DeleteOld=true
 FileLogger\\Enabled=true
 FileLogger\\MaxSizeBytes=66560
-FileLogger\\Path=/home/{username}/.local/share/qBittorrent/logs
+FileLogger\\Path=/home/{username}/app/qBittorrent/.local/share/qBittorrent/logs
 GUI\\Notifications\\TorrentAdded=false
 
 [BitTorrent]
