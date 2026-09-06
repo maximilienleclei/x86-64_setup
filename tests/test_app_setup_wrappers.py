@@ -100,6 +100,25 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
+    def test_soulseekqt_uses_private_home_but_keeps_peer_networking(self) -> None:
+        wrapper = (self.project_root / "app/SoulseekQt.sh").read_text()
+
+        self.assertIn('soulseek_home="/home/max/app/SoulseekQt"', wrapper)
+        self.assertIn('--tmpfs /home', wrapper)
+        self.assertIn('--bind "$soulseek_home" "$sandbox_home"', wrapper)
+        self.assertIn('-- /opt/soulseekqt/SoulseekQt "$@"', wrapper)
+        self.assertIn('--clearenv', wrapper)
+        self.assertIn('--setenv QT_QPA_PLATFORM xcb', wrapper)
+        for option in (
+            "--unshare-pid",
+            "--unshare-ipc",
+            "--unshare-uts",
+            "--unshare-cgroup",
+            "--cap-drop ALL",
+        ):
+            self.assertIn(option, wrapper)
+        self.assertNotIn("--unshare-net", wrapper)
+
     def test_qbittorrent_uses_native_gui_and_tray_settings(self) -> None:
         source = "\n".join(
             (

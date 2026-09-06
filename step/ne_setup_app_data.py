@@ -36,6 +36,7 @@ def _create_app_directories(username: str) -> None:
         "Ryujinx",
         "Signal",
         "ShadPS4",
+        "SoulseekQt",
         "Steam",
         "WeChat",
     ]:
@@ -95,6 +96,32 @@ def _setup_ludusavi(username: str) -> None:
         app_config / "config.yaml",
         f"/home/{username}/{_LUDUSAVI_BACKUP_RELATIVE_PATH}",
     )
+
+
+def _setup_soulseekqt(username: str) -> None:
+    """Move SoulseekQt's native state and default content into its app home."""
+    home = user_home(username)
+    app_home = home / "app/SoulseekQt"
+
+    for relative_path in (
+        ".SoulseekQt",
+        "Soulseek Downloads",
+        "Soulseek Chat Logs",
+    ):
+        _migrate_app_state_path(
+            home / relative_path,
+            app_home / relative_path,
+            f"SoulseekQt {relative_path}",
+        )
+
+    for relative_path in (
+        ".SoulseekQt",
+        "Soulseek Downloads",
+        "Soulseek Chat Logs",
+    ):
+        (app_home / relative_path).mkdir(parents=True, exist_ok=True)
+
+    chroot(f"chown -R {username}:{username} /home/{username}/app/SoulseekQt")
 
 
 def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:

@@ -86,6 +86,7 @@ extra = [
     "sddm",
     "apollo", # Self-hosted game stream server
     "moonlight-qt", # Game-streaming client
+    "soulseekqt", # Soulseek peer-to-peer client (AUR)
     "steam",
     "tailscale",
     "tmux",

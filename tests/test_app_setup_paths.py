@@ -37,6 +37,8 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-moonlight": "app/Moonlight.sh",
             "moonlight": "app/Moonlight.sh",
             "arch-setup-ludusavi": "app/Ludusavi.sh",
+            "arch-setup-soulseekqt": "app/SoulseekQt.sh",
+            "soulseekqt": "app/SoulseekQt.sh",
         }
 
         self.assertEqual(set(app_wrappers._SANDBOXED_APP_WRAPPERS), set(expected))
@@ -88,6 +90,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
             "Moonlight.desktop": "/usr/local/bin/arch-setup-moonlight",
             "Ludusavi.desktop": "/usr/local/bin/arch-setup-ludusavi",
+            "SoulseekQt.desktop": "/usr/local/bin/arch-setup-soulseekqt %U",
         }
 
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
@@ -105,6 +108,7 @@ class AppSetupPathTests(unittest.TestCase):
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
                 "info.cemu.Cemu.desktop": "Cemu",
                 "com.moonlight_stream.Moonlight.desktop": "Moonlight",
+                "soulseekqt.desktop": "SoulseekQt",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(
@@ -259,6 +263,35 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertEqual(
                 (target / "certificate.pem").read_text(),
                 "certificate",
+            )
+
+    def test_soulseekqt_state_and_default_content_are_moved_into_app_home(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            legacy_paths = (
+                ".SoulseekQt",
+                "Soulseek Downloads",
+                "Soulseek Chat Logs",
+            )
+            for relative_path in legacy_paths:
+                legacy_path = home / relative_path
+                legacy_path.mkdir(parents=True)
+                (legacy_path / "marker").write_text(relative_path)
+
+            with (
+                patch.object(app_data, "user_home", return_value=home),
+                patch.object(app_data, "chroot") as chroot,
+            ):
+                app_data._setup_soulseekqt("max")
+
+            for relative_path in legacy_paths:
+                self.assertFalse((home / relative_path).exists())
+                self.assertEqual(
+                    (home / "app/SoulseekQt" / relative_path / "marker").read_text(),
+                    relative_path,
+                )
+            chroot.assert_called_once_with(
+                "chown -R max:max /home/max/app/SoulseekQt"
             )
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:

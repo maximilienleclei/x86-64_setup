@@ -36,6 +36,7 @@ def _remove_sandboxed_apps_dot_desktop_files() -> None:
         "apollo.desktop",
         "com.mtkennerly.ludusavi.desktop",
         "com.moonlight_stream.Moonlight.desktop",
+        "soulseekqt.desktop",
     ]
     for name in desktop_files:
         path = build_path(f"/usr/share/applications/{name}")
