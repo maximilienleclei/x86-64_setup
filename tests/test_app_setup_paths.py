@@ -199,15 +199,15 @@ class AppSetupPathTests(unittest.TestCase):
                 2,
             )
 
-    def test_qbittorrent_state_is_moved_into_its_persistent_app_home(self) -> None:
+    def test_qbittorrent_state_is_linked_to_its_dropbox_state(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             legacy_config = home / ".config/qBittorrent"
             legacy_data = home / ".local/share/qBittorrent"
             legacy_config.mkdir(parents=True)
-            legacy_data.mkdir(parents=True)
+            (legacy_data / "BT_backup").mkdir(parents=True)
             (legacy_config / "legacy.conf").write_text("config")
-            (legacy_data / "legacy.fastresume").write_text("data")
+            (legacy_data / "BT_backup/legacy.fastresume").write_text("data")
 
             with (
                 patch.object(app_data, "user_home", return_value=home),
@@ -216,16 +216,28 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data._setup_qbittorrent("max")
 
             app_home = home / "app/qBittorrent"
+            dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
             self.assertFalse(legacy_config.exists())
             self.assertFalse(legacy_data.exists())
             self.assertEqual(
                 (app_home / ".config/qBittorrent/legacy.conf").read_text(),
                 "config",
             )
+            self.assertTrue(
+                (app_home / ".config/qBittorrent/legacy.conf").is_symlink()
+            )
             self.assertEqual(
-                (app_home / ".local/share/qBittorrent/legacy.fastresume").read_text(),
+                (
+                    app_home
+                    / ".local/share/qBittorrent/BT_backup/legacy.fastresume"
+                ).read_text(),
                 "data",
             )
+            self.assertTrue(
+                (app_home / ".local/share/qBittorrent/BT_backup").is_symlink()
+            )
+            self.assertTrue((dropbox_state / "config/legacy.conf").exists())
+            self.assertTrue((dropbox_state / "BT_backup/legacy.fastresume").exists())
             config = (app_home / ".config/qBittorrent/qBittorrent.conf").read_text()
             self.assertIn(
                 "FileLogger\\Path=/home/max/app/qBittorrent/.local/share/"

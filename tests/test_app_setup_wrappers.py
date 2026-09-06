@@ -131,6 +131,22 @@ class AppSetupWrapperTests(unittest.TestCase):
             'if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile"',
             wrapper,
         )
+        self.assertIn(
+            'qbit_dropbox_state="/home/max/cloud/Dropbox/consume/qBittorrent"',
+            wrapper,
+        )
+        self.assertIn(
+            'if [ ! -d "$qbit_dropbox_state" ]; then',
+            wrapper,
+        )
+        self.assertIn(
+            '--bind "$qbit_dropbox_state" "$qbit_dropbox_state"',
+            wrapper,
+        )
+        self.assertIn(
+            '--dir "$sandbox_home/cloud/Dropbox/consume/qBittorrent"',
+            wrapper,
+        )
         self.assertNotIn('/home/max/.config/qBittorrent', wrapper)
         self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
         self.assertIn(
@@ -174,10 +190,9 @@ class AppSetupWrapperTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertIn(f'"{path}"', wrapper)
-        self.assertIn(
-            'home_binds+=("${torrent_rw_binds[@]}" "${content_rw_binds[@]}")',
-            wrapper,
-        )
+        self.assertIn('home_binds+=(', wrapper)
+        self.assertIn('"${torrent_rw_binds[@]}"', wrapper)
+        self.assertIn('"${content_rw_binds[@]}"', wrapper)
         self.assertNotIn("watch-content", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertIn("--unshare-pid", wrapper)

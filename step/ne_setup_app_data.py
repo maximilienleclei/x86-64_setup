@@ -1,5 +1,6 @@
-from pathlib import Path
+import os
 import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from config.config import STORAGE_MOUNT_ROOT
@@ -295,6 +296,7 @@ def _setup_qbittorrent(
     app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
     data_dir = app_home / ".local/share/qBittorrent"
+    dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
 
     _migrate_app_state_path(
         home / ".config/qBittorrent",
@@ -307,6 +309,8 @@ def _setup_qbittorrent(
         "qBittorrent data",
     )
 
+    _link_qbittorrent_state(config_dir, data_dir, dropbox_state)
+
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.
     (app_home / "downloads").mkdir(parents=True, exist_ok=True)
@@ -318,8 +322,93 @@ def _setup_qbittorrent(
 
     chroot(
         f"chown -R {username}:{username} "
-        f"/home/{username}/app/qBittorrent"
+        f"/home/{username}/app/qBittorrent "
+        f"/home/{username}/cloud/Dropbox/consume/qBittorrent"
     )
+
+
+def _link_qbittorrent_state(
+    config_dir: Path,
+    data_dir: Path,
+    dropbox_state: Path,
+) -> None:
+    """Keep recoverable qBittorrent state in Dropbox via app-local symlinks."""
+    dropbox_config = dropbox_state / "config"
+    dropbox_bt_backup = dropbox_state / "BT_backup"
+    dropbox_config.mkdir(parents=True, exist_ok=True)
+    config_dir.mkdir(parents=True, exist_ok=True)
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    local_config_entries = {"ipc-socket", "lockfile"}
+    config_names = {
+        "categories.json",
+        "qBittorrent-data.conf",
+        "qBittorrent.conf",
+        "rss",
+        "watched_folders.json",
+    }
+    for directory in (config_dir, dropbox_config):
+        if directory.exists():
+            config_names.update(
+                entry.name
+                for entry in directory.iterdir()
+                if entry.name not in local_config_entries
+            )
+
+    for name in sorted(config_names):
+        app_path = config_dir / name
+        dropbox_path = dropbox_config / name
+        is_dir = name == "rss"
+        if (
+            app_path.exists()
+            and app_path.is_dir()
+            and not app_path.is_symlink()
+        ):
+            is_dir = True
+        if (
+            dropbox_path.exists()
+            and dropbox_path.is_dir()
+            and not dropbox_path.is_symlink()
+        ):
+            is_dir = True
+        _ensure_qbittorrent_state_link(app_path, dropbox_path, is_dir)
+
+    _ensure_qbittorrent_state_link(
+        data_dir / "BT_backup",
+        dropbox_bt_backup,
+        True,
+    )
+
+
+def _ensure_qbittorrent_state_link(
+    app_path: Path,
+    dropbox_path: Path,
+    is_dir: bool,
+) -> None:
+    """Move one state item to Dropbox and leave an app-local relative link."""
+    if app_path.is_symlink():
+        if app_path.resolve(strict=False) != dropbox_path.resolve(strict=False):
+            raise RuntimeError(
+                f"Cannot migrate qBittorrent state: {app_path} points elsewhere"
+            )
+    elif app_path.exists():
+        if dropbox_path.exists() or dropbox_path.is_symlink():
+            raise RuntimeError(
+                f"Cannot migrate qBittorrent state: both {app_path} and "
+                f"{dropbox_path} exist"
+            )
+        dropbox_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(app_path), str(dropbox_path))
+
+    if is_dir:
+        dropbox_path.mkdir(parents=True, exist_ok=True)
+    else:
+        dropbox_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if not app_path.is_symlink():
+        app_path.parent.mkdir(parents=True, exist_ok=True)
+        relative_target = os.path.relpath(dropbox_path, app_path.parent)
+        app_path.symlink_to(relative_target, target_is_directory=is_dir)
 
 
 def _remove_legacy_qbittorrent_setup(home: Path) -> None:

@@ -7,6 +7,7 @@ qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
 qbit_downloads="$qbit_home/downloads"
 qbit_lockfile="$qbit_config/lockfile"
+qbit_dropbox_state="/home/max/cloud/Dropbox/consume/qBittorrent"
 qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
 qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"
 qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
@@ -38,6 +39,11 @@ mkdir -p "$qbit_home" "$qbit_config" "$qbit_data" "$qbit_downloads"
 # second qBittorrent instance. An active instance keeps this file open.
 if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile" 2>/dev/null; then
     rm -f "$qbit_lockfile"
+fi
+
+if [ ! -d "$qbit_dropbox_state" ]; then
+    echo "qBittorrent Dropbox state is unavailable: $qbit_dropbox_state" >&2
+    exit 1
 fi
 
 # qBittorrent is a network client, so the network namespace remains shared
@@ -135,6 +141,7 @@ home_binds=(
     --dir "$sandbox_home/cloud/Dropbox/consume/play"
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"
+    --dir "$sandbox_home/cloud/Dropbox/consume/qBittorrent"
     --dir "$sandbox_home/mnt"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB/watch#content"
@@ -146,7 +153,11 @@ home_binds=(
     --dir "$sandbox_home/consume#play#digital#content#19851120 Windows"
     --dir "$sandbox_home/Downloads"
 )
-home_binds+=("${torrent_rw_binds[@]}" "${content_rw_binds[@]}")
+home_binds+=(
+    --bind "$qbit_dropbox_state" "$qbit_dropbox_state"
+    "${torrent_rw_binds[@]}"
+    "${content_rw_binds[@]}"
+)
 if [ -d /home/max/Downloads ]; then
     home_binds+=(--ro-bind /home/max/Downloads /home/max/Downloads)
 fi
