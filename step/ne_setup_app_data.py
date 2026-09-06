@@ -290,6 +290,7 @@ def _setup_steam_library_dirs(
 
 def _setup_qbittorrent(
     username: str,
+    hostname: str,
 ) -> None:
     """Configure the native qBittorrent GUI and its tray behavior."""
     home = user_home(username)
@@ -297,6 +298,7 @@ def _setup_qbittorrent(
     config_dir = app_home / ".config/qBittorrent"
     data_dir = app_home / ".local/share/qBittorrent"
     dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
+    dropbox_machine_state = dropbox_state / hostname
 
     _migrate_app_state_path(
         home / ".config/qBittorrent",
@@ -309,7 +311,8 @@ def _setup_qbittorrent(
         "qBittorrent data",
     )
 
-    _link_qbittorrent_state(config_dir, data_dir, dropbox_state)
+    _ensure_local_qbittorrent_config(config_dir, dropbox_state)
+    _link_qbittorrent_state(data_dir, dropbox_machine_state)
 
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.
@@ -328,23 +331,45 @@ def _setup_qbittorrent(
 
 
 def _link_qbittorrent_state(
-    config_dir: Path,
     data_dir: Path,
-    dropbox_state: Path,
+    dropbox_machine_state: Path,
 ) -> None:
-    """Keep recoverable qBittorrent state in Dropbox via app-local symlinks."""
-    dropbox_config = dropbox_state / "config"
-    dropbox_bt_backup = dropbox_state / "BT_backup"
-    dropbox_state.mkdir(parents=True, exist_ok=True)
+    """Keep this host's recoverable qBittorrent state in Dropbox."""
+    dropbox_machine_state.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
-
-    _ensure_qbittorrent_state_link(config_dir, dropbox_config, True)
 
     _ensure_qbittorrent_state_link(
         data_dir / "BT_backup",
-        dropbox_bt_backup,
+        dropbox_machine_state,
         True,
     )
+
+
+def _ensure_local_qbittorrent_config(
+    config_dir: Path,
+    dropbox_state: Path,
+) -> None:
+    """Keep qBittorrent's optional configuration local to this machine."""
+    old_dropbox_config = dropbox_state / "config"
+
+    if config_dir.is_symlink():
+        if config_dir.resolve(strict=False) != old_dropbox_config.resolve(
+            strict=False
+        ):
+            raise RuntimeError(
+                f"Cannot migrate qBittorrent configuration: {config_dir} "
+                "points elsewhere"
+            )
+        config_dir.unlink()
+        if old_dropbox_config.exists() or old_dropbox_config.is_symlink():
+            shutil.move(str(old_dropbox_config), str(config_dir))
+    elif config_dir.exists() and not config_dir.is_dir():
+        raise RuntimeError(
+            f"Cannot use qBittorrent configuration directory: {config_dir} "
+            "is not a directory"
+        )
+
+    config_dir.mkdir(parents=True, exist_ok=True)
 
 
 def _ensure_qbittorrent_state_link(

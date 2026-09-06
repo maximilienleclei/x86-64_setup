@@ -7,7 +7,19 @@ qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
 qbit_downloads="$qbit_home/downloads"
 qbit_lockfile="$qbit_config/lockfile"
-qbit_dropbox_state="/home/max/cloud/Dropbox/consume/qBittorrent"
+qbit_dropbox_root="/home/max/cloud/Dropbox/consume/qBittorrent"
+if [ ! -r /etc/hostname ]; then
+    echo "qBittorrent cannot determine the host name: /etc/hostname is unavailable." >&2
+    exit 1
+fi
+qbit_machine="$(< /etc/hostname)"
+case "$qbit_machine" in
+    ""|*[!A-Za-z0-9._-]*)
+        echo "qBittorrent cannot use invalid host name: $qbit_machine" >&2
+        exit 1
+        ;;
+esac
+qbit_dropbox_state="$qbit_dropbox_root/$qbit_machine"
 qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
 qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"
 qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
@@ -141,7 +153,8 @@ home_binds=(
     --dir "$sandbox_home/cloud/Dropbox/consume/play"
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"
-    --dir "$sandbox_home/cloud/Dropbox/consume/qBittorrent"
+    --dir "$qbit_dropbox_root"
+    --dir "$qbit_dropbox_state"
     --dir "$sandbox_home/mnt"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB/watch#content"

@@ -46,7 +46,7 @@ def n_setup_apps(
     cleanup._remove_obsolete_emulator_desktop_files(username)
     app_data._setup_sandboxed_qt_dark_theme(username)
     app_data._setup_steam_library_dirs(username, volume_storage, main_disk_name)
-    app_data._setup_qbittorrent(username)
+    app_data._setup_qbittorrent(username, hostname)
     cleanup._remove_sandboxed_apps_dot_desktop_files()
 
     if hostname == "desktop":

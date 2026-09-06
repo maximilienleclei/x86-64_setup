@@ -132,9 +132,11 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            'qbit_dropbox_state="/home/max/cloud/Dropbox/consume/qBittorrent"',
+            'qbit_dropbox_root="/home/max/cloud/Dropbox/consume/qBittorrent"',
             wrapper,
         )
+        self.assertIn('qbit_machine="$(< /etc/hostname)"', wrapper)
+        self.assertIn('qbit_dropbox_state="$qbit_dropbox_root/$qbit_machine"', wrapper)
         self.assertIn(
             'if [ ! -d "$qbit_dropbox_state" ]; then',
             wrapper,
@@ -144,9 +146,10 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            '--dir "$sandbox_home/cloud/Dropbox/consume/qBittorrent"',
+            '--dir "$qbit_dropbox_root"',
             wrapper,
         )
+        self.assertIn('--dir "$qbit_dropbox_state"', wrapper)
         self.assertNotIn('/home/max/.config/qBittorrent', wrapper)
         self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
         self.assertIn(
