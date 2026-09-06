@@ -335,43 +335,10 @@ def _link_qbittorrent_state(
     """Keep recoverable qBittorrent state in Dropbox via app-local symlinks."""
     dropbox_config = dropbox_state / "config"
     dropbox_bt_backup = dropbox_state / "BT_backup"
-    dropbox_config.mkdir(parents=True, exist_ok=True)
-    config_dir.mkdir(parents=True, exist_ok=True)
+    dropbox_state.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    local_config_entries = {"ipc-socket", "lockfile"}
-    config_names = {
-        "categories.json",
-        "qBittorrent-data.conf",
-        "qBittorrent.conf",
-        "rss",
-        "watched_folders.json",
-    }
-    for directory in (config_dir, dropbox_config):
-        if directory.exists():
-            config_names.update(
-                entry.name
-                for entry in directory.iterdir()
-                if entry.name not in local_config_entries
-            )
-
-    for name in sorted(config_names):
-        app_path = config_dir / name
-        dropbox_path = dropbox_config / name
-        is_dir = name == "rss"
-        if (
-            app_path.exists()
-            and app_path.is_dir()
-            and not app_path.is_symlink()
-        ):
-            is_dir = True
-        if (
-            dropbox_path.exists()
-            and dropbox_path.is_dir()
-            and not dropbox_path.is_symlink()
-        ):
-            is_dir = True
-        _ensure_qbittorrent_state_link(app_path, dropbox_path, is_dir)
+    _ensure_qbittorrent_state_link(config_dir, dropbox_config, True)
 
     _ensure_qbittorrent_state_link(
         data_dir / "BT_backup",
@@ -393,12 +360,17 @@ def _ensure_qbittorrent_state_link(
             )
     elif app_path.exists():
         if dropbox_path.exists() or dropbox_path.is_symlink():
-            raise RuntimeError(
-                f"Cannot migrate qBittorrent state: both {app_path} and "
-                f"{dropbox_path} exist"
-            )
-        dropbox_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(app_path), str(dropbox_path))
+            if not is_dir or not dropbox_path.is_dir() or any(dropbox_path.iterdir()):
+                raise RuntimeError(
+                    f"Cannot migrate qBittorrent state: both {app_path} and "
+                    f"{dropbox_path} exist"
+                )
+            for child in app_path.iterdir():
+                shutil.move(str(child), str(dropbox_path / child.name))
+            app_path.rmdir()
+        else:
+            dropbox_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(app_path), str(dropbox_path))
 
     if is_dir:
         dropbox_path.mkdir(parents=True, exist_ok=True)

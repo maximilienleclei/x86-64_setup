@@ -219,12 +219,10 @@ class AppSetupPathTests(unittest.TestCase):
             dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
             self.assertFalse(legacy_config.exists())
             self.assertFalse(legacy_data.exists())
+            self.assertTrue((app_home / ".config/qBittorrent").is_symlink())
             self.assertEqual(
                 (app_home / ".config/qBittorrent/legacy.conf").read_text(),
                 "config",
-            )
-            self.assertTrue(
-                (app_home / ".config/qBittorrent/legacy.conf").is_symlink()
             )
             self.assertEqual(
                 (
