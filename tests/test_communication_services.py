@@ -138,7 +138,7 @@ class CommunicationServiceTests(unittest.TestCase):
             "signal.desktop",
             "wechat.desktop",
             "org.kde.kdeconnect.app.desktop",
-            "soulseekqt.desktop",
+            "org.nicotine_plus.Nicotine.desktop",
         ):
             self.assertIn(f'"{filename}"', source)
         self.assertNotIn('"org.kde.kdeconnect.daemon.desktop"', source)
@@ -173,7 +173,7 @@ class CommunicationServiceTests(unittest.TestCase):
                 "KDEConnect",
                 "Moonlight",
                 "Signal",
-                "SoulseekQt",
+                "Nicotine+",
                 "WeChat",
             ):
                 self.assertTrue((home / f"app/{app}").is_dir(), app)

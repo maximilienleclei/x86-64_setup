@@ -37,8 +37,8 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-moonlight": "app/Moonlight.sh",
             "moonlight": "app/Moonlight.sh",
             "arch-setup-ludusavi": "app/Ludusavi.sh",
-            "arch-setup-soulseekqt": "app/SoulseekQt.sh",
-            "soulseekqt": "app/SoulseekQt.sh",
+            "arch-setup-nicotine": "app/Nicotine+.sh",
+            "nicotine": "app/Nicotine+.sh",
         }
 
         self.assertEqual(set(app_wrappers._SANDBOXED_APP_WRAPPERS), set(expected))
@@ -90,7 +90,7 @@ class AppSetupPathTests(unittest.TestCase):
             "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
             "Moonlight.desktop": "/usr/local/bin/arch-setup-moonlight",
             "Ludusavi.desktop": "/usr/local/bin/arch-setup-ludusavi",
-            "SoulseekQt.desktop": "/usr/local/bin/arch-setup-soulseekqt %U",
+            "Nicotine+.desktop": "/usr/local/bin/arch-setup-nicotine",
         }
 
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
@@ -108,7 +108,7 @@ class AppSetupPathTests(unittest.TestCase):
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
                 "info.cemu.Cemu.desktop": "Cemu",
                 "com.moonlight_stream.Moonlight.desktop": "Moonlight",
-                "soulseekqt.desktop": "SoulseekQt",
+                "org.nicotine_plus.Nicotine.desktop": "Nicotine+",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(
@@ -265,33 +265,41 @@ class AppSetupPathTests(unittest.TestCase):
                 "certificate",
             )
 
-    def test_soulseekqt_state_and_default_content_are_moved_into_app_home(self) -> None:
+    def test_nicotine_state_is_linked_to_host_specific_dropbox_storage(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
-            legacy_paths = (
-                ".SoulseekQt",
-                "Soulseek Downloads",
-                "Soulseek Chat Logs",
-            )
-            for relative_path in legacy_paths:
-                legacy_path = home / relative_path
-                legacy_path.mkdir(parents=True)
-                (legacy_path / "marker").write_text(relative_path)
+            legacy_config = home / ".config/nicotine"
+            legacy_data = home / ".local/share/nicotine"
+            legacy_config.mkdir(parents=True)
+            legacy_data.mkdir(parents=True)
+            (legacy_config / "legacy.conf").write_text("config")
+            (legacy_data / "legacy.json").write_text("data")
 
             with (
                 patch.object(app_data, "user_home", return_value=home),
                 patch.object(app_data, "chroot") as chroot,
             ):
-                app_data._setup_soulseekqt("max")
+                app_data._setup_nicotine("max", "desktop")
 
-            for relative_path in legacy_paths:
-                self.assertFalse((home / relative_path).exists())
-                self.assertEqual(
-                    (home / "app/SoulseekQt" / relative_path / "marker").read_text(),
-                    relative_path,
-                )
+            app_home = home / "app/Nicotine+"
+            dropbox_state = home / "cloud/Dropbox/consume/Nicotine+/desktop"
+            config_dir = app_home / ".config/nicotine"
+            data_dir = app_home / ".local/share/nicotine"
+            self.assertFalse(legacy_config.exists())
+            self.assertFalse(legacy_data.exists())
+            self.assertTrue(config_dir.is_symlink())
+            self.assertTrue(data_dir.is_symlink())
+            self.assertEqual((config_dir / "legacy.conf").read_text(), "config")
+            self.assertEqual((data_dir / "legacy.json").read_text(), "data")
+            self.assertIn(
+                "downloaddir=${NICOTINE_CONTENT_HOME}/downloads",
+                (dropbox_state / "config/config").read_text(),
+            )
+            for relative_path in ("downloads", "incomplete", "received"):
+                self.assertTrue((app_home / relative_path).is_dir())
             chroot.assert_called_once_with(
-                "chown -R max:max /home/max/app/SoulseekQt"
+                "chown -R max:max /home/max/app/Nicotine+ "
+                "/home/max/cloud/Dropbox/consume/Nicotine+"
             )
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:

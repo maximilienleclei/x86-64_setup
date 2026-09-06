@@ -40,7 +40,7 @@ def n_setup_apps(
     app_data._setup_apollo(username)
     app_data._setup_kdeconnect(username)
     app_data._setup_ludusavi(username)
-    app_data._setup_soulseekqt(username)
+    app_data._setup_nicotine(username, hostname)
     dropbox.nd_setup_dropbox(username)
     brave._install_brave_profile_preferences(username)
     app_data._install_native_cli_tools(username)

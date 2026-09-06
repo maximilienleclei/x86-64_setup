@@ -52,9 +52,9 @@ class RetroArchDesktopTests(unittest.TestCase):
             "Ludusavi.desktop": (
                 "Comment=Tool for backing up your PC video game save data.",
             ),
-            "SoulseekQt.desktop": (
-                "GenericName=Peer-to-peer file sharing client",
-                "Comment=Soulseek music-sharing client",
+            "Nicotine+.desktop": (
+                "GenericName=Soulseek file-sharing client",
+                "Comment=Graphical client for the Soulseek peer-to-peer network",
             ),
         }
 

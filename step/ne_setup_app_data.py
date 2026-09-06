@@ -36,7 +36,7 @@ def _create_app_directories(username: str) -> None:
         "Ryujinx",
         "Signal",
         "ShadPS4",
-        "SoulseekQt",
+        "Nicotine+",
         "Steam",
         "WeChat",
     ]:
@@ -98,30 +98,84 @@ def _setup_ludusavi(username: str) -> None:
     )
 
 
-def _setup_soulseekqt(username: str) -> None:
-    """Move SoulseekQt's native state and default content into its app home."""
+def _setup_nicotine(username: str, hostname: str) -> None:
+    """Keep Nicotine+'s recoverable state in host-specific Dropbox storage."""
     home = user_home(username)
-    app_home = home / "app/SoulseekQt"
+    app_home = home / "app/Nicotine+"
+    config_dir = app_home / ".config/nicotine"
+    data_dir = app_home / ".local/share/nicotine"
+    dropbox_root = home / "cloud/Dropbox/consume/Nicotine+"
+    dropbox_state = dropbox_root / hostname
+    dropbox_config = dropbox_state / "config"
+    dropbox_data = dropbox_state / "data"
 
-    for relative_path in (
-        ".SoulseekQt",
-        "Soulseek Downloads",
-        "Soulseek Chat Logs",
-    ):
-        _migrate_app_state_path(
-            home / relative_path,
-            app_home / relative_path,
-            f"SoulseekQt {relative_path}",
-        )
+    _migrate_app_state_path(
+        home / ".config/nicotine",
+        config_dir,
+        "Nicotine+ configuration",
+    )
+    _migrate_app_state_path(
+        home / ".local/share/nicotine",
+        data_dir,
+        "Nicotine+ data",
+    )
 
-    for relative_path in (
-        ".SoulseekQt",
-        "Soulseek Downloads",
-        "Soulseek Chat Logs",
-    ):
+    _ensure_nicotine_state_link(config_dir, dropbox_config)
+    _ensure_nicotine_state_link(data_dir, dropbox_data)
+    _ensure_nicotine_config(dropbox_config / "config")
+
+    for relative_path in ("downloads", "incomplete", "received"):
         (app_home / relative_path).mkdir(parents=True, exist_ok=True)
 
-    chroot(f"chown -R {username}:{username} /home/{username}/app/SoulseekQt")
+    chroot(
+        f"chown -R {username}:{username} "
+        f"/home/{username}/app/Nicotine+ "
+        f"/home/{username}/cloud/Dropbox/consume/Nicotine+"
+    )
+
+
+def _ensure_nicotine_state_link(app_path: Path, dropbox_path: Path) -> None:
+    """Move a Nicotine+ state directory to Dropbox and leave a relative link."""
+    if app_path.is_symlink():
+        if app_path.resolve(strict=False) != dropbox_path.resolve(strict=False):
+            raise RuntimeError(
+                f"Cannot migrate Nicotine+ state: {app_path} points elsewhere"
+            )
+    elif app_path.exists():
+        if dropbox_path.exists() or dropbox_path.is_symlink():
+            if not app_path.is_dir() or not dropbox_path.is_dir() or any(
+                dropbox_path.iterdir()
+            ):
+                raise RuntimeError(
+                    f"Cannot migrate Nicotine+ state: both {app_path} and "
+                    f"{dropbox_path} exist"
+                )
+            for child in app_path.iterdir():
+                shutil.move(str(child), str(dropbox_path / child.name))
+            app_path.rmdir()
+        else:
+            dropbox_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(app_path), str(dropbox_path))
+
+    dropbox_path.mkdir(parents=True, exist_ok=True)
+    if not app_path.is_symlink():
+        app_path.parent.mkdir(parents=True, exist_ok=True)
+        relative_target = os.path.relpath(dropbox_path, app_path.parent)
+        app_path.symlink_to(relative_target, target_is_directory=True)
+
+
+def _ensure_nicotine_config(config_path: Path) -> None:
+    """Give a new profile local content folders while retaining existing config."""
+    if config_path.exists():
+        return
+
+    write_file(
+        config_path,
+        "[transfers]\n"
+        "incompletedir=${NICOTINE_CONTENT_HOME}/incomplete\n"
+        "downloaddir=${NICOTINE_CONTENT_HOME}/downloads\n"
+        "uploaddir=${NICOTINE_CONTENT_HOME}/received\n",
+    )
 
 
 def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Nicotine+
+GenericName=Soulseek file-sharing client
+Comment=Graphical client for the Soulseek peer-to-peer network
+Exec=/usr/local/bin/arch-setup-nicotine
+Icon=org.nicotine_plus.Nicotine
+Terminal=false
+Categories=Network;FileTransfer;InstantMessaging;Chat;P2P;GTK;
+StartupNotify=true
+X-GNOME-SingleWindow=true
+X-GNOME-UsesNotifications=true
