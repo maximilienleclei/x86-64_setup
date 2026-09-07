@@ -27,7 +27,6 @@ DESKTOP_PACKAGE_MAP: dict[str, str] = {
     "RPCS3": "rpcs3-bin",
     "Ryujinx": "ryujinx",
     "ShadPS4": "shadps4-qtlauncher-pre-release-bin",
-    "Nicotine+": "nicotine-plus-git",
     "Steam": "steam",
     "VSCodium": "vscodium-bin",
     "WeChat": "wechat-bin",

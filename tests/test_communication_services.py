@@ -134,12 +134,7 @@ class CommunicationServiceTests(unittest.TestCase):
     def test_vendor_desktop_cleanup_leaves_kde_connect_daemon_autostart(self) -> None:
         source = (self.project_root / "step/nf_cleanup_app_files.py").read_text()
 
-        for filename in (
-            "signal.desktop",
-            "wechat.desktop",
-            "org.kde.kdeconnect.app.desktop",
-            "org.nicotine_plus.Nicotine.desktop",
-        ):
+        for filename in ("signal.desktop", "wechat.desktop", "org.kde.kdeconnect.app.desktop"):
             self.assertIn(f'"{filename}"', source)
         self.assertNotIn('"org.kde.kdeconnect.daemon.desktop"', source)
 
@@ -168,14 +163,7 @@ class CommunicationServiceTests(unittest.TestCase):
             with patch.object(app_data, "user_home", return_value=home):
                 app_data._create_app_directories("max")
 
-            for app in (
-                "Apollo",
-                "KDEConnect",
-                "Moonlight",
-                "Signal",
-                "Nicotine+",
-                "WeChat",
-            ):
+            for app in ("Apollo", "KDEConnect", "Moonlight", "Signal", "WeChat"):
                 self.assertTrue((home / f"app/{app}").is_dir(), app)
 
             for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
