@@ -168,7 +168,7 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
 
         write_file(
             applications_dir / desktop_filename(app),
-            desktop_entry(app, icon_value),
+            desktop_entry(app, icon_value, no_display=not app.start_menu),
         )
         write_file(
             applications_dir / wayland_desktop_filename(app),

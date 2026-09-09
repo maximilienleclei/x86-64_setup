@@ -22,6 +22,7 @@ class BraveWebApp:
     desktop_only: bool = False
     icon_url: str | None = None
     icon_revision: int = 1
+    start_menu: bool = True
 
 
 # Amazon uses the Canadian storefront for this Canadian installation.
@@ -31,6 +32,7 @@ BRAVE_WEB_APPS = (
         "Google Maps",
         "Find places, get directions, and explore the world",
         "https://maps.google.com/",
+        start_menu=False,
     ),
     BraveWebApp(
         "proton-mail",
@@ -159,54 +161,11 @@ BRAVE_WEB_APPS = (
         "https://ground.news/",
     ),
     BraveWebApp(
-        "google-meet",
-        "Google Meet",
-        "Video meetings and calls from Google",
-        "https://meet.google.com/",
-        icon_url=(
-            "https://www.gstatic.com/images/branding/productlogos/"
-            "meet_2026/v2/web-512dp/"
-            "logo_meet_2026_color_1x_web_512dp.png"
-        ),
-        icon_revision=2,
-    ),
-    BraveWebApp(
-        "google-docs",
-        "Google Docs",
+        "proton-docs",
+        "Proton Docs",
         "Create and edit online documents",
-        "https://docs.google.com/document/",
-        icon_url=(
-            "https://www.gstatic.com/images/branding/productlogos/"
-            "docs_2026/v2/web-512dp/"
-            "logo_docs_2026_color_1x_web_512dp.png"
-        ),
-        icon_revision=2,
-    ),
-    BraveWebApp(
-        "google-slides",
-        "Google Slides",
-        "Create and edit online presentations",
-        "https://docs.google.com/presentation/",
-        "slides.google.com",
-        icon_url=(
-            "https://www.gstatic.com/images/branding/productlogos/"
-            "slides_2026/v2/web-512dp/"
-            "logo_slides_2026_color_1x_web_512dp.png"
-        ),
-        icon_revision=2,
-    ),
-    BraveWebApp(
-        "google-sheets",
-        "Google Sheets",
-        "Create and edit online spreadsheets",
-        "https://docs.google.com/spreadsheets/",
-        "sheets.google.com",
-        icon_url=(
-            "https://www.gstatic.com/images/branding/productlogos/"
-            "sheets_2026q3/v1/web-512dp/"
-            "logo_sheets_2026q3_color_1x_web_512dp.png"
-        ),
-        icon_revision=2,
+        "https://docs.proton.me/u/1/recents",
+        favicon_host="proton.me",
     ),
     BraveWebApp(
         "bmo",

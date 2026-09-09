@@ -28,10 +28,7 @@ class BraveWebAppTests(unittest.TestCase):
             "tailscale",
             "chatgpt",
             "ground-news",
-            "google-meet",
-            "google-docs",
-            "google-slides",
-            "google-sheets",
+            "proton-docs",
             "bmo",
             "centre-etudiant",
             "rbc",
@@ -82,10 +79,6 @@ class BraveWebAppTests(unittest.TestCase):
             "proton-calendar": "calendar.proton.me/assets/apple-touch-icon-1024x1024.png",
             "proton-drive": "drive.proton.me/assets/apple-touch-icon-1024x1024.png",
             "proton-meet": "meet.proton.me/assets/apple-touch-icon-1024x1024.png",
-            "google-meet": "productlogos/meet_2026/v2/web-512dp/",
-            "google-docs": "productlogos/docs_2026/v2/web-512dp/",
-            "google-slides": "productlogos/slides_2026/v2/web-512dp/",
-            "google-sheets": "productlogos/sheets_2026q3/v1/web-512dp/",
             "bmo": "bmo.com/banking/digital/assets/favicon/favicon-196x196.png",
             "rbc": "play-lh.googleusercontent.com/eXROcu_vQR_c513JZxgxeIBBa9vRr1cXEjWGFGc1E0ovFHCYU2m1kG2jPo48Nk7ZnU7S2Rlm1onYOb71kktq6A=s0",
             "whatsapp": "play-lh.googleusercontent.com/Gqxk4T0uZsDwFp07DE-508hkyvcNmgFuRwPiwTEfF7D7OzGv1FdHDzEyMxNsSBZLOJlGpe3ULvVM2RgrRAlBqA=s0",
@@ -105,7 +98,11 @@ class BraveWebAppTests(unittest.TestCase):
     def test_desktop_entries_use_brave_app_mode_and_configured_metadata(self) -> None:
         for app in brave_web_apps.BRAVE_WEB_APPS:
             icon = brave_web_apps.icon_theme_name(app)
-            desktop = brave_web_apps.desktop_entry(app, icon)
+            desktop = brave_web_apps.desktop_entry(
+                app,
+                icon,
+                no_display=not app.start_menu,
+            )
 
             self.assertIn(f"Name={app.name} (Web)", desktop)
             self.assertIn(f"Comment={app.description}", desktop)
@@ -120,6 +117,10 @@ class BraveWebAppTests(unittest.TestCase):
                 desktop,
             )
             self.assertIn("Categories=Network;WebBrowser;", desktop)
+            if app.start_menu:
+                self.assertNotIn("NoDisplay=true", desktop)
+            else:
+                self.assertIn("NoDisplay=true", desktop)
 
             window_desktop = brave_web_apps.wayland_desktop_entry(app, icon)
             self.assertIn(f"Icon={icon}", window_desktop)
@@ -128,6 +129,20 @@ class BraveWebAppTests(unittest.TestCase):
                 f"X-Arch-Setup-Brave-WebApp={app.app_id}",
                 window_desktop,
             )
+
+    def test_google_maps_stays_a_web_app_but_not_in_the_start_menu(self) -> None:
+        apps = {app.app_id: app for app in brave_web_apps.BRAVE_WEB_APPS}
+
+        google_maps = apps["google-maps"]
+        self.assertFalse(google_maps.start_menu)
+        self.assertEqual(google_maps.url, "https://maps.google.com/")
+
+        proton_docs = apps["proton-docs"]
+        self.assertTrue(proton_docs.start_menu)
+        self.assertEqual(
+            proton_docs.url,
+            "https://docs.proton.me/u/1/recents",
+        )
 
 
 if __name__ == "__main__":

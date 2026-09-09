@@ -75,6 +75,10 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     f"StartupWMClass={brave_web_apps.wayland_app_id(app)}",
                     desktop,
                 )
+                if app.start_menu:
+                    self.assertNotIn("NoDisplay=true", desktop)
+                else:
+                    self.assertIn("NoDisplay=true", desktop)
                 self.assertIn(
                     f"Icon={brave_web_apps.icon_theme_name(app)}",
                     wayland_desktop,
