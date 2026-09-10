@@ -52,6 +52,10 @@ class RetroArchDesktopTests(unittest.TestCase):
             "Ludusavi.desktop": (
                 "Comment=Tool for backing up your PC video game save data.",
             ),
+            "Nicotine+.desktop": (
+                "GenericName=Soulseek file-sharing client",
+                "Comment=Graphical client for the Soulseek peer-to-peer network",
+            ),
         }
 
         desktop_root = project_root / "home_file/all/.local/share/applications"

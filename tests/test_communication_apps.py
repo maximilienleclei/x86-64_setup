@@ -25,6 +25,7 @@ class CommunicationAppTests(unittest.TestCase):
             "bubblewrap",
             "kdeconnect",
             "signal-desktop",
+            "nicotine-plus-git",
             "wechat-bin",
         ):
             self.assertIn(package, packages)
@@ -174,6 +175,7 @@ class CommunicationAppTests(unittest.TestCase):
             "Signal": "signal_home=\"/home/max/app/Signal\"",
             "WeChat": "wechat_home=\"/home/max/app/WeChat\"",
             "KDEConnect": "kdeconnect_home=\"/home/max/app/KDEConnect\"",
+            "Nicotine+": "nicotine_home=\"/home/max/app/Nicotine+\"",
         }
 
         for name, home_declaration in wrappers.items():

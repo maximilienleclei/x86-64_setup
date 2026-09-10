@@ -27,6 +27,8 @@ _SANDBOXED_APP_WRAPPERS = {
     "arch-setup-moonlight": "app/Moonlight.sh",
     "moonlight": "app/Moonlight.sh",
     "arch-setup-ludusavi": "app/Ludusavi.sh",
+    "arch-setup-nicotine": "app/Nicotine+.sh",
+    "nicotine": "app/Nicotine+.sh",
 }
 def _make_app_scripts_executable() -> None:
     """Restore executable bits when the payload allows source-file changes.
