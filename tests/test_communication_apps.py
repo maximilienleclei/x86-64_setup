@@ -25,10 +25,18 @@ class CommunicationAppTests(unittest.TestCase):
             "bubblewrap",
             "kdeconnect",
             "signal-desktop",
-            "nicotine-plus-git",
             "wechat-bin",
         ):
             self.assertIn(package, packages)
+
+    def test_nicotine_is_installed_only_on_desktop(self) -> None:
+        package = "nicotine-plus-git"
+
+        self.assertNotIn(package, self._extra_packages("base"))
+        self.assertIn(package, self._extra_packages("host/desktop"))
+        for hostname in ("deck", "legion", "macbook"):
+            with self.subTest(hostname=hostname):
+                self.assertNotIn(package, self._extra_packages(f"host/{hostname}"))
 
     def test_tailscale_is_installed_from_the_base_profile(self) -> None:
         self.assertIn("tailscale", self._extra_packages("base"))

@@ -22,6 +22,7 @@ core = [
 extra = [
     "forticlient-vpn", # FortiClient VPN-only client (AUR)
     "gtk2", # FortiClient's legacy GTK2 tray component
+    "nicotine-plus-git", # Nicotine+ Soulseek peer-to-peer client (AUR)
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "vulkan-radeon", # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
