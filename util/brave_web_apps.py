@@ -165,7 +165,11 @@ BRAVE_WEB_APPS = (
         "Proton Docs",
         "Create and edit online documents",
         "https://docs.proton.me/u/1/recents",
-        favicon_host="proton.me",
+        icon_url=(
+            "https://docs.proton.me/assets/"
+            "apple-touch-icon-1024x1024.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "bmo",

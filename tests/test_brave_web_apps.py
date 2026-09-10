@@ -79,6 +79,7 @@ class BraveWebAppTests(unittest.TestCase):
             "proton-calendar": "calendar.proton.me/assets/apple-touch-icon-1024x1024.png",
             "proton-drive": "drive.proton.me/assets/apple-touch-icon-1024x1024.png",
             "proton-meet": "meet.proton.me/assets/apple-touch-icon-1024x1024.png",
+            "proton-docs": "docs.proton.me/assets/apple-touch-icon-1024x1024.png",
             "bmo": "bmo.com/banking/digital/assets/favicon/favicon-196x196.png",
             "rbc": "play-lh.googleusercontent.com/eXROcu_vQR_c513JZxgxeIBBa9vRr1cXEjWGFGc1E0ovFHCYU2m1kG2jPo48Nk7ZnU7S2Rlm1onYOb71kktq6A=s0",
             "whatsapp": "play-lh.googleusercontent.com/Gqxk4T0uZsDwFp07DE-508hkyvcNmgFuRwPiwTEfF7D7OzGv1FdHDzEyMxNsSBZLOJlGpe3ULvVM2RgrRAlBqA=s0",
