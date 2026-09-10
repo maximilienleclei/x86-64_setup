@@ -236,13 +236,6 @@ BRAVE_WEB_APPS = (
         icon_revision=2,
     ),
     BraveWebApp(
-        "weather",
-        "Weather",
-        "Check the weather with Google Search",
-        "https://www.google.com/search?q=weather&ie=UTF-8",
-        "www.google.com",
-    ),
-    BraveWebApp(
         "jellyfin",
         "Jellyfin",
         "Watch media from the local Jellyfin server",

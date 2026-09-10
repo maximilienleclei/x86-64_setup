@@ -99,6 +99,10 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
                 build_root
                 / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget_v3.js"
             ).read_text()
+            weather_environment_canada_migration_script = (
+                build_root
+                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget_v4.js"
+            ).read_text()
             weather_repair_script = (
                 build_root / "usr/local/bin/arch-setup-weather-widget"
             )
@@ -120,17 +124,18 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             weather_script,
             weather_followup_script,
             weather_migration_script,
+            weather_environment_canada_migration_script,
         ):
-            self.assertIn('const weatherProvider = "bbcukmet";', generated_script)
+            self.assertIn('const weatherProvider = "envcan";', generated_script)
             self.assertIn(
-                'const weatherPlaceDisplayName = "Toronto, Canada, CA";',
+                'const weatherPlaceDisplayName = "Toronto, ON";',
                 generated_script,
             )
             self.assertIn(
-                'const weatherPlaceInfo = "Toronto, Canada, CA|6167865";',
+                'const weatherPlaceInfo = "ON|s0000458";',
                 generated_script,
             )
-            self.assertNotIn("envcan", generated_script)
+            self.assertNotIn("bbcukmet", generated_script)
         self.assertIn('writeEntry("showTemperatureInCompactMode", true)', weather_script)
         self.assertIn('writeEntry("showTemperatureInBadge", true)', weather_script)
         self.assertIn('writeConfig("extraItems", extraItems.join(","))', weather_script)
@@ -138,16 +143,16 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         self.assertIn('writeConfig("hiddenItems", hiddenItems.join(","))', weather_followup_script)
         self.assertIn('writeConfig("shownItems", shownItems.join(","))', weather_followup_script)
         self.assertIn('configureWeatherChildren(panel, widget)', weather_followup_script)
-        self.assertIn('const weatherProvider = "bbcukmet";', weather_repair_script)
+        self.assertIn('const weatherProvider = "envcan";', weather_repair_script)
         self.assertIn(
-            'const weatherPlaceDisplayName = "Toronto, Canada, CA";',
+            'const weatherPlaceDisplayName = "Toronto, ON";',
             weather_repair_script,
         )
         self.assertIn(
-            'const weatherPlaceInfo = "Toronto, Canada, CA|6167865";',
+            'const weatherPlaceInfo = "ON|s0000458";',
             weather_repair_script,
         )
-        self.assertNotIn("envcan", weather_repair_script)
+        self.assertNotIn("bbcukmet", weather_repair_script)
         self.assertIn("for attempt in {1..90}", weather_repair_script)
         self.assertIn("org.kde.PlasmaShell.evaluateScript", weather_repair_script)
         self.assertIn('print(configured ? "configured" : "waiting")', weather_repair_script)

@@ -12,14 +12,14 @@ def _setup_plasma_weather(
     )
     updates_dir.mkdir(parents=True, exist_ok=True)
 
-    # Add Weather Report to the system tray and configure BBC Weather's Toronto
-    # location. Both compact-mode and badge display are enabled so the
+    # Add Weather Report to the system tray and configure Environment Canada's
+    # Toronto station. Both compact-mode and badge display are enabled so the
     # temperature appears over the widget icon.
     weather_script = """\
 const weatherWidget = "org.kde.plasma.weather";
-const weatherProvider = "bbcukmet";
-const weatherPlaceDisplayName = "Toronto, Canada, CA";
-const weatherPlaceInfo = "Toronto, Canada, CA|6167865";
+const weatherProvider = "envcan";
+const weatherPlaceDisplayName = "Toronto, ON";
+const weatherPlaceInfo = "ON|s0000458";
 const plasmaConfig = ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "Containments");
 
 function configureWeatherApplet(appletConfig) {
@@ -83,9 +83,9 @@ for (const panel of panels()) {
     # is already recorded as performed.
     weather_followup_script = """\
 const weatherWidget = "org.kde.plasma.weather";
-const weatherProvider = "bbcukmet";
-const weatherPlaceDisplayName = "Toronto, Canada, CA";
-const weatherPlaceInfo = "Toronto, Canada, CA|6167865";
+const weatherProvider = "envcan";
+const weatherPlaceDisplayName = "Toronto, ON";
+const weatherPlaceInfo = "ON|s0000458";
 
 function configureWeatherApplet(appletConfig) {
     const configuration = ConfigFile(appletConfig, "Configuration");
@@ -172,6 +172,9 @@ for (const panel of panels()) {
     write_file_fn(updates_dir / "setup_weather_widget_v2.js", weather_followup_script)
 
     # A new migration is needed for profiles that have already recorded the
-    # earlier weather migrations as complete. Keep those profiles off the
-    # unstable Environment Canada provider as well.
+    # earlier weather migrations as complete.
     write_file_fn(updates_dir / "setup_weather_widget_v3.js", weather_followup_script)
+
+    # Existing profiles may already have recorded v3, so provide one more
+    # migration to ensure they use the selected Environment Canada provider.
+    write_file_fn(updates_dir / "setup_weather_widget_v4.js", weather_followup_script)

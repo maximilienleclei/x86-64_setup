@@ -36,7 +36,6 @@ class BraveWebAppTests(unittest.TestCase):
             "whatsapp",
             "wise",
             "proton-meet",
-            "weather",
             "jellyfin",
             "simexp",
             "neuromod",
