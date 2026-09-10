@@ -32,6 +32,13 @@ qbit_rw_mounts=(
     "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows"
     "/home/max/mnt/USB_HDD_2000GB"
 )
+# Dolphin can copy the persistence-side spelling of these paths. Expose only
+# the corresponding allowlisted trees under /persist; do not expose /persist
+# wholesale to the network-facing client.
+qbit_persist_rw_mounts=()
+for path in "${qbit_rw_mounts[@]}"; do
+    qbit_persist_rw_mounts+=("/persist$path")
+done
 sandbox_home="/home/max"
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
@@ -60,7 +67,8 @@ fi
 
 # qBittorrent is a network client, so the network namespace remains shared
 # with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are
-# isolated below; only qBittorrent's state and download tree are writable.
+# isolated below; only qBittorrent's state, torrent drop folders, and explicit
+# content trees are writable.
 display_binds=()
 qt_platform=""
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -128,8 +136,12 @@ for path in "$qbit_torrent_watch" "$qbit_torrent_listen" "$qbit_torrent_play"; d
 done
 
 content_rw_binds=()
-for path in "${qbit_rw_mounts[@]}"; do
+persist_content_dirs=()
+for path in "${qbit_rw_mounts[@]}" "${qbit_persist_rw_mounts[@]}"; do
     [ -d "$path" ] && content_rw_binds+=(--bind "$path" "$path")
+done
+for path in "${qbit_persist_rw_mounts[@]}"; do
+    persist_content_dirs+=(--dir "$path")
 done
 
 # Rebuild only the home paths qBittorrent needs inside the sandbox. The
@@ -164,6 +176,11 @@ home_binds=(
     --dir "$sandbox_home/mnt/SATA_SSD_480GB"
     --dir "$sandbox_home/mnt/USB_HDD_2000GB"
     --dir "$sandbox_home/consume#play#digital#content#19851120 Windows"
+    --dir /persist
+    --dir /persist/home
+    --dir /persist/home/max
+    --dir /persist/home/max/mnt
+    "${persist_content_dirs[@]}"
     --dir "$sandbox_home/Downloads"
 )
 home_binds+=(

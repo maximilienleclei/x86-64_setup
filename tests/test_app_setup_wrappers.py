@@ -182,6 +182,20 @@ class AppSetupWrapperTests(unittest.TestCase):
             'content_rw_binds+=(--bind "$path" "$path")',
             wrapper,
         )
+        self.assertIn("qbit_persist_rw_mounts=()", wrapper)
+        self.assertIn(
+            'qbit_persist_rw_mounts+=("/persist$path")',
+            wrapper,
+        )
+        self.assertIn(
+            'for path in "${qbit_rw_mounts[@]}" "${qbit_persist_rw_mounts[@]}"; do',
+            wrapper,
+        )
+        self.assertIn(
+            'persist_content_dirs+=(--dir "$path")',
+            wrapper,
+        )
+        self.assertIn('"${persist_content_dirs[@]}"', wrapper)
         for path in (
             "/home/max/consume#play#digital#content#19851120 Windows",
             "/home/max/mnt/SATA_HDD_8000GB/watch#content",
@@ -191,7 +205,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows",
             "/home/max/mnt/USB_HDD_2000GB",
         ):
-            with self.subTest(path=path):
+            with self.subTest(path=f"/persist{path}"):
                 self.assertIn(f'"{path}"', wrapper)
         self.assertIn('home_binds+=(', wrapper)
         self.assertIn('"${torrent_rw_binds[@]}"', wrapper)
