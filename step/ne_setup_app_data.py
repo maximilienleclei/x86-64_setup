@@ -342,12 +342,26 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 """
     content = color_scheme.read_text() + kde_settings
 
-    for app in ["KDEConnect", "Nextcloud", "Signal", "Steam", "WeChat"]:
+    for app in [
+        "KDEConnect",
+        "Nextcloud",
+        "qBittorrent",
+        "Signal",
+        "Steam",
+        "WeChat",
+    ]:
         write_file(home / f"app/{app}/.config/kdeglobals", content)
 
     config_files = [
         f"/home/{username}/app/{app}/.config/kdeglobals"
-        for app in ["KDEConnect", "Nextcloud", "Signal", "Steam", "WeChat"]
+        for app in [
+            "KDEConnect",
+            "Nextcloud",
+            "qBittorrent",
+            "Signal",
+            "Steam",
+            "WeChat",
+        ]
     ]
     chroot(f"chown {username}:{username} " + " ".join(config_files))
 

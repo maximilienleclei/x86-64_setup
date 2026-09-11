@@ -248,6 +248,47 @@ class AppSetupPathTests(unittest.TestCase):
                 config,
             )
 
+    def test_sandboxed_qt_apps_get_breeze_dark_kdeglobals(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home/max"
+            color_scheme = root / "usr/share/color-schemes/BreezeDark.colors"
+            color_scheme.parent.mkdir(parents=True)
+            color_scheme.write_text("[Colors:Window]\nBackgroundNormal=30,30,30\n")
+
+            with (
+                patch.object(app_data, "user_home", return_value=home),
+                patch.object(
+                    app_data,
+                    "build_path",
+                    side_effect=lambda path: root / path.lstrip("/"),
+                ),
+                patch.object(app_data, "chroot") as chroot,
+            ):
+                app_data._setup_sandboxed_qt_dark_theme("max")
+
+            for app in (
+                "KDEConnect",
+                "Nextcloud",
+                "qBittorrent",
+                "Signal",
+                "Steam",
+                "WeChat",
+            ):
+                config = (home / f"app/{app}/.config/kdeglobals").read_text()
+                self.assertIn("ColorScheme=BreezeDark", config)
+                self.assertIn("LookAndFeelPackage=org.kde.breezedark.desktop", config)
+
+            chroot.assert_called_once_with(
+                "chown max:max "
+                "/home/max/app/KDEConnect/.config/kdeglobals "
+                "/home/max/app/Nextcloud/.config/kdeglobals "
+                "/home/max/app/qBittorrent/.config/kdeglobals "
+                "/home/max/app/Signal/.config/kdeglobals "
+                "/home/max/app/Steam/.config/kdeglobals "
+                "/home/max/app/WeChat/.config/kdeglobals"
+            )
+
     def test_kdeconnect_state_is_moved_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
