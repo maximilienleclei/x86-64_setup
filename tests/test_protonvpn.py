@@ -10,17 +10,14 @@ class ProtonVPNTests(unittest.TestCase):
         / "home_file/all/app/ProtonVPN/.config/Proton/VPN/settings.json"
     )
 
-    def test_default_settings_disable_kill_switch_and_exclude_required_apps(self) -> None:
+    def test_default_settings_enable_standard_kill_switch_without_split_tunneling(self) -> None:
         settings = json.loads(self.settings_path.read_text())
         split_tunneling = settings["features"]["split_tunneling"]
         excluded_apps = split_tunneling["config_by_mode"]["exclude"]["app_paths"]
 
-        self.assertEqual(settings["killswitch"], 0)
-        self.assertTrue(split_tunneling["enabled"])
-        self.assertEqual(split_tunneling["mode"], "exclude")
-        self.assertIn("/opt/brave-bin/brave", excluded_apps)
-        self.assertIn("/opt/forticlient", excluded_apps)
-        self.assertIn("/usr/bin/ssh", excluded_apps)
+        self.assertEqual(settings["killswitch"], 1)
+        self.assertFalse(split_tunneling["enabled"])
+        self.assertEqual(excluded_apps, [])
 
 
 if __name__ == "__main__":

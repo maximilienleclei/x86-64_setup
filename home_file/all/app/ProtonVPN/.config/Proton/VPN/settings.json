@@ -1,6 +1,6 @@
 {
     "protocol": "wireguard",
-    "killswitch": 0,
+    "killswitch": 1,
     "custom_dns": {
         "enabled": false,
         "ip_list": []
@@ -13,16 +13,12 @@
         "vpn_accelerator": true,
         "port_forwarding": true,
         "split_tunneling": {
-            "enabled": true,
+            "enabled": false,
             "mode": "exclude",
             "config_by_mode": {
                 "exclude": {
                     "mode": "exclude",
-                    "app_paths": [
-                        "/opt/brave-bin/brave",
-                        "/opt/forticlient",
-                        "/usr/bin/ssh"
-                    ],
+                    "app_paths": [],
                     "ip_ranges": []
                 },
                 "include": {
