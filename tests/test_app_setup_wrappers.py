@@ -156,6 +156,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\MaxActiveUploads=-1",
             "Session\\\\MaxActiveTorrents=-1",
             "Session\\\\QueueingSystemEnabled=true",
+            "Session\\\\RequestQueueSize=100",
             "[Toolbar]",
             "textPosition=0",
         ):

@@ -528,6 +528,10 @@ def _generate_qbittorrent_conf(username: str) -> str:
     Queueing keeps the HDD work set bounded while leaving active seeds and the
     total active-torrent count unrestricted. Existing manually paused torrents
     remain under the user's control.
+
+    The outbound request queue is bounded as well; its limit is per peer, so a
+    finite value prevents a large peer set from retaining an unbounded amount
+    of pending disk-read data.
     """
     return f"""[Application]
 FileLogger\\Age=1
@@ -555,6 +559,7 @@ Session\\MaxActiveUploads=-1
 Session\\MaxActiveTorrents=-1
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=true
+Session\\RequestQueueSize=100
 Session\\StartPaused=false
 
 [GUI]
