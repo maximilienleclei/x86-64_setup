@@ -145,16 +145,20 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         for setting in (
             "Session\\\\CheckingMemUsageSize=16",
-            "Session\\\\DiskIOReadMode=0",
-            "Session\\\\DiskIOWriteMode=0",
             "Session\\\\MaxActiveCheckingTorrents=1",
-            "Session\\\\MaxActiveTorrents=24",
-            "Session\\\\MaxActiveUploads=20",
-            "Session\\\\MaxConnections=300",
-            "Session\\\\MaxConnectionsPerTorrent=50",
-            "Session\\\\QueueingSystemEnabled=true",
+            "Session\\\\QueueingSystemEnabled=false",
         ):
             self.assertIn(setting, source)
+        for setting in (
+            "Session\\\\DiskIOReadMode=0",
+            "Session\\\\DiskIOWriteMode=0",
+            "Session\\\\MaxActiveDownloads=",
+            "Session\\\\MaxActiveTorrents=",
+            "Session\\\\MaxActiveUploads=",
+            "Session\\\\MaxConnections=",
+            "Session\\\\MaxConnectionsPerTorrent=",
+        ):
+            self.assertNotIn(setting, source)
         self.assertIn("General\\\\SystrayEnabled=true", source)
         self.assertIn("General\\\\StartMinimized=true", source)
         self.assertIn("WebUI\\\\Enabled=false", source)
