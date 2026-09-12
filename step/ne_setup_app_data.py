@@ -519,6 +519,11 @@ def _generate_qbittorrent_conf(username: str) -> str:
 
     The native GUI starts hidden in the system tray. Downloads stay in
     qBittorrent's persistent application directory.
+
+    The disk I/O settings keep memory bounded for large torrent collections.
+    With libtorrent 2.x, the legacy disk-cache setting is not the effective
+    memory control; the pread/pwrite backend avoids retaining large private
+    mmap-backed regions while preserving the kernel's reclaimable OS cache.
     """
     return f"""[Application]
 FileLogger\\Age=1
@@ -535,6 +540,12 @@ MergeTrackersEnabled=true
 Session\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads
 Session\\CheckingMemUsageSize=16
 Session\\MaxActiveCheckingTorrents=1
+Session\\DiskIOType=4
+Session\\DiskIOReadMode=1
+Session\\DiskIOWriteMode=1
+Session\\DiskQueueSize=268435456
+Session\\FilePoolSize=256
+Session\\MaxOutstandingBlockRequests=200
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=false
 Session\\StartPaused=false

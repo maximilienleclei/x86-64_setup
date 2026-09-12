@@ -241,6 +241,27 @@ class HardwareTests(unittest.TestCase):
                 config,
             )
 
+    def test_ananicy_rule_keeps_qbittorrent_at_normal_io_priority(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                desktop_io,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                desktop_io._setup_ananicy_qbittorrent()
+
+            rule = (
+                root / "etc/ananicy.d/99-arch-setup-qbittorrent.rules"
+            ).read_text()
+
+        self.assertIn(
+            '{ "name": "qbittorrent", "nice": 0, "sched": "normal", '
+            '"ioclass": "best-effort", "ionice": 4 }',
+            rule,
+        )
+        self.assertIn('"name": "qbittorrent-nox"', rule)
+
     def test_external_autosuspend_rule_is_written_to_the_build_root(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

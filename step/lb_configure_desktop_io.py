@@ -9,8 +9,9 @@ def _setup_sysctl_io_tuning() -> None:
     """Configure sysctl dirty page writeback for HDD-heavy workloads.
 
     Aggressive flushing prevents IO starvation when Steam/qBittorrent
-    download to HDDs. Works alongside CachyOS default BFQ scheduler +
-    ionice idle class (io-deprioritize script).
+    download to HDDs. Works alongside the CachyOS default BFQ scheduler;
+    the explicit io-deprioritize script remains available for temporary,
+    manual background throttling.
     Previously tried kyber scheduler for HDDs — it reduced write stalls
     but doesn't support ionice priorities, so interactive apps were still
     starved during heavy downloads.
@@ -24,6 +25,26 @@ vm.dirty_writeback_centisecs = 100
 """
     sysctl_path = build_path("/etc/sysctl.d/90-io-writeback.conf")
     write_file(sysctl_path, sysctl_content)
+
+
+def _setup_ananicy_qbittorrent() -> None:
+    """Keep qBittorrent's bulk I/O schedulable while it downloads.
+
+    CachyOS ships an ananicy-cpp rule that classifies qBittorrent as
+    ``BG_CPUIO`` (idle CPU and I/O priority). That is appropriate for a
+    casual desktop torrent client, but it can prevent HDD-backed writes from
+    draining when the client is the user's primary bulk workload. A separate
+    lexically-late rule overrides the package rule and remains intact across
+    ananicy-cpp and qBittorrent upgrades.
+    """
+    source_path = (
+        Path(__file__).resolve().parents[1]
+        / "config/ananicy/99-arch-setup-qbittorrent.rules"
+    )
+    target_path = build_path(
+        "/etc/ananicy.d/99-arch-setup-qbittorrent.rules"
+    )
+    write_file(target_path, source_path.read_text())
 
 
 def _disable_internal_bt() -> None:

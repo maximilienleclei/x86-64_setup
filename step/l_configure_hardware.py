@@ -8,6 +8,7 @@ from util.shell import HostName
 def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     """Configure hardware settings, including native battery care controls."""
     desktop_io._setup_sysctl_io_tuning()
+    desktop_io._setup_ananicy_qbittorrent()
     keyboard._setup_numpad_xkb()
 
     if hostname == "desktop":

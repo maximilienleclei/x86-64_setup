@@ -146,6 +146,12 @@ class AppSetupWrapperTests(unittest.TestCase):
         for setting in (
             "Session\\\\CheckingMemUsageSize=16",
             "Session\\\\MaxActiveCheckingTorrents=1",
+            "Session\\\\DiskIOType=4",
+            "Session\\\\DiskIOReadMode=1",
+            "Session\\\\DiskIOWriteMode=1",
+            "Session\\\\DiskQueueSize=268435456",
+            "Session\\\\FilePoolSize=256",
+            "Session\\\\MaxOutstandingBlockRequests=200",
             "Session\\\\QueueingSystemEnabled=false",
         ):
             self.assertIn(setting, source)

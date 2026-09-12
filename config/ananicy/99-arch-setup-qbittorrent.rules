@@ -1,0 +1,4 @@
+# qBittorrent is the primary bulk-download workload on this host. Keep it
+# schedulable so HDD-backed writes can drain instead of accumulating in RAM.
+{ "name": "qbittorrent", "nice": 0, "sched": "normal", "ioclass": "best-effort", "ionice": 4 }
+{ "name": "qbittorrent-nox", "nice": 0, "sched": "normal", "ioclass": "best-effort", "ionice": 4 }
