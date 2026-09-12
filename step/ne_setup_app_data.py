@@ -524,6 +524,10 @@ def _generate_qbittorrent_conf(username: str) -> str:
     With libtorrent 2.x, the legacy disk-cache setting is not the effective
     memory control; the pread/pwrite backend avoids retaining large private
     mmap-backed regions while preserving the kernel's reclaimable OS cache.
+
+    Queueing keeps the HDD work set bounded while leaving active seeds and the
+    total active-torrent count unrestricted. Existing manually paused torrents
+    remain under the user's control.
     """
     return f"""[Application]
 FileLogger\\Age=1
@@ -546,8 +550,11 @@ Session\\DiskIOWriteMode=1
 Session\\DiskQueueSize=268435456
 Session\\FilePoolSize=256
 Session\\MaxOutstandingBlockRequests=200
+Session\\MaxActiveDownloads=8
+Session\\MaxActiveUploads=-1
+Session\\MaxActiveTorrents=-1
 Session\\Preallocation=true
-Session\\QueueingSystemEnabled=false
+Session\\QueueingSystemEnabled=true
 Session\\StartPaused=false
 
 [GUI]

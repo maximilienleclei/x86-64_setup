@@ -152,15 +152,15 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\DiskQueueSize=268435456",
             "Session\\\\FilePoolSize=256",
             "Session\\\\MaxOutstandingBlockRequests=200",
-            "Session\\\\QueueingSystemEnabled=false",
+            "Session\\\\MaxActiveDownloads=8",
+            "Session\\\\MaxActiveUploads=-1",
+            "Session\\\\MaxActiveTorrents=-1",
+            "Session\\\\QueueingSystemEnabled=true",
         ):
             self.assertIn(setting, source)
         for setting in (
             "Session\\\\DiskIOReadMode=0",
             "Session\\\\DiskIOWriteMode=0",
-            "Session\\\\MaxActiveDownloads=",
-            "Session\\\\MaxActiveTorrents=",
-            "Session\\\\MaxActiveUploads=",
             "Session\\\\MaxConnections=",
             "Session\\\\MaxConnectionsPerTorrent=",
         ):
