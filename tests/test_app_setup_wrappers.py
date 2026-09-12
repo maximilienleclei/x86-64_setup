@@ -148,7 +148,6 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\DiskIOReadMode=0",
             "Session\\\\DiskIOWriteMode=0",
             "Session\\\\MaxActiveCheckingTorrents=1",
-            "Session\\\\MaxActiveDownloads=8",
             "Session\\\\MaxActiveTorrents=24",
             "Session\\\\MaxActiveUploads=20",
             "Session\\\\MaxConnections=300",
