@@ -1,0 +1,32 @@
+pkgname=plasma-nm
+pkgver=@PKGVER@
+pkgrel=@PKGREL@
+pkgdesc='Plasma applet written in QML for managing network connections'
+arch=(x86_64)
+url='https://kde.org/plasma-desktop/'
+license=(GPL-2.0-or-later)
+depends=(glib2 glibc kcmutils kcolorscheme kcompletion kconfig kcoreaddons kdbusaddons kdeclarative ki18n kio kirigami kirigami-addons kjobwidgets knotifications kquickcharts kservice ksvg kwidgetsaddons kwindowsystem libnm libplasma libstdc++ modemmanager-qt networkmanager-qt openssl plasma-workspace prison qcoro qt6-base qt6-declarative qtkeychain-qt6 solid)
+makedepends=(extra-cmake-modules)
+optdepends=('openconnect: Cisco AnyConnect VPN plugin'
+            'qrca: QR code scanner'
+            'qt6-webengine: Cisco AnyConnect VPN plugin')
+groups=(plasma)
+source=("https://download.kde.org/stable/plasma/${pkgver}/plasma-nm-${pkgver}.tar.xz"
+        'plasma-nm-ignore-dummy-killswitch.patch')
+sha256sums=('@SOURCE_SHA256@'
+            '@PATCH_SHA256@')
+
+prepare() {
+  patch -d "plasma-nm-${pkgver}" -p1 < "$srcdir/plasma-nm-ignore-dummy-killswitch.patch"
+}
+
+build() {
+  cmake -B build -S "plasma-nm-${pkgver}" \
+    -DBUILD_TESTING=OFF \
+    -DBUILD_OPENCONNECT=OFF
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

@@ -24,6 +24,10 @@ _AUR_GPG_HOME = "/var/tmp/arch-setup-aur-gnupg"
 _QCA_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
+_PLASMA_NM_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/plasma-nm"
+_PLASMA_NM_ASSET_TARGET = "/usr/share/arch-setup/plasma-nm"
+_PLASMA_NM_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-plasma-nm"
+_PLASMA_NM_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-plasma-nm.hook"
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
@@ -39,6 +43,7 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     _paru_install(extra_packages, username)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
+    _install_plasma_nm_killswitch_fix(username)
 
 
 def _mount_cache_dirs(username: str) -> None:
@@ -200,3 +205,62 @@ def _qca_compatibility_package_is_needed() -> bool:
     )
     result = chroot(command, exit_on_non_zero_returncode=False)
     return result.returncode == 0
+
+
+def _install_plasma_nm_killswitch_fix(username: str) -> None:
+    """Install and build the plasma-nm fix for Proton's dummy kill switch.
+
+    Proton's standard Linux kill switch intentionally makes a dummy
+    connection the NetworkManager primary connection. plasma-nm currently
+    renders that device as disconnected even while Wi-Fi and the VPN are
+    active. Keep the source patch and its upgrade hook in setup rather than
+    maintaining a permanently forked distribution package.
+    """
+    required_files = (
+        "PKGBUILD.in",
+        "arch-setup-patch-plasma-nm",
+        "plasma-nm-ignore-dummy-killswitch.patch",
+        "90-arch-setup-plasma-nm.hook",
+    )
+    if not _PLASMA_NM_PACKAGE_SOURCE.is_dir():
+        raise RuntimeError(
+            f"Missing local plasma-nm package source: {_PLASMA_NM_PACKAGE_SOURCE}"
+        )
+    missing_files = [
+        name
+        for name in required_files
+        if not (_PLASMA_NM_PACKAGE_SOURCE / name).is_file()
+    ]
+    if missing_files:
+        raise RuntimeError(
+            "Missing plasma-nm patch assets: " + ", ".join(missing_files)
+        )
+
+    asset_target = build_path(_PLASMA_NM_ASSET_TARGET)
+    asset_target.mkdir(parents=True, exist_ok=True)
+    for name in ("PKGBUILD.in", "plasma-nm-ignore-dummy-killswitch.patch"):
+        shutil.copy2(_PLASMA_NM_PACKAGE_SOURCE / name, asset_target / name)
+
+    helper_target = build_path(_PLASMA_NM_HELPER_TARGET)
+    helper_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        _PLASMA_NM_PACKAGE_SOURCE / "arch-setup-patch-plasma-nm",
+        helper_target,
+    )
+    helper_target.chmod(0o755)
+
+    hook_target = build_path(_PLASMA_NM_HOOK_TARGET)
+    hook_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        _PLASMA_NM_PACKAGE_SOURCE / "90-arch-setup-plasma-nm.hook",
+        hook_target,
+    )
+
+    write_file(
+        build_path("/etc/arch-setup/plasma-nm.conf"),
+        f"BUILD_USER={username}\n",
+    )
+    # The hook cannot install build dependencies while pacman is running, so
+    # keep the one required build dependency installed explicitly now.
+    chroot("pacman -S --needed --noconfirm extra-cmake-modules")
+    chroot(f"{_PLASMA_NM_HELPER_TARGET} --initial")

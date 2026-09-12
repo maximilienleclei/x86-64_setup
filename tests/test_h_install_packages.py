@@ -19,6 +19,10 @@ class PackageInstallTests(unittest.TestCase):
                 h_install_packages,
                 "_install_qca_openssl_compatibility_package",
             ),
+            patch.object(
+                h_install_packages,
+                "_install_plasma_nm_killswitch_fix",
+            ),
         ):
             h_install_packages.h_install_packages([], "max")
 
@@ -91,6 +95,76 @@ class PackageInstallTests(unittest.TestCase):
 
         chroot.assert_called_once()
         self.assertIn("2.3.10-8.1", chroot.call_args.args[0])
+
+    def test_plasma_nm_patch_and_upgrade_hook_are_setup_assets(self) -> None:
+        package_dir = Path(__file__).parent.parent / "package/plasma-nm"
+        patch_text = (
+            package_dir / "plasma-nm-ignore-dummy-killswitch.patch"
+        ).read_text()
+        hook_text = (package_dir / "90-arch-setup-plasma-nm.hook").read_text()
+        pkgbuild = (package_dir / "PKGBUILD.in").read_text()
+
+        self.assertIn("NetworkManager::Device::Dummy", patch_text)
+        self.assertIn("NetworkManager::ActiveConnection::Activated", patch_text)
+        self.assertIn("Target = plasma-nm", hook_text)
+        self.assertIn("arch-setup-patch-plasma-nm --hook", hook_text)
+        self.assertIn("@SOURCE_SHA256@", pkgbuild)
+        self.assertIn("-DBUILD_OPENCONNECT=OFF", pkgbuild)
+
+    def test_plasma_nm_patch_install_copies_assets_and_builds_package(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            for name in (
+                "PKGBUILD.in",
+                "arch-setup-patch-plasma-nm",
+                "plasma-nm-ignore-dummy-killswitch.patch",
+                "90-arch-setup-plasma-nm.hook",
+            ):
+                (source / name).write_text(name)
+            build_root = root / "build"
+
+            with (
+                patch.object(
+                    h_install_packages,
+                    "_PLASMA_NM_PACKAGE_SOURCE",
+                    source,
+                ),
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(h_install_packages, "chroot") as chroot,
+            ):
+                h_install_packages._install_plasma_nm_killswitch_fix("max")
+
+            self.assertEqual(
+                (build_root / "usr/share/arch-setup/plasma-nm/PKGBUILD.in").read_text(),
+                "PKGBUILD.in",
+            )
+            self.assertEqual(
+                (build_root / "etc/arch-setup/plasma-nm.conf").read_text(),
+                "BUILD_USER=max\n",
+            )
+            self.assertEqual(
+                (build_root / "usr/local/sbin/arch-setup-patch-plasma-nm").read_text(),
+                "arch-setup-patch-plasma-nm",
+            )
+            self.assertEqual(
+                (
+                    build_root / "usr/local/sbin/arch-setup-patch-plasma-nm"
+                ).stat().st_mode
+                & 0o777,
+                0o755,
+            )
+            chroot.assert_any_call(
+                "pacman -S --needed --noconfirm extra-cmake-modules"
+            )
+            chroot.assert_any_call(
+                "/usr/local/sbin/arch-setup-patch-plasma-nm --initial"
+            )
 
     def test_proton_testing_fallback_supports_generic_pacman_config(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

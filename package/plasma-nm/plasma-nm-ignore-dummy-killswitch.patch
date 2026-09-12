@@ -1,0 +1,48 @@
+--- a/libs/connectionicon.cpp
++++ b/libs/connectionicon.cpp
+@@ -349,6 +349,44 @@
+     if (connection && !connection->devices().isEmpty()) {
+         NetworkManager::Device::Ptr device = NetworkManager::findNetworkInterface(connection->devices().first());
+-
++
++        // Proton VPN's standard kill switch makes its dummy interface the
++        // primary connection. When the VPN is up, show the physical link
++        // underneath it instead of treating the dummy as disconnected.
++        if (device && device->type() == NetworkManager::Device::Dummy) {
++            if (!m_vpn) {
++                setDisconnectedIcon();
++                return;
++            }
++
++            connection.clear();
++            for (const auto type : {NetworkManager::Device::Wifi,
++                                    NetworkManager::Device::Ethernet,
++                                    NetworkManager::Device::Modem}) {
++                for (const auto &activeConnection : NetworkManager::activeConnections()) {
++                    if (activeConnection->state() != NetworkManager::ActiveConnection::Activated
++                        || activeConnection->devices().isEmpty()) {
++                        continue;
++                    }
++
++                    const auto candidate =
++                        NetworkManager::findNetworkInterface(activeConnection->devices().first());
++                    if (candidate && candidate->type() == type) {
++                        connection = activeConnection;
++                        device = candidate;
++                        break;
++                    }
++                }
++                if (connection) {
++                    break;
++                }
++            }
++
++            if (!connection || !device) {
++                setDisconnectedIcon();
++                return;
++            }
++        }
++
+         if (device) {
+             NetworkManager::Device::Type type = device->type();
+             if (type == NetworkManager::Device::Wifi) {
