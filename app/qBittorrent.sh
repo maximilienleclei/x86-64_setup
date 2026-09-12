@@ -197,7 +197,15 @@ if [ -S /run/dbus/system_bus_socket ]; then
     system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
 
-exec bwrap \
+exec /usr/bin/systemd-run \
+    --user \
+    --scope \
+    --collect \
+    --property=MemoryHigh=6G \
+    --property=MemoryMax=8G \
+    --property=MemorySwapMax=4G \
+    -- \
+    bwrap \
     --clearenv \
     --setenv PATH /usr/bin \
     --setenv HOME "$qbit_home" \

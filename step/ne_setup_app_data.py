@@ -533,8 +533,17 @@ GUI\\Notifications\\TorrentAdded=false
 [BitTorrent]
 MergeTrackersEnabled=true
 Session\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads
+Session\\CheckingMemUsageSize=16
+Session\\DiskIOReadMode=0
+Session\\DiskIOWriteMode=0
+Session\\MaxActiveCheckingTorrents=1
+Session\\MaxActiveDownloads=4
+Session\\MaxActiveTorrents=24
+Session\\MaxActiveUploads=20
+Session\\MaxConnections=300
+Session\\MaxConnectionsPerTorrent=50
 Session\\Preallocation=true
-Session\\QueueingSystemEnabled=false
+Session\\QueueingSystemEnabled=true
 Session\\StartPaused=false
 
 [GUI]

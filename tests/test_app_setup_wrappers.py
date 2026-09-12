@@ -143,6 +143,19 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads",
             source,
         )
+        for setting in (
+            "Session\\\\CheckingMemUsageSize=16",
+            "Session\\\\DiskIOReadMode=0",
+            "Session\\\\DiskIOWriteMode=0",
+            "Session\\\\MaxActiveCheckingTorrents=1",
+            "Session\\\\MaxActiveDownloads=4",
+            "Session\\\\MaxActiveTorrents=24",
+            "Session\\\\MaxActiveUploads=20",
+            "Session\\\\MaxConnections=300",
+            "Session\\\\MaxConnectionsPerTorrent=50",
+            "Session\\\\QueueingSystemEnabled=true",
+        ):
+            self.assertIn(setting, source)
         self.assertIn("General\\\\SystrayEnabled=true", source)
         self.assertIn("General\\\\StartMinimized=true", source)
         self.assertIn("WebUI\\\\Enabled=false", source)
@@ -150,7 +163,13 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("app/qBittorrent.sh", source)
 
         wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
-        self.assertIn("exec bwrap", wrapper)
+        self.assertIn("    bwrap \\", wrapper)
+        self.assertIn("exec /usr/bin/systemd-run", wrapper)
+        self.assertIn("--scope", wrapper)
+        self.assertIn("--collect", wrapper)
+        self.assertIn("--property=MemoryHigh=6G", wrapper)
+        self.assertIn("--property=MemoryMax=8G", wrapper)
+        self.assertIn("--property=MemorySwapMax=4G", wrapper)
         self.assertIn('qbit_home="/home/max/app/qBittorrent"', wrapper)
         self.assertIn('--bind "$qbit_home" "$qbit_home"', wrapper)
         self.assertIn('--setenv HOME "$qbit_home"', wrapper)
