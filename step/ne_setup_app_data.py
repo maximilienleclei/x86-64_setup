@@ -579,6 +579,9 @@ General\\SystrayEnabled=true
 Search\\SearchEnabled=true
 WebUI\\Enabled=false
 
+[Toolbar]
+textPosition=0
+
 [RSS]
 AutoDownloader\\DownloadRepacks=true
 AutoDownloader\\SmartEpisodeFilter=s(\\\\d+)e(\\\\d+), (\\\\d+)x(\\\\d+), "(\\\\d{{4}}[.\\\\-]\\\\d{{1,2}}[.\\\\-]\\\\d{{1,2}})", "(\\\\d{{1,2}}[.\\\\-]\\\\d{{1,2}}[.\\\\-]\\\\d{{4}})"

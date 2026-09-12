@@ -156,6 +156,8 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\MaxActiveUploads=-1",
             "Session\\\\MaxActiveTorrents=-1",
             "Session\\\\QueueingSystemEnabled=true",
+            "[Toolbar]",
+            "textPosition=0",
         ):
             self.assertIn(setting, source)
         for setting in (
