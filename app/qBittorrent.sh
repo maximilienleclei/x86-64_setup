@@ -201,9 +201,9 @@ exec /usr/bin/systemd-run \
     --user \
     --scope \
     --collect \
-    --property=MemoryHigh=12G \
-    --property=MemoryMax=16G \
-    --property=MemorySwapMax=8G \
+    --property=MemoryHigh=20G \
+    --property=MemoryMax=24G \
+    --property=MemorySwapMax=4G \
     -- \
     bwrap \
     --clearenv \

@@ -170,9 +170,16 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("exec /usr/bin/systemd-run", wrapper)
         self.assertIn("--scope", wrapper)
         self.assertIn("--collect", wrapper)
-        self.assertIn("--property=MemoryHigh=12G", wrapper)
-        self.assertIn("--property=MemoryMax=16G", wrapper)
-        self.assertIn("--property=MemorySwapMax=8G", wrapper)
+        self.assertIn("--property=MemoryHigh=20G", wrapper)
+        self.assertIn("--property=MemoryMax=24G", wrapper)
+        self.assertIn("--property=MemorySwapMax=4G", wrapper)
+        restart_dropin = (
+            self.project_root
+            / "home_file/all/.config/systemd/user/"
+            "app-qBittorrent@autostart.service.d/override.conf"
+        ).read_text()
+        self.assertIn("Restart=on-failure", restart_dropin)
+        self.assertIn("RestartSec=10s", restart_dropin)
         self.assertIn('qbit_home="/home/max/app/qBittorrent"', wrapper)
         self.assertIn('--bind "$qbit_home" "$qbit_home"', wrapper)
         self.assertIn('--setenv HOME "$qbit_home"', wrapper)
