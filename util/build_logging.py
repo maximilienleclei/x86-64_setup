@@ -237,11 +237,17 @@ def run_logged_command(command: str) -> subprocess.CompletedProcess[str]:
         bufsize=1,
     )
     assert process.stdout is not None
+    captured_output: list[str] = []
     for output in process.stdout:
+        captured_output.append(output)
         log_command_output(output)
     process.stdout.close()
     returncode = process.wait()
-    return subprocess.CompletedProcess(command, returncode)
+    return subprocess.CompletedProcess(
+        command,
+        returncode,
+        stdout="".join(captured_output),
+    )
 
 
 def prepare_build_log_for_cleanup() -> None:

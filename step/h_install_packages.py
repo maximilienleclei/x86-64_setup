@@ -21,6 +21,16 @@ _PROTON_VPN_PACKAGES = (
 )
 
 _AUR_GPG_HOME = "/var/tmp/arch-setup-aur-gnupg"
+_KEYSERVER_FAILURE_MARKERS = (
+    "gpg: keyserver",
+    "keyserver receive failed",
+    "keyserver refresh failed",
+    "dirmngr",
+    "unknown public key",
+    "no public key",
+    "pgp signature",
+    "unknown trust",
+)
 _QCA_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
@@ -89,6 +99,12 @@ def _paru_install(packages: list[str], username: str) -> None:
         if last_returncode == 0:
             return
 
+        if (
+            attempt >= len(KEYSERVER_CANDIDATES)
+            or not _is_keyserver_failure(result)
+        ):
+            break
+
         if attempt < len(KEYSERVER_CANDIDATES):
             logger.warning(
                 "paru failed while using %s; retrying AUR installation with "
@@ -97,6 +113,20 @@ def _paru_install(packages: list[str], username: str) -> None:
             )
 
     raise SystemExit(last_returncode or 1)
+
+
+def _is_keyserver_failure(result: object) -> bool:
+    """Return whether failed paru output indicates key/signature retrieval.
+
+    A package build or test failure is final.  Only retry when the captured
+    output points to GnuPG/keyserver work, which is the failure mode the
+    candidate-keyserver loop can actually repair.
+    """
+    output = getattr(result, "output", "")
+    if not isinstance(output, str):
+        return False
+    normalized_output = output.lower()
+    return any(marker in normalized_output for marker in _KEYSERVER_FAILURE_MARKERS)
 
 
 def _install_supported_protonvpn_stack() -> None:

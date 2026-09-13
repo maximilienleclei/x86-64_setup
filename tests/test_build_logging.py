@@ -5,10 +5,24 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from util.build_logging import BuildLogManager
+import util.build_logging as build_logging
+from util.build_logging import BuildLogManager, run_logged_command
 
 
 class BuildLoggingTests(unittest.TestCase):
+    def test_logged_command_returns_combined_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.dict(os.environ, {"ARCH_SETUP_LOG_DIR": temporary}):
+                manager = BuildLogManager("install")
+                with patch.object(build_logging, "_manager", manager):
+                    try:
+                        result = run_logged_command("printf 'first\\nsecond\\n'")
+                    finally:
+                        manager.close()
+
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "first\nsecond\n")
+
     def test_external_live_transcript_continues_after_target_copy(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

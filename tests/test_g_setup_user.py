@@ -2,12 +2,33 @@ import importlib
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 setup_user = importlib.import_module("step.g_setup_user")
 
 
 class SetupUserTests(unittest.TestCase):
+    def test_setup_user_prepares_writable_xdg_home_directories(self) -> None:
+        with patch.object(setup_user, "chroot") as chroot, patch.object(
+            setup_user, "run_cmd"
+        ):
+            setup_user.g_setup_user("max", "password-hash")
+
+        chroot.assert_has_calls(
+            [
+                call("useradd -m -G wheel -p 'password-hash' max"),
+                call(
+                    "mkdir -p /home/max/.cache /home/max/.config "
+                    "/home/max/.local/share /home/max/.local/state"
+                ),
+                call(
+                    "chown max:max /home/max /home/max/.cache "
+                    "/home/max/.config /home/max/.local "
+                    "/home/max/.local/share /home/max/.local/state"
+                ),
+            ]
+        )
+
     def test_generate_ssh_key_runs_as_target_user(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

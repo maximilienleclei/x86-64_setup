@@ -32,6 +32,7 @@ class CommandInfo:
     returncode: int
     command: str
     call_stack: str | None = None
+    output: str = ""
 
 
 def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
@@ -44,6 +45,7 @@ def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandIn
         returncode=raw_cmd_info.returncode,
         command=command,
         call_stack=call_stack,
+        output=getattr(raw_cmd_info, "stdout", None) or "",
     )
     if cmd_info.returncode == 0:
         logger.info(f"\033[92m✓\033[0m {safe_command}")

@@ -15,12 +15,32 @@ def g_setup_user(
 ) -> None:
     """Create user account with sudo privileges."""
     chroot(f"useradd -m -G wheel -p '{password_hash}' {username}")
+    _prepare_user_home(username)
     # Enable passwordless sudo for wheel group
     sudoers = build_path("/etc/sudoers")
     run_cmd(f"sed -i 's/^# %wheel ALL=(ALL:ALL) NOPASSWD: ALL/%wheel ALL=(ALL:ALL) NOPASSWD: ALL/' {sudoers}")
 
     if generate_ssh_key:
         _generate_ssh_key(username, ssh_key_comment or username)
+
+
+def _prepare_user_home(username: str) -> None:
+    """Make XDG parents writable after persistence setup created them as root.
+
+    Persistence directories are created and mounted before the user exists, so
+    ``useradd -m`` can leave an existing home tree owned by root.  Package
+    checks run as the target user immediately after this step and need to be
+    able to create ordinary cache, config, and state files there.
+    """
+    home = f"/home/{username}"
+    chroot(
+        f"mkdir -p {home}/.cache {home}/.config "
+        f"{home}/.local/share {home}/.local/state"
+    )
+    chroot(
+        f"chown {username}:{username} {home} {home}/.cache {home}/.config "
+        f"{home}/.local {home}/.local/share {home}/.local/state"
+    )
 
 
 def _generate_ssh_key(username: str, comment: str) -> None:

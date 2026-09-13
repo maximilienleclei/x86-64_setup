@@ -2,6 +2,7 @@ import importlib
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -9,6 +10,67 @@ h_install_packages = importlib.import_module("step.h_install_packages")
 
 
 class PackageInstallTests(unittest.TestCase):
+    def test_paru_does_not_retry_package_build_failures(self) -> None:
+        failed_build = SimpleNamespace(
+            returncode=1,
+            output="==> ERROR: A failure occurred in check()",
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with (
+                patch.object(h_install_packages, "configure_gpg_keyserver"),
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(h_install_packages, "chroot"),
+                patch.object(
+                    h_install_packages,
+                    "chroot_user",
+                    side_effect=[SimpleNamespace(returncode=0), failed_build],
+                ) as chroot_user,
+            ):
+                with self.assertRaises(SystemExit) as error:
+                    h_install_packages._paru_install(["nicotine-plus-git"], "max")
+
+        self.assertEqual(error.exception.code, 1)
+        self.assertEqual(chroot_user.call_count, 2)
+
+    def test_paru_retries_keyserver_failures(self) -> None:
+        keyserver_failure = SimpleNamespace(
+            returncode=1,
+            output="gpg: keyserver receive failed: No data",
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            with (
+                patch.object(
+                    h_install_packages,
+                    "configure_gpg_keyserver",
+                ) as configure_keyserver,
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(h_install_packages, "chroot"),
+                patch.object(
+                    h_install_packages,
+                    "chroot_user",
+                    side_effect=[
+                        SimpleNamespace(returncode=0),
+                        keyserver_failure,
+                        SimpleNamespace(returncode=0),
+                        SimpleNamespace(returncode=0),
+                    ],
+                ) as chroot_user,
+            ):
+                h_install_packages._paru_install(["nicotine-plus-git"], "max")
+
+        self.assertEqual(configure_keyserver.call_count, 2)
+        self.assertEqual(chroot_user.call_count, 4)
+
     def test_package_install_prepares_paru_state_directory(self) -> None:
         with (
             patch.object(h_install_packages, "_mount_cache_dirs"),
