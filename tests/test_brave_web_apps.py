@@ -82,6 +82,12 @@ class BraveWebAppTests(unittest.TestCase):
             "bmo": "bmo.com/banking/digital/assets/favicon/favicon-196x196.png",
             "rbc": "play-lh.googleusercontent.com/eXROcu_vQR_c513JZxgxeIBBa9vRr1cXEjWGFGc1E0ovFHCYU2m1kG2jPo48Nk7ZnU7S2Rlm1onYOb71kktq6A=s0",
             "whatsapp": "play-lh.googleusercontent.com/Gqxk4T0uZsDwFp07DE-508hkyvcNmgFuRwPiwTEfF7D7OzGv1FdHDzEyMxNsSBZLOJlGpe3ULvVM2RgrRAlBqA=s0",
+            "tiktok": "is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fe/27/16/fe27164a-3b4e-ab54-b5e0-4e8fa4e1556a/TikTok_AppIcon26-0-0-1x_U007epad-0-1-0-85-220.png/1024x1024bb-60.png",
+            "dropbox": "play-lh.googleusercontent.com/A8rNctsbRVnv05n6gwR74kN68SuSaBW-B9NTdCrq62snoMxMnedV2PGZaatv-sPS9ygdVvXUomyRfGWa8Xul1Q=s0",
+            "jellyfin": "raw.githubusercontent.com/jellyfin/jellyfin-ux/master/branding/web/favicons/touchicon512.png",
+            "simexp": "a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
+            "neuromod": "a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
+            "mila": "a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
         }
         apps = {app.app_id: app for app in brave_web_apps.BRAVE_WEB_APPS}
 

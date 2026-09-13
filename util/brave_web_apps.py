@@ -123,6 +123,13 @@ BRAVE_WEB_APPS = (
         "TikTok",
         "Watch and share short-form videos",
         "https://www.tiktok.com/",
+        icon_url=(
+            "https://is1-ssl.mzstatic.com/image/thumb/"
+            "Purple211/v4/fe/27/16/fe27164a-3b4e-ab54-b5e0-4e8fa4e1556a/"
+            "TikTok_AppIcon26-0-0-1x_U007epad-0-1-0-85-220.png/"
+            "1024x1024bb-60.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "linkedin",
@@ -141,6 +148,11 @@ BRAVE_WEB_APPS = (
         "Dropbox",
         "Access files and collaborate in Dropbox",
         "https://www.dropbox.com/home",
+        icon_url=(
+            "https://play-lh.googleusercontent.com/"
+            "A8rNctsbRVnv05n6gwR74kN68SuSaBW-B9NTdCrq62snoMxMnedV2PGZaatv-sPS9ygdVvXUomyRfGWa8Xul1Q=s0"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "tailscale",
@@ -242,6 +254,11 @@ BRAVE_WEB_APPS = (
         "http://localhost:8096/",
         "jellyfin.org",
         True,
+        icon_url=(
+            "https://raw.githubusercontent.com/"
+            "jellyfin/jellyfin-ux/master/branding/web/favicons/touchicon512.png"
+        ),
+        icon_revision=2,
     ),
     BraveWebApp(
         "simexp",
@@ -249,6 +266,8 @@ BRAVE_WEB_APPS = (
         "Open the simexp Slack workspace",
         "https://app.slack.com/client/T030JN299/C030JN29M",
         "slack.com",
+        icon_url="https://a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
+        icon_revision=2,
     ),
     BraveWebApp(
         "neuromod",
@@ -256,6 +275,8 @@ BRAVE_WEB_APPS = (
         "Open the neuromod Slack workspace",
         "https://app.slack.com/client/TBD7ND51B/CBE4X967R",
         "slack.com",
+        icon_url="https://a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
+        icon_revision=2,
     ),
     BraveWebApp(
         "mila",
@@ -263,6 +284,8 @@ BRAVE_WEB_APPS = (
         "Open the Mila Slack workspace",
         "https://app.slack.com/client/T1L755RDX/C09ECQNF3T8",
         "slack.com",
+        icon_url="https://a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
+        icon_revision=2,
     ),
 )
 
