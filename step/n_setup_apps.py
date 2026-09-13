@@ -52,3 +52,4 @@ def n_setup_apps(
 
     if hostname == "desktop":
         services._setup_jellyfin(username)
+    services._setup_one_pace_metadata(username, hostname)
