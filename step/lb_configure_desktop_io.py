@@ -9,9 +9,8 @@ def _setup_sysctl_io_tuning() -> None:
     """Configure sysctl dirty page writeback for HDD-heavy workloads.
 
     Aggressive flushing prevents IO starvation when Steam/qBittorrent
-    download to HDDs. Works alongside the CachyOS default BFQ scheduler;
-    the explicit io-deprioritize script remains available for temporary,
-    manual background throttling.
+    download to HDDs. Works alongside CachyOS default BFQ scheduler +
+    ionice idle class (io-deprioritize script).
     Previously tried kyber scheduler for HDDs — it reduced write stalls
     but doesn't support ionice priorities, so interactive apps were still
     starved during heavy downloads.

@@ -144,6 +144,13 @@ class AppSetupWrapperTests(unittest.TestCase):
             source,
         )
         for setting in (
+            "Session\\\\Preallocation=true",
+            "Session\\\\QueueingSystemEnabled=false",
+            "[Toolbar]",
+            "textPosition=0",
+        ):
+            self.assertIn(setting, source)
+        for setting in (
             "Session\\\\CheckingMemUsageSize=16",
             "Session\\\\MaxActiveCheckingTorrents=1",
             "Session\\\\DiskIOType=4",
@@ -155,13 +162,8 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\MaxActiveDownloads=8",
             "Session\\\\MaxActiveUploads=-1",
             "Session\\\\MaxActiveTorrents=-1",
-            "Session\\\\QueueingSystemEnabled=true",
             "Session\\\\RequestQueueSize=100",
-            "[Toolbar]",
-            "textPosition=0",
-        ):
-            self.assertIn(setting, source)
-        for setting in (
+            "Session\\\\QueueingSystemEnabled=true",
             "Session\\\\DiskIOReadMode=0",
             "Session\\\\DiskIOWriteMode=0",
             "Session\\\\MaxConnections=",
