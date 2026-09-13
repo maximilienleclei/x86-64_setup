@@ -5,7 +5,7 @@ media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"
 
 storage_binds=()
 if [ -d "$media_path" ]; then
-  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")
+  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,rw")
 fi
 
 exec podman run --rm --replace \
