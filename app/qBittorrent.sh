@@ -197,13 +197,17 @@ if [ -S /run/dbus/system_bus_socket ]; then
     system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
 
+# Keep the hard cgroup limit so an unbounded libtorrent cache cannot take down
+# the desktop. Do not set MemoryHigh: throttling above a soft limit leaves
+# qBittorrent alive but unable to make progress; the hard-limit OOM is handled
+# by the parent autostart service's Restart=on-failure policy.
 exec /usr/bin/systemd-run \
     --user \
     --scope \
     --collect \
-    --property=MemoryHigh=20G \
     --property=MemoryMax=24G \
     --property=MemorySwapMax=4G \
+    --property=OOMPolicy=stop \
     -- \
     bwrap \
     --clearenv \

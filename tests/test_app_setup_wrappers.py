@@ -181,9 +181,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("exec /usr/bin/systemd-run", wrapper)
         self.assertIn("--scope", wrapper)
         self.assertIn("--collect", wrapper)
-        self.assertIn("--property=MemoryHigh=20G", wrapper)
+        self.assertNotIn("--property=MemoryHigh=", wrapper)
         self.assertIn("--property=MemoryMax=24G", wrapper)
         self.assertIn("--property=MemorySwapMax=4G", wrapper)
+        self.assertIn("--property=OOMPolicy=stop", wrapper)
         restart_dropin = (
             self.project_root
             / "home_file/all/.config/systemd/user/"
