@@ -88,6 +88,7 @@ class RetroArchDesktopTests(unittest.TestCase):
         ).read_text()
         self.assertIn("Restart=on-failure", start_menu_restart)
         self.assertIn("RestartSec=10s", start_menu_restart)
+        self.assertIn("RestartForceExitStatus=SIGTERM", start_menu_restart)
 
         autostart = (
             project_root / "home_file/all/.config/autostart/qBittorrent.desktop"

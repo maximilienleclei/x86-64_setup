@@ -192,6 +192,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         ).read_text()
         self.assertIn("Restart=on-failure", restart_dropin)
         self.assertIn("RestartSec=10s", restart_dropin)
+        self.assertIn("RestartForceExitStatus=SIGTERM", restart_dropin)
         self.assertIn('qbit_home="/home/max/app/qBittorrent"', wrapper)
         self.assertIn('--bind "$qbit_home" "$qbit_home"', wrapper)
         self.assertIn('--setenv HOME "$qbit_home"', wrapper)
