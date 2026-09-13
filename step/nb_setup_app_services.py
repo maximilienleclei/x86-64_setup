@@ -239,7 +239,7 @@ def _setup_one_pace_metadata(username: str, hostname: HostName) -> None:
 Description=One Pace metadata sidecar watcher
 After=network-online.target jellyfin.service
 Wants=network-online.target
-RequiresMountsFor={library_root}
+RequiresMountsFor="{library_root}"
 
 [Service]
 Type=simple
