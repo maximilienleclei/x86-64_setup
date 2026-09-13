@@ -81,6 +81,14 @@ class RetroArchDesktopTests(unittest.TestCase):
         self.assertIn("Exec=/usr/local/bin/arch-setup-qbittorrent %U", desktop)
         self.assertIn("Icon=qbittorrent", desktop)
 
+        start_menu_restart = (
+            project_root
+            / "home_file/all/.config/systemd/user/"
+            "app-org.qbittorrent.qBittorrent@.service.d/override.conf"
+        ).read_text()
+        self.assertIn("Restart=on-failure", start_menu_restart)
+        self.assertIn("RestartSec=10s", start_menu_restart)
+
         autostart = (
             project_root / "home_file/all/.config/autostart/qBittorrent.desktop"
         ).read_text()
