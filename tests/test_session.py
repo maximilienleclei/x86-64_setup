@@ -12,6 +12,24 @@ sddm = importlib.import_module("step.oa_configure_sddm")
 
 
 class SessionSystemConfigurationTests(unittest.TestCase):
+    def test_dolphin_capacity_warning_uses_accent_blue(self) -> None:
+        commands: list[str] = []
+        with TemporaryDirectory() as temporary:
+            build_root = Path(temporary)
+            plasma_basics._setup_plasma_basics(
+                "max",
+                "desktop",
+                chroot_fn=commands.append,
+                build_path_fn=lambda path: build_root / path.lstrip("/"),
+                write_file_fn=lambda path, content: path.write_text(content),
+            )
+
+        self.assertIn(
+            "sudo -u max kwriteconfig6 --file kdeglobals "
+            "--group Colors:View --key ForegroundNegative 61,174,233",
+            commands,
+        )
+
     def test_disables_idle_screen_locking(self) -> None:
         with patch.object(plasma_settings, "chroot") as chroot:
             plasma_settings._disable_idle_screen_lock("max")
