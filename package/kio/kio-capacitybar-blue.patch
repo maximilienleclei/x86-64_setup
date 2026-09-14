@@ -1,0 +1,52 @@
+--- a/src/filewidgets/kfileplacesview.cpp
++++ b/src/filewidgets/kfileplacesview.cpp
+@@ -254,24 +254,15 @@
+             QRect capacityFillRect = capacityBgRect;
+             capacityFillRect.setWidth(capacityFillRect.width() * usedSpace);
+ 
+-            QPalette::ColorGroup cg = QPalette::Active;
+-            if (!(opt.state & QStyle::State_Enabled)) {
+-                cg = QPalette::Disabled;
+-            } else if (!m_view->isActiveWindow()) {
+-                cg = QPalette::Inactive;
+-            }
+ 
+             // Adapted from Breeze style's progress bar rendering
+             QColor capacityBgColor(opt.palette.color(QPalette::WindowText));
+             capacityBgColor.setAlphaF(0.2 * capacityBgColor.alphaF());
+ 
+-            QColor capacityFgColor(selectedAndActive ? opt.palette.color(cg, QPalette::HighlightedText) : opt.palette.color(cg, QPalette::Highlight));
+-            if (usedSpace > 0.95) {
+-                if (!m_warningCapacityBarColor.isValid()) {
+-                    m_warningCapacityBarColor = KColorScheme(cg, KColorScheme::View).foreground(KColorScheme::NegativeText).color();
+-                }
+-                capacityFgColor = m_warningCapacityBarColor;
+-            }
++            const QColor capacityFgColor =
++                KColorScheme(QPalette::Active, KColorScheme::View)
++                    .foreground(KColorScheme::NegativeText)
++                    .color();
+ 
+             painter->save();
+ 
+@@ -694,8 +685,7 @@
+ 
+ void KFilePlacesViewDelegate::paletteChange()
+ {
+-    // Reset cache, will be re-created when painted
+-    m_warningCapacityBarColor = QColor();
++    // The capacity color is read from KColorScheme on each paint.
+ }
+ 
+ QColor KFilePlacesViewDelegate::textColor(const QStyleOption &option) const
+--- a/src/filewidgets/kfileplacesview_p.h
++++ b/src/filewidgets/kfileplacesview_p.h
+@@ -118,8 +118,6 @@
+ 
+     mutable std::set<QPersistentModelIndex> m_elidedTexts;
+ 
+-    // constructing KColorScheme is expensive, cache the negative color
+-    mutable QColor m_warningCapacityBarColor;
+ };
+ 
+ class KFilePlacesEventWatcher : public QObject

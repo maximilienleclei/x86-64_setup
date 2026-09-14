@@ -38,6 +38,10 @@ _PLASMA_NM_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/pl
 _PLASMA_NM_ASSET_TARGET = "/usr/share/arch-setup/plasma-nm"
 _PLASMA_NM_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-plasma-nm"
 _PLASMA_NM_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-plasma-nm.hook"
+_KIO_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/kio"
+_KIO_ASSET_TARGET = "/usr/share/arch-setup/kio"
+_KIO_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-kio"
+_KIO_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-kio.hook"
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
@@ -54,6 +58,7 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
     _install_plasma_nm_killswitch_fix(username)
+    _install_kio_capacity_bar_fix(username)
 
 
 def _mount_cache_dirs(username: str) -> None:
@@ -294,3 +299,54 @@ def _install_plasma_nm_killswitch_fix(username: str) -> None:
     # keep the one required build dependency installed explicitly now.
     chroot("pacman -S --needed --noconfirm extra-cmake-modules")
     chroot(f"{_PLASMA_NM_HELPER_TARGET} --initial")
+
+
+def _install_kio_capacity_bar_fix(username: str) -> None:
+    """Keep Dolphin's Places capacity bars blue in every window state.
+
+    KIO normally switches capacity bars between the active selection palette,
+    the inactive-window palette, and a warning color above 95% usage. Keep
+    the small source patch and its package upgrade hook in setup so the
+    configured View negative color is used consistently after upgrades.
+    """
+    required_files = (
+        "PKGBUILD.in",
+        "arch-setup-patch-kio",
+        "kio-capacitybar-blue.patch",
+        "90-arch-setup-kio.hook",
+    )
+    if not _KIO_PACKAGE_SOURCE.is_dir():
+        raise RuntimeError(f"Missing local KIO package source: {_KIO_PACKAGE_SOURCE}")
+    missing_files = [
+        name
+        for name in required_files
+        if not (_KIO_PACKAGE_SOURCE / name).is_file()
+    ]
+    if missing_files:
+        raise RuntimeError("Missing KIO patch assets: " + ", ".join(missing_files))
+
+    asset_target = build_path(_KIO_ASSET_TARGET)
+    asset_target.mkdir(parents=True, exist_ok=True)
+    for name in ("PKGBUILD.in", "kio-capacitybar-blue.patch"):
+        shutil.copy2(_KIO_PACKAGE_SOURCE / name, asset_target / name)
+
+    helper_target = build_path(_KIO_HELPER_TARGET)
+    helper_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(_KIO_PACKAGE_SOURCE / "arch-setup-patch-kio", helper_target)
+    helper_target.chmod(0o755)
+
+    hook_target = build_path(_KIO_HOOK_TARGET)
+    hook_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(_KIO_PACKAGE_SOURCE / "90-arch-setup-kio.hook", hook_target)
+
+    write_file(
+        build_path("/etc/arch-setup/kio.conf"),
+        f"BUILD_USER={username}\n",
+    )
+    # The hook cannot install build dependencies while pacman is running, so
+    # keep the KIO build dependencies installed explicitly now.
+    chroot(
+        "pacman -S --needed --noconfirm "
+        "doxygen extra-cmake-modules kdoctools qt6-tools"
+    )
+    chroot(f"{_KIO_HELPER_TARGET} --initial")
