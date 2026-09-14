@@ -47,13 +47,6 @@ def _setup_plasma_basics(
         f"sudo -u {username} kwriteconfig6 --file kdeglobals --group General "
         "--key ColorScheme BreezeDark"
     )
-    # Keep Dolphin's Places capacity warning bar blue even above its hard-coded
-    # 95% warning threshold. KIO reads this role for the warning color.
-    chroot_fn(
-        f"sudo -u {username} kwriteconfig6 --file kdeglobals "
-        "--group Colors:View --key ForegroundNegative 61,174,233"
-    )
-
     _disable_idle_screen_lock(username, chroot_fn=chroot_fn)
 
     # Disable idle auto-suspend. Configure laptop lid behavior explicitly;

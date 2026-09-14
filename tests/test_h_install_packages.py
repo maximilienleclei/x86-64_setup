@@ -238,8 +238,11 @@ class PackageInstallTests(unittest.TestCase):
         hook_text = (package_dir / "90-arch-setup-kio.hook").read_text()
         pkgbuild = (package_dir / "PKGBUILD.in").read_text()
 
-        self.assertIn("KColorScheme(QPalette::Active, KColorScheme::View)", patch_text)
-        self.assertIn("The capacity color is read from KColorScheme on each paint", patch_text)
+        self.assertIn("QPalette::HighlightedText", patch_text)
+        self.assertIn(
+            "+                capacityFgColor = selectedAndActive ?",
+            patch_text,
+        )
         self.assertIn("Target = kio", hook_text)
         self.assertIn("arch-setup-patch-kio --hook", hook_text)
         self.assertIn("@KDE_DIRVER@", pkgbuild)

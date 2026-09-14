@@ -302,12 +302,13 @@ def _install_plasma_nm_killswitch_fix(username: str) -> None:
 
 
 def _install_kio_capacity_bar_fix(username: str) -> None:
-    """Keep Dolphin's Places capacity bars blue in every window state.
+    """Make Dolphin's capacity warning threshold follow normal bar behavior.
 
-    KIO normally switches capacity bars between the active selection palette,
-    the inactive-window palette, and a warning color above 95% usage. Keep
-    the small source patch and its package upgrade hook in setup so the
-    configured View negative color is used consistently after upgrades.
+    KIO normally switches capacity bars between the active selection palette
+    and the inactive-window palette, but changes to a warning color above 95%
+    usage. Keep the small source patch and its package upgrade hook in setup
+    so every capacity bar follows the normal state-dependent palette after
+    upgrades.
     """
     required_files = (
         "PKGBUILD.in",
