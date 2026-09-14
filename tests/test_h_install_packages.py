@@ -236,6 +236,7 @@ class PackageInstallTests(unittest.TestCase):
         package_dir = Path(__file__).parent.parent / "package/kio"
         patch_text = (package_dir / "kio-capacitybar-blue.patch").read_text()
         hook_text = (package_dir / "90-arch-setup-kio.hook").read_text()
+        helper_text = (package_dir / "arch-setup-patch-kio").read_text()
         pkgbuild = (package_dir / "PKGBUILD.in").read_text()
 
         self.assertIn("QPalette::HighlightedText", patch_text)
@@ -245,6 +246,8 @@ class PackageInstallTests(unittest.TestCase):
         )
         self.assertIn("Target = kio", hook_text)
         self.assertIn("arch-setup-patch-kio --hook", hook_text)
+        self.assertIn("plasma-xdg-desktop-portal-kde.service", helper_text)
+        self.assertIn("systemctl --user restart", helper_text)
         self.assertIn("@KDE_DIRVER@", pkgbuild)
         self.assertIn("@SOURCE_SHA256@", pkgbuild)
 

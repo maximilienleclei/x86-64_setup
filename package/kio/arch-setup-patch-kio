@@ -33,6 +33,21 @@ handle_error() {
 
 trap 'handle_error "$LINENO"' ERR
 
+restart_kde_portal() {
+    local user_id
+    user_id=$(/usr/bin/id -u "$build_user")
+    if [[ ! -S "/run/user/$user_id/bus" ]]; then
+        return 0
+    fi
+
+    if ! /usr/bin/runuser -u "$build_user" -- /usr/bin/env \
+        XDG_RUNTIME_DIR="/run/user/$user_id" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$user_id/bus" \
+        /usr/bin/systemctl --user restart plasma-xdg-desktop-portal-kde.service; then
+        log "could not restart KDE desktop portal after installing patched kio"
+    fi
+}
+
 /usr/bin/install -d -m 0755 /run/lock /var/lib/arch-setup
 exec 9>"$lock_file"
 /usr/bin/flock -n 9 || exit 0
@@ -137,4 +152,5 @@ fi
 /usr/bin/pacman -U --noconfirm "$package_file"
 /usr/bin/printf '%s|%s|%s\n' "$source_version" "$patch_hash" "$target_version" > "$state_file"
 /usr/bin/chmod 0644 "$state_file"
+restart_kde_portal
 log "installed patched kio ${target_version}"

@@ -308,7 +308,8 @@ def _install_kio_capacity_bar_fix(username: str) -> None:
     and the inactive-window palette, but changes to a warning color above 95%
     usage. Keep the small source patch and its package upgrade hook in setup
     so every capacity bar follows the normal state-dependent palette after
-    upgrades.
+    upgrades. Restart the active KDE desktop portal after rebuilding so file
+    chooser processes do not keep an old KIO library mapped in memory.
     """
     required_files = (
         "PKGBUILD.in",
