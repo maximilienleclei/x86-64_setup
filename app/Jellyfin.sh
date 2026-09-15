@@ -6,6 +6,10 @@ media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"
 storage_binds=()
 if [ -d "$media_path" ]; then
   storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,rw")
+else
+  # The user service retries failed starts while the media drive mounts.
+  printf 'Jellyfin media directory is unavailable: %s; retrying via systemd\n' "$media_path" >&2
+  exit 1
 fi
 
 exec podman run --rm --replace \
