@@ -1,0 +1,60 @@
+import io
+import runpy
+import unittest
+from contextlib import ExitStack, redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import build
+import step
+
+
+class InstallConfirmationTests(unittest.TestCase):
+    def test_requires_exact_confirmation_and_identifies_disk(self):
+        for response in ("", "yes", "y", "erase", "ERASE", "ERASE "):
+            with self.subTest(response=response), patch(
+                "builtins.input", return_value=response
+            ), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(
+                    build.confirm_install("/dev/test-disk"), response == "ERASE"
+                )
+                self.assertIn("/dev/test-disk", output.getvalue())
+                self.assertIn("ERASE ALL DATA", output.getvalue())
+                self.assertIn("build.py update", output.getvalue())
+
+    def test_cancelled_entrypoint_never_runs_steps_or_cleanup(self):
+        for response in ("", "yes", EOFError(), KeyboardInterrupt()):
+            with self.subTest(response=response), ExitStack() as stack:
+                stack.enter_context(patch("sys.argv", ["build.py", "install"]))
+                stack.enter_context(patch("os.geteuid", return_value=0))
+                stack.enter_context(patch("config.util.detect_hostname", return_value="test"))
+                stack.enter_context(patch(
+                    "config.loader.load_config",
+                    return_value=SimpleNamespace(main_disk="/dev/test-disk"),
+                ))
+                stack.enter_context(patch("util.build_logging.initialize_build_logging"))
+                finish = stack.enter_context(patch("util.build_logging.finish_build_logging"))
+                network = stack.enter_context(patch("util.live_network.connect_live_wifi"))
+                shell = stack.enter_context(patch("util.shell.run_cmd"))
+                steps = [
+                    stack.enter_context(patch.object(step, name))
+                    for name in vars(step)
+                    if callable(getattr(step, name)) and not name.startswith("_")
+                ]
+                stack.enter_context(patch(
+                    "builtins.input",
+                    **({"side_effect": response} if isinstance(response, BaseException)
+                       else {"return_value": response}),
+                ))
+                stack.enter_context(redirect_stdout(io.StringIO()))
+                with self.assertRaises(SystemExit) as stopped:
+                    runpy.run_path(str(Path(build.__file__)), run_name="__main__")
+                self.assertEqual(stopped.exception.code, 1)
+                finish.assert_called_once_with()
+                for operation in [network, shell, *steps]:
+                    operation.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -83,6 +83,19 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 
+def confirm_install(main_disk: str) -> bool:
+    """Require explicit confirmation before entering the destructive workflow."""
+    print(
+        f"\nWARNING: install will ERASE ALL DATA on {main_disk}.\n"
+        "This includes the existing operating system and personal files.\n"
+        "To update the existing system, run: sudo python build.py update\n"
+    )
+    try:
+        return input("Type ERASE to proceed, or press Enter to cancel: ") == "ERASE"
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 def unlock_luks(main_disk: str) -> None:
     """Unlock the LUKS partition if not already open."""
     if Path("/dev/mapper/root").exists():
@@ -119,6 +132,13 @@ if __name__ == "__main__":
     initialize_build_logging(mode)
     logger.info(f"Detected hostname: {hostname}")
     config = load_config(hostname)
+
+    # Cancellation must stay outside the try/finally: cleanup itself mounts
+    # filesystems, deletes build subvolumes, and attempts to close LUKS.
+    if mode == "install" and not confirm_install(config.main_disk):
+        logger.info("Installation cancelled; target disk was not changed")
+        finish_build_logging()
+        sys.exit(1)
 
     success = False
     try:
