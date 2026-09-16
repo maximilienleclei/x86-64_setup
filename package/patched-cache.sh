@@ -1,5 +1,25 @@
 # Shared by the KIO and plasma-nm helpers. The pacman cache is persisted by setup.
 # Call after source_version and target_version have been resolved.
+patched_cache_dependencies() {
+    local roots tree dependency
+    local -a packages=()
+    # Read only our shipped recipe in a subshell so its variables/functions do
+    # not replace the helper's current source and target version variables.
+    roots=$(bash -c 'source "$1"; printf "%s\n" "${depends[@]}" "${makedepends[@]}"' \
+        bash "$pkgbuild_template") || return 1
+    roots=$(printf '%s\n' "$cache_package" base-devel cmake "$roots" | LC_ALL=C sort -u)
+    for dependency in $roots; do
+        # pactree uses the installed database and resolves virtual providers.
+        dependency=${dependency%%[\<\>\=]*}
+        tree=$(pactree --unique "$dependency") || return 1
+        [[ -n "$tree" ]] || return 1
+        while IFS= read -r dependency; do
+            packages+=("$dependency")
+        done <<< "$tree"
+    done
+    pacman -Q "${packages[@]}" | LC_ALL=C sort -u
+}
+
 patched_cache_key() {
     {
         printf '%s\n' "$cache_package" "$source_version"
@@ -13,10 +33,11 @@ patched_cache_key() {
                 sha256sum "$config" || return 1
             fi
         done
-        # Conservatively invalidate on any installed package version change.
+        # Include the runtime/build dependency closure and build toolchain,
+        # rather than unrelated applications installed in the build root.
         # Normalize our patched versions to upstream versions so a cache key
         # stays stable whether this helper runs in a fresh build or via a hook.
-        pacman -Q | while read -r package version; do
+        patched_cache_dependencies | while read -r package version; do
             if [[ "$package" == kio || "$package" == plasma-nm ]]; then
                 local upstream='' patch='' rebuilt=''
                 if [[ -r "/var/lib/arch-setup/$package.state" ]]; then

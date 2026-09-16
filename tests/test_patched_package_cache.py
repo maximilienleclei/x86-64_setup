@@ -13,7 +13,7 @@ class PatchedPackageCacheTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / "patch").write_text("patch one")
-        (self.root / "recipe").write_text("recipe one")
+        (self.root / "recipe").write_text("depends=(qt6-base)\nmakedepends=(extra-cmake-modules)\n")
         (self.root / "archive").write_bytes(b"test package archive")
 
     def run_shell(self, body, **changes):
@@ -36,7 +36,29 @@ cache_root="$TEST_ROOT/cache"
 package_file="$TEST_ROOT/archive"
 pacman() {
     if [[ "$1" == -Qp ]]; then printf '%s\n' "$TEST_METADATA";
-    else printf '%s\n' "$TEST_DEPS"; fi
+    else
+        shift
+        if [[ "$#" == 0 ]]; then
+            set -- qt6-base glibc gcc unrelated
+        fi
+        for name in "$@"; do
+            case "$name" in
+                qt6-base) printf '%s\n' "$TEST_DEPS" ;;
+                glibc) printf 'glibc %s\n' "${TEST_TRANSITIVE:-1}" ;;
+                gcc) printf 'gcc %s\n' "${TEST_COMPILER:-1}" ;;
+                unrelated) printf 'unrelated %s\n' "${TEST_UNRELATED:-1}" ;;
+                *) printf '%s 1\n' "$name" ;;
+            esac
+        done
+    fi
+}
+pactree() {
+    [[ "${TEST_BROKEN_TREE:-0}" != 1 ]] || return 1
+    printf '%s\n' "$2"
+    case "$2" in
+        qt6-base) printf 'glibc\n' ;;
+        base-devel) printf 'gcc\n' ;;
+    esac
 }
 gcc() { printf '%s\n' "$TEST_CPU"; }
 log() { :; }
@@ -62,13 +84,23 @@ cache_entry="$cache_root/$cache_key"
         (self.root / "patch").write_text("patch two")
         changed_patch = self.run_shell('printf "%s" "$cache_key"')
         self.assertNotEqual(first, changed_patch)
-        (self.root / "recipe").write_text("recipe two")
+        (self.root / "recipe").write_text("depends=(qt6-base)\nmakedepends=(extra-cmake-modules)\n# recipe two\n")
         self.assertNotEqual(changed_patch, self.run_shell('printf "%s" "$cache_key"'))
         self.assertNotEqual(first, self.run_shell('source_version=6.31.0-1; patched_cache_key'))
 
     def test_corrupt_archive_rejected_and_replaced(self):
         self.run_shell('patched_cache_store; printf broken > "$cache_entry/package.pkg.tar"; ! patched_cache_restore')
         self.run_shell('patched_cache_store; patched_cache_restore')
+
+    def test_only_relevant_dependency_changes_invalidate(self):
+        key = self.run_shell('printf "%s" "$cache_key"')
+        self.assertEqual(key, self.run_shell('printf "%s" "$cache_key"', TEST_UNRELATED="2"))
+        for change in ({"TEST_TRANSITIVE": "2"}, {"TEST_COMPILER": "2"}):
+            self.assertNotEqual(key, self.run_shell('printf "%s" "$cache_key"', **change))
+
+    def test_dependency_lookup_failure_aborts_key_generation(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_shell(':', TEST_BROKEN_TREE="1")
 
     def test_wrong_package_metadata_is_rejected(self):
         self.run_shell('patched_cache_store')
