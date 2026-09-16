@@ -105,7 +105,7 @@ fi
 if patched_cache_restore; then
     /usr/bin/pacman -U --noconfirm "$cache_entry/package.pkg.tar"
     patched_cache_state
-+    exit 0
+    exit 0
 fi
 
 source_hash=$(/usr/bin/curl --fail --silent --show-error --location --retry 3 \

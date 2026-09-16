@@ -86,6 +86,25 @@ cache_entry="$cache_root/$cache_key"
         self.run_shell('package_file="$TEST_ROOT/missing"; if (patched_cache_store); then exit 1; fi')
         self.assertFalse((self.root / "state").exists())
 
+    def test_both_helper_cache_hit_branches_exit_successfully(self):
+        for package in ("kio", "plasma-nm"):
+            with self.subTest(package=package):
+                helper = self.helper.parent / package / f"arch-setup-patch-{package}"
+                text = helper.read_text()
+                branch = text[text.index("if patched_cache_restore; then"):text.index("source_hash=$")]
+                branch = branch.replace("/usr/bin/pacman", "mock_pacman")
+                result = subprocess.run(["bash", "-c", '''
+set -euo pipefail
+cache_entry=/unused
+patched_cache_restore() { return 0; }
+mock_pacman() { echo installed; }
+patched_cache_state() { echo recorded; }
+restart_kde_portal() { echo restarted; }
+''' + branch + '\necho unexpected-fallthrough'], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("recorded", result.stdout)
+                self.assertNotIn("unexpected-fallthrough", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
