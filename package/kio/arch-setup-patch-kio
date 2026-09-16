@@ -71,12 +71,7 @@ previous_source_version=''
 previous_patch_hash=''
 previous_package_version=''
 if [[ -r "$state_file" ]]; then
-    IFS='|' read -r previous_source_version previous_patch_hash previous_package_version < "$state_file" || true
-fi
-
-if [[ "$previous_package_version" == "$installed_version" \
-      && "$previous_patch_hash" == "$patch_hash" ]]; then
-    exit 0
+    IFS='|' read -r previous_source_version previous_patch_hash previous_package_version previous_cache_key < "$state_file" || true
 fi
 
 # If the installed package is our previous rebuild, retain the upstream
@@ -115,6 +110,22 @@ for build_dependency in doxygen extra-cmake-modules kdoctools qt6-tools; do
     fi
 done
 
+source /usr/share/arch-setup/patched-cache.sh
+cache_package=kio
+cache_root="/var/cache/pacman/pkg/arch-setup-patched/$cache_package"
+cache_key=$(patched_cache_key)
+cache_entry="$cache_root/$cache_key"
+if [[ "$previous_package_version" == "$installed_version" \
+      && "${previous_cache_key:-}" == "$cache_key" ]]; then
+    exit 0
+fi
+if patched_cache_restore; then
+    /usr/bin/pacman -U --noconfirm "$cache_entry/package.pkg.tar"
+    patched_cache_state
+    restart_kde_portal
+    exit 0
+fi
+
 source_hash=$(/usr/bin/curl --fail --silent --show-error --location --retry 3 \
     "${source_url}.sha256" | /usr/bin/awk 'NF { print $1; exit }') || \
     fail "could not retrieve the KDE checksum for kio ${source_pkgver}"
@@ -150,7 +161,7 @@ if [[ -z "$package_file" ]]; then
 fi
 
 /usr/bin/pacman -U --noconfirm "$package_file"
-/usr/bin/printf '%s|%s|%s\n' "$source_version" "$patch_hash" "$target_version" > "$state_file"
-/usr/bin/chmod 0644 "$state_file"
+patched_cache_store
+patched_cache_state
 restart_kde_portal
 log "installed patched kio ${target_version}"

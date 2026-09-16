@@ -1,0 +1,63 @@
+# Shared by the KIO and plasma-nm helpers. The pacman cache is persisted by setup.
+# Call after source_version and target_version have been resolved.
+patched_cache_key() {
+    {
+        printf '%s\n' "$cache_package" "$source_version"
+        sha256sum "$patch_file" "$pkgbuild_template" "$0" "${BASH_SOURCE[0]}" || return 1
+        uname -m || return 1
+        # Native compiler flags can produce host-specific binaries.
+        gcc -march=native -Q --help=target || return 1
+        for config in /etc/makepkg.conf /etc/makepkg.conf.d/*.conf \
+            "/home/$build_user/.makepkg.conf"; do
+            if [[ -f "$config" ]]; then
+                sha256sum "$config" || return 1
+            fi
+        done
+        # Conservatively invalidate on any installed package version change.
+        # Normalize our patched versions to upstream versions so a cache key
+        # stays stable whether this helper runs in a fresh build or via a hook.
+        pacman -Q | while read -r package version; do
+            if [[ "$package" == kio || "$package" == plasma-nm ]]; then
+                local upstream='' patch='' rebuilt=''
+                if [[ -r "/var/lib/arch-setup/$package.state" ]]; then
+                    IFS='|' read -r upstream patch rebuilt _ < "/var/lib/arch-setup/$package.state" || true
+                    if [[ "$version" == "$rebuilt" ]]; then
+                        version="$upstream"
+                    fi
+                fi
+            fi
+            printf '%s %s\n' "$package" "$version"
+        done | LC_ALL=C sort
+    } | sha256sum | cut -d' ' -f1
+}
+
+patched_cache_restore() {
+    local expected actual metadata
+    [[ -f "$cache_entry/package.pkg.tar" && -f "$cache_entry/sha256" ]] || return 1
+    expected=$(cat "$cache_entry/sha256")
+    actual=$(sha256sum "$cache_entry/package.pkg.tar" | cut -d' ' -f1)
+    [[ "$expected" == "$actual" ]] || return 1
+    metadata=$(pacman -Qp "$cache_entry/package.pkg.tar" 2>/dev/null) || return 1
+    [[ "$metadata" == "$cache_package $target_version" ]] || return 1
+    log "reusing cached patched $cache_package $target_version"
+    return 0
+}
+
+patched_cache_store() {
+    local staging
+    install -d -m 0755 "$cache_root" || return 1
+    staging=$(mktemp -d "$cache_root/.publish.XXXXXXXX") || return 1
+    install -m 0644 "$package_file" "$staging/package.pkg.tar" || return 1
+    sha256sum "$staging/package.pkg.tar" | cut -d' ' -f1 > "$staging/sha256" || return 1
+    # A corrupt entry is replaced only after a successful build and install.
+    if [[ -d "$cache_entry" ]]; then
+        mv "$cache_entry" "$staging/previous" || return 1
+    fi
+    mv "$staging" "$cache_entry"
+}
+
+patched_cache_state() {
+    printf '%s|%s|%s|%s\n' "$source_version" "$patch_hash" "$target_version" "$cache_key" > "$state_file.tmp"
+    chmod 0644 "$state_file.tmp"
+    mv "$state_file.tmp" "$state_file"
+}

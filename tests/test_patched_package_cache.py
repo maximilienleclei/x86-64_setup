@@ -1,0 +1,91 @@
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class PatchedPackageCacheTests(unittest.TestCase):
+    helper = Path(__file__).resolve().parents[1] / "package/patched-cache.sh"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "patch").write_text("patch one")
+        (self.root / "recipe").write_text("recipe one")
+        (self.root / "archive").write_bytes(b"test package archive")
+
+    def run_shell(self, body, **changes):
+        env = dict(os.environ, TEST_ROOT=str(self.root), CACHE_HELPER=str(self.helper),
+                   TEST_DEPS="qt6-base 6.10.0-1", TEST_CPU="znver4",
+                   TEST_METADATA="kio 6.30.0-1.2", TEST_PACKAGE="kio")
+        env.update(changes)
+        setup = '''
+set -euo pipefail
+source "$CACHE_HELPER"
+cache_package="$TEST_PACKAGE"
+source_version=6.30.0-1.1
+target_version=6.30.0-1.2
+build_user=nonexistent-cache-test-user
+patch_file="$TEST_ROOT/patch"
+pkgbuild_template="$TEST_ROOT/recipe"
+patch_hash=testhash
+state_file="$TEST_ROOT/state"
+cache_root="$TEST_ROOT/cache"
+package_file="$TEST_ROOT/archive"
+pacman() {
+    if [[ "$1" == -Qp ]]; then printf '%s\n' "$TEST_METADATA";
+    else printf '%s\n' "$TEST_DEPS"; fi
+}
+gcc() { printf '%s\n' "$TEST_CPU"; }
+log() { :; }
+cache_key=$(patched_cache_key)
+cache_entry="$cache_root/$cache_key"
+'''
+        return subprocess.run(
+            ["bash", "-c", setup + body, str(self.helper)],
+            env=env, text=True, capture_output=True, check=True,
+        ).stdout.strip()
+
+    def test_cold_cache_then_reuse_without_installed_state(self):
+        self.run_shell('! patched_cache_restore; patched_cache_store')
+        self.assertFalse((self.root / "state").exists())
+        self.run_shell('patched_cache_restore; patched_cache_state')
+        self.assertIn("6.30.0-1.1|testhash|6.30.0-1.2|", (self.root / "state").read_text())
+
+    def test_key_changes_with_build_inputs(self):
+        first = self.run_shell('printf "%s" "$cache_key"')
+        self.assertEqual(first, self.run_shell('printf "%s" "$cache_key"'))
+        for changes in ({"TEST_CPU": "znver3"}, {"TEST_DEPS": "qt6-base 6.11.0-1"}):
+            self.assertNotEqual(first, self.run_shell('printf "%s" "$cache_key"', **changes))
+        (self.root / "patch").write_text("patch two")
+        changed_patch = self.run_shell('printf "%s" "$cache_key"')
+        self.assertNotEqual(first, changed_patch)
+        (self.root / "recipe").write_text("recipe two")
+        self.assertNotEqual(changed_patch, self.run_shell('printf "%s" "$cache_key"'))
+        self.assertNotEqual(first, self.run_shell('source_version=6.31.0-1; patched_cache_key'))
+
+    def test_corrupt_archive_rejected_and_replaced(self):
+        self.run_shell('patched_cache_store; printf broken > "$cache_entry/package.pkg.tar"; ! patched_cache_restore')
+        self.run_shell('patched_cache_store; patched_cache_restore')
+
+    def test_wrong_package_metadata_is_rejected(self):
+        self.run_shell('patched_cache_store')
+        self.run_shell('! patched_cache_restore', TEST_METADATA="other-package 1.0-1")
+
+    def test_plasma_nm_uses_a_separate_cache_key(self):
+        kio_key = self.run_shell('patched_cache_store; printf "%s" "$cache_key"')
+        plasma_key = self.run_shell(
+            '! patched_cache_restore; patched_cache_store; patched_cache_restore; printf "%s" "$cache_key"',
+            TEST_PACKAGE="plasma-nm", TEST_METADATA="plasma-nm 6.30.0-1.2",
+        )
+        self.assertNotEqual(kio_key, plasma_key)
+
+    def test_failed_publish_does_not_create_state(self):
+        self.run_shell('package_file="$TEST_ROOT/missing"; if (patched_cache_store); then exit 1; fi')
+        self.assertFalse((self.root / "state").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

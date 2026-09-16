@@ -256,6 +256,7 @@ def _install_plasma_nm_killswitch_fix(username: str) -> None:
     active. Keep the source patch and its upgrade hook in setup rather than
     maintaining a permanently forked distribution package.
     """
+    _install_patched_package_cache()
     required_files = (
         "PKGBUILD.in",
         "arch-setup-patch-plasma-nm",
@@ -316,6 +317,7 @@ def _install_kio_capacity_bar_fix(username: str) -> None:
     upgrades. Restart the active KDE desktop portal after rebuilding so file
     chooser processes do not keep an old KIO library mapped in memory.
     """
+    _install_patched_package_cache()
     required_files = (
         "PKGBUILD.in",
         "arch-setup-patch-kio",
@@ -357,3 +359,9 @@ def _install_kio_capacity_bar_fix(username: str) -> None:
         "doxygen extra-cmake-modules kdoctools qt6-tools"
     )
     chroot(f"{_KIO_HELPER_TARGET} --initial")
+
+
+def _install_patched_package_cache() -> None:
+    """Share cache helpers; archives live under the persistent pacman cache."""
+    source = Path(__file__).resolve().parent.parent / "package/patched-cache.sh"
+    write_file(build_path("/usr/share/arch-setup/patched-cache.sh"), source.read_text())
