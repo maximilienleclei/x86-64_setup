@@ -136,11 +136,13 @@ class BraveWebAppTests(unittest.TestCase):
                 window_desktop,
             )
 
-    def test_google_maps_stays_a_web_app_but_not_in_the_start_menu(self) -> None:
+    def test_unpinned_web_apps_remain_in_all_applications(self) -> None:
         apps = {app.app_id: app for app in brave_web_apps.BRAVE_WEB_APPS}
 
         google_maps = apps["google-maps"]
-        self.assertFalse(google_maps.start_menu)
+        self.assertTrue(google_maps.start_menu)
+        self.assertTrue(apps["chatgpt"].start_menu)
+        self.assertTrue(apps["dropbox"].start_menu)
         self.assertEqual(google_maps.url, "https://maps.google.com/")
 
         proton_docs = apps["proton-docs"]

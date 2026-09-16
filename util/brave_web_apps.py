@@ -32,7 +32,6 @@ BRAVE_WEB_APPS = (
         "Google Maps",
         "Find places, get directions, and explore the world",
         "https://maps.google.com/",
-        start_menu=False,
     ),
     BraveWebApp(
         "proton-mail",
@@ -148,7 +147,6 @@ BRAVE_WEB_APPS = (
         "Dropbox",
         "Access files and collaborate in Dropbox",
         "https://www.dropbox.com/home",
-        start_menu=False,
         icon_url=(
             "https://play-lh.googleusercontent.com/"
             "A8rNctsbRVnv05n6gwR74kN68SuSaBW-B9NTdCrq62snoMxMnedV2PGZaatv-sPS9ygdVvXUomyRfGWa8Xul1Q=s0"
@@ -166,7 +164,6 @@ BRAVE_WEB_APPS = (
         "ChatGPT",
         "AI assistant for conversations and tasks",
         "https://chatgpt.com/",
-        start_menu=False,
     ),
     BraveWebApp(
         "ground-news",
