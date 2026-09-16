@@ -4,6 +4,7 @@ from pathlib import Path
 
 from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
+from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,11 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
         f"/home/{username}/.cache/pip "
         f"/home/{username}/.local/state"
     )
-    _paru_install(extra_packages, username)
+    other_packages = [p for p in extra_packages if p not in AZAHAR_PACKAGES]
+    if other_packages:
+        _paru_install(other_packages, username)
+    if any(p in AZAHAR_PACKAGES for p in extra_packages):
+        install_azahar(username, _paru_install)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
     _install_plasma_nm_killswitch_fix(username)

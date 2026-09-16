@@ -10,6 +10,23 @@ h_install_packages = importlib.import_module("step.h_install_packages")
 
 
 class PackageInstallTests(unittest.TestCase):
+    def test_azahar_is_excluded_from_normal_paru_install(self) -> None:
+        with (
+            patch.object(h_install_packages, "_mount_cache_dirs"),
+            patch.object(h_install_packages, "chroot"),
+            patch.object(h_install_packages, "_paru_install") as paru,
+            patch.object(h_install_packages, "install_azahar") as azahar,
+            patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
+            patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
+            patch.object(h_install_packages, "_install_plasma_nm_killswitch_fix"),
+            patch.object(h_install_packages, "_install_kio_capacity_bar_fix"),
+        ):
+            packages = ["retroarch", "libretro-azahar-git", "azahar-git"]
+            h_install_packages.h_install_packages(packages, "max")
+            paru.assert_called_once_with(["retroarch"], "max")
+            azahar.assert_called_once_with("max", paru)
+            self.assertEqual(packages, ["retroarch", "libretro-azahar-git", "azahar-git"])
+
     def test_paru_does_not_retry_package_build_failures(self) -> None:
         failed_build = SimpleNamespace(
             returncode=1,

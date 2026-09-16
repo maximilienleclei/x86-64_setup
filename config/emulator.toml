@@ -23,7 +23,7 @@ retroarch = [
     # Desktop/Legion-safe: the 3DS core needs more headroom than the Deck provides.
     # libretro-lrps2-git is temporarily excluded because its current upstream
     # source requires a generated file that the AUR build recipe does not make.
-    "libretro-azahar-git", # Azahar (3DS, AUR)
+    "libretro-azahar-git", # Azahar (3DS, AUR; both split packages refresh every 30 days)
 ]
 
 # Dedicated emulators for systems without an appropriate RetroArch core.
