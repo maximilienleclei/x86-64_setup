@@ -44,6 +44,17 @@ def _create_app_directories(username: str) -> None:
         app_home.mkdir(parents=True, exist_ok=True)
 
 
+def _install_vscodium_extensions(username: str) -> None:
+    """Install CSV support into the persistent home used by the VSCodium wrapper."""
+    app_home = f"/home/{username}/app/VSCodium"
+    chroot_user(
+        f"/usr/bin/codium --user-data-dir {app_home}/.config/VSCodium "
+        f"--extensions-dir {app_home}/.vscode-oss/extensions "
+        "--install-extension repreng.csv",
+        username,
+    )
+
+
 def _setup_apollo(username: str) -> None:
     """Move Apollo's native config into its persistent application home."""
     home = user_home(username)
