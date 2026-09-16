@@ -144,12 +144,27 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
         if path.name not in current_icon_theme_files:
             path.unlink()
 
+    # Workspaces can share a product icon. Seed from every current cached
+    # icon so reuse does not depend on the order of apps in the catalog.
+    shared_icons = {
+        (web_app_icon_url(app), app.icon_revision): icon_dir / icon_filename(app)
+        for app in apps
+        if (icon_dir / icon_filename(app)).is_file()
+    }
     for app in apps:
         icon_path = icon_dir / icon_filename(app)
+        icon_key = (web_app_icon_url(app), app.icon_revision)
         if not icon_path.is_file():
-            # Keep an older downloaded icon if one exists; otherwise use the
-            # packaged Brave icon so the launcher remains usable offline.
-            _download_brave_web_app_icon(app, icon_path)
+            shared_icon = shared_icons.get(icon_key)
+            if shared_icon is not None:
+                try:
+                    shutil.copyfile(shared_icon, icon_path)
+                except OSError as error:
+                    logger.warning("Could not reuse web-app icon %s: %s", shared_icon, error)
+            if not icon_path.is_file():
+                _download_brave_web_app_icon(app, icon_path)
+        if icon_path.is_file():
+            shared_icons[icon_key] = icon_path
 
         icon_theme_path = icon_theme_dir / icon_theme_filename(app)
         icon_value = "brave-desktop"

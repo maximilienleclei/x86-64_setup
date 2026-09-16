@@ -85,6 +85,58 @@ class BraveWebAppInstallTests(unittest.TestCase):
                 )
                 self.assertIn("NoDisplay=true", wayland_desktop)
 
+    def test_slack_workspaces_reuse_a_cached_icon_even_when_it_is_last(self) -> None:
+        apps = tuple(
+            next(app for app in brave_web_apps.BRAVE_WEB_APPS if app.app_id == app_id)
+            for app_id in ("mila", "neuromod", "simexp")
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            icon_dir = home / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+            icon_dir.mkdir(parents=True)
+            (icon_dir / brave_web_apps.icon_filename(apps[-1])).write_bytes(b"slack icon")
+            with (
+                patch.object(setup_apps, "user_home", return_value=home),
+                patch.object(setup_apps, "BRAVE_WEB_APPS", apps),
+                patch.object(setup_apps, "_download_brave_web_app_icon") as download,
+            ):
+                setup_apps._install_brave_web_apps("max", "desktop")
+            download.assert_not_called()
+            for app in apps:
+                self.assertEqual(
+                    (icon_dir / brave_web_apps.icon_filename(app)).read_bytes(), b"slack icon"
+                )
+                for filename in (
+                    brave_web_apps.desktop_filename(app),
+                    brave_web_apps.wayland_desktop_filename(app),
+                ):
+                    self.assertIn(
+                        f"Icon={brave_web_apps.icon_theme_name(app)}\n",
+                        (home / ".local/share/applications" / filename).read_text(),
+                    )
+
+    def test_shared_product_icon_is_downloaded_only_once(self) -> None:
+        apps = tuple(app for app in brave_web_apps.BRAVE_WEB_APPS
+                     if app.app_id in {"simexp", "mila", "neuromod"})
+        with tempfile.TemporaryDirectory() as temporary:
+            def download_icon(app, path):
+                path.write_bytes(b"slack icon")
+                return True
+
+            with (
+                patch.object(setup_apps, "user_home", return_value=Path(temporary)),
+                patch.object(setup_apps, "BRAVE_WEB_APPS", apps),
+                patch.object(setup_apps, "_download_brave_web_app_icon",
+                             side_effect=download_icon) as download,
+            ):
+                setup_apps._install_brave_web_apps("max", "desktop")
+            self.assertEqual(download.call_count, 1)
+            for app in apps:
+                self.assertEqual(
+                    (Path(temporary) / brave_web_apps.BRAVE_WEB_APP_ICON_DIR
+                     / brave_web_apps.icon_filename(app)).read_bytes(), b"slack icon"
+                )
+
     def test_existing_icons_are_kept_without_refreshing_them(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
