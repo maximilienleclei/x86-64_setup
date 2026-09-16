@@ -77,10 +77,10 @@ BRAVE_WEB_APPS = (
         "https://www.youtube.com/",
     ),
     BraveWebApp(
-        "microsoft-teams",
-        "Microsoft Teams",
-        "Meet, chat, and collaborate with Microsoft Teams",
-        "https://teams.microsoft.com/",
+        "outlook",
+        "Outlook Mail",
+        "Read and send email with Outlook",
+        "https://outlook.office.com/mail/",
     ),
     BraveWebApp(
         "instagram",
@@ -148,6 +148,7 @@ BRAVE_WEB_APPS = (
         "Dropbox",
         "Access files and collaborate in Dropbox",
         "https://www.dropbox.com/home",
+        start_menu=False,
         icon_url=(
             "https://play-lh.googleusercontent.com/"
             "A8rNctsbRVnv05n6gwR74kN68SuSaBW-B9NTdCrq62snoMxMnedV2PGZaatv-sPS9ygdVvXUomyRfGWa8Xul1Q=s0"
@@ -165,6 +166,7 @@ BRAVE_WEB_APPS = (
         "ChatGPT",
         "AI assistant for conversations and tasks",
         "https://chatgpt.com/",
+        start_menu=False,
     ),
     BraveWebApp(
         "ground-news",

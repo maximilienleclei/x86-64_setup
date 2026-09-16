@@ -14,7 +14,7 @@ class BraveWebAppTests(unittest.TestCase):
             "amazon",
             "proton-drive",
             "youtube",
-            "microsoft-teams",
+            "outlook",
             "instagram",
             "facebook",
             "x",
