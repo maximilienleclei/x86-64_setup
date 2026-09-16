@@ -4,3 +4,6 @@ check_for_update_on_startup = false
 
 [projects."/"]
 trust_level = "trusted"
+
+[tui]
+whimsy = false
