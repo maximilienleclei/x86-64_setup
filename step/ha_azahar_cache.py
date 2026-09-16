@@ -40,6 +40,9 @@ def install_azahar(username: str, paru_install) -> None:
     paths = _cached_paths(cache, time.time())
     if paths:
         logger.info("Reusing cached Azahar packages; Git checks occur every 30 days")
+        # pacman can resolve repository dependencies, but cubeb is an AUR
+        # runtime dependency and is absent from a fresh build root.
+        paru_install(["cubeb"], username)
         command = "pacman -U --noconfirm " + " ".join(
             shlex.quote(str(target_cache / path.name)) for path in paths
         )

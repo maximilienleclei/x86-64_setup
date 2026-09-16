@@ -39,7 +39,7 @@ class AzaharCacheTests(unittest.TestCase):
         self.state(29 * 86400)
         original = self.manifest.read_text()
         cache_module.install_azahar("max", self.paru)
-        self.paru.assert_not_called()
+        self.paru.assert_called_once_with(["cubeb"], "max")
         command = self.chroot.call_args.args[0]
         self.assertTrue(command.startswith("pacman -U --noconfirm "))
         for name in self.names.values():
@@ -82,7 +82,7 @@ class AzaharCacheTests(unittest.TestCase):
         self.chroot.side_effect = SystemExit(1)
         with self.assertRaises(SystemExit):
             cache_module.install_azahar("max", self.paru)
-        self.paru.assert_not_called()
+        self.paru.assert_called_once_with(["cubeb"], "max")
 
 
 if __name__ == "__main__":
