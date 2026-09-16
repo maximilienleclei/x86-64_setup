@@ -10,6 +10,15 @@ h_install_packages = importlib.import_module("step.h_install_packages")
 
 
 class PackageInstallTests(unittest.TestCase):
+    def test_kio_disables_global_lto_for_jobserver_crash(self) -> None:
+        import subprocess
+        recipe = Path(__file__).parents[1] / "package/kio/PKGBUILD.in"
+        result = subprocess.run(
+            ["bash", "-c", 'source "$1"; printf "%s\\n" "${options[@]}"', "bash", str(recipe)],
+            check=True, capture_output=True, text=True,
+        )
+        self.assertIn("!lto", result.stdout.splitlines())
+
     def test_azahar_is_excluded_from_normal_paru_install(self) -> None:
         with (
             patch.object(h_install_packages, "_mount_cache_dirs"),
