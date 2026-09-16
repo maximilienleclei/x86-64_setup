@@ -5,6 +5,7 @@ from pathlib import Path
 from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
+from step.hb_aur_cache import install_with_cache
 
 
 logger = logging.getLogger(__name__)
@@ -83,6 +84,10 @@ def _mount_cache_dirs(username: str) -> None:
 
 
 def _paru_install(packages: list[str], username: str) -> None:
+    install_with_cache(packages, username, _paru_install_uncached)
+
+
+def _paru_install_uncached(packages: list[str], username: str) -> None:
     """Install packages via paru with resilient, verified key retrieval."""
     # --ask 4 auto-accepts removing conflicting packages (e.g. iptables -> iptables-nft)
     packages_str = " ".join(packages)
