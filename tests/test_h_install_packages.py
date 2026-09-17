@@ -29,6 +29,10 @@ class PackageInstallTests(unittest.TestCase):
             patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
             patch.object(h_install_packages, "_install_plasma_nm_killswitch_fix"),
             patch.object(h_install_packages, "_install_kio_capacity_bar_fix"),
+            patch.object(
+                h_install_packages,
+                "_install_kdeplasma_addons_envcan_fix",
+            ),
         ):
             packages = ["retroarch", "libretro-azahar-git", "azahar-git"]
             h_install_packages.h_install_packages(packages, "max")
@@ -114,6 +118,10 @@ class PackageInstallTests(unittest.TestCase):
             patch.object(
                 h_install_packages,
                 "_install_kio_capacity_bar_fix",
+            ),
+            patch.object(
+                h_install_packages,
+                "_install_kdeplasma_addons_envcan_fix",
             ),
         ):
             h_install_packages.h_install_packages([], "max")
@@ -324,6 +332,87 @@ class PackageInstallTests(unittest.TestCase):
                 "doxygen extra-cmake-modules kdoctools qt6-tools"
             )
             chroot.assert_any_call("/usr/local/sbin/arch-setup-patch-kio --initial")
+
+    def test_envcan_patch_and_upgrade_hook_are_setup_assets(self) -> None:
+        package_dir = Path(__file__).parent.parent / "package/kdeplasma-addons"
+        patch_text = (package_dir / "envcan-weather-crash-guard.patch").read_text()
+        hook_text = (
+            package_dir / "90-arch-setup-kdeplasma-addons.hook"
+        ).read_text()
+        helper_text = (
+            package_dir / "arch-setup-patch-kdeplasma-addons"
+        ).read_text()
+        pkgbuild = (package_dir / "PKGBUILD.in").read_text()
+
+        self.assertIn("abortForecast", patch_text)
+        self.assertIn("hourIndex", patch_text)
+        self.assertIn("target_compile_options(envcan PRIVATE -fexceptions)", patch_text)
+        self.assertIn("Target = kdeplasma-addons", hook_text)
+        self.assertIn(
+            "arch-setup-patch-kdeplasma-addons --hook",
+            hook_text,
+        )
+        self.assertIn("plasma-plasmashell.service", helper_text)
+        self.assertIn("corrosion", pkgbuild)
+        self.assertIn("@KDE_DIRVER@", pkgbuild)
+        self.assertIn("@SOURCE_SHA256@", pkgbuild)
+
+    def test_envcan_patch_install_copies_assets_and_builds_package(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            for name in (
+                "PKGBUILD.in",
+                "arch-setup-patch-kdeplasma-addons",
+                "envcan-weather-crash-guard.patch",
+                "90-arch-setup-kdeplasma-addons.hook",
+            ):
+                (source / name).write_text(name)
+            build_root = root / "build"
+
+            with (
+                patch.object(
+                    h_install_packages,
+                    "_KDEPLASMA_ADDONS_PACKAGE_SOURCE",
+                    source,
+                ),
+                patch.object(
+                    h_install_packages,
+                    "build_path",
+                    side_effect=lambda path: build_root / path.lstrip("/"),
+                ),
+                patch.object(h_install_packages, "chroot") as chroot,
+            ):
+                h_install_packages._install_kdeplasma_addons_envcan_fix("max")
+
+            self.assertEqual(
+                (
+                    build_root
+                    / "usr/share/arch-setup/kdeplasma-addons/PKGBUILD.in"
+                ).read_text(),
+                "PKGBUILD.in",
+            )
+            self.assertEqual(
+                (
+                    build_root
+                    / "etc/arch-setup/kdeplasma-addons.conf"
+                ).read_text(),
+                "BUILD_USER=max\n",
+            )
+            helper = (
+                build_root
+                / "usr/local/sbin/arch-setup-patch-kdeplasma-addons"
+            )
+            self.assertEqual(helper.read_text(), "arch-setup-patch-kdeplasma-addons")
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
+            chroot.assert_any_call(
+                "pacman -S --needed --noconfirm "
+                "corrosion extra-cmake-modules networkmanager-qt qt6-webengine"
+            )
+            chroot.assert_any_call(
+                "/usr/local/sbin/arch-setup-patch-kdeplasma-addons --initial"
+            )
 
     def test_proton_testing_fallback_supports_generic_pacman_config(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

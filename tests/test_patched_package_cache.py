@@ -119,7 +119,7 @@ cache_entry="$cache_root/$cache_key"
         self.assertFalse((self.root / "state").exists())
 
     def test_both_helper_cache_hit_branches_exit_successfully(self):
-        for package in ("kio", "plasma-nm"):
+        for package in ("kio", "plasma-nm", "kdeplasma-addons"):
             with self.subTest(package=package):
                 helper = self.helper.parent / package / f"arch-setup-patch-{package}"
                 text = helper.read_text()
@@ -132,6 +132,7 @@ patched_cache_restore() { return 0; }
 mock_pacman() { echo installed; }
 patched_cache_state() { echo recorded; }
 restart_kde_portal() { echo restarted; }
+restart_plasmashell() { echo restarted; }
 ''' + branch + '\necho unexpected-fallthrough'], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("recorded", result.stdout)

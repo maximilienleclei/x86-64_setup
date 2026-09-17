@@ -44,6 +44,16 @@ _KIO_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/kio"
 _KIO_ASSET_TARGET = "/usr/share/arch-setup/kio"
 _KIO_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-kio"
 _KIO_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-kio.hook"
+_KDEPLASMA_ADDONS_PACKAGE_SOURCE = (
+    Path(__file__).resolve().parent.parent / "package/kdeplasma-addons"
+)
+_KDEPLASMA_ADDONS_ASSET_TARGET = "/usr/share/arch-setup/kdeplasma-addons"
+_KDEPLASMA_ADDONS_HELPER_TARGET = (
+    "/usr/local/sbin/arch-setup-patch-kdeplasma-addons"
+)
+_KDEPLASMA_ADDONS_HOOK_TARGET = (
+    "/etc/pacman.d/hooks/90-arch-setup-kdeplasma-addons.hook"
+)
 
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
@@ -65,6 +75,7 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     _install_qca_openssl_compatibility_package(username)
     _install_plasma_nm_killswitch_fix(username)
     _install_kio_capacity_bar_fix(username)
+    _install_kdeplasma_addons_envcan_fix(username)
 
 
 def _mount_cache_dirs(username: str) -> None:
@@ -364,6 +375,69 @@ def _install_kio_capacity_bar_fix(username: str) -> None:
         "doxygen extra-cmake-modules kdoctools qt6-tools"
     )
     chroot(f"{_KIO_HELPER_TARGET} --initial")
+
+
+def _install_kdeplasma_addons_envcan_fix(username: str) -> None:
+    """Keep the Environment Canada weather ion from taking down plasmashell.
+
+    The upstream ion can index beyond the list of published hour directories
+    during Environment Canada's report publication window. Keep the small
+    bounds check and exception boundary in setup so package upgrades retain
+    the guard and the running shell is restarted after a rebuild.
+    """
+    _install_patched_package_cache()
+    required_files = (
+        "PKGBUILD.in",
+        "arch-setup-patch-kdeplasma-addons",
+        "envcan-weather-crash-guard.patch",
+        "90-arch-setup-kdeplasma-addons.hook",
+    )
+    if not _KDEPLASMA_ADDONS_PACKAGE_SOURCE.is_dir():
+        raise RuntimeError(
+            "Missing local kdeplasma-addons package source: "
+            f"{_KDEPLASMA_ADDONS_PACKAGE_SOURCE}"
+        )
+    missing_files = [
+        name
+        for name in required_files
+        if not (_KDEPLASMA_ADDONS_PACKAGE_SOURCE / name).is_file()
+    ]
+    if missing_files:
+        raise RuntimeError(
+            "Missing kdeplasma-addons patch assets: " + ", ".join(missing_files)
+        )
+
+    asset_target = build_path(_KDEPLASMA_ADDONS_ASSET_TARGET)
+    asset_target.mkdir(parents=True, exist_ok=True)
+    for name in ("PKGBUILD.in", "envcan-weather-crash-guard.patch"):
+        shutil.copy2(_KDEPLASMA_ADDONS_PACKAGE_SOURCE / name, asset_target / name)
+
+    helper_target = build_path(_KDEPLASMA_ADDONS_HELPER_TARGET)
+    helper_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        _KDEPLASMA_ADDONS_PACKAGE_SOURCE / "arch-setup-patch-kdeplasma-addons",
+        helper_target,
+    )
+    helper_target.chmod(0o755)
+
+    hook_target = build_path(_KDEPLASMA_ADDONS_HOOK_TARGET)
+    hook_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        _KDEPLASMA_ADDONS_PACKAGE_SOURCE / "90-arch-setup-kdeplasma-addons.hook",
+        hook_target,
+    )
+
+    write_file(
+        build_path("/etc/arch-setup/kdeplasma-addons.conf"),
+        f"BUILD_USER={username}\n",
+    )
+    # The hook cannot install build dependencies while pacman is running, so
+    # keep the kdeplasma-addons build dependencies installed explicitly now.
+    chroot(
+        "pacman -S --needed --noconfirm "
+        "corrosion extra-cmake-modules networkmanager-qt qt6-webengine"
+    )
+    chroot(f"{_KDEPLASMA_ADDONS_HELPER_TARGET} --initial")
 
 
 def _install_patched_package_cache() -> None:

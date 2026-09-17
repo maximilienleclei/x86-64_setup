@@ -1,4 +1,4 @@
-# Shared by the KIO and plasma-nm helpers. The pacman cache is persisted by setup.
+# Shared by the patched package helpers. The pacman cache is persisted by setup.
 # Call after source_version and target_version have been resolved.
 patched_cache_dependencies() {
     local roots tree dependency
@@ -38,7 +38,8 @@ patched_cache_key() {
         # Normalize our patched versions to upstream versions so a cache key
         # stays stable whether this helper runs in a fresh build or via a hook.
         patched_cache_dependencies | while read -r package version; do
-            if [[ "$package" == kio || "$package" == plasma-nm ]]; then
+            if [[ "$package" == kio || "$package" == plasma-nm \
+                  || "$package" == kdeplasma-addons ]]; then
                 local upstream='' patch='' rebuilt=''
                 if [[ -r "/var/lib/arch-setup/$package.state" ]]; then
                     IFS='|' read -r upstream patch rebuilt _ < "/var/lib/arch-setup/$package.state" || true

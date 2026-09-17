@@ -1,0 +1,33 @@
+pkgname=kdeplasma-addons
+pkgver=@PKGVER@
+pkgrel=@PKGREL@
+pkgdesc='Additional widgets and engines for Plasma'
+arch=(x86_64)
+url='https://kde.org/plasma-desktop/'
+license=(LGPL-2.0-or-later)
+# GCC 16's parallel LTO jobserver can abort in jobserver_info::get_token.
+# Override CachyOS's global LTO default for this local compatibility build.
+options=(!lto)
+depends=(glibc icu kauth kcmutils kconfig kcoreaddons kdbusaddons kdeclarative kglobalaccel kguiaddons kholidays ki18n kiconthemes kio kirigami kirigami-addons kitemmodels kjobwidgets knewstuff knotifications kpackage krunner kservice ksvg kunitconversion kwidgetsaddons kwin kwindowsystem kxmlgui libgcc libplasma libstdc++ plasma-workspace qt6-5compat qt6-base qt6-declarative qt6-quick3d sonnet systemd-libs)
+makedepends=(corrosion extra-cmake-modules networkmanager-qt qt6-webengine)
+groups=(plasma)
+source=("https://download.kde.org/stable/plasma/@KDE_DIRVER@/kdeplasma-addons-${pkgver}.tar.xz"
+        'envcan-weather-crash-guard.patch')
+sha256sums=('@SOURCE_SHA256@'
+            '@PATCH_SHA256@')
+
+prepare() {
+  patch -d "kdeplasma-addons-${pkgver}" -p1 < "$srcdir/envcan-weather-crash-guard.patch"
+}
+
+build() {
+  cmake -B build -S "kdeplasma-addons-${pkgver}" \
+    -DBUILD_TESTING=OFF \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}
