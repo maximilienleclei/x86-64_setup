@@ -20,16 +20,14 @@ case "$qbit_machine" in
         ;;
 esac
 qbit_dropbox_state="$qbit_dropbox_root/$qbit_machine"
-qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"
-qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"
 qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
 qbit_rw_mounts=(
     "/home/max/consume#play#digital#content#19851120 Windows"
-    "/home/max/mnt/SATA_HDD_8000GB/watch#content"
+    "/home/max/mnt/SATA_HDD_8000GB"
     "/home/max/mnt/NVMe_SSD_1000GB"
     "/home/max/mnt/SATA_SSD_240GB"
     "/home/max/mnt/SATA_SSD_480GB"
-    "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows"
+    "/home/max/mnt/SD_512GB"
     "/home/max/mnt/USB_HDD_2000GB"
 )
 # Dolphin can copy the persistence-side spelling of these paths. Expose only
@@ -131,9 +129,9 @@ do
 done
 
 torrent_rw_binds=()
-for path in "$qbit_torrent_watch" "$qbit_torrent_listen" "$qbit_torrent_play"; do
-    [ -d "$path" ] && torrent_rw_binds+=(--bind "$path" "$path")
-done
+if [ -d "$qbit_torrent_play" ]; then
+    torrent_rw_binds+=(--bind "$qbit_torrent_play" "$qbit_torrent_play")
+fi
 
 content_rw_binds=()
 persist_content_dirs=()
@@ -159,9 +157,7 @@ home_binds=(
     --dir "$sandbox_home/cloud/Dropbox"
     --dir "$sandbox_home/cloud/Dropbox/consume"
     --dir "$sandbox_home/cloud/Dropbox/consume/watch"
-    --dir "$sandbox_home/cloud/Dropbox/consume/watch/torrent"
     --dir "$sandbox_home/cloud/Dropbox/consume/listen"
-    --dir "$sandbox_home/cloud/Dropbox/consume/listen/torrent"
     --dir "$sandbox_home/cloud/Dropbox/consume/play"
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
     --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"
@@ -169,11 +165,10 @@ home_binds=(
     --dir "$qbit_dropbox_state"
     --dir "$sandbox_home/mnt"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB"
-    --dir "$sandbox_home/mnt/SATA_HDD_8000GB/watch#content"
-    --dir "$sandbox_home/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows"
     --dir "$sandbox_home/mnt/NVMe_SSD_1000GB"
     --dir "$sandbox_home/mnt/SATA_SSD_240GB"
     --dir "$sandbox_home/mnt/SATA_SSD_480GB"
+    --dir "$sandbox_home/mnt/SD_512GB"
     --dir "$sandbox_home/mnt/USB_HDD_2000GB"
     --dir "$sandbox_home/consume#play#digital#content#19851120 Windows"
     --dir /persist

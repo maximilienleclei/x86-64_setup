@@ -224,32 +224,23 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--dir "$qbit_dropbox_state"', wrapper)
         self.assertNotIn('/home/max/.config/qBittorrent', wrapper)
         self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
-        self.assertIn(
-            'qbit_torrent_watch="/home/max/cloud/Dropbox/consume/watch/torrent"',
-            wrapper,
-        )
-        self.assertIn(
-            'qbit_torrent_listen="/home/max/cloud/Dropbox/consume/listen/torrent"',
-            wrapper,
-        )
+        self.assertNotIn("qbit_torrent_watch", wrapper)
+        self.assertNotIn("qbit_torrent_listen", wrapper)
+        self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrent", wrapper)
+        self.assertNotIn("/home/max/cloud/Dropbox/consume/listen/torrent", wrapper)
         self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrents", wrapper)
         self.assertIn(
             'qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"',
             wrapper,
         )
         self.assertIn(
-            '--dir "$sandbox_home/cloud/Dropbox/consume/watch/torrent"',
-            wrapper,
-        )
-        self.assertIn(
-            '--dir "$sandbox_home/cloud/Dropbox/consume/listen/torrent"',
-            wrapper,
-        )
-        self.assertIn(
             '--dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"',
             wrapper,
         )
-        self.assertIn('torrent_rw_binds+=(--bind "$path" "$path")', wrapper)
+        self.assertIn(
+            'torrent_rw_binds+=(--bind "$qbit_torrent_play" "$qbit_torrent_play")',
+            wrapper,
+        )
         self.assertIn(
             'content_rw_binds+=(--bind "$path" "$path")',
             wrapper,
@@ -270,15 +261,21 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('"${persist_content_dirs[@]}"', wrapper)
         for path in (
             "/home/max/consume#play#digital#content#19851120 Windows",
-            "/home/max/mnt/SATA_HDD_8000GB/watch#content",
+            "/home/max/mnt/SATA_HDD_8000GB",
             "/home/max/mnt/NVMe_SSD_1000GB",
             "/home/max/mnt/SATA_SSD_240GB",
             "/home/max/mnt/SATA_SSD_480GB",
-            "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows",
+            "/home/max/mnt/SD_512GB",
             "/home/max/mnt/USB_HDD_2000GB",
         ):
             with self.subTest(path=f"/persist{path}"):
                 self.assertIn(f'"{path}"', wrapper)
+        for path in (
+            "/home/max/mnt/SATA_HDD_8000GB/watch#content",
+            "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows",
+        ):
+            with self.subTest(removed_path=path):
+                self.assertNotIn(path, wrapper)
         self.assertIn('home_binds+=(', wrapper)
         self.assertIn('"${torrent_rw_binds[@]}"', wrapper)
         self.assertIn('"${content_rw_binds[@]}"', wrapper)
