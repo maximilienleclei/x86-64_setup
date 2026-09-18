@@ -20,7 +20,6 @@ case "$qbit_machine" in
         ;;
 esac
 qbit_dropbox_state="$qbit_dropbox_root/$qbit_machine"
-qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"
 qbit_rw_mounts=(
     "/home/max/consume#play#digital#content#19851120 Windows"
     "/home/max/mnt/SATA_HDD_8000GB"
@@ -65,8 +64,8 @@ fi
 
 # qBittorrent is a network client, so the network namespace remains shared
 # with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are
-# isolated below; only qBittorrent's state, torrent drop folders, and explicit
-# content trees are writable.
+# isolated below; only qBittorrent's state and explicit content trees are
+# writable.
 display_binds=()
 qt_platform=""
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -128,11 +127,6 @@ do
     [ -e "$path" ] && etc_binds+=(--ro-bind "$path" "$path")
 done
 
-torrent_rw_binds=()
-if [ -d "$qbit_torrent_play" ]; then
-    torrent_rw_binds+=(--bind "$qbit_torrent_play" "$qbit_torrent_play")
-fi
-
 content_rw_binds=()
 persist_content_dirs=()
 for path in "${qbit_rw_mounts[@]}" "${qbit_persist_rw_mounts[@]}"; do
@@ -156,11 +150,6 @@ home_binds=(
     --dir "$sandbox_home/cloud"
     --dir "$sandbox_home/cloud/Dropbox"
     --dir "$sandbox_home/cloud/Dropbox/consume"
-    --dir "$sandbox_home/cloud/Dropbox/consume/watch"
-    --dir "$sandbox_home/cloud/Dropbox/consume/listen"
-    --dir "$sandbox_home/cloud/Dropbox/consume/play"
-    --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
-    --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"
     --dir "$qbit_dropbox_root"
     --dir "$qbit_dropbox_state"
     --dir "$sandbox_home/mnt"
@@ -180,7 +169,6 @@ home_binds=(
 )
 home_binds+=(
     --bind "$qbit_dropbox_state" "$qbit_dropbox_state"
-    "${torrent_rw_binds[@]}"
     "${content_rw_binds[@]}"
 )
 if [ -d /home/max/Downloads ]; then

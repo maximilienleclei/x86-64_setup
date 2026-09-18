@@ -226,21 +226,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
         self.assertNotIn("qbit_torrent_watch", wrapper)
         self.assertNotIn("qbit_torrent_listen", wrapper)
+        self.assertNotIn("qbit_torrent_play", wrapper)
         self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrent", wrapper)
         self.assertNotIn("/home/max/cloud/Dropbox/consume/listen/torrent", wrapper)
-        self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrents", wrapper)
-        self.assertIn(
-            'qbit_torrent_play="/home/max/cloud/Dropbox/consume/play/digital/torrent"',
-            wrapper,
-        )
-        self.assertIn(
-            '--dir "$sandbox_home/cloud/Dropbox/consume/play/digital/torrent"',
-            wrapper,
-        )
-        self.assertIn(
-            'torrent_rw_binds+=(--bind "$qbit_torrent_play" "$qbit_torrent_play")',
-            wrapper,
-        )
+        self.assertNotIn("/home/max/cloud/Dropbox/consume/play/digital/torrent", wrapper)
         self.assertIn(
             'content_rw_binds+=(--bind "$path" "$path")',
             wrapper,
@@ -277,7 +266,6 @@ class AppSetupWrapperTests(unittest.TestCase):
             with self.subTest(removed_path=path):
                 self.assertNotIn(path, wrapper)
         self.assertIn('home_binds+=(', wrapper)
-        self.assertIn('"${torrent_rw_binds[@]}"', wrapper)
         self.assertIn('"${content_rw_binds[@]}"', wrapper)
         self.assertNotIn("watch-content", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
