@@ -14,6 +14,7 @@ class BraveWebAppTests(unittest.TestCase):
             "amazon",
             "proton-drive",
             "youtube",
+            "tidal",
             "outlook",
             "instagram",
             "facebook",
@@ -151,6 +152,8 @@ class BraveWebAppTests(unittest.TestCase):
             proton_docs.url,
             "https://docs.proton.me/u/1/recents",
         )
+
+        self.assertEqual(apps["tidal"].url, "https://tidal.com/")
 
 
 if __name__ == "__main__":

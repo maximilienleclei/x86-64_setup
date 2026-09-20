@@ -76,6 +76,12 @@ BRAVE_WEB_APPS = (
         "https://www.youtube.com/",
     ),
     BraveWebApp(
+        "tidal",
+        "TIDAL",
+        "Stream high-fidelity music and discover new artists",
+        "https://tidal.com/",
+    ),
+    BraveWebApp(
         "outlook",
         "Outlook Mail",
         "Read and send email with Outlook",
