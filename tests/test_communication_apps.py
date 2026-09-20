@@ -29,15 +29,6 @@ class CommunicationAppTests(unittest.TestCase):
         ):
             self.assertIn(package, packages)
 
-    def test_nicotine_is_installed_only_on_desktop(self) -> None:
-        package = "nicotine-plus-git"
-
-        self.assertNotIn(package, self._extra_packages("base"))
-        self.assertIn(package, self._extra_packages("host/desktop"))
-        for hostname in ("deck", "legion", "macbook"):
-            with self.subTest(hostname=hostname):
-                self.assertNotIn(package, self._extra_packages(f"host/{hostname}"))
-
     def test_tailscale_is_installed_from_the_base_profile(self) -> None:
         self.assertIn("tailscale", self._extra_packages("base"))
         self.assertNotIn("headscale", self._extra_packages("host/desktop"))
@@ -183,7 +174,6 @@ class CommunicationAppTests(unittest.TestCase):
             "Signal": "signal_home=\"/home/max/app/Signal\"",
             "WeChat": "wechat_home=\"/home/max/app/WeChat\"",
             "KDEConnect": "kdeconnect_home=\"/home/max/app/KDEConnect\"",
-            "Nicotine+": "nicotine_home=\"/home/max/app/Nicotine+\"",
         }
 
         for name, home_declaration in wrappers.items():

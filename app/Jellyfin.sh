@@ -1,21 +1,16 @@
 #!/bin/bash
 jellyfin_home="/home/max/app/Jellyfin"
 mkdir -p "$jellyfin_home"/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
-media_paths=(
-  "/home/max/mnt/SATA_HDD_8000GB/watch#content"
-  "/home/max/mnt/SATA_HDD_8000GB/listen#content"
-)
+media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"
 
 storage_binds=()
-for media_path in "${media_paths[@]}"; do
-  if [ -d "$media_path" ]; then
-    storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,rw")
-  else
-    # The user service retries failed starts while the media drive mounts.
-    printf 'Jellyfin media directory is unavailable: %s; retrying via systemd\n' "$media_path" >&2
-    exit 1
-  fi
-done
+if [ -d "$media_path" ]; then
+  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,rw")
+else
+  # The user service retries failed starts while the media drive mounts.
+  printf 'Jellyfin media directory is unavailable: %s; retrying via systemd\n' "$media_path" >&2
+  exit 1
+fi
 
 exec podman run --rm --replace \
   --name jellyfin \

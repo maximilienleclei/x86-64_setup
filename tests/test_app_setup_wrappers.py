@@ -100,36 +100,6 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
-    def test_nicotine_uses_private_home_and_host_specific_dropbox_state(self) -> None:
-        wrapper = (self.project_root / "app/Nicotine+.sh").read_text()
-
-        self.assertIn('nicotine_home="/home/max/app/Nicotine+"', wrapper)
-        self.assertIn(
-            'nicotine_dropbox_root="/home/max/cloud/Dropbox/consume/Nicotine+"',
-            wrapper,
-        )
-        self.assertIn('--tmpfs /home', wrapper)
-        self.assertIn('--bind "$nicotine_home" "$sandbox_home"', wrapper)
-        self.assertIn(
-            '--bind "$nicotine_dropbox_state" "$nicotine_dropbox_state"',
-            wrapper,
-        )
-        self.assertIn('-- /usr/bin/nicotine "$@"', wrapper)
-        self.assertIn('--clearenv', wrapper)
-        self.assertIn(
-            '--setenv NICOTINE_CONTENT_HOME "$sandbox_home"',
-            wrapper,
-        )
-        for option in (
-            "--unshare-pid",
-            "--unshare-ipc",
-            "--unshare-uts",
-            "--unshare-cgroup",
-            "--cap-drop ALL",
-        ):
-            self.assertIn(option, wrapper)
-        self.assertNotIn("--unshare-net", wrapper)
-
     def test_qbittorrent_uses_native_gui_and_tray_settings(self) -> None:
         source = "\n".join(
             (

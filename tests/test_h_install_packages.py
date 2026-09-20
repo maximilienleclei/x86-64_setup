@@ -62,7 +62,7 @@ class PackageInstallTests(unittest.TestCase):
                 ) as chroot_user,
             ):
                 with self.assertRaises(SystemExit) as error:
-                    h_install_packages._paru_install(["nicotine-plus-git"], "max")
+                    h_install_packages._paru_install(["example-package"], "max")
 
         self.assertEqual(error.exception.code, 1)
         self.assertEqual(chroot_user.call_count, 2)
@@ -96,7 +96,7 @@ class PackageInstallTests(unittest.TestCase):
                     ],
                 ) as chroot_user,
             ):
-                h_install_packages._paru_install(["nicotine-plus-git"], "max")
+                h_install_packages._paru_install(["example-package"], "max")
 
         self.assertEqual(configure_keyserver.call_count, 2)
         self.assertEqual(chroot_user.call_count, 4)
