@@ -1,0 +1,292 @@
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import hashlib
+import contextlib
+import io
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MODULE = Path(__file__).parents[1] / 'app/llm/llm.py'
+spec = importlib.util.spec_from_file_location('llm', MODULE)
+llm = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(llm)
+
+
+class ProfileTests(unittest.TestCase):
+    def test_defaults_and_cut(self):
+        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('dual','UD-Q6_K',94208)]:
+            with self.subTest(mode=mode):
+                result = llm.resolve_profile(mode)
+                self.assertEqual((result['model'],result['context']), (model,context))
+                self.assertEqual(llm.resolve_profile(mode,cut=llm.tokens('10k'))['context'],context-10240)
+
+    def test_excluded_models(self):
+        for mode, model in [('desktop','IQ2_XXS'),('desktop','IQ3_XXS'),('legion','IQ2_XXS'),('legion','IQ4_XS'),('dual','IQ3_S')]:
+            with self.subTest(mode=mode,model=model), self.assertRaises(ValueError):
+                llm.resolve_profile(mode,model)
+
+    def test_invalid_cut(self):
+        for cut in (-1,1,40960,99999999):
+            with self.subTest(cut=cut), self.assertRaises(ValueError):
+                llm.resolve_profile('legion',cut=cut)
+
+    def test_gpu_and_context_flags(self):
+        profile = llm.resolve_profile('dual','IQ4_XS',cut=32768)
+        args = llm.server_command(profile)
+        for flag, value in {'--ctx-size':'221184','--fit':'off','--n-gpu-layers':'99',
+                            '--tensor-split':'50,50','--spec-draft-n-max':'2',
+                            '--cache-type-k':'q8_0','--cache-type-v-draft':'q8_0',
+                            '--batch-size':'256','--ubatch-size':'128'}.items():
+            self.assertEqual(args[args.index(flag)+1],value)
+        self.assertNotIn('--mmproj',args)
+        self.assertNotIn('--model-draft',args)
+
+    def test_dry_run_has_no_side_effects(self):
+        result = subprocess.run(['python3',str(MODULE),'start','legion','--model','iq3_xs','--cut-ctx','10k','--dry-run'],capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(result.stdout)['profile']['context'],22528)
+
+
+class ModelFilesTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        root = Path(self.directory.name)
+        self.root = root
+        for name, value in [('ROOT',root/'control'),('ENGINE',root/'engine')]:
+            p = patch.object(llm,name,value);p.start();self.addCleanup(p.stop)
+        self.contents = b'GGUF-test-data-not-a-real-model'
+        self.model = {'file':'fixture.gguf','bytes':len(self.contents),'sha256':hashlib.sha256(self.contents).hexdigest()}
+        self.path = llm.model_path(self.model)
+        self.path.parent.mkdir(parents=True)
+
+    def test_existing_verified_file_does_not_download(self):
+        self.path.write_bytes(self.contents)
+        with patch.object(llm.subprocess,'run') as run:
+            self.assertEqual(llm.prepare_model(self.model),str(self.path))
+            run.assert_not_called()
+
+    def test_corruption_invalidates_receipt_and_is_not_overwritten(self):
+        self.path.write_bytes(self.contents)
+        self.assertTrue(llm.verified(self.path,self.model))
+        self.path.write_bytes(b'x'*len(self.contents))
+        self.assertFalse(llm.verified(self.path,self.model))
+        with self.assertRaisesRegex(RuntimeError,'not deleted'):
+            llm.prepare_model(self.model)
+        self.assertTrue(self.path.exists())
+
+    def test_interrupted_download_resumes_and_checks_hash(self):
+        partial = self.path.with_suffix('.gguf.partial')
+        def interrupted(args, **kwargs):
+            partial.write_bytes(self.contents[:8])
+            raise subprocess.CalledProcessError(18,args)
+        with patch.object(llm.subprocess,'run',side_effect=interrupted), self.assertRaises(subprocess.CalledProcessError):
+            llm.prepare_model(self.model)
+        self.assertFalse(self.path.exists())
+        def resume(args, **kwargs):
+            self.assertEqual(partial.read_bytes(),self.contents[:8])
+            self.assertIn('--continue-at',args)
+            self.assertIn('/resolve/main/',args[-1])
+            partial.write_bytes(self.contents)
+        with patch.object(llm.subprocess,'run',side_effect=resume):
+            llm.prepare_model(self.model)
+        self.assertEqual(self.path.read_bytes(),self.contents)
+        self.assertFalse(partial.exists())
+
+    def test_bad_download_never_installed(self):
+        partial = self.path.with_suffix('.gguf.partial')
+        def bad(args, **kwargs):
+            partial.write_bytes(b'x'*len(self.contents))
+        with patch.object(llm.subprocess,'run',side_effect=bad), self.assertRaisesRegex(RuntimeError,'Checksum mismatch'):
+            llm.prepare_model(self.model)
+        self.assertFalse(self.path.exists())
+        self.assertTrue(partial.exists())
+
+    def test_disk_space_checked_before_network(self):
+        with patch.object(llm.shutil,'disk_usage',return_value=type('Disk',(),{'free':0})()), patch.object(llm.subprocess,'run') as run:
+            with self.assertRaisesRegex(RuntimeError,'disk space'):
+                llm.prepare_model(self.model)
+            run.assert_not_called()
+
+
+
+class DownloadIntegrationTests(unittest.TestCase):
+    setUp = ModelFilesTests.setUp
+    def test_real_http_resume_and_atomic_install(self):
+        content = self.contents
+        requests = []
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.headers.get('Range'))
+                offset = int(self.headers.get('Range','bytes=0-').split('=')[1].split('-')[0])
+                self.send_response(206 if offset else 200)
+                if offset:
+                    self.send_header('Content-Range',f'bytes {offset}-{len(content)-1}/{len(content)}')
+                self.send_header('Content-Length',str(len(content)-offset))
+                self.end_headers()
+                self.wfile.write(content[offset:])
+            def log_message(self,*args):
+                pass
+        server = ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        thread = threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:
+            self.path.with_suffix('.gguf.partial').write_bytes(content[:8])
+            with patch.object(llm,'model_url',return_value=f'http://127.0.0.1:{server.server_port}/fixture'):
+                llm.prepare_model(self.model)
+            self.assertEqual(requests,['bytes=8-'])
+            self.assertEqual(self.path.read_bytes(),content)
+        finally:
+            server.shutdown();server.server_close();thread.join()
+
+
+class ControllerTests(unittest.TestCase):
+    def test_drm_counter_units(self):
+        counters = llm.drm_counters("drm-total-vram:\t13906 MiB\ndrm-resident-vram:\t14239744 KiB\ndrm-total-gtt:\t1 GiB\ndrm-resident-gtt:\t0\n")
+        self.assertEqual(counters['total-vram'],13906)
+        self.assertEqual(counters['resident-vram'],13906)
+        self.assertEqual(counters['total-gtt'],1024)
+        self.assertEqual(counters['resident-gtt'],0)
+
+    def test_installed_symlink_finds_adjacent_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            link = Path(directory)/'llm'
+            link.symlink_to(MODULE)
+            result = subprocess.run(['python3',str(link),'start','desktop','--dry-run'],capture_output=True,text=True,check=True)
+            self.assertEqual(json.loads(result.stdout)['profile']['model'],'IQ4_XS')
+
+    def test_unmanaged_listener_rejected(self):
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1',0));listener.listen()
+            self.assertTrue(llm.port_busy(listener.getsockname()[1]))
+        with patch.object(llm,'check_engine'), patch.object(llm,'port_busy',return_value=True), patch.object(llm,'unit_state',return_value={'ActiveState':'inactive'}):
+            with self.assertRaisesRegex(RuntimeError,'unmanaged process'):
+                llm.agent('preflight',{'roles':['server']})
+
+    def test_stop_does_not_touch_inactive_or_foreign_processes(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)), patch.object(llm,'unit_state',return_value={'ActiveState':'inactive'}), patch.object(llm.subprocess,'run') as run:
+            llm.agent('stop',{})
+            run.assert_not_called()
+
+    def test_two_controllers_cannot_hold_the_same_host_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = MODULE.read_text().replace("ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/llm'))", f'ROOT = Path({str(root)!r})')
+            script = root/'llm.py';script.write_text(source)
+            (root/'profiles.json').write_text(MODULE.with_name('profiles.json').read_text())
+            command = ['python3',str(script),'_lock','e30=']
+            first = subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+            try:
+                self.assertEqual(first.stdout.readline().strip(),'LOCKED')
+                second = subprocess.run(command,input='',capture_output=True,text=True,timeout=5)
+                self.assertNotEqual(second.returncode,0)
+            finally:
+                first.stdin.close();first.wait(timeout=5);first.stdout.close()
+
+    def test_failed_launch_stops_all_participants_and_does_not_publish_pi(self):
+        calls = []
+        class FakeHost:
+            def __init__(self,name):self.name=name
+            @contextlib.contextmanager
+            def lock(self):yield
+            def call(self,action,data=None,timeout=60):
+                calls.append((self.name,action,data))
+                if action=='state':return None
+                if action=='idle':return True
+                if action=='ready':return {'health':{'status':'loading'}}
+                if action=='status':return {'processes':{'server':{'ActiveState':'failed'}}}
+                if action=='log':return 'out of memory'
+                return True
+        with patch.object(llm,'Host',FakeHost), patch.object(llm,'local_host',return_value='desktop'), patch.object(llm,'agent',return_value=None), patch.object(llm.time,'sleep'):
+            with self.assertRaisesRegex(RuntimeError,'out of memory'):
+                llm.run_start(llm.resolve_profile('dual'))
+        self.assertFalse(any(action=='save' for _,action,_ in calls))
+        for name in ('desktop','legion'):
+            self.assertGreaterEqual(sum(host==name and action=='stop' for host,action,_ in calls),2)
+
+    def test_legion_download_failure_triggers_relay_without_placing_model_on_desktop(self):
+        calls=[]
+        class FakeHost:
+            def __init__(self,name):self.name=name
+            @contextlib.contextmanager
+            def lock(self):yield
+            def call(self,action,data=None,timeout=60):
+                calls.append((self.name,action))
+                if action=='state':return None
+                if action=='prepare':raise subprocess.CalledProcessError(6,'curl')
+                if action=='idle':raise RuntimeError('stop test after preparation')
+                return True
+        with patch.object(llm,'Host',FakeHost), patch.object(llm,'local_host',return_value='desktop'), patch.object(llm,'agent',return_value=None), patch.object(llm,'relay_model') as relay:
+            with self.assertRaisesRegex(RuntimeError,'after preparation'):
+                llm.run_start(llm.resolve_profile('legion','IQ3_XXS'))
+            relay.assert_called_once()
+        self.assertEqual([name for name,action in calls if action=='prepare'],['legion'])
+
+    def test_installer_places_all_runtime_files(self):
+        import step.na_setup_app_wrappers as wrappers
+        writes=[]
+        with patch.object(wrappers,'build_path',side_effect=lambda x:x), patch.object(wrappers,'write_file',side_effect=lambda p,t,mode:writes.append((p,t,mode))):
+            wrappers._install_llm_wrapper()
+        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md'})
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+class CurrentMetadataTests(unittest.TestCase):
+    def test_current_metadata_is_cached_without_overriding_context(self):
+        profile=llm.resolve_profile('desktop')
+        artifact={'sha':'current-revision','siblings':[{'rfilename':profile['file'],'lfs':{'sha256':'a'*64,'size':123}}]}
+        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)):
+            with patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO(json.dumps(artifact)))) as request:
+                resolved=llm.model_metadata(profile)
+                self.assertEqual(resolved['revision'],'current-revision')
+                self.assertEqual(request.call_count,1)
+            with patch.object(llm.urllib.request,'urlopen') as request:
+                smaller=llm.model_metadata({**profile,'context':8192})
+                self.assertEqual(smaller['context'],8192)
+                request.assert_not_called()
+
+    def test_ambiguous_upstream_fails_without_selecting_weights(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)):
+            with patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO('{"siblings":[]}'))):
+                with self.assertRaisesRegex(RuntimeError,'Expected one'):
+                    llm.model_metadata(llm.resolve_profile('desktop'))
+
+class UnslothDualTests(unittest.TestCase):
+    def test_q6_is_explicit_dual_option_with_separate_storage(self):
+        spec=llm.resolve_profile('dual','UD-Q6_K')
+        self.assertEqual(spec['context'],94208)
+        self.assertEqual(spec['tensor_split'],'47,53')
+        command=llm.server_command(spec)
+        self.assertEqual(command[command.index('--ubatch-size')+1],'64')
+        self.assertEqual(command[command.index('--batch-size')+1],'128')
+        self.assertEqual(spec['repository'],'unsloth/Qwen3.8-27B-GGUF')
+        self.assertEqual(llm.model_path(spec),llm.ENGINE/'unsloth/Qwen3.8-27B-UD-Q6_K.gguf')
+        self.assertIn('/unsloth/Qwen3.8-27B-GGUF/resolve/',llm.model_url(spec))
+        self.assertEqual(llm.resolve_profile('dual')['model'],'UD-Q6_K')
+        with self.assertRaises(ValueError):llm.resolve_profile('legion','UD-Q6_K')
+
+    def test_q6_disables_cuda_graphs_on_rpc_only_when_requested(self):
+        for model, disabled in [('UD-Q6_K',True), ('IQ4_XS',False)]:
+            with self.subTest(model=model), patch.object(llm,'check_engine',return_value='/engine/rpc'), patch.object(llm,'start_unit') as start:
+                llm.agent('launch',{'role':'rpc','profile':llm.resolve_profile('dual',model)})
+                self.assertEqual(start.call_args.kwargs['disable_cuda_graphs'],disabled)
+
+    def test_unsloth_metadata_selects_exact_filename(self):
+        spec=llm.resolve_profile('dual','UD-Q6_K')
+        artifact={'sha':'test-revision','siblings':[{'rfilename':spec['file'],'lfs':{'sha256':'b'*64,'size':123}}]}
+        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)), patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO(json.dumps(artifact)))) as request:
+            result=llm.model_metadata(spec)
+            self.assertIn('/unsloth/Qwen3.8-27B-GGUF?',request.call_args.args[0])
+            self.assertEqual(result['file'],spec['file'])
+            self.assertEqual(result['sha256'],'b'*64)
+
+    def test_dual_preparation_uses_dual_profile_on_desktop(self):
+        with patch.object(llm,'local_host',return_value='desktop'), patch.object(llm,'prepare_model',return_value='downloaded') as prepare:
+            self.assertEqual(llm.agent('prepare',{'mode':'dual','model':'UD-Q6_K'}),'downloaded')
+            self.assertEqual(prepare.call_args.args[0]['model'],'UD-Q6_K')

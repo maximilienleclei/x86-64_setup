@@ -201,7 +201,7 @@ def _setup_kdeconnect(username: str) -> None:
 
 
 def _install_native_cli_tools(username: str) -> None:
-    """Install native Claude Code and Codex CLI builds into persistent app homes."""
+    """Install Claude Code, Codex and Pi with their upstream installers."""
     claude_home = f"/home/{username}/app/claude"
     codex_home = f"/home/{username}/app/codex"
 
@@ -217,6 +217,7 @@ def _install_native_cli_tools(username: str) -> None:
         username,
     )
     _remove_codex_installer_path(username)
+    chroot_user("python3 /usr/local/lib/arch-setup-pi/pi.py --install-runtime", username)
 
 
 def _remove_codex_installer_path(username: str) -> None:

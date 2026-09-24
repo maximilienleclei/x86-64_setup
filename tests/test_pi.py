@@ -1,0 +1,108 @@
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SOURCE = Path(__file__).resolve().parents[1] / 'app/pi'
+spec = importlib.util.spec_from_file_location('pi_launcher', SOURCE/'pi.py')
+pi = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pi)
+
+
+class BootstrapTests(unittest.TestCase):
+    def test_installer_copies_every_runtime_asset(self):
+        from step import na_setup_app_wrappers as wrappers
+        writes = {}
+        with patch.object(wrappers, 'build_path', side_effect=lambda p:p), patch.object(wrappers, 'write_file', side_effect=lambda p,t,mode:writes.update({p:(t,mode)})):
+            wrappers._install_pi_wrapper()
+        for name in ('pi.py','gateway.py','gateway.service','web.ts','inside.sh','settings.json','models.json','searxng.yml'):
+            self.assertIn('/usr/local/lib/arch-setup-pi/'+name,writes)
+        self.assertEqual(writes['/usr/local/bin/pi'][1],0o755)
+
+    def test_host_filesystem_is_available_at_real_paths(self):
+        with patch.object(pi,'ROOT',Path('/tmp/pi-test')):
+            cmd=pi.sandbox_command(Path('/home/max/project'),[])
+        self.assertIn('--unshare-all',cmd)
+        self.assertEqual(cmd[cmd.index('--chdir')+1],'/home/max/project')
+        self.assertNotIn('--share-net',cmd)
+        self.assertEqual(cmd[cmd.index('--bind')+1:cmd.index('--bind')+3],['/','/'])
+        self.assertIn('PI_RUNTIME_DIR',cmd)
+        self.assertNotIn('/workspace',cmd)
+
+    def test_readonly_covers_host_files_but_preserves_pi_state(self):
+        with patch.object(pi,'ROOT',Path('/home/max/app/pi')):
+            cmd=pi.sandbox_command(Path('/home/max'),[],readonly=True)
+        self.assertEqual(cmd[cmd.index('--ro-bind')+1:cmd.index('--ro-bind')+3],['/','/'])
+        self.assertEqual(cmd[cmd.index('--bind')+1:cmd.index('--bind')+3],['/home/max/app/pi/home']*2)
+
+    def test_current_node_install_is_reused_without_network(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)):
+            node=Path(directory)/'node/bin/node';node.parent.mkdir(parents=True);node.touch()
+            with patch.object(pi.urllib.request,'urlopen') as request:
+                pi.install_node()
+                request.assert_not_called()
+
+    def test_model_template_only_points_to_gateway(self):
+        config=json.loads((SOURCE/'models.json').read_text())
+        self.assertEqual(list(config['providers']),['local'])
+        self.assertEqual(config['providers']['local']['baseUrl'],'http://127.0.0.1:18080/v1')
+
+    def test_install_marker_does_not_hide_deleted_runtime(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)):
+            (Path(directory)/'installed.json').write_text('{}')
+            self.assertFalse(pi.runtime_ready())
+
+    def test_bootstrap_recreates_wiped_home_with_surviving_container(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'dependencies'), patch.object(pi,'install_pi'), patch.object(pi,'pi_release',return_value=Path(directory)/'release'), patch.object(pi,'run') as run, patch.object(pi.subprocess,'run',return_value=SimpleNamespace(returncode=0)), patch.object(pi.subprocess,'check_output',return_value='test-version'), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
+            # Mock dependency installation only; exercise all bootstrap control flow.
+            package=Path(directory)/'release/node_modules'/pi.PACKAGE/'package.json'
+            package.parent.mkdir(parents=True)
+            with package.open('w') as stream:stream.write('{"version":"test"}')
+            pi.install()
+            calls=[c.args[0] for c in run.call_args_list]
+            self.assertIn(['podman','rm','-f',pi.CONTAINER],calls)
+            self.assertTrue(any(c[:2]==['podman','create'] for c in calls))
+            self.assertIn(['systemctl','--user','try-restart',pi.UNIT+'.service'],calls)
+            self.assertTrue((Path(directory)/'home').is_dir())
+
+    def test_official_installer_uses_private_home_and_managed_install(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'install_node'), patch.object(pi,'run') as run:
+            release=Path(directory)/'runtime/install/releases/test'
+            def installed(*args,**kwargs):
+                marker=Path(directory)/'runtime/install/current-version'
+                marker.parent.mkdir(parents=True,exist_ok=True);marker.write_text('test')
+                binary=release/'node_modules/.bin/pi'
+                binary.parent.mkdir(parents=True);binary.touch()
+            run.side_effect=installed
+            pi.install_pi()
+            args,kwargs=run.call_args
+            self.assertIn('https://pi.dev/install.sh | sh',args[0][-1])
+            self.assertIn('pipefail',args[0])
+            self.assertEqual(kwargs['env']['HOME'],str(Path(directory)/'home'))
+            self.assertEqual(kwargs['env']['PI_CODING_AGENT_DIR'],str(Path(directory)/'runtime'))
+            self.assertTrue(kwargs['start_new_session'])
+
+    def test_machine_setup_installs_pi_alongside_other_clis(self):
+        from step import ne_setup_app_data as data
+        with patch.object(data,'chroot_user') as chroot, patch.object(data,'_remove_codex_installer_path'):
+            data._install_native_cli_tools('max')
+        chroot.assert_any_call('python3 /usr/local/lib/arch-setup-pi/pi.py --install-runtime','max')
+
+    def test_launch_recreates_home_and_reads_live_context_after_state_loss(self):
+        import io
+        import shutil
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)):
+            root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
+            shutil.copy2(SOURCE/'models.json',root/'config/models.json')
+            (root/'run/gateway.sock').touch()
+            responses=[io.StringIO('{"status":"ok"}'),io.StringIO('{"default_generation_settings":{"n_ctx":57344}}')]
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'install') as install, patch.object(pi.urllib.request,'urlopen',side_effect=responses), patch.object(pi,'run'), patch.object(pi.os,'execvp'):
+                pi.launch(SOURCE,[])
+            install.assert_not_called()
+            self.assertTrue((root/'home').is_dir())
+            model=json.loads((root/'config/models.json').read_text())['providers']['local']['models'][0]
+            self.assertEqual(model['contextWindow'],57344)
+            self.assertEqual(model['maxTokens'],8192)

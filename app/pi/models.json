@@ -1,0 +1,30 @@
+{
+  "providers": {
+    "local": {
+      "baseUrl": "http://127.0.0.1:18080/v1",
+      "api": "openai-completions",
+      "apiKey": "local-only",
+      "models": [
+        {
+          "id": "qwen-desktop-legion",
+          "name": "Local Qwen \u2014 run llm start first",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 4096,
+          "maxTokens": 2048,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false
+          }
+        }
+      ]
+    }
+  }
+}

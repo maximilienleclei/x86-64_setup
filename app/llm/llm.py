@@ -1,0 +1,731 @@
+#!/usr/bin/env python3
+"""Local llama.cpp profiles for desktop, Legion, and RPC across both."""
+import argparse
+import base64
+import contextlib
+import fcntl
+import select
+import shlex
+import signal
+import socket
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/llm'))
+ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/llama.cpp'))
+MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
+
+
+def tokens(value):
+    match = re.fullmatch(r'(\d+)([kK]?)', value)
+    if not match:
+        raise argparse.ArgumentTypeError('Use a nonnegative token count, e.g. 10240 or 10k.')
+    return int(match[1]) * (1024 if match[2] else 1)
+
+
+def resolve_profile(mode, model=None, cut=0):
+    spec = MANIFEST['profiles'][mode]
+    model = (model or spec['default_model']).upper()
+    if model not in spec['contexts']:
+        raise ValueError(f'{mode} supports: {", ".join(spec["contexts"])}')
+    ceiling = spec['contexts'][model]
+    context = ceiling - cut
+    if cut < 0 or context < 4096 or context % 256:
+        raise ValueError('The resulting context must be at least 4096 and a multiple of 256 tokens.')
+    return {'mode': mode, 'model': model, 'ceiling': ceiling, 'cut': cut,
+            'context': context, 'server_host': 'legion' if mode == 'legion' else 'desktop',
+            'tensor_split': spec.get('tensor_split'), **MANIFEST['models'][model]}
+
+
+def atomic_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + '.tmp')
+    tmp.write_text(json.dumps(data, indent=2) + '\n')
+    tmp.replace(path)
+
+
+def verified(path, spec):
+    if not path.is_file() or path.stat().st_size != spec['bytes']:
+        return False
+    stat = path.stat()
+    signature = [stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino]
+    receipt = ROOT / 'verified' / (spec['sha256'] + '.json')
+    if receipt.exists():
+        try:
+            old = json.loads(receipt.read_text())
+        except (OSError, ValueError):
+            old = None
+        if old == {'path': str(path), 'signature': signature}:
+            return True
+    print(f'Verifying {path.name}...', file=sys.stderr, flush=True)
+    with path.open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+    if digest != spec['sha256']:
+        return False
+    atomic_json(receipt, {'path': str(path), 'signature': signature})
+    return True
+
+
+def model_path(spec):
+    return ENGINE / spec.get('directory','byteshape') / spec['file']
+
+
+def model_metadata(spec, refresh=False):
+    """Resolve today's upstream artifact once; retain metadata for safe resume."""
+    if 'sha256' in spec and 'bytes' in spec and not refresh:
+        return spec
+    quant=spec['model'];cache=ROOT/'models'/(quant+'.json')
+    if cache.exists() and not refresh:
+        return {**spec,**{k:v for k,v in json.loads(cache.read_text()).items() if k in ('model','file','bytes','sha256','revision')}}
+    print(f'Resolving current {quant} metadata from Hugging Face...',file=sys.stderr,flush=True)
+    url=f'https://huggingface.co/api/models/{spec.get("repository", MANIFEST["repository"])}?blobs=true'
+    with urllib.request.urlopen(url,timeout=30) as response:data=json.load(response)
+    prefix='Qwen3.8-27B-'+quant+'-'
+    candidates=[f for f in data['siblings'] if (f['rfilename']==spec['file'] or f['rfilename'].startswith(prefix)) and f['rfilename'].endswith('.gguf') and '/' not in f['rfilename']]
+    if len(candidates)!=1:raise RuntimeError(f'Expected one {quant} GGUF upstream, found {len(candidates)}. No file selected.')
+    file=candidates[0];lfs=file.get('lfs',{});digest=lfs.get('sha256',lfs.get('oid',''));size=lfs.get('size',file.get('size'))
+    if not re.fullmatch(r'[0-9a-f]{64}',digest) or not isinstance(size,int) or size<=0:
+        raise RuntimeError('Upstream did not provide a SHA-256 and size; refusing an unverified download.')
+    resolved={'file':file['rfilename'],'bytes':size,'sha256':digest,'revision':data['sha'],'model':quant}
+    if refresh and cache.exists():
+        old=json.loads(cache.read_text());path=model_path({**spec,**old})
+        if old['sha256']!=digest and path.exists():
+            path.rename(path.with_name(path.name+'.previous-'+str(time.time_ns())))
+    atomic_json(cache,resolved)
+    return {**spec,**resolved}
+
+
+def model_url(spec):
+    return f'https://huggingface.co/{spec.get("repository", MANIFEST["repository"])}/resolve/{spec.get("revision", "main")}/{spec["file"]}'
+
+
+def prepare_model(spec):
+    spec = model_metadata(spec)
+    path = model_path(spec)
+    if verified(path, spec):
+        return str(path)
+    if path.exists():
+        raise RuntimeError(f'Checksum mismatch: {path}. Move it aside before retrying; it was not deleted.')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(path.suffix + '.partial')
+    offset = partial.stat().st_size if partial.exists() else 0
+    if offset > spec['bytes']:
+        raise RuntimeError(f'Oversized partial download: {partial}')
+    needed = spec['bytes'] - offset + 256 * 1024**2
+    if shutil.disk_usage(path.parent).free < needed:
+        raise RuntimeError(f'Not enough disk space: need {needed / 1024**3:.2f} GiB more on this host.')
+    url = model_url(spec)
+    if offset < spec['bytes']:
+        print(f'Downloading {spec["file"]} (resuming at {offset:,} bytes)...', file=sys.stderr, flush=True)
+        subprocess.run(['curl', '--fail', '--location', '--continue-at', '-', '--retry', '2', '--retry-all-errors',
+                        '--connect-timeout', '15', '--speed-time', '60', '--speed-limit', '1024',
+                        '--output', str(partial), url], check=True, stdout=sys.stderr)
+    if not verified(partial, spec):
+        raise RuntimeError(f'Checksum mismatch: {partial}; final model was not installed.')
+    partial.replace(path)
+    verified(path, spec)
+    return str(path)
+
+
+def server_command(profile):
+    settings = MANIFEST['settings']
+    backend = MANIFEST['hosts'][profile['server_host']]['backend']
+    command = [str(ENGINE / f'build-{backend}/bin/llama-server'),
+               '--model', str(model_path(profile)), '--alias', 'qwen-desktop-legion',
+               '--fit', 'off', '--n-gpu-layers', '99', '--ctx-size', str(profile['context']),
+               '--parallel', '1', '--flash-attn', 'on', '--cache-type-k', settings['cache'],
+               '--cache-type-v', settings['cache'], '--spec-type', 'draft-mtp',
+               '--spec-draft-n-max', str(settings['mtp_depth']),
+               '--cache-type-k-draft', settings['cache'], '--cache-type-v-draft', settings['cache'],
+               '--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
+               '--host', '127.0.0.1', '--port', '8080',
+               '--chat-template-kwargs', '{"reasoning_effort":"medium"}', '-lv', '4']
+    if profile['mode'] == 'dual':
+        command += ['--rpc', MANIFEST['hosts']['legion']['address'] + ':50052',
+                    '--device', 'RPC0,Vulkan0', '--split-mode', 'layer',
+                    '--tensor-split', profile['tensor_split']]
+    else:
+        command += ['--device', 'CUDA0' if backend == 'cuda' else 'Vulkan0']
+    return command
+
+
+UNITS = {role: f'arch-setup-llm-{role}.service' for role in ('server', 'rpc', 'tunnel')}
+SELF = Path(__file__).resolve()
+
+
+def local_host():
+    host = socket.gethostname().split('.')[0]
+    if host not in MANIFEST['hosts']:
+        raise RuntimeError(f'Unknown host {host!r}; expected desktop or legion.')
+    return host
+
+
+def api(path, body=None, timeout=5):
+    request = urllib.request.Request('http://127.0.0.1:8080' + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def unit_state(role):
+    result = subprocess.run(['systemctl', '--user', 'show', UNITS[role],
+        '--property=ActiveState,SubState,MainPID'], capture_output=True, text=True, check=True)
+    return dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+
+
+def port_busy(port, address='127.0.0.1'):
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((address, port))
+            return False
+        except OSError:
+            return True
+
+
+def drm_counters(text):
+    counters = {}
+    for key in ('total-vram', 'resident-vram', 'purgeable-vram', 'total-gtt', 'resident-gtt'):
+        match = re.search(r'^drm-' + key + r':\s+(\d+)(?:[ \t]+(KiB|MiB|GiB))?', text, re.M)
+        if match:
+            counters[key] = int(match[1]) * {None:1/1024**2, 'KiB':1/1024, 'MiB':1, 'GiB':1024}[match[2]]
+    return counters
+
+
+def gpu_memory(pid=None):
+    result = {}
+    amd_devices = list(Path('/sys/class/drm').glob('card*/device')) if local_host() == 'desktop' else []
+    amd_devices.sort(key=lambda d: int((d / 'mem_info_vram_total').read_text()) if (d / 'mem_info_vram_total').exists() else 0, reverse=True)
+    for device in amd_devices:
+        if not (device / 'mem_info_vram_total').exists():
+            continue
+        total = int((device / 'mem_info_vram_total').read_text()) / 1024**2
+        used = int((device / 'mem_info_vram_used').read_text()) / 1024**2
+        result['desktop'] = {'used_mib': used, 'free_mib': total - used}
+        break
+    if shutil.which('nvidia-smi'):
+        proc = subprocess.run(['nvidia-smi', '--query-gpu=memory.used,memory.free',
+            '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=10)
+        if proc.returncode == 0:
+            used, free = map(float, proc.stdout.strip().splitlines()[0].split(','))
+            result['legion'] = {'used_mib': used, 'free_mib': free}
+    if pid:
+        counters = {}; seen = set()
+        for fd in Path(f'/proc/{pid}/fdinfo').glob('*'):
+            try:
+                text = fd.read_text()
+            except OSError:
+                continue
+            client = re.search(r'drm-client-id:\s+(\d+)', text)
+            if 'amdgpu' not in text or not client or client[1] in seen:
+                continue
+            seen.add(client[1])
+            for key, value in drm_counters(text).items():
+                counters[key] = counters.get(key, 0) + value
+        if counters:
+            purgeable = counters.get('purgeable-vram', 0)
+            counters['spill_mib'] = max(0, counters.get('resident-gtt', 0) - counters.get('total-gtt', 0) - purgeable)
+            counters['unresident_mib'] = max(0, counters.get('total-vram', 0) - counters.get('resident-vram', 0) - purgeable)
+            result['residency'] = counters
+    return result
+
+
+def watch(payload):
+    """systemd owns the process group; fail closed if AMD starts spilling."""
+    role, command = payload['role'], payload['command']
+    ROOT.mkdir(parents=True, exist_ok=True)
+    log = ROOT / f'{role}.log'
+    error_path = ROOT / f'{role}-error.json'
+    error_path.unlink(missing_ok=True)
+    env = os.environ.copy()
+    env.pop('GGML_VK_ALLOW_SYSMEM_FALLBACK', None)
+    env['LLAMA_CACHE'] = str(ROOT / 'rpc-cache')
+    if payload.get('disable_cuda_graphs', False):
+        env['GGML_CUDA_DISABLE_GRAPHS'] = '1'
+    with log.open('w') as output:
+        child = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, env=env)
+        atomic_json(ROOT / f'{role}-process.json', {'pid': child.pid, 'command': command})
+        def terminate(signum, frame):
+            if child.poll() is None:
+                child.terminate()
+        signal.signal(signal.SIGTERM, terminate)
+        try:
+            while child.poll() is None:
+                time.sleep(2)
+                if role == 'server' and local_host() == 'desktop':
+                    memory = gpu_memory(child.pid)
+                    atomic_json(ROOT / 'memory.json', memory)
+                    residency = memory.get('residency', {})
+                    if residency.get('spill_mib', 0) > 32:
+                        atomic_json(error_path, {'error': 'GPU allocations spilled into system RAM. Increase --cut-ctx.', 'memory': memory})
+                        child.terminate()
+                        try:
+                            child.wait(timeout=10)
+                        except subprocess.TimeoutExpired:
+                            child.kill()
+                        return 1
+            return child.returncode
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+def start_unit(role, command, disable_cuda_graphs=False):
+    if unit_state(role).get('ActiveState') in ('active', 'activating'):
+        raise RuntimeError(f'{UNITS[role]} is already running.')
+    payload = base64.urlsafe_b64encode(json.dumps({'role': role, 'command': command, 'disable_cuda_graphs': disable_cuda_graphs}).encode()).decode()
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + UNITS[role],
+        '--property=KillMode=control-group', '--property=TimeoutStopSec=15',
+        '/usr/bin/python3', str(SELF), '_watch', payload], check=True)
+
+
+def check_engine(role):
+    backend = MANIFEST['hosts'][local_host()]['backend']
+    name = 'ggml-rpc-server' if role == 'rpc' else 'llama-server'
+    binary = ENGINE / f'build-{backend}/bin' / name
+    from engine_setup import ensure_engine
+    ensure_engine(ENGINE, backend)
+    if not binary.is_file():
+        raise RuntimeError(f'Engine build did not provide {binary}.')
+    return str(binary)
+
+
+def update_pi(profile):
+    path = Path('/home/max/app/pi/config/models.json')
+    if not path.exists():
+        return False
+    data = json.loads(path.read_text())
+    models = data['providers']['local']['models']
+    selected = next((m for m in models if m['id'] == 'qwen-desktop-legion'), None)
+    if selected is None:
+        raise RuntimeError('Pi local model ID is missing; configuration was not replaced.')
+    backup = ROOT / 'pi-models-before-llm.json'
+    if not backup.exists():
+        atomic_json(backup, data)
+    selected.update(name=f'Qwen {profile.get("repository", MANIFEST["repository"]).split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2 | {profile["context"] // 1024}K',
+                    contextWindow=profile['context'], maxTokens=min(8192, profile['context'] // 2))
+    atomic_json(path, data)
+    return True
+
+
+def agent(action, data):
+    if action == 'relay':
+        if local_host() != 'desktop':
+            raise RuntimeError('Download relay must run on desktop.')
+        profile = resolve_profile('legion', data['model'])
+        relay_model(Host('legion'), profile)
+        return True
+    if action == 'partial':
+        spec = resolve_profile(local_host(), data['model'])
+        if data.get('metadata'):
+            spec.update(data['metadata'])
+            atomic_json(ROOT / 'models' / (spec['model'] + '.json'), spec)
+        spec = model_metadata(spec)
+        path = model_path(spec).with_suffix('.gguf.partial')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        offset = path.stat().st_size if path.exists() else 0
+        if offset > spec['bytes'] or shutil.disk_usage(path.parent).free < spec['bytes'] - offset + 256 * 1024**2:
+            raise RuntimeError('Invalid partial size or insufficient disk space on destination.')
+        return {'offset':offset, 'spec':spec}
+    if action == 'state':
+        path = ROOT / 'active.json'
+        return json.loads(path.read_text()) if path.exists() else None
+    if action == 'status':
+        state = agent('state', {})
+        processes = {}
+        for role in UNITS:
+            unit = unit_state(role)
+            error = ROOT / f'{role}-error.json'
+            processes[role] = {**unit, 'error': json.loads(error.read_text()) if error.exists() else None}
+        return {'host': local_host(), 'profile': state, 'processes': processes, 'memory': gpu_memory()}
+    if action == 'preflight':
+        for role in data['roles']:
+            if role in ('server', 'rpc'):
+                check_engine(role)
+            port = 50052 if role == 'rpc' else 8080
+            address = MANIFEST['hosts']['legion']['address'] if role == 'rpc' else '127.0.0.1'
+            managed_roles = ('rpc',) if role == 'rpc' else ('server', 'tunnel')
+            managed = any(unit_state(r).get('ActiveState') in ('active', 'activating') for r in managed_roles)
+            if port_busy(port, address) and not managed:
+                raise RuntimeError(f'Port {address}:{port} belongs to an unmanaged process. Stop it explicitly before starting llm.')
+        return True
+    if action == 'prepare':
+        spec = resolve_profile(data.get('mode',local_host()), data['model'])
+        return prepare_model(spec)
+    if action == 'idle':
+        if unit_state('server').get('ActiveState') != 'active':
+            return True
+        return not any(slot.get('is_processing') for slot in api('/slots'))
+    if action == 'launch':
+        role = data['role']; profile = data['profile']
+        if role == 'server':profile = model_metadata(profile)
+        if role == 'server':
+            command = server_command(profile)
+        elif role == 'rpc':
+            command = [check_engine('rpc'), '--host', MANIFEST['hosts']['legion']['address'],
+                       '--port', '50052', '--device', 'CUDA0', '--cache']
+        elif role == 'tunnel':
+            target = MANIFEST['hosts'][profile['server_host']]
+            command = ['ssh', '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
+                '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+                '-o', 'HostName=' + target['address'], '-L', '127.0.0.1:8080:127.0.0.1:8080', target['ssh']]
+        else:
+            raise ValueError('Unknown role')
+        start_unit(role, command, disable_cuda_graphs=(profile.get('cuda_graphs') is False and role in ('server', 'rpc')))
+        return True
+    if action == 'stop':
+        for role in ('tunnel', 'server', 'rpc'):
+            if unit_state(role).get('ActiveState') not in ('inactive', None):
+                subprocess.run(['systemctl', '--user', 'stop', UNITS[role]], check=True, stdout=sys.stderr, stderr=sys.stderr)
+        (ROOT / 'active.json').unlink(missing_ok=True)
+        return True
+    if action == 'save':
+        atomic_json(ROOT / 'active.json', data)
+        return update_pi(data) if local_host() == data['client_host'] else False
+    if action == 'ready':
+        try:
+            health = api('/health', timeout=2)
+        except OSError:
+            return {'health': {'status': 'loading'}}
+        process = json.loads((ROOT / 'server-process.json').read_text())
+        text = (ROOT / 'server.log').read_text()
+        if 'offloaded 66/66 layers to GPU' not in text:
+            raise RuntimeError('Full GPU layer placement has not been confirmed.')
+        return {'health': health, 'memory': gpu_memory(process['pid'])}
+    if action == 'warm':
+        return api('/v1/chat/completions', {'model':'qwen-desktop-legion',
+            'messages':[{'role':'user','content':'Reply with exactly: READY'}], 'max_tokens':16,
+            'temperature':0, 'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}, timeout=60)
+    if action == 'log':
+        return (ROOT / 'server.log').read_text()[-2500:] if (ROOT / 'server.log').exists() else ''
+    raise ValueError('Unknown agent operation')
+
+
+class Host:
+    def __init__(self, name):
+        self.name = name
+        self.local = name == local_host()
+        self.script = SELF
+        self.ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8',
+                    '-o', 'HostName=' + MANIFEST['hosts'][name]['address'], MANIFEST['hosts'][name]['ssh']]
+        if not self.local:
+            # Immutable bundles avoid rewriting code used by a running server.
+            files = {p.name: p.read_text() for p in (SELF, SELF.with_name('profiles.json'), SELF.with_name('engine_setup.py'))}
+            version = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
+            folder = ROOT / 'launchers' / version
+            self.script = folder / 'llm.py'
+            installer = "import json,sys; from pathlib import Path; d=json.load(sys.stdin); p=Path(d['folder']); p.mkdir(parents=True,exist_ok=True); [(p/k).write_text(v) for k,v in d['files'].items() if not (p/k).exists()]"
+            subprocess.run(self.ssh + [shlex.join(['python3', '-c', installer])],
+                input=json.dumps({'folder':str(folder),'files':files}), text=True, check=True)
+
+    def command(self, operation, data):
+        payload = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+        args = ['python3', str(self.script), operation, payload]
+        return args if self.local else self.ssh + [shlex.join(args)]
+
+    def call(self, action, data=None, timeout=60):
+        result = subprocess.run(self.command('_agent', {'action':action,'data':data or {}}),
+            text=True, stdout=subprocess.PIPE, check=True, timeout=timeout)
+        return json.loads(result.stdout)
+
+    @contextlib.contextmanager
+    def lock(self):
+        proc = subprocess.Popen(self.command('_lock', {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            ready, _, _ = select.select([proc.stdout], [], [], 15)
+            if not ready or proc.stdout.readline().strip() != 'LOCKED':
+                raise RuntimeError(f'Another llm operation is active on {self.name}, or the host is unreachable.')
+            yield
+        finally:
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+
+def receive_model(data):
+    spec = model_metadata(resolve_profile(local_host(), data['model']))
+    path = model_path(spec)
+    if path.exists():
+        raise RuntimeError('Destination model already exists; refusing to overwrite.')
+    partial = path.with_suffix('.gguf.partial')
+    offset = partial.stat().st_size if partial.exists() else 0
+    if offset != data['offset']:
+        raise RuntimeError('Partial changed during transfer; retry.')
+    with partial.open('ab') as out:
+        remaining = spec['bytes'] - offset
+        while remaining:
+            chunk = sys.stdin.buffer.read(min(4 * 1024**2, remaining))
+            if not chunk:
+                raise RuntimeError('Transfer interrupted; partial retained for resume.')
+            out.write(chunk)
+            remaining -= len(chunk)
+        if sys.stdin.buffer.read(1):
+            raise RuntimeError('Transfer larger than manifest; refusing to install.')
+    if not verified(partial, spec):
+        raise RuntimeError('Transferred model checksum mismatch; partial retained.')
+    partial.replace(path)
+    verified(path, spec)
+
+
+def relay_model(host, profile):
+    profile = model_metadata(profile)
+    info = host.call('partial', {'model':profile['model'], 'metadata':profile})
+    profile.update(info['spec'])
+    offset = info['offset']
+    source = model_path(profile)
+    if verified(source, profile):
+        stream = source.open('rb')
+        stream.seek(offset)
+    else:
+        url = model_url(profile)
+        request = urllib.request.Request(url, headers={'Range':f'bytes={offset}-'} if offset else {})
+        stream = urllib.request.urlopen(request, timeout=30)
+        if offset and (stream.status != 206 or not stream.headers.get('Content-Range','').startswith(f'bytes {offset}-')):
+            stream.close()
+            raise RuntimeError('Download server did not honor resume range; partial retained.')
+    with stream:
+        process = subprocess.Popen(host.command('_receive', {'model':profile['model'],'offset':offset}), stdin=subprocess.PIPE)
+        last_report = time.monotonic()
+        transferred = offset
+        try:
+            while chunk := stream.read(4 * 1024**2):
+                process.stdin.write(chunk)
+                transferred += len(chunk)
+                if time.monotonic() - last_report > 2:
+                    print(f'Transfer to Legion: {transferred / profile["bytes"]:.1%}', file=sys.stderr, flush=True)
+                    last_report = time.monotonic()
+            process.stdin.close()
+            if process.wait() != 0:
+                raise RuntimeError('Transfer verification failed on Legion.')
+        finally:
+            if process.poll() is None:
+                process.stdin.close()
+                process.terminate()
+                process.wait(timeout=15)
+
+
+def run_start(profile):
+    caller = local_host()
+    profile['client_host'] = caller
+    previous = agent('state', {})
+    names = {caller, profile['server_host']}
+    if profile['mode'] == 'dual':
+        names.add('legion')
+    if previous:
+        names.update(previous['hosts'])
+    hosts = {name:Host(name) for name in sorted(names)}
+    roles = {name:[] for name in names}
+    roles[profile['server_host']].append('server')
+    if profile['mode'] == 'dual':
+        roles['legion'].append('rpc')
+    if caller != profile['server_host']:
+        roles[caller].append('tunnel')
+    with contextlib.ExitStack() as stack:
+        for host in hosts.values():
+            stack.enter_context(host.lock())
+        for host in hosts.values():
+            current = host.call('state')
+            if current and set(current['hosts']) - names:
+                raise RuntimeError('The active profile changed during startup. Retry this command; nothing was stopped.')
+        for name, host in hosts.items():
+            host.call('preflight', {'roles':roles[name]}, timeout=None)
+        print('Checking model files on ' + profile['server_host'] + '...', flush=True)
+        try:
+            hosts[profile['server_host']].call('prepare', {'model':profile['model'],'mode':profile['mode']}, timeout=None)
+        except subprocess.CalledProcessError:
+            if profile['server_host'] != 'legion':
+                raise
+            print('Legion preparation failed; trying transfer through desktop without storing another model copy...', flush=True)
+            if caller == 'desktop':
+                relay_model(hosts['legion'], profile)
+            else:
+                Host('desktop').call('relay', {'model':profile['model']}, timeout=None)
+        deadline = time.monotonic() + 300
+        while not all(h.call('idle') for h in hosts.values()):
+            if time.monotonic() > deadline:
+                raise RuntimeError('Existing request is still running; no profile switch was made.')
+            print('Waiting for the current generation to finish...', flush=True)
+            time.sleep(5)
+        for host in hosts.values():
+            host.call('stop')
+        profile['hosts'] = sorted(name for name in names if roles[name])
+        print(f'{profile["mode"]} / {profile["model"]}: {profile["ceiling"]:,} - {profile["cut"]:,} = {profile["context"]:,} tokens; MTP2, Q8, text only.', flush=True)
+        try:
+            if profile['mode'] == 'dual':
+                hosts['legion'].call('launch', {'role':'rpc','profile':profile})
+                time.sleep(2)
+            server = hosts[profile['server_host']]
+            server.call('launch', {'role':'server','profile':profile})
+            deadline = time.monotonic() + 240
+            next_report = time.monotonic() + 10
+            while True:
+                try:
+                    ready = server.call('ready', timeout=10)
+                    if ready['health'].get('status') == 'ok':
+                        break
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                    pass
+                status = server.call('status')
+                if status['processes']['server'].get('ActiveState') in ('failed','inactive'):
+                    raise RuntimeError('Server exited: ' + server.call('log'))
+                if time.monotonic() > deadline:
+                    raise RuntimeError('Server did not become ready within 240 seconds.')
+                if time.monotonic() >= next_report:
+                    print('Waiting for model loading and full GPU placement...', flush=True)
+                    next_report = time.monotonic() + 10
+                time.sleep(2)
+            server.call('warm', timeout=75)
+            ready = server.call('ready')
+            residency = ready.get('memory', {}).get('residency', {})
+            if profile['server_host'] == 'desktop' and (residency.get('total-vram', 0) <= 0 or residency.get('spill_mib', 0) > 32):
+                raise RuntimeError('Full GPU residency could not be verified. Increase --cut-ctx and inspect server.log.')
+            for name in profile['hosts']:
+                if name == caller and caller != profile['server_host']:
+                    hosts[name].call('launch', {'role':'tunnel','profile':profile})
+                memory = hosts[name].call('status')['memory']
+                if roles[name] and ('server' in roles[name] or 'rpc' in roles[name]):
+                    gpu = memory.get(name)
+                    unresident = residency.get('unresident_mib', 0) if name == 'desktop' else 0
+                    if not gpu or gpu['free_mib'] - unresident < MANIFEST['settings']['reserve_mib']:
+                        raise RuntimeError(f'{name}: insufficient free VRAM ({(gpu or {}).get("free_mib", 0):.0f} MiB free). Increase --cut-ctx; no automatic fallback was applied.')
+            for _ in range(20):
+                try:
+                    if api('/health')['status'] == 'ok':
+                        break
+                except OSError:
+                    pass
+                time.sleep(1)
+            else:
+                raise RuntimeError('Local API tunnel did not become ready.')
+            actual = api('/props')['default_generation_settings']['n_ctx']
+            if actual != profile['context']:
+                raise RuntimeError(f'Server context {actual} does not match requested {profile["context"]}.')
+            for name in profile['hosts']:
+                hosts[name].call('save', profile)
+            print('Ready: http://127.0.0.1:8080/ — Pi configuration updated if installed. Start a new Pi session after switching.', flush=True)
+        except BaseException:
+            for host in hosts.values():
+                try:
+                    host.call('stop')
+                except Exception as error:
+                    print(f'Cleanup on {host.name}: {error}', file=sys.stderr)
+            raise
+
+
+def run_stop():
+    state = agent('state', {})
+    names = state['hosts'] if state else [local_host()]
+    hosts = [Host(name) for name in sorted(names)]
+    with contextlib.ExitStack() as stack:
+        for host in hosts:
+            stack.enter_context(host.lock())
+        if not all(host.call('idle') for host in hosts):
+            raise RuntimeError('A generation is active; finish it before stopping.')
+        for host in hosts:
+            host.call('stop')
+    print('Stopped managed LLM processes.')
+
+
+def run_status():
+    state = agent('state', {})
+    names = state['hosts'] if state else [local_host()]
+    if state:
+        print(f'{state["mode"]} / {state["model"]} / {state["context"]:,} tokens / MTP2 / Q8')
+    else:
+        print('No active managed profile.')
+    for name in names:
+        try:
+            status = Host(name).call('status')
+            print(f'{name}: ' + ', '.join(f'{r}={v.get("ActiveState", "unknown")}' for r,v in status['processes'].items()))
+            for gpu, memory in status['memory'].items():
+                if 'used_mib' in memory:
+                    print(f'  {gpu} VRAM: {memory["used_mib"]:.0f} MiB used, {memory["free_mib"]:.0f} MiB free')
+            for role, process in status['processes'].items():
+                if process.get('error'):
+                    print(f'  {role}: {process["error"]["error"]}')
+        except Exception as error:
+            print(f'{name}: unavailable ({error})')
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1].startswith('_'):
+        operation = sys.argv[1]
+        payload = json.loads(base64.urlsafe_b64decode(sys.argv[2]))
+        if operation == '_agent':
+            print(json.dumps(agent(payload['action'], payload['data'])))
+        elif operation == '_receive':
+            receive_model(payload)
+        elif operation == '_watch':
+            sys.exit(watch(payload))
+        elif operation == '_lock':
+            ROOT.mkdir(parents=True, exist_ok=True)
+            with (ROOT / 'control.lock').open('w') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                print('LOCKED', flush=True)
+                sys.stdin.read()
+        else:
+            raise ValueError('Unknown internal operation')
+        return
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='action', required=True)
+    start = commands.add_parser('start', help='Prepare missing files and start a profile')
+    start.add_argument('mode', choices=MANIFEST['profiles'])
+    start.add_argument('--model', help='Quantization; defaults depend on mode')
+    start.add_argument('--cut-ctx', type=tokens, default=0, metavar='TOKENS', help='Subtract from tested ceiling; k = 1024')
+    start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
+    commands.add_parser('profiles', help='List models, defaults and tested ceilings')
+    update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
+    update.add_argument('--models', action='store_true', help='Also refresh metadata; changed weights download at next start')
+    commands.add_parser('stop', help='Stop the managed profile')
+    commands.add_parser('status', help='Show processes and VRAM on participating hosts')
+    args = parser.parse_args()
+    if args.action == 'update':
+        if any(unit_state(role).get('ActiveState') in ('active','activating') for role in UNITS):
+            raise RuntimeError('Run llm stop before updating this host.')
+        from engine_setup import ensure_engine
+        with Host(local_host()).lock():
+            ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True)
+            if args.models:
+                for quant in MANIFEST['profiles'][local_host()]['contexts']:
+                    model_metadata(resolve_profile(local_host(), quant), refresh=True)
+        return
+    if args.action == 'stop':
+        return run_stop()
+    if args.action == 'status':
+        return run_status()
+    if args.action == 'profiles':
+        for mode, spec in MANIFEST['profiles'].items():
+            print(f'{mode}: default {spec["default_model"]}')
+            for model, context in spec['contexts'].items():
+                print(f'  {model:10} {context // 1024:3}K ({context:,} tokens)')
+        return
+    profile = resolve_profile(args.mode, args.model, args.cut_ctx)
+    if args.dry_run:
+        print(json.dumps({'profile': profile, 'command': server_command(profile)}, indent=2))
+        return
+    run_start(profile)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+        print(f'llm: {error}', file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,7 @@
+{
+  "defaultProvider": "local",
+  "defaultModel": "qwen-desktop-legion",
+  "defaultThinkingLevel": "medium",
+  "packages": [],
+  "defaultProjectTrust": "never"
+}

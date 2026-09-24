@@ -51,6 +51,12 @@ extra = [
     #"cachyos-gaming-meta", # Useful gaming resources
     "lib32-libdisplay-info", # Without: 32-bit Vulkan/DXVK fails (missing dep of lib32-mesa-git)
     "cachyos-settings",
+    "cmake", # Build the pinned local llama.cpp revision
+    "ninja", # llama.cpp build backend
+    "fd", # Pi file discovery
+    "ripgrep", # Pi repository searches
+    "socat", # Sandbox-to-local-gateway bridge
+    "zenity", # Host-side approval for Pi web requests
     "curl", # Native Claude Code and Codex installers
     "dolphin",
     "dropbox", # Dropbox desktop client (AUR)

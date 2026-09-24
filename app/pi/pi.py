@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Bootstrap and run Pi with a local-only model and approved web access."""
+import argparse
+import hashlib
+import tarfile
+import fcntl
+import json
+import os
+from pathlib import Path
+import secrets
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+ASSETS = Path(__file__).resolve().parent
+ROOT = Path(os.environ.get('PI_HOME', '/home/max/app/pi'))
+PACKAGE = '@earendil-works/pi-coding-agent'
+IMAGE = 'docker.io/searxng/searxng:latest'
+CONTAINER = os.environ.get('PI_CONTAINER', 'pi-searxng')
+SEARCH_PORT = int(os.environ.get('PI_SEARCH_PORT', '18088'))
+UNIT = os.environ.get('PI_UNIT', 'pi-gateway')
+UNIT_DIR = Path('/home/max/.config/systemd/user')
+
+
+def run(args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix('.tmp')
+    temp.write_text(json.dumps(data, indent=2)+'\n');temp.replace(path)
+
+
+def dependencies():
+    missing = [name for name in ('podman','bwrap','socat','zenity','rg','fd','git') if not shutil.which(name)]
+    if missing:
+        raise RuntimeError('Missing system packages: '+', '.join(missing)+'. Install the repository package configuration first.')
+    for filename in ('/etc/subuid','/etc/subgid'):
+        if not Path(filename).exists() or not any(line.startswith('max:') and int(line.split(':')[2]) >= 65536 for line in Path(filename).read_text().splitlines() if line and not line.startswith('#')):
+            raise RuntimeError(f'{filename} needs a subordinate ID range for max before rootless Podman can run.')
+
+
+def install_node(update=False):
+    if (ROOT/'node/bin/node').exists() and not update:return
+    print('Installing current Node.js LTS...',flush=True)
+    with urllib.request.urlopen('https://nodejs.org/dist/index.json',timeout=30) as response:
+        release=next(r for r in json.load(response) if r.get('lts') and 'linux-x64' in r['files'])
+    version=release['version'];name=f'node-{version}-linux-x64.tar.xz';base=f'https://nodejs.org/dist/{version}/'
+    with urllib.request.urlopen(base+'SHASUMS256.txt',timeout=30) as response:
+        checksums=dict((line.split()[1],line.split()[0]) for line in response.read().decode().splitlines() if len(line.split())==2)
+    archive=ROOT/name
+    with urllib.request.urlopen(base+name,timeout=120) as response, archive.open('wb') as output:
+        shutil.copyfileobj(response,output)
+    with archive.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
+    if digest!=checksums[name]:raise RuntimeError('Node archive checksum mismatch.')
+    staging=ROOT/'node-extract';staging.mkdir(exist_ok=True)
+    with tarfile.open(archive) as package:package.extractall(staging,filter='data')
+    extracted=staging/name.removesuffix('.tar.xz')
+    if (ROOT/'node').exists():(ROOT/'node').rename(ROOT/('node-previous-'+str(time.time_ns())))
+    extracted.rename(ROOT/'node');archive.unlink();staging.rmdir()
+
+
+def install(update=False):
+    dependencies()
+    ROOT.mkdir(parents=True, exist_ok=True)
+    with (ROOT/'setup.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for folder in ('runtime','config','home','run','logs','searxng'):
+            (ROOT/folder).mkdir(parents=True, exist_ok=True)
+        install_pi(update)
+        python = ROOT/'venv/bin/python'
+        if not python.exists():run([sys.executable,'-m','venv',str(ROOT/'venv')])
+        valid = subprocess.run([str(python),'-c','import aiohttp,bs4'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        if update or not valid:
+            print('Installing gateway dependencies...', flush=True)
+            run([str(python),'-m','pip','install','--upgrade','aiohttp','beautifulsoup4'])
+        for name in ('gateway.py','inside.sh'):
+            shutil.copy2(ASSETS/name,ROOT/name)
+        for name in ('web.ts','settings.json'):
+            target=ROOT/'config'/name
+            if name=='web.ts' or not target.exists():shutil.copy2(ASSETS/name,target)
+        model_config=ROOT/'config/models.json'
+        if not model_config.exists():
+            shutil.copy2(ASSETS/'models.json',model_config)
+            active=Path('/home/max/app/llm/active.json')
+            if active.exists():
+                profile=json.loads(active.read_text());data=json.loads(model_config.read_text());entry=data['providers']['local']['models'][0]
+                entry.update(name=f'Qwen {profile.get("repository", "byteshape/Qwen3.8-27B-GGUF").split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2',contextWindow=profile['context'],maxTokens=min(8192,profile['context']//2));write_json(model_config,data)
+        settings=ROOT/'searxng/settings.yml'
+        if not settings.exists():settings.write_text((ASSETS/'searxng.yml').read_text().replace('GENERATE_ON_INSTALL',secrets.token_hex(32)))
+        unit=UNIT_DIR/(UNIT+'.service');unit.parent.mkdir(parents=True,exist_ok=True)
+        unit.write_text((ASSETS/'gateway.service').read_text().replace('/home/max/app/pi',str(ROOT)).replace('[Service]', '[Service]\nEnvironment=PI_HOME='+str(ROOT)+' PI_SEARCH_PORT='+str(SEARCH_PORT)))
+        run(['systemctl','--user','daemon-reload'])
+        if update or subprocess.run(['podman','image','exists',IMAGE]).returncode:
+            print('Pulling current SearXNG image...',flush=True);run(['podman','pull',IMAGE])
+        exists=subprocess.run(['podman','container','exists',CONTAINER]).returncode==0
+        # Recreate our container after bootstrap: an old one can outlive a wiped home.
+        if exists:
+            run(['podman','rm','-f',CONTAINER]);exists=False
+        if not exists:
+            run(['podman','create','--name',CONTAINER,'--userns=keep-id:uid=977,gid=977',
+                 '--publish',f'127.0.0.1:{SEARCH_PORT}:8080','--volume',str(ROOT/'searxng')+':/etc/searxng:rw',IMAGE])
+        version=json.loads((pi_release()/'node_modules'/PACKAGE/'package.json').read_text())['version']
+        image=subprocess.check_output(['podman','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
+        write_json(ROOT/'installed.json',{'pi':version,'node':subprocess.check_output([str(ROOT/'node/bin/node'),'--version'],text=True).strip(),'searxng_image':image,'installed_at':time.time()})
+        run(['systemctl','--user','try-restart',UNIT+'.service'])
+        print(f'Pi {version} ready. Installed versions are recorded, not pinned.',flush=True)
+
+
+def pi_release():
+    try:
+        version=(ROOT/'runtime/install/current-version').read_text().strip()
+    except FileNotFoundError:
+        return None
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+-]*',version):
+        raise RuntimeError('Invalid Pi managed release version.')
+    return ROOT/'runtime/install/releases'/version
+
+
+def install_pi(update=False):
+    for folder in ('home','runtime'):
+        (ROOT/folder).mkdir(parents=True,exist_ok=True)
+    install_node(update)
+    release=pi_release()
+    if not update and (ROOT/'runtime/bin/pi').is_file() and release and (release/'node_modules/.bin/pi').is_file():
+        return
+    print('Installing Pi using https://pi.dev/install.sh ...',flush=True)
+    env={**os.environ, 'HOME':str(ROOT/'home'),
+         'PI_CODING_AGENT_DIR':str(ROOT/'runtime'),
+         'PATH':str(ROOT/'node/bin')+':/usr/bin',
+         'npm_config_fetch_timeout':'30000', 'npm_config_fetch_retries':'2'}
+    for key in ('PI_MANAGED_INSTALL_ROOT','PI_LEGACY_INSTALL','PI_INSTALLER_API_BASE'):
+        env.pop(key,None)
+    run(['/bin/bash','-o','pipefail','-c',
+         'curl -fsSL --connect-timeout 15 --max-time 120 https://pi.dev/install.sh | sh'],
+        env=env,start_new_session=True)
+    release=pi_release()
+    if not release or not (release/'node_modules/.bin/pi').is_file():
+        raise RuntimeError('Official Pi installer did not produce a managed executable.')
+
+
+def runtime_ready():
+    required = ('installed.json', 'node/bin/node', 'runtime/bin/pi',
+                'venv/bin/python', 'gateway.py', 'inside.sh',
+                'config/models.json', 'config/settings.json', 'config/web.ts',
+                'searxng/settings.yml')
+    release=pi_release()
+    return bool(release and (release/'node_modules/.bin/pi').is_file()
+                and all((ROOT/name).is_file() for name in required))
+
+
+def sandbox_command(workspace, arguments, readonly=False):
+    # Host files retain their real paths and normal user permissions.
+    command=['bwrap','--unshare-all','--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
+        '--ro-bind' if readonly else '--bind','/','/',
+        '--proc','/proc','--dev','/dev']
+    if readonly:
+        command += ['--bind',str(ROOT/'home'),str(ROOT/'home'),'--tmpfs','/tmp']
+    command += ['--chdir',str(workspace),
+        '--setenv','HOME','/home/max','--setenv','USER','max','--setenv','PATH','/usr/bin',
+        '--setenv','PI_RUNTIME_DIR',str(ROOT),
+        '--setenv','TERM',os.environ.get('TERM','xterm-256color'),'--setenv','LANG','C.UTF-8',
+        '/bin/bash',str(ROOT/'inside.sh')]
+    return command+arguments
+
+
+def launch(workspace, arguments, readonly=False):
+    workspace=Path(workspace).resolve()
+    if not workspace.is_dir():
+        raise RuntimeError('Choose an existing directory.')
+    if not runtime_ready():install()
+    for folder in ('home','run','logs'):
+        (ROOT/folder).mkdir(parents=True,exist_ok=True)
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3) as response:
+            if json.load(response).get('status')!='ok':raise RuntimeError('Model is not ready.')
+    except OSError as error:raise RuntimeError('Start a model with llm start desktop, legion, or dual first.') from error
+    # Active state may have been wiped while llama.cpp is still running.
+    # Read the live context instead of retaining the template's 4K placeholder.
+    with urllib.request.urlopen('http://127.0.0.1:8080/props',timeout=3) as response:
+        context=json.load(response)['default_generation_settings']['n_ctx']
+    if not isinstance(context,int) or context < 4096:
+        raise RuntimeError('The running model reported an invalid context size.')
+    config=ROOT/'config/models.json';data=json.loads(config.read_text())
+    entry=data['providers']['local']['models'][0]
+    entry.update(contextWindow=context,maxTokens=min(8192,context//2))
+    if entry['name'].startswith('Local Qwen'):
+        entry['name']=f'Local Qwen | {context//1024}K context'
+    write_json(config,data)
+    # Import only GUI variables needed for host-side approval dialogs.
+    keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
+    if keys:run(['systemctl','--user','import-environment',*keys])
+    run(['systemctl','--user','start',UNIT+'.service'])
+    run(['podman','start',CONTAINER],stdout=subprocess.DEVNULL)
+    for _ in range(50):
+        if (ROOT/'run/gateway.sock').exists():break
+        time.sleep(.1)
+    else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
+    os.execvp('bwrap',sandbox_command(workspace,arguments,readonly))
+
+
+def main():
+    parser=argparse.ArgumentParser(prog='pi',description=__doc__)
+    parser.add_argument('--install-runtime',action='store_true',help='Install Pi through its official installer (machine setup)')
+    parser.add_argument('--setup',action='store_true',help='Install missing runtime components')
+    parser.add_argument('--update',action='store_true',help='Explicitly fetch current upstream versions')
+    parser.add_argument('--read-only',action='store_true',help='Make host files read-only, except Pi state and temporary files')
+    parser.add_argument('workspace',nargs='?',default=os.getcwd())
+    args,extra=parser.parse_known_args()
+    if args.install_runtime:install_pi()
+    elif args.setup or args.update:install(args.update)
+    else:launch(args.workspace,extra,args.read_only)
+
+
+if __name__=='__main__':
+    try:main()
+    except (OSError,RuntimeError,subprocess.SubprocessError) as error:
+        print(f'pi: {error}',file=sys.stderr);sys.exit(1)

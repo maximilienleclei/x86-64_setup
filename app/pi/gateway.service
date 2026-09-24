@@ -1,0 +1,11 @@
+[Unit]
+Description=Local Pi model and approved web gateway
+After=network.target
+[Service]
+ExecStart=/home/max/app/pi/venv/bin/python /home/max/app/pi/gateway.py
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=default.target

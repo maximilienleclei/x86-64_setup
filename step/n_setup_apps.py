@@ -23,6 +23,8 @@ def n_setup_apps(
     wrappers._make_app_scripts_executable()
     wrappers._install_claude_wrapper()
     wrappers._install_codex_wrapper()
+    wrappers._install_llm_wrapper()
+    wrappers._install_pi_wrapper()
     wrappers._install_code_wrapper()
     wrappers._install_protonvpn_wrapper()
     services._install_tailscaled_wrapper(hostname)

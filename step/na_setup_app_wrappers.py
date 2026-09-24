@@ -106,3 +106,29 @@ def _install_sandboxed_app_wrappers() -> None:
             wrapper_src.read_text(),
             mode=0o755,
         )
+
+
+def _install_llm_wrapper() -> None:
+    """Install the local LLM controller and profile manifest."""
+    project_root = Path(__file__).parent.parent
+    for filename in ("llm.py", "engine_setup.py", "profiles.json", "README.md"):
+        source = project_root / "app" / "llm" / filename
+        write_file(
+            build_path(f"/usr/local/lib/arch-setup-llm/{filename}"),
+            source.read_text(),
+            mode=0o755 if filename == "llm.py" else 0o644,
+        )
+    write_file(
+        build_path("/usr/local/bin/llm"),
+        (project_root / "app/llm.sh").read_text(),
+        mode=0o755,
+    )
+
+
+def _install_pi_wrapper() -> None:
+    """Install everything required for a first-run Pi bootstrap."""
+    project_root = Path(__file__).parent.parent
+    for source in sorted((project_root / "app/pi").iterdir()):
+        if source.is_file():
+            write_file(build_path(f"/usr/local/lib/arch-setup-pi/{source.name}"), source.read_text(), mode=0o644)
+    write_file(build_path("/usr/local/bin/pi"), (project_root / "app/pi.sh").read_text(), mode=0o755)
