@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Sony TV display preferences
+Comment=Keep HDR and automatic adaptive sync enabled on the Sony TV
+Exec=/usr/bin/python /home/max/.local/bin/sony-tv-profile --watch
+TryExec=/usr/bin/python
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

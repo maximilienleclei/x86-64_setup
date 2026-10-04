@@ -1,0 +1,82 @@
+#!/usr/bin/python
+"""Keep HDR and automatic VRR enabled on the managed Sony TV.
+
+Identify the TV by its EDID rather than its connector name, which changes
+between computers. Check at login and periodically to cover hotplug and
+display settings restored by Plasma.
+"""
+
+import argparse
+import json
+import logging
+from pathlib import Path
+import subprocess
+import time
+
+
+DRM_ROOT = Path("/sys/class/drm")
+# The TV advertises different product IDs with different HDMI input formats.
+TV_PRODUCTS = {45317, 58373}
+AUTOMATIC_VRR = 2  # KScreen::Output::VrrPolicy::Automatic
+
+
+def tv_connectors(drm_root=DRM_ROOT):
+    connectors = set()
+    for path in drm_root.glob("card*-*/edid"):
+        try:
+            edid = path.read_bytes()
+        except OSError:
+            continue
+        if len(edid) < 128 or edid[:8] != b"\x00\xff\xff\xff\xff\xff\xff\x00":
+            continue
+        vendor = int.from_bytes(edid[8:10], "big")
+        name = "".join(chr(((vendor >> shift) & 31) + 64) for shift in (10, 5, 0))
+        product = int.from_bytes(edid[10:12], "little")
+        if name == "SNY" and product in TV_PRODUCTS:
+            connectors.add(path.parent.name.split("-", 1)[1])
+    return connectors
+
+
+def desired_changes(outputs, connectors):
+    changes = []
+    for output in outputs:
+        name = output.get("name")
+        if name not in connectors or not output.get("connected") or not output.get("enabled"):
+            continue
+        if not output.get("hdr", False):
+            changes.append(f"output.{name}.hdr.enable")
+        if output.get("vrrPolicy") != AUTOMATIC_VRR:
+            changes.append(f"output.{name}.vrrpolicy.automatic")
+    return changes
+
+
+def apply_profile():
+    connectors = tv_connectors()
+    if not connectors:
+        return
+    result = subprocess.run(
+        ["kscreen-doctor", "--json"], capture_output=True, text=True, check=True
+    )
+    changes = desired_changes(json.loads(result.stdout)["outputs"], connectors)
+    if changes:
+        subprocess.run(["kscreen-doctor", *changes], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--watch", action="store_true")
+    args = parser.parse_args()
+    while True:
+        try:
+            apply_profile()
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
+            logging.warning("Could not apply Sony TV profile: %s", error)
+            if not args.watch:
+                return 1
+        if not args.watch:
+            return 0
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
