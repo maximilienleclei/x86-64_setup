@@ -10,6 +10,9 @@ from util.shell import chroot, chroot_user, write_file, build_path, user_home
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
     "cloud/Dropbox/consume/play/digital/self/Ludusavi"
 )
+_RETROARCH_DATA_RELATIVE_PATH = (
+    "cloud/Dropbox/consume/play/digital/self/RetroArch"
+)
 
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
@@ -41,6 +44,36 @@ def _create_app_directories(username: str) -> None:
     ]:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
+
+
+def _setup_retroarch(username: str) -> None:
+    """Link RetroArch's persistent data directory into the Dropbox tree."""
+    home = user_home(username)
+    app_data = home / "app/RetroArch/.config/retroarch"
+    shared_data = home / _RETROARCH_DATA_RELATIVE_PATH
+    expected_target = Path(f"/home/{username}/{_RETROARCH_DATA_RELATIVE_PATH}")
+
+    shared_data.mkdir(parents=True, exist_ok=True)
+
+    if app_data.is_symlink():
+        if app_data.readlink() != expected_target:
+            raise RuntimeError(
+                f"Cannot use RetroArch data link: {app_data} points to "
+                f"{app_data.readlink()}"
+            )
+        return
+
+    if app_data.exists():
+        if not app_data.is_dir():
+            raise RuntimeError(f"Cannot use RetroArch data path: {app_data}")
+        if any(app_data.iterdir()):
+            raise RuntimeError(
+                f"Cannot link RetroArch data: local state already exists at {app_data}"
+            )
+        app_data.rmdir()
+
+    app_data.parent.mkdir(parents=True, exist_ok=True)
+    app_data.symlink_to(expected_target, target_is_directory=True)
 
 
 def _install_vscodium_extensions(username: str) -> None:

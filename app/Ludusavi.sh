@@ -4,6 +4,7 @@ set -euo pipefail
 
 ludusavi_home="/home/max/app/Ludusavi"
 backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
 sandbox_home="/home/max"
 mkdir -p \
   "$ludusavi_home/.config" \
@@ -28,14 +29,16 @@ fi
 device_binds=()
 [ -d /dev/dri ] && device_binds+=(--dev-bind /dev/dri /dev/dri)
 
-# Ludusavi needs write access to the application homes where this setup keeps
-# game data. Keep the list explicit so its restore operation cannot write to
-# unrelated application state or the user's general home.
+# Ludusavi needs write access to the application homes and shared RetroArch
+# data where this setup keeps game data. Keep the list explicit so its restore
+# operation cannot write to unrelated application state or the user's general
+# home.
 save_binds=()
 for path in \
   /home/max/app/Cemu \
   /home/max/app/RPCS3 \
   /home/max/app/RetroArch \
+  "$retroarch_data" \
   /home/max/app/Ryujinx \
   /home/max/app/ShadPS4 \
   /home/max/app/Steam

@@ -152,6 +152,23 @@ class AppSetupPathTests(unittest.TestCase):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
 
+    def test_retroarch_data_is_linked_to_shared_dropbox_directory(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+
+            with patch.object(app_data, "user_home", return_value=home):
+                app_data._setup_retroarch("max")
+
+            app_data_path = home / "app/RetroArch/.config/retroarch"
+            expected_target = Path(
+                "/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
+            )
+            self.assertTrue(app_data_path.is_symlink())
+            self.assertEqual(app_data_path.readlink(), expected_target)
+            self.assertTrue(
+                (home / "cloud/Dropbox/consume/play/digital/self/RetroArch").is_dir()
+            )
+
     def test_apollo_state_is_migrated_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"

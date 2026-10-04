@@ -50,6 +50,16 @@ class AppSetupWrapperTests(unittest.TestCase):
                 self.assertIn("--cap-drop ALL", wrapper)
                 self.assertNotIn("--bind / /", wrapper)
 
+    def test_retroarch_binds_shared_dropbox_data(self) -> None:
+        wrapper = (self.project_root / "app/RetroArch.sh").read_text()
+
+        self.assertIn(
+            'retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"',
+            wrapper,
+        )
+        self.assertIn('if [ ! -d "$retroarch_data" ]; then', wrapper)
+        self.assertIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
+
     def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:
         wrapper = (self.project_root / "app/VSCodium.sh").read_text()
 
@@ -89,6 +99,8 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--bind "$ludusavi_home/.local" "$sandbox_home/.local"', wrapper)
         self.assertIn('--bind "$ludusavi_home/.cache" "$sandbox_home/.cache"', wrapper)
         self.assertIn('--bind "$backup_path" "$backup_path"', wrapper)
+        self.assertIn('retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"', wrapper)
+        self.assertIn('  "$retroarch_data" \\', wrapper)
         self.assertIn('--bind "$path" "$path"', wrapper)
         self.assertNotIn('--bind "$real_home" "$real_home"', wrapper)
         self.assertIn("--setenv HOME \"$sandbox_home\"", wrapper)

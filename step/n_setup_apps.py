@@ -39,6 +39,7 @@ def n_setup_apps(
     brave._install_brave_web_apps(username, hostname)
     brave._rebuild_kde_service_cache(username)
     app_data._create_app_directories(username)
+    app_data._setup_retroarch(username)
     app_data._install_vscodium_extensions(username)
     app_data._setup_apollo(username)
     app_data._setup_kdeconnect(username)

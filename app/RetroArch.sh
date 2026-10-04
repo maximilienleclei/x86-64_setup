@@ -3,7 +3,13 @@
 set -euo pipefail
 
 app_home="/home/max/app/RetroArch"
+retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
 mkdir -p "$app_home"
+
+if [ ! -d "$retroarch_data" ]; then
+  echo "RetroArch shared data is unavailable: $retroarch_data" >&2
+  exit 1
+fi
 
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
@@ -25,6 +31,7 @@ exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
   --bind "$app_home" /home/max \
+  --bind "$retroarch_data" "$retroarch_data" \
   --dev /dev \
   "${device_binds[@]}" \
   --tmpfs /tmp \
