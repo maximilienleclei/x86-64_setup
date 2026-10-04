@@ -21,6 +21,19 @@ class EmulatorConfigTests(unittest.TestCase):
 
         self.assertNotIn("libretro-lrps2-git", emulator_config["retroarch"])
 
+    def test_full_azahar_hosts_install_rust_before_azahar(self) -> None:
+        for hostname in ("desktop", "legion"):
+            with self.subTest(hostname=hostname):
+                packages = load_config(hostname).packages.extra
+                self.assertLess(
+                    packages.index("rust"),
+                    packages.index("libretro-azahar-git"),
+                )
+
+        for hostname in ("macbook", "deck"):
+            with self.subTest(hostname=hostname):
+                self.assertNotIn("rust", load_config(hostname).packages.extra)
+
 
 if __name__ == "__main__":
     unittest.main()
