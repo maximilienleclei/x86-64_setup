@@ -2,6 +2,8 @@
 # enough headroom for full-speed play; hosts select a prefix with retroarch_level.
 retroarch = [
     "retroarch",
+    "retroarch-assets-ozone", # Ozone menu icons and other frontend assets
+    "libretro-shaders-slang", # Vulkan-compatible shader presets
     # MacBook-safe: 2D systems and software-rendered PS1.
     "libretro-gambatte", # Gambatte (GB/GBC)
     "libretro-sameboy", # SameBoy (GB/GBC)
