@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 
 h_install_packages = importlib.import_module("step.h_install_packages")
@@ -23,6 +23,7 @@ class PackageInstallTests(unittest.TestCase):
         with (
             patch.object(h_install_packages, "_mount_cache_dirs"),
             patch.object(h_install_packages, "chroot"),
+            patch.object(h_install_packages, "_install_azahar_build_toolchain"),
             patch.object(h_install_packages, "_paru_install") as paru,
             patch.object(h_install_packages, "install_azahar") as azahar,
             patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
@@ -39,6 +40,20 @@ class PackageInstallTests(unittest.TestCase):
             paru.assert_called_once_with(["retroarch"], "max")
             azahar.assert_called_once_with("max", paru)
             self.assertEqual(packages, ["retroarch", "libretro-azahar-git", "azahar-git"])
+
+    def test_azahar_uses_matching_arch_rust_and_llvm_packages(self) -> None:
+        with patch.object(h_install_packages, "chroot") as chroot:
+            h_install_packages._install_azahar_build_toolchain()
+
+        self.assertEqual(
+            chroot.call_args_list,
+            [
+                call(
+                    "pacman -S --noconfirm extra/llvm-libs extra/rust"
+                ),
+                call("rustc --version"),
+            ],
+        )
 
     def test_paru_does_not_retry_package_build_failures(self) -> None:
         failed_build = SimpleNamespace(

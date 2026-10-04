@@ -66,16 +66,31 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
         f"/home/{username}/.cache/pip "
         f"/home/{username}/.local/state"
     )
+    azahar_requested = any(p in AZAHAR_PACKAGES for p in extra_packages)
+    if azahar_requested:
+        _install_azahar_build_toolchain()
     other_packages = [p for p in extra_packages if p not in AZAHAR_PACKAGES]
     if other_packages:
         _paru_install(other_packages, username)
-    if any(p in AZAHAR_PACKAGES for p in extra_packages):
+    if azahar_requested:
         install_azahar(username, _paru_install)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
     _install_plasma_nm_killswitch_fix(username)
     _install_kio_capacity_bar_fix(username)
     _install_kdeplasma_addons_envcan_fix(username)
+
+
+def _install_azahar_build_toolchain() -> None:
+    """Keep Arch's Rust compiler paired with its matching LLVM runtime.
+
+    Optimized CachyOS repositories take precedence globally, but Arch's Rust
+    package can fail at startup when it loads a same-version CachyOS LLVM build
+    with different symbol versioning. Force the matching repository pair before
+    Cubeb compiles its Rust PulseAudio backend, then fail early if it is broken.
+    """
+    chroot("pacman -S --noconfirm extra/llvm-libs extra/rust")
+    chroot("rustc --version")
 
 
 def _mount_cache_dirs(username: str) -> None:
