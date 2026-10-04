@@ -57,8 +57,28 @@ class AppSetupWrapperTests(unittest.TestCase):
             'retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"',
             wrapper,
         )
+        self.assertIn(
+            'content_path="/home/max/cloud/Dropbox/consume/play/digital/content"',
+            wrapper,
+        )
+        self.assertIn(
+            'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
+            wrapper,
+        )
         self.assertIn('if [ ! -d "$retroarch_data" ]; then', wrapper)
         self.assertIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
+        self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', wrapper)
+        self.assertIn('"${content_binds[@]}"', wrapper)
+        self.assertIn('WAYLAND_DISPLAY "__retroarch_x11_only__"', wrapper)
+        self.assertIn('XDG_SESSION_TYPE "x11"', wrapper)
+        self.assertIn('QT_QPA_PLATFORM "xcb"', wrapper)
+        self.assertIn('for nvidia_device in /dev/nvidia*', wrapper)
+        self.assertIn(
+            'vulkan_env+=(--setenv VK_ICD_FILENAMES /usr/share/vulkan/icd.d/nvidia_icd.json)',
+            wrapper,
+        )
+        self.assertIn('retroarch_args+=(--appendconfig="$retroarch_launch_config")', wrapper)
+        self.assertIn('"${retroarch_args[@]}" "$@"', wrapper)
 
     def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:
         wrapper = (self.project_root / "app/VSCodium.sh").read_text()
