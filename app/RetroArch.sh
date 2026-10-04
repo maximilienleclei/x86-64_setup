@@ -3,7 +3,13 @@
 set -euo pipefail
 
 app_home="/home/max/app/RetroArch"
+content_path="/home/max/cloud/Dropbox/consume/play/digital/content"
 mkdir -p "$app_home"
+
+content_binds=()
+if [ -d "$content_path" ]; then
+  content_binds+=(--ro-bind "$content_path" "$content_path")
+fi
 
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
@@ -25,6 +31,7 @@ exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
   --bind "$app_home" /home/max \
+  "${content_binds[@]}" \
   --dev /dev \
   "${device_binds[@]}" \
   --tmpfs /tmp \

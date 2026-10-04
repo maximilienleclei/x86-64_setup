@@ -50,6 +50,20 @@ class AppSetupWrapperTests(unittest.TestCase):
                 self.assertIn("--cap-drop ALL", wrapper)
                 self.assertNotIn("--bind / /", wrapper)
 
+    def test_retroarch_can_read_the_digital_content_library(self) -> None:
+        wrapper = (self.project_root / "app/RetroArch.sh").read_text()
+
+        self.assertIn(
+            'content_path="/home/max/cloud/Dropbox/consume/play/digital/content"',
+            wrapper,
+        )
+        self.assertIn("content_binds=()", wrapper)
+        self.assertIn(
+            'content_binds+=(--ro-bind "$content_path" "$content_path")',
+            wrapper,
+        )
+        self.assertIn('"${content_binds[@]}"', wrapper)
+
     def test_vscodium_can_write_real_home_but_not_system_paths(self) -> None:
         wrapper = (self.project_root / "app/VSCodium.sh").read_text()
 
