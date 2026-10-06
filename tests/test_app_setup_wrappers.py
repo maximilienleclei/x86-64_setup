@@ -100,7 +100,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--bind "$real_home" "$real_home"', wrapper)
         self.assertIn("--dev /dev", wrapper)
         self.assertIn("--tmpfs /tmp", wrapper)
-        self.assertIn("--unshare-net", wrapper)
+        self.assertNotIn("--unshare-net", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertNotIn("--die-with-parent", wrapper)
         self.assertNotIn("--dev-bind / /", wrapper)

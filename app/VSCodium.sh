@@ -42,7 +42,6 @@ device_binds=()
 [ -d /dev/dri ] && device_binds+=(--dev-bind /dev/dri /dev/dri)
 
 exec bwrap \
-  --unshare-net \
   --ro-bind / / \
   --bind "$real_home" "$real_home" \
   --dev /dev \
