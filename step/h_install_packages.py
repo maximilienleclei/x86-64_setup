@@ -393,12 +393,11 @@ def _install_kio_capacity_bar_fix(username: str) -> None:
 
 
 def _install_kdeplasma_addons_envcan_fix(username: str) -> None:
-    """Keep the Environment Canada weather ion from taking down plasmashell.
+    """Keep weather and wallpaper downloads resilient across network outages.
 
-    The upstream ion can index beyond the list of published hour directories
-    during Environment Canada's report publication window. Keep the small
-    bounds check and exception boundary in setup so package upgrades retain
-    the guard and the running shell is restarted after a rebuild.
+    The patch guards Environment Canada's directory parsing, retries failed
+    forecast and wallpaper downloads with bounded backoff, and retains the
+    last successful data. The package hook reapplies it after upgrades.
     """
     _install_patched_package_cache()
     required_files = (

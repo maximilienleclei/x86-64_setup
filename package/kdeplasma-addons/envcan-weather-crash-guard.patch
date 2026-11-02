@@ -1,12 +1,146 @@
+--- a/applets/weather/forecastcontrol.cpp
++++ b/applets/weather/forecastcontrol.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <QDBusConnection>
+ #include <QDBusConnectionInterface>
++#include <QNetworkInformation>
+ 
+ #include "weatherdatamonitor_p.h"
+ 
+@@ -30,6 +31,20 @@
+         updateForecastInfo();
+     });
+ 
++    m_retryTimer.setSingleShot(true);
++    connect(&m_retryTimer, &QTimer::timeout, this, [this]() {
++        if (m_forecastData && m_updateTimer->isActive()) {
++            const auto network = QNetworkInformation::instance();
++            if (network && network->reachability() != QNetworkInformation::Reachability::Online) {
++                // IonControl already queues offline requests for reconnection.
++                // Do not add duplicates during a prolonged outage.
++                m_retryTimer.start(std::chrono::seconds(60));
++                return;
++            }
++            m_weatherDataMonitor->updateForecastData(m_forecastData);
++        }
++    });
++
+     if (QDBusConnection::systemBus().interface()->isServiceRegistered(LOGIN1_SERVICE)) {
+         m_login1Interface = std::make_unique<QDBusInterface>(LOGIN1_SERVICE,
+                                                              u"/org/freedesktop/login1"_s,
+@@ -79,12 +94,19 @@
+ void ForecastControl::onWeatherDataUpdated()
+ {
+     qCDebug(WEATHER::CONTROLLER) << "ForecastControl: weatherDataUpdated signal received";
+-    if (!m_forecastData->forecast() || m_forecastData->forecast()->isError()) {
+-        qCDebug(WEATHER::CONTROLLER) << "ForecastControl: forecast data didn't updated due to error";
+-        m_status = Timeout;
++    if (m_forecastData->lastUpdateFailed()) {
++        qCDebug(WEATHER::CONTROLLER) << "ForecastControl: forecast update failed; retrying in" << m_retrySeconds << "seconds";
++        m_status = m_forecastData->forecast() ? Normal : Timeout;
++        if (m_updateTimer->isActive() && !m_retryTimer.isActive()) {
++            m_retryTimer.start(std::chrono::seconds(m_retrySeconds));
++            m_retrySeconds = qMin(m_retrySeconds * 2, 60);
++        }
+         Q_EMIT forecastChanged();
+-    }
+-
++        return;
++    }
++
++    m_retryTimer.stop();
++    m_retrySeconds = 5;
+     m_status = Normal;
+ 
+     Q_EMIT forecastChanged();
+@@ -106,6 +128,7 @@
+ {
+     // stop forecast update if minutes is zero
+     if (minutes == 0) {
++        m_retryTimer.stop();
+         if (m_updateTimer->isActive()) {
+             qCDebug(WEATHER::CONTROLLER) << "ForecastControl: stop active timer";
+             m_updateTimer->stop();
+@@ -121,7 +144,10 @@
+ bool ForecastControl::setForecastLocation(const QString &provider, const QString &place)
+ {
+     qCDebug(WEATHER::CONTROLLER) << "ForecastControl: set new forecast location";
++    m_retryTimer.stop();
++    m_retrySeconds = 5;
+     if (m_forecastData) {
++        disconnect(m_forecastData.get(), nullptr, this, nullptr);
+         qCDebug(WEATHER::CONTROLLER) << "ForecastControl: remove old forecast location";
+         m_forecastData.reset();
+     }
+--- a/applets/weather/forecastcontrol.h
++++ b/applets/weather/forecastcontrol.h
+@@ -91,6 +91,8 @@
+ 
+ private:
+     QTimer *m_updateTimer;
++    QTimer m_retryTimer;
++    int m_retrySeconds = 5;
+ 
+     std::shared_ptr<ForecastData> m_forecastData;
+ 
+--- a/applets/weather/forecastdata.cpp
++++ b/applets/weather/forecastdata.cpp
+@@ -39,7 +39,11 @@
+ 
+ void ForecastData::setForecast(const std::shared_ptr<Forecast> &forecast)
+ {
+-    m_forecast = forecast;
+-    m_lastUpdateTime = QDateTime::currentDateTime();
++    m_lastUpdateFailed = !forecast || forecast->isError();
++    // Keep the last successful observation and its timestamp during outages.
++    if (!m_lastUpdateFailed) {
++        m_forecast = forecast;
++        m_lastUpdateTime = QDateTime::currentDateTime();
++    }
+     Q_EMIT forecastUpdated();
+ }
+--- a/applets/weather/forecastdata.h
++++ b/applets/weather/forecastdata.h
+@@ -46,6 +46,8 @@
+      */
+     const std::shared_ptr<Forecast> &forecast() const;
+ 
++    bool lastUpdateFailed() const { return m_lastUpdateFailed; }
++
+     ~ForecastData() override;
+ 
+ private:
+@@ -67,6 +69,7 @@
+     void forecastDataRemoved(const QString &provider, const QString &place);
+ 
+ private:
++    bool m_lastUpdateFailed = false;
+     QDateTime m_lastUpdateTime;
+ 
+     QString m_provider;
+--- a/applets/weather/ions/envcan/CMakeLists.txt
++++ b/applets/weather/ions/envcan/CMakeLists.txt
+@@ -21,3 +21,5 @@
+     plasmaweatherion
+     KF6::KIOCore
+ )
++
++target_compile_options(envcan PRIVATE -fexceptions)
 --- a/applets/weather/ions/envcan/ion_envcan.cpp
 +++ b/applets/weather/ions/envcan/ion_envcan.cpp
-@@ -11,3 +11,5 @@
- #include "envcan_debug.h"
+@@ -9,6 +9,8 @@
+ #include "ion_envcan.h"
  
-+#include <exception>
+ #include "envcan_debug.h"
 +
++#include <exception>
+ 
  #include <KIO/TransferJob>
-@@ -353,2 +353,11 @@
+ #include <KLocalizedString>
+@@ -350,6 +352,15 @@
+     }
+ }
  
 +void EnvCanadaIon::abortForecast(const char *reason)
 +{
@@ -18,7 +152,10 @@
 +}
 +
  void EnvCanadaIon::fetchForecast(std::shared_ptr<QPromise<std::shared_ptr<Forecast>>> promise, const QString &placeInfo)
-@@ -413,3 +422,9 @@
+ {
+     m_forecastPromise = promise;
+@@ -411,7 +422,13 @@
+ 
      m_weatherData->shortTerritoryName = m_territoryName;
  
 -    getWeatherData();
@@ -29,7 +166,12 @@
 +    } catch (...) {
 +        abortForecast("Discarding Environment Canada forecast after an unknown exception");
 +    }
-@@ -509,2 +518,7 @@
+ }
+ 
+ void EnvCanadaIon::places_slotDataArrived(KIO::Job *job, const QByteArray &data)
+@@ -491,6 +508,11 @@
+     // 1. Base URL, on the territory dir, to get the list of hours
+     QString url = u"https://dd.weather.gc.ca/today/citypage_weather/%1/"_s.arg(info.province);
      // 2. When we know the hour folder, we check for the weather report files
 +    if (!info.hours.isEmpty() && (info.hourIndex < 0 || info.hourIndex >= info.hours.size())) {
 +        abortForecast("Environment Canada did not publish a weather report in the available hour directories");
@@ -37,27 +179,18 @@
 +    }
 +
      if (!info.hours.isEmpty()) {
-@@ -522,16 +522,22 @@
+         if (info.hourIndex == info.hours.count()) {
+             qCWarning(WEATHER::ION::ENVCAN) << "No forecast file found for city code " << info.cityCode << " in available hour directories";
+@@ -519,39 +541,49 @@
+ {
+     Q_UNUSED(job);
+ 
 -    if (m_forecastPromise->isCanceled()) {
--        return;
--    }
--
--    if (data.isEmpty()) {
--        return;
--    }
--
--    // Remove the HTML doctype line from XML parsing
--    if (data.startsWith("<!DOCTYPE"_ba)) {
--        int newLinePos = data.indexOf('\n');
--        m_xmlForecast->addData(QByteArrayView(data).slice(newLinePos + 1));
--        return;
--    }
--
--    m_xmlForecast->addData(data);
 +    if (!m_forecastPromise || !m_xmlForecast) {
-+        return;
-+    }
-+
+         return;
+     }
+ 
+-    if (data.isEmpty()) {
 +    try {
 +        if (m_forecastPromise->isCanceled() || data.isEmpty()) {
 +            return;
@@ -76,7 +209,26 @@
 +    } catch (...) {
 +        abortForecast("Discarding Environment Canada weather response after an unknown exception");
 +    }
-@@ -540,13 +546,17 @@
++}
++
++void EnvCanadaIon::forecast_slotJobFinished(KJob *job)
++{
++    if (!m_forecastPromise || !m_xmlForecast) {
+         return;
+     }
+ 
+-    // Remove the HTML doctype line from XML parsing
+-    if (data.startsWith("<!DOCTYPE"_ba)) {
+-        int newLinePos = data.indexOf('\n');
+-        m_xmlForecast->addData(QByteArrayView(data).slice(newLinePos + 1));
+-        return;
+-    }
+-
+-    m_xmlForecast->addData(data);
+-}
+-
+-void EnvCanadaIon::forecast_slotJobFinished(KJob *job)
+-{
 -    if (m_forecastPromise->isCanceled()) {
 -        m_forecastPromise->finish();
 -        clearForecastData();
@@ -90,10 +242,6 @@
 -    }
 -
 -    readXMLData(*m_xmlForecast);
-+    if (!m_forecastPromise || !m_xmlForecast) {
-+        return;
-+    }
-+
 +    try {
 +        if (m_forecastPromise->isCanceled() || job->error()) {
 +            m_forecastPromise->finish();
@@ -107,17 +255,84 @@
 +    } catch (...) {
 +        abortForecast("Discarding Environment Canada forecast after an unknown exception");
 +    }
+ }
+ 
+ // Parse the city list and store into a QMap
 --- a/applets/weather/ions/envcan/ion_envcan.h
 +++ b/applets/weather/ions/envcan/ion_envcan.h
-@@ -170,1 +170,2 @@
+@@ -168,6 +168,7 @@
+     void readXMLData(QXmlStreamReader &xml);
+ 
+     // New API on envcan: need to get a specifically named file
 +    void abortForecast(const char *reason);
      void getWeatherData();
---- a/applets/weather/ions/envcan/CMakeLists.txt
-+++ b/applets/weather/ions/envcan/CMakeLists.txt
-@@ -20,4 +20,6 @@
- target_link_libraries(envcan PRIVATE
-     plasmaweatherion
-     KF6::KIOCore
- )
+     // Parse a directory listing with files or folders as hyperlinks
+     void parseDirListing(WeatherData::UrlInfo &info, QXmlStreamReader &xml);
+--- a/wallpapers/potd/plugins/potdengine.cpp
++++ b/wallpapers/potd/plugins/potdengine.cpp
+@@ -58,6 +58,8 @@
+     , m_identifier(metadata.value(u"X-KDE-PlasmaPoTDProvider-Identifier"))
+     , m_args(args)
+ {
++    m_retryTimer.setSingleShot(true);
++    connect(&m_retryTimer, &QTimer::timeout, this, [this]() { updateSource(); });
+     // updateSource() will be called in PotdClient::setUpdateOverMeteredConnection(bool)
+     // or PotdBackend::setUpdateOverMeteredConnection(bool)
+ }
+@@ -68,6 +70,7 @@
+         return;
+     }
+ 
++    m_retryTimer.stop();
+     setLoading(true);
+ 
+     // Check whether it is cached already...
+@@ -94,6 +97,9 @@
+         connect(pluginResult.plugin, &PotdProvider::error, this, &PotdClient::slotError);
+     } else {
+         qCWarning(WALLPAPERPOTD) << "Error loading PoTD plugin:" << pluginResult.errorString;
++        setLoading(false);
++        scheduleRetry();
++        Q_EMIT done(this, false);
+     }
+ }
+ 
+@@ -109,6 +115,8 @@
+ 
+ void PotdClient::slotFinished(PotdProvider *provider, const QImage &image)
+ {
++    m_retryTimer.stop();
++    m_retrySeconds = 5;
+     setInfoUrl(provider->infoUrl());
+     setRemoteUrl(provider->remoteUrl());
+     setTitle(provider->title());
+@@ -143,7 +151,16 @@
+                              << "failed to fetch the remote wallpaper. Please check your Internet connection or system date.";
+     provider->deleteLater();
+     setLoading(false);
++    scheduleRetry();
+     Q_EMIT done(this, false);
++}
 +
-+target_compile_options(envcan PRIVATE -fexceptions)
++void PotdClient::scheduleRetry()
++{
++    // Initial loads bypass PotdEngine::updateSource(), so engine timers alone
++    // cannot recover a failed first download. Retry in the client itself.
++    m_retryTimer.start(std::chrono::seconds(m_retrySeconds));
++    m_retrySeconds = qMin(m_retrySeconds * 2, 60);
+ }
+ 
+ void PotdClient::slotCached(const QString &localPath)
+--- a/wallpapers/potd/plugins/potdengine.h
++++ b/wallpapers/potd/plugins/potdengine.h
+@@ -64,6 +64,10 @@
+     void setTitle(const QString &title);
+     void setAuthor(const QString &author);
+ 
++    QTimer m_retryTimer;
++    int m_retrySeconds = 5;
++    void scheduleRetry();
++
+     QString m_identifier;
+     QVariantList m_args;
+     int m_doesUpdateOverMeteredConnection = 0;
