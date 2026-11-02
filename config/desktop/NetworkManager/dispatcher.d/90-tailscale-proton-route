@@ -1,0 +1,76 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+# Route Tailscale's LinuxBypassMark through Proton's active tunnel. Tailscale
+# installs an earlier lookup-main rule for this mark; Proton's route policy is
+# later, and its main-table default points at the kill-switch interface.
+
+readonly mark='0x80000/0xff0000'
+
+apply_family() {
+    local family="$1"
+    local tailscale_priority proton_table desired_priority managed_rules
+
+    tailscale_priority=$(
+        ip "$family" -o rule show |
+            awk -v mark="$mark" '
+                index($0, "fwmark " mark) && /lookup main/ {
+                    split($1, fields, ":")
+                    print fields[1]
+                    exit
+                }
+            '
+    )
+    if [[ -z "$tailscale_priority" ]]; then
+        tailscale_priority=5210
+    fi
+    desired_priority=$((tailscale_priority - 1))
+
+    proton_table=$(
+        ip "$family" -o rule show |
+            awk '$0 ~ /not from all fwmark/ && $0 ~ /lookup/ { print $NF; exit }'
+    )
+
+    if [[ -n "$proton_table" ]] &&
+        ! ip "$family" route show table "$proton_table" default |
+            grep -Eq '^default dev proton0([[:space:]]|$)'; then
+        proton_table=""
+    fi
+
+    managed_rules=$(
+        ip "$family" -o rule show |
+            awk -v mark="$mark" -v first_tailscale_priority="$tailscale_priority" '
+                index($0, "fwmark " mark) {
+                    split($1, fields, ":")
+                    if (fields[1] + 0 >= 5200 &&
+                        fields[1] + 0 < first_tailscale_priority + 0 &&
+                        $NF ~ /^[0-9]+$/) {
+                        print fields[1], $NF
+                    }
+                }
+            '
+    )
+
+    if [[ -n "$proton_table" && "$managed_rules" == "$desired_priority $proton_table" ]]; then
+        return 0
+    fi
+
+    if [[ -n "$managed_rules" ]]; then
+        while read -r existing_priority existing_table; do
+            ip "$family" rule del priority "$existing_priority" fwmark "$mark" table "$existing_table"
+        done <<< "$managed_rules"
+    fi
+
+    if [[ -n "$proton_table" ]]; then
+        ip "$family" rule add priority "$desired_priority" fwmark "$mark" table "$proton_table"
+    fi
+}
+
+# The Proton WireGuard interface is proton0 on this desktop. The dispatcher
+# runs after its route and policy-rule changes are applied.
+if [[ "${1:-}" != "proton0" ]]; then
+    exit 0
+fi
+
+apply_family -4
+apply_family -6

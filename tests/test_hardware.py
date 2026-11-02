@@ -241,6 +241,25 @@ class HardwareTests(unittest.TestCase):
                 config,
             )
 
+    def test_tailscale_proton_route_dispatcher_is_installed_executable(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(
+                desktop_io,
+                "build_path",
+                side_effect=lambda path: root / path.lstrip("/"),
+            ):
+                desktop_io._setup_tailscale_proton_route()
+
+            script = (
+                root
+                / "etc/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+            )
+            self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+            self.assertIn("LinuxBypassMark", script.read_text())
+            self.assertIn("apply_family -4", script.read_text())
+            self.assertIn("apply_family -6", script.read_text())
+
     def test_ananicy_rule_keeps_qbittorrent_at_normal_io_priority(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

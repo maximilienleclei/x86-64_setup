@@ -81,6 +81,23 @@ def _disable_external_wifi() -> None:
     write_file(config_path, source_path.read_text())
 
 
+def _setup_tailscale_proton_route() -> None:
+    """Keep Tailscale's marked transport sockets inside Proton's tunnel.
+
+    Tailscale's Linux bypass mark otherwise follows the main-table default,
+    which Proton points at its kill-switch interface. A NetworkManager
+    dispatcher rule sends only that mark through Proton's active route table.
+    """
+    source_path = (
+        Path(__file__).resolve().parents[1]
+        / "config/desktop/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+    )
+    target_path = build_path(
+        "/etc/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+    )
+    write_file(target_path, source_path.read_text(), mode=0o755)
+
+
 def _disable_external_autosuspend() -> None:
     """Keep the Edimax Bluetooth/Wi-Fi USB device awake on the desktop.
 
