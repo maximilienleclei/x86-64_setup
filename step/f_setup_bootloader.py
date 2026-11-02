@@ -8,9 +8,10 @@ INITCPIO_DIR = PROJECT_ROOT / "config/initcpio"
 
 def f_setup_bootloader(main_disk: str, kernel: str) -> None:
     """Set up systemd-boot, its Arch entry, and the build's initramfs."""
-    chroot("bootctl install")
+    # Install systemd-boot only when publishing the completed build.
     _configure_loader()
     _create_boot_entry(main_disk, kernel)
+    _configure_boot_fstab(main_disk)
     _install_impermanence_hooks()
     _configure_mkinitcpio()
     chroot("mkinitcpio -P")
@@ -92,3 +93,20 @@ def _configure_mkinitcpio() -> None:
     mkinitcpio_conf = build_path("/etc/mkinitcpio.conf")
     run_cmd(f"sed -i 's/^MODULES=.*/MODULES=(fat vfat)/' {mkinitcpio_conf}")
     run_cmd(f"sed -i 's/^HOOKS=.*/HOOKS=({hooks})/' {mkinitcpio_conf}")
+
+
+def _configure_boot_fstab(main_disk: str) -> None:
+    """The ESP is absent from genfstab because /boot is staged in @build."""
+    import subprocess
+
+    boot_uuid = subprocess.check_output(
+        ["blkid", "-s", "UUID", "-o", "value", get_partition(main_disk, 1)],
+        text=True,
+    ).strip()
+    if not boot_uuid:
+        raise RuntimeError("Cannot identify EFI partition for /etc/fstab")
+    fstab = build_path("/etc/fstab")
+    lines = [line for line in fstab.read_text().splitlines()
+             if len(line.split()) < 2 or line.split()[1] != "/boot"]
+    lines.append(f"UUID={boot_uuid} /boot vfat defaults 0 2")
+    write_file(fstab, "\n".join(lines) + "\n")

@@ -215,7 +215,7 @@ if __name__ == "__main__":
         )
 
         success = True
-        logger.info(f"Arch {mode} complete!")
+        logger.info(f"Arch {mode} build complete; finalizing boot files")
     finally:
         # The cleanup step unmounts /mnt/build and uses fuser against it, so
         # close the target-mounted transcript before cleanup starts.
@@ -224,6 +224,6 @@ if __name__ == "__main__":
             if mode == "install":
                 z_cleanup(config.main_disk, success=success)
             else:
-                z_cleanup(success=success)
+                z_cleanup(success=success, boot_disk=config.main_disk)
         finally:
             finish_build_logging()

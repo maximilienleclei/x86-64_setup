@@ -11,10 +11,10 @@ _CACHYOS_BOOTSTRAP_CONFIG = bootstrap._CACHYOS_BOOTSTRAP_CONFIG
 
 def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     """Install base system via pacstrap with host-specific pacman configuration."""
+    if (BUILD_ROOT / "boot").is_mount():
+        raise RuntimeError("Refusing to build with a mounted /boot; the live ESP must stay untouched")
     _copy_package_configs(hostname)
-    # @build is a fresh subvolume while /boot is a persistent ESP. Clear the
-    # previous package-owned files before pacstrap installs the new kernel.
-    run_cmd(f"rm -rf {BUILD_ROOT}/boot/*")
+    # /boot is staged in the fresh @build; never clear the working ESP.
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")
     # Filter genfstab to only include core mounts (/, /persist, /boot)

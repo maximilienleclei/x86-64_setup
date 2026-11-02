@@ -1,7 +1,7 @@
 import logging
+from pathlib import Path
 from typing import Literal
 from util.shell import run_cmd, BUILD_ROOT
-from util.misc import get_partition
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +39,15 @@ def _create_initial_subvolumes(btrfs_root: str) -> None:
 
 def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
     """Prepare subvolumes for a rebuild (clean up leftovers, recreate @build)."""
+    # An interrupted publication needs recovery before another build may start.
+    if (Path(btrfs_root) / ".arch-setup-boot-backup").exists():
+        raise RuntimeError("Unfinished boot publication: recover .arch-setup-boot-backup before updating")
     # Delete @build if it exists (in case previous rebuild was interrupted)
     run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@build", exit_on_non_zero_returncode=False)
     # Delete @clean.old if it exists (in case previous rebuild was interrupted during promotion)
     run_cmd(f"btrfs subvolume delete -R -c {btrfs_root}/@clean.old", exit_on_non_zero_returncode=False)
+    # Remove a leftover unpublished snapshot only after checking recovery state.
+    run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@clean.next", exit_on_non_zero_returncode=False)
     # Recreate @build for rebuild
     run_cmd(f"btrfs subvolume create {btrfs_root}/@build")
     # Create @storage if it doesn't exist (may be missing from older installs)
@@ -50,7 +55,7 @@ def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
 
 
 def _mount_build_environment(main_disk: str) -> None:
-    """Mount the build environment with @build, @persist, and boot partitions."""
+    """Stage /boot inside @build so failed builds cannot change the real ESP."""
     BUILD_ROOT.mkdir(parents=True, exist_ok=True)
     run_cmd(f"mount -o compress=zstd:1,discard=async,noatime,subvol=@build /dev/mapper/root {BUILD_ROOT}")
     run_cmd(f"mount --make-rprivate {BUILD_ROOT}")
@@ -61,4 +66,4 @@ def _mount_build_environment(main_disk: str) -> None:
 
     boot_dir = BUILD_ROOT / "boot"
     boot_dir.mkdir(parents=True, exist_ok=True)
-    run_cmd(f"mount {get_partition(main_disk, 1)} {boot_dir}")
+    # Do not mount the shared EFI partition here. Publish only after success.
