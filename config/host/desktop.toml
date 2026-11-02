@@ -8,8 +8,8 @@ gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
-# Apollo's KMS monitor 2 is the primary HDMI-A-1 output on this three-display
-# desktop. Keep streaming aligned with the display used by the desktop profile.
+# Apollo's KMS monitor 2 selects HDMI-A-1 independently of Plasma's primary
+# display. The local primary display is the AOC on DP-1.
 apollo_output_name = "2"
 
 [packages]

@@ -1,4 +1,5 @@
-PANEL_SETUP_SCRIPT = r'''const requestedScreen = ${target_screen};
+PANEL_SETUP_SCRIPT = r'''const connectorScreen = screenForConnector("${target_output}");
+const requestedScreen = connectorScreen >= 0 ? connectorScreen : ${target_screen};
 const targetScreen = Math.min(
     Math.max(requestedScreen, 0),
     Math.max(screenCount - 1, 0)
@@ -57,7 +58,8 @@ if (created) {
 panel.reloadConfig();
 '''
 
-PANEL_HEALTH_SCRIPT = r'''const requestedScreen = ${target_screen};
+PANEL_HEALTH_SCRIPT = r'''const connectorScreen = screenForConnector("${target_output}");
+const requestedScreen = connectorScreen >= 0 ? connectorScreen : ${target_screen};
 const targetScreen = Math.min(
     Math.max(requestedScreen, 0),
     Math.max(screenCount - 1, 0)

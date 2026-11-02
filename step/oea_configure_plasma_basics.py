@@ -18,6 +18,13 @@ def _setup_plasma_basics(
     write_file_fn=write_file,
 ) -> None:
     """Configure core KDE preferences and the first-login wallpaper update."""
+    # The notification tray can no longer reliably infer the screen corner
+    # from its nested containment after Plasma's tray changes.
+    chroot_fn(
+        f"sudo -u {username} kwriteconfig6 --file plasmanotifyrc "
+        "--group Notifications --key PopupPosition BottomRight"
+    )
+
     # Always show hidden files in Dolphin.
     chroot_fn(
         f"sudo -u {username} kwriteconfig6 --file dolphinrc "

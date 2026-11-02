@@ -66,6 +66,8 @@ class PlasmaPanelRepairTests(unittest.TestCase):
         self.assertIn('readonly target_output="DP-1"', repair_script)
         self.assertIn("new Panel", repair_script)
         self.assertIn('panel.addWidget("org.kde.plasma.icontasks")', repair_script)
+        self.assertIn('screenForConnector("${target_output}")', repair_script)
+        self.assertIn('output.$target_output.priority.1', display_ready_script)
         self.assertIn("panel.screen = targetScreen;", repair_script)
         self.assertIn('panel.location = "bottom";', repair_script)
         self.assertIn("panel.floating = false;", repair_script)

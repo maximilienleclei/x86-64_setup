@@ -76,9 +76,15 @@ print(("yes" if target_present else "no") + "|" + signature)
 
 topology_signature=""
 stable_samples=0
+primary_configured=no
 for attempt in {1..20}; do
     state=""
     if load_display_environment; then
+        if [[ -n "$target_output" && "$primary_configured" == no ]]; then
+            if /usr/bin/kscreen-doctor "output.$target_output.priority.1" >/dev/null 2>&1; then
+                primary_configured=yes
+            fi
+        fi
         state="$(topology_signature || true)"
     fi
     if [[ "$state" == *"|"* ]]; then
