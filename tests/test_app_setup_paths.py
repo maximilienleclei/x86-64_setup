@@ -169,6 +169,29 @@ class AppSetupPathTests(unittest.TestCase):
                 (home / "cloud/Dropbox/consume/play/digital/self/RetroArch").is_dir()
             )
 
+    def test_retroarch_migration_preserves_conflicts_and_local_backup(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            local = home / "app/RetroArch/.config/retroarch"
+            shared = home / app_data._RETROARCH_DATA_RELATIVE_PATH
+            (local / "saves").mkdir(parents=True)
+            (shared / "saves").mkdir(parents=True)
+            (local / "retroarch.cfg").write_text("old settings")
+            (shared / "retroarch.cfg").write_text("shared settings")
+            (local / "saves/game.srm").write_text("local save")
+            (local / "saves/conflict.srm").write_text("old save")
+            (shared / "saves/conflict.srm").write_text("shared save")
+            with patch.object(app_data, "user_home", return_value=home):
+                app_data._setup_retroarch("max")
+                app_data._setup_retroarch("max")
+            self.assertTrue(local.is_symlink())
+            self.assertEqual((shared / "retroarch.cfg").read_text(), "shared settings")
+            self.assertEqual((shared / "saves/game.srm").read_text(), "local save")
+            self.assertEqual((shared / "saves/conflict.srm").read_text(), "shared save")
+            backup = local.with_name("retroarch.local-backup")
+            self.assertEqual((backup / "retroarch.cfg").read_text(), "old settings")
+            self.assertEqual((backup / "saves/conflict.srm").read_text(), "old save")
+
     def test_apollo_state_is_migrated_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"

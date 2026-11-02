@@ -67,10 +67,32 @@ def _setup_retroarch(username: str) -> None:
         if not app_data.is_dir():
             raise RuntimeError(f"Cannot use RetroArch data path: {app_data}")
         if any(app_data.iterdir()):
-            raise RuntimeError(
-                f"Cannot link RetroArch data: local state already exists at {app_data}"
+            backup = app_data.with_name("retroarch.local-backup")
+            if backup.exists() or backup.is_symlink():
+                raise RuntimeError(f"RetroArch migration backup already exists: {backup}")
+
+            def keep_shared_settings(source, names):
+                relative = Path(source).relative_to(app_data)
+                destination = shared_data / relative
+                return [
+                    name for name in names
+                    if ((destination / name).exists() or (destination / name).is_symlink())
+                    and not (
+                        (Path(source) / name).is_dir()
+                        and not (Path(source) / name).is_symlink()
+                        and (destination / name).is_dir()
+                        and not (destination / name).is_symlink()
+                    )
+                ]
+
+            # Shared settings win conflicts; retain all original local state.
+            shutil.copytree(
+                app_data, shared_data, dirs_exist_ok=True,
+                symlinks=True, ignore=keep_shared_settings,
             )
-        app_data.rmdir()
+            app_data.rename(backup)
+        else:
+            app_data.rmdir()
 
     app_data.parent.mkdir(parents=True, exist_ok=True)
     app_data.symlink_to(expected_target, target_is_directory=True)
