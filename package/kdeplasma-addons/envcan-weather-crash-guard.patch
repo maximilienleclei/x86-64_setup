@@ -1,9 +1,13 @@
 --- a/applets/weather/ions/envcan/ion_envcan.cpp
 +++ b/applets/weather/ions/envcan/ion_envcan.cpp
-@@ -21,0 +22,2 @@
+@@ -11,3 +11,5 @@
+ #include "envcan_debug.h"
+ 
 +#include <exception>
 +
-@@ -466,0 +469,9 @@
+ #include <KIO/TransferJob>
+@@ -353,2 +353,11 @@
+ 
 +void EnvCanadaIon::abortForecast(const char *reason)
 +{
 +    qCWarning(WEATHER::ION::ENVCAN) << reason;
@@ -13,7 +17,10 @@
 +    clearForecastData();
 +}
 +
-@@ -592 +603,7 @@
+ void EnvCanadaIon::fetchForecast(std::shared_ptr<QPromise<std::shared_ptr<Forecast>>> promise, const QString &placeInfo)
+@@ -413,3 +422,9 @@
+     m_weatherData->shortTerritoryName = m_territoryName;
+ 
 -    getWeatherData();
 +    try {
 +        getWeatherData();
@@ -22,37 +29,40 @@
 +    } catch (...) {
 +        abortForecast("Discarding Environment Canada forecast after an unknown exception");
 +    }
-@@ -661 +678,6 @@
--        qCWarning(WEATHER::ION::ENVCAN) << "Too many requests to find the weather URL";
-+        abortForecast("Too many requests to find the Environment Canada weather URL");
+@@ -509,2 +518,7 @@
+     // 2. When we know the hour folder, we check for the weather report files
++    if (!info.hours.isEmpty() && (info.hourIndex < 0 || info.hourIndex >= info.hours.size())) {
++        abortForecast("Environment Canada did not publish a weather report in the available hour directories");
 +        return;
 +    }
 +
-+    if (!info.hours.isEmpty() && (info.hourIndex < 0 || info.hourIndex >= info.hours.size())) {
-+        abortForecast("Environment Canada did not publish a weather report in the available hour directories");
-@@ -696 +718 @@
+     if (!info.hours.isEmpty()) {
+@@ -522,16 +522,22 @@
 -    if (m_forecastPromise->isCanceled()) {
-+    if (!m_forecastPromise || !m_xmlForecast) {
-@@ -700,3 +722,4 @@
+-        return;
+-    }
+-
 -    if (data.isEmpty()) {
 -        return;
 -    }
-+    try {
-+        if (m_forecastPromise->isCanceled()) {
-+            return;
-+        }
-@@ -704,6 +727,3 @@
+-
 -    // Remove the HTML doctype line from XML parsing
 -    if (data.startsWith("<!DOCTYPE"_ba)) {
 -        int newLinePos = data.indexOf('\n');
 -        m_xmlForecast->addData(QByteArrayView(data).slice(newLinePos + 1));
 -        return;
 -    }
-+        if (data.isEmpty()) {
+-
+-    m_xmlForecast->addData(data);
++    if (!m_forecastPromise || !m_xmlForecast) {
++        return;
++    }
++
++    try {
++        if (m_forecastPromise->isCanceled() || data.isEmpty()) {
 +            return;
 +        }
-@@ -711 +731,13 @@
--    m_xmlForecast->addData(data);
++
 +        // Remove the HTML doctype line from XML parsing
 +        if (data.startsWith("<!DOCTYPE"_ba)) {
 +            int newLinePos = data.indexOf('\n');
@@ -66,26 +76,26 @@
 +    } catch (...) {
 +        abortForecast("Discarding Environment Canada weather response after an unknown exception");
 +    }
-@@ -716,3 +748 @@
+@@ -540,13 +546,17 @@
 -    if (m_forecastPromise->isCanceled()) {
 -        m_forecastPromise->finish();
 -        clearForecastData();
-+    if (!m_forecastPromise || !m_xmlForecast) {
-@@ -722,5 +752,6 @@
+-        return;
+-    }
+-
 -    if (job->error()) {
 -        m_forecastPromise->finish();
 -        clearForecastData();
 -        return;
 -    }
-+    try {
-+        if (m_forecastPromise->isCanceled()) {
-+            m_forecastPromise->finish();
-+            clearForecastData();
-+            return;
-+        }
-@@ -728 +759,12 @@
+-
 -    readXMLData(*m_xmlForecast);
-+        if (job->error()) {
++    if (!m_forecastPromise || !m_xmlForecast) {
++        return;
++    }
++
++    try {
++        if (m_forecastPromise->isCanceled() || job->error()) {
 +            m_forecastPromise->finish();
 +            clearForecastData();
 +            return;
@@ -99,12 +109,15 @@
 +    }
 --- a/applets/weather/ions/envcan/ion_envcan.h
 +++ b/applets/weather/ions/envcan/ion_envcan.h
-@@ -210,0 +211 @@
+@@ -170,1 +170,2 @@
 +    void abortForecast(const char *reason);
+     void getWeatherData();
 --- a/applets/weather/ions/envcan/CMakeLists.txt
 +++ b/applets/weather/ions/envcan/CMakeLists.txt
-@@ -10,0 +11,4 @@
-+# The provider must catch allocation failures raised by Qt while parsing
-+# transiently incomplete Environment Canada directory listings.
-+target_compile_options(envcan PRIVATE -fexceptions)
+@@ -20,4 +20,6 @@
+ target_link_libraries(envcan PRIVATE
+     plasmaweatherion
+     KF6::KIOCore
+ )
 +
++target_compile_options(envcan PRIVATE -fexceptions)
