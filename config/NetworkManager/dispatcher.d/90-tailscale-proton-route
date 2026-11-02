@@ -66,8 +66,8 @@ apply_family() {
     fi
 }
 
-# The Proton WireGuard interface is proton0 on this desktop. The dispatcher
-# runs after its route and policy-rule changes are applied.
+# Proton's WireGuard interface is proton0 on these hosts. NetworkManager runs
+# this dispatcher after the interface's route and policy-rule changes apply.
 if [[ "${1:-}" != "proton0" ]]; then
     exit 0
 fi

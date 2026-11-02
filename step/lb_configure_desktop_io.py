@@ -90,7 +90,7 @@ def _setup_tailscale_proton_route() -> None:
     """
     source_path = (
         Path(__file__).resolve().parents[1]
-        / "config/desktop/NetworkManager/dispatcher.d/90-tailscale-proton-route"
+        / "config/NetworkManager/dispatcher.d/90-tailscale-proton-route"
     )
     target_path = build_path(
         "/etc/NetworkManager/dispatcher.d/90-tailscale-proton-route"
