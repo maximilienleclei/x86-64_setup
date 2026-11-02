@@ -143,6 +143,8 @@ CURRENT_DIRS=(
 # Check if path is a configured directory
 is_configured() {{
     local path="$1"
+    # The initramfs restores this file before the regular bind mounts.
+    [[ "$path" == /etc/machine-id ]] && return 0
     for configured in "${{CURRENT_DIRS[@]}}"; do
         [[ "$path" == "$configured" ]] && return 0
     done
@@ -152,6 +154,7 @@ is_configured() {{
 # Check if path is an ancestor of any configured directory
 is_ancestor_of_configured() {{
     local path="$1"
+    [[ "/etc/machine-id" == "$path"/* ]] && return 0
     for configured in "${{CURRENT_DIRS[@]}}"; do
         [[ "$configured" == "$path"/* ]] && return 0
     done

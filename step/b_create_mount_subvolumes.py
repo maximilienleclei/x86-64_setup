@@ -1,4 +1,6 @@
 import logging
+import re
+import uuid
 from pathlib import Path
 from typing import Literal
 from util.shell import run_cmd, BUILD_ROOT
@@ -21,6 +23,8 @@ def b_create_mount_subvolumes(main_disk: str, mode: SubvolumeMode = "install") -
         _create_initial_subvolumes(btrfs_root)
     elif mode == "update":
         _prepare_rebuild_subvolumes(btrfs_root)
+
+    _preserve_machine_identity(Path(btrfs_root), mode)
 
     run_cmd(f"umount {btrfs_root}")
     run_cmd(f"rm -r {btrfs_root}")
@@ -71,3 +75,28 @@ def _mount_build_environment(main_disk: str) -> None:
     boot_dir = BUILD_ROOT / "boot"
     boot_dir.mkdir(parents=True, exist_ok=True)
     # Do not mount the shared EFI partition here. Publish only after success.
+
+
+def _preserve_machine_identity(root: Path, mode: SubvolumeMode) -> None:
+    """Seed the build and boot restore source with one stable machine ID."""
+    persistent = root / "@persist/etc/machine-id"
+    installed = root / "@/etc/machine-id"
+    if persistent.exists():
+        identity = persistent.read_text().strip()
+    elif mode == "update":
+        # Read the installed target, never the identity of an install USB.
+        identity = installed.read_text().strip()
+    else:
+        identity = uuid.uuid4().hex
+    if not re.fullmatch(r"[0-9a-f]{32}", identity) or identity == "0" * 32:
+        raise RuntimeError("Invalid machine ID; refusing to replace the machine identity")
+    if not persistent.exists():
+        persistent.parent.mkdir(parents=True, exist_ok=True)
+        persistent.write_text(identity + "\n")
+        persistent.chmod(0o444)
+    build_identity = root / "@build/etc/machine-id"
+    build_identity.parent.mkdir(parents=True, exist_ok=True)
+    staged = build_identity.with_name("machine-id.arch-setup")
+    staged.write_text(identity + "\n")
+    staged.chmod(0o444)
+    staged.replace(build_identity)
