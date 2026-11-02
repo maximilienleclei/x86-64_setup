@@ -1,0 +1,143 @@
+[
+  {
+    "data": [
+      {
+        "abmLevel": 0,
+        "allowDdcCi": true,
+        "allowSdrSoftwareBrightness": false,
+        "autoBrightnessCurve": [
+          [
+            0,
+            1
+          ]
+        ],
+        "autoRotation": "InTabletMode",
+        "automaticBrightness": false,
+        "brightness": 1,
+        "colorPowerTradeoff": "PreferEfficiency",
+        "colorProfileSource": "sRGB",
+        "connectorName": "eDP-1",
+        "detectedDdcCi": false,
+        "edidHash": "e578d4601b34bc846646651ccfc5544e",
+        "edidIdentifier": "SDC 16923 0 0 2024 0",
+        "edrPolicy": "always",
+        "hdrColorProfileSource": "EDID",
+        "hdrIccProfilePath": "",
+        "highDynamicRange": false,
+        "iccProfilePath": "",
+        "maxBitsPerColor": 0,
+        "mode": {
+          "cvt": {
+            "clock": 1140481,
+            "flags": 10,
+            "hdisplay": 2560,
+            "hskew": 0,
+            "hsyncEnd": 2600,
+            "hsyncStart": 2568,
+            "htotal": 2640,
+            "vdisplay": 1600,
+            "vscan": 0,
+            "vsyncEnd": 1736,
+            "vsyncStart": 1728,
+            "vtotal": 1800
+          },
+          "flags": 1
+        },
+        "overscan": 0,
+        "rgbRange": "Automatic",
+        "scale": 1.25,
+        "sdrBrightness": 200,
+        "sdrGamutWideness": 0,
+        "sharpness": 0,
+        "transform": "Normal",
+        "uuid": "d12555f6-2cfd-49a4-b96b-c0406c341ac7",
+        "vrrPolicy": "Never",
+        "wideColorGamut": false
+      },
+      {
+        "abmLevel": 0,
+        "allowDdcCi": true,
+        "allowSdrSoftwareBrightness": true,
+        "autoBrightnessCurve": [
+          [
+            0,
+            1
+          ]
+        ],
+        "autoRotation": "InTabletMode",
+        "automaticBrightness": false,
+        "brightness": 1,
+        "colorPowerTradeoff": "PreferEfficiency",
+        "colorProfileSource": "sRGB",
+        "connectorName": "HDMI-A-1",
+        "detectedDdcCi": false,
+        "edidHash": "8c71fdab59b42882d7fe5b0fbce22c2a",
+        "edidIdentifier": "SNY 58373 16843009 1 2021 0",
+        "edrPolicy": "always",
+        "hdrColorProfileSource": "EDID",
+        "hdrIccProfilePath": "",
+        "highDynamicRange": true,
+        "iccProfilePath": "",
+        "maxBitsPerColor": 0,
+        "mode": {
+          "cvt": {
+            "clock": 1186810,
+            "flags": 5,
+            "hdisplay": 3840,
+            "hskew": 0,
+            "hsyncEnd": 4104,
+            "hsyncStart": 4016,
+            "htotal": 4400,
+            "vdisplay": 2160,
+            "vscan": 0,
+            "vsyncEnd": 2178,
+            "vsyncStart": 2168,
+            "vtotal": 2250
+          },
+          "flags": 0
+        },
+        "overscan": 0,
+        "rgbRange": "Automatic",
+        "scale": 3,
+        "sdrBrightness": 500,
+        "sdrGamutWideness": 0,
+        "sharpness": 0,
+        "transform": "Normal",
+        "uuid": "6d74963d-b061-406d-86e5-bdd75cca3e2c",
+        "vrrPolicy": "Automatic",
+        "wideColorGamut": false
+      }
+    ],
+    "name": "outputs"
+  },
+  {
+    "data": [
+      {
+        "lidClosed": false,
+        "outputs": [
+          {
+            "enabled": false,
+            "outputIndex": 0,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "priority": 1,
+            "replicationSource": ""
+          },
+          {
+            "enabled": true,
+            "outputIndex": 1,
+            "position": {
+              "x": 2048,
+              "y": 0
+            },
+            "priority": 1,
+            "replicationSource": ""
+          }
+        ]
+      }
+    ],
+    "name": "setups"
+  }
+]
