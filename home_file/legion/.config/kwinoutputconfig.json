@@ -67,7 +67,7 @@
         "autoRotation": "InTabletMode",
         "automaticBrightness": false,
         "brightness": 1,
-        "colorPowerTradeoff": "PreferEfficiency",
+        "colorPowerTradeoff": "PreferAccuracy",
         "colorProfileSource": "sRGB",
         "connectorName": "HDMI-A-1",
         "detectedDdcCi": false,
@@ -78,7 +78,8 @@
         "hdrIccProfilePath": "",
         "highDynamicRange": true,
         "iccProfilePath": "",
-        "maxBitsPerColor": 0,
+        "maxBitsPerColor": 10,
+        "maxPeakBrightnessOverride": 1950,
         "mode": {
           "cvt": {
             "clock": 1186810,
@@ -99,13 +100,13 @@
         "overscan": 0,
         "rgbRange": "Automatic",
         "scale": 3,
-        "sdrBrightness": 500,
+        "sdrBrightness": 1400,
         "sdrGamutWideness": 0,
         "sharpness": 0,
         "transform": "Normal",
         "uuid": "6d74963d-b061-406d-86e5-bdd75cca3e2c",
         "vrrPolicy": "Automatic",
-        "wideColorGamut": false
+        "wideColorGamut": true
       }
     ],
     "name": "outputs"
