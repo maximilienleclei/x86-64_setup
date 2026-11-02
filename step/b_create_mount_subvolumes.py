@@ -43,15 +43,19 @@ def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
     if (Path(btrfs_root) / ".arch-setup-boot-backup").exists():
         raise RuntimeError("Unfinished boot publication: recover .arch-setup-boot-backup before updating")
     # Delete @build if it exists (in case previous rebuild was interrupted)
-    run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@build", exit_on_non_zero_returncode=False)
+    if (Path(btrfs_root) / "@build").exists():
+        run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@build")
     # Delete @clean.old if it exists (in case previous rebuild was interrupted during promotion)
-    run_cmd(f"btrfs subvolume delete -R -c {btrfs_root}/@clean.old", exit_on_non_zero_returncode=False)
+    if (Path(btrfs_root) / "@clean.old").exists():
+        run_cmd(f"btrfs subvolume delete -R -c {btrfs_root}/@clean.old")
     # Remove a leftover unpublished snapshot only after checking recovery state.
-    run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@clean.next", exit_on_non_zero_returncode=False)
+    if (Path(btrfs_root) / "@clean.next").exists():
+        run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@clean.next")
     # Recreate @build for rebuild
     run_cmd(f"btrfs subvolume create {btrfs_root}/@build")
     # Create @storage if it doesn't exist (may be missing from older installs)
-    run_cmd(f"btrfs subvolume create {btrfs_root}/@storage", exit_on_non_zero_returncode=False)
+    if not (Path(btrfs_root) / "@storage").exists():
+        run_cmd(f"btrfs subvolume create {btrfs_root}/@storage")
 
 
 def _mount_build_environment(main_disk: str) -> None:
