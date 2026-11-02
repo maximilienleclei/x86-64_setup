@@ -22,11 +22,9 @@ retroarch = [
     "libretro-flycast", # Flycast (Dreamcast)
     "libretro-ppsspp", # PPSSPP (PSP)
     "libretro-dolphin", # Dolphin (GameCube/Wii)
-    # Desktop/Legion-safe: the 3DS core needs more headroom than the Deck provides.
-    # libretro-lrps2-git is temporarily excluded because its current upstream
-    # source requires a generated file that the AUR build recipe does not make.
-    "rust", # Use Arch's configured toolchain when building Cubeb for Azahar
-    "libretro-azahar-git", # Azahar (3DS, AUR; both split packages refresh every 30 days)
+    # Desktop/Legion-safe: the PS2 and 3DS cores need more headroom than the Deck provides.
+    "libretro-lrps2-git", # LRPS2 (PS2)
+    "libretro-azahar", # Azahar (3DS, AUR release package)
 ]
 
 # Dedicated emulators for systems without an appropriate RetroArch core.

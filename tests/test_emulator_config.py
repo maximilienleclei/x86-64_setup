@@ -1,6 +1,4 @@
-import tomllib
 import unittest
-from pathlib import Path
 
 from config.loader import load_config
 
@@ -14,25 +12,31 @@ class EmulatorConfigTests(unittest.TestCase):
                 packages = set(load_config(hostname).packages.extra)
                 self.assertTrue(expected <= packages)
 
-    def test_broken_lrps2_package_is_excluded(self) -> None:
-        config_path = Path(__file__).parents[1] / "config/emulator.toml"
-        with config_path.open("rb") as stream:
-            emulator_config = tomllib.load(stream)
-
-        self.assertNotIn("libretro-lrps2-git", emulator_config["retroarch"])
-
-    def test_full_azahar_hosts_install_rust_before_azahar(self) -> None:
+    def test_lrps2_is_installed_on_full_hosts_only(self) -> None:
         for hostname in ("desktop", "legion"):
             with self.subTest(hostname=hostname):
                 packages = load_config(hostname).packages.extra
-                self.assertLess(
-                    packages.index("rust"),
-                    packages.index("libretro-azahar-git"),
-                )
+                self.assertIn("libretro-lrps2-git", packages)
 
         for hostname in ("macbook", "deck"):
             with self.subTest(hostname=hostname):
-                self.assertNotIn("rust", load_config(hostname).packages.extra)
+                packages = load_config(hostname).packages.extra
+                self.assertNotIn("libretro-lrps2-git", packages)
+
+    def test_full_azahar_hosts_install_the_release_core(self) -> None:
+        for hostname in ("desktop", "legion"):
+            with self.subTest(hostname=hostname):
+                packages = load_config(hostname).packages.extra
+                self.assertIn("libretro-azahar", packages)
+                self.assertNotIn("libretro-azahar-git", packages)
+                self.assertNotIn("rust", packages)
+
+        for hostname in ("macbook", "deck"):
+            with self.subTest(hostname=hostname):
+                self.assertNotIn(
+                    "libretro-azahar",
+                    load_config(hostname).packages.extra,
+                )
 
 
 if __name__ == "__main__":
