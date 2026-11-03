@@ -1,2 +1,3 @@
 [Libinput][1133][16461][Logitech K400 Plus]
 NaturalScroll=true
+ScrollFactor=0.25
