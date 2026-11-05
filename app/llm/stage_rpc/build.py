@@ -77,8 +77,13 @@ def main():
     run('c++','-std=c++17','-O2',HERE/'smoke.cpp','-I',source/'ggml/include','-I',source/'ggml/src',
         '-L',ROOT/'stage-build-vulkan/bin','-Wl,-rpath,'+str(ROOT/'stage-build-vulkan/bin'),
         '-lggml','-lggml-rpc','-lggml-cpu','-lggml-base','-o',ROOT/'stage-smoke')
+    run('c++','-std=c++17','-O2',HERE/'vulkan_staging_smoke.cpp','-I',source/'ggml/include',
+        '-L',ROOT/'stage-build-vulkan/bin','-Wl,-rpath,'+str(ROOT/'stage-build-vulkan/bin'),
+        '-lggml','-lggml-base','-o',ROOT/'vulkan-staging-smoke')
+    run('c++','-std=c++17','-O2',HERE/'stage_codec_smoke.cpp','-I',source/'ggml/src/ggml-rpc',
+        '-llz4','-o',ROOT/'stage-codec-smoke')
     receipt={'base_revision':revision,'patch_sha256':hashlib.sha256(patch).hexdigest(),
-        'reuse_cuda':args.reuse_cuda,'protocol':77,'options':options}
+        'reuse_cuda':args.reuse_cuda,'protocol':78,'options':options}
     binary=ROOT/'stage-build-vulkan/bin/llama-server'
     receipt['server_sha256']=hashlib.sha256(binary.read_bytes()).hexdigest()
     receipt['local_libraries']={name:hashlib.sha256((ROOT/'stage-build-vulkan/bin'/name).read_bytes()).hexdigest()

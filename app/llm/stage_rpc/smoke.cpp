@@ -22,7 +22,7 @@ int main(int argc, char ** argv) {
     auto sched = ggml_backend_sched_new(backends, nullptr, 3, 2048, false, false);
     auto ctx = ggml_init({32*1024*1024, nullptr, true});
     assert(ctx);
-    constexpr int width = 1024, layers = 12;
+    constexpr int width = 16384, layers = 12;
     auto a = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, width);
     auto b = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, width);
     ggml_set_name(a, "host_a"); ggml_set_name(b, "host_b");
@@ -65,7 +65,7 @@ int main(int argc, char ** argv) {
             assert(enabled ? stage_calls()>before : stage_calls()==before);
             ggml_backend_tensor_get(result, out.data(), 0, width*sizeof(float));
             assert(std::memcmp(out.data(), reference.data(), width*sizeof(float)) == 0);
-            std::printf("round=%d stage=%d: 1024 floats exactly match\n", round, enabled);
+            std::printf("round=%d stage=%d: %d floats exactly match\n", round, enabled, width);
         }
     }
     ggml_backend_sched_free(sched);

@@ -2,6 +2,7 @@
 """Exercise Flash-Next with uncached prompts and record server timings."""
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -9,6 +10,9 @@ import time
 import urllib.request
 
 ROOT=Path('/home/max/app/llm/flash-next')
+spec=importlib.util.spec_from_file_location('trial',Path(__file__).with_name('flash_next_trial.py'))
+trial=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(trial)
 
 
 def api(path,data=None,timeout=3600):
@@ -34,11 +38,12 @@ def main():
         configuration['executable']=arguments[0]
         environment=dict(entry.split('=',1) for entry in (Path('/proc')/pid/'environ').read_bytes().decode().split('\0') if '=' in entry)
         configuration['environment']={key:environment.get(key) for key in
-            ['GGML_RPC_STAGE','GGML_RPC_STAGE_TRACE','GGML_RPC_LOCAL_COPY']}
+            ['GGML_RPC_STAGE','GGML_RPC_STAGE_TRACE','GGML_RPC_LOCAL_COPY','GGML_RPC_STAGE_COMPRESS','GGML_VK_TRIM_LOAD_STAGING']}
+        configuration['rpc_runtime']=trial.remote_runtime()
         if 'stage-build-vulkan' in arguments[0]:
             configuration['prototype_build']=json.loads((ROOT/'stage-build.json').read_text())
         for flag in ['--spec-draft-n-max','--override-tensor','--tensor-split','--n-gpu-layers',
-                '--spec-draft-device','--threads','--load-mode','--batch-size','--ubatch-size','--moe-cache-mib']:
+                '--spec-draft-device','--threads','--threads-batch','--load-mode','--batch-size','--ubatch-size','--moe-cache-mib']:
             if flag in arguments:configuration[flag]=arguments[arguments.index(flag)+1]
         configuration['--no-op-offload']='--no-op-offload' in arguments
     document=''.join(f'Module {i}: function handle_{i}(request): validate input, read record {i*7}, update cache key {i*13}, return the result. Tests cover missing records, retries, and concurrent callers.\n' for i in range(5000))

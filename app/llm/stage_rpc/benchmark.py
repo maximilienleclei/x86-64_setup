@@ -27,6 +27,9 @@ def runtime():
         ['GGML_RPC_STAGE','GGML_RPC_STAGE_TRACE','GGML_RPC_LOCAL_COPY']},
         'binary_sha256':hashlib.sha256(Path(args[0]).read_bytes()).hexdigest(),
         'libraries':{name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in libraries}}
+    result['rpc_runtime']=probe.trial.remote_runtime()
+    for key in ['GGML_RPC_STAGE_COMPRESS','GGML_VK_TRIM_LOAD_STAGING']:
+        result['environment'][key]=environment.get(key)
     if 'stage-build-vulkan' in args[0]:
         result['prototype_build']=json.loads((probe.ROOT/'stage-build.json').read_text())
     return result
@@ -65,6 +68,7 @@ def main():
     if props['default_generation_settings']['n_ctx']<50000:
         raise SystemExit('Keep at least 50K configured context for this comparison.')
     log_path=probe.ROOT/'server.log'
+    run_log_offset=log_path.stat().st_size
     inventory=''.join(f'Module {i}: handle_{i}(request) validates input, reads record {i*7}, updates cache key {i*13}, and returns the result. Tests cover missing records and retries.\n' for i in range(12))
     code='Write Python code for a bounded LRU cache with get and put methods. Use OrderedDict. Include three unittest tests: eviction, updating an existing key, and moving a hit to the most recent position. Return only code.'
     cases=[('inventory',[{'role':'user','content':inventory+'\nGive three concrete improvements to validation and testing.'}],192,None),
@@ -124,6 +128,10 @@ def main():
         print(name,json.dumps({'usage':response.get('usage'),'timings':response.get('timings'),
             'errors':len(errors),'stage_calls':len(stage)}),flush=True)
         if errors:break
+    with log_path.open() as stream:
+        stream.seek(run_log_offset);run_log=stream.read().splitlines()
+    report['run_server_errors']=[line for line in run_log if ' E ' in line or 'GGML_ASSERT' in line]
+    report['staging_trim_events']=[line for line in run_log if 'releasing load staging buffer' in line]
     if args.compare:
         reference=json.loads(args.compare.read_text())
         report['reference']=str(args.compare)
@@ -144,11 +152,15 @@ def main():
     print(path,flush=True)
     if report.get('incomplete'):raise SystemExit('Incomplete comparison; reject benchmark.')
     if any(case['server_errors'] for case in report['cases']):raise SystemExit('Server errors; reject benchmark.')
+    if report['run_server_errors']:raise SystemExit('Server errors during run/warm-up; reject benchmark.')
     if not all(case['tool_ok'] for case in report['cases']):raise SystemExit('Required tool call failed.')
     if (report['runtime']['environment'].get('GGML_RPC_STAGE')=='1'
             and report['runtime']['environment'].get('GGML_RPC_STAGE_TRACE')=='1'
             and not any(case['stages']['calls'] for case in report['cases'])):
         raise SystemExit('No stages executed; this is not a stage performance result.')
+    if (report['runtime']['environment'].get('GGML_RPC_STAGE_COMPRESS')=='1'
+            and not any(case['stages']['totals'].get('compressed',0) for case in report['cases'])):
+        raise SystemExit('No compressed stages executed; reject compression result.')
     if args.compare and not all(all(row[key] for key in ['request_equal','content_equal','tool_calls_equal'])
             for row in report['comparison'] if row['strict']):
         raise SystemExit('Output or request mismatch; inspect comparison before accepting the stage engine.')

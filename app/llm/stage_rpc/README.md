@@ -6,6 +6,9 @@ model kernels or replace the standard `llm` profiles.
 
 The [first measured results](RESULTS.md) show reduced Ethernet traffic and passing
 integration checks, but no meaningful overall speedup. The prototype stays opt-in.
+The subsequent [hybrid placement](../HYBRID_PLACEMENT.md) improved performance.
+The [lossless transport experiment](LOSSLESS_TRANSPORT.md) adds optional packet
+compression and Vulkan upload-staging reclamation to that setup.
 
 The normal scheduler builds and allocates the graphs. With stage execution on,
 it finds consecutive splits belonging to the same RPC host and sends their
@@ -25,7 +28,7 @@ expert execution. Those are later changes whose value depends on measurement.
 
 - Same model math, tensor placement and MTP driver as the standard trial.
 - No model-specific code in the stage protocol or scheduler hook.
-- Versioned private extension, experimental RPC protocol **77**, separate build
+- Versioned private extension, experimental RPC protocol **78**, separate build
   directories. It cannot connect to ordinary RPC protocol 7 by accident.
 - Preflight has no side effects. Unsupported boundaries use ordinary RPC;
   execution errors fail the request instead of replaying mutated state.
@@ -55,6 +58,8 @@ the Vulkan server, transfers that source to Legion and builds its RPC worker.
 source/ABI headers; it rebuilds the core, RPC and CPU components. It changes no
 existing backend ABI. Omit that flag to rebuild CUDA from source as well.
 The build writes a patch/build receipt to `stage-build.json` beside the trial.
+Protocol 78 requires LZ4 headers and the LZ4 library on both hosts. The function
+API remains stage v1; the private wire version changed for compressed requests.
 
 The patch is based on
 `danielhanchen/llama.cpp@6fcaa16f4b360649933a54d1f91ad40ed35c0e11`.
@@ -68,6 +73,8 @@ On desktop:
 ```sh
 python3 app/llm/stage_rpc/check.py
 python3 app/llm/stage_rpc/check.py --local-rpc-copies
+python3 app/llm/stage_rpc/check.py --local-rpc-copies --compress
+python3 app/llm/stage_rpc/check.py --local-rpc-copies --compress --cuda-graphs
 ```
 
 The check alternates twelve additions between the actual remote CUDA and CPU
@@ -76,6 +83,10 @@ off and on, including reused graphs and allocation buffers. It also checks
 preflight rejection of single-step and mixed local/remote candidates and asserts
 that stage execution actually occurred. The runner starts a temporary worker
 on port 50054, waits for readiness and stops it afterward, including on failure.
+The current check uses 16,384 floats per input and requires an actually compressed
+stage when `--compress` is selected. The build also produces `stage-codec-smoke`
+and `vulkan-staging-smoke`; their purposes and invocation are documented in the
+lossless transport experiment.
 
 ## Model comparison
 
