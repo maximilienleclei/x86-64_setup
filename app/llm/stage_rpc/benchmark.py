@@ -23,7 +23,7 @@ def runtime():
     environment=dict(item.split('=',1) for item in proc.joinpath('environ').read_bytes().decode().split('\0') if '=' in item)
     libraries=sorted({line.split()[-1] for line in proc.joinpath('maps').read_text().splitlines()
         if any(name in line for name in ['libggml-base.so','libggml-rpc.so','libggml-cpu.so','libggml-vulkan.so','libllama.so'])})
-    result={'command':args,'environment':{key:environment.get(key) for key in
+    result={'pid':int(pid),'command':args,'environment':{key:environment.get(key) for key in
         ['GGML_RPC_STAGE','GGML_RPC_STAGE_TRACE','GGML_RPC_LOCAL_COPY']},
         'binary_sha256':hashlib.sha256(Path(args[0]).read_bytes()).hexdigest(),
         'libraries':{name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in libraries}}
@@ -37,15 +37,28 @@ def network():
     return {key:int((base/key).read_text()) for key in ['rx_bytes','tx_bytes']}
 
 
+def process_io(pid):
+    proc=Path('/proc')/str(pid)
+    counters={key:int(value) for key,value in
+        (line.split(':',1) for line in (proc/'io').read_text().splitlines())}
+    fields=(proc/'stat').read_text().split()
+    return {**{key:counters[key] for key in ['read_bytes','write_bytes']},
+        'minor_faults':int(fields[9]),'major_faults':int(fields[11])}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--label',required=True)
     parser.add_argument('--compare',type=Path)
+    parser.add_argument('--compare-quants',action='store_true',
+        help='Record cross-quant differences without requiring identical generated outputs')
     parser.add_argument('--strict-cases',default='inventory,code,followup,tool',
         help='Comma-separated cases requiring exact output agreement; all differences are still recorded')
     parser.add_argument('--warm-each-case',action='store_true',
         help='Run each exact workload once before measuring it, to reduce file-cache differences')
     args=parser.parse_args()
+    if args.compare_quants and not args.compare:
+        parser.error('--compare-quants requires --compare.')
     if not set(args.strict_cases.split(',')) <= {'inventory','code','followup','tool'}:
         parser.error('Unknown strict case; use inventory,code,followup,tool.')
     props=probe.api('/props')
@@ -59,7 +72,7 @@ def main():
     report={'label':args.label,'context':props['default_generation_settings']['n_ctx'],
         'build':props.get('build_info'),'runtime':runtime(),'warm_each_case':args.warm_each_case,'cases':[]}
     # Warm-up is separate from reported cases, including file-cache warm-up.
-    probe.api('/v1/chat/completions',{'model':'flash-next-iq4-xs','messages':[{'role':'user','content':'Count from one to ten.'}],
+    probe.api('/v1/chat/completions',{'model':props['model_alias'],'messages':[{'role':'user','content':'Count from one to ten.'}],
         'temperature':0,'seed':42,'max_tokens':32,'cache_prompt':False,
         'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}})
     code_message=None
@@ -77,16 +90,18 @@ def main():
             tools=[{'type':'function','function':{'name':'lookup_symbol','description':'Find a named symbol.',
                 'parameters':{'type':'object','properties':{'name':{'type':'string'}},'required':['name']}}}]
             limit=96
-        request={'model':'flash-next-iq4-xs','messages':messages,'temperature':0,'seed':42,
+        request={'model':props['model_alias'],'messages':messages,'temperature':0,'seed':42,
             'max_tokens':limit,'cache_prompt':False,
             'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}
         if tools:
             request.update(tools=tools,tool_choice={'type':'function','function':{'name':'lookup_symbol'}})
         if args.warm_each_case:probe.api('/v1/chat/completions',request)
         offset=log_path.stat().st_size
+        io_before=process_io(report['runtime']['pid'])
         before=network();start=time.monotonic()
         response=probe.api('/v1/chat/completions',request)
         elapsed=time.monotonic()-start;after=network()
+        io_after=process_io(report['runtime']['pid'])
         with log_path.open() as stream:
             stream.seek(offset);log=stream.read()
         errors=[line for line in log.splitlines() if ' E ' in line or 'GGML_ASSERT' in line]
@@ -101,6 +116,7 @@ def main():
         if index==1:code_message=message
         case={'name':name,'request':request,'response':response,'elapsed_s':elapsed,'server_errors':errors,
             'tool_ok':tool_ok,
+            'process_io_delta':{key:io_after[key]-io_before[key] for key in io_before},
             'network_bytes':{key:after[key]-before[key] for key in before},
             'stages':{'calls':len(stage),'totals':{key:sum(row.get(key,0) for row in stage)
                 for key in (stage[0] if stage else [])}}}
@@ -111,10 +127,13 @@ def main():
     if args.compare:
         reference=json.loads(args.compare.read_text())
         report['reference']=str(args.compare)
-        report['strict_cases']=args.strict_cases.split(',')
+        report['strict_cases']=[] if args.compare_quants else args.strict_cases.split(',')
+        report['compare_quants']=args.compare_quants
         report['comparison']=[{'name':current['name'],
-            'strict':current['name'] in args.strict_cases.split(','),
+            'strict':current['name'] in report['strict_cases'],
             'request_equal':current['request']==previous['request'],
+            'request_equal_except_model':{k:v for k,v in current['request'].items() if k!='model'}==
+                {k:v for k,v in previous['request'].items() if k!='model'},
             'content_equal':current['response']['choices'][0]['message'].get('content')==previous['response']['choices'][0]['message'].get('content'),
             'tool_calls_equal':[(x['function']['name'],json.loads(x['function']['arguments'])) for x in current['response']['choices'][0]['message'].get('tool_calls',[])]==
                 [(x['function']['name'],json.loads(x['function']['arguments'])) for x in previous['response']['choices'][0]['message'].get('tool_calls',[])]}
@@ -133,6 +152,9 @@ def main():
     if args.compare and not all(all(row[key] for key in ['request_equal','content_equal','tool_calls_equal'])
             for row in report['comparison'] if row['strict']):
         raise SystemExit('Output or request mismatch; inspect comparison before accepting the stage engine.')
+    if args.compare_quants and not all(row['request_equal_except_model'] for row in report['comparison']
+            if row['name'] in ['inventory','code','tool']):
+        raise SystemExit('Cross-quant fixed inputs differ; reject comparison.')
 
 
 if __name__=='__main__':main()

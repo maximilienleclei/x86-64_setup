@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disposable Flash-Next IQ4_XS/MTP hardware trial; does not change Qwen profiles."""
+"""Disposable Flash-Next/MTP hardware trial; does not change Qwen profiles."""
 import argparse
 import hashlib
 import json
@@ -19,19 +19,21 @@ MODEL_REVISION = 'd96201194f103c906994f283f504209dc8d2a10c'
 MODEL_REPOSITORY = 'unsloth/Qwen3.8-Flash-Next-GGUF'
 
 
-def prepare():
-    """Fetch the exact trial artifacts and build isolated Vulkan/CUDA runtimes."""
+def model_manifest(quant):
+    return ROOT/('download-manifest.json' if quant=='IQ4_XS' else 'download-manifest-q4-k-xl.json')
+
+
+def fetch_model(quant='IQ4_XS'):
+    """Download and verify pinned weights without rebuilding or stopping inference."""
     import concurrent.futures
-    if subprocess.run(['systemctl','--user','is-active','--quiet',SERVER+'.service']).returncode==0:
-        raise RuntimeError('Stop the trial before rebuilding its runtime.')
     ROOT.mkdir(parents=True, exist_ok=True)
     url='https://huggingface.co/api/models/'+MODEL_REPOSITORY+'/revision/'+MODEL_REVISION+'?blobs=true'
     with urllib.request.urlopen(url, timeout=30) as response: metadata=json.load(response)
-    files=[entry for entry in metadata['siblings'] if entry['rfilename'].startswith('UD-IQ4_XS/')
+    files=[entry for entry in metadata['siblings'] if entry['rfilename'].startswith('UD-'+quant+'/')
         or entry['rfilename']=='MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf']
-    if len(files)!=5:raise RuntimeError('Expected four IQ4_XS shards and one shared MTP file.')
+    if len(files)!=5:raise RuntimeError('Expected four model shards and one shared MTP file.')
     manifest={'repo':MODEL_REPOSITORY, 'revision':MODEL_REVISION, 'files':files}
-    (ROOT/'download-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    model_manifest(quant).write_text(json.dumps(manifest,indent=2)+'\n')
 
     def download(entry):
         name=entry['rfilename'];path=ROOT/'models'/name
@@ -41,6 +43,16 @@ def prepare():
         if path.exists() and path.stat().st_size==entry['size'] and receipt.exists():
             saved=json.loads(receipt.read_text())
             if saved.get('sha256')==digest and saved.get('mtime_ns')==path.stat().st_mtime_ns:return
+        if not path.exists():
+            # Some quants share the large, unchanged lookup shard.
+            for other_receipt in (ROOT/'models').glob('*/*.verified.json'):
+                saved=json.loads(other_receipt.read_text())
+                other=other_receipt.with_name(other_receipt.name.removesuffix('.verified.json')+'.gguf')
+                if (saved.get('sha256')==digest and other.exists()
+                        and other.stat().st_size==entry['size']
+                        and saved.get('mtime_ns')==other.stat().st_mtime_ns):
+                    path.hardlink_to(other)
+                    break
         if not path.exists():
             partial=path.with_suffix('.partial')
             print('Downloading '+name,flush=True)
@@ -57,6 +69,13 @@ def prepare():
             'revision':MODEL_REVISION,'mtime_ns':path.stat().st_mtime_ns})+'\n')
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(download,files))
+
+
+def prepare(quant='IQ4_XS'):
+    """Fetch the exact trial artifacts and build isolated Vulkan/CUDA runtimes."""
+    if subprocess.run(['systemctl','--user','is-active','--quiet',SERVER+'.service']).returncode==0:
+        raise RuntimeError('Stop the trial before rebuilding its runtime.')
+    fetch_model(quant)
     source=ROOT/'source'
     if not (source/'.git').exists():
         subprocess.run(['git','clone','--depth','1','--branch','qwen4exp/mtp',
@@ -89,12 +108,13 @@ def remote(args, **kwargs):
 
 
 def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False,
-        engine='standard', placement='layers', gpu_expert_layers=(6,5)):
+        engine='standard', placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS',
+        cpu_expert_down_layers=()):
     build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
     command=[str(ROOT/build/'bin/llama-server'),
-        '--model', str(ROOT/'models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf'),
+        '--model', str(ROOT/'models'/('UD-'+quant)/('Qwen3.8-Flash-Next-UD-'+quant+'-00001-of-00004.gguf')),
         '--model-draft', str(ROOT/'models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf'),
-        '--alias', 'flash-next-iq4-xs', '--host', '127.0.0.1', '--port', '8081',
+        '--alias', 'flash-next-'+quant.lower().replace('_','-'), '--host', '127.0.0.1', '--port', '8081',
         '--rpc', '10.42.0.2:50053', '--device', 'Vulkan0,RPC0,RPC1',
         '--n-gpu-layers', '32', '--tensor-split', '8,7,17', '--split-mode', 'layer',
         '--override-tensor', 'output.weight='+output_device,
@@ -120,6 +140,9 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
             if layers:
                 indices='|'.join(str(layer) for layer in layers)
                 overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight='+buffer)
+        for layer in cpu_expert_down_layers:
+            buffer='CPU' if layer<25 else 'RPC1[10.42.0.2:50053]'
+            overrides.append(r'blk\.'+str(layer)+r'\.ffn_down_exps\.weight='+buffer)
         command[command.index('--override-tensor')+1]=','.join(overrides)
         cpu_ops=True
     if cpu_ops:command+=['--no-op-offload']
@@ -128,7 +151,7 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
 
 def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_threads=16,
         engine='standard', stage_execution=False, stage_trace=False, local_rpc_copies=False,
-        placement='layers', gpu_expert_layers=(6,5)):
+        placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS', cpu_expert_down_layers=()):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
     if not 4096<=context<=51200 or context%256:
@@ -143,17 +166,23 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         raise ValueError('Stage options require --engine stage.')
     if placement=='hybrid' and (engine!='stage' or not local_rpc_copies):
         raise ValueError('Hybrid placement requires --engine stage --local-rpc-copies.')
+    if cpu_expert_down_layers and placement!='hybrid':
+        raise ValueError('Partial expert placement requires --placement hybrid.')
+    gpu_layers=set(range(25-gpu_expert_layers[0],25))|set(range(25,25+gpu_expert_layers[1]))
+    if any(layer not in gpu_layers for layer in cpu_expert_down_layers):
+        raise ValueError('CPU expert-down overrides must select GPU expert layers.')
     if engine=='stage':
         receipt=json.loads((ROOT/'stage-build.json').read_text())
         patch=Path(__file__).with_name('stage_rpc')/'ggml-stage-v1.patch'
         if receipt.get('patch_sha256')!=hashlib.sha256(patch.read_bytes()).hexdigest():
             raise RuntimeError('Rebuild the stage engine: its patch receipt is stale.')
-    manifest=json.loads((ROOT/'download-manifest.json').read_text())
+    manifest=json.loads(model_manifest(quant).read_text())
     for entry in manifest['files']:
         path=ROOT/'models'/entry['rfilename']
         receipt=path.with_suffix('.verified.json')
         if (not path.exists() or path.stat().st_size != entry['size'] or not receipt.exists()
-                or json.loads(receipt.read_text()).get('sha256')!=entry['lfs']['sha256']):
+                or json.loads(receipt.read_text()).get('sha256')!=entry['lfs']['sha256']
+                or json.loads(receipt.read_text()).get('mtime_ns')!=path.stat().st_mtime_ns):
             raise RuntimeError('Model file not yet downloaded/verified: '+entry['rfilename'])
     units=['arch-setup-llm-server.service','arch-setup-llm-rpc.service']
     local=subprocess.run(['systemctl','--user','show',*units,'-p','ActiveState','--value'],
@@ -166,12 +195,14 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
     rpc=[str(ROOT/rpc_build/'bin/ggml-rpc-server'), '--host', '10.42.0.2', '--port', '50053',
         '--device', 'CUDA0,CPU', '--threads', str(rpc_threads), '--cache']
     rpc_environment=['--setenv=GGML_CUDA_DISABLE_GRAPHS=1', '--setenv=LLAMA_CACHE='+str(ROOT/'cache')]
+    # Bound the larger quant's experiment to its services if host RAM runs out.
+    memory_limit=['--property=MemoryMax=28G'] if quant=='Q4_K_XL' else []
     if engine=='stage':rpc_environment+=['--setenv=GGML_RPC_LOCAL_COPY='+str(int(local_rpc_copies))]
     remote(['systemd-run', '--user', '--unit='+RPC, '--collect',
         '--property=MemorySwapMax=0', '--property=LimitCORE=0',
         '--property=StandardOutput=append:'+str(ROOT/'rpc.log'),
         '--property=StandardError=append:'+str(ROOT/'rpc.log'),
-        *rpc_environment, *rpc])
+        *memory_limit, *rpc_environment, *rpc])
     try:
         for _ in range(60):
             try:
@@ -187,7 +218,8 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
             '--property=MemorySwapMax=0', '--property=LimitCORE=0',
             '--property=StandardOutput=append:'+str(ROOT/'server.log'),
             '--property=StandardError=append:'+str(ROOT/'server.log'),
-            *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine,placement,gpu_expert_layers)], check=True)
+            *memory_limit, *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine,
+                placement,gpu_expert_layers,quant,cpu_expert_down_layers)], check=True)
     except BaseException:
         remote(['systemctl','--user','stop',RPC+'.service'])
         raise
@@ -196,7 +228,16 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['prepare','start','stop','status','command'])
+    parser.add_argument('action',choices=['prepare','fetch','start','stop','status','command'])
+    parser.add_argument('--quant',choices=['IQ4_XS','Q4_K_XL'],default='IQ4_XS')
+    def layer_list(value):
+        try:
+            layers=tuple(int(part) for part in value.split(','))
+            if any(not 0<=layer<48 for layer in layers):raise ValueError()
+            return layers
+        except ValueError:raise argparse.ArgumentTypeError('Use comma-separated trunk layer indices, 0–47.')
+    parser.add_argument('--cpu-expert-down-layers',type=layer_list,default=(),metavar='LAYERS',
+        help='Under hybrid placement, keep these GPU expert layers’ down tensors on the owning CPU')
     parser.add_argument('--context',type=int,default=51200)
     parser.add_argument('--draft-tokens',type=int,default=2)
     parser.add_argument('--output-device',choices=['CPU','Vulkan0'],default='Vulkan0')
@@ -217,9 +258,11 @@ def main():
     parser.add_argument('--gpu-expert-layers',type=expert_layers,default=(6,5),metavar='LOCAL,REMOTE',
         help='Whole routed-expert layers kept on each GPU under hybrid placement (default: 6,5)')
     args=parser.parse_args()
-    if args.action=='prepare':prepare()
+    if args.action=='prepare':prepare(args.quant)
+    elif args.action=='fetch':fetch_model(args.quant)
     elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads,
-        args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies,args.placement,args.gpu_expert_layers)
+        args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies,args.placement,args.gpu_expert_layers,
+        args.quant,args.cpu_expert_down_layers)
     elif args.action=='stop':
         loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
             capture_output=True,text=True,check=True).stdout.strip()
@@ -227,7 +270,8 @@ def main():
         loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
             capture_output=True,text=True).stdout.strip()
         if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
-    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.engine,args.placement,args.gpu_expert_layers)))
+    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,
+        args.cpu_ops,args.engine,args.placement,args.gpu_expert_layers,args.quant,args.cpu_expert_down_layers)))
     else:
         subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
         remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])

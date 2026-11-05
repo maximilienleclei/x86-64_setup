@@ -9,6 +9,8 @@ The opt-in [RPC host-stage prototype](stage_rpc/README.md) tests batching remote
 graphs and keeping CPU/GPU tensor copies local to Legion.
 The [hybrid placement experiment](HYBRID_PLACEMENT.md) tests GPU attention/shared
 paths with routed experts in local RAM, while retaining IQ4_XS and 51,200 context.
+The [Q4_K_XL comparison](Q4_K_XL_TRIAL.md) measures the larger quant on the same
+hardware and context, including CPU weight paging and occupied-context speed.
 
 ```sh
 llm start desktop                     # IQ4_XS, 56K

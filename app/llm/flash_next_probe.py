@@ -50,7 +50,7 @@ def main():
     log_path=ROOT/'server.log'
     log_offset=log_path.stat().st_size if log_path.exists() else 0
     start=time.monotonic()
-    response=api('/v1/chat/completions',{'model':'flash-next-iq4-xs','messages':messages,
+    response=api('/v1/chat/completions',{'model':props['model_alias'],'messages':messages,
         'max_tokens':args.generate,'cache_prompt':False,'temperature':args.temperature,'seed':42,
         'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}})
     log_errors=[]
