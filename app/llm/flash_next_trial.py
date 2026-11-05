@@ -88,32 +88,38 @@ def remote(args, **kwargs):
     return subprocess.run(SSH + [shlex.join([str(a) for a in args])], check=True, **kwargs)
 
 
-def server_command(context=51200):
-    return [str(ROOT/'build-vulkan/bin/llama-server'),
+def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False):
+    command=[str(ROOT/'build-vulkan/bin/llama-server'),
         '--model', str(ROOT/'models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf'),
         '--model-draft', str(ROOT/'models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf'),
         '--alias', 'flash-next-iq4-xs', '--host', '127.0.0.1', '--port', '8081',
         '--rpc', '10.42.0.2:50053', '--device', 'Vulkan0,RPC0,RPC1',
         '--n-gpu-layers', '32', '--tensor-split', '8,7,17', '--split-mode', 'layer',
-        '--override-tensor', 'output.weight=CPU',
+        '--override-tensor', 'output.weight='+output_device,
         '--load-mode', 'mmap', '--lazy-mode', 'on', '--fit', 'off',
         '--ctx-size', str(context), '--parallel', '1', '--batch-size', '512', '--ubatch-size', '256',
         '--no-context-shift',
         '--flash-attn', 'on', '--cache-type-k', 'q8_0', '--cache-type-v', 'q8_0',
         '--cache-ram', '0', '--ctx-checkpoints', '0',
-        '--spec-type', 'draft-mtp', '--spec-draft-n-max', '2',
+        '--spec-type', 'draft-mtp', '--spec-draft-n-max', str(draft_tokens),
         '--spec-draft-device', 'Vulkan0', '--spec-draft-ngl', '99',
         '--threads', '8', '--threads-batch', '8',
         '--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0',
         '--chat-template-kwargs', '{"reasoning_effort":"medium"}',
         '--no-warmup', '-lv', '4']
+    if cpu_ops:command+=['--no-op-offload']
+    return command
 
 
-def start(context):
+def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_threads=16):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
     if not 4096<=context<=51200 or context%256:
         raise ValueError('Trial context must be 4096–51200 tokens and a multiple of 256.')
+    if not 1<=draft_tokens<=16:
+        raise ValueError('Use 1–16 draft tokens.')
+    if not 1<=rpc_threads<=32:
+        raise ValueError('Use 1–32 RPC CPU threads.')
     manifest=json.loads((ROOT/'download-manifest.json').read_text())
     for entry in manifest['files']:
         path=ROOT/'models'/entry['rfilename']
@@ -129,12 +135,13 @@ def start(context):
     if any(state in ('active','activating') for state in (local+'\n'+peer).splitlines()):
         raise RuntimeError('Stop the existing llm profile before starting this trial.')
     rpc=[str(ROOT/'build-cuda/bin/ggml-rpc-server'), '--host', '10.42.0.2', '--port', '50053',
-        '--device', 'CUDA0,CPU', '--threads', '16', '--cache']
+        '--device', 'CUDA0,CPU', '--threads', str(rpc_threads), '--cache']
+    rpc_environment=['--setenv=GGML_CUDA_DISABLE_GRAPHS=1', '--setenv=LLAMA_CACHE='+str(ROOT/'cache')]
     remote(['systemd-run', '--user', '--unit='+RPC, '--collect',
-        '--property=MemoryMax=23G', '--property=MemorySwapMax=0', '--property=LimitCORE=0',
+        '--property=MemorySwapMax=0', '--property=LimitCORE=0',
         '--property=StandardOutput=append:'+str(ROOT/'rpc.log'),
         '--property=StandardError=append:'+str(ROOT/'rpc.log'),
-        '--setenv=GGML_CUDA_DISABLE_GRAPHS=1', '--setenv=LLAMA_CACHE='+str(ROOT/'cache'), *rpc])
+        *rpc_environment, *rpc])
     try:
         for _ in range(60):
             try:
@@ -142,9 +149,10 @@ def start(context):
             except OSError:time.sleep(.5)
         else:raise RuntimeError('RPC server did not open its port; inspect the Legion rpc.log.')
         subprocess.run(['systemd-run', '--user', '--unit='+SERVER, '--collect',
-            '--property=MemoryMax=23G', '--property=MemorySwapMax=0', '--property=LimitCORE=0',
+            '--property=MemorySwapMax=0', '--property=LimitCORE=0',
             '--property=StandardOutput=append:'+str(ROOT/'server.log'),
-            '--property=StandardError=append:'+str(ROOT/'server.log'), *server_command(context)], check=True)
+            '--property=StandardError=append:'+str(ROOT/'server.log'),
+            *server_command(context,draft_tokens,output_device,cpu_ops)], check=True)
     except BaseException:
         remote(['systemctl','--user','stop',RPC+'.service'])
         raise
@@ -155,9 +163,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['prepare','start','stop','status','command'])
     parser.add_argument('--context',type=int,default=51200)
+    parser.add_argument('--draft-tokens',type=int,default=2)
+    parser.add_argument('--output-device',choices=['CPU','Vulkan0'],default='Vulkan0')
+    parser.add_argument('--cpu-ops',action='store_true',help='Keep CPU-assigned operations off the GPU')
+    parser.add_argument('--rpc-threads',type=int,default=16)
     args=parser.parse_args()
     if args.action=='prepare':prepare()
-    elif args.action=='start':start(args.context)
+    elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads)
     elif args.action=='stop':
         loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
             capture_output=True,text=True,check=True).stdout.strip()
@@ -165,7 +177,7 @@ def main():
         loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
             capture_output=True,text=True).stdout.strip()
         if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
-    elif args.action=='command':print(shlex.join(server_command(args.context)))
+    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,args.cpu_ops)))
     else:
         subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
         remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])

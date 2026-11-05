@@ -3,11 +3,12 @@
 This is an isolated experiment, separate from the existing `llm` profiles. It
 uses desktop's CPU/Vulkan GPU and Legion's CPU/CUDA GPU, shared Q4_K_M MTP,
 and a 51,200-token context. The lookup table is read on demand from desktop's
-NVMe. This configuration completed the full-context test below on 2026-11-05.
+NVMe. The original CPU-output configuration completed the full-context test below on
+2026-11-05; subsequent tuning and its validation limits are described separately.
 
 ## Measured result
 
-The final configuration uses batch 512/microbatch 256, Q8_0 main KV caches,
+The original full-context configuration uses batch 512/microbatch 256, Q8_0 main KV caches,
 shared Q4_K_M MTP with two draft tokens, and one conversation slot. The 48 trunk
 layers are split into 17 local CPU-assigned layers, 8 Vulkan layers, 7 remote
 CUDA layers, and 16 remote CPU layers. The shared draft head runs on Vulkan.
@@ -18,9 +19,9 @@ placement, not a claim that every operation stays on its assigned device.
 |---|---:|---:|---:|---:|---:|
 | Initial batch 128/microbatch 32 | 1,071 | 128 | 17.60 | 7.53 | 68 / 116 |
 | Batch 256/microbatch 128 | 1,071 | 128 | 27.93 | 8.07 | 67 / 117 |
-| Final batch 512/microbatch 256 | 50,047 | 256 | 58.42 | 8.17 | 151 / 205 |
+| Original full-context batch 512/microbatch 256 | 50,047 | 256 | 58.42 | 8.17 | 151 / 205 |
 
-The final run processed 50,303 total tokens without truncation. Uncached prompt
+The original full-context run processed 50,303 total tokens without truncation. Uncached prompt
 processing took 856.72 seconds (14.28 minutes); generation took 31.23 seconds.
 It used a synthetic repository inventory, temperature 0.6, seed 42, thinking
 disabled, and no prompt reuse. These measurements do not evaluate coding quality
@@ -37,6 +38,53 @@ Raw probe responses, telemetry, logs, and checksums remain under
 `/home/max/app/llm/flash-next` outside Git. A five-second prefill sample measured
 13.83 MiB/s received and 18.65 MiB/s transmitted on the direct 2.5 Gb/s link;
 bandwidth was not saturated during that sample. RPC latency was not isolated.
+
+## Speed tuning on the existing hardware
+
+The current default moves `output.weight` to Vulkan0 and removes the service's
+host-memory caps. Swap remains disabled for both trial services; Linux can reclaim
+mmap file-cache pages normally. The shared MTP module reuses this output head, so
+keeping it on the AMD GPU reduced draft-head time in profiling. End-to-end
+throughput still varies; the best short result was not reproduced on every run. IQ4_XS, two-token MTP drafting,
+51,200 context, and the trunk layer split remain the same.
+
+Short uncached probes used 303 prompt tokens and 256 generated tokens,
+temperature 0.6, seed 42, and thinking disabled:
+
+| Experiment | Generation tok/s | Result |
+|---|---:|---|
+| Original CPU output head, two drafts | 10.52 | Short-context baseline |
+| GPU output head, no host-memory caps | 11.18 | Best short-probe result; retained placement |
+| Restored configuration, first probe after reload | 8.25 | Error-free; 65% draft acceptance |
+| Restored configuration, warm repeat | 10.40 | Error-free; 80% draft acceptance |
+| Eight draft tokens | 5.70 | Rejected; lower acceptance |
+| Force CPU-assigned operations onto CPU | 10.48–10.89 | No useful gain |
+| Native CPU threadpool on Legion | 9.46 | Rejected; original OpenMP runtime restored |
+| Newer upstream runtime, shared MTP compatibility port | 10.60 | No useful gain; not retained |
+
+These results do **not** establish an 8.17-to-11.18 improvement at 50K occupied
+context: the 8.17 measurement used the full context, while the tuning probes
+used short prompts. The revised default has 51,200 context allocated but has
+not repeated the original 50,000-token probe. Sampling and different generated
+text also make small differences between short probes inconclusive.
+
+An additional upstream GPU expert-cache experiment initialized caches on both
+GPUs, but prompt processing caused large expert-weight transfers over Ethernet.
+It was stopped without a usable benchmark and is not part of the retained
+configuration. The tested upstream revision was
+`ggml-org/llama.cpp@e30ad80fd7fa09a858bf8b8f4118e6479809486e` with private
+compatibility patches under the disposable trial directory.
+
+No tested configuration reached 20 tok/s with IQ4_XS, MTP, and 50K context.
+This is a measured limit of these experiments, not proof that future software
+cannot improve it. A lower quantization or a smaller model would be the next
+experiment if more speed matters more than retaining IQ4_XS. No lower quant was
+downloaded or silently substituted. Pi and the standard Qwen profiles are unchanged.
+
+Probe JSON now records the runtime executable, placement and draft settings,
+label, temperature, and server errors observed during the request. Runs with
+server errors fail the probe and should be excluded from comparisons. Older
+probe files predate that error field.
 
 ## Reproduce
 
@@ -68,11 +116,16 @@ The dedicated RPC endpoint is `10.42.0.2:50053`. This trial does not change Pi's
 configuration or make `llm stop` control these separate services; use the trial's
 `stop` action. Stop any other inference workload before starting it.
 
-Each service is limited to 23 GiB of host memory with swap disabled for that
-service. This bounds the experiment's host-memory consumption; it is not an
-assertion that every allocation or a full-length conversation will fit. The
-trial disables the 8 GiB prompt cache and context checkpoint cache to preserve
-memory. Automatic fitting is disabled so it cannot silently reduce context.
+The trial disables swap for its services, the prompt cache, and context
+checkpoint cache. It leaves host memory under normal Linux management;
+this does not guarantee every workload fits. Automatic fitting is disabled so
+it cannot silently reduce context. The original full-context measurement used
+23 GiB service caps; those caps were removed during subsequent tuning.
+
+To reproduce the original output placement, add `--output-device CPU` to `start`.
+The retained default uses `--output-device Vulkan0`. The optional `--draft-tokens`,
+`--rpc-threads`, and `--cpu-ops` flags support controlled comparisons; deeper
+MTP drafting and forced CPU operations did not improve the tested workload.
 
 Logs are `/home/max/app/llm/flash-next/server.log` on desktop and
 `/home/max/app/llm/flash-next/rpc.log` on Legion. Probe results are written beside

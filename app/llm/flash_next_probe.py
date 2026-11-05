@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import time
 import urllib.request
 
@@ -19,29 +20,50 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tokens',type=int,default=1024)
     parser.add_argument('--generate',type=int,default=128)
+    parser.add_argument('--temperature',type=float,default=0.6)
+    parser.add_argument('--label',default='')
     args=parser.parse_args()
     if not 1<=args.tokens<=50000 or not 1<=args.generate<=1024:
         parser.error('Use 1–50000 document tokens and 1–1024 output tokens.')
     props=api('/props')
+    configuration={}
+    pid=subprocess.check_output(['systemctl','--user','show','arch-setup-flash-next-trial.service','-p','MainPID','--value'],text=True).strip()
+    if pid.isdigit() and pid!='0':
+        arguments=(Path('/proc')/pid/'cmdline').read_bytes().decode().split('\0')
+        configuration['executable']=arguments[0]
+        for flag in ['--spec-draft-n-max','--override-tensor','--tensor-split','--n-gpu-layers',
+                '--spec-draft-device','--threads','--load-mode','--batch-size','--ubatch-size','--moe-cache-mib']:
+            if flag in arguments:configuration[flag]=arguments[arguments.index(flag)+1]
+        configuration['--no-op-offload']='--no-op-offload' in arguments
     document=''.join(f'Module {i}: function handle_{i}(request): validate input, read record {i*7}, update cache key {i*13}, return the result. Tests cover missing records, retries, and concurrent callers.\n' for i in range(5000))
     tokens=api('/tokenize',{'content':document})['tokens']
     text=api('/detokenize',{'tokens':tokens[:args.tokens]})['content']
     messages=[{'role':'system','content':'You are a software engineer reviewing a synthetic repository inventory. Do not use tools.'},
         {'role':'user','content':text+'\nExplain how to improve validation and testing. Give concrete details.'}]
     print('Starting uncached prompt:',args.tokens,flush=True)
+    log_path=ROOT/'server.log'
+    log_offset=log_path.stat().st_size if log_path.exists() else 0
     start=time.monotonic()
     response=api('/v1/chat/completions',{'model':'flash-next-iq4-xs','messages':messages,
-        'max_tokens':args.generate,'cache_prompt':False,'temperature':0.6,'seed':42,
+        'max_tokens':args.generate,'cache_prompt':False,'temperature':args.temperature,'seed':42,
         'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}})
-    result={'document_tokens':args.tokens,'elapsed_s':time.monotonic()-start,
+    log_errors=[]
+    if log_path.exists():
+        with log_path.open() as log:
+            log.seek(log_offset)
+            log_errors=[line.strip() for line in log if ' E ' in line or 'GGML_ASSERT' in line]
+    result={'server_errors':log_errors,'document_tokens':args.tokens,'elapsed_s':time.monotonic()-start,
+        'label':args.label,'temperature':args.temperature,
         'model':props['model_alias'],'context':props['default_generation_settings']['n_ctx'],
         'build':props.get('build_info'),
+        'configuration':configuration,
         'usage':response.get('usage'),'timings':response.get('timings'),
         'finish_reason':response['choices'][0]['finish_reason'],
         'response':response['choices'][0]['message']}
     path=ROOT/f'probe-{args.tokens}-{time.time_ns()}.json'
     path.write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2),flush=True)
+    if log_errors:raise SystemExit('Server reported errors; exclude this run from performance comparisons.')
 
 
 if __name__=='__main__':main()
