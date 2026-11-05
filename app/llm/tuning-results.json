@@ -5413,6 +5413,147 @@
       "source_report": "probe-50000-1793921582517296749.json"
     },
     {
+      "label": "iq4-tuned-100k",
+      "model": "flash-next-iq4-xs",
+      "context": 102400,
+      "document_tokens": 100000,
+      "messages_sha256": "5cacae95b53920e181cf927642a2d93859095f3cfc35aa31d34bcb568298d997",
+      "configuration": {
+        "amd_performance_level": "high",
+        "executable": "/home/max/app/llm/flash-next/stage-build-vulkan/bin/llama-server",
+        "environment": {
+          "GGML_RPC_STAGE": "1",
+          "GGML_RPC_STAGE_TRACE": "1",
+          "GGML_RPC_LOCAL_COPY": "1",
+          "GGML_RPC_STAGE_COMPRESS": "1",
+          "GGML_VK_TRIM_LOAD_STAGING": null
+        },
+        "rpc_runtime": {
+          "pid": 389485,
+          "command": [
+            "/home/max/app/llm/flash-next/stage-build-cuda/bin/ggml-rpc-server",
+            "--host",
+            "10.42.0.2",
+            "--port",
+            "50053",
+            "--device",
+            "CUDA0,CPU",
+            "--threads",
+            "16",
+            "--cache"
+          ],
+          "environment": {
+            "GGML_CUDA_DISABLE_GRAPHS": null,
+            "GGML_RPC_LOCAL_COPY": "1",
+            "OMP_NUM_THREADS": null,
+            "GOMP_CPU_AFFINITY": null
+          },
+          "cpu_allowed_list": "0-31"
+        },
+        "prototype_build": {
+          "base_revision": "6fcaa16f4b360649933a54d1f91ad40ed35c0e11",
+          "patch_sha256": "0eabd3dcd55dd5e7b53c92dd6ac0ecd4a7fb7802f4a1bfe210f0a7c3bb6072d5",
+          "reuse_cuda": true,
+          "protocol": 78,
+          "options": [
+            "-G",
+            "Ninja",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DGGML_RPC=ON",
+            "-DGGML_OPENMP=ON",
+            "-DLLAMA_BUILD_TESTS=OFF",
+            "-DLLAMA_BUILD_EXAMPLES=OFF",
+            "-DLLAMA_BUILD_UI=OFF",
+            "-DLLAMA_BUILD_MTMD=OFF"
+          ],
+          "server_sha256": "a2a011a994854d64fdbfdb8675146c77e2338950e19b3a1be976371fae8d9db6",
+          "local_libraries": {
+            "libggml-base.so": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
+            "libggml-rpc.so": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
+            "libggml-cpu.so": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
+            "libggml-vulkan.so": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
+            "libllama.so": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
+          },
+          "rpc_sha256": "5a6e209818555d3e3e60e8e36d5d782afb5046e621616365e002a42ed878032e",
+          "cuda_sha256": "c77f54340d5fffea58e2f9150e37d90e6993d7c5766b10ab18c8f5d6b30372a5"
+        },
+        "--spec-draft-n-max": "3",
+        "--spec-draft-p-min": "0.0",
+        "--ctx-checkpoints": "2",
+        "--override-tensor": "output.weight=Vulkan0,blk\\.(0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17)\\.ffn_(gate_up|gate|up|down)_exps\\.weight=CPU,blk\\.(31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47)\\.ffn_(gate_up|gate|up|down)_exps\\.weight=RPC1[10.42.0.2:50053]",
+        "--tensor-split": "25,24,0",
+        "--n-gpu-layers": "99",
+        "--spec-draft-device": "Vulkan0",
+        "--threads": "8",
+        "--threads-batch": "8",
+        "--load-mode": "mmap",
+        "--batch-size": "512",
+        "--ubatch-size": "256",
+        "--no-op-offload": true
+      },
+      "usage": {
+        "completion_tokens": 256,
+        "prompt_tokens": 100047,
+        "total_tokens": 100303,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 100047,
+        "prompt_ms": 1036010.519,
+        "prompt_per_token_ms": 10.355238228032825,
+        "prompt_per_second": 96.56948280464321,
+        "predicted_n": 256,
+        "predicted_ms": 19188.088,
+        "predicted_per_token_ms": 75.24740392156863,
+        "predicted_per_second": 13.2894950242046,
+        "draft_n": 282,
+        "draft_n_accepted": 161
+      },
+      "elapsed_s": 1055.2692851849715,
+      "finish_reason": "length",
+      "server_errors": [],
+      "source_report": "probe-100000-1793922769733954634.json"
+    },
+    {
+      "label": "iq4-tuned-100k-code",
+      "model": "flash-next-iq4-xs",
+      "context": 102400,
+      "document_tokens": 100000,
+      "messages_sha256": "d9914e68c2fa86d785a51ed4c1af350821ecedb3d067178d6926c3a819c61e10",
+      "usage": {
+        "completion_tokens": 608,
+        "prompt_tokens": 100104,
+        "total_tokens": 100712,
+        "prompt_tokens_details": {
+          "cached_tokens": 99787
+        }
+      },
+      "timings": {
+        "cache_n": 99787,
+        "prompt_n": 317,
+        "prompt_ms": 5401.182,
+        "prompt_per_token_ms": 17.038429022082017,
+        "prompt_per_second": 58.69085692724297,
+        "predicted_n": 608,
+        "predicted_ms": 30411.178,
+        "predicted_per_token_ms": 50.10078747940692,
+        "predicted_per_second": 19.959766109685063,
+        "draft_n": 483,
+        "draft_n_accepted": 446
+      },
+      "elapsed_s": 35.8769441129989,
+      "finish_reason": "stop",
+      "server_errors": [],
+      "source_full_report": "probe-100000-1793922769733954634.json",
+      "code_path": "/home/max/app/llm/flash-next/code-iq4-tuned-100k-code-1793922805855862026.py",
+      "syntax_error": null,
+      "source_report": "code-probe-iq4-tuned-100k-code-1793922805855862026.json",
+      "code_sha256": "907020f8ef2279d50fdcd40015b9290e1dd5641776280a46bd93267f7681602c"
+    },
+    {
       "label": "iq4-tuned-50k-code",
       "model": "flash-next-iq4-xs",
       "context": 51200,
@@ -5486,6 +5627,357 @@
     }
   ],
   "cache_runs": [
+    {
+      "label": "iq4-tools-clean-fixture",
+      "model": "flash-next-iq4-xs",
+      "context": 102400,
+      "command": [
+        "/home/max/app/llm/flash-next/stage-build-vulkan/bin/llama-server",
+        "--model",
+        "/home/max/app/llm/flash-next/models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+        "--model-draft",
+        "/home/max/app/llm/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
+        "--alias",
+        "flash-next-iq4-xs",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8081",
+        "--rpc",
+        "10.42.0.2:50053",
+        "--device",
+        "Vulkan0,RPC0,RPC1",
+        "--n-gpu-layers",
+        "99",
+        "--tensor-split",
+        "25,24,0",
+        "--split-mode",
+        "layer",
+        "--override-tensor",
+        "output.weight=Vulkan0,blk\\.(0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17)\\.ffn_(gate_up|gate|up|down)_exps\\.weight=CPU,blk\\.(31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47)\\.ffn_(gate_up|gate|up|down)_exps\\.weight=RPC1[10.42.0.2:50053]",
+        "--load-mode",
+        "mmap",
+        "--lazy-mode",
+        "on",
+        "--fit",
+        "off",
+        "--ctx-size",
+        "102400",
+        "--parallel",
+        "1",
+        "--batch-size",
+        "512",
+        "--ubatch-size",
+        "256",
+        "--no-context-shift",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--cache-ram",
+        "0",
+        "--ctx-checkpoints",
+        "2",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "3",
+        "--spec-draft-p-min",
+        "0.0",
+        "--spec-draft-device",
+        "Vulkan0",
+        "--spec-draft-ngl",
+        "99",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "8",
+        "--temp",
+        "1.0",
+        "--top-p",
+        "0.95",
+        "--top-k",
+        "20",
+        "--min-p",
+        "0",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}",
+        "--no-warmup",
+        "-lv",
+        "4",
+        "--no-op-offload"
+      ],
+      "rpc_runtime": {
+        "pid": 389485,
+        "command": [
+          "/home/max/app/llm/flash-next/stage-build-cuda/bin/ggml-rpc-server",
+          "--host",
+          "10.42.0.2",
+          "--port",
+          "50053",
+          "--device",
+          "CUDA0,CPU",
+          "--threads",
+          "16",
+          "--cache"
+        ],
+        "environment": {
+          "GGML_CUDA_DISABLE_GRAPHS": null,
+          "GGML_RPC_LOCAL_COPY": "1",
+          "OMP_NUM_THREADS": null,
+          "GOMP_CPU_AFFINITY": null
+        },
+        "cpu_allowed_list": "0-31"
+      },
+      "tool_call_valid": true,
+      "tool_followup_valid": true,
+      "tool_followup_hit": true,
+      "server_errors": [],
+      "source_report": "cache-probe-iq4-tools-clean-fixture-1793922857986531252.json",
+      "fixture_kind": "clean_tools",
+      "cases": [
+        {
+          "label": "tool_initial",
+          "elapsed_s": 24.188940149033442,
+          "usage": {
+            "completion_tokens": 27,
+            "prompt_tokens": 2352,
+            "total_tokens": 2379,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 2352,
+            "prompt_ms": 22865.991,
+            "prompt_per_token_ms": 9.721934948979593,
+            "prompt_per_second": 102.86018218060174,
+            "predicted_n": 27,
+            "predicted_ms": 1188.527,
+            "predicted_per_token_ms": 45.712576923076924,
+            "predicted_per_second": 21.875817713859256,
+            "draft_n": 21,
+            "draft_n_accepted": 21
+          },
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "lookup_symbol",
+                  "arguments": "{\"name\":\"parse_settings\"}"
+                },
+                "id": "8HAJue6q12ivtSVH7Wv2fdlnHs2beQTE"
+              }
+            ]
+          }
+        },
+        {
+          "label": "tool_followup_cached",
+          "elapsed_s": 2.2098048330517486,
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 2428,
+            "total_tokens": 2435,
+            "prompt_tokens_details": {
+              "cached_tokens": 2380
+            }
+          },
+          "timings": {
+            "cache_n": 2380,
+            "prompt_n": 48,
+            "prompt_ms": 1870.425,
+            "prompt_per_token_ms": 38.9671875,
+            "prompt_per_second": 25.66261678495529,
+            "predicted_n": 7,
+            "predicted_ms": 333.892,
+            "predicted_per_token_ms": 55.648666666666664,
+            "predicted_per_second": 17.9698824769686,
+            "draft_n": 6,
+            "draft_n_accepted": 6
+          },
+          "message": {
+            "role": "assistant",
+            "content": "src/settings.py:42"
+          }
+        },
+        {
+          "label": "tool_followup_cold_control",
+          "elapsed_s": 22.76405648898799,
+          "usage": {
+            "completion_tokens": 7,
+            "prompt_tokens": 2428,
+            "total_tokens": 2435,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 2428,
+            "prompt_ms": 22450.077,
+            "prompt_per_token_ms": 9.246324958813839,
+            "prompt_per_second": 108.15107672013774,
+            "predicted_n": 7,
+            "predicted_ms": 308.248,
+            "predicted_per_token_ms": 51.37466666666666,
+            "predicted_per_second": 19.46484648724404,
+            "draft_n": 6,
+            "draft_n_accepted": 6
+          },
+          "message": {
+            "role": "assistant",
+            "content": "src/settings.py:42"
+          }
+        }
+      ]
+    },
+    {
+      "label": "iq4-tuned-100k-append",
+      "model": "flash-next-iq4-xs",
+      "context": 102400,
+      "command": [
+        "/home/max/app/llm/flash-next/stage-build-vulkan/bin/llama-server",
+        "--model",
+        "/home/max/app/llm/flash-next/models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf",
+        "--model-draft",
+        "/home/max/app/llm/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
+        "--alias",
+        "flash-next-iq4-xs",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8081",
+        "--rpc",
+        "10.42.0.2:50053",
+        "--device",
+        "Vulkan0,RPC0,RPC1",
+        "--n-gpu-layers",
+        "99",
+        "--tensor-split",
+        "25,24,0",
+        "--split-mode",
+        "layer",
+        "--override-tensor",
+        "output.weight=Vulkan0,blk\\.(0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17)\\.ffn_(gate_up|gate|up|down)_exps\\.weight=CPU,blk\\.(31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47)\\.ffn_(gate_up|gate|up|down)_exps\\.weight=RPC1[10.42.0.2:50053]",
+        "--load-mode",
+        "mmap",
+        "--lazy-mode",
+        "on",
+        "--fit",
+        "off",
+        "--ctx-size",
+        "102400",
+        "--parallel",
+        "1",
+        "--batch-size",
+        "512",
+        "--ubatch-size",
+        "256",
+        "--no-context-shift",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--cache-ram",
+        "0",
+        "--ctx-checkpoints",
+        "2",
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "3",
+        "--spec-draft-p-min",
+        "0.0",
+        "--spec-draft-device",
+        "Vulkan0",
+        "--spec-draft-ngl",
+        "99",
+        "--threads",
+        "8",
+        "--threads-batch",
+        "8",
+        "--temp",
+        "1.0",
+        "--top-p",
+        "0.95",
+        "--top-k",
+        "20",
+        "--min-p",
+        "0",
+        "--chat-template-kwargs",
+        "{\"reasoning_effort\":\"medium\"}",
+        "--no-warmup",
+        "-lv",
+        "4",
+        "--no-op-offload"
+      ],
+      "rpc_runtime": {
+        "pid": 389485,
+        "command": [
+          "/home/max/app/llm/flash-next/stage-build-cuda/bin/ggml-rpc-server",
+          "--host",
+          "10.42.0.2",
+          "--port",
+          "50053",
+          "--device",
+          "CUDA0,CPU",
+          "--threads",
+          "16",
+          "--cache"
+        ],
+        "environment": {
+          "GGML_CUDA_DISABLE_GRAPHS": null,
+          "GGML_RPC_LOCAL_COPY": "1",
+          "OMP_NUM_THREADS": null,
+          "GOMP_CPU_AFFINITY": null
+        },
+        "cpu_allowed_list": "0-31"
+      },
+      "append_valid": true,
+      "append_hit": true,
+      "server_errors": [],
+      "source_report": "cache-probe-iq4-tuned-100k-append-1793922808113671140.json",
+      "fixture_kind": "full_context_append",
+      "cases": [
+        {
+          "label": "full_context_append",
+          "elapsed_s": 2.0562040520017035,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 100731,
+            "total_tokens": 100734,
+            "prompt_tokens_details": {
+              "cached_tokens": 100711
+            }
+          },
+          "timings": {
+            "cache_n": 100711,
+            "prompt_n": 20,
+            "prompt_ms": 1774.211,
+            "prompt_per_token_ms": 88.71055,
+            "prompt_per_second": 11.272616391173315,
+            "predicted_n": 3,
+            "predicted_ms": 211.328,
+            "predicted_per_token_ms": 105.664,
+            "predicted_per_second": 9.463961235614779,
+            "draft_n": 3,
+            "draft_n_accepted": 3
+          },
+          "message": {
+            "role": "assistant",
+            "content": "CACHE_OK"
+          }
+        }
+      ]
+    },
     {
       "label": "iq4-tuned-50k-append",
       "model": "flash-next-iq4-xs",
@@ -6909,9 +7401,70 @@
         "meminfo": "MemTotal:       32094896 kB\nMemFree:         5492724 kB\nMemAvailable:    7028776 kB\nBuffers:             964 kB\nCached:          1890460 kB\nSwapCached:          236 kB\nActive:         21901328 kB\nInactive:        1833192 kB\nActive(anon):   21834888 kB\nInactive(anon):    67536 kB\nActive(file):      66440 kB\nInactive(file):  1765656 kB\nUnevictable:         116 kB\nMlocked:             116 kB\nSwapTotal:      32094204 kB\nSwapFree:       30345124 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:              1380 kB\nWriteback:            32 kB\nAnonPages:      21839332 kB\nMapped:           329068 kB\nShmem:             59140 kB\nKReclaimable:     128576 kB\nSlab:             384952 kB\nSReclaimable:     128576 kB\nSUnreclaim:       256376 kB\nKernelStack:       24656 kB\nPageTables:        89248 kB\nSecPageTables:      6344 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:    48141652 kB\nCommitted_AS:   33073092 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:      322424 kB\nVmallocChunk:          0 kB\nPercpu:            34944 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:  20529152 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:         0 kB\nFilePmdMapped:         0 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nUnaccepted:            0 kB\nBalloon:               0 kB\nGPUActive:       1194904 kB\nGPUReclaim:            0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:     4965696 kB\nDirectMap2M:    25731072 kB\nDirectMap1G:     3145728 kB\n"
       },
       "nvidia": "11208 MiB, 659 MiB, 0 %\n"
+    },
+    "iq4-100k-after": {
+      "local": {
+        "ActiveState": "active",
+        "MainPID": "537136",
+        "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+        "MemoryCurrent": "22949765120",
+        "MemoryPeak": "27400552448",
+        "MemorySwapCurrent": "0",
+        "MemoryMax": "infinity",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 1140\n",
+        "memory.stat": "anon 1158246400\nfile 21610614784\nkernel 179941376\nkernel_stack 475136\npagetables 124510208\nsec_pagetables 0\npercpu 288\nsock 0\nvmalloc 0\nshmem 0\nzswap 0\nzswapped 0\nzswap_incomp 0\nfile_mapped 21545967616\nfile_dirty 20480\nfile_writeback 0\nswapcached 0\nanon_thp 484442112\nfile_thp 0\nshmem_thp 0\ninactive_anon 814981120\nactive_anon 343265280\ninactive_file 19082616832\nactive_file 2527825920\nunevictable 0\nslab_reclaimable 54497600\nslab_unreclaimable 445456\nslab 54943056\nhugetlb 0\nworkingset_refault_anon 0\nworkingset_refault_file 703705\nworkingset_activate_anon 0\nworkingset_activate_file 115383\nworkingset_restore_anon 0\nworkingset_restore_file 115390\nworkingset_nodereclaim 94435\npgdemote_kswapd 0\npgdemote_direct 0\npgdemote_khugepaged 0\npgdemote_proactive 0\npgsteal_kswapd 26593944\npgsteal_direct 115307\npgsteal_khugepaged 0\npgsteal_proactive 0\npgscan_kswapd 49547336\npgscan_direct 450802\npgscan_khugepaged 0\npgscan_proactive 0\npgrefill 22463285\npgpromote_success 0\npgscan 49998138\npgsteal 26709251\npswpin 0\npswpout 0\npgfault 2211557\npgmajfault 101265\npgactivate 23312406\npgdeactivate 0\npglazyfree 0\npglazyfreed 0\nswpin_zero 0\nswpout_zero 0\nzswpin 0\nzswpout 0\nzswpwb 0\nthp_fault_alloc 3513\nthp_collapse_alloc 0\nthp_swpout 0\nthp_swpout_fallback 0\nnuma_pages_migrated 0\nnuma_pte_updates 0\nnuma_hint_faults 0\n",
+        "memory.current": "22949765120\n",
+        "memory.peak": "27400552448\n",
+        "proc_io": "rchar: 22656699\nwchar: 926570\nsyscr: 5948\nsyscw: 12632\nread_bytes: 131197837312\nwrite_bytes: 1355776\ncancelled_write_bytes: 0\n",
+        "proc_stat": "537136 (llama-server) S 1548 537136 537136 0 -1 4194304 2094065 0 117493 0 368802 3911 0 0 20 0 30 0 27528287 73572405248 5543506 18446744073709551615 93983541420032 93983541420409 140726418433312 0 0 0 0 4096 16386 0 0 0 17 1 0 0 0 0 0 93983541431520 93983541432344 93984390397952 140726418437120 140726418438298 140726418438298 140726418440119 0\n",
+        "proc_status": "Name:\tllama-server\nUmask:\t0022\nState:\tS (sleeping)\nTgid:\t537136\nNgid:\t0\nPid:\t537136\nPPid:\t1548\nTracerPid:\t0\nUid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\nFDSize:\t256\nGroups:\t992 998 1000 \nNStgid:\t537136\nNSpid:\t537136\nNSpgid:\t537136\nNSsid:\t537136\nKthread:\t0\nVmPeak:\t103851784 kB\nVmSize:\t71848052 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t25735264 kB\nVmRSS:\t22175216 kB\nRssAnon:\t 1131100 kB\nRssFile:\t21044116 kB\nRssShmem:\t       0 kB\nVmData:\t 2421916 kB\nVmStk:\t     352 kB\nVmExe:\t       4 kB\nVmLib:\t  118644 kB\nVmPTE:\t  121588 kB\nVmSwap:\t       0 kB\nHugetlbPages:\t       0 kB\nCoreDumping:\t0\nTHP_enabled:\t1\nuntag_mask:\t0xffffffffffffffff\nThreads:\t30\nSigQ:\t2/125890\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nSigBlk:\t0000000000000000\nSigIgn:\t0000000000001000\nSigCgt:\t0000000100004002\nCapInh:\t0000000800000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000000000\nNoNewPrivs:\t0\nSeccomp:\t0\nSeccomp_filters:\t0\nSpeculation_Store_Bypass:\tthread vulnerable\nSpeculationIndirectBranch:\tconditional enabled\nCpus_allowed:\tffff\nCpus_allowed_list:\t0-15\nMems_allowed:\t1\nMems_allowed_list:\t0\nvoluntary_ctxt_switches:\t442776\nnonvoluntary_ctxt_switches:\t82548\nx86_Thread_features:\t\nx86_Thread_features_locked:\t\n",
+        "drm": [
+          [
+            "drm-driver:\tamdgpu",
+            "drm-resident-cpu:\t0",
+            "drm-resident-gtt:\t305920 KiB",
+            "drm-resident-vram:\t14729900 KiB",
+            "drm-resident-gds:\t0",
+            "drm-resident-gws:\t0",
+            "drm-resident-oa:\t0",
+            "drm-resident-doorbell:\t0",
+            "drm-resident-mmioremap:\t0",
+            "drm-memory-vram:\t14729900 KiB",
+            "drm-memory-gtt: \t305920 KiB",
+            "drm-memory-cpu: \t0 KiB"
+          ]
+        ],
+        "meminfo": "MemTotal:       32325632 kB\nMemFree:         2928768 kB\nMemAvailable:   25158884 kB\nBuffers:            3868 kB\nCached:         22493664 kB\nSwapCached:         3704 kB\nActive:          4756196 kB\nInactive:       20635276 kB\nActive(anon):    1987900 kB\nInactive(anon):   954268 kB\nActive(file):    2768296 kB\nInactive(file): 19681008 kB\nUnevictable:         116 kB\nMlocked:             116 kB\nSwapTotal:      32325628 kB\nSwapFree:       28093252 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:              2168 kB\nWriteback:             0 kB\nAnonPages:       2888920 kB\nMapped:         21525056 kB\nShmem:             47400 kB\nKReclaimable:     246236 kB\nSlab:             572160 kB\nSReclaimable:     246236 kB\nSUnreclaim:       325924 kB\nKernelStack:       31328 kB\nPageTables:       248672 kB\nSecPageTables:      4452 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:    48488444 kB\nCommitted_AS:   36058476 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:      229552 kB\nVmallocChunk:          0 kB\nPercpu:            21120 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:    602112 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:         0 kB\nFilePmdMapped:         0 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nUnaccepted:            0 kB\nBalloon:               0 kB\nGPUActive:       1417376 kB\nGPUReclaim:            0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:    17977016 kB\nDirectMap2M:    15044608 kB\nDirectMap1G:     1048576 kB\n"
+      },
+      "remote": {
+        "ActiveState": "active",
+        "MainPID": "389485",
+        "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+        "MemoryCurrent": "23354912768",
+        "MemoryPeak": "27143790592",
+        "MemorySwapCurrent": "0",
+        "MemoryMax": "infinity",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0\n",
+        "memory.stat": "anon 22580858880\nfile 644878336\nkernel 126705664\nkernel_stack 294912\npagetables 45326336\nsec_pagetables 0\npercpu 544\nsock 0\nvmalloc 0\nshmem 10485760\nzswap 0\nzswapped 0\nzswap_incomp 0\nfile_mapped 194404352\nfile_dirty 8192\nfile_writeback 0\nswapcached 0\nanon_thp 22292725760\nfile_thp 0\nshmem_thp 0\ninactive_anon 22521798656\nactive_anon 69263360\ninactive_file 509784064\nactive_file 124604416\nunevictable 0\nslab_reclaimable 2474552\nslab_unreclaimable 269216\nslab 2743768\nhugetlb 0\nworkingset_refault_anon 0\nworkingset_refault_file 8729\nworkingset_activate_anon 0\nworkingset_activate_file 0\nworkingset_restore_anon 0\nworkingset_restore_file 0\nworkingset_nodereclaim 6656\npgdemote_kswapd 0\npgdemote_direct 0\npgdemote_khugepaged 0\npgdemote_proactive 0\npgsteal_kswapd 7526423\npgsteal_direct 768\npgsteal_khugepaged 714\npgsteal_proactive 0\npgscan_kswapd 7526545\npgscan_direct 768\npgscan_khugepaged 714\npgscan_proactive 0\npgrefill 35\npgpromote_success 0\npgscan 7528027\npgsteal 7527905\npswpin 0\npswpout 0\npgfault 589837\npgmajfault 442\npgactivate 101\npgdeactivate 0\npglazyfree 0\npglazyfreed 0\nswpin_zero 0\nswpout_zero 0\nzswpin 0\nzswpout 0\nzswpwb 0\nthp_fault_alloc 27632\nthp_collapse_alloc 558\nthp_swpout 0\nthp_swpout_fallback 0\nnuma_pages_migrated 0\nnuma_pte_updates 0\nnuma_hint_faults 0\n",
+        "memory.current": "23354912768\n",
+        "memory.peak": "27143790592\n",
+        "proc_io": "rchar: 31065674760\nwchar: 3371\nsyscr: 284\nsyscw: 84\nread_bytes: 31433981952\nwrite_bytes: 32768\ncancelled_write_bytes: 0\n",
+        "proc_stat": "389485 (ggml-rpc-server) S 1749 389485 389485 0 -1 4194304 589396 0 442 0 407588 2261 0 0 20 0 19 0 26078946 83609219072 5584372 18446744073709551615 94719085854720 94719085972513 140735175721104 0 0 0 0 4096 0 0 0 0 17 0 0 0 0 0 0 94719085995664 94719085998720 94719497682944 140735175727074 140735175727210 140735175727210 140735175729078 0\n",
+        "proc_status": "Name:\tggml-rpc-server\nUmask:\t0022\nState:\tS (sleeping)\nTgid:\t389485\nNgid:\t0\nPid:\t389485\nPPid:\t1749\nTracerPid:\t0\nUid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\nFDSize:\t256\nGroups:\t992 998 1000 \nNStgid:\t389485\nNSpid:\t389485\nNSpgid:\t389485\nNSsid:\t389485\nKthread:\t0\nVmPeak:\t81682024 kB\nVmSize:\t81649628 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t22371740 kB\nVmRSS:\t22341796 kB\nRssAnon:\t22051620 kB\nRssFile:\t  205600 kB\nRssShmem:\t   84576 kB\nVmData:\t22312432 kB\nVmStk:\t     132 kB\nVmExe:\t     116 kB\nVmLib:\t  633060 kB\nVmPTE:\t   44260 kB\nVmSwap:\t       0 kB\nHugetlbPages:\t       0 kB\nCoreDumping:\t0\nTHP_enabled:\t1\nuntag_mask:\t0xffffffffffffffff\nThreads:\t19\nSigQ:\t2/124522\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nSigBlk:\t0000000000000000\nSigIgn:\t0000000000001000\nSigCgt:\t0000000100000000\nCapInh:\t0000000800000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000000000\nNoNewPrivs:\t0\nSeccomp:\t0\nSeccomp_filters:\t0\nSpeculation_Store_Bypass:\tthread vulnerable\nSpeculationIndirectBranch:\tconditional enabled\nCpus_allowed:\tffffffff\nCpus_allowed_list:\t0-31\nMems_allowed:\t1\nMems_allowed_list:\t0\nvoluntary_ctxt_switches:\t722363\nnonvoluntary_ctxt_switches:\t4563\nx86_Thread_features:\t\nx86_Thread_features_locked:\t\n",
+        "drm": [],
+        "meminfo": "MemTotal:       32094896 kB\nMemFree:         5034376 kB\nMemAvailable:    6211908 kB\nBuffers:             964 kB\nCached:          1534048 kB\nSwapCached:          308 kB\nActive:           914144 kB\nInactive:       23312276 kB\nActive(anon):     728144 kB\nInactive(anon): 22024700 kB\nActive(file):     186000 kB\nInactive(file):  1287576 kB\nUnevictable:         116 kB\nMlocked:             116 kB\nSwapTotal:      32094204 kB\nSwapFree:       30639352 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:              1004 kB\nWriteback:             0 kB\nAnonPages:      22687916 kB\nMapped:           443556 kB\nShmem:             61496 kB\nKReclaimable:     128576 kB\nSlab:             384896 kB\nSReclaimable:     128576 kB\nSUnreclaim:       256320 kB\nKernelStack:       24688 kB\nPageTables:        90504 kB\nSecPageTables:      6364 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:    48141652 kB\nCommitted_AS:   33714456 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:      322340 kB\nVmallocChunk:          0 kB\nPercpu:            34944 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:  22059008 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:         0 kB\nFilePmdMapped:         0 kB\nCmaTotal:              0 kB\nCmaFree:               0 kB\nUnaccepted:            0 kB\nBalloon:               0 kB\nGPUActive:       1192856 kB\nGPUReclaim:         4096 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:     4967744 kB\nDirectMap2M:    26777600 kB\nDirectMap1G:     2097152 kB\n"
+      },
+      "nvidia": "11340 MiB, 527 MiB, 18 %\n"
     }
   },
   "coding_quality": [
+    {
+      "code_path": "/home/max/app/llm/flash-next/code-iq4-tuned-100k-code-1793922805855862026.py",
+      "generated_tests_returncode": 1,
+      "generated_tests_output": "test_eviction (__main__.TestLRUCache.test_eviction) ... ok\ntest_missing_key (__main__.TestLRUCache.test_missing_key) ... ok\ntest_move_hit_to_most_recent (__main__.TestLRUCache.test_move_hit_to_most_recent) ... ok\ntest_update_existing_key (__main__.TestLRUCache.test_update_existing_key) ... FAIL\n\n======================================================================\nFAIL: test_update_existing_key (__main__.TestLRUCache.test_update_existing_key)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/home/max/app/llm/flash-next/code-iq4-tuned-100k-code-1793922805855862026.py\", line 45, in test_update_existing_key\n    self.assertEqual(cache.get(2), -1)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\nAssertionError: 2 != -1\n\n----------------------------------------------------------------------\nRan 4 tests in 0.000s\n\nFAILED (failures=1)\n",
+      "independent_missing_hit_update_eviction_checks_passed": true,
+      "review_note": "The generated update test accesses key 2 immediately before insertion, making it most recent; its expectation that key 2 is evicted is wrong. The implementation follows LRU order in independent checks."
+    },
     {
       "code_path": "/home/max/app/llm/flash-next/code-iq4-tuned-50k-code-1793920544573925836.py",
       "generated_tests_returncode": 1,
