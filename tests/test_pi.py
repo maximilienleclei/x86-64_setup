@@ -54,6 +54,20 @@ class BootstrapTests(unittest.TestCase):
             (Path(directory)/'installed.json').write_text('{}')
             self.assertFalse(pi.runtime_ready())
 
+    def test_gateway_unit_is_restored_without_runtime_bootstrap(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'UNIT_DIR',Path(directory)), patch.object(pi,'run') as run:
+            pi.ensure_gateway_unit()
+            unit=Path(directory)/(pi.UNIT+'.service')
+            self.assertIn('ExecStart='+str(pi.ROOT)+'/venv/bin/python',unit.read_text())
+            run.assert_called_once_with(['systemctl','--user','daemon-reload'])
+            run.reset_mock()
+            pi.ensure_gateway_unit()
+            run.assert_not_called()
+            unit.unlink()
+            pi.ensure_gateway_unit()
+            self.assertTrue(unit.is_file())
+            run.assert_called_once_with(['systemctl','--user','daemon-reload'])
+
     def test_bootstrap_recreates_wiped_home_with_surviving_container(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'dependencies'), patch.object(pi,'install_pi'), patch.object(pi,'pi_release',return_value=Path(directory)/'release'), patch.object(pi,'run') as run, patch.object(pi.subprocess,'run',return_value=SimpleNamespace(returncode=0)), patch.object(pi.subprocess,'check_output',return_value='test-version'), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
@@ -94,7 +108,7 @@ class BootstrapTests(unittest.TestCase):
     def test_launch_recreates_home_and_reads_live_context_after_state_loss(self):
         import io
         import shutil
-        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
             root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
             shutil.copy2(SOURCE/'models.json',root/'config/models.json')
             (root/'run/gateway.sock').touch()

@@ -35,6 +35,16 @@ def write_json(path, data):
     temp.write_text(json.dumps(data, indent=2)+'\n');temp.replace(path)
 
 
+def ensure_gateway_unit():
+    unit = UNIT_DIR / (UNIT + '.service')
+    content = (ASSETS/'gateway.service').read_text().replace('/home/max/app/pi', str(ROOT)).replace(
+        '[Service]', '[Service]\nEnvironment=PI_HOME='+str(ROOT)+' PI_SEARCH_PORT='+str(SEARCH_PORT))
+    if not unit.exists() or unit.read_text() != content:
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.write_text(content)
+        run(['systemctl', '--user', 'daemon-reload'])
+
+
 def dependencies():
     missing = [name for name in ('podman','bwrap','socat','zenity','rg','fd','git') if not shutil.which(name)]
     if missing:
@@ -92,9 +102,7 @@ def install(update=False):
                 entry.update(name=f'Qwen {profile.get("repository", "byteshape/Qwen3.8-27B-GGUF").split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2',contextWindow=profile['context'],maxTokens=min(8192,profile['context']//2));write_json(model_config,data)
         settings=ROOT/'searxng/settings.yml'
         if not settings.exists():settings.write_text((ASSETS/'searxng.yml').read_text().replace('GENERATE_ON_INSTALL',secrets.token_hex(32)))
-        unit=UNIT_DIR/(UNIT+'.service');unit.parent.mkdir(parents=True,exist_ok=True)
-        unit.write_text((ASSETS/'gateway.service').read_text().replace('/home/max/app/pi',str(ROOT)).replace('[Service]', '[Service]\nEnvironment=PI_HOME='+str(ROOT)+' PI_SEARCH_PORT='+str(SEARCH_PORT)))
-        run(['systemctl','--user','daemon-reload'])
+        ensure_gateway_unit()
         if update or subprocess.run(['podman','image','exists',IMAGE]).returncode:
             print('Pulling current SearXNG image...',flush=True);run(['podman','pull',IMAGE])
         exists=subprocess.run(['podman','container','exists',CONTAINER]).returncode==0
@@ -194,6 +202,7 @@ def launch(workspace, arguments, readonly=False):
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
     if keys:run(['systemctl','--user','import-environment',*keys])
+    ensure_gateway_unit()
     run(['systemctl','--user','start',UNIT+'.service'])
     run(['podman','start',CONTAINER],stdout=subprocess.DEVNULL)
     for _ in range(50):
