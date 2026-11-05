@@ -7,6 +7,8 @@ both hosts' RAM and GPUs plus NVMe lookup-table loading. Its helper commands,
 services, and API port are independent of the profiles below.
 The opt-in [RPC host-stage prototype](stage_rpc/README.md) tests batching remote
 graphs and keeping CPU/GPU tensor copies local to Legion.
+The [hybrid placement experiment](HYBRID_PLACEMENT.md) tests GPU attention/shared
+paths with routed experts in local RAM, while retaining IQ4_XS and 51,200 context.
 
 ```sh
 llm start desktop                     # IQ4_XS, 56K

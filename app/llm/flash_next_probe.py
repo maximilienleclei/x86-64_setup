@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Flash-Next with uncached prompts and record server timings."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -31,6 +32,11 @@ def main():
     if pid.isdigit() and pid!='0':
         arguments=(Path('/proc')/pid/'cmdline').read_bytes().decode().split('\0')
         configuration['executable']=arguments[0]
+        environment=dict(entry.split('=',1) for entry in (Path('/proc')/pid/'environ').read_bytes().decode().split('\0') if '=' in entry)
+        configuration['environment']={key:environment.get(key) for key in
+            ['GGML_RPC_STAGE','GGML_RPC_STAGE_TRACE','GGML_RPC_LOCAL_COPY']}
+        if 'stage-build-vulkan' in arguments[0]:
+            configuration['prototype_build']=json.loads((ROOT/'stage-build.json').read_text())
         for flag in ['--spec-draft-n-max','--override-tensor','--tensor-split','--n-gpu-layers',
                 '--spec-draft-device','--threads','--load-mode','--batch-size','--ubatch-size','--moe-cache-mib']:
             if flag in arguments:configuration[flag]=arguments[arguments.index(flag)+1]
@@ -54,6 +60,7 @@ def main():
             log_errors=[line.strip() for line in log if ' E ' in line or 'GGML_ASSERT' in line]
     result={'server_errors':log_errors,'document_tokens':args.tokens,'elapsed_s':time.monotonic()-start,
         'label':args.label,'temperature':args.temperature,
+        'messages_sha256':hashlib.sha256(json.dumps(messages,sort_keys=True).encode()).hexdigest(),
         'model':props['model_alias'],'context':props['default_generation_settings']['n_ctx'],
         'build':props.get('build_info'),
         'configuration':configuration,
@@ -64,6 +71,8 @@ def main():
     path.write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2),flush=True)
     if log_errors:raise SystemExit('Server reported errors; exclude this run from performance comparisons.')
+    if args.tokens==50000 and response.get('usage',{}).get('prompt_tokens',0)<50000:
+        raise SystemExit('Full-context probe did not process at least 50,000 prompt tokens.')
 
 
 if __name__=='__main__':main()

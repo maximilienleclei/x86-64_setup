@@ -88,7 +88,8 @@ def remote(args, **kwargs):
     return subprocess.run(SSH + [shlex.join([str(a) for a in args])], check=True, **kwargs)
 
 
-def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, engine='standard'):
+def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False,
+        engine='standard', placement='layers', gpu_expert_layers=(6,5)):
     build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
     command=[str(ROOT/build/'bin/llama-server'),
         '--model', str(ROOT/'models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf'),
@@ -108,12 +109,26 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
         '--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0',
         '--chat-template-kwargs', '{"reasoning_effort":"medium"}',
         '--no-warmup', '-lv', '4']
+    if placement=='hybrid':
+        # All attention/shared paths follow the GPUs. Keep routed experts for
+        # selected layers in the RAM of the host that owns those layers.
+        command[command.index('--n-gpu-layers')+1]='99'
+        command[command.index('--tensor-split')+1]='25,24,0'
+        overrides=['output.weight='+output_device]
+        for layers,buffer in [(range(25-gpu_expert_layers[0]),'CPU'),
+                (range(25+gpu_expert_layers[1],48),'RPC1[10.42.0.2:50053]')]:
+            if layers:
+                indices='|'.join(str(layer) for layer in layers)
+                overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight='+buffer)
+        command[command.index('--override-tensor')+1]=','.join(overrides)
+        cpu_ops=True
     if cpu_ops:command+=['--no-op-offload']
     return command
 
 
 def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_threads=16,
-        engine='standard', stage_execution=False, stage_trace=False, local_rpc_copies=False):
+        engine='standard', stage_execution=False, stage_trace=False, local_rpc_copies=False,
+        placement='layers', gpu_expert_layers=(6,5)):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
     if not 4096<=context<=51200 or context%256:
@@ -122,8 +137,12 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         raise ValueError('Use 1–16 draft tokens.')
     if not 1<=rpc_threads<=32:
         raise ValueError('Use 1–32 RPC CPU threads.')
+    if not 0<=gpu_expert_layers[0]<=25 or not 0<=gpu_expert_layers[1]<=23:
+        raise ValueError('GPU expert layer counts must be 0–25 on desktop and 0–23 on Legion.')
     if (stage_execution or stage_trace or local_rpc_copies) and engine!='stage':
         raise ValueError('Stage options require --engine stage.')
+    if placement=='hybrid' and (engine!='stage' or not local_rpc_copies):
+        raise ValueError('Hybrid placement requires --engine stage --local-rpc-copies.')
     if engine=='stage':
         receipt=json.loads((ROOT/'stage-build.json').read_text())
         patch=Path(__file__).with_name('stage_rpc')/'ggml-stage-v1.patch'
@@ -168,7 +187,7 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
             '--property=MemorySwapMax=0', '--property=LimitCORE=0',
             '--property=StandardOutput=append:'+str(ROOT/'server.log'),
             '--property=StandardError=append:'+str(ROOT/'server.log'),
-            *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine)], check=True)
+            *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine,placement,gpu_expert_layers)], check=True)
     except BaseException:
         remote(['systemctl','--user','stop',RPC+'.service'])
         raise
@@ -187,10 +206,20 @@ def main():
     parser.add_argument('--stage-execution',action='store_true',help='Bundle eligible remote splits (experimental)')
     parser.add_argument('--stage-trace',action='store_true',help='Record per-stage timings and transfer sizes')
     parser.add_argument('--local-rpc-copies',action='store_true',help='Keep remote CPU/GPU fallback copies on Legion')
+    parser.add_argument('--placement',choices=['layers','hybrid'],default='layers',
+        help='Experimental hybrid: GPU attention/shared paths, selected routed experts in local RAM')
+    def expert_layers(value):
+        try:
+            local,peer=(int(part) for part in value.split(','))
+            if not 0<=local<=25 or not 0<=peer<=23:raise ValueError()
+            return local,peer
+        except ValueError:raise argparse.ArgumentTypeError('Use LOCAL,REMOTE layer counts in ranges 0–25,0–23.')
+    parser.add_argument('--gpu-expert-layers',type=expert_layers,default=(6,5),metavar='LOCAL,REMOTE',
+        help='Whole routed-expert layers kept on each GPU under hybrid placement (default: 6,5)')
     args=parser.parse_args()
     if args.action=='prepare':prepare()
     elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads,
-        args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies)
+        args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies,args.placement,args.gpu_expert_layers)
     elif args.action=='stop':
         loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
             capture_output=True,text=True,check=True).stdout.strip()
@@ -198,7 +227,7 @@ def main():
         loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
             capture_output=True,text=True).stdout.strip()
         if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
-    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.engine)))
+    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.engine,args.placement,args.gpu_expert_layers)))
     else:
         subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
         remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
