@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Disposable Flash-Next IQ4_XS/MTP hardware trial; does not change Qwen profiles."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shlex
+import socket
+import subprocess
+import time
+import urllib.request
+
+ROOT = Path('/home/max/app/llm/flash-next')
+SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'HostName=10.42.0.2', 'legion']
+SERVER = 'arch-setup-flash-next-trial'
+RPC = 'arch-setup-flash-next-rpc-trial'
+SOURCE_REVISION = '6fcaa16f4b360649933a54d1f91ad40ed35c0e11'
+MODEL_REVISION = 'd96201194f103c906994f283f504209dc8d2a10c'
+MODEL_REPOSITORY = 'unsloth/Qwen3.8-Flash-Next-GGUF'
+
+
+def prepare():
+    """Fetch the exact trial artifacts and build isolated Vulkan/CUDA runtimes."""
+    import concurrent.futures
+    if subprocess.run(['systemctl','--user','is-active','--quiet',SERVER+'.service']).returncode==0:
+        raise RuntimeError('Stop the trial before rebuilding its runtime.')
+    ROOT.mkdir(parents=True, exist_ok=True)
+    url='https://huggingface.co/api/models/'+MODEL_REPOSITORY+'/revision/'+MODEL_REVISION+'?blobs=true'
+    with urllib.request.urlopen(url, timeout=30) as response: metadata=json.load(response)
+    files=[entry for entry in metadata['siblings'] if entry['rfilename'].startswith('UD-IQ4_XS/')
+        or entry['rfilename']=='MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf']
+    if len(files)!=5:raise RuntimeError('Expected four IQ4_XS shards and one shared MTP file.')
+    manifest={'repo':MODEL_REPOSITORY, 'revision':MODEL_REVISION, 'files':files}
+    (ROOT/'download-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+
+    def download(entry):
+        name=entry['rfilename'];path=ROOT/'models'/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        receipt=path.with_suffix('.verified.json')
+        digest=entry['lfs']['sha256']
+        if path.exists() and path.stat().st_size==entry['size'] and receipt.exists():
+            saved=json.loads(receipt.read_text())
+            if saved.get('sha256')==digest and saved.get('mtime_ns')==path.stat().st_mtime_ns:return
+        if not path.exists():
+            partial=path.with_suffix('.partial')
+            print('Downloading '+name,flush=True)
+            subprocess.run(['curl','--fail','--location','--silent','--show-error','--continue-at','-',
+                '--retry','5','--retry-all-errors','--connect-timeout','20',
+                '--speed-time','120','--speed-limit','1024','--output',str(partial),
+                'https://huggingface.co/'+MODEL_REPOSITORY+'/resolve/'+MODEL_REVISION+'/'+name],check=True)
+            if partial.stat().st_size!=entry['size']:raise RuntimeError('Size mismatch: '+name)
+            partial.rename(path)
+        print('Verifying '+name,flush=True)
+        with path.open('rb') as stream:actual=hashlib.file_digest(stream,'sha256').hexdigest()
+        if path.stat().st_size!=entry['size'] or actual!=digest:raise RuntimeError('Checksum mismatch: '+name)
+        receipt.write_text(json.dumps({'sha256':digest,'size':entry['size'],
+            'revision':MODEL_REVISION,'mtime_ns':path.stat().st_mtime_ns})+'\n')
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(download,files))
+    source=ROOT/'source'
+    if not (source/'.git').exists():
+        subprocess.run(['git','clone','--depth','1','--branch','qwen4exp/mtp',
+            'https://github.com/danielhanchen/llama.cpp.git',str(source)],check=True)
+    actual=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+    if subprocess.check_output(['git','-C',str(source),'status','--porcelain'],text=True).strip():
+        raise RuntimeError('Experimental source has local edits; refusing to build an unrecorded revision.')
+    if actual!=SOURCE_REVISION:
+        subprocess.run(['git','-C',str(source),'fetch','--depth','1','origin',SOURCE_REVISION],check=True)
+        subprocess.run(['git','-C',str(source),'checkout','--detach',SOURCE_REVISION],check=True)
+    options=['-G','Ninja','-DGGML_RPC=ON','-DLLAMA_BUILD_TESTS=OFF',
+        '-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release']
+    subprocess.run(['cmake','-S',str(source),'-B',str(ROOT/'build-vulkan'),*options,'-DGGML_VULKAN=ON'],check=True)
+    subprocess.run(['cmake','--build',str(ROOT/'build-vulkan'),'--parallel','4','--target','llama-server'],check=True)
+    # Transfer this exact source over Ethernet; Legion need not fetch GitHub itself.
+    remote(['mkdir','-p',str(source)])
+    archive=subprocess.Popen(['tar','-C',str(source),'--exclude=.git','-cf','-','.'],stdout=subprocess.PIPE)
+    try:
+        remote(['tar','-C',str(source),'-xf','-'],stdin=archive.stdout)
+    finally:
+        archive.stdout.close()
+        if archive.wait():raise RuntimeError('Source archive failed.')
+    remote(['cmake','-S',str(source),'-B',str(ROOT/'build-cuda'),*options,
+        '-DGGML_CUDA=ON','-DCMAKE_CUDA_COMPILER=/opt/cuda/bin/nvcc','-DCMAKE_CUDA_ARCHITECTURES=120a-real'])
+    remote(['cmake','--build',str(ROOT/'build-cuda'),'--parallel','4','--target','ggml-rpc-server'])
+
+
+def remote(args, **kwargs):
+    return subprocess.run(SSH + [shlex.join([str(a) for a in args])], check=True, **kwargs)
+
+
+def server_command(context=51200):
+    return [str(ROOT/'build-vulkan/bin/llama-server'),
+        '--model', str(ROOT/'models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf'),
+        '--model-draft', str(ROOT/'models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf'),
+        '--alias', 'flash-next-iq4-xs', '--host', '127.0.0.1', '--port', '8081',
+        '--rpc', '10.42.0.2:50053', '--device', 'Vulkan0,RPC0,RPC1',
+        '--n-gpu-layers', '32', '--tensor-split', '8,7,17', '--split-mode', 'layer',
+        '--override-tensor', 'output.weight=CPU',
+        '--load-mode', 'mmap', '--lazy-mode', 'on', '--fit', 'off',
+        '--ctx-size', str(context), '--parallel', '1', '--batch-size', '512', '--ubatch-size', '256',
+        '--no-context-shift',
+        '--flash-attn', 'on', '--cache-type-k', 'q8_0', '--cache-type-v', 'q8_0',
+        '--cache-ram', '0', '--ctx-checkpoints', '0',
+        '--spec-type', 'draft-mtp', '--spec-draft-n-max', '2',
+        '--spec-draft-device', 'Vulkan0', '--spec-draft-ngl', '99',
+        '--threads', '8', '--threads-batch', '8',
+        '--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0',
+        '--chat-template-kwargs', '{"reasoning_effort":"medium"}',
+        '--no-warmup', '-lv', '4']
+
+
+def start(context):
+    if socket.gethostname().split('.')[0]!='desktop':
+        raise RuntimeError('Run this two-host trial from desktop.')
+    if not 4096<=context<=51200 or context%256:
+        raise ValueError('Trial context must be 4096–51200 tokens and a multiple of 256.')
+    manifest=json.loads((ROOT/'download-manifest.json').read_text())
+    for entry in manifest['files']:
+        path=ROOT/'models'/entry['rfilename']
+        receipt=path.with_suffix('.verified.json')
+        if (not path.exists() or path.stat().st_size != entry['size'] or not receipt.exists()
+                or json.loads(receipt.read_text()).get('sha256')!=entry['lfs']['sha256']):
+            raise RuntimeError('Model file not yet downloaded/verified: '+entry['rfilename'])
+    units=['arch-setup-llm-server.service','arch-setup-llm-rpc.service']
+    local=subprocess.run(['systemctl','--user','show',*units,'-p','ActiveState','--value'],
+        capture_output=True,text=True,check=True).stdout
+    peer=remote(['systemctl','--user','show',*units,'-p','ActiveState','--value'],
+        capture_output=True,text=True).stdout
+    if any(state in ('active','activating') for state in (local+'\n'+peer).splitlines()):
+        raise RuntimeError('Stop the existing llm profile before starting this trial.')
+    rpc=[str(ROOT/'build-cuda/bin/ggml-rpc-server'), '--host', '10.42.0.2', '--port', '50053',
+        '--device', 'CUDA0,CPU', '--threads', '16', '--cache']
+    remote(['systemd-run', '--user', '--unit='+RPC, '--collect',
+        '--property=MemoryMax=23G', '--property=MemorySwapMax=0', '--property=LimitCORE=0',
+        '--property=StandardOutput=append:'+str(ROOT/'rpc.log'),
+        '--property=StandardError=append:'+str(ROOT/'rpc.log'),
+        '--setenv=GGML_CUDA_DISABLE_GRAPHS=1', '--setenv=LLAMA_CACHE='+str(ROOT/'cache'), *rpc])
+    try:
+        for _ in range(60):
+            try:
+                with socket.create_connection(('10.42.0.2',50053),timeout=1):break
+            except OSError:time.sleep(.5)
+        else:raise RuntimeError('RPC server did not open its port; inspect the Legion rpc.log.')
+        subprocess.run(['systemd-run', '--user', '--unit='+SERVER, '--collect',
+            '--property=MemoryMax=23G', '--property=MemorySwapMax=0', '--property=LimitCORE=0',
+            '--property=StandardOutput=append:'+str(ROOT/'server.log'),
+            '--property=StandardError=append:'+str(ROOT/'server.log'), *server_command(context)], check=True)
+    except BaseException:
+        remote(['systemctl','--user','stop',RPC+'.service'])
+        raise
+    print('Trial starting on http://127.0.0.1:8081; logs under '+str(ROOT))
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['prepare','start','stop','status','command'])
+    parser.add_argument('--context',type=int,default=51200)
+    args=parser.parse_args()
+    if args.action=='prepare':prepare()
+    elif args.action=='start':start(args.context)
+    elif args.action=='stop':
+        loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
+            capture_output=True,text=True,check=True).stdout.strip()
+        if loaded!='not-found':subprocess.run(['systemctl','--user','stop',SERVER+'.service'],check=True)
+        loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
+            capture_output=True,text=True).stdout.strip()
+        if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
+    elif args.action=='command':print(shlex.join(server_command(args.context)))
+    else:
+        subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
+        remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:8081/health',timeout=3) as response:print(response.read().decode())
+        except OSError as error:print(str(error))
+
+
+if __name__=='__main__':
+    try:main()
+    except (OSError,RuntimeError,ValueError,subprocess.SubprocessError) as error:
+        raise SystemExit('flash-next trial: '+str(error))

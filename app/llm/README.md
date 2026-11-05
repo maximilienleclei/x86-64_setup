@@ -2,6 +2,10 @@
 
 `llm start` prepares missing model files, starts llama.cpp, and waits for a working local API. No boot startup is enabled. Everything runs as the user, not root.
 
+The separate [Flash-Next IQ4_XS/MTP hardware trial](FLASH_NEXT_TRIAL.md) uses
+both hosts' RAM and GPUs plus NVMe lookup-table loading. Its helper commands,
+services, and API port are independent of the profiles below.
+
 ```sh
 llm start desktop                     # IQ4_XS, 56K
 llm start legion                      # IQ3_XXS, 40K
