@@ -21,6 +21,14 @@ def api(path,data=None,timeout=3600):
     with urllib.request.urlopen(request,timeout=timeout) as response:return json.load(response)
 
 
+def messages_for_tokens(count):
+    document=''.join(f'Module {i}: function handle_{i}(request): validate input, read record {i*7}, update cache key {i*13}, return the result. Tests cover missing records, retries, and concurrent callers.\n' for i in range(5000))
+    tokens=api('/tokenize',{'content':document})['tokens']
+    text=api('/detokenize',{'tokens':tokens[:count]})['content']
+    return [{'role':'system','content':'You are a software engineer reviewing a synthetic repository inventory. Do not use tools.'},
+        {'role':'user','content':text+'\nExplain how to improve validation and testing. Give concrete details.'}]
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--tokens',type=int,default=1024)
@@ -28,10 +36,13 @@ def main():
     parser.add_argument('--temperature',type=float,default=0.6)
     parser.add_argument('--label',default='')
     args=parser.parse_args()
-    if not 1<=args.tokens<=50000 or not 1<=args.generate<=1024:
-        parser.error('Use 1–50000 document tokens and 1–1024 output tokens.')
+    if not 1<=args.tokens<=100000 or not 1<=args.generate<=1024:
+        parser.error('Use 1–100000 document tokens and 1–1024 output tokens.')
     props=api('/props')
+    if args.tokens+args.generate+64>props['default_generation_settings']['n_ctx']:
+        parser.error('The requested document/output budget exceeds the configured context.')
     configuration={}
+    configuration['amd_performance_level']=trial.AMD_POWER_PATH.read_text().strip()
     pid=subprocess.check_output(['systemctl','--user','show','arch-setup-flash-next-trial.service','-p','MainPID','--value'],text=True).strip()
     if pid.isdigit() and pid!='0':
         arguments=(Path('/proc')/pid/'cmdline').read_bytes().decode().split('\0')
@@ -42,15 +53,11 @@ def main():
         configuration['rpc_runtime']=trial.remote_runtime()
         if 'stage-build-vulkan' in arguments[0]:
             configuration['prototype_build']=json.loads((ROOT/'stage-build.json').read_text())
-        for flag in ['--spec-draft-n-max','--override-tensor','--tensor-split','--n-gpu-layers',
+        for flag in ['--spec-draft-n-max','--spec-draft-p-min','--ctx-checkpoints','--override-tensor','--tensor-split','--n-gpu-layers',
                 '--spec-draft-device','--threads','--threads-batch','--load-mode','--batch-size','--ubatch-size','--moe-cache-mib']:
             if flag in arguments:configuration[flag]=arguments[arguments.index(flag)+1]
         configuration['--no-op-offload']='--no-op-offload' in arguments
-    document=''.join(f'Module {i}: function handle_{i}(request): validate input, read record {i*7}, update cache key {i*13}, return the result. Tests cover missing records, retries, and concurrent callers.\n' for i in range(5000))
-    tokens=api('/tokenize',{'content':document})['tokens']
-    text=api('/detokenize',{'tokens':tokens[:args.tokens]})['content']
-    messages=[{'role':'system','content':'You are a software engineer reviewing a synthetic repository inventory. Do not use tools.'},
-        {'role':'user','content':text+'\nExplain how to improve validation and testing. Give concrete details.'}]
+    messages=messages_for_tokens(args.tokens)
     print('Starting uncached prompt:',args.tokens,flush=True)
     log_path=ROOT/'server.log'
     log_offset=log_path.stat().st_size if log_path.exists() else 0
@@ -76,8 +83,8 @@ def main():
     path.write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2),flush=True)
     if log_errors:raise SystemExit('Server reported errors; exclude this run from performance comparisons.')
-    if args.tokens==50000 and response.get('usage',{}).get('prompt_tokens',0)<50000:
-        raise SystemExit('Full-context probe did not process at least 50,000 prompt tokens.')
+    if args.tokens>=50000 and response.get('usage',{}).get('prompt_tokens',0)<args.tokens:
+        raise SystemExit('Full-context probe did not process the requested prompt token count.')
 
 
 if __name__=='__main__':main()

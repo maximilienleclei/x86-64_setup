@@ -1,5 +1,10 @@
 # Flash-Next Q4_K_XL performance trial
 
+The later [combined tuning comparison](TUNING_2026_11_05.md) includes compression,
+AMD high policy, CUDA graphs and live checkpoints. Its fresh 50K results still
+favor IQ4_XS: prose 15.98 versus 9.88 tok/s, coding 20.99 versus 16.60 tok/s.
+The initial measurements below are retained as the earlier control.
+
 This comparison keeps the model revision, shared Q4_K_M MTP module, MTP3,
 Q8 main KV, 51,200 context, one slot and the stage runtime fixed. It compares
 UD-Q4_K_XL against the tuned [IQ4_XS placement](HYBRID_PLACEMENT.md), rather than

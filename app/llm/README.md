@@ -11,6 +11,8 @@ The [hybrid placement experiment](HYBRID_PLACEMENT.md) tests GPU attention/share
 paths with routed experts in local RAM, while retaining IQ4_XS and 51,200 context.
 The [Q4_K_XL comparison](Q4_K_XL_TRIAL.md) measures the larger quant on the same
 hardware and context, including CPU weight paging and occupied-context speed.
+The [latest tuning results and fast launch command](TUNING_2026_11_05.md) include
+lossless transport, GPU power policy, MTP/CPU sweeps and live prefix reuse.
 
 ```sh
 llm start desktop                     # IQ4_XS, 56K

@@ -8,6 +8,7 @@ import re
 import shlex
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 
@@ -18,6 +19,29 @@ RPC = 'arch-setup-flash-next-rpc-trial'
 SOURCE_REVISION = '6fcaa16f4b360649933a54d1f91ad40ed35c0e11'
 MODEL_REVISION = 'd96201194f103c906994f283f504209dc8d2a10c'
 MODEL_REPOSITORY = 'unsloth/Qwen3.8-Flash-Next-GGUF'
+AMD_POWER_PATH = Path('/sys/class/drm/card1/device/power_dpm_force_performance_level')
+AMD_POWER_STATE = ROOT/'amd-power-state.json'
+
+
+def set_amd_power(level):
+    try:AMD_POWER_PATH.write_text(level+'\n')
+    except PermissionError:
+        subprocess.run(['sudo','-n','tee',str(AMD_POWER_PATH)],input=level+'\n',text=True,
+            stdout=subprocess.DEVNULL,check=True)
+
+
+def restore_amd_power():
+    if not AMD_POWER_STATE.exists():return
+    state=json.loads(AMD_POWER_STATE.read_text())
+    # Respect an intervening manual policy change.
+    if AMD_POWER_PATH.read_text().strip()=='high':set_amd_power(state['previous'])
+    AMD_POWER_STATE.unlink()
+
+
+def enable_amd_high():
+    restore_amd_power()
+    AMD_POWER_STATE.write_text(json.dumps({'previous':AMD_POWER_PATH.read_text().strip()})+'\n')
+    set_amd_power('high')
 
 
 def model_manifest(quant):
@@ -122,7 +146,7 @@ print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().s
 
 def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False,
         engine='standard', placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS',
-        cpu_expert_down_layers=(), threads=8, threads_batch=8):
+        cpu_expert_down_layers=(), threads=8, threads_batch=8, draft_p_min=0.0, ctx_checkpoints=0):
     build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
     command=[str(ROOT/build/'bin/llama-server'),
         '--model', str(ROOT/'models'/('UD-'+quant)/('Qwen3.8-Flash-Next-UD-'+quant+'-00001-of-00004.gguf')),
@@ -135,8 +159,9 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
         '--ctx-size', str(context), '--parallel', '1', '--batch-size', '512', '--ubatch-size', '256',
         '--no-context-shift',
         '--flash-attn', 'on', '--cache-type-k', 'q8_0', '--cache-type-v', 'q8_0',
-        '--cache-ram', '0', '--ctx-checkpoints', '0',
+        '--cache-ram', '0', '--ctx-checkpoints', str(ctx_checkpoints),
         '--spec-type', 'draft-mtp', '--spec-draft-n-max', str(draft_tokens),
+        '--spec-draft-p-min', str(draft_p_min),
         '--spec-draft-device', 'Vulkan0', '--spec-draft-ngl', '99',
         '--threads', str(threads), '--threads-batch', str(threads_batch),
         '--temp', '1.0', '--top-p', '0.95', '--top-k', '20', '--min-p', '0',
@@ -166,13 +191,16 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         engine='standard', stage_execution=False, stage_trace=False, local_rpc_copies=False,
         placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS', cpu_expert_down_layers=(),
         threads=8, threads_batch=8, rpc_cpu_set=None, cuda_graphs=False,
-        stage_compress=False, trim_load_staging=False):
+        stage_compress=False, trim_load_staging=False, draft_p_min=0.0, ctx_checkpoints=0,
+        amd_high=False):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
-    if not 4096<=context<=51200 or context%256:
-        raise ValueError('Trial context must be 4096–51200 tokens and a multiple of 256.')
+    if not 4096<=context<=102400 or context%256:
+        raise ValueError('Trial context must be 4096–102400 tokens and a multiple of 256.')
     if not 1<=draft_tokens<=16:
         raise ValueError('Use 1–16 draft tokens.')
+    if not 0<=draft_p_min<=1 or not 0<=ctx_checkpoints<=8:
+        raise ValueError('Use draft confidence 0–1 and 0–8 context checkpoints.')
     if not 1<=rpc_threads<=32:
         raise ValueError('Use 1–32 RPC CPU threads.')
     if not 1<=threads<=16 or not 1<=threads_batch<=16:
@@ -233,6 +261,10 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
                 with socket.create_connection(('10.42.0.2',50053),timeout=1):break
             except OSError:time.sleep(.5)
         else:raise RuntimeError('RPC server did not open its port; inspect the Legion rpc.log.')
+        cleanup=[]
+        if amd_high:
+            enable_amd_high()
+            cleanup=['--property=ExecStopPost='+shlex.join([sys.executable,str(Path(__file__).resolve()),'power-restore'])]
         environment=[]
         if engine=='stage':
             environment+=['--setenv=GGML_RPC_STAGE='+str(int(stage_execution)),
@@ -244,17 +276,22 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
             '--property=MemorySwapMax=0', '--property=LimitCORE=0',
             '--property=StandardOutput=append:'+str(ROOT/'server.log'),
             '--property=StandardError=append:'+str(ROOT/'server.log'),
-            *memory_limit, *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine,
-                placement,gpu_expert_layers,quant,cpu_expert_down_layers,threads,threads_batch)], check=True)
+            *cleanup, *memory_limit, *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine,
+                placement,gpu_expert_layers,quant,cpu_expert_down_layers,threads,threads_batch,
+                draft_p_min,ctx_checkpoints)], check=True)
     except BaseException:
-        remote(['systemctl','--user','stop',RPC+'.service'])
+        try:remote(['systemctl','--user','stop',RPC+'.service'])
+        finally:
+            if amd_high:restore_amd_power()
         raise
     print('Trial starting on http://127.0.0.1:8081; logs under '+str(ROOT))
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['prepare','fetch','start','stop','status','command'])
+    parser.add_argument('action',choices=['prepare','fetch','start','stop','status','command','power-restore'])
+    parser.add_argument('--amd-high',action='store_true',
+        help='Use AMD stock high performance mode while the server runs; restore prior policy on exit (sudo may be needed)')
     parser.add_argument('--quant',choices=['IQ4_XS','Q4_K_XL'],default='IQ4_XS')
     def layer_list(value):
         try:
@@ -266,6 +303,10 @@ def main():
         help='Under hybrid placement, keep these GPU expert layers’ down tensors on the owning CPU')
     parser.add_argument('--context',type=int,default=51200)
     parser.add_argument('--draft-tokens',type=int,default=2)
+    parser.add_argument('--draft-p-min',type=float,default=0.0,
+        help='Stop MTP drafting below this confidence (0–1, default: 0)')
+    parser.add_argument('--ctx-checkpoints',type=int,default=0,
+        help='Keep up to this many recurrent prompt checkpoints (0–8, default: 0)')
     parser.add_argument('--output-device',choices=['CPU','Vulkan0'],default='Vulkan0')
     parser.add_argument('--cpu-ops',action='store_true',help='Keep CPU-assigned operations off the GPU')
     parser.add_argument('--rpc-threads',type=int,default=16)
@@ -303,17 +344,20 @@ def main():
     elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads,
         args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies,args.placement,args.gpu_expert_layers,
         args.quant,args.cpu_expert_down_layers,args.threads,args.threads_batch,args.rpc_cpu_set,args.cuda_graphs,
-        args.stage_compress,args.trim_load_staging)
+        args.stage_compress,args.trim_load_staging,args.draft_p_min,args.ctx_checkpoints,args.amd_high)
     elif args.action=='stop':
-        loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
-            capture_output=True,text=True,check=True).stdout.strip()
-        if loaded!='not-found':subprocess.run(['systemctl','--user','stop',SERVER+'.service'],check=True)
-        loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
-            capture_output=True,text=True).stdout.strip()
-        if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
+        try:
+            loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
+                capture_output=True,text=True,check=True).stdout.strip()
+            if loaded!='not-found':subprocess.run(['systemctl','--user','stop',SERVER+'.service'],check=True)
+            loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
+                capture_output=True,text=True).stdout.strip()
+            if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
+        finally:restore_amd_power()
+    elif args.action=='power-restore':restore_amd_power()
     elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,
         args.cpu_ops,args.engine,args.placement,args.gpu_expert_layers,args.quant,args.cpu_expert_down_layers,
-        args.threads,args.threads_batch)))
+        args.threads,args.threads_batch,args.draft_p_min,args.ctx_checkpoints)))
     else:
         subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
         remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])

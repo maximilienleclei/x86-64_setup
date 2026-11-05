@@ -28,6 +28,7 @@ def runtime():
         'binary_sha256':hashlib.sha256(Path(args[0]).read_bytes()).hexdigest(),
         'libraries':{name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in libraries}}
     result['rpc_runtime']=probe.trial.remote_runtime()
+    result['amd_performance_level']=Path('/sys/class/drm/card1/device/power_dpm_force_performance_level').read_text().strip()
     for key in ['GGML_RPC_STAGE_COMPRESS','GGML_VK_TRIM_LOAD_STAGING']:
         result['environment'][key]=environment.get(key)
     if 'stage-build-vulkan' in args[0]:
