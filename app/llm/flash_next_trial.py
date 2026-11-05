@@ -88,8 +88,9 @@ def remote(args, **kwargs):
     return subprocess.run(SSH + [shlex.join([str(a) for a in args])], check=True, **kwargs)
 
 
-def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False):
-    command=[str(ROOT/'build-vulkan/bin/llama-server'),
+def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, engine='standard'):
+    build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
+    command=[str(ROOT/build/'bin/llama-server'),
         '--model', str(ROOT/'models/UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00004.gguf'),
         '--model-draft', str(ROOT/'models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf'),
         '--alias', 'flash-next-iq4-xs', '--host', '127.0.0.1', '--port', '8081',
@@ -111,7 +112,8 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
     return command
 
 
-def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_threads=16):
+def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_threads=16,
+        engine='standard', stage_execution=False, stage_trace=False, local_rpc_copies=False):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
     if not 4096<=context<=51200 or context%256:
@@ -120,6 +122,13 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         raise ValueError('Use 1–16 draft tokens.')
     if not 1<=rpc_threads<=32:
         raise ValueError('Use 1–32 RPC CPU threads.')
+    if (stage_execution or stage_trace or local_rpc_copies) and engine!='stage':
+        raise ValueError('Stage options require --engine stage.')
+    if engine=='stage':
+        receipt=json.loads((ROOT/'stage-build.json').read_text())
+        patch=Path(__file__).with_name('stage_rpc')/'ggml-stage-v1.patch'
+        if receipt.get('patch_sha256')!=hashlib.sha256(patch.read_bytes()).hexdigest():
+            raise RuntimeError('Rebuild the stage engine: its patch receipt is stale.')
     manifest=json.loads((ROOT/'download-manifest.json').read_text())
     for entry in manifest['files']:
         path=ROOT/'models'/entry['rfilename']
@@ -134,9 +143,11 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         capture_output=True,text=True).stdout
     if any(state in ('active','activating') for state in (local+'\n'+peer).splitlines()):
         raise RuntimeError('Stop the existing llm profile before starting this trial.')
-    rpc=[str(ROOT/'build-cuda/bin/ggml-rpc-server'), '--host', '10.42.0.2', '--port', '50053',
+    rpc_build='stage-build-cuda' if engine=='stage' else 'build-cuda'
+    rpc=[str(ROOT/rpc_build/'bin/ggml-rpc-server'), '--host', '10.42.0.2', '--port', '50053',
         '--device', 'CUDA0,CPU', '--threads', str(rpc_threads), '--cache']
     rpc_environment=['--setenv=GGML_CUDA_DISABLE_GRAPHS=1', '--setenv=LLAMA_CACHE='+str(ROOT/'cache')]
+    if engine=='stage':rpc_environment+=['--setenv=GGML_RPC_LOCAL_COPY='+str(int(local_rpc_copies))]
     remote(['systemd-run', '--user', '--unit='+RPC, '--collect',
         '--property=MemorySwapMax=0', '--property=LimitCORE=0',
         '--property=StandardOutput=append:'+str(ROOT/'rpc.log'),
@@ -148,11 +159,16 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
                 with socket.create_connection(('10.42.0.2',50053),timeout=1):break
             except OSError:time.sleep(.5)
         else:raise RuntimeError('RPC server did not open its port; inspect the Legion rpc.log.')
+        environment=[]
+        if engine=='stage':
+            environment+=['--setenv=GGML_RPC_STAGE='+str(int(stage_execution)),
+                '--setenv=GGML_RPC_STAGE_TRACE='+str(int(stage_trace)),
+                '--setenv=GGML_RPC_LOCAL_COPY='+str(int(local_rpc_copies))]
         subprocess.run(['systemd-run', '--user', '--unit='+SERVER, '--collect',
             '--property=MemorySwapMax=0', '--property=LimitCORE=0',
             '--property=StandardOutput=append:'+str(ROOT/'server.log'),
             '--property=StandardError=append:'+str(ROOT/'server.log'),
-            *server_command(context,draft_tokens,output_device,cpu_ops)], check=True)
+            *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine)], check=True)
     except BaseException:
         remote(['systemctl','--user','stop',RPC+'.service'])
         raise
@@ -167,9 +183,14 @@ def main():
     parser.add_argument('--output-device',choices=['CPU','Vulkan0'],default='Vulkan0')
     parser.add_argument('--cpu-ops',action='store_true',help='Keep CPU-assigned operations off the GPU')
     parser.add_argument('--rpc-threads',type=int,default=16)
+    parser.add_argument('--engine',choices=['standard','stage'],default='standard')
+    parser.add_argument('--stage-execution',action='store_true',help='Bundle eligible remote splits (experimental)')
+    parser.add_argument('--stage-trace',action='store_true',help='Record per-stage timings and transfer sizes')
+    parser.add_argument('--local-rpc-copies',action='store_true',help='Keep remote CPU/GPU fallback copies on Legion')
     args=parser.parse_args()
     if args.action=='prepare':prepare()
-    elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads)
+    elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads,
+        args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies)
     elif args.action=='stop':
         loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
             capture_output=True,text=True,check=True).stdout.strip()
@@ -177,7 +198,7 @@ def main():
         loaded=remote(['systemctl','--user','show',RPC+'.service','-p','LoadState','--value'],
             capture_output=True,text=True).stdout.strip()
         if loaded!='not-found':remote(['systemctl','--user','stop',RPC+'.service'])
-    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,args.cpu_ops)))
+    elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.engine)))
     else:
         subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
         remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])

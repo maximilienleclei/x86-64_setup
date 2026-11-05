@@ -1,0 +1,409 @@
+diff --git a/ggml/include/ggml-rpc.h b/ggml/include/ggml-rpc.h
+index 1f8cb79..8b21f75 100644
+--- a/ggml/include/ggml-rpc.h
++++ b/ggml/include/ggml-rpc.h
+@@ -6,7 +6,7 @@
+ extern "C" {
+ #endif
+ 
+-#define RPC_PROTO_MAJOR_VERSION    7
++#define RPC_PROTO_MAJOR_VERSION    77
+ #define RPC_PROTO_MINOR_VERSION    0
+ #define RPC_PROTO_PATCH_VERSION    0
+ 
+diff --git a/ggml/src/CMakeLists.txt b/ggml/src/CMakeLists.txt
+index 9477320..77b7fcc 100644
+--- a/ggml/src/CMakeLists.txt
++++ b/ggml/src/CMakeLists.txt
+@@ -588,7 +588,16 @@ endif()
+ 
+ ggml_add_backend(BLAS)
+ ggml_add_backend(CANN)
+-ggml_add_backend(CUDA)
++# Prototype-only: reuse the unmodified CUDA kernels from the exact pinned ABI.
++# A normal source build leaves this unset and compiles CUDA conventionally.
++if (GGML_STAGE_PREBUILT_CUDA)
++    add_library(ggml-cuda SHARED IMPORTED GLOBAL)
++    set_target_properties(ggml-cuda PROPERTIES IMPORTED_LOCATION "${GGML_STAGE_PREBUILT_CUDA}")
++    target_link_libraries(ggml PUBLIC ggml-cuda)
++    target_compile_definitions(ggml PUBLIC GGML_USE_CUDA)
++else()
++    ggml_add_backend(CUDA)
++endif()
+ ggml_add_backend(ET)
+ ggml_add_backend(HIP)
+ ggml_add_backend(METAL)
+diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
+index 20bf965..ae38b14 100644
+--- a/ggml/src/ggml-backend.cpp
++++ b/ggml/src/ggml-backend.cpp
+@@ -1,3 +1,7 @@
++#include "ggml-rpc-stage.h"
++#include <cstdlib>
++#include <cstring>
++#include <atomic>
+ // Note: porting this file to C++ is a work in progress
+ 
+ #ifdef _WIN32
+@@ -1652,12 +1656,59 @@ static enum ggml_status ggml_backend_sched_compute_splits(ggml_backend_sched_t s
+     std::vector<ggml_bitset_t> used_ids;
+ 
+     int prev_backend_id = -1;
++    const char * stage_trace = std::getenv("GGML_RPC_STAGE_TRACE");
++    if (stage_trace && std::strcmp(stage_trace, "1") == 0) {
++        static std::atomic<int> traces {0};
++        if (traces++ < 8) GGML_LOG_INFO("rpc_stage_schedule_v1: splits=%d eval_callback=%d\n", sched->n_splits, sched->callback_eval != nullptr);
++    }
+ 
+     for (int split_id = 0; split_id < sched->n_splits; split_id++) {
+         struct ggml_backend_sched_split * split = &splits[split_id];
+         int split_backend_id = split->backend_id;
+         ggml_backend_t split_backend = sched->backends[split_backend_id];
+ 
++        // Opt-in host stages: preserve the existing split graphs, copies and
++        // ordering, but let one RPC host execute a contiguous run locally.
++        const char * stage_mode = std::getenv("GGML_RPC_STAGE");
++        if (!sched->callback_eval && stage_mode && std::strcmp(stage_mode, "1") == 0) {
++            auto reg = ggml_backend_dev_backend_reg(ggml_backend_get_device(split_backend));
++            auto stage = (ggml_rpc_stage_v1_t) ggml_backend_reg_get_proc_address(reg, "ggml_rpc_stage_v1");
++            if (stage) {
++                std::vector<ggml_rpc_stage_step_v1> steps;
++                std::vector<std::vector<ggml_rpc_stage_input_v1>> inputs;
++                steps.reserve(sched->n_splits - split_id);
++                inputs.reserve(sched->n_splits - split_id);
++                for (int j = split_id; j < sched->n_splits; ++j) {
++                    auto & part = splits[j];
++                    auto backend = sched->backends[part.backend_id];
++                    auto other_reg = ggml_backend_dev_backend_reg(ggml_backend_get_device(backend));
++                    if (ggml_backend_reg_get_proc_address(other_reg, "ggml_rpc_stage_v1") != (void *) stage) break;
++                    auto & copies = inputs.emplace_back();
++                    for (int k = 0; k < part.n_inputs; ++k) {
++                        auto src = part.inputs[k];
++                        copies.push_back({src, tensor_copy(src, part.backend_id, sched->cur_copy)});
++                    }
++                    steps.push_back({backend, &part.graph, copies.data(), copies.size()});
++                }
++                int count = stage(steps.data(), steps.size(), false);
++                if (count >= 2) {
++                    // Respect prior async work and allocator reuse before snapshotting
++                    // host inputs. Each stage is synchronous at this first milestone.
++                    ggml_backend_sched_synchronize(sched);
++                    if (stage(steps.data(), count, true) != count) return GGML_STATUS_FAILED;
++                    for (int j = 0; j < count; ++j) {
++                        int id = splits[split_id + j].backend_id;
++                        if (sched->events[id][sched->cur_copy]) {
++                            ggml_backend_event_record(sched->events[id][sched->cur_copy], sched->backends[id]);
++                        }
++                    }
++                    prev_backend_id = splits[split_id + count - 1].backend_id;
++                    split_id += count - 1;
++                    continue;
++                }
++            }
++        }
++
+         // ensure the previous split's async work has completed before we start
+         // this split, the allocator may have reused buffer regions across splits
+         if (split->n_inputs == 0 && prev_backend_id >= 0 && prev_backend_id != split_backend_id) {
+diff --git a/ggml/src/ggml-rpc-stage.h b/ggml/src/ggml-rpc-stage.h
+new file mode 100644
+index 0000000..73c4d7e
+--- /dev/null
++++ b/ggml/src/ggml-rpc-stage.h
+@@ -0,0 +1,17 @@
++#pragma once
++#include "ggml-backend.h"
++
++// Private, versioned extension. No existing backend interface or tensor ABI changes.
++struct ggml_rpc_stage_input_v1 {
++    ggml_tensor * source;
++    ggml_tensor * destination;
++};
++struct ggml_rpc_stage_step_v1 {
++    ggml_backend_t backend;
++    ggml_cgraph * graph;
++    const ggml_rpc_stage_input_v1 * inputs;
++    size_t n_inputs;
++};
++// Preflight must have no side effects. Execution returns -1 on failure; callers
++// must never replay a partially executed stage through the ordinary path.
++using ggml_rpc_stage_v1_t = int (*)(const ggml_rpc_stage_step_v1 *, size_t, bool execute);
+diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
+index c24caad..7157d19 100644
+--- a/ggml/src/ggml-rpc/ggml-rpc.cpp
++++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
+@@ -1,3 +1,4 @@
++#include "../ggml-rpc-stage.h"
+ #include "ggml-rpc.h"
+ #include "ggml-impl.h"
+ #include "ggml-backend-impl.h"
+@@ -77,6 +78,7 @@ enum rpc_cmd {
+     RPC_CMD_DEVICE_COUNT,
+     RPC_CMD_GRAPH_RECOMPUTE,
+     RPC_CMD_MEMSET_TENSOR,
++    RPC_CMD_STAGE_V1,
+     RPC_CMD_NONE,
+     RPC_CMD_COUNT,
+ };
+@@ -204,6 +206,10 @@ struct rpc_msg_graph_recompute_req {
+     uint32_t device;
+ };
+ 
++struct rpc_msg_stage_rsp {
++    uint32_t success, steps, graphs, copies;
++    uint64_t execute_us, graph_us, copy_us, host_bytes, internal_bytes;
++};
+ #pragma pack(pop)
+ 
+ // RPC data structures
+@@ -1028,6 +1034,116 @@ static uint8_t * serialize_graph(uint32_t device, const ggml_cgraph * cgraph, co
+     return output;
+ }
+ 
++static bool stage_trace_enabled_v1() {
++    const char * value = std::getenv("GGML_RPC_STAGE_TRACE");
++    return value && std::strcmp(value, "1") == 0;
++}
++static std::atomic<uint64_t> rpc_stage_calls_v1 {0};
++static uint64_t ggml_rpc_stage_calls_v1() { return rpc_stage_calls_v1.load(); }
++
++static int ggml_rpc_stage_v1(const ggml_rpc_stage_step_v1 * steps, size_t n_steps, bool execute) {
++    if (n_steps < 2 || !ggml_backend_is_rpc(steps[0].backend)) {
++        static std::atomic<int> singles {0};
++        if (n_steps == 1 && stage_trace_enabled_v1() && singles++ < 8)
++            GGML_LOG_INFO("rpc_stage_preflight_v1: single-split boundary\n");
++        return 0;
++    }
++    auto first = (ggml_backend_rpc_context *) steps[0].backend->context;
++    auto matches = [&](ggml_backend_buffer_t buffer) {
++        return buffer && ggml_backend_buffer_is_rpc(buffer) &&
++            ((ggml_backend_rpc_buffer_context *) buffer->context)->dispatcher == first->dispatcher;
++    };
++    size_t host_bytes = 0, count = 0;
++    for (; count < std::min<size_t>(n_steps, 64); ++count) {
++        const auto & step = steps[count];
++        if (!ggml_backend_is_rpc(step.backend) ||
++            ((ggml_backend_rpc_context *) step.backend->context)->dispatcher != first->dispatcher ||
++            !step.graph || step.graph->n_nodes == 0) break;
++        bool valid = true;
++        size_t incoming = 0;
++        for (size_t j = 0; j < step.n_inputs; ++j) {
++            const auto & copy = step.inputs[j];
++            if (!copy.source || !copy.source->buffer || !copy.destination || !matches(copy.destination->buffer) ||
++                !ggml_are_same_layout(copy.source, copy.destination)) { valid = false; break; }
++            // Do not turn sparse expert offload into a full weight copy. The
++            // first prototype only stages already-resident computation.
++            if (ggml_backend_buffer_get_usage(copy.source->buffer) == GGML_BACKEND_BUFFER_USAGE_WEIGHTS &&
++                ggml_nbytes(copy.source) > 4*1024*1024) { valid = false; break; }
++            if (!matches(copy.source->buffer)) {
++                // A local Vulkan/CUDA input is immutable during this remote
++                // run too: the scheduler synchronizes before we snapshot it.
++                // A different RPC host is deliberately outside this stage.
++                if (ggml_backend_buffer_is_rpc(copy.source->buffer)) { valid = false; break; }
++                incoming += ggml_nbytes(copy.source);
++            }
++        }
++        if (!valid || host_bytes + incoming > 16*1024*1024) break;
++        host_bytes += incoming;
++    }
++    if (count < 2 && !execute && stage_trace_enabled_v1()) {
++        static std::atomic<int> rejected {0};
++        if (rejected++ < 8) GGML_LOG_INFO("rpc_stage_preflight_v1: candidates=%zu accepted=%zu incoming_bytes=%zu\n", n_steps, count, host_bytes);
++    }
++    if (count < 2 || !execute) return count < 2 ? 0 : (int) count;
++    auto start = ggml_time_us();
++    auto payload = std::make_shared<std::vector<uint8_t>>();
++    const uint32_t magic = 0x53544731, n = count;
++    auto append = [&](const void * data, size_t size) {
++        if (!size) return;
++        const auto p = (const uint8_t *) data;
++        payload->insert(payload->end(), p, p + size);
++    };
++    append(&magic, sizeof(magic)); append(&n, sizeof(n));
++    uint64_t internal_bytes = 0;
++    size_t records = 0;
++    auto record = [&](uint8_t type, const void * data, uint64_t size) {
++        append(&type, sizeof(type)); append(&size, sizeof(size)); append(data, size);
++        ++records;
++    };
++    for (size_t i = 0; i < count; ++i) {
++        const auto & step = steps[i];
++        for (size_t j = 0; j < step.n_inputs; ++j) {
++            const auto & copy = step.inputs[j];
++            if (copy.source == copy.destination) continue;
++            if (matches(copy.source->buffer)) {
++                rpc_msg_copy_tensor_req req = {};
++                req.src = serialize_tensor(copy.source, first->dispatcher);
++                req.dst = serialize_tensor(copy.destination, first->dispatcher);
++                record(RPC_CMD_COPY_TENSOR, &req, sizeof(req));
++                internal_bytes += ggml_nbytes(copy.source);
++            } else {
++                std::vector<uint8_t> bytes(ggml_nbytes(copy.source));
++                ggml_backend_tensor_get(copy.source, bytes.data(), 0, bytes.size());
++                size_t size = 0;
++                auto data = serialize_set_tensor(serialize_tensor(copy.destination, first->dispatcher),
++                    0, 0, bytes.data(), bytes.size(), size);
++                record(RPC_CMD_SET_TENSOR, data.get(), size);
++            }
++        }
++        auto ctx = (ggml_backend_rpc_context *) step.backend->context;
++        // Normal RPC's one-graph-per-device cache was replaced by this graph.
++        auto dev = (ggml_backend_rpc_device_context *) ggml_backend_get_device(step.backend)->context;
++        dev->last_graph_uid = 0;
++        size_t size = 0;
++        std::unique_ptr<uint8_t[]> graph(serialize_graph(ctx->device, step.graph, first->dispatcher, &size));
++        record(RPC_CMD_GRAPH_COMPUTE, graph.get(), size);
++    }
++    if (payload->size() > 256*1024*1024 || records > 4096) return -1;
++    auto prepared = ggml_time_us();
++    rpc_msg_stage_rsp response = {};
++    first->dispatcher->send(RPC_CMD_STAGE_V1, std::shared_ptr<const void>(payload, payload->data()), payload->size(), &response, sizeof(response));
++    if (!response.success || response.steps != count || response.graphs != count) return -1;
++    ++rpc_stage_calls_v1;
++    const char * trace = std::getenv("GGML_RPC_STAGE_TRACE");
++    if (trace && std::strcmp(trace, "1") == 0) {
++        GGML_LOG_INFO("rpc_stage_v1: steps=%zu records=%zu wire_bytes=%zu host_bytes=%zu internal_bytes=%" PRIu64
++            " prepare_us=%" PRId64 " request_us=%" PRId64 " execute_us=%" PRIu64 " graph_us=%" PRIu64 " copy_us=%" PRIu64 "\n",
++            count, records, payload->size(), host_bytes, internal_bytes,
++            prepared-start, ggml_time_us()-prepared, response.execute_us, response.graph_us, response.copy_us);
++    }
++    return count;
++}
++
+ static enum ggml_status ggml_backend_rpc_graph_compute(ggml_backend_t backend, ggml_cgraph * cgraph) {
+     ggml_backend_rpc_context * rpc_ctx = (ggml_backend_rpc_context *)backend->context;
+     ggml_backend_dev_t rpc_dev = ggml_backend_get_device(backend);
+@@ -1164,6 +1280,8 @@ public:
+     bool get_tensor(const rpc_msg_get_tensor_req & request, std::vector<uint8_t> & response);
+     bool copy_tensor(const rpc_msg_copy_tensor_req & request, rpc_msg_copy_tensor_rsp & response);
+     bool graph_compute(const std::vector<uint8_t> & input);
++    bool stage_v1(const std::vector<uint8_t> & input, rpc_msg_stage_rsp & response);
++    bool stage_copy_v1(const rpc_msg_copy_tensor_req & request);
+     bool graph_recompute(const rpc_msg_graph_recompute_req & request);
+     bool init_tensor(const rpc_msg_init_tensor_req & request);
+     bool get_alloc_size(const rpc_msg_get_alloc_size_req & request, rpc_msg_get_alloc_size_rsp & response);
+@@ -1642,7 +1760,14 @@ bool rpc_server::copy_tensor(const rpc_msg_copy_tensor_req & request, rpc_msg_co
+     LOG_DBG("[%s] src->buffer: %p, dst->buffer: %p\n",
+             __func__, (void*) src->buffer, (void*) dst->buffer);
+ 
+-    response.result = ggml_backend_buffer_copy_tensor(src, dst);
++    const char * local_copy = std::getenv("GGML_RPC_LOCAL_COPY");
++    if (local_copy && std::strcmp(local_copy, "1") == 0) {
++        // The original fast-path can return false for CPU<->CUDA, making the
++        // coordinator download and re-upload tensors that already share a host.
++        response.result = stage_copy_v1(request);
++    } else {
++        response.result = ggml_backend_buffer_copy_tensor(src, dst);
++    }
+     return true;
+ }
+ 
+@@ -1702,6 +1827,85 @@ ggml_tensor * rpc_server::create_node(uint64_t id,
+     return result;
+ }
+ 
++static bool stage_reject_v1(int line) {
++    GGML_LOG_ERROR("rpc_stage_v1: rejected operation at source line %d\n", line);
++    return false;
++}
++
++bool rpc_server::stage_copy_v1(const rpc_msg_copy_tensor_req & request) {
++    ggml_context_ptr ctx { ggml_init({2*ggml_tensor_overhead(), nullptr, true}) };
++    if (!ctx) return stage_reject_v1(__LINE__);
++    auto src = deserialize_tensor(ctx.get(), &request.src);
++    auto dst = deserialize_tensor(ctx.get(), &request.dst);
++    if (!src || !dst || !src->buffer || !dst->buffer || !ggml_are_same_layout(src, dst)) return stage_reject_v1(__LINE__);
++    for (auto t : {src, dst}) {
++        uintptr_t base = (uintptr_t) ggml_backend_buffer_get_base(t->buffer);
++        uintptr_t data = (uintptr_t) t->data;
++        size_t size = ggml_backend_buffer_get_size(t->buffer);
++        if (data < base || data-base > size || ggml_nbytes(t) > size-(data-base)) return stage_reject_v1(__LINE__);
++    }
++    // Both tensors live on this host. The generic copy handles CUDA->CPU
++    // through local RAM rather than returning false and bouncing via TCP.
++    ggml_backend_tensor_copy(src, dst);
++    return true;
++}
++
++bool rpc_server::stage_v1(const std::vector<uint8_t> & input, rpc_msg_stage_rsp & response) {
++    if (input.size() < 8 || input.size() > 256*1024*1024) return stage_reject_v1(__LINE__);
++    uint32_t magic, steps;
++    memcpy(&magic, input.data(), 4); memcpy(&steps, input.data()+4, 4);
++    if (magic != 0x53544731 || steps < 2 || steps > 64) return stage_reject_v1(__LINE__);
++    struct record { uint8_t type; size_t offset; size_t size; };
++    std::vector<record> records;
++    size_t offset = 8, graphs = 0;
++    // Validate framing before making any changes. A failed execution closes
++    // the connection; the caller must discard the context, never replay it.
++    while (offset < input.size()) {
++        if (input.size()-offset < 9 || records.size() >= 4096) return stage_reject_v1(__LINE__);
++        uint8_t type = input[offset++];
++        uint64_t size; memcpy(&size, input.data()+offset, 8); offset += 8;
++        if (size > input.size()-offset) return stage_reject_v1(__LINE__);
++        if (type == RPC_CMD_COPY_TENSOR) {
++            if (size != sizeof(rpc_msg_copy_tensor_req)) return stage_reject_v1(__LINE__);
++        } else if (type == RPC_CMD_SET_TENSOR) {
++            if (size < sizeof(rpc_tensor)+9) return stage_reject_v1(__LINE__);
++        } else if (type == RPC_CMD_GRAPH_COMPUTE) {
++            if (size < 12) return stage_reject_v1(__LINE__);
++            ++graphs;
++        } else return stage_reject_v1(__LINE__);
++        records.push_back({type, offset, (size_t) size}); offset += size;
++    }
++    if (graphs != steps) return stage_reject_v1(__LINE__);
++    response = {};
++    response.steps = steps;
++    auto start = ggml_time_us();
++    for (const auto & rec : records) {
++        auto t = ggml_time_us();
++        if (rec.type == RPC_CMD_COPY_TENSOR) {
++            rpc_msg_copy_tensor_req req;
++            memcpy(&req, input.data()+rec.offset, sizeof(req));
++            if (!stage_copy_v1(req)) return stage_reject_v1(__LINE__);
++            ++response.copies;
++            response.copy_us += ggml_time_us()-t;
++        } else {
++            std::vector<uint8_t> data(input.begin()+rec.offset, input.begin()+rec.offset+rec.size);
++            if (rec.type == RPC_CMD_SET_TENSOR) {
++                if (!set_tensor(data)) return stage_reject_v1(__LINE__);
++                response.host_bytes += rec.size-sizeof(rpc_tensor)-9;
++                ++response.copies;
++                response.copy_us += ggml_time_us()-t;
++            } else {
++                if (!graph_compute(data)) return stage_reject_v1(__LINE__);
++                ++response.graphs;
++                response.graph_us += ggml_time_us()-t;
++            }
++        }
++    }
++    response.execute_us = ggml_time_us()-start;
++    response.success = 1;
++    return true;
++}
++
+ bool rpc_server::graph_compute(const std::vector<uint8_t> & input) {
+     // serialization format:
+     // | device (4 bytes) | n_nodes (4 bytes) | nodes (n_nodes * sizeof(uint64_t) | n_tensors (4 bytes) | tensors (n_tensors * sizeof(rpc_tensor)) |
+@@ -2036,6 +2240,13 @@ static void rpc_serve_client(const std::vector<ggml_backend_t> & backends, const
+                 }
+                 break;
+             }
++            case RPC_CMD_STAGE_V1: {
++                std::vector<uint8_t> input;
++                rpc_msg_stage_rsp response = {};
++                if (!recv_msg(sock, input) || !server.stage_v1(input, response)) return;
++                if (!send_msg(sock, &response, sizeof(response))) return;
++                break;
++            }
+             case RPC_CMD_GRAPH_COMPUTE: {
+                 std::vector<uint8_t> input;
+                 if (!recv_msg(sock, input)) {
+@@ -2286,6 +2497,8 @@ static ggml_backend_dev_t ggml_backend_rpc_reg_get_device(ggml_backend_reg_t reg
+ }
+ 
+ static void * ggml_backend_rpc_get_proc_address(ggml_backend_reg_t reg, const char * name) {
++    if (std::strcmp(name, "ggml_rpc_stage_calls_v1") == 0) return (void *) ggml_rpc_stage_calls_v1;
++    if (std::strcmp(name, "ggml_rpc_stage_v1") == 0) return (void *) ggml_rpc_stage_v1;
+     if (std::strcmp(name, "ggml_backend_rpc_add_server") == 0) {
+         return (void *)ggml_backend_rpc_add_server;
+     }

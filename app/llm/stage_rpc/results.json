@@ -1,0 +1,846 @@
+{
+  "date": "2026-11-05",
+  "model_revision": "d96201194f103c906994f283f504209dc8d2a10c",
+  "base_revision": "6fcaa16f4b360649933a54d1f91ad40ed35c0e11",
+  "final_patch_sha256": "e46396eae2a4ab37a879d866a727f8662bf2c319114a67a4bc0023ca6ba7ab32",
+  "limitations": [
+    "Short prompts; 51,200 context allocated, not occupied.",
+    "Greedy prose varies in unchanged baseline.",
+    "Historical rows include incremental prototype builds.",
+    "Whole-interface network counters include all traffic.",
+    "No repeatable throughput improvement established."
+  ],
+  "runs": [
+    {
+      "label": "standard-golden",
+      "source_report": "stage-benchmark-standard-golden-1793907793061445064.json",
+      "context_allocated": 51200,
+      "warm_each_case": false,
+      "environment": {
+        "GGML_RPC_STAGE": null,
+        "GGML_RPC_STAGE_TRACE": null
+      },
+      "comparison": null,
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 11.892406225419377,
+          "prompt_tps": 62.06566908336476,
+          "elapsed_s": 23.82867949397769,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 203912672,
+            "tx_bytes": 440771392
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "0e638d2490fc3f12c69c8e46432673f38fa66c927d86dabc40328b799b143e49"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 14.62151369718141,
+          "prompt_tps": 26.746651892325623,
+          "elapsed_s": 15.158727549016476,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 73907788,
+            "tx_bytes": 295668186
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 12.398377583733328,
+          "prompt_tps": 64.88895731818359,
+          "elapsed_s": 6.560434165003244,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 90521930,
+            "tx_bytes": 125991611
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 16.38096582174485,
+          "prompt_tps": 57.24241069617685,
+          "elapsed_s": 6.447451462998288,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 86686686,
+            "tx_bytes": 108768561
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "label": "stage-off",
+      "source_report": "stage-benchmark-stage-off-repeat-1793908073239674196.json",
+      "context_allocated": 51200,
+      "warm_each_case": false,
+      "environment": {
+        "GGML_RPC_STAGE": null,
+        "GGML_RPC_STAGE_TRACE": null
+      },
+      "comparison": [
+        {
+          "name": "inventory",
+          "request_equal": true,
+          "content_equal": false,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "code",
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "followup",
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "tool",
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        }
+      ],
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 11.109769407720162,
+          "prompt_tps": 76.77250919796779,
+          "elapsed_s": 23.472534391999943,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 203909150,
+            "tx_bytes": 440619891
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "0e638d2490fc3f12c69c8e46432673f38fa66c927d86dabc40328b799b143e49"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 12.822334869305834,
+          "prompt_tps": 32.16060085191134,
+          "elapsed_s": 16.639088520983933,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 73900024,
+            "tx_bytes": 295502176
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 9.293384172570176,
+          "prompt_tps": 64.90951869010264,
+          "elapsed_s": 7.313672335993033,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 90509774,
+            "tx_bytes": 125834567
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 16.49250162070545,
+          "prompt_tps": 64.3375248382189,
+          "elapsed_s": 5.9003006989951245,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 86674926,
+            "tx_bytes": 108617403
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "label": "stage-off-repeat",
+      "source_report": "stage-benchmark-stage-off-repeat-1793908073239674196.json",
+      "context_allocated": 51200,
+      "warm_each_case": false,
+      "environment": {
+        "GGML_RPC_STAGE": null,
+        "GGML_RPC_STAGE_TRACE": null
+      },
+      "comparison": [
+        {
+          "name": "inventory",
+          "request_equal": true,
+          "content_equal": false,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "code",
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "followup",
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "tool",
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        }
+      ],
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 11.109769407720162,
+          "prompt_tps": 76.77250919796779,
+          "elapsed_s": 23.472534391999943,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 203909150,
+            "tx_bytes": 440619891
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "0e638d2490fc3f12c69c8e46432673f38fa66c927d86dabc40328b799b143e49"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 12.822334869305834,
+          "prompt_tps": 32.16060085191134,
+          "elapsed_s": 16.639088520983933,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 73900024,
+            "tx_bytes": 295502176
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 9.293384172570176,
+          "prompt_tps": 64.90951869010264,
+          "elapsed_s": 7.313672335993033,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 90509774,
+            "tx_bytes": 125834567
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 16.49250162070545,
+          "prompt_tps": 64.3375248382189,
+          "elapsed_s": 5.9003006989951245,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 86674926,
+            "tx_bytes": 108617403
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "label": "stage-on-local-inputs",
+      "source_report": "stage-benchmark-stage-on-local-inputs-1793908644181951195.json",
+      "context_allocated": 51200,
+      "warm_each_case": false,
+      "environment": {
+        "GGML_RPC_STAGE": "1",
+        "GGML_RPC_STAGE_TRACE": "1"
+      },
+      "comparison": [
+        {
+          "name": "inventory",
+          "strict": false,
+          "request_equal": true,
+          "content_equal": false,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "code",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "followup",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "tool",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        }
+      ],
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 10.32616014814742,
+          "prompt_tps": 47.25440625279715,
+          "elapsed_s": 28.69906615000218,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 144886364,
+            "tx_bytes": 398131273
+          },
+          "stages": {
+            "calls": 82,
+            "totals": {
+              "steps": 164,
+              "records": 1476,
+              "wire_bytes": 69347232,
+              "host_bytes": 31991968,
+              "internal_bytes": 58900480,
+              "prepare_us": 43626,
+              "request_us": 2253183,
+              "execute_us": 1989340,
+              "graph_us": 1954742,
+              "copy_us": 34461
+            }
+          },
+          "content_sha256": "5a4b545fbbf843286330d9f7c8456304cdbcf13c5d0643910c7464b79799ac4f"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 14.168833595654576,
+          "prompt_tps": 31.170872600747323,
+          "elapsed_s": 15.27850417298032,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 52250614,
+            "tx_bytes": 274835581
+          },
+          "stages": {
+            "calls": 67,
+            "totals": {
+              "steps": 134,
+              "records": 1206,
+              "wire_bytes": 52173548,
+              "host_bytes": 21651564,
+              "internal_bytes": 20643840,
+              "prepare_us": 29969,
+              "request_us": 1411562,
+              "execute_us": 1211549,
+              "graph_us": 1185848,
+              "copy_us": 25626
+            }
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 10.617079848024085,
+          "prompt_tps": 68.2861665198555,
+          "elapsed_s": 6.725791022006888,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 63241832,
+            "tx_bytes": 99848558
+          },
+          "stages": {
+            "calls": 15,
+            "totals": {
+              "steps": 30,
+              "records": 270,
+              "wire_bytes": 14661228,
+              "host_bytes": 7827948,
+              "internal_bytes": 26050560,
+              "prepare_us": 7075,
+              "request_us": 547198,
+              "execute_us": 492930,
+              "graph_us": 487048,
+              "copy_us": 5863
+            }
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 16.210355549209964,
+          "prompt_tps": 59.15011917259622,
+          "elapsed_s": 6.310662285948638,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 60523118,
+            "tx_bytes": 83701022
+          },
+          "stages": {
+            "calls": 11,
+            "totals": {
+              "steps": 22,
+              "records": 198,
+              "wire_bytes": 11546708,
+              "host_bytes": 6535636,
+              "internal_bytes": 24985600,
+              "prepare_us": 4788,
+              "request_us": 467383,
+              "execute_us": 424942,
+              "graph_us": 420432,
+              "copy_us": 4495
+            }
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "label": "local-copy-only",
+      "source_report": "stage-benchmark-local-copy-only-1793908897173664417.json",
+      "context_allocated": 51200,
+      "warm_each_case": false,
+      "environment": {
+        "GGML_RPC_STAGE": "0",
+        "GGML_RPC_STAGE_TRACE": "0",
+        "GGML_RPC_LOCAL_COPY": "1"
+      },
+      "comparison": [
+        {
+          "name": "inventory",
+          "strict": false,
+          "request_equal": true,
+          "content_equal": false,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "code",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "followup",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "tool",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        }
+      ],
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 9.06681621691698,
+          "prompt_tps": 61.27021805968914,
+          "elapsed_s": 28.934885997034144,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 144946096,
+            "tx_bytes": 398200152
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "5a4b545fbbf843286330d9f7c8456304cdbcf13c5d0643910c7464b79799ac4f"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 13.521312136446605,
+          "prompt_tps": 29.352673949973607,
+          "elapsed_s": 16.03538719500648,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 52289970,
+            "tx_bytes": 274891956
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 12.513547031943064,
+          "prompt_tps": 68.1626953142178,
+          "elapsed_s": 6.3333176170126535,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 63251350,
+            "tx_bytes": 99881204
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 16.299193001878795,
+          "prompt_tps": 58.32849011038352,
+          "elapsed_s": 6.367678746988531,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 60529608,
+            "tx_bytes": 83707927
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "label": "local-copy-warm",
+      "source_report": "stage-benchmark-local-copy-warm-1793909072492702039.json",
+      "context_allocated": 51200,
+      "warm_each_case": true,
+      "environment": {
+        "GGML_RPC_STAGE": "0",
+        "GGML_RPC_STAGE_TRACE": "0",
+        "GGML_RPC_LOCAL_COPY": "1"
+      },
+      "comparison": [
+        {
+          "name": "inventory",
+          "strict": false,
+          "request_equal": true,
+          "content_equal": false,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "code",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "followup",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "tool",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        }
+      ],
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 10.46530556692341,
+          "prompt_tps": 77.84076814949563,
+          "elapsed_s": 24.44515699497424,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 144492612,
+            "tx_bytes": 393958837
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "73b4d330373140daaad2646225c3c870623e4c218ee0771c328772818870d90b"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 14.600938389314681,
+          "prompt_tps": 33.36379765809972,
+          "elapsed_s": 14.76185600302415,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 52915656,
+            "tx_bytes": 278734873
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 13.560149432846751,
+          "prompt_tps": 70.09734989305758,
+          "elapsed_s": 6.047557673009578,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 62608528,
+            "tx_bytes": 95706403
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 13.528469362959989,
+          "prompt_tps": 68.21682447737447,
+          "elapsed_s": 5.9996927049942315,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 60520356,
+            "tx_bytes": 83562723
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "label": "standard-warm-final",
+      "source_report": "stage-benchmark-standard-warm-final-1793909269420105401.json",
+      "context_allocated": 51200,
+      "warm_each_case": true,
+      "environment": {
+        "GGML_RPC_STAGE": null,
+        "GGML_RPC_STAGE_TRACE": null,
+        "GGML_RPC_LOCAL_COPY": null
+      },
+      "comparison": [
+        {
+          "name": "inventory",
+          "strict": false,
+          "request_equal": true,
+          "content_equal": false,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "code",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "followup",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        },
+        {
+          "name": "tool",
+          "strict": true,
+          "request_equal": true,
+          "content_equal": true,
+          "tool_calls_equal": true
+        }
+      ],
+      "cases": [
+        {
+          "name": "inventory",
+          "prompt_tokens": 482,
+          "output_tokens": 192,
+          "generation_tps": 11.558582223094193,
+          "prompt_tps": 75.15393693586797,
+          "elapsed_s": 22.94008698198013,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 203907224,
+            "tx_bytes": 440622080
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "0e638d2490fc3f12c69c8e46432673f38fa66c927d86dabc40328b799b143e49"
+        },
+        {
+          "name": "code",
+          "prompt_tokens": 56,
+          "output_tokens": 192,
+          "generation_tps": 12.534547937591075,
+          "prompt_tps": 32.14356233325527,
+          "elapsed_s": 16.98172764899209,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 74784936,
+            "tx_bytes": 299733594
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "8653c5e5ba3aeecd1d799d176e0746290d8694a83d29ff4d2c0a54ee09cb7e81"
+        },
+        {
+          "name": "followup",
+          "prompt_tokens": 279,
+          "output_tokens": 29,
+          "generation_tps": 13.524890871036783,
+          "prompt_tps": 66.35065680015754,
+          "elapsed_s": 6.27781328704441,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 89620824,
+            "tx_bytes": 121594585
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "c3b89b9d888920c19e9e832bf36cd4dfc93f9a2606f42e15612ff1ac407aaffc"
+        },
+        {
+          "name": "tool",
+          "prompt_tokens": 278,
+          "output_tokens": 27,
+          "generation_tps": 16.48470092948352,
+          "prompt_tps": 64.80875356448145,
+          "elapsed_s": 5.869639941025525,
+          "server_errors": [],
+          "network_bytes": {
+            "rx_bytes": 86678960,
+            "tx_bytes": 108626390
+          },
+          "stages": {
+            "calls": 0,
+            "totals": {}
+          },
+          "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    }
+  ],
+  "warmed_comparison": {
+    "generated_tokens_each": 440,
+    "local_copy_generation_seconds": 35.318879,
+    "standard_generation_seconds": 35.40988,
+    "local_copy_request_seconds": 51.2542633760022,
+    "standard_request_seconds": 52.06926785904216,
+    "conclusion": "No meaningful overall throughput improvement established."
+  },
+  "tensor_checks": {
+    "devices": "Legion CUDA0 and CPU",
+    "rounds_per_worker_mode": 4,
+    "values_per_round": 1024,
+    "additions_per_graph": 12,
+    "worker_modes": [
+      "ordinary copies",
+      "local fallback copies"
+    ],
+    "scheduler_modes": [
+      "ordinary RPC",
+      "stages"
+    ],
+    "result": "All 16 graph evaluations exactly matched expected float values; enabled stages asserted actual execution."
+  }
+}

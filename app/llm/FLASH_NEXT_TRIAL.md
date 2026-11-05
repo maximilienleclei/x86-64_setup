@@ -88,6 +88,10 @@ probe files predate that error field.
 
 ## Reproduce
 
+The opt-in [RPC host-stage prototype](stage_rpc/README.md) has separate builds,
+tensor integration checks and a paired model benchmark. It is an experimental
+extension; the commands below continue to use the standard engine by default.
+
 From this repository on desktop:
 
 ```sh
