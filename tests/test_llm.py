@@ -50,10 +50,12 @@ class ProfileTests(unittest.TestCase):
                             ('legion','flash-q2'), ('legtop','27b-q6')]:
             with self.subTest(mode=mode, model=model):
                 profile=llm.resolve_profile(mode,model)
-                profile.update(mtp_depth=5,mtp_p_min=0.3)
+                profile.update(mtp_depth=5,mtp_p_min=0.3,threads=6,threads_batch=10)
                 command=llm.server_command(profile)
                 self.assertEqual(command[command.index('--spec-draft-n-max')+1], '5')
                 self.assertEqual(command[command.index('--spec-draft-p-min')+1], '0.3')
+                self.assertEqual(command[command.index('--threads')+1], '6')
+                self.assertEqual(command[command.index('--threads-batch')+1], '10')
 
     def test_flash_transfer_rejects_corruption_and_unexpected_paths(self):
         from types import SimpleNamespace

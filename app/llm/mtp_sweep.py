@@ -141,7 +141,7 @@ def request(messages, limit=400, tools=None, cached=False, force_tool=False):
     return result
 
 
-def suite(mode, occupied=0):
+def suite(mode, occupied=0, repetitions=2):
     # The same tokenized repository prefix is used across settings on each model.
     prefix=''
     if occupied:
@@ -156,7 +156,7 @@ def suite(mode, occupied=0):
             warm=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Reply with exactly READY.'}],16)
             warm.update(name='occupied_prefill',validation={'ok':warm['message']['content'].strip()=='READY'})
             rows.append(warm)
-        for repetition in range(2):
+        for repetition in range(repetitions):
             code=request(messages,cached=bool(occupied));code.update(name='code',repeat=repetition)
             code['validation']=sandbox(code['message']['content'],'code');rows.append(code)
             edit_messages=messages+[code['message'],{'role':'user','content':EDIT}]
@@ -185,7 +185,8 @@ def suite(mode, occupied=0):
 def score(report):
     rows=[r for r in report.get('cases',[]) if r['name']!='occupied_prefill']
     if not rows or report.get('error') or not all(r['validation']['ok'] and r['finish_reason'] in ('stop','tool_calls') for r in rows):return None
-    return statistics.mean(sum(r['elapsed_s'] for r in rows if r.get('repeat')==i) for i in range(2))
+    repeats=sorted({r.get('repeat',0) for r in rows})
+    return statistics.mean(sum(r['elapsed_s'] for r in rows if r.get('repeat',0)==i) for i in repeats)
 
 
 def run(mode, name, depth, confidence, occupied):

@@ -30,9 +30,9 @@ def command(profile):
     placement = profile['placement']
     if profile.get('single_host'):
         device = 'CUDA0' if profile['backend']=='cuda' else 'Vulkan0'
-        threads = 16 if profile['backend']=='cuda' else 8
+        threads = profile.get('threads',16 if profile['backend']=='cuda' else 8)
         args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), output_device=device,
-            engine='stage', cpu_ops=True, threads=threads, threads_batch=threads, ctx_checkpoints=2,
+            engine='stage', cpu_ops=True, threads=threads, threads_batch=profile.get('threads_batch',threads), ctx_checkpoints=2,
             quant=profile['model'])
         args[0] = str(single_binary(profile))
         for flag in ('--rpc', '--tensor-split', '--split-mode'):
@@ -53,7 +53,8 @@ def command(profile):
     args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), engine='stage', placement='hybrid',
         gpu_expert_layers=tuple(placement['gpu_expert_layers']), quant=profile['model'],
         cpu_expert_down_layers=tuple(placement.get('cpu_expert_down_layers', [])),
-        local_expert_layers=tuple(placement.get('local_expert_layers', [])), ctx_checkpoints=2)
+        local_expert_layers=tuple(placement.get('local_expert_layers', [])), ctx_checkpoints=2,
+        threads=profile.get('threads',8), threads_batch=profile.get('threads_batch',8))
     args[args.index('--port') + 1] = '8080'
     args[args.index('--alias') + 1] = 'qwen-desktop-legion'
     args[args.index('--spec-draft-p-min')+1] = str(profile.get('mtp_p_min',0.0))

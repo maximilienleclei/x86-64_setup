@@ -227,6 +227,8 @@ def server_command(profile):
                     '--tensor-split', profile['tensor_split']]
     else:
         command += ['--device', 'CUDA0' if backend == 'cuda' else 'Vulkan0']
+    for key,flag in (('threads','--threads'),('threads_batch','--threads-batch')):
+        if key in profile:command += [flag,str(profile[key])]
     return command
 
 
@@ -552,7 +554,7 @@ def agent(action, data):
             flash = profile.get('engine') == 'flash-next'
             command = [check_engine('rpc', profile), '--host', MANIFEST['hosts']['legion']['address'],
                        '--port', '50053' if flash else '50052', '--device', 'CUDA0,CPU' if flash else 'CUDA0', '--cache']
-            if flash:command += ['--threads', '16']
+            if flash:command += ['--threads', str(profile.get('rpc_threads',16))]
         elif role == 'tunnel':
             target = MANIFEST['hosts'][profile['server_host']]
             command = ['ssh', '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes',
