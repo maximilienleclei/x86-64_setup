@@ -3,7 +3,7 @@
     "local": {
       "baseUrl": "http://127.0.0.1:18080/v1",
       "api": "openai-completions",
-      "apiKey": "local-only",
+      "apiKey": "$PI_GATEWAY_TOKEN",
       "models": [
         {
           "id": "qwen-desktop-legion",
@@ -25,6 +25,11 @@
           }
         }
       ]
+    },
+    "anthropic": {
+      "baseUrl": "http://127.0.0.1:18080/anthropic",
+      "api": "anthropic-messages",
+      "apiKey": "$PI_GATEWAY_TOKEN"
     }
   }
 }

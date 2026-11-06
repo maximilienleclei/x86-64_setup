@@ -1,10 +1,14 @@
-# Pi with local inference and approved web access
+# Pi with local models, Anthropic and approved web access
 
 The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
-llm start desktop                # or legion / dual
-pi
+llm start legtop                         # Flash-Next XL, or another llm profile
+pi --local                              # default; current model from llm start
+pi --set-anthropic-key                   # hidden prompt; stored privately
+pi --anthropic                          # newest Sonnet match in Pi's catalog
+pi --anthropic --model opus              # select another Anthropic model
+pi --providers                          # choices and credential status
 ```
 
 Machine setup installs current Node.js LTS and Pi using the official `curl -fsSL https://pi.dev/install.sh | sh` installer, alongside the Codex/Claude installers. The first launch recreates these if missing and installs Python gateway dependencies and the current SearXNG container. Downloads happen during setup, outside the agent sandbox. To prepare without launching a session, run `pi --setup`. Run `pi --update` explicitly to fetch newer versions. Versions are recorded for diagnostics; this repository does not pin them. Pi’s official installer manages its own release dependencies. New upstream releases may change compatibility.
@@ -15,7 +19,46 @@ Pi opens in the directory you launch it from. The host filesystem is available a
 
 Bubblewrap still creates separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
 
-A Unix socket exposes only the local model and two web tools. `web_search` sends an approved query through local SearXNG to search engines. `web_fetch` reads an approved public HTTPS URL; redirects need separate approval. The host shows the exact query or URL before sending it. Search providers and fetched websites see these requests. Approval is per request, and denial or timeout blocks it. Approved query/URL strings can contain anything the user permits; review them before approving.
+A Unix socket exposes the selected model provider and two web tools. Local
+sessions authorize local inference only. Anthropic is enabled by an explicit
+`--anthropic` / `--provider anthropic` launch; cloud requests go to the fixed
+Anthropic Messages API. There is no automatic cloud fallback when local
+inference fails. Start a new session with the appropriate provider to change
+from local-only to Anthropic. Selecting Anthropic sends its conversation and
+tool results to Anthropic; web-tool approvals remain separate.
+
+`--set-anthropic-key` uses a hidden terminal prompt (or reads
+`ANTHROPIC_API_KEY` for that explicit command) and atomically stores the key at
+`/home/max/app/pi/secrets/anthropic-api-key`, mode 600 in a mode-700 directory.
+The real key stays in the host gateway. Pi receives a per-launch capability,
+not the API key; local capabilities cannot authorize Anthropic requests. Keys
+are not passed in command-line arguments, copied into model configuration or
+printed. Existing Pi OAuth credentials do not override the gateway capability.
+A cloud launch does not require a local `llm` server. `--model sonnet` / `opus`
+use Pi's model-pattern resolution; an exact catalog ID is also accepted.
+
+The host filesystem permissions described above still apply; this is not a
+strong boundary against code that can read the user's private files.
+
+The two web tools retain their existing behavior: `web_search` sends an approved query through local SearXNG to search engines. `web_fetch` reads an approved public HTTPS URL; redirects need separate approval. The host shows the exact query or URL before sending it. Search providers and fetched websites see these requests. Approval is per request, and denial or timeout blocks it. Approved query/URL strings can contain anything the user permits; review them before approving.
+
+## Local prefix caching
+
+The local gateway enables `cache_prompt` and requests streaming usage counters.
+The inference profiles keep live KV prefixes and recurrent/MTP context
+checkpoints, allowing append, regeneration and tool-result round trips to
+reuse the common prefix. Cached-token counters pass through to Pi. A cold
+request can explicitly disable reuse for diagnostics; no reply text is served
+from a response cache.
+
+The global slot RAM pool remains disabled to preserve application RAM. Live
+KV state is lost on model switches or server restarts; Pi's saved history is
+retained and can be reprocessed. RPC's on-disk weight cache is separate from
+conversation caching. The gateway permits long cold prefills (up to three
+hours), rather than cutting off measured 100K requests after 15 minutes, and
+client cancellation closes the upstream request.
+
+## Runtime and diagnostics
 
 Runtime and private sessions live under `/home/max/app/pi/`. User settings and the SearXNG secret survive repeated setup. `llm start` updates the model's context limit; start a new Pi session after changing LLM profiles. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/pi/logs/web-requests.jsonl`.
 
@@ -33,3 +76,18 @@ Upstream: https://pi.dev/ and https://docs.searxng.org/admin/installation-docker
 ## Disposable runtime home
 
 All files under `/home/max/app/pi/` can be deleted. On the next `pi` launch, missing runtime files trigger bootstrap from the assets installed by this repository. A surviving SearXNG container is recreated and a surviving gateway service is restarted against the regenerated files. Sessions and user customizations that were deleted are not restored; defaults are recreated. No manual scripts or saved secrets from previous experiments are required.
+
+## Provider verification
+
+```sh
+python3 -m unittest discover -s tests -p test_pi.py -v
+/home/max/app/pi/venv/bin/python -m unittest discover -s tests -p test_pi_providers.py -v
+```
+
+The provider tests use a fake Anthropic server and the installed Pi SDK inside
+an isolated network namespace. They exercise a streamed tool call/result,
+usage caching counters, credential/session controls and upstream errors. They
+make no paid Anthropic requests. A real key is supplied separately by the user.
+
+Official configuration: [Pi models](https://pi.dev/docs/latest/models-configuration),
+[Anthropic API](https://platform.claude.com/docs/en/api/overview).

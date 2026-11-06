@@ -1,0 +1,89 @@
+"""Host-side provider credentials and per-launch gateway capabilities."""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import stat
+import time
+
+
+def key_path(root):
+    return Path(root) / 'secrets/anthropic-api-key'
+
+
+def validate_key(value):
+    if not isinstance(value, str) or not 16 <= len(value) <= 4096 or not value.isascii() or any(not 33 <= ord(c) <= 126 for c in value):
+        raise ValueError('Enter a nonempty Anthropic API key without whitespace.')
+    return value
+
+
+def save_key(root, value):
+    value = validate_key(value)
+    path = key_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.parent.chmod(0o700)
+    temporary = path.with_name('.anthropic-' + secrets.token_hex(12))
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            stream.write(value + '\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
+def read_key(root):
+    path = key_path(root)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise ValueError('Anthropic key is not configured. Run pi --set-anthropic-key.') from None
+    with os.fdopen(fd) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError('Anthropic key must be a private file owned by this user (mode 600).')
+        return validate_key(stream.read(4098).strip())
+
+
+def process_start(pid):
+    return (Path('/proc') / str(pid) / 'stat').read_text().rsplit(')', 1)[1].split()[19]
+
+
+def create_session(root, provider):
+    if provider not in ('local', 'anthropic'):
+        raise ValueError('Choose local or anthropic.')
+    folder = Path(root) / 'run/provider-sessions'
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    folder.chmod(0o700)
+    # Retire capabilities whose launcher process has exited.
+    for path in folder.glob('*.json'):
+        try:
+            data = json.loads(path.read_text())
+            alive = process_start(data['pid']) == data['process_start']
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            alive = False
+        if not alive:
+            path.unlink(missing_ok=True)
+    token = secrets.token_urlsafe(32)
+    pid = os.getpid()
+    fd = os.open(folder / (token + '.json'), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        json.dump({'provider': provider, 'pid': pid, 'process_start': process_start(pid), 'created_at': time.time()}, stream)
+    return token
+
+
+def session_provider(root, token):
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{40,80}', token):
+        raise ValueError('Start Pi through its launcher to obtain a gateway session.')
+    path = Path(root) / 'run/provider-sessions' / (token + '.json')
+    try:
+        data = json.loads(path.read_text())
+        if data['provider'] not in ('local', 'anthropic') or process_start(data['pid']) != data['process_start']:
+            raise ValueError()
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        raise ValueError('Gateway session is no longer active. Start a new Pi session.') from None
+    return data['provider']

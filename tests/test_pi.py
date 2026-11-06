@@ -12,6 +12,33 @@ spec.loader.exec_module(pi)
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_native_mode_and_prompt_arguments_are_not_consumed_by_wrapper(self):
+        import sys
+        with patch.object(sys,'argv',['pi','--mode','rpc','--no-session','-p','Reply hello']), patch.object(pi,'launch') as launch:
+            pi.main()
+        args=launch.call_args.args
+        self.assertEqual(args[1],['--mode','rpc','--no-session','-p','Reply hello'])
+        self.assertEqual(args[3],'local')
+        self.assertIsNone(args[4])
+
+    def test_anthropic_launch_needs_no_local_server_and_passes_no_real_key(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
+            root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
+            shutil.copy2(SOURCE/'models.json',root/'config/models.json')
+            (root/'run/gateway.sock').touch()
+            key='sk-ant-test-private-credentials'
+            pi.provider_config().save_key(root,key)
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi.os,'execvp') as execute:
+                pi.launch(SOURCE,[],provider='anthropic')
+            request.assert_not_called()
+            command=execute.call_args.args[1]
+            self.assertNotIn(key,command)
+            self.assertIn('anthropic',command)
+            self.assertIn('sonnet',command)
+            config=json.loads((root/'config/models.json').read_text())
+            self.assertEqual(config['providers']['anthropic']['apiKey'],'$PI_GATEWAY_TOKEN')
+
     def test_installer_copies_every_runtime_asset(self):
         from step import na_setup_app_wrappers as wrappers
         writes = {}
@@ -46,7 +73,9 @@ class BootstrapTests(unittest.TestCase):
 
     def test_model_template_only_points_to_gateway(self):
         config=json.loads((SOURCE/'models.json').read_text())
-        self.assertEqual(list(config['providers']),['local'])
+        self.assertEqual(list(config['providers']),['local','anthropic'])
+        self.assertEqual(config['providers']['anthropic']['baseUrl'],'http://127.0.0.1:18080/anthropic')
+        self.assertEqual(config['providers']['local']['apiKey'],'$PI_GATEWAY_TOKEN')
         self.assertEqual(config['providers']['local']['baseUrl'],'http://127.0.0.1:18080/v1')
 
     def test_install_marker_does_not_hide_deleted_runtime(self):

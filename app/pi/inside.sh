@@ -16,5 +16,6 @@ if [[ "${1:-}" == --sandbox-check ]]; then
 else
  "$PI_RUNTIME_DIR/runtime/bin/pi" \
  --offline --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve \
- -e "$PI_RUNTIME_DIR/config/web.ts" --provider local --model qwen-desktop-legion "$@"
+ -e "$PI_RUNTIME_DIR/config/web.ts" --provider "${PI_SELECTED_PROVIDER:-local}" \
+ --model "${PI_SELECTED_MODEL:-qwen-desktop-legion}" --api-key "${PI_GATEWAY_TOKEN:-local-only}" "$@"
 fi

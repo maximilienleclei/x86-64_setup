@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Bootstrap and run Pi with a local-only model and approved web access."""
+"""Run Pi with local inference or an explicitly selected Anthropic API provider."""
 import argparse
 import hashlib
+import getpass
+import importlib.util
 import tarfile
 import fcntl
 import json
@@ -23,6 +25,38 @@ CONTAINER = os.environ.get('PI_CONTAINER', 'pi-searxng')
 SEARCH_PORT = int(os.environ.get('PI_SEARCH_PORT', '18088'))
 UNIT = os.environ.get('PI_UNIT', 'pi-gateway')
 UNIT_DIR = Path('/home/max/.config/systemd/user')
+
+
+def provider_config():
+    spec = importlib.util.spec_from_file_location('pi_provider_config', ASSETS/'provider_config.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def ensure_models():
+    path = ROOT/'config/models.json'
+    template = json.loads((ASSETS/'models.json').read_text())
+    data = json.loads(path.read_text()) if path.exists() else template
+    providers = data.setdefault('providers', {})
+    for name in ('local', 'anthropic'):
+        target = providers.setdefault(name, template['providers'][name].copy())
+        old_key = target.get('apiKey', '')
+        if name == 'anthropic' and isinstance(old_key, str) and old_key.startswith('sk-ant-') and not provider_config().key_path(ROOT).exists():
+            provider_config().save_key(ROOT, old_key)
+        for key in ('baseUrl', 'api', 'apiKey'):
+            target[key] = template['providers'][name][key]
+    write_json(path, data)
+
+
+def sync_runtime_assets():
+    changed = False
+    for name in ('gateway.py', 'provider_config.py', 'inside.sh'):
+        source, target = ASSETS/name, ROOT/name
+        if not target.exists() or source.read_bytes() != target.read_bytes():
+            shutil.copy2(source, target)
+            changed = True
+    return changed
 
 
 def run(args, **kwargs):
@@ -88,7 +122,7 @@ def install(update=False):
         if update or not valid:
             print('Installing gateway dependencies...', flush=True)
             run([str(python),'-m','pip','install','--upgrade','aiohttp','beautifulsoup4'])
-        for name in ('gateway.py','inside.sh'):
+        for name in ('gateway.py','provider_config.py','inside.sh'):
             shutil.copy2(ASSETS/name,ROOT/name)
         for name in ('web.ts','settings.json'):
             target=ROOT/'config'/name
@@ -100,6 +134,7 @@ def install(update=False):
             if active.exists():
                 profile=json.loads(active.read_text());data=json.loads(model_config.read_text());entry=data['providers']['local']['models'][0]
                 entry.update(name=f'Qwen {profile.get("repository", "byteshape/Qwen3.8-27B-GGUF").split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2',contextWindow=profile['context'],maxTokens=min(8192,profile['context']//2));write_json(model_config,data)
+        ensure_models()
         settings=ROOT/'searxng/settings.yml'
         if not settings.exists():settings.write_text((ASSETS/'searxng.yml').read_text().replace('GENERATE_ON_INSTALL',secrets.token_hex(32)))
         ensure_gateway_unit()
@@ -161,7 +196,7 @@ def runtime_ready():
                 and all((ROOT/name).is_file() for name in required))
 
 
-def sandbox_command(workspace, arguments, readonly=False):
+def sandbox_command(workspace, arguments, readonly=False, provider='local', model=None, token=None):
     # Host files retain their real paths and normal user permissions.
     command=['bwrap','--unshare-all','--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
         '--ro-bind' if readonly else '--bind','/','/',
@@ -173,56 +208,94 @@ def sandbox_command(workspace, arguments, readonly=False):
         '--setenv','PI_RUNTIME_DIR',str(ROOT),
         '--setenv','TERM',os.environ.get('TERM','xterm-256color'),'--setenv','LANG','C.UTF-8',
         '/bin/bash',str(ROOT/'inside.sh')]
+    if token:
+        position = command.index('/bin/bash')
+        command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,
+            '--setenv', 'PI_SELECTED_PROVIDER', provider,
+            '--setenv', 'PI_SELECTED_MODEL', model or ('qwen-desktop-legion' if provider=='local' else 'sonnet')]
     return command+arguments
 
 
-def launch(workspace, arguments, readonly=False):
+def launch(workspace, arguments, readonly=False, provider='local', model=None):
     workspace=Path(workspace).resolve()
     if not workspace.is_dir():
         raise RuntimeError('Choose an existing directory.')
+    if provider == 'anthropic':
+        try:provider_config().read_key(ROOT)
+        except ValueError as error:raise RuntimeError(str(error)) from None
     if not runtime_ready():install()
     for folder in ('home','run','logs'):
         (ROOT/folder).mkdir(parents=True,exist_ok=True)
-    try:
-        with urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3) as response:
-            if json.load(response).get('status')!='ok':raise RuntimeError('Model is not ready.')
-    except OSError as error:raise RuntimeError('Start a model with llm start desktop, legion, or dual first.') from error
+    changed=sync_runtime_assets()
+    ensure_models()
+    if provider == 'local':
+        try:
+            with urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3) as response:
+                if json.load(response).get('status')!='ok':raise RuntimeError('Model is not ready.')
+        except OSError as error:raise RuntimeError('Start a model with llm start desktop, legion, or legtop first.') from error
     # Active state may have been wiped while llama.cpp is still running.
     # Read the live context instead of retaining the template's 4K placeholder.
-    with urllib.request.urlopen('http://127.0.0.1:8080/props',timeout=3) as response:
-        context=json.load(response)['default_generation_settings']['n_ctx']
-    if not isinstance(context,int) or context < 4096:
-        raise RuntimeError('The running model reported an invalid context size.')
-    config=ROOT/'config/models.json';data=json.loads(config.read_text())
-    entry=data['providers']['local']['models'][0]
-    entry.update(contextWindow=context,maxTokens=min(8192,context//2))
-    if entry['name'].startswith('Local Qwen'):
-        entry['name']=f'Local Qwen | {context//1024}K context'
-    write_json(config,data)
+    if provider == 'local':
+        with urllib.request.urlopen('http://127.0.0.1:8080/props',timeout=3) as response:
+            context=json.load(response)['default_generation_settings']['n_ctx']
+        if not isinstance(context,int) or context < 4096:
+            raise RuntimeError('The running model reported an invalid context size.')
+        config=ROOT/'config/models.json';data=json.loads(config.read_text())
+        entry=data['providers']['local']['models'][0]
+        entry.update(contextWindow=context,maxTokens=min(8192,context//2))
+        if entry['name'].startswith('Local Qwen'):
+            entry['name']=f'Local Qwen | {context//1024}K context'
+        write_json(config,data)
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
     if keys:run(['systemctl','--user','import-environment',*keys])
     ensure_gateway_unit()
+    if changed:run(['systemctl','--user','try-restart',UNIT+'.service'])
     run(['systemctl','--user','start',UNIT+'.service'])
     run(['podman','start',CONTAINER],stdout=subprocess.DEVNULL)
     for _ in range(50):
         if (ROOT/'run/gateway.sock').exists():break
         time.sleep(.1)
     else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
-    os.execvp('bwrap',sandbox_command(workspace,arguments,readonly))
+    token=provider_config().create_session(ROOT,provider)
+    os.execvp('bwrap',sandbox_command(workspace,arguments,readonly,provider,model,token))
 
 
 def main():
-    parser=argparse.ArgumentParser(prog='pi',description=__doc__)
+    parser=argparse.ArgumentParser(prog='pi',description=__doc__,allow_abbrev=False)
     parser.add_argument('--install-runtime',action='store_true',help='Install Pi through its official installer (machine setup)')
     parser.add_argument('--setup',action='store_true',help='Install missing runtime components')
     parser.add_argument('--update',action='store_true',help='Explicitly fetch current upstream versions')
     parser.add_argument('--read-only',action='store_true',help='Make host files read-only, except Pi state and temporary files')
-    parser.add_argument('workspace',nargs='?',default=os.getcwd())
+    provider=parser.add_mutually_exclusive_group()
+    provider.add_argument('--provider',choices=['local','anthropic'],default='local')
+    provider.add_argument('--local',dest='provider',action='store_const',const='local')
+    provider.add_argument('--anthropic',dest='provider',action='store_const',const='anthropic')
+    parser.add_argument('--model',help='Local model ID or an Anthropic model name/pattern (default: sonnet)')
+    parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
+    parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
+    parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')
     args,extra=parser.parse_known_args()
-    if args.install_runtime:install_pi()
+    if '--api-key' in extra or any(x.startswith('--api-key=') for x in extra):
+        parser.error('Use --set-anthropic-key instead of passing an API key in command-line arguments.')
+    if args.set_anthropic_key:
+        value=os.environ.get('ANTHROPIC_API_KEY')
+        if not value:
+            if not sys.stdin.isatty():raise RuntimeError('Use a terminal for the hidden key prompt, or set ANTHROPIC_API_KEY for this command.')
+            value=getpass.getpass('Anthropic API key: ')
+        try:provider_config().save_key(ROOT,value)
+        except ValueError as error:raise RuntimeError(str(error)) from None
+        print('Anthropic API key saved privately. Run pi --anthropic to use it.')
+    elif args.providers:
+        print('local (default): current model from llm start')
+        print('anthropic: '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
+    elif args.install_runtime:install_pi()
     elif args.setup or args.update:install(args.update)
-    else:launch(args.workspace,extra,args.read_only)
+    else:
+        workspace=args.workspace or os.getcwd()
+        if not args.workspace and extra and not extra[0].startswith('-') and Path(extra[0]).is_dir():
+            workspace=extra.pop(0)
+        launch(workspace,extra,args.read_only,args.provider,args.model)
 
 
 if __name__=='__main__':

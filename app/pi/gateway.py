@@ -4,7 +4,41 @@ from urllib.parse import urlsplit
 from aiohttp import web,ClientSession,ClientTimeout,TCPConnector
 from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
+from provider_config import read_key,session_provider
 R=Path(os.environ.get('PI_HOME','/home/max/app/pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock()
+
+def authorise(req,cloud=False):
+ token=req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')
+ try:provider=session_provider(R,token)
+ except ValueError as error:
+  raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
+ if cloud and provider!='anthropic':
+  raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Start Pi with --provider anthropic to enable cloud model requests.'}}),content_type='application/json')
+
+async def forward(req,target,body=None,headers=None):
+ # A cold 100K local prefill already takes >15 minutes; larger windows take longer.
+ async with ClientSession(timeout=ClientTimeout(total=10800,sock_connect=15)) as s:
+  async with s.request(req.method,target,json=body,headers=headers,params=req.query) as r:
+   response_headers={'Content-Type':r.headers.get('Content-Type','application/json')}
+   for name in ['request-id','x-request-id','retry-after','cache-control']:
+    if name in r.headers:response_headers[name]=r.headers[name]
+   out=web.StreamResponse(status=r.status,headers=response_headers);await out.prepare(req)
+   async for b in r.content.iter_any():await out.write(b)
+   await out.write_eof();return out
+
+async def anthropic(req):
+ authorise(req,cloud=True)
+ try:key=read_key(R)
+ except (ValueError,OSError) as error:
+  raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
+ body=await req.json() if req.method=='POST' else None
+ if body is not None and (not isinstance(body.get('model'),str) or not body['model'].startswith('claude-')):
+  raise web.HTTPBadRequest(text='Choose an Anthropic Claude model.')
+ headers={'x-api-key':key,'anthropic-version':req.headers.get('anthropic-version','2023-06-01')}
+ for name in ['anthropic-beta','anthropic-workspace-id']:
+  if name in req.headers:headers[name]=req.headers[name]
+ # The destination is fixed; clients cannot select an arbitrary host or URL.
+ return await forward(req,'https://api.anthropic.com'+req.path.removeprefix('/anthropic'),body,headers)
 async def approve(kind,value):
  async with approval_lock:
   p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label=Allow once','--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\nThis query or URL will leave your machine. Your chat history is not included.')
@@ -52,6 +86,7 @@ async def fetch(req):
     return web.json_response({'url':url,'text':soup.get_text(' ',strip=True)[:24000]})
  raise web.HTTPBadRequest(text='Too many redirects')
 async def model(req):
+ authorise(req)
  path=req.path
  if path=='/v1/models' and req.method=='GET':
   async with ClientSession() as s:
@@ -64,12 +99,13 @@ async def model(req):
    if any(x.get('type')!='text' or not isinstance(x.get('text'),str) for x in m['content']):raise web.HTTPBadRequest(text='Text-only model gateway')
    m['content']='\n'.join(x['text'] for x in m['content'])
   if m.get('content') is not None and not isinstance(m['content'],str):raise web.HTTPBadRequest(text='Text-only model gateway')
- async with ClientSession(timeout=ClientTimeout(total=900)) as s:
-  async with s.post('http://127.0.0.1:8080/v1/chat/completions',json=d) as r:
-   out=web.StreamResponse(status=r.status,headers={'Content-Type':r.headers.get('Content-Type','application/json')});await out.prepare(req)
-   async for b in r.content.iter_any():await out.write(b)
-   await out.write_eof();return out
+ d.setdefault('cache_prompt',True)
+ if d.get('stream'):d.setdefault('stream_options',{}).setdefault('include_usage',True)
+ return await forward(req,'http://127.0.0.1:8080/v1/chat/completions',d)
 app=web.Application(client_max_size=8*1024*1024)
 app.router.add_post('/search',search);app.router.add_post('/fetch',fetch);app.router.add_route('*','/v1/{rest:.*}',model)
+app.router.add_post('/anthropic/v1/messages',anthropic)
+app.router.add_post('/anthropic/v1/messages/count_tokens',anthropic)
+app.router.add_get('/anthropic/v1/models',anthropic)
 if __name__=='__main__':
- os.umask(0o077);p=R/'run/gateway.sock';p.unlink(missing_ok=True);web.run_app(app,path=str(p),print=None)
+ os.umask(0o077);p=R/'run/gateway.sock';p.unlink(missing_ok=True);web.run_app(app,path=str(p),print=None,handler_cancellation=True)

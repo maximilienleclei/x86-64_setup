@@ -1,0 +1,223 @@
+import asyncio
+import importlib.util
+import json
+import os
+import shutil
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SOURCE = Path(__file__).resolve().parents[1] / 'app/pi'
+spec = importlib.util.spec_from_file_location('provider_config', SOURCE/'provider_config.py')
+providers = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(providers)
+
+
+class CredentialTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+
+    def test_key_is_private_and_never_stored_in_session(self):
+        key = 'sk-ant-test-credentials-only'
+        path = providers.save_key(self.root, key)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(providers.read_key(self.root), key)
+        token = providers.create_session(self.root, 'anthropic')
+        data = (self.root/'run/provider-sessions'/(token+'.json')).read_text()
+        self.assertNotIn(key, data)
+        self.assertEqual(providers.session_provider(self.root, token), 'anthropic')
+
+    def test_unsafe_key_and_permissions_rejected(self):
+        for key in ['', 'short', 'sk-ant-'+('a'*20)+'\nheader', 'sk-ant-'+('a'*20)+'\0']:
+            with self.assertRaises(ValueError):providers.save_key(self.root, key)
+        path = providers.save_key(self.root, 'sk-ant-private-test-value')
+        path.chmod(0o644)
+        with self.assertRaises(ValueError):providers.read_key(self.root)
+
+    def test_key_symlink_is_not_followed(self):
+        path = providers.key_path(self.root)
+        path.parent.mkdir()
+        target = self.root/'other';target.write_text('sk-ant-private-test-value')
+        path.symlink_to(target)
+        with self.assertRaises(OSError):providers.read_key(self.root)
+
+    def test_dead_or_reused_process_capability_rejected(self):
+        token = providers.create_session(self.root, 'local')
+        path = self.root/'run/provider-sessions'/(token+'.json')
+        data = json.loads(path.read_text());data['process_start'] = 'not-the-current-process'
+        path.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):providers.session_provider(self.root, token)
+        providers.create_session(self.root, 'local')
+        self.assertFalse(path.exists())
+        with self.assertRaises(ValueError):providers.session_provider(self.root, '../../secrets/anthropic-api-key')
+
+
+HAS_GATEWAY = bool(importlib.util.find_spec('aiohttp') and importlib.util.find_spec('bs4'))
+
+
+@unittest.skipUnless(HAS_GATEWAY, 'Gateway dependencies are installed in the Pi venv')
+class GatewayTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from aiohttp import web, ClientSession
+        from aiohttp.test_utils import TestClient, TestServer
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        self.calls = []
+        self.payload = b'event: message_start\ndata: {"type":"message_start"}\n\nevent: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{}"}}\n\nevent: message_stop\ndata: {"type":"message_stop"}\n\n'
+
+        async def upstream(req):
+            body = await req.json()
+            self.calls.append({'body':body, 'headers':dict(req.headers), 'path':req.path})
+            if getattr(self, 'native_fixture', False):
+                def event(kind, **values):
+                    return 'event: '+kind+'\ndata: '+json.dumps({'type':kind,**values})+'\n\n'
+                index=len(self.calls)
+                content=event('message_start',message={'id':'msg_fixture_'+str(index),'type':'message','role':'assistant','model':body['model'],'content':[],
+                    'stop_reason':None,'stop_sequence':None,'usage':{'input_tokens':100,'output_tokens':0,'cache_creation_input_tokens':0,'cache_read_input_tokens':80}})
+                if index==1:
+                    self.assertIn('read',[t['name'] for t in body['tools']])
+                    content+=event('content_block_start',index=0,content_block={'type':'tool_use','id':'toolu_fixture','name':'read','input':{}})
+                    content+=event('content_block_delta',index=0,delta={'type':'input_json_delta','partial_json':json.dumps({'path':str(self.root/'fixture.txt')})})
+                    stop='tool_use'
+                else:
+                    self.assertIn('SDK_FIXTURE_TEXT',json.dumps(body['messages']))
+                    content+=event('content_block_start',index=0,content_block={'type':'text','text':''})
+                    content+=event('content_block_delta',index=0,delta={'type':'text_delta','text':'SDK_CLOUD_OK'})
+                    stop='end_turn'
+                content+=event('content_block_stop',index=0)
+                content+=event('message_delta',delta={'stop_reason':stop,'stop_sequence':None},usage={'output_tokens':20})
+                content+=event('message_stop')
+                return web.Response(text=content,headers={'Content-Type':'text/event-stream','request-id':'fixture-request'})
+            if body.get('model') == 'claude-rate-limit':
+                return web.json_response({'type':'error','error':{'type':'rate_limit_error','message':'fixture'}},status=429,headers={'retry-after':'3'})
+            if body.get('stream'):
+                return web.Response(body=self.payload,headers={'Content-Type':'text/event-stream','request-id':'fixture-request'})
+            return web.json_response({'choices':[{'message':{'role':'assistant','content':'READY'}}], 'usage':{'prompt_tokens':100,'prompt_tokens_details':{'cached_tokens':90}}})
+
+        backend = web.Application()
+        backend.router.add_post('/v1/chat/completions',upstream)
+        backend.router.add_post('/v1/messages',upstream)
+        self.backend = TestServer(backend);await self.backend.start_server()
+        with patch.dict(sys.modules, {'provider_config':providers}):
+            spec = importlib.util.spec_from_file_location('gateway_fixture', SOURCE/'gateway.py')
+            self.gateway = importlib.util.module_from_spec(spec);spec.loader.exec_module(self.gateway)
+        self.gateway.R = self.root
+        parent = self
+
+        class RoutingSession:
+            def __init__(self, **kwargs):self.kwargs=kwargs
+            async def __aenter__(self):self.session=ClientSession(**self.kwargs);return self
+            async def __aexit__(self,*args):await self.session.close()
+            def request(self, method, target, **kwargs):
+                if target.startswith('https://api.anthropic.com/'):
+                    path=target.removeprefix('https://api.anthropic.com')
+                elif target.startswith('http://127.0.0.1:8080/'):
+                    path=target.removeprefix('http://127.0.0.1:8080')
+                else:raise AssertionError('Unexpected external request in gateway test')
+                return self.session.request(method,parent.backend.make_url(path),**kwargs)
+
+        self.session_patch=patch.object(self.gateway,'ClientSession',RoutingSession)
+        self.session_patch.start()
+        self.client=TestClient(TestServer(self.gateway.app));await self.client.start_server()
+        self.local=providers.create_session(self.root,'local')
+        self.cloud=providers.create_session(self.root,'anthropic')
+
+    async def asyncTearDown(self):
+        await self.client.close();await self.backend.close()
+        self.session_patch.stop();self.directory.cleanup()
+
+    async def test_local_cache_enabled_and_usage_forwarded(self):
+        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[{'role':'user','content':[{'type':'text','text':'hello'}]}]},headers={'Authorization':'Bearer '+self.local})
+        self.assertEqual(response.status,200)
+        self.assertTrue(self.calls[0]['body']['cache_prompt'])
+        self.assertEqual(self.calls[0]['body']['messages'][0]['content'],'hello')
+        self.assertEqual((await response.json())['usage']['prompt_tokens_details']['cached_tokens'],90)
+
+    async def test_explicit_cold_control_and_stream_usage(self):
+        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})
+        self.assertEqual(await response.read(),self.payload)
+        self.assertFalse(self.calls[0]['body']['cache_prompt'])
+        self.assertTrue(self.calls[0]['body']['stream_options']['include_usage'])
+
+    async def test_local_session_cannot_make_cloud_calls(self):
+        with patch.object(self.gateway,'read_key',side_effect=AssertionError('must not read a cloud key')):
+            response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-sonnet-5'},headers={'x-api-key':self.local})
+            self.assertEqual(response.status,403)
+            self.assertEqual(self.calls,[])
+
+    async def test_cloud_key_remains_host_side_and_sse_is_preserved(self):
+        key='sk-ant-fixture-only-credentials'
+        providers.save_key(self.root,key)
+        body={'model':'claude-sonnet-5','stream':True,'messages':[{'role':'user','content':'hello'}],'cache_control':{'type':'ephemeral'}}
+        response=await self.client.post('/anthropic/v1/messages',json=body,headers={'x-api-key':self.cloud,'anthropic-version':'2023-06-01','anthropic-beta':'fixture-beta'})
+        self.assertEqual(response.status,200)
+        self.assertEqual(await response.read(),self.payload)
+        self.assertEqual(response.headers['request-id'],'fixture-request')
+        request=self.calls[0]
+        self.assertEqual(request['body'],body)
+        self.assertEqual(request['headers']['x-api-key'],key)
+        self.assertNotIn(self.cloud,request['headers'].values())
+        self.assertEqual(request['headers']['anthropic-version'],'2023-06-01')
+        self.assertEqual(request['headers']['anthropic-beta'],'fixture-beta')
+
+    async def test_cloud_errors_propagate_without_fallback(self):
+        providers.save_key(self.root,'sk-ant-fixture-only-credentials')
+        response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-rate-limit'},headers={'x-api-key':self.cloud})
+        self.assertEqual(response.status,429)
+        self.assertEqual(response.headers['retry-after'],'3')
+        self.assertEqual((await response.json())['error']['type'],'rate_limit_error')
+        self.assertEqual(len(self.calls),1)
+
+    async def test_unknown_session_and_local_images_rejected(self):
+        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion'})
+        self.assertEqual(response.status,401)
+        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[{'role':'user','content':[{'type':'image_url','image_url':{'url':'fixture'}}]}]},headers={'Authorization':'Bearer '+self.local})
+        self.assertEqual(response.status,400)
+        self.assertEqual(self.calls,[])
+
+    async def test_installed_pi_sdk_cloud_tool_roundtrip_without_external_network(self):
+        from aiohttp import web
+        runtime=Path('/home/max/app/pi')
+        if not all(shutil.which(x) for x in ['bwrap','socat']) or not (runtime/'runtime/install/current-version').exists():
+            self.skipTest('Installed Pi and sandbox tools are required for the SDK integration check')
+        version=(runtime/'runtime/install/current-version').read_text().strip()
+        cli=runtime/'runtime/install/releases'/version/'node_modules/@earendil-works/pi-coding-agent/dist/cli.js'
+        node=runtime/'node/bin/node'
+        if not cli.exists() or not node.exists():self.skipTest('Pi managed release is incomplete')
+        self.native_fixture=True
+        (self.root/'fixture.txt').write_text('SDK_FIXTURE_TEXT\n')
+        providers.save_key(self.root,'sk-ant-fixture-only-credentials')
+        agent=self.root/'agent';agent.mkdir()
+        shutil.copy2(SOURCE/'models.json',agent/'models.json')
+        shutil.copy2(SOURCE/'settings.json',agent/'settings.json')
+        socket_path=self.root/'sdk-gateway.sock'
+        site=web.UnixSite(self.client.server.runner,str(socket_path));await site.start()
+        script=self.root/'run-sdk.sh'
+        script.write_text('set -eu\nsocat TCP4-LISTEN:18080,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:"$1" &\nshift\nexec "$@"\n')
+        args=['bwrap','--unshare-all','--die-with-parent','--new-session','--cap-drop','ALL',
+            '--ro-bind','/','/','--bind',str(self.root),str(self.root),'--proc','/proc','--dev','/dev',
+            '--chdir',str(self.root),'--clearenv','--setenv','PATH','/usr/bin',
+            '--setenv','HOME',str(self.root),'--setenv','TERM','dumb',
+            '--setenv','PI_CODING_AGENT_DIR',str(agent),'--setenv','PI_CODING_AGENT_SESSION_DIR',str(self.root/'sessions'),
+            '--setenv','PI_GATEWAY_TOKEN',self.cloud,'--setenv','PI_OFFLINE','1',
+            '/bin/bash',str(script),str(socket_path),str(node),str(cli),
+            '--offline','--no-extensions','--no-skills','--no-prompt-templates','--no-themes',
+            '--no-context-files','--no-approve','--no-session','--provider','anthropic','--model','sonnet',
+            '--api-key',self.cloud,'--mode','json','-p','Read fixture.txt using the read tool, then say SDK_CLOUD_OK.']
+        process=await asyncio.create_subprocess_exec(*args,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
+        try:
+            stdout,stderr=await asyncio.wait_for(process.communicate(),90)
+        except BaseException:
+            process.kill();await process.wait();raise
+        self.assertEqual(process.returncode,0,stderr.decode()[-3000:])
+        self.assertEqual(len(self.calls),2,stdout.decode()[-2000:])
+        self.assertIn('SDK_CLOUD_OK',stdout.decode())
+        records=[json.loads(line) for line in stdout.decode().splitlines() if line.startswith('{')]
+        messages=[row['message'] for row in records if row.get('type')=='message_end' and row.get('message',{}).get('role')=='assistant']
+        self.assertTrue(messages,stdout.decode()[-3000:])
+        self.assertTrue(any(message.get('usage',{}).get('cacheRead')==80 for message in messages))
