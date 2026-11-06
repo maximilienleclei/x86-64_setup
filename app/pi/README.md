@@ -58,6 +58,10 @@ conversation caching. The gateway permits long cold prefills (up to three
 hours), rather than cutting off measured 100K requests after 15 minutes, and
 client cancellation closes the upstream request.
 
+The Pi mount namespace hides the gateway's credential directory and other
+sessions' capability records from ordinary file tools. Host file access
+otherwise retains the wrapper's existing permissions.
+
 ## Runtime and diagnostics
 
 Runtime and private sessions live under `/home/max/app/pi/`. User settings and the SearXNG secret survive repeated setup. `llm start` updates the model's context limit; start a new Pi session after changing LLM profiles. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/pi/logs/web-requests.jsonl`.

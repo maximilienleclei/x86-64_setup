@@ -203,6 +203,7 @@ def sandbox_command(workspace, arguments, readonly=False, provider='local', mode
         '--proc','/proc','--dev','/dev']
     if readonly:
         command += ['--bind',str(ROOT/'home'),str(ROOT/'home'),'--tmpfs','/tmp']
+    command += ['--tmpfs',str(ROOT/'secrets'),'--tmpfs',str(ROOT/'run/provider-sessions')]
     command += ['--chdir',str(workspace),
         '--setenv','HOME','/home/max','--setenv','USER','max','--setenv','PATH','/usr/bin',
         '--setenv','PI_RUNTIME_DIR',str(ROOT),
@@ -226,6 +227,7 @@ def launch(workspace, arguments, readonly=False, provider='local', model=None):
     if not runtime_ready():install()
     for folder in ('home','run','logs'):
         (ROOT/folder).mkdir(parents=True,exist_ok=True)
+    (ROOT/'secrets').mkdir(parents=True,exist_ok=True,mode=0o700)
     changed=sync_runtime_assets()
     ensure_models()
     if provider == 'local':

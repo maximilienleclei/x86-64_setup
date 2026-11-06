@@ -58,6 +58,22 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn('PI_RUNTIME_DIR',cmd)
         self.assertNotIn('/workspace',cmd)
 
+    def test_sandbox_hides_gateway_keys_and_other_session_capabilities(self):
+        import shutil,subprocess
+        if not shutil.which('bwrap'):
+            self.skipTest('bubblewrap is required for the mount check')
+        with tempfile.TemporaryDirectory() as folder, patch.object(pi,'ROOT',Path(folder)):
+            root=Path(folder)
+            (root/'secrets').mkdir();(root/'run/provider-sessions').mkdir(parents=True)
+            (root/'secrets/anthropic-api-key').write_text('fixture-key-private')
+            (root/'run/provider-sessions/other.json').write_text('fixture-capability')
+            (root/'visible.txt').write_text('VISIBLE_OK')
+            (root/'inside.sh').write_text('set -eu\ntest ! -e '+str(root/'secrets/anthropic-api-key')+'\ntest ! -e '+str(root/'run/provider-sessions/other.json')+'\ncat '+str(root/'visible.txt')+'\n')
+            result=subprocess.run(pi.sandbox_command(root,[],token='fixture'),capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(result.stdout,'VISIBLE_OK')
+            self.assertEqual((root/'secrets/anthropic-api-key').read_text(),'fixture-key-private')
+
     def test_readonly_covers_host_files_but_preserves_pi_state(self):
         with patch.object(pi,'ROOT',Path('/home/max/app/pi')):
             cmd=pi.sandbox_command(Path('/home/max'),[],readonly=True)
