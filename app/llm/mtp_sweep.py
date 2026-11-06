@@ -149,20 +149,21 @@ def suite(mode, occupied=0, repetitions=2):
         ids=api('/tokenize',{'content':text})['tokens'][:occupied]
         prefix=api('/detokenize',{'tokens':ids})['content']+'\n'
     messages=[{'role':'system','content':SYSTEM},{'role':'user','content':prefix+CODE}]
+    schema=[TOOL] if occupied else None
     rows=[]
     with Telemetry(mode) as telemetry:
         if occupied:
             # Explicit cold prefill is reported separately, never hidden in cached timing.
-            warm=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Reply with exactly READY.'}],16)
+            warm=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Reply with exactly READY.'}],16,tools=schema)
             warm.update(name='occupied_prefill',validation={'ok':warm['message']['content'].strip()=='READY'})
             rows.append(warm)
         for repetition in range(repetitions):
-            code=request(messages,cached=bool(occupied));code.update(name='code',repeat=repetition)
+            code=request(messages,tools=schema,cached=bool(occupied));code.update(name='code',repeat=repetition)
             code['validation']=sandbox(code['message']['content'],'code');rows.append(code)
             edit_messages=messages+[code['message'],{'role':'user','content':EDIT}]
-            edit=request(edit_messages,limit=500,cached=True);edit.update(name='edit',repeat=repetition)
+            edit=request(edit_messages,limit=500,tools=schema,cached=True);edit.update(name='edit',repeat=repetition)
             edit['validation']=sandbox(edit['message']['content'],'edit');rows.append(edit)
-            shell=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+SHELL}],180,cached=bool(occupied))
+            shell=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+SHELL}],180,tools=schema,cached=bool(occupied))
             shell.update(name='shell',repeat=repetition,validation=sandbox(shell['message']['content'],'shell'));rows.append(shell)
             tool_messages=[{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Read src/settings.py using read_file.'}]
             tool=request(tool_messages,96,[TOOL],bool(occupied),force_tool=True);calls=tool['message'].get('tool_calls',[])
@@ -179,6 +180,11 @@ def suite(mode, occupied=0, repetitions=2):
                 answer.update(name='tool_followup',repeat=repetition,cache_hit=cache_n>=required,
                               validation={'ok':answer['message']['content'].strip()=='src/settings.py:42' and cache_n>=required})
                 rows.append(answer)
+    if occupied:
+        for row in rows:
+            if row['name']=='occupied_prefill':continue
+            row['occupied_prefix_hit']=(row.get('timings') or {}).get('cache_n',0)>=occupied*0.9
+            row['validation']['ok']=row['validation']['ok'] and row['occupied_prefix_hit']
     return rows,telemetry.rows
 
 
