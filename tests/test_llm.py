@@ -20,7 +20,7 @@ spec.loader.exec_module(llm)
 
 class ProfileTests(unittest.TestCase):
     def test_defaults_and_cut(self):
-        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('dual','UD-Q6_K',94208)]:
+        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','Q4_K_XL',262144)]:
             with self.subTest(mode=mode):
                 result = llm.resolve_profile(mode)
                 self.assertEqual((result['model'],result['context']), (model,context))
@@ -39,17 +39,48 @@ class ProfileTests(unittest.TestCase):
     def test_gpu_and_context_flags(self):
         profile = llm.resolve_profile('dual','IQ4_XS',cut=32768)
         args = llm.server_command(profile)
-        for flag, value in {'--ctx-size':'221184','--fit':'off','--n-gpu-layers':'99',
-                            '--tensor-split':'50,50','--spec-draft-n-max':'2',
-                            '--cache-type-k':'q8_0','--cache-type-v-draft':'q8_0',
-                            '--batch-size':'256','--ubatch-size':'128'}.items():
+        for flag, value in {'--ctx-size':'229376','--fit':'off','--n-gpu-layers':'99',
+                            '--tensor-split':'25,24,0','--spec-draft-n-max':'3',
+                            '--cache-type-k':'q8_0','--cache-type-v':'q8_0',
+                            '--batch-size':'512','--ubatch-size':'256'}.items():
             self.assertEqual(args[args.index(flag)+1],value)
         self.assertNotIn('--mmproj',args)
-        self.assertNotIn('--model-draft',args)
+        self.assertIn('--model-draft',args)
 
     def test_dry_run_has_no_side_effects(self):
         result = subprocess.run(['python3',str(MODULE),'start','legion','--model','iq3_xs','--cut-ctx','10k','--dry-run'],capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(result.stdout)['profile']['context'],22528)
+
+    def test_context_limits_and_aliases(self):
+        self.assertEqual(llm.resolve_profile('dual')['mode'], 'legtop')
+        self.assertNotIn('dual', llm.MANIFEST['profiles'])
+        self.assertEqual(llm.resolve_profile('legtop', 'iq4xs', context=51200)['context'], 51200)
+        with self.assertRaises(ValueError):llm.resolve_profile('legtop', context=262400)
+        with self.assertRaises(ValueError):llm.resolve_profile('legtop', cut=256, context=51200)
+
+    def test_quant_names_select_the_correct_model_family(self):
+        desktop=llm.resolve_profile('desktop', 'IQ4_XS')
+        flash=llm.resolve_profile('legtop', 'IQ4_XS')
+        self.assertNotIn('engine', desktop)
+        self.assertEqual(flash['engine'], 'flash-next')
+        self.assertIn('Qwen3.8-Flash-Next', flash['repository'])
+        old=llm.resolve_profile('legtop', '27B')
+        self.assertEqual(old['model'], 'UD-Q6_K')
+        self.assertIn('Qwen3.8-27B', old['repository'])
+        self.assertNotIn('engine', old)
+
+    def test_flash_placement_releases_remote_ram_without_moving_attention(self):
+        import re
+        profile=llm.resolve_profile('legtop')
+        args=llm.server_command(profile)
+        self.assertEqual(args[args.index('--port')+1], '8080')
+        self.assertEqual(args[args.index('--alias')+1], 'qwen-desktop-legion')
+        rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
+        target=lambda name:next((value for pattern,value in rules if re.search(pattern,name)),None)
+        self.assertEqual(target('blk.47.ffn_down_exps.weight'), 'CPU')
+        self.assertIsNone(target('blk.47.attn_qkv.weight'))
+        self.assertEqual(profile['reserve_vram_mib'],1024)
+        self.assertEqual(profile['reserve_ram_mib'],3072)
 
 
 class ModelFilesTests(unittest.TestCase):
@@ -152,6 +183,12 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(counters['total-gtt'],1024)
         self.assertEqual(counters['resident-gtt'],0)
 
+    def test_current_kernel_memory_counter_names(self):
+        value=llm.drm_counters('drm-memory-vram: 1048576 KiB\ndrm-resident-vram: 1048576 KiB\ndrm-memory-gtt: 65536 KiB\ndrm-resident-gtt: 32768 KiB\n')
+        self.assertEqual(value['total-vram'],1024)
+        self.assertEqual(value['total-gtt'],64)
+        self.assertEqual(value['resident-gtt'],32)
+
     def test_installed_symlink_finds_adjacent_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             link = Path(directory)/'llm'
@@ -231,7 +268,7 @@ class ControllerTests(unittest.TestCase):
         writes=[]
         with patch.object(wrappers,'build_path',side_effect=lambda x:x), patch.object(wrappers,'write_file',side_effect=lambda p,t,mode:writes.append((p,t,mode))):
             wrappers._install_llm_wrapper()
-        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md'})
+        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md', *{'/usr/local/lib/arch-setup-llm/'+name for name in ['flash_profiles.py','flash_next_trial.py','stage_rpc/build.py','stage_rpc/ggml-stage-v1.patch','stage_rpc/smoke.cpp','stage_rpc/stage_codec_smoke.cpp','stage_rpc/vulkan_staging_smoke.cpp']}})
 
 
 if __name__ == '__main__':
@@ -260,7 +297,7 @@ class CurrentMetadataTests(unittest.TestCase):
 class UnslothDualTests(unittest.TestCase):
     def test_q6_is_explicit_dual_option_with_separate_storage(self):
         spec=llm.resolve_profile('dual','UD-Q6_K')
-        self.assertEqual(spec['context'],94208)
+        self.assertEqual(spec['context'],51200)
         self.assertEqual(spec['tensor_split'],'47,53')
         command=llm.server_command(spec)
         self.assertEqual(command[command.index('--ubatch-size')+1],'64')
@@ -268,7 +305,7 @@ class UnslothDualTests(unittest.TestCase):
         self.assertEqual(spec['repository'],'unsloth/Qwen3.8-27B-GGUF')
         self.assertEqual(llm.model_path(spec),llm.ENGINE/'unsloth/Qwen3.8-27B-UD-Q6_K.gguf')
         self.assertIn('/unsloth/Qwen3.8-27B-GGUF/resolve/',llm.model_url(spec))
-        self.assertEqual(llm.resolve_profile('dual')['model'],'UD-Q6_K')
+        self.assertEqual(llm.resolve_profile('dual')['model'],'Q4_K_XL')
         with self.assertRaises(ValueError):llm.resolve_profile('legion','UD-Q6_K')
 
     def test_q6_disables_cuda_graphs_on_rpc_only_when_requested(self):

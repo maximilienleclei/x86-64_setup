@@ -23,11 +23,14 @@ def main():
     args=parser.parse_args()
     props=probe.api('/props');alias=props['model_alias']
     if not 1024<=args.tokens<=100000:parser.error('Use 1024–100000 tokens.')
-    pid=subprocess.check_output(['systemctl','--user','show','arch-setup-flash-next-trial.service','-p','MainPID','--value'],text=True).strip()
+    pid=subprocess.check_output(['systemctl','--user','show',probe.SERVER_UNIT,'-p','MainPID','--value'],text=True).strip()
+    if probe.SERVER_UNIT=='arch-setup-llm-server.service':
+        record=Path('/home/max/app/llm/server-process.json')
+        if record.exists():pid=str(json.loads(record.read_text())['pid'])
     command=(Path('/proc')/pid/'cmdline').read_bytes().decode().strip('\0').split('\0')
     report={'label':args.label,'model':alias,'context':props['default_generation_settings']['n_ctx'],
-        'command':command,'rpc_runtime':probe.trial.remote_runtime(),'cases':[]}
-    offset=(probe.ROOT/'server.log').stat().st_size
+        'command':command,'rpc_runtime':probe.rpc_runtime(),'cases':[]}
+    offset=probe.LOG_PATH.stat().st_size
     def request(label,messages,cached,tools=None):
         body={'model':alias,'messages':messages,'max_tokens':64,'temperature':0,'seed':42,
             'cache_prompt':cached,'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}
@@ -43,7 +46,7 @@ def main():
         full=json.loads(args.from_full_report.read_text())
         messages=full.get('messages') or probe.messages_for_tokens(full['document_tokens'])
         digest=hashlib.sha256(json.dumps(messages,sort_keys=True).encode()).hexdigest()
-        if digest!=full['messages_sha256'] or full['model']!=alias:
+        if digest!=full['messages_sha256'] or full['model']!=alias or full.get('model_path') not in (None,props.get('model_path')):
             raise RuntimeError('Full-context input or model does not match.')
         messages+=[full['response'],{'role':'user','content':'Reply with exactly CACHE_OK.'}]
         row=request('full_context_append',messages,True)
@@ -84,7 +87,7 @@ def main():
                 and not cached['message'].get('tool_calls'))
             report['tool_followup_hit']=cached['timings'].get('cache_n',0)>=args.tokens*.9
         else:report['tool_followup_valid']=False;report['tool_followup_hit']=False
-    with (probe.ROOT/'server.log').open() as stream:
+    with probe.LOG_PATH.open() as stream:
         stream.seek(offset);lines=stream.read().splitlines()
     report['server_errors']=[line for line in lines if ' E ' in line or 'GGML_ASSERT' in line]
     report['cache_log']=[line for line in lines if any(x in line for x in ['checkpoint','cache_n','n_tokens_reuse','n_tokens_cache'])]

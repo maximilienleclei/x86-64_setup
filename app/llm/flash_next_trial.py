@@ -19,6 +19,8 @@ RPC = 'arch-setup-flash-next-rpc-trial'
 SOURCE_REVISION = '6fcaa16f4b360649933a54d1f91ad40ed35c0e11'
 MODEL_REVISION = 'd96201194f103c906994f283f504209dc8d2a10c'
 MODEL_REPOSITORY = 'unsloth/Qwen3.8-Flash-Next-GGUF'
+MODEL_SHARDS = {'IQ1_S':3, 'IQ1_M':3, 'IQ2_XS':3, 'Q2_0':3, 'Q2_K_XL':4,
+    'IQ3_XXS':4, 'Q3_K_XL':4, 'IQ4_XS':4, 'Q4_K_XL':4, 'Q5_K_XL':6, 'Q6_K_XL':6}
 AMD_POWER_PATH = Path('/sys/class/drm/card1/device/power_dpm_force_performance_level')
 AMD_POWER_STATE = ROOT/'amd-power-state.json'
 
@@ -45,7 +47,7 @@ def enable_amd_high():
 
 
 def model_manifest(quant):
-    return ROOT/('download-manifest.json' if quant=='IQ4_XS' else 'download-manifest-q4-k-xl.json')
+    return ROOT/('download-manifest.json' if quant=='IQ4_XS' else 'download-manifest-'+quant.lower().replace('_','-')+'.json')
 
 
 def fetch_model(quant='IQ4_XS'):
@@ -56,7 +58,7 @@ def fetch_model(quant='IQ4_XS'):
     with urllib.request.urlopen(url, timeout=30) as response: metadata=json.load(response)
     files=[entry for entry in metadata['siblings'] if entry['rfilename'].startswith('UD-'+quant+'/')
         or entry['rfilename']=='MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf']
-    if len(files)!=5:raise RuntimeError('Expected four model shards and one shared MTP file.')
+    if len(files)!=MODEL_SHARDS[quant]+1:raise RuntimeError('Unexpected model shard / shared MTP file count.')
     manifest={'repo':MODEL_REPOSITORY, 'revision':MODEL_REVISION, 'files':files}
     model_manifest(quant).write_text(json.dumps(manifest,indent=2)+'\n')
 
@@ -132,7 +134,7 @@ def remote(args, **kwargs):
     return subprocess.run(SSH + [shlex.join([str(a) for a in args])], check=True, **kwargs)
 
 
-def remote_runtime():
+def remote_runtime(unit=None):
     code='''import json,subprocess
 from pathlib import Path
 pid=subprocess.check_output(['systemctl','--user','show','arch-setup-flash-next-rpc-trial.service','-p','MainPID','--value'],text=True).strip()
@@ -141,6 +143,10 @@ env=dict(item.split('=',1) for item in (p/'environ').read_bytes().decode().split
 print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().strip('\\0').split('\\0'),
 'environment':{k:env.get(k) for k in ['GGML_CUDA_DISABLE_GRAPHS','GGML_RPC_LOCAL_COPY','OMP_NUM_THREADS','GOMP_CPU_AFFINITY']},
 'cpu_allowed_list':[line.split(':',1)[1].strip() for line in (p/'status').read_text().splitlines() if line.startswith('Cpus_allowed_list:')][0]}))'''
+    chosen=unit or RPC+'.service'
+    code=code.replace(repr(RPC+'.service'),repr(chosen))
+    if chosen=='arch-setup-llm-rpc.service':
+        code=code.replace("p=Path('/proc')/pid","pid=str(json.loads(Path('/home/max/app/llm/rpc-process.json').read_text())['pid'])\np=Path('/proc')/pid")
     return json.loads(remote(['python3','-c',code],capture_output=True,text=True).stdout)
 
 
@@ -150,7 +156,7 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
         local_expert_layers=()):
     build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
     command=[str(ROOT/build/'bin/llama-server'),
-        '--model', str(ROOT/'models'/('UD-'+quant)/('Qwen3.8-Flash-Next-UD-'+quant+'-00001-of-00004.gguf')),
+        '--model', str(ROOT/'models'/('UD-'+quant)/('Qwen3.8-Flash-Next-UD-'+quant+'-00001-of-'+str(MODEL_SHARDS[quant]).zfill(5)+'.gguf')),
         '--model-draft', str(ROOT/'models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf'),
         '--alias', 'flash-next-'+quant.lower().replace('_','-'), '--host', '127.0.0.1', '--port', '8081',
         '--rpc', '10.42.0.2:50053', '--device', 'Vulkan0,RPC0,RPC1',
@@ -199,8 +205,8 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         amd_high=False, local_expert_layers=()):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
-    if not 4096<=context<=102400 or context%256:
-        raise ValueError('Trial context must be 4096–102400 tokens and a multiple of 256.')
+    if not 4096<=context<=262144 or context%256:
+        raise ValueError('Trial context must be 4096–262144 tokens and a multiple of 256.')
     if not 1<=draft_tokens<=16:
         raise ValueError('Use 1–16 draft tokens.')
     if not 0<=draft_p_min<=1 or not 0<=ctx_checkpoints<=8:
@@ -299,7 +305,7 @@ def main():
     parser.add_argument('action',choices=['prepare','fetch','start','stop','status','command','power-restore'])
     parser.add_argument('--amd-high',action='store_true',
         help='Use AMD stock high performance mode while the server runs; restore prior policy on exit (sudo may be needed)')
-    parser.add_argument('--quant',choices=['IQ4_XS','Q4_K_XL'],default='IQ4_XS')
+    parser.add_argument('--quant',choices=list(MODEL_SHARDS),default='IQ4_XS')
     def layer_list(value):
         try:
             layers=tuple(int(part) for part in value.split(','))

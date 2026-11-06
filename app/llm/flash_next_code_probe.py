@@ -21,14 +21,14 @@ def main():
     full=json.loads(args.from_full_report.read_text());props=probe.api('/props')
     messages=probe.messages_for_tokens(full['document_tokens'])
     digest=hashlib.sha256(json.dumps(messages,sort_keys=True).encode()).hexdigest()
-    if digest!=full['messages_sha256'] or full['model']!=props['model_alias']:
+    if digest!=full['messages_sha256'] or full['model']!=props['model_alias'] or full.get('model_path') not in (None,props.get('model_path')):
         raise RuntimeError('Full-context input/model mismatch.')
     messages[-1]['content']=messages[-1]['content'].rsplit('\n',1)[0]+'\n'+(
         'Write Python code for LRUCache(capacity) using OrderedDict. get(key) returns -1 if missing. '
         'put(key, value) inserts or updates and evicts the least recently used entry when full. '
         'Include unittest tests for eviction, updating an existing key, moving a hit to the most recent position, '
         'and a missing key. Return only code.')
-    offset=(probe.ROOT/'server.log').stat().st_size
+    offset=probe.LOG_PATH.stat().st_size
     start=time.monotonic()
     response=probe.api('/v1/chat/completions',{'model':props['model_alias'],'messages':messages,
         'max_tokens':900,'cache_prompt':True,'temperature':0,'seed':42,
@@ -42,9 +42,9 @@ def main():
     syntax_error=None
     try:ast.parse(code)
     except SyntaxError as error:syntax_error=str(error)
-    with (probe.ROOT/'server.log').open() as stream:
+    with probe.LOG_PATH.open() as stream:
         stream.seek(offset);lines=stream.read().splitlines()
-    result={'label':args.label,'model':props['model_alias'],'context':props['default_generation_settings']['n_ctx'],
+    result={'label':args.label,'model':props['model_alias'],'model_path':props.get('model_path'),'context':props['default_generation_settings']['n_ctx'],
         'document_tokens':full['document_tokens'],'source_full_report':args.from_full_report.name,
         'messages':messages,'messages_sha256':hashlib.sha256(json.dumps(messages,sort_keys=True).encode()).hexdigest(),
         'elapsed_s':elapsed,'usage':response.get('usage'),'timings':response.get('timings'),

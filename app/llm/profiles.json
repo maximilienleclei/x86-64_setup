@@ -53,13 +53,69 @@
         "IQ3_S": 16384
       }
     },
-    "dual": {
-      "default_model": "UD-Q6_K",
+    "legtop": {
+      "default_model": "Q4_K_XL",
       "contexts": {
-        "IQ4_XS": 253952,
-        "UD-Q6_K": 94208
+        "Q4_K_XL": 262144,
+        "IQ4_XS": 262144,
+        "27B": 94208
       },
-      "tensor_split": "50,50"
+      "tensor_split": "47,53",
+      "flash_placements": {
+        "Q4_K_XL": {
+          "gpu_expert_layers": [
+            4,
+            4
+          ],
+          "cpu_expert_down_layers": [
+            21,
+            27,
+            28
+          ],
+          "local_expert_layers": [
+            44,
+            45,
+            46,
+            47
+          ]
+        },
+        "IQ4_XS": {
+          "gpu_expert_layers": [
+            5,
+            4
+          ]
+        }
+      },
+      "reserve_vram_mib": 1024,
+      "reserve_ram_mib": 3072,
+      "occupied_context_verified": 102400,
+      "notes": "Flash-Next defaults target native 256K with 1 GiB VRAM and 3 GiB RAM free per host; occupied-context validation previously 100K. Placement intentionally leaves application headroom.",
+      "small_context_max": 131072,
+      "small_context_placements": {
+        "IQ4_XS": {
+          "gpu_expert_layers": [
+            7,
+            5
+          ]
+        },
+        "Q4_K_XL": {
+          "gpu_expert_layers": [
+            5,
+            5
+          ],
+          "cpu_expert_down_layers": [
+            29
+          ],
+          "local_expert_layers": [
+            45,
+            46,
+            47
+          ]
+        }
+      },
+      "default_contexts": {
+        "27B": 51200
+      }
     }
   },
   "settings": {
