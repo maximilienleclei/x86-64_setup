@@ -137,6 +137,13 @@ def experiment(job):
             report['coding_tps']=[(row.get('timings') or {}).get('predicted_per_second',0) for row in code]
             report['speed_floor_passed']=report['score_s'] is not None and min(report['coding_tps'],default=0)>=10
         report['memory_after']={host:llm.Host(host).call('status') for host in hosts}
+        report['ram_after']={host:llm.Host(host).call('ram') for host in hosts}
+        report['headroom_passed']=all(
+            report['memory_after'][host]['memory'].get(host,{}).get('free_mib',0)>=profile['reserve_vram_mib']
+            and report['ram_after'][host]['available_mib']>=profile['reserve_ram_mib'] for host in hosts)
+        if not report['headroom_passed']:
+            report['error']='Application headroom fell below its reserve after the workload.'
+            report['speed_floor_passed']=False
     except Exception as error:
         report['error']=repr(error)
         report['failure_logs']={}

@@ -14,6 +14,25 @@ spec.loader.exec_module(queue)
 
 
 class QueueFailureTests(unittest.TestCase):
+    def test_fast_workload_is_rejected_if_it_consumes_app_headroom(self):
+        for free,expected in ((900,False),(1400,True)):
+            with self.subTest(free=free),tempfile.TemporaryDirectory() as folder:
+                root=Path(folder);(root/'server.log').write_text('')
+                host=MagicMock()
+                host.call.side_effect=lambda action,data=None: ({'available_mib':4096} if action=='ram'
+                    else {'memory':{'desktop':{'free_mib':free}}})
+                rows=[{'name':name,'validation':{'ok':True},'finish_reason':'stop','elapsed_s':1,
+                       'timings':{'predicted_per_second':20}} for name in ('code','edit')]
+                telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
+                with (patch.object(queue,'ROOT',root),patch.object(queue.llm,'ROOT',root),
+                      patch.object(queue.llm,'agent',return_value={}),patch.object(queue.llm,'Host',return_value=host),
+                      patch.object(queue.llm,'run_start'),patch.object(queue.sweep,'Telemetry',return_value=telemetry),
+                      patch.object(queue.sweep,'suite',return_value=(rows,[]))):
+                    report=queue.experiment({'label':'headroom','mode':'desktop','model':'flash-q2',
+                                             'context':51200,'phase':'screen'})
+                self.assertEqual(report['headroom_passed'],expected)
+                self.assertEqual(report['speed_floor_passed'],expected)
+
     def test_dense_placement_search_keeps_only_required_cpu_layers(self):
         for mode,expected in [('desktop',list(range(58,64))),
                               ('legtop',list(range(5))+list(range(61,64)))]:
