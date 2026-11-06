@@ -157,6 +157,28 @@ Measurement reports: [tuning](TUNING_2026_11_05.md), [occupied XL 100K](XL_100K_
 
 Current rollout measurements and limits: [ROLLOUT.md](ROLLOUT.md).
 
+## Coding/Linux MTP experiments
+
+`python3 app/llm/mtp_sweep.py` runs the configured targets serially and restores
+the original active profile in a `finally` block. It changes managed model
+services while testing. Results and the saved profile are under
+`/home/max/app/llm/mtp-sweep`; completed experiment files are reused on resume.
+Use `--profile legtop/flash-q4` to limit the target, `--depths 3,2,4,5,6,1`
+to set the screening order, and `--phase short`, `confidence`, or `occupied`
+to run a stage. The default runs all three stages across all configured models.
+
+The screen measures two repetitions of Python implementation/editing, Bash
+file selection, a structured tool call and a cached tool follow-up. Generated
+code runs in an isolated network namespace against read-only fixtures. Failed
+validators, truncated answers and detected server errors exclude a setting
+from the task-time ranking. Finalists are tested at 8K and up to 32K occupied
+context; these are not full-window capacity tests. Raw responses retain
+streaming time to first output, elapsed time, server timings/draft acceptance,
+and NVIDIA clock/power samples. These tasks are a focused regression workload,
+not a broad model-quality evaluation. Model defaults remain unchanged by the
+sweep; profile records carry temporary depth/confidence overrides to the
+normal server command builders.
+
 Flash-Next startup warms a complete prefill batch before checking reserves.
 Before Legion model loads, the launcher allows up to 60 seconds for existing
 automatic GPU runtime power management to idle the device. It retains the

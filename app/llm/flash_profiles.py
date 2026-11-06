@@ -31,7 +31,7 @@ def command(profile):
     if profile.get('single_host'):
         device = 'CUDA0' if profile['backend']=='cuda' else 'Vulkan0'
         threads = 16 if profile['backend']=='cuda' else 8
-        args = f.server_command(profile['context'], draft_tokens=3, output_device=device,
+        args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), output_device=device,
             engine='stage', cpu_ops=True, threads=threads, threads_batch=threads, ctx_checkpoints=2,
             quant=profile['model'])
         args[0] = str(single_binary(profile))
@@ -39,6 +39,7 @@ def command(profile):
             index=args.index(flag);del args[index:index+2]
         args[args.index('--device')+1] = device
         args[args.index('--spec-draft-device')+1] = device
+        args[args.index('--spec-draft-p-min')+1] = str(profile.get('mtp_p_min',0.0))
         args[args.index('--n-gpu-layers')+1] = '99'
         cpu_count=48-placement['gpu_expert_layers']
         overrides=['output.weight='+device]
@@ -49,12 +50,13 @@ def command(profile):
         args[args.index('--port')+1]='8080'
         args[args.index('--alias')+1]='qwen-desktop-legion'
         return args
-    args = f.server_command(profile['context'], draft_tokens=3, engine='stage', placement='hybrid',
+    args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), engine='stage', placement='hybrid',
         gpu_expert_layers=tuple(placement['gpu_expert_layers']), quant=profile['model'],
         cpu_expert_down_layers=tuple(placement.get('cpu_expert_down_layers', [])),
         local_expert_layers=tuple(placement.get('local_expert_layers', [])), ctx_checkpoints=2)
     args[args.index('--port') + 1] = '8080'
     args[args.index('--alias') + 1] = 'qwen-desktop-legion'
+    args[args.index('--spec-draft-p-min')+1] = str(profile.get('mtp_p_min',0.0))
     return args
 
 

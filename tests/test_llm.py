@@ -45,6 +45,16 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(llm.flash_profiles().environment('server',profile)['GGML_RPC_STAGE'],'0')
                 with self.assertRaises(ValueError):llm.resolve_profile(host,'FLASH_NEXT',context=51456)
 
+    def test_mtp_experiment_overrides_reach_each_engine(self):
+        for mode, model in [('legtop','flash-q4'), ('desktop','flash-q2'),
+                            ('legion','flash-q2'), ('legtop','27b-q6')]:
+            with self.subTest(mode=mode, model=model):
+                profile=llm.resolve_profile(mode,model)
+                profile.update(mtp_depth=5,mtp_p_min=0.3)
+                command=llm.server_command(profile)
+                self.assertEqual(command[command.index('--spec-draft-n-max')+1], '5')
+                self.assertEqual(command[command.index('--spec-draft-p-min')+1], '0.3')
+
     def test_flash_transfer_rejects_corruption_and_unexpected_paths(self):
         from types import SimpleNamespace
         f=llm.flash_profiles()
