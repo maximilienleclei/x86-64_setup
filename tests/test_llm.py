@@ -152,9 +152,11 @@ class ProfileTests(unittest.TestCase):
         for line in listing.splitlines():
             if line.startswith('  '):
                 self.assertIn('MTP3' if line.strip().startswith('flash-') else 'MTP2', line)
-                self.assertRegex(line, r'; [A-Z0-9_-]+ / MTP[23]$')
-        self.assertRegex(listing, r'flash-q4[^\n]*; Q4_K_XL / MTP3')
-        self.assertRegex(listing, r'27b-q6[^\n]*; UD-Q6_K / MTP2')
+                family = 'Qwen3.8-Flash-Next' if line.strip().startswith('flash-') else 'Qwen3.8-27B'
+                self.assertIn(f'; {family} / ', line)
+                self.assertRegex(line, r' / [A-Z0-9_-]+ / MTP[23]$')
+        self.assertRegex(listing, r'flash-q4[^\n]*; Qwen3\.8-Flash-Next / Q4_K_XL / MTP3')
+        self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B / UD-Q6_K / MTP2')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re

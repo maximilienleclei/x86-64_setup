@@ -932,7 +932,8 @@ def main():
                 default_context = spec.get('default_contexts', {}).get(model, context)
                 suffix = f'; default {default_context // 1024}K' if default_context != context else ''
                 profile = resolve_profile(mode, model)
-                suffix += f'; {profile["model"]} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
+                family = 'Qwen3.8-Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8-27B'
+                suffix += f'; {family} / {profile["model"]} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
                 print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:,} tokens){suffix}')
         return
     profile = resolve_profile(args.mode, args.model, args.cut_ctx, args.context)
