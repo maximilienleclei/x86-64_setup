@@ -13,7 +13,13 @@ ROOT=Path('/home/max/app/llm/preset-tuning')
 
 
 def experiment(job):
-    profile=llm.resolve_profile(job['mode'],job['model'],context=job['context'])
+    profile=llm.resolve_profile(job['mode'],job['model'])
+    if job.get('capacity_trial'):
+        if not profile.get('single_host') or profile.get('engine')!='flash-next' or not 4096<=job['context']<=262144 or job['context']%256:
+            raise ValueError('Capacity trials require a standalone Flash-Next context within the native 256K limit.')
+        profile.update(ceiling=262144,context=job['context'],cut=262144-job['context'])
+    else:
+        profile=llm.resolve_profile(job['mode'],job['model'],context=job['context'])
     for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads'):
         if key in job:profile[key]=job[key]
     report={'job':job,'profile':profile,'started_at':time.time()}
