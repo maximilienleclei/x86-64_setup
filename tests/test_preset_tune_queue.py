@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
 from unittest.mock import MagicMock, patch
 
 
@@ -13,6 +14,22 @@ spec.loader.exec_module(queue)
 
 
 class QueueFailureTests(unittest.TestCase):
+    def test_native_legion_job_runs_remote_and_preserves_its_report(self):
+        job={'label':'native','mode':'legion','native_client':True}
+        report={'job':job,'coding_tps':[14,16],'speed_floor_passed':True}
+        host=MagicMock();host.script=Path('/remote/launchers/version/llm.py');host.ssh=['ssh','legion']
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(queue,'ROOT',Path(folder)), \
+             patch.object(queue.llm,'local_host',return_value='desktop'), \
+             patch.object(queue.llm,'Host',return_value=host), \
+             patch.object(queue.subprocess,'run',return_value=subprocess.CompletedProcess(
+                 [],0,'diagnostic output\n_NATIVE_REPORT_'+json.dumps(report),'')) as run:
+            self.assertEqual(queue.experiment(job),report)
+            payload=json.loads(run.call_args.kwargs['input'])
+            self.assertEqual(payload['job'],job)
+            self.assertNotIn('-L',run.call_args.args[0])
+            self.assertEqual(json.loads((Path(folder)/'results/native.json').read_text()),report)
+
     def test_gpu_fault_preserves_logs_and_is_distinguished_from_capacity_failure(self):
         job = dict(label='fault', mode='legtop', model='flash-iq4', context=65536, phase='screen')
         for cuda_ok in (False, True):

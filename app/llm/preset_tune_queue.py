@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Run adaptive preset experiments from JSON jobs, preserving the user's profile."""
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
+import shlex
 import signal
+import subprocess
 import time
 
 spec=importlib.util.spec_from_file_location('sweep',Path(__file__).with_name('mtp_sweep.py'))
@@ -12,7 +15,39 @@ llm=sweep.llm
 ROOT=Path('/home/max/app/llm/preset-tuning')
 
 
+def native_experiment(job):
+    """Run standalone Legion tests at its loopback API, without an SSH tunnel."""
+    print('START',job['label'],'(native Legion client)',flush=True)
+    host=llm.Host('legion')
+    helpers={name:Path(__file__).with_name(name).read_text() for name in ('mtp_sweep.py','preset_tune_queue.py')}
+    version=hashlib.sha256((str(host.script)+json.dumps(helpers,sort_keys=True)).encode()).hexdigest()[:16]
+    folder=llm.ROOT/'benchmark-launchers'/version
+    payload={'base':str(host.script.parent),'folder':str(folder),'helpers':helpers,'job':job}
+    program='''import importlib.util,json,shutil,sys
+from pathlib import Path
+data=json.load(sys.stdin);folder=Path(data['folder'])
+if not folder.exists():
+    shutil.copytree(data['base'],folder)
+    for name,content in data['helpers'].items():(folder/name).write_text(content)
+spec=importlib.util.spec_from_file_location('native_queue',folder/'preset_tune_queue.py')
+module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+try:
+    report=module.experiment(data['job'])
+finally:
+    module.llm.run_stop()
+print('_NATIVE_REPORT_'+json.dumps(report))
+'''
+    result=subprocess.run(host.ssh+['python3 -c '+shlex.quote(program)],input=json.dumps(payload),
+                          text=True,capture_output=True,check=True)
+    report=json.loads(result.stdout.rsplit('_NATIVE_REPORT_',1)[1])
+    llm.atomic_json(ROOT/'results'/(job['label']+'.json'),report)
+    print('RESULT',job['label'],'score',report.get('score_s'),'coding',report.get('coding_tps'),'error',report.get('error'),flush=True)
+    return report
+
+
 def experiment(job):
+    if job.get('native_client') and job['mode']=='legion' and llm.local_host()!='legion':
+        return native_experiment(job)
     profile=llm.resolve_profile(job['mode'],job['model'])
     if job.get('capacity_trial'):
         if not profile.get('single_host') or profile.get('engine')!='flash-next' or not 4096<=job['context']<=262144 or job['context']%256:
@@ -20,6 +55,8 @@ def experiment(job):
         profile.update(ceiling=262144,context=job['context'],cut=262144-job['context'])
     else:
         profile=llm.resolve_profile(job['mode'],job['model'],context=job['context'])
+    profile.setdefault('reserve_vram_mib',1024)
+    profile.setdefault('reserve_ram_mib',3072)
     for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache'):
         if key in job:profile[key]=job[key]
     report={'job':job,'profile':profile,'started_at':time.time()}
