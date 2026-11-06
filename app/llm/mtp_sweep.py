@@ -155,22 +155,36 @@ def suite(mode, occupied=0, repetitions=2):
     messages=[{'role':'system','content':SYSTEM},{'role':'user','content':prefix+CODE}]
     schema=[TOOL] if occupied else None
     rows=[]
+    conversation=[]
+    def ask(messages,limit=400,tools=None,cached=False,force_tool=False):
+        row=request(messages,limit,tools,cached,force_tool)
+        if occupied and cached and (row.get('timings') or {}).get('cache_n',0)<occupied*0.9:
+            raise RuntimeError('Occupied-context cache miss; stopping the suite rather than repeating full prefills.')
+        return row
     with Telemetry(mode) as telemetry:
         if occupied:
             # Explicit cold prefill is reported separately, never hidden in cached timing.
-            warm=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Reply with exactly READY.'}],16,tools=schema)
+            conversation=[{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Reply with exactly READY.'}]
+            warm=request(conversation,16,tools=schema)
             warm.update(name='occupied_prefill',validation={'ok':warm['message']['content'].strip()=='READY'})
             rows.append(warm)
+            conversation=conversation+[warm['message']]
         for repetition in range(repetitions):
-            code=request(messages,tools=schema,cached=bool(occupied));code.update(name='code',repeat=repetition)
+            # Recurrent checkpoints are bounded. Appending a Pi-style conversation
+            # avoids rewinding to a shared prefix whose checkpoint may be evicted.
+            if occupied:messages=conversation+[{'role':'user','content':CODE}]
+            code=ask(messages,tools=schema,cached=bool(occupied));code.update(name='code',repeat=repetition)
             code['validation']=sandbox(code['message']['content'],'code');rows.append(code)
             edit_messages=messages+[code['message'],{'role':'user','content':EDIT}]
-            edit=request(edit_messages,limit=500,tools=schema,cached=True);edit.update(name='edit',repeat=repetition)
+            edit=ask(edit_messages,limit=500,tools=schema,cached=True);edit.update(name='edit',repeat=repetition)
             edit['validation']=sandbox(edit['message']['content'],'edit');rows.append(edit)
-            shell=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+SHELL}],180,tools=schema,cached=bool(occupied))
+            if occupied:conversation=edit_messages+[edit['message']]
+            shell_messages=conversation+[{'role':'user','content':SHELL}] if occupied else [{'role':'system','content':SYSTEM},{'role':'user','content':SHELL}]
+            shell=ask(shell_messages,180,tools=schema,cached=bool(occupied))
             shell.update(name='shell',repeat=repetition,validation=sandbox(shell['message']['content'],'shell'));rows.append(shell)
-            tool_messages=[{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Read src/settings.py using read_file.'}]
-            tool=request(tool_messages,96,[TOOL],bool(occupied),force_tool=True);calls=tool['message'].get('tool_calls',[])
+            if occupied:conversation=shell_messages+[shell['message']]
+            tool_messages=(conversation if occupied else [{'role':'system','content':SYSTEM}])+[{'role':'user','content':'Read src/settings.py using read_file.'}]
+            tool=ask(tool_messages,96,[TOOL],bool(occupied),force_tool=True);calls=tool['message'].get('tool_calls',[])
             try:valid=len(calls)==1 and calls[0]['function']['name']=='read_file' and json.loads(calls[0]['function']['arguments'])=={'path':'src/settings.py'}
             except (ValueError,KeyError):valid=False
             tool.update(name='tool',repeat=repetition,validation={'ok':valid});rows.append(tool)
@@ -178,12 +192,13 @@ def suite(mode, occupied=0, repetitions=2):
                 follow=tool_messages+[tool['message'],{'role':'tool','tool_call_id':calls[0]['id'],
                     'content':'{"path":"src/settings.py","line":42,"function":"parse_settings"}'},
                     {'role':'user','content':'Reply with exactly src/settings.py:42.'}]
-                answer=request(follow,48,tools=[TOOL],cached=True)
+                answer=ask(follow,48,tools=[TOOL],cached=True)
                 cache_n=(answer.get('timings') or {}).get('cache_n',0)
                 required=(tool.get('usage') or {}).get('prompt_tokens',1)*0.9
                 answer.update(name='tool_followup',repeat=repetition,cache_hit=cache_n>=required,
                               validation={'ok':answer['message']['content'].strip()=='src/settings.py:42' and cache_n>=required})
                 rows.append(answer)
+                if occupied:conversation=follow+[answer['message']]
     if occupied:
         for row in rows:
             if row['name']=='occupied_prefill':continue
