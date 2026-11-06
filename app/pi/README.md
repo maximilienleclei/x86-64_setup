@@ -54,7 +54,7 @@ from a response cache.
 The global slot RAM pool remains disabled to preserve application RAM. Live
 KV state is lost on model switches or server restarts; Pi's saved history is
 retained and can be reprocessed. RPC's on-disk weight cache is separate from
-conversation caching. The gateway permits long cold prefills (up to three
+conversation caching. The gateway permits long cold prefills (up to six
 hours), rather than cutting off measured 100K requests after 15 minutes, and
 client cancellation closes the upstream request.
 

@@ -74,7 +74,7 @@
       "flash_placements": {
         "Q4_K_XL": {
           "gpu_expert_layers": [
-            4,
+            2,
             4
           ],
           "cpu_expert_down_layers": [
@@ -92,41 +92,34 @@
         },
         "IQ4_XS": {
           "gpu_expert_layers": [
-            5,
+            3,
             4
           ]
         }
       },
       "reserve_vram_mib": 1024,
       "reserve_ram_mib": 3072,
-      "occupied_context_verified": 102400,
-      "notes": "Flash-Next defaults target native 256K with 1 GiB VRAM and 3 GiB RAM free per host; occupied-context validation previously 100K. Placement intentionally leaves application headroom.",
-      "small_context_max": 131072,
-      "small_context_placements": {
-        "IQ4_XS": {
-          "gpu_expert_layers": [
-            7,
-            5
-          ]
-        },
-        "Q4_K_XL": {
-          "gpu_expert_layers": [
-            5,
-            5
-          ],
-          "cpu_expert_down_layers": [
-            29
-          ],
-          "local_expert_layers": [
-            44,
-            45,
-            46,
-            47
-          ]
-        }
-      },
+      "notes": "Native 262144-token budget. Full-batch startup checks enforce 1 GiB VRAM and 3 GiB available RAM. Conservative desktop placement leaves space for long-window workspace; see ROLLOUT.md for validation limits.",
       "default_contexts": {
         "27B": 51200
+      },
+      "historical_occupied_context_verified": 102400,
+      "context_validation": {
+        "Q4_K_XL": {
+          "allocated_tokens_verified": 262144,
+          "occupied_prompt_tokens_verified": 258116,
+          "generated_tokens": 8,
+          "tested_gpu_expert_layers": [
+            4,
+            4
+          ],
+          "final_placement_note": "Reduced desktop experts to 2 after full-window workspace consumed the reserve; final placement needs its startup check, not a repeated occupied benchmark."
+        },
+        "IQ4_XS": {
+          "allocated_tokens_verified": 262144,
+          "occupied_prompt_tokens_verified_current_profile": null,
+          "final_placement_note": "Desktop experts reduced to 3 conservatively; native occupied-window run deferred at user cutoff."
+        }
       }
     }
   },

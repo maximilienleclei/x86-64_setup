@@ -19,7 +19,7 @@ trial=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trial)
 
 
-def api(path,data=None,timeout=10800):
+def api(path,data=None,timeout=21600):
     body=None if data is None else json.dumps(data).encode()
     request=urllib.request.Request(API_URL+path,data=body,headers={'Content-Type':'application/json'})
     with urllib.request.urlopen(request,timeout=timeout) as response:return json.load(response)
@@ -54,6 +54,8 @@ def main():
     parser.add_argument('--generate',type=int,default=128)
     parser.add_argument('--temperature',type=float,default=0.6)
     parser.add_argument('--label',default='')
+    parser.add_argument('--request-timeout',type=float,default=21600,help='Maximum request duration in seconds')
+    parser.add_argument('--reuse-prefix',action='store_true',help='Resume a retained prefix after an interrupted request')
     args=parser.parse_args()
     if not 1<=args.tokens<=260000 or not 1<=args.generate<=1024:
         parser.error('Use 1–260000 document tokens and 1–1024 output tokens.')
@@ -80,20 +82,20 @@ def main():
             if flag in arguments:configuration[flag]=arguments[arguments.index(flag)+1]
         configuration['--no-op-offload']='--no-op-offload' in arguments
     messages=messages_for_tokens(args.tokens)
-    print('Starting uncached prompt:',args.tokens,flush=True)
+    print('Starting '+('prefix-reusing' if args.reuse_prefix else 'uncached')+' prompt:',args.tokens,flush=True)
     log_path=LOG_PATH
     log_offset=log_path.stat().st_size if log_path.exists() else 0
     start=time.monotonic()
     response=api('/v1/chat/completions',{'model':props['model_alias'],'messages':messages,
-        'max_tokens':args.generate,'cache_prompt':False,'temperature':args.temperature,'seed':42,
-        'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}})
+        'max_tokens':args.generate,'cache_prompt':args.reuse_prefix,'temperature':args.temperature,'seed':42,
+        'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}},timeout=args.request_timeout)
     log_errors=[]
     if log_path.exists():
         with log_path.open() as log:
             log.seek(log_offset)
             log_errors=[line.strip() for line in log if ' E ' in line or 'GGML_ASSERT' in line]
     result={'server_errors':log_errors,'document_tokens':args.tokens,'elapsed_s':time.monotonic()-start,
-        'label':args.label,'temperature':args.temperature,
+        'label':args.label,'temperature':args.temperature,'prefix_reuse_requested':args.reuse_prefix,
         'messages_sha256':hashlib.sha256(json.dumps(messages,sort_keys=True).encode()).hexdigest(),
         'model':props['model_alias'],'context':props['default_generation_settings']['n_ctx'],'model_path':props.get('model_path'),
         'build':props.get('build_info'),

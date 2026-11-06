@@ -321,7 +321,7 @@ class ControllerTests(unittest.TestCase):
         writes=[]
         with patch.object(wrappers,'build_path',side_effect=lambda x:x), patch.object(wrappers,'write_file',side_effect=lambda p,t,mode:writes.append((p,t,mode))):
             wrappers._install_llm_wrapper()
-        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md', *{'/usr/local/lib/arch-setup-llm/'+name for name in ['flash_profiles.py','flash_next_trial.py','stage_rpc/build.py','stage_rpc/ggml-stage-v1.patch','stage_rpc/smoke.cpp','stage_rpc/stage_codec_smoke.cpp','stage_rpc/vulkan_staging_smoke.cpp']}})
+        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md','/usr/local/lib/arch-setup-llm/ROLLOUT.md', *{'/usr/local/lib/arch-setup-llm/'+name for name in ['flash_profiles.py','flash_next_trial.py','stage_rpc/build.py','stage_rpc/ggml-stage-v1.patch','stage_rpc/smoke.cpp','stage_rpc/stage_codec_smoke.cpp','stage_rpc/vulkan_staging_smoke.cpp']}})
 
 
 if __name__ == '__main__':

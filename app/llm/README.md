@@ -36,9 +36,9 @@ validation record is separate: the earlier trials exercised 100K, and the
 native-window occupied tests are recorded as they complete. The setup does not
 use RoPE scaling to claim a larger-than-native context.
 
-Placement changes for budgets up to 128K to make more use of GPU compute while
-retaining application headroom. At the native limit, more routed experts run
-on CPU RAM and file-backed NVMe pages. This preserves capacity at a speed cost.
+Smaller context budgets reuse the same placement and gain memory headroom.
+Aggressive smaller-window placements remain deferred until verified. Routed
+experts use CPU RAM and file-backed NVMe pages, preserving capacity at a speed cost.
 RAM availability includes reclaimable file-backed weight pages; application
 RAM usage can therefore increase model paging. GPU free space is a startup
 margin, not a hard reservation against arbitrary future application usage.
@@ -51,7 +51,7 @@ models and ceilings. `llm profiles` lists all configured options.
 ## Standalone Flash-Next
 
 `FLASH_NEXT` selects the measured standalone quant for that machine at 51,200
-tokens. The original standalone 27B defaults remain available. Standalone
+tokens. Both machines currently select verified Q2_0. The original standalone 27B defaults remain available. Standalone
 Flash-Next runs GPU attention/shared weights and MTP locally, with most routed
 experts on CPU and file-backed NVMe pages. The native CUDA and Vulkan builds
 verify local receipts and do not contact the other machine during inference.
@@ -138,3 +138,10 @@ python3 -m unittest discover -s tests -p test_llm.py -v
 Measurement reports: [tuning](TUNING_2026_11_05.md), [occupied XL 100K](XL_100K_TRIAL.md),
 [light occupancy with 100K allocated](100K_LIGHT_TRIAL.md), and
 [CPU weight residency](XL_RESIDENCY_TRIAL.md).
+
+Current rollout measurements and limits: [ROLLOUT.md](ROLLOUT.md).
+
+Flash-Next startup warms a complete prefill batch before checking reserves.
+Before Legion model loads, the launcher allows up to 60 seconds for existing
+automatic GPU runtime power management to idle the device. It retains the
+existing power policy and continues if another app keeps the GPU busy.

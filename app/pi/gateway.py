@@ -17,7 +17,7 @@ def authorise(req,cloud=False):
 
 async def forward(req,target,body=None,headers=None):
  # A cold 100K local prefill already takes >15 minutes; larger windows take longer.
- async with ClientSession(timeout=ClientTimeout(total=10800,sock_connect=15)) as s:
+ async with ClientSession(timeout=ClientTimeout(total=21600,sock_connect=15)) as s:
   async with s.request(req.method,target,json=body,headers=headers,params=req.query,allow_redirects=False) as r:
    response_headers={'Content-Type':r.headers.get('Content-Type','application/json')}
    for name in ['request-id','x-request-id','retry-after','cache-control']:
