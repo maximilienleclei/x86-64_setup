@@ -197,6 +197,16 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(profile['reserve_vram_mib'],1024)
         self.assertEqual(profile['reserve_ram_mib'],3072)
 
+    def test_cpu_experts_can_move_to_legion_without_moving_attention(self):
+        import re
+        profile=llm.resolve_profile('legtop','flash-iq4',context=65536)
+        profile['placement']={**profile['placement'],'remote_expert_layers':[0,1,2]}
+        args=llm.server_command(profile)
+        rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
+        target=lambda name:next((value for pattern,value in rules if re.search(pattern,name)),None)
+        self.assertEqual(target('blk.0.ffn_down_exps.weight'),'RPC1[10.42.0.2:50053]')
+        self.assertIsNone(target('blk.0.attn_qkv.weight'))
+
 
 class ModelFilesTests(unittest.TestCase):
     def setUp(self):

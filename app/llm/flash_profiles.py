@@ -58,6 +58,11 @@ def command(profile):
     args[args.index('--port') + 1] = '8080'
     args[args.index('--alias') + 1] = 'qwen-desktop-legion'
     args[args.index('--spec-draft-p-min')+1] = str(profile.get('mtp_p_min',0.0))
+    if placement.get('remote_expert_layers'):
+        indices='|'.join(str(layer) for layer in placement['remote_expert_layers'])
+        rule=r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=RPC1[10.42.0.2:50053]'
+        index=args.index('--override-tensor')+1
+        args[index]=rule+','+args[index]
     return args
 
 
