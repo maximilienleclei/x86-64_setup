@@ -112,6 +112,20 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(llm.flash_profiles().environment('server',profile)['GGML_RPC_STAGE'],'0')
                 with self.assertRaises(ValueError):llm.resolve_profile(host,'FLASH_NEXT',context=51456)
 
+    def test_standalone_quant_options_keep_distinct_names_and_contexts(self):
+        spec=llm.MANIFEST['profiles']['desktop']
+        with patch.dict(spec,contexts={**spec['contexts'],'FLASH_IQ2':51200},
+                        context_presets={**spec['context_presets'],'FLASH_IQ2':[51200]},
+                        flash_options={'FLASH_IQ2':{'quant':'IQ2_XS','gpu_expert_layers':7}}):
+            profile=llm.resolve_profile('desktop','flash-iq2')
+            self.assertEqual(profile['model'],'IQ2_XS')
+            self.assertEqual(llm.model_label(profile),'flash-iq2')
+            self.assertEqual(llm.context_presets(profile),(51200,))
+            self.assertEqual(llm.resolve_profile('desktop','flash-q2')['model'],'Q2_0')
+            command=llm.server_command(profile)
+            self.assertIn('/UD-IQ2_XS/',command[command.index('--model')+1])
+            self.assertNotIn('--rpc',command)
+
     def test_mtp_experiment_overrides_reach_each_engine(self):
         for mode, model in [('legtop','flash-q4'), ('desktop','flash-q2'),
                             ('legion','flash-q2'), ('legtop','27b-q6')]:

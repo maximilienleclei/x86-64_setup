@@ -24,8 +24,10 @@ ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/llm'))
 ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
-    'desktop': {'IQ4_XS':'27b-iq4', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2'},
-    'legion': {'IQ3_XXS':'27b-iq3xxs', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2'},
+    'desktop': {'IQ4_XS':'27b-iq4', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
+                'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
+    'legion': {'IQ3_XXS':'27b-iq3xxs', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
+               'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
     'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'27b-q6'},
 }
 
@@ -116,9 +118,9 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
             'tensor_split': spec.get('tensor_split'),
             'reserve_vram_mib':spec.get('reserve_vram_mib',MANIFEST['settings']['reserve_mib']),
             'reserve_ram_mib':spec.get('reserve_ram_mib',MANIFEST['settings'].get('reserve_ram_mib',3072))}
-    if model == 'FLASH_NEXT':
-        single=spec['flash_next']
-        profile.update(engine='flash-next',single_host=True,choice='FLASH_NEXT',model=single['quant'],
+    if model == 'FLASH_NEXT' or model in spec.get('flash_options',{}):
+        single=spec['flash_next'] if model=='FLASH_NEXT' else spec['flash_options'][model]
+        profile.update(engine='flash-next',single_host=True,choice=model,model=single['quant'],
             repository='unsloth/Qwen3.8-Flash-Next-GGUF',backend=MANIFEST['hosts'][mode]['backend'],
             placement={'gpu_expert_layers':single['gpu_expert_layers']},mtp_depth=3,allow_host_memory=True)
         return profile
