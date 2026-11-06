@@ -146,7 +146,8 @@ print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().s
 
 def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False,
         engine='standard', placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS',
-        cpu_expert_down_layers=(), threads=8, threads_batch=8, draft_p_min=0.0, ctx_checkpoints=0):
+        cpu_expert_down_layers=(), threads=8, threads_batch=8, draft_p_min=0.0, ctx_checkpoints=0,
+        local_expert_layers=()):
     build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
     command=[str(ROOT/build/'bin/llama-server'),
         '--model', str(ROOT/'models'/('UD-'+quant)/('Qwen3.8-Flash-Next-UD-'+quant+'-00001-of-00004.gguf')),
@@ -173,6 +174,9 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
         command[command.index('--n-gpu-layers')+1]='99'
         command[command.index('--tensor-split')+1]='25,24,0'
         overrides=['output.weight='+output_device]
+        if local_expert_layers:
+            indices='|'.join(str(layer) for layer in local_expert_layers)
+            overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=CPU')
         for layers,buffer in [(range(25-gpu_expert_layers[0]),'CPU'),
                 (range(25+gpu_expert_layers[1],48),'RPC1[10.42.0.2:50053]')]:
             if layers:
@@ -192,7 +196,7 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
         placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS', cpu_expert_down_layers=(),
         threads=8, threads_batch=8, rpc_cpu_set=None, cuda_graphs=False,
         stage_compress=False, trim_load_staging=False, draft_p_min=0.0, ctx_checkpoints=0,
-        amd_high=False):
+        amd_high=False, local_expert_layers=()):
     if socket.gethostname().split('.')[0]!='desktop':
         raise RuntimeError('Run this two-host trial from desktop.')
     if not 4096<=context<=102400 or context%256:
@@ -216,6 +220,9 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
     gpu_layers=set(range(25-gpu_expert_layers[0],25))|set(range(25,25+gpu_expert_layers[1]))
     if any(layer not in gpu_layers for layer in cpu_expert_down_layers):
         raise ValueError('CPU expert-down overrides must select GPU expert layers.')
+    if local_expert_layers and (placement!='hybrid' or
+            any(layer not in range(25+gpu_expert_layers[1],48) for layer in local_expert_layers)):
+        raise ValueError('Local expert overrides must select remote CPU expert layers under hybrid placement.')
     if stage_compress and not stage_execution:
         raise ValueError('Compression requires --stage-execution.')
     if (stage_compress or trim_load_staging) and engine!='stage':
@@ -278,7 +285,7 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
             '--property=StandardError=append:'+str(ROOT/'server.log'),
             *cleanup, *memory_limit, *environment, *server_command(context,draft_tokens,output_device,cpu_ops,engine,
                 placement,gpu_expert_layers,quant,cpu_expert_down_layers,threads,threads_batch,
-                draft_p_min,ctx_checkpoints)], check=True)
+                draft_p_min,ctx_checkpoints,local_expert_layers)], check=True)
     except BaseException:
         try:remote(['systemctl','--user','stop',RPC+'.service'])
         finally:
@@ -301,6 +308,8 @@ def main():
         except ValueError:raise argparse.ArgumentTypeError('Use comma-separated trunk layer indices, 0–47.')
     parser.add_argument('--cpu-expert-down-layers',type=layer_list,default=(),metavar='LAYERS',
         help='Under hybrid placement, keep these GPU expert layers’ down tensors on the owning CPU')
+    parser.add_argument('--local-expert-layers',type=layer_list,default=(),metavar='LAYERS',
+        help='Move selected remote CPU expert layers onto desktop CPU RAM under hybrid placement')
     parser.add_argument('--context',type=int,default=51200)
     parser.add_argument('--draft-tokens',type=int,default=2)
     parser.add_argument('--draft-p-min',type=float,default=0.0,
@@ -344,7 +353,8 @@ def main():
     elif args.action=='start':start(args.context,args.draft_tokens,args.output_device,args.cpu_ops,args.rpc_threads,
         args.engine,args.stage_execution,args.stage_trace,args.local_rpc_copies,args.placement,args.gpu_expert_layers,
         args.quant,args.cpu_expert_down_layers,args.threads,args.threads_batch,args.rpc_cpu_set,args.cuda_graphs,
-        args.stage_compress,args.trim_load_staging,args.draft_p_min,args.ctx_checkpoints,args.amd_high)
+        args.stage_compress,args.trim_load_staging,args.draft_p_min,args.ctx_checkpoints,args.amd_high,
+        args.local_expert_layers)
     elif args.action=='stop':
         try:
             loaded=subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','LoadState','--value'],
@@ -357,7 +367,7 @@ def main():
     elif args.action=='power-restore':restore_amd_power()
     elif args.action=='command':print(shlex.join(server_command(args.context,args.draft_tokens,args.output_device,
         args.cpu_ops,args.engine,args.placement,args.gpu_expert_layers,args.quant,args.cpu_expert_down_layers,
-        args.threads,args.threads_batch,args.draft_p_min,args.ctx_checkpoints)))
+        args.threads,args.threads_batch,args.draft_p_min,args.ctx_checkpoints,args.local_expert_layers)))
     else:
         subprocess.run(['systemctl','--user','show',SERVER+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
         remote(['systemctl','--user','show',RPC+'.service','-p','ActiveState','-p','MemoryCurrent','-p','MemoryPeak'])
