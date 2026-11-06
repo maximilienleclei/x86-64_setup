@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep Legion NVIDIA GPU awake on AC power
+After=systemd-udev-trigger.service
+ConditionHost=legion
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/legion-nvidia-ac-power
+
+[Install]
+WantedBy=multi-user.target

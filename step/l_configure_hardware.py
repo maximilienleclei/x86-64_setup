@@ -2,6 +2,7 @@ import step.la_configure_battery as battery
 import step.lb_configure_desktop_io as desktop_io
 import step.lc_configure_keyboard as keyboard
 import step.ld_configure_logind as logind
+import step.le_configure_legion_gpu as legion_gpu
 from util.shell import HostName
 
 
@@ -29,6 +30,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
 
     if hostname == "legion":
         logind._setup_laptop_logind()
+        legion_gpu.setup_nvidia_ac_power()
 
     if hostname == "deck":
         logind._setup_power_button_logind()

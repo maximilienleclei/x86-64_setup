@@ -1,0 +1,4 @@
+# Re-evaluate the actual mains state on each adapter event.
+ACTION=="add|change|remove", SUBSYSTEM=="power_supply", RUN+="/usr/local/libexec/legion-nvidia-ac-power"
+# Run after the packaged 71-nvidia.rules sets its default runtime policy.
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03[0-9]*", RUN+="/usr/local/libexec/legion-nvidia-ac-power"
