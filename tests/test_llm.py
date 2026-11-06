@@ -238,9 +238,13 @@ class ProfileTests(unittest.TestCase):
 
     def test_friendly_names_preserve_model_family_and_defaults(self):
         for mode, names in llm.MODEL_NAMES.items():
-            self.assertEqual(set(names), set(llm.MANIFEST['profiles'][mode]['contexts']))
+            enabled=set(llm.MANIFEST['profiles'][mode]['contexts'])
+            self.assertLessEqual(enabled,set(names))
             for quant, name in names.items():
                 with self.subTest(mode=mode, name=name):
+                    if quant not in enabled:
+                        with self.assertRaises(ValueError):llm.resolve_profile(mode,name)
+                        continue
                     friendly = llm.resolve_profile(mode, name)
                     self.assertEqual(friendly, llm.resolve_profile(mode, quant))
                     self.assertEqual(llm.resolve_profile(mode, name.upper()), friendly)
