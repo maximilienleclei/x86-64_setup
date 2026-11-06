@@ -970,11 +970,12 @@ def main():
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
     start.add_argument('mode', choices=list(MANIFEST['profiles']))
     start.add_argument('--model', metavar='NAME', help='Model: ' +
-                       ', '.join(sorted({name for names in MODEL_NAMES.values() for name in names.values()})) +
+                       ', '.join(sorted({MODEL_NAMES[mode][key] for mode,spec in MANIFEST['profiles'].items()
+                                         for key in spec['contexts']})) +
                        '. Run llm profiles for choices per target and defaults.')
     start.add_argument('--context', metavar='PRESET', help='Fixed input/output context preset, e.g. 64k or 256k; percentage aliases such as 75%% select a supported fraction of the ceiling. See llm profiles.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
-    commands.add_parser('profiles', help='List models, defaults and tested ceilings')
+    commands.add_parser('profiles', help='List available models, defaults and context presets')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
     update.add_argument('--models', action='store_true', help='Also refresh metadata; changed weights download at next start')
     commands.add_parser('stop', help='Stop the managed profile')
