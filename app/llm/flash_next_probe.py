@@ -31,6 +31,12 @@ def rpc_runtime():
         if not record.exists() or '--rpc' not in json.loads(record.read_text()).get('command',[]):
             return None
         return trial.remote_runtime('arch-setup-llm-rpc.service')
+    pid=subprocess.check_output(['systemctl','--user','show',SERVER_UNIT,'-p','MainPID','--value'],text=True).strip()
+    if not pid.isdigit() or pid=='0':
+        return None
+    args=(Path('/proc')/pid/'cmdline').read_bytes().decode().split('\0')
+    if '--rpc' not in args:
+        return None
     return trial.remote_runtime()
 
 
