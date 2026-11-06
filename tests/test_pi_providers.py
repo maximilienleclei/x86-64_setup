@@ -147,6 +147,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.calls[0]['body']['stream_options']['include_usage'])
 
     async def test_cloud_redirect_does_not_forward_credentials(self):
+        providers.save_key(self.root,'sk-ant-redirect-fixture-only')
         response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-redirect'},headers={'x-api-key':self.cloud},allow_redirects=False)
         self.assertEqual(response.status,302)
         self.assertEqual(len(self.calls),1)
