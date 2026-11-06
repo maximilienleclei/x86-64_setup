@@ -66,10 +66,12 @@ class QueueFailureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, \
              patch.object(queue,'ROOT',Path(folder)), \
              patch.object(queue.llm,'local_host',return_value='desktop'), \
+             patch.object(queue.llm,'run_stop') as stop, \
              patch.object(queue.llm,'Host',return_value=host), \
              patch.object(queue.subprocess,'run',return_value=subprocess.CompletedProcess(
                  [],0,'diagnostic output\n_NATIVE_REPORT_'+json.dumps(report),'')) as run:
             self.assertEqual(queue.experiment(job),report)
+            stop.assert_called_once()
             payload=json.loads(run.call_args.kwargs['input'])
             self.assertEqual(payload['job'],job)
             self.assertNotIn('-L',run.call_args.args[0])

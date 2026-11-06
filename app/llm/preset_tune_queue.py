@@ -68,6 +68,9 @@ def auto_ffn_experiment(job):
 def native_experiment(job):
     """Run standalone Legion tests at its loopback API, without an SSH tunnel."""
     print('START',job['label'],'(native Legion client)',flush=True)
+    # Retire the prior multi-host test from its existing controller before
+    # switching to a native client, which should not need reverse SSH access.
+    llm.run_stop()
     host=llm.Host('legion')
     helpers={name:Path(__file__).with_name(name).read_text() for name in ('mtp_sweep.py','preset_tune_queue.py')}
     version=hashlib.sha256((str(host.script)+json.dumps(helpers,sort_keys=True)).encode()).hexdigest()[:16]
