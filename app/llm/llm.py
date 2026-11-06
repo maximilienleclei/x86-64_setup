@@ -37,6 +37,11 @@ def model_label(profile):
     return MODEL_NAMES.get(profile['mode'], {}).get(model, model)
 
 
+def context_presets(profile):
+    ceiling = profile['ceiling']
+    return tuple(sorted({ceiling, *(size for size in (51200, 102400) if size < ceiling)}))
+
+
 def flash_profiles():
     spec = importlib.util.spec_from_file_location('managed_flash_profiles', Path(__file__).resolve().with_name('flash_profiles.py'))
     module = importlib.util.module_from_spec(spec)
@@ -47,7 +52,7 @@ def flash_profiles():
 def tokens(value):
     match = re.fullmatch(r'(\d+)([kK]?)', value)
     if not match:
-        raise argparse.ArgumentTypeError('Use a nonnegative token count, e.g. 10240 or 10k.')
+        raise argparse.ArgumentTypeError('Use a token count such as 51200 or 50k.')
     return int(match[1]) * (1024 if match[2] else 1)
 
 
@@ -68,7 +73,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
         context = spec.get('default_contexts', {}).get(model)
     if context is not None:
         if cut:
-            raise ValueError('Choose --context or --cut-ctx, not both.')
+            raise ValueError('Cannot combine an explicit context with a context cut.')
         if context > ceiling:
             raise ValueError(f'{mode}/{model} supports at most {ceiling:,} configured tokens.')
         cut = ceiling - context
@@ -370,7 +375,7 @@ def watch(payload):
                     atomic_json(ROOT / 'memory.json', memory)
                     residency = memory.get('residency', {})
                     if residency.get('spill_mib', 0) > 32:
-                        atomic_json(error_path, {'error': 'GPU allocations spilled into system RAM. Increase --cut-ctx.', 'memory': memory})
+                        atomic_json(error_path, {'error': 'GPU allocations spilled into system RAM. Choose a smaller context preset or model.', 'memory': memory})
                         child.terminate()
                         try:
                             child.wait(timeout=10)
@@ -795,7 +800,7 @@ def run_start(profile):
             ready = server.call('ready')
             residency = ready.get('memory', {}).get('residency', {})
             if not profile.get('allow_host_memory') and profile['server_host'] == 'desktop' and (residency.get('total-vram', 0) <= 0 or residency.get('spill_mib', 0) > 32):
-                raise RuntimeError('Full GPU residency could not be verified. Increase --cut-ctx and inspect server.log.')
+                raise RuntimeError('Full GPU residency could not be verified. Choose a smaller context preset or model and inspect server.log.')
             for name in profile['hosts']:
                 if name == caller and caller != profile['server_host']:
                     hosts[name].call('launch', {'role':'tunnel','profile':profile})
@@ -805,7 +810,7 @@ def run_start(profile):
                     unresident = residency.get('unresident_mib', 0) if name == 'desktop' else 0
                     reserve = profile.get('reserve_vram_mib', MANIFEST['settings']['reserve_mib'])
                     if not gpu or gpu['free_mib'] - unresident < reserve:
-                        raise RuntimeError(f'{name}: insufficient free VRAM ({(gpu or {}).get("free_mib", 0):.0f} MiB free). Increase --cut-ctx; no automatic fallback was applied.')
+                        raise RuntimeError(f'{name}: insufficient free VRAM ({(gpu or {}).get("free_mib", 0):.0f} MiB free). Choose a smaller context preset or model; no automatic fallback was applied.')
             for _ in range(20):
                 try:
                     if api('/health')['status'] == 'ok':
@@ -899,8 +904,7 @@ def main():
     start.add_argument('--model', metavar='NAME', help='Model: ' +
                        ', '.join(sorted({name for names in MODEL_NAMES.values() for name in names.values()})) +
                        '. Run llm profiles for choices per target and defaults.')
-    start.add_argument('--cut-ctx', type=tokens, default=0, metavar='TOKENS', help='Subtract from tested ceiling; k = 1024')
-    start.add_argument('--context', type=tokens, help='Explicit input/output context budget; k = 1024')
+    start.add_argument('--context', type=tokens, metavar='PRESET', help='Fixed input/output context preset, e.g. 50k, 100k, 256k; see llm profiles for choices per model')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     commands.add_parser('profiles', help='List models, defaults and tested ceilings')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
@@ -935,9 +939,16 @@ def main():
                 profile = resolve_profile(mode, model)
                 family = 'Qwen3.8-Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8-27B'
                 details = f'{family:18} / {profile["model"]:7} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
-                print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:7,} tokens); {details}{default_note}')
+                presets = ', '.join(f'{size // 1024}K' for size in context_presets(profile))
+                print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:7,} tokens); {details}; contexts: {presets}{default_note}')
         return
-    profile = resolve_profile(args.mode, args.model, args.cut_ctx, args.context)
+    profile = resolve_profile(args.mode, args.model)
+    if args.context is not None:
+        presets = context_presets(profile)
+        if args.context not in presets:
+            choices = ', '.join(f'{size // 1024}k' for size in presets)
+            parser.error(f'{args.mode}/{model_label(profile)} context presets: {choices}')
+        profile = resolve_profile(args.mode, args.model, context=args.context)
     if args.dry_run:
         print(json.dumps({'profile': profile, 'command': server_command(profile)}, indent=2))
         return

@@ -110,8 +110,8 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('--model-draft',args)
 
     def test_dry_run_has_no_side_effects(self):
-        result = subprocess.run(['python3',str(MODULE),'start','legion','--model','iq3_xs','--cut-ctx','10k','--dry-run'],capture_output=True,text=True,check=True)
-        self.assertEqual(json.loads(result.stdout)['profile']['context'],22528)
+        result = subprocess.run(['python3',str(MODULE),'start','legion','--model','iq3_xs','--context','32k','--dry-run'],capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(result.stdout)['profile']['context'],32768)
 
     def test_context_limits_and_aliases(self):
         self.assertEqual(llm.resolve_profile('legtop')['mode'], 'legtop')
@@ -123,6 +123,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(llm.resolve_profile('legtop', 'iq4xs', context=51200)['context'], 51200)
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', context=262400)
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', cut=256, context=51200)
+
+    def test_cli_accepts_only_context_presets(self):
+        for name in ('flash-q4','flash-iq4'):
+            self.assertEqual(llm.context_presets(llm.resolve_profile('legtop',name)), (51200,102400,262144))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','27b-q6')), (51200,94208))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legion','27b-iq3s')), (16384,))
+        for arguments in (['--context','60k'],['--context','4096'],['--cut-ctx','10k']):
+            result=subprocess.run(['python3',str(MODULE),'start','legtop',*arguments,'--dry-run'],capture_output=True,text=True)
+            self.assertEqual(result.returncode,2,result.stdout+result.stderr)
+        result=subprocess.run(['python3',str(MODULE),'start','legtop','--context','100k','--dry-run'],capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(result.stdout)['profile']['context'],102400)
 
     def test_quant_names_select_the_correct_model_family(self):
         desktop=llm.resolve_profile('desktop', 'IQ4_XS')
@@ -164,7 +175,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertIn('MTP3' if line.strip().startswith('flash-') else 'MTP2', line)
                 family = 'Qwen3.8-Flash-Next' if line.strip().startswith('flash-') else 'Qwen3.8-27B'
                 self.assertEqual(line.split('; ', 1)[1].split(' / ')[0].strip(), family)
-                self.assertRegex(line, r' / [A-Z0-9_-]+ +/ MTP[23]$')
+                self.assertRegex(line, r' / [A-Z0-9_-]+ +/ MTP[23]; contexts: ')
         self.assertRegex(listing, r'flash-q4[^\n]*; Qwen3\.8-Flash-Next / Q4_K_XL / MTP3')
         self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B +/ UD-Q6_K / MTP2')
 

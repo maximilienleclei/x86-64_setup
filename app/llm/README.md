@@ -37,10 +37,15 @@ Names are case-insensitive. Previous quant-only names remain accepted for
 existing scripts; prefer the family-qualified names above. Defaults, placement,
 and context limits are unchanged.
 
-K means 1,024 tokens. Context includes input and output. `--context` sets the
-budget directly; `--cut-ctx` subtracts from the profile ceiling. They cannot be
-combined. Context must be at least 4,096 and a multiple of 256. No automatic
-quant or context fallback is applied.
+K means 1,024 tokens. Context includes input and output. `--context` selects
+a fixed preset; arbitrary sizes and `--cut-ctx` are no longer accepted.
+Legtop Flash-Next offers **50K, 100K, and 256K**. Other models offer their
+configured ceiling plus 50K or 100K where supported. For example, `27b-q6`
+offers 50K and 92K, while Legion's `27b-iq3s` offers only 16K. `llm profiles`
+lists every model's choices. Existing defaults remain unchanged. Preset-specific
+placement/performance tuning is in progress; selecting a preset does not yet
+imply that its placement is performance-optimal. No automatic quant or context
+fallback is applied.
 
 ## Context and application headroom
 
