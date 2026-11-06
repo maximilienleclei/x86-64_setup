@@ -8,8 +8,8 @@ Pi's local model context and display name.
 llm start legtop                         # Flash-Next Q4_K_XL
 llm start legtop --model flash-iq4           # Smaller Flash-Next quant
 llm start legtop --model 27b-q6              # Old Qwen3.8-27B UD-Q6_K, 92K default
-llm start legtop --context 100k           # 102,400 input/output tokens
-llm start legtop --model flash-iq4 --context 50k
+llm start legtop --context 128k           # 131,072 input/output tokens
+llm start legtop --model flash-iq4 --context 64k
 llm start desktop                       # Original single-host 27B IQ4_XS
 llm start legion                        # Original single-host 27B IQ3_XXS
 llm start desktop --model flash-q2      # Standalone Flash-Next, 50K and MTP3
@@ -39,13 +39,20 @@ and context limits are unchanged.
 
 K means 1,024 tokens. Context includes input and output. `--context` selects
 a fixed preset; arbitrary sizes and `--cut-ctx` are no longer accepted.
-Legtop Flash-Next offers **50K, 100K, and 256K**. Other models offer their
-configured ceiling plus 50K or 100K where supported. For example, `27b-q6`
-offers 50K and 92K, while Legion's `27b-iq3s` offers only 16K. `llm profiles`
-lists every model's choices. Existing defaults remain unchanged. Preset-specific
-placement/performance tuning is in progress; selecting a preset does not yet
-imply that its placement is performance-optimal. No automatic quant or context
-fallback is applied.
+Legtop Flash-Next offers **256K, 192K, 128K, and 64K**; `27b-q6` offers
+92K, 69K, and 46K. Legion's old 27B presets are 40K/30K, 32K/24K, and 16K/12K.
+Desktop's old 27B presets are 112K/84K/56K, 96K/72K/48K, and 56K/42K.
+`llm profiles` lists choices per model. Percentage aliases (`--context 75%`)
+are accepted only when the corresponding size is a listed preset. Fractional
+K values such as `37.5k` are supported for exact preset sizes.
+
+Standalone Flash-Next bounds are being measured separately per machine; their
+interim presets use the earlier verified 50K capacity with 75%/50% options.
+The final upper bound must preserve application headroom and sustain at least
+10 coding tok/s. That speed floor also applies to the final selection of the
+other tuned presets. Existing placements are candidates, not performance-optimal
+claims; requested sizes may be excluded if they cannot qualify. No automatic
+quant or context fallback is applied.
 
 ## Context and application headroom
 

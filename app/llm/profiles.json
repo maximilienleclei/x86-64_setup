@@ -47,7 +47,29 @@
       },
       "flash_next": {
         "quant": "Q2_0",
-        "gpu_expert_layers": 9
+        "gpu_expert_layers": 9,
+        "upper_bound_status": "Pending speed/headroom tuning; 50K is the previously verified capacity, not the final upper bound."
+      },
+      "context_presets": {
+        "IQ3_XS": [
+          114688,
+          86016,
+          57344
+        ],
+        "IQ3_S": [
+          98304,
+          73728,
+          49152
+        ],
+        "IQ4_XS": [
+          57344,
+          43008
+        ],
+        "FLASH_NEXT": [
+          51200,
+          38400,
+          25600
+        ]
       }
     },
     "legion": {
@@ -60,7 +82,27 @@
       },
       "flash_next": {
         "quant": "Q2_0",
-        "gpu_expert_layers": 4
+        "gpu_expert_layers": 4,
+        "upper_bound_status": "Pending speed/headroom tuning; 50K is the previously verified capacity, not the final upper bound."
+      },
+      "context_presets": {
+        "IQ3_XXS": [
+          40960,
+          30720
+        ],
+        "IQ3_XS": [
+          32768,
+          24576
+        ],
+        "IQ3_S": [
+          16384,
+          12288
+        ],
+        "FLASH_NEXT": [
+          51200,
+          38400,
+          25600
+        ]
       }
     },
     "legtop": {
@@ -120,6 +162,25 @@
           "occupied_prompt_tokens_verified_current_profile": null,
           "final_placement_note": "Desktop experts reduced to 3 conservatively; native occupied-window run deferred at user cutoff."
         }
+      },
+      "context_presets": {
+        "Q4_K_XL": [
+          262144,
+          196608,
+          131072,
+          65536
+        ],
+        "IQ4_XS": [
+          262144,
+          196608,
+          131072,
+          65536
+        ],
+        "27B": [
+          94208,
+          70656,
+          47104
+        ]
       }
     }
   },

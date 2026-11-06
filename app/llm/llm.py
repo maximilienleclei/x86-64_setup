@@ -30,16 +30,24 @@ MODEL_NAMES = {
 }
 
 
-def model_label(profile):
+def model_choice(profile):
     model = profile.get('choice', profile['model'])
     if model == 'UD-Q6_K':
         model = '27B'
+    return model
+
+
+def model_label(profile):
+    model = model_choice(profile)
     return MODEL_NAMES.get(profile['mode'], {}).get(model, model)
 
 
 def context_presets(profile):
-    ceiling = profile['ceiling']
-    return tuple(sorted({ceiling, *(size for size in (51200, 102400) if size < ceiling)}))
+    return tuple(MANIFEST['profiles'][profile['mode']]['context_presets'][model_choice(profile)])
+
+
+def context_label(size):
+    return f'{size / 1024:g}K'
 
 
 def flash_profiles():
@@ -50,10 +58,15 @@ def flash_profiles():
 
 
 def tokens(value):
-    match = re.fullmatch(r'(\d+)([kK]?)', value)
+    match = re.fullmatch(r'(\d+)(?:\.(\d+))?([kK]?)', value)
     if not match:
         raise argparse.ArgumentTypeError('Use a token count such as 51200 or 50k.')
-    return int(match[1]) * (1024 if match[2] else 1)
+    fraction = match[2] or ''
+    numerator = int(match[1] + fraction) * (1024 if match[3] else 1)
+    denominator = 10 ** len(fraction)
+    if numerator % denominator:
+        raise argparse.ArgumentTypeError('Context must be a whole number of tokens.')
+    return numerator // denominator
 
 
 def resolve_profile(mode, model=None, cut=0, context=None):
@@ -904,7 +917,7 @@ def main():
     start.add_argument('--model', metavar='NAME', help='Model: ' +
                        ', '.join(sorted({name for names in MODEL_NAMES.values() for name in names.values()})) +
                        '. Run llm profiles for choices per target and defaults.')
-    start.add_argument('--context', type=tokens, metavar='PRESET', help='Fixed input/output context preset, e.g. 50k, 100k, 256k; see llm profiles for choices per model')
+    start.add_argument('--context', metavar='PRESET', help='Fixed input/output context preset, e.g. 64k or 256k; percentage aliases such as 75%% select a supported fraction of the ceiling. See llm profiles.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     commands.add_parser('profiles', help='List models, defaults and tested ceilings')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
@@ -939,16 +952,21 @@ def main():
                 profile = resolve_profile(mode, model)
                 family = 'Qwen3.8-Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8-27B'
                 details = f'{family:18} / {profile["model"]:7} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
-                presets = ', '.join(f'{size // 1024}K' for size in context_presets(profile))
-                print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:7,} tokens); {details}; contexts: {presets}{default_note}')
+                presets = ', '.join(context_label(size) for size in context_presets(profile))
+                print(f'  {MODEL_NAMES[mode][model]:12} {context_label(context):>7} ({context:7,} tokens); {details}; contexts: {presets}{default_note}')
         return
     profile = resolve_profile(args.mode, args.model)
     if args.context is not None:
         presets = context_presets(profile)
-        if args.context not in presets:
-            choices = ', '.join(f'{size // 1024}k' for size in presets)
+        if args.context in ('100%', '75%', '50%', '25%'):
+            context = (profile['ceiling'] * int(args.context[:-1]) // 100) // 256 * 256
+        else:
+            try:context = tokens(args.context)
+            except argparse.ArgumentTypeError as error:parser.error(str(error))
+        if context not in presets:
+            choices = ', '.join(context_label(size).lower() for size in presets)
             parser.error(f'{args.mode}/{model_label(profile)} context presets: {choices}')
-        profile = resolve_profile(args.mode, args.model, context=args.context)
+        profile = resolve_profile(args.mode, args.model, context=context)
     if args.dry_run:
         print(json.dumps({'profile': profile, 'command': server_command(profile)}, indent=2))
         return
