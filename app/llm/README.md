@@ -6,19 +6,36 @@ Pi's local model context and display name.
 
 ```sh
 llm start legtop                         # Flash-Next Q4_K_XL
-llm start legtop --model IQ4_XS           # Smaller Flash-Next quant
-llm start legtop --model 27B              # Old Qwen3.8-27B UD-Q6_K, 50K default
+llm start legtop --model flash-iq4           # Smaller Flash-Next quant
+llm start legtop --model 27b-q6              # Old Qwen3.8-27B UD-Q6_K, 50K default
 llm start legtop --context 100k           # 102,400 input/output tokens
-llm start legtop --model IQ4_XS --context 50k
+llm start legtop --model flash-iq4 --context 50k
 llm start desktop                       # Original single-host 27B IQ4_XS
 llm start legion                        # Original single-host 27B IQ3_XXS
-llm start desktop --model FLASH_NEXT      # Standalone Flash-Next, 50K and MTP3
-llm start legion --model FLASH_NEXT       # Native CUDA; no RPC peer needed
+llm start desktop --model flash-q2      # Standalone Flash-Next, 50K and MTP3
+llm start legion --model flash-q2       # Native CUDA; no RPC peer needed
 llm profiles
 llm status                              # VRAM and NVIDIA clock-limit diagnostics
 llm stop
 llm start legtop --dry-run
 ```
+
+Model names include the family, so they have the same meaning on every target:
+
+| `--model` | Model | Targets |
+| --- | --- | --- |
+| `flash-q4` | Flash-Next Q4_K_XL | legtop (default) |
+| `flash-iq4` | Flash-Next IQ4_XS | legtop |
+| `flash-q2` | Flash-Next Q2_0 | desktop, legion |
+| `27b-q6` | Qwen3.8-27B UD-Q6_K | legtop |
+| `27b-iq4` | Qwen3.8-27B IQ4_XS | desktop (default) |
+| `27b-iq3xs` | Qwen3.8-27B IQ3_XS | desktop, legion |
+| `27b-iq3s` | Qwen3.8-27B IQ3_S | desktop, legion |
+| `27b-iq3xxs` | Qwen3.8-27B IQ3_XXS | legion (default) |
+
+Names are case-insensitive. Previous quant-only names remain accepted for
+existing scripts; prefer the family-qualified names above. Defaults, placement,
+and context limits are unchanged.
 
 K means 1,024 tokens. Context includes input and output. `--context` sets the
 budget directly; `--cut-ctx` subtracts from the profile ceiling. They cannot be
@@ -49,7 +66,7 @@ models and ceilings. `llm profiles` lists all configured options.
 
 ## Standalone Flash-Next
 
-`FLASH_NEXT` selects the measured standalone quant for that machine at 51,200
+`flash-q2` selects the measured standalone quant for that machine at 51,200
 tokens. Both machines currently select verified Q2_0. The original standalone 27B defaults remain available. Standalone
 Flash-Next runs GPU attention/shared weights and MTP locally, with most routed
 experts on CPU and file-backed NVMe pages. The native CUDA and Vulkan builds

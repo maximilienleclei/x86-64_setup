@@ -3,7 +3,7 @@
 This rollout keeps `legtop` Q4_K_XL as the combined-machine default, with
 IQ4_XS and the old 27B available. Both Flash-Next windows target the native
 262,144-token limit, with 1 GiB VRAM and 3 GiB available RAM left per host.
-The standalone Flash-Next preset is `FLASH_NEXT`: Q2_0, MTP3, 51,200 tokens.
+The standalone Flash-Next preset is `flash-q2`: Q2_0, MTP3, 51,200 tokens.
 
 ## Combined-machine occupied context
 
@@ -136,8 +136,8 @@ pi --set-anthropic-key               # hidden prompt, once on this host
 pi --anthropic                      # native Anthropic SDK, Sonnet default
 pi --anthropic --model opus
 pi --providers
-llm start desktop --model FLASH_NEXT
-llm start legion --model FLASH_NEXT
+llm start desktop --model flash-q2
+llm start legion --model flash-q2
 ```
 
 The API key lives in a private host file, not Pi's model config, command

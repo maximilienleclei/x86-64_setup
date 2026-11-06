@@ -23,6 +23,18 @@ import urllib.request
 ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/llm'))
 ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
+MODEL_NAMES = {
+    'desktop': {'IQ4_XS':'27b-iq4', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2'},
+    'legion': {'IQ3_XXS':'27b-iq3xxs', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2'},
+    'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'27b-q6'},
+}
+
+
+def model_label(profile):
+    model = profile.get('choice', profile['model'])
+    if model == 'UD-Q6_K':
+        model = '27B'
+    return MODEL_NAMES.get(profile['mode'], {}).get(model, model)
 
 
 def flash_profiles():
@@ -43,12 +55,14 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     if mode not in MANIFEST['profiles']:
         raise ValueError(f'Unknown profile: {mode}; choose {", ".join(MANIFEST["profiles"])}')
     spec = MANIFEST['profiles'][mode]
+    if model is not None:
+        model = {name: quant for quant, name in MODEL_NAMES[mode].items()}.get(model.lower(), model)
     model = (model or spec['default_model']).upper().replace('-', '_')
     model = {'IQ4XS':'IQ4_XS', 'Q4KXL':'Q4_K_XL', 'UD_Q6_K':'UD-Q6_K', 'FLASHNEXT':'FLASH_NEXT'}.get(model, model)
     if mode == 'legtop' and model == 'UD-Q6_K':
         model = '27B'
     if model not in spec['contexts']:
-        raise ValueError(f'{mode} supports: {", ".join(spec["contexts"])}')
+        raise ValueError(f'{mode} supports: {", ".join(MODEL_NAMES[mode][quant] for quant in spec["contexts"])}')
     ceiling = spec['contexts'][model]
     if context is None and not cut:
         context = spec.get('default_contexts', {}).get(model)
@@ -749,7 +763,7 @@ def run_start(profile):
             idle=hosts['legion'].call('gpu_idle',{'timeout':60},timeout=75)
             print(f'Legion GPU: {idle["status"]} after {idle["waited_s"]:.0f}s; existing power policy retained.',flush=True)
         profile['hosts'] = sorted(name for name in names if roles[name])
-        print(f'{profile["mode"]} / {profile["model"]}: {profile["context"]:,} tokens; MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
+        print(f'{profile["mode"]} / {model_label(profile)}: {profile["context"]:,} tokens; MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
         try:
             if profile['mode'] == 'legtop':
                 hosts['legion'].call('launch', {'role':'rpc','profile':profile})
@@ -838,7 +852,7 @@ def run_status():
     state = agent('state', {})
     names = state['hosts'] if state else [local_host()]
     if state:
-        print(f'{state["mode"]} / {state["model"]} / {state["context"]:,} tokens / MTP{state.get("mtp_depth",2)} / Q8')
+        print(f'{state["mode"]} / {model_label(state)} / {state["context"]:,} tokens / MTP{state.get("mtp_depth",2)} / Q8')
     else:
         print('No active managed profile.')
     for name in names:
@@ -881,7 +895,9 @@ def main():
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
     start.add_argument('mode', choices=list(MANIFEST['profiles']))
-    start.add_argument('--model', help='Quantization; defaults depend on mode')
+    start.add_argument('--model', metavar='NAME', help='Model: ' +
+                       ', '.join(sorted({name for names in MODEL_NAMES.values() for name in names.values()})) +
+                       '. Run llm profiles for choices per target and defaults.')
     start.add_argument('--cut-ctx', type=tokens, default=0, metavar='TOKENS', help='Subtract from tested ceiling; k = 1024')
     start.add_argument('--context', type=tokens, help='Explicit input/output context budget; k = 1024')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
@@ -911,12 +927,12 @@ def main():
         return run_status()
     if args.action == 'profiles':
         for mode, spec in MANIFEST['profiles'].items():
-            print(f'{mode}: default {spec["default_model"]}')
+            print(f'{mode}: default {MODEL_NAMES[mode][spec["default_model"]]}')
             for model, context in spec['contexts'].items():
                 default_context = spec.get('default_contexts', {}).get(model, context)
                 suffix = f'; default {default_context // 1024}K' if default_context != context else ''
                 if model == 'FLASH_NEXT':suffix += '; '+spec['flash_next']['quant']+' / MTP3'
-                print(f'  {model:10} {context // 1024:3}K ({context:,} tokens){suffix}')
+                print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:,} tokens){suffix}')
         return
     profile = resolve_profile(args.mode, args.model, args.cut_ctx, args.context)
     if args.dry_run:

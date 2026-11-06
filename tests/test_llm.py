@@ -125,6 +125,31 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('Qwen3.8-27B', old['repository'])
         self.assertNotIn('engine', old)
 
+    def test_friendly_names_preserve_model_family_and_defaults(self):
+        for mode, names in llm.MODEL_NAMES.items():
+            self.assertEqual(set(names), set(llm.MANIFEST['profiles'][mode]['contexts']))
+            for quant, name in names.items():
+                with self.subTest(mode=mode, name=name):
+                    friendly = llm.resolve_profile(mode, name)
+                    self.assertEqual(friendly, llm.resolve_profile(mode, quant))
+                    self.assertEqual(llm.resolve_profile(mode, name.upper()), friendly)
+                    self.assertEqual(llm.model_label(friendly), name)
+        for mode, name in [('desktop','flash-iq4'), ('legion','flash-q4'),
+                           ('legtop','27b-iq4'), ('legtop','flash-q2')]:
+            with self.subTest(mode=mode, name=name), self.assertRaises(ValueError):
+                llm.resolve_profile(mode, name)
+        result = subprocess.run(['python3', str(MODULE), 'start', 'legtop', '--model',
+                                 'flash-iq4', '--context', '50k', '--dry-run'],
+                                capture_output=True, text=True, check=True)
+        profile = json.loads(result.stdout)['profile']
+        self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 51200))
+        listing = subprocess.run(['python3', str(MODULE), 'profiles'],
+                                 capture_output=True, text=True, check=True).stdout
+        self.assertIn('legtop: default flash-q4', listing)
+        self.assertIn('desktop: default 27b-iq4', listing)
+        self.assertIn('legion: default 27b-iq3xxs', listing)
+        self.assertIn('flash-q2', listing)
+
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
         profile=llm.resolve_profile('legtop')
