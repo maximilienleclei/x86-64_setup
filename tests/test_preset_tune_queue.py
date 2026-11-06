@@ -14,6 +14,32 @@ spec.loader.exec_module(queue)
 
 
 class QueueFailureTests(unittest.TestCase):
+    def test_dense_placement_search_keeps_only_required_cpu_layers(self):
+        for mode,expected in [('desktop',list(range(58,64))),
+                              ('legtop',list(range(5))+list(range(61,64)))]:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                job={'label':'dense','mode':mode,'model':'27b-iq4' if mode=='desktop' else '27b-q6',
+                     'context':57344 if mode=='desktop' else 94208,'phase':'screen','auto_cpu_ffn':True}
+                def experiment(child):
+                    layers=child['cpu_ffn_layers']
+                    free={'desktop':500+128*len(layers)} if mode=='desktop' else {
+                        'legion':700+100*sum(n<32 for n in layers),
+                        'desktop':900+100*sum(n>=32 for n in layers)}
+                    return {'job':child,'profile':{'cpu_ffn_layers':layers},'memory_after':{
+                        host:{'memory':{host:{'free_mib':value}}} for host,value in free.items()}}
+                with patch.object(queue,'ROOT',Path(folder)),patch.object(queue,'experiment',side_effect=experiment):
+                    report=queue.auto_ffn_experiment(job)
+                self.assertEqual(report['profile']['cpu_ffn_layers'],expected)
+                self.assertEqual(report['job'],job)
+
+    def test_dense_placement_search_stops_on_hardware_fault(self):
+        job={'label':'fault','mode':'desktop','model':'27b-iq4','context':57344,'phase':'screen'}
+        with tempfile.TemporaryDirectory() as folder,patch.object(queue,'ROOT',Path(folder)), \
+             patch.object(queue,'experiment',return_value={'error':'CUDA device lost','gpu_unavailable':True}) as run:
+            report=queue.auto_ffn_experiment(job)
+        self.assertTrue(report['gpu_unavailable'])
+        self.assertEqual(run.call_count,1)
+
     def test_native_legion_job_runs_remote_and_preserves_its_report(self):
         job={'label':'native','mode':'legion','native_client':True}
         report={'job':job,'coding_tps':[14,16],'speed_floor_passed':True}

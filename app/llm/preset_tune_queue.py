@@ -15,6 +15,54 @@ llm=sweep.llm
 ROOT=Path('/home/max/app/llm/preset-tuning')
 
 
+def auto_ffn_experiment(job):
+    """Find minimal dense FFN CPU placement with a small margin above reserves."""
+    profile=llm.resolve_profile(job['mode'],job['model'])
+    if profile.get('engine')=='flash-next':raise ValueError('Automatic FFN tuning is only for 27B profiles.')
+    names=['legion','desktop'] if job['mode']=='legtop' else [job['mode']]
+    counts={name:0 for name in names};trials=[];fault=None
+    def trial(candidate):
+        nonlocal fault
+        layers=[]
+        for name,count in candidate.items():
+            layers.extend(range(count) if job['mode']=='legtop' and name=='legion' else range(64-count,64))
+        child={**job,'auto_cpu_ffn':False,'phase':'allocation','cpu_ffn_layers':sorted(layers),
+               'label':job['label']+'-alloc-'+'-'.join(str(candidate[n]) for n in names)}
+        result=experiment(child)
+        free={name:result.get('memory_after',{}).get(name,{}).get('memory',{}).get(name,{}).get('free_mib',0) for name in names}
+        trials.append({'label':child['label'],'counts':dict(candidate),'free_vram_mib':free,'error':result.get('error')})
+        if result.get('gpu_unavailable'):fault=result
+        detail=(str(result.get('error'))+json.dumps(result.get('failure_logs',{}))).lower()
+        if result.get('error') and not any(word in detail for word in
+                ('allocat','out of memory','insufficient free vram','residency')):
+            fault=result
+        return not result.get('error') and min(free.values(),default=0)>=1152,child
+    ok,chosen=trial(counts)
+    if not ok and not fault:
+        for seed in (8,16,24,32):
+            counts={name:seed for name in names};ok,chosen=trial(counts)
+            if ok or fault:break
+    if ok:
+        for name in names:
+            low,high=0,counts[name]
+            while low<high and not fault:
+                middle=(low+high)//2;candidate={**counts,name:middle}
+                fit,child=trial(candidate)
+                if fit:high=middle;chosen=child
+                else:low=middle+1
+            counts[name]=high
+        ok,chosen=trial(counts) if not fault else (False,chosen)
+    if fault or not ok:
+        result=fault or {'job':job,'error':'No dense placement met the application reserve margin.'}
+        result={**result,'job':job,'placement_trials':trials}
+    else:
+        result=experiment({**chosen,'label':job['label'],'phase':job['phase'],
+                           **({'occupied':job['occupied']} if 'occupied' in job else {})})
+        result['job']=job;result['placement_trials']=trials
+    llm.atomic_json(ROOT/'results'/(job['label']+'.json'),result)
+    return result
+
+
 def native_experiment(job):
     """Run standalone Legion tests at its loopback API, without an SSH tunnel."""
     print('START',job['label'],'(native Legion client)',flush=True)
@@ -48,6 +96,7 @@ print('_NATIVE_REPORT_'+json.dumps(report))
 def experiment(job):
     if job.get('native_client') and job['mode']=='legion' and llm.local_host()!='legion':
         return native_experiment(job)
+    if job.get('auto_cpu_ffn'):return auto_ffn_experiment(job)
     profile=llm.resolve_profile(job['mode'],job['model'])
     if job.get('capacity_trial'):
         if not profile.get('single_host') or profile.get('engine')!='flash-next' or not 4096<=job['context']<=262144 or job['context']%256:
