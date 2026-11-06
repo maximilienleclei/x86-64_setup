@@ -931,7 +931,9 @@ def main():
             for model, context in spec['contexts'].items():
                 default_context = spec.get('default_contexts', {}).get(model, context)
                 suffix = f'; default {default_context // 1024}K' if default_context != context else ''
-                if model == 'FLASH_NEXT':suffix += '; '+spec['flash_next']['quant']+' / MTP3'
+                profile = resolve_profile(mode, model)
+                quant = spec['flash_next']['quant'] + ' / ' if model == 'FLASH_NEXT' else ''
+                suffix += f'; {quant}MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
                 print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:,} tokens){suffix}')
         return
     profile = resolve_profile(args.mode, args.model, args.cut_ctx, args.context)

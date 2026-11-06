@@ -149,6 +149,9 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('desktop: default 27b-iq4', listing)
         self.assertIn('legion: default 27b-iq3xxs', listing)
         self.assertIn('flash-q2', listing)
+        for line in listing.splitlines():
+            if line.startswith('  '):
+                self.assertIn('MTP3' if line.strip().startswith('flash-') else 'MTP2', line)
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
