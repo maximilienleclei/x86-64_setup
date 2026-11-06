@@ -38,7 +38,7 @@ class QueueFailureTests(unittest.TestCase):
                 host.call.side_effect=lambda action,data=None: ({'available_mib':4096} if action=='ram'
                     else {'memory':{'desktop':{'free_mib':free}}})
                 rows=[{'name':name,'validation':{'ok':True},'finish_reason':'stop','elapsed_s':1,
-                       'timings':{'predicted_per_second':20}} for name in ('code','edit')]
+                       'timings':{'predicted_per_second':20}} for name in ('code','edit','shell','tool','tool_followup')]
                 telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
                 with (patch.object(queue,'ROOT',root),patch.object(queue.llm,'ROOT',root),
                       patch.object(queue.llm,'agent',return_value={}),patch.object(queue.llm,'Host',return_value=host),

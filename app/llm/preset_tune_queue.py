@@ -138,7 +138,7 @@ def experiment(job):
         if job['phase']!='allocation':
             log_start=llm.ROOT.joinpath('server.log').stat().st_size if profile['server_host']=='desktop' else None
             report['cases'],report['gpu_samples']=sweep.suite(job['mode'],job.get('occupied',0),
-                repetitions=1 if job['phase']=='screen' else 2)
+                repetitions=1 if job['phase']=='screen' else 2,minimum_tps=10)
             if log_start is not None:
                 with llm.ROOT.joinpath('server.log').open() as stream:stream.seek(log_start);log=stream.read()
             else:log=llm.Host(profile['server_host']).call('log')

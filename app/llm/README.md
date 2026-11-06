@@ -199,6 +199,9 @@ not a broad model-quality evaluation. Model defaults remain unchanged by the
 sweep; profile records carry temporary depth/confidence overrides to the
 normal server command builders.
 
+The preset queue stops a candidate after a code/edit generation falls below
+10 tok/s. An incomplete suite cannot qualify for the task-time ranking.
+
 Flash-Next startup warms a complete prefill batch before checking reserves.
 Before Legion model loads, the launcher allows up to 60 seconds for existing
 automatic GPU runtime power management to idle the device. It retains the

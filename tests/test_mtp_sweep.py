@@ -9,6 +9,18 @@ spec.loader.exec_module(sweep)
 
 
 class ToolRoundTripTests(unittest.TestCase):
+    def test_below_floor_code_stops_without_qualifying_an_incomplete_suite(self):
+        telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
+        response={'message':{'role':'assistant','content':'code'},'finish_reason':'stop',
+                  'elapsed_s':20,'timings':{'predicted_per_second':7}}
+        with patch.object(sweep,'request',return_value=response) as request, \
+             patch.object(sweep,'sandbox',return_value={'ok':True}), \
+             patch.object(sweep,'Telemetry',return_value=telemetry):
+            rows,_=sweep.suite('desktop',minimum_tps=10)
+        self.assertEqual(request.call_count,1)
+        self.assertEqual([r['name'] for r in rows],['code'])
+        self.assertIsNone(sweep.score({'cases':rows}))
+
     def test_one_correction_preserves_prefix_records_failure_and_counts_its_cost(self):
         for repaired_ok in (True,False):
             with self.subTest(repaired_ok=repaired_ok):

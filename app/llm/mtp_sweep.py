@@ -147,7 +147,7 @@ def request(messages, limit=400, tools=None, cached=False, force_tool=False):
     return result
 
 
-def suite(mode, occupied=0, repetitions=2):
+def suite(mode, occupied=0, repetitions=2, minimum_tps=0):
     # The same tokenized repository prefix is used across settings on each model.
     prefix=''
     if occupied:
@@ -196,9 +196,15 @@ def suite(mode, occupied=0, repetitions=2):
             if occupied:messages=conversation+[{'role':'user','content':CODE}]
             code,code_history=artifact(messages,'code',cached=bool(occupied));code.update(name='code',repeat=repetition)
             rows.append(code)
+            if minimum_tps and any((a.get('timings') or {}).get('predicted_per_second',0)<minimum_tps
+                                   for a in code.get('attempts',[code])):
+                return rows,telemetry.rows
             edit_messages=code_history+[{'role':'user','content':EDIT}]
             edit,edit_history=artifact(edit_messages,'edit',limit=500,cached=True);edit.update(name='edit',repeat=repetition)
             rows.append(edit)
+            if minimum_tps and any((a.get('timings') or {}).get('predicted_per_second',0)<minimum_tps
+                                   for a in edit.get('attempts',[edit])):
+                return rows,telemetry.rows
             if occupied:conversation=edit_history
             shell_messages=conversation+[{'role':'user','content':SHELL}] if occupied else [{'role':'system','content':SYSTEM},{'role':'user','content':SHELL}]
             shell,shell_history=artifact(shell_messages,'shell',limit=180,cached=bool(occupied))
@@ -232,6 +238,8 @@ def score(report):
     rows=[r for r in report.get('cases',[]) if r['name']!='occupied_prefill']
     if not rows or report.get('error') or not all(r['validation']['ok'] and r['finish_reason'] in ('stop','tool_calls') for r in rows):return None
     repeats=sorted({r.get('repeat',0) for r in rows})
+    if any({r['name'] for r in rows if r.get('repeat',0)==i} !=
+           {'code','edit','shell','tool','tool_followup'} for i in repeats):return None
     return statistics.mean(sum(r['elapsed_s'] for r in rows if r.get('repeat',0)==i) for i in repeats)
 
 
