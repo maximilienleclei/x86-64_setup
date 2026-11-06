@@ -281,6 +281,26 @@ def gpu_memory(pid=None):
     return result
 
 
+def wait_nvidia_idle(timeout=60, devices=Path('/sys/bus/pci/devices')):
+    """Let existing runtime PM idle the GPU; never alter power policy or apps."""
+    for device in sorted(devices.glob('*')):
+        try:
+            if (device/'vendor').read_text().strip()!='0x10de' or int((device/'class').read_text().strip(),16)>>16!=3:
+                continue
+            power=device/'power'
+            policy=(power/'control').read_text().strip()
+            status=(power/'runtime_status').read_text().strip()
+        except (OSError,ValueError):
+            continue
+        start=time.monotonic()
+        while policy=='auto' and status in ('active','suspending','resuming') and time.monotonic()-start<timeout:
+            time.sleep(min(1,max(0,timeout-(time.monotonic()-start))))
+            status=(power/'runtime_status').read_text().strip()
+            policy=(power/'control').read_text().strip()
+        return {'device':device.name,'policy':policy,'status':status,'waited_s':round(time.monotonic()-start,2)}
+    return {'status':'unavailable','waited_s':0}
+
+
 def nvidia_telemetry():
     """Read clock limits for diagnostics without changing GPU policy."""
     if not shutil.which('nvidia-smi'):
@@ -456,6 +476,8 @@ def agent(action, data):
             error = ROOT / f'{role}-error.json'
             processes[role] = {**unit, 'error': json.loads(error.read_text()) if error.exists() else None}
         return {'host': local_host(), 'profile': state, 'processes': processes, 'memory': gpu_memory(), 'gpu_telemetry':nvidia_telemetry() if local_host()=='legion' else None}
+    if action == 'gpu_idle':
+        return wait_nvidia_idle(min(60,max(0,int(data.get('timeout',60)))))
     if action == 'ram':
         available = next(int(line.split()[1]) / 1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
         return {'available_mib': available}
@@ -722,6 +744,10 @@ def run_start(profile):
             time.sleep(5)
         for host in hosts.values():
             host.call('stop', {'include_trial':profile['mode']=='legtop'})
+        if any(role in roles.get('legion',[]) for role in ('server','rpc')):
+            print('Allowing Legion GPU runtime idle before loading (up to 60 seconds)...',flush=True)
+            idle=hosts['legion'].call('gpu_idle',{'timeout':60},timeout=75)
+            print(f'Legion GPU: {idle["status"]} after {idle["waited_s"]:.0f}s; existing power policy retained.',flush=True)
         profile['hosts'] = sorted(name for name in names if roles[name])
         print(f'{profile["mode"]} / {profile["model"]}: {profile["context"]:,} tokens; MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
         try:

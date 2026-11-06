@@ -285,6 +285,7 @@ class ControllerTests(unittest.TestCase):
             def call(self,action,data=None,timeout=60):
                 calls.append((self.name,action,data))
                 if action=='state':return None
+                if action=='gpu_idle':return {'status':'suspended','waited_s':0}
                 if action=='idle':return True
                 if action=='ready':return {'health':{'status':'loading'}}
                 if action=='status':return {'processes':{'server':{'ActiveState':'failed'}}}
