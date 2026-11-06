@@ -25,6 +25,13 @@ def is_flash(profile):
     return profile.get('engine') == 'flash-next'
 
 
+def batch_settings(args, profile):
+    for key, flag in (('batch', '--batch-size'), ('microbatch', '--ubatch-size')):
+        if key in profile:
+            args[args.index(flag)+1]=str(profile[key])
+    return args
+
+
 def command(profile):
     f = trial()
     placement = profile['placement']
@@ -51,7 +58,7 @@ def command(profile):
         args[args.index('--alias')+1]='qwen-desktop-legion'
         if profile.get('draft_cache'):
             args += ['--cache-type-k-draft',profile['draft_cache'],'--cache-type-v-draft',profile['draft_cache']]
-        return args
+        return batch_settings(args, profile)
     args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), engine='stage', placement='hybrid',
         gpu_expert_layers=tuple(placement['gpu_expert_layers']), quant=profile['model'],
         cpu_expert_down_layers=tuple(placement.get('cpu_expert_down_layers', [])),
@@ -67,7 +74,7 @@ def command(profile):
         args[index]=rule+','+args[index]
     if profile.get('draft_cache'):
         args += ['--cache-type-k-draft',profile['draft_cache'],'--cache-type-v-draft',profile['draft_cache']]
-    return args
+    return batch_settings(args, profile)
 
 
 def model_ready(profile):
