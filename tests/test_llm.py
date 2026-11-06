@@ -126,6 +126,21 @@ class ProfileTests(unittest.TestCase):
             self.assertIn('/UD-IQ2_XS/',command[command.index('--model')+1])
             self.assertNotIn('--rpc',command)
 
+    def test_standalone_partial_experts_keep_up_projection_on_gpu(self):
+        import re
+        profile=llm.resolve_profile('legion','flash-q2')
+        profile['placement']={'gpu_expert_layers':4,'cpu_expert_down_layers':[44]}
+        args=llm.server_command(profile)
+        rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
+        target=lambda name:next((value for pattern,value in rules if re.search(pattern,name)),None)
+        self.assertEqual(target('blk.44.ffn_down_exps.weight'),'CPU')
+        self.assertIsNone(target('blk.44.ffn_gate_up_exps.weight'))
+        self.assertIsNone(target('blk.44.attn_qkv.weight'))
+        self.assertEqual(target('blk.43.ffn_gate_up_exps.weight'),'CPU')
+        profile['placement']['cpu_expert_down_layers']=[43]
+        with self.assertRaisesRegex(ValueError,'Standalone expert-down'):
+            llm.server_command(profile)
+
     def test_mtp_experiment_overrides_reach_each_engine(self):
         for mode, model in [('legtop','flash-q4'), ('desktop','flash-q2'),
                             ('legion','flash-q2'), ('legtop','27b-q6')]:

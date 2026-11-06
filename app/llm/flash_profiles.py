@@ -53,6 +53,11 @@ def command(profile):
         if cpu_count:
             indices='|'.join(map(str,range(cpu_count)))
             overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=CPU')
+        down_layers=placement.get('cpu_expert_down_layers',[])
+        if any(type(layer) is not int or not cpu_count<=layer<48 for layer in down_layers):
+            raise ValueError('Standalone expert-down overrides must select GPU expert layers.')
+        for layer in sorted(set(down_layers)):
+            overrides.append(r'blk\.'+str(layer)+r'\.ffn_down_exps\.weight=CPU')
         args[args.index('--override-tensor')+1]=','.join(overrides)
         args[args.index('--port')+1]='8080'
         args[args.index('--alias')+1]='qwen-desktop-legion'
