@@ -31,8 +31,8 @@ smaller contexts now reuse the conservative placement. The user requested a
 ten-minute cutoff, so further occupied-window and quant sweeps were stopped.
 
 The old 27B Q6 option defaults to 51,200 tokens. Its historical ceiling is
-94,208; the lower default passed the new application reserve. `dual` remains
-an alias for `legtop`. Original standalone 27B defaults are retained.
+94,208; the lower default passed the new application reserve. `legtop` is the
+combined-machine command name. Original standalone 27B defaults are retained.
 
 ## Standalone quant study
 

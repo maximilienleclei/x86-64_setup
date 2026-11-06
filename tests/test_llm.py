@@ -79,7 +79,7 @@ class ProfileTests(unittest.TestCase):
             self.assertIsNone(llm.nvidia_telemetry())
 
     def test_excluded_models(self):
-        for mode, model in [('desktop','IQ2_XXS'),('desktop','IQ3_XXS'),('legion','IQ2_XXS'),('legion','IQ4_XS'),('dual','IQ3_S')]:
+        for mode, model in [('desktop','IQ2_XXS'),('desktop','IQ3_XXS'),('legion','IQ2_XXS'),('legion','IQ4_XS'),('legtop','IQ3_S')]:
             with self.subTest(mode=mode,model=model), self.assertRaises(ValueError):
                 llm.resolve_profile(mode,model)
 
@@ -89,7 +89,7 @@ class ProfileTests(unittest.TestCase):
                 llm.resolve_profile('legion',cut=cut)
 
     def test_gpu_and_context_flags(self):
-        profile = llm.resolve_profile('dual','IQ4_XS',cut=32768)
+        profile = llm.resolve_profile('legtop','IQ4_XS',cut=32768)
         args = llm.server_command(profile)
         for flag, value in {'--ctx-size':'229376','--fit':'off','--n-gpu-layers':'99',
                             '--tensor-split':'25,24,0','--spec-draft-n-max':'3',
@@ -104,8 +104,12 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)['profile']['context'],22528)
 
     def test_context_limits_and_aliases(self):
-        self.assertEqual(llm.resolve_profile('dual')['mode'], 'legtop')
-        self.assertNotIn('dual', llm.MANIFEST['profiles'])
+        self.assertEqual(llm.resolve_profile('legtop')['mode'], 'legtop')
+        with self.assertRaisesRegex(ValueError, 'Unknown profile: dual'):
+            llm.resolve_profile('dual')
+        rejected = subprocess.run(['python3', str(MODULE), 'start', 'dual', '--dry-run'], capture_output=True, text=True)
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn('invalid choice', rejected.stderr)
         self.assertEqual(llm.resolve_profile('legtop', 'iq4xs', context=51200)['context'], 51200)
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', context=262400)
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', cut=256, context=51200)
@@ -293,7 +297,7 @@ class ControllerTests(unittest.TestCase):
                 return True
         with patch.object(llm,'Host',FakeHost), patch.object(llm,'local_host',return_value='desktop'), patch.object(llm,'agent',return_value=None), patch.object(llm.time,'sleep'):
             with self.assertRaisesRegex(RuntimeError,'out of memory'):
-                llm.run_start(llm.resolve_profile('dual'))
+                llm.run_start(llm.resolve_profile('legtop'))
         self.assertFalse(any(action=='save' for _,action,_ in calls))
         for name in ('desktop','legion'):
             self.assertGreaterEqual(sum(host==name and action=='stop' for host,action,_ in calls),2)
@@ -347,9 +351,9 @@ class CurrentMetadataTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'Expected one'):
                     llm.model_metadata(llm.resolve_profile('desktop'))
 
-class UnslothDualTests(unittest.TestCase):
-    def test_q6_is_explicit_dual_option_with_separate_storage(self):
-        spec=llm.resolve_profile('dual','UD-Q6_K')
+class UnslothLegtopTests(unittest.TestCase):
+    def test_q6_is_explicit_legtop_option_with_separate_storage(self):
+        spec=llm.resolve_profile('legtop','UD-Q6_K')
         self.assertEqual(spec['context'],51200)
         self.assertEqual(spec['tensor_split'],'47,53')
         command=llm.server_command(spec)
@@ -358,17 +362,17 @@ class UnslothDualTests(unittest.TestCase):
         self.assertEqual(spec['repository'],'unsloth/Qwen3.8-27B-GGUF')
         self.assertEqual(llm.model_path(spec),llm.ENGINE/'unsloth/Qwen3.8-27B-UD-Q6_K.gguf')
         self.assertIn('/unsloth/Qwen3.8-27B-GGUF/resolve/',llm.model_url(spec))
-        self.assertEqual(llm.resolve_profile('dual')['model'],'Q4_K_XL')
+        self.assertEqual(llm.resolve_profile('legtop')['model'],'Q4_K_XL')
         with self.assertRaises(ValueError):llm.resolve_profile('legion','UD-Q6_K')
 
     def test_q6_disables_cuda_graphs_on_rpc_only_when_requested(self):
         for model, disabled in [('UD-Q6_K',True), ('IQ4_XS',False)]:
             with self.subTest(model=model), patch.object(llm,'check_engine',return_value='/engine/rpc'), patch.object(llm,'start_unit') as start:
-                llm.agent('launch',{'role':'rpc','profile':llm.resolve_profile('dual',model)})
+                llm.agent('launch',{'role':'rpc','profile':llm.resolve_profile('legtop',model)})
                 self.assertEqual(start.call_args.kwargs['disable_cuda_graphs'],disabled)
 
     def test_unsloth_metadata_selects_exact_filename(self):
-        spec=llm.resolve_profile('dual','UD-Q6_K')
+        spec=llm.resolve_profile('legtop','UD-Q6_K')
         artifact={'sha':'test-revision','siblings':[{'rfilename':spec['file'],'lfs':{'sha256':'b'*64,'size':123}}]}
         with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)), patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO(json.dumps(artifact)))) as request:
             result=llm.model_metadata(spec)
@@ -376,7 +380,7 @@ class UnslothDualTests(unittest.TestCase):
             self.assertEqual(result['file'],spec['file'])
             self.assertEqual(result['sha256'],'b'*64)
 
-    def test_dual_preparation_uses_dual_profile_on_desktop(self):
+    def test_legtop_preparation_uses_legtop_profile_on_desktop(self):
         with patch.object(llm,'local_host',return_value='desktop'), patch.object(llm,'prepare_model',return_value='downloaded') as prepare:
-            self.assertEqual(llm.agent('prepare',{'mode':'dual','model':'UD-Q6_K'}),'downloaded')
+            self.assertEqual(llm.agent('prepare',{'mode':'legtop','model':'UD-Q6_K'}),'downloaded')
             self.assertEqual(prepare.call_args.args[0]['model'],'UD-Q6_K')

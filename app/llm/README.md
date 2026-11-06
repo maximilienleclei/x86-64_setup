@@ -2,8 +2,7 @@
 
 `llm start legtop` runs Qwen3.8-Flash-Next across desktop and Legion, using
 Q4_K_XL by default. It exposes the API at `http://127.0.0.1:8080/v1` and updates
-Pi's local model context and display name. `dual` remains a compatibility alias
-for `legtop`.
+Pi's local model context and display name.
 
 ```sh
 llm start legtop                         # Flash-Next Q4_K_XL

@@ -40,8 +40,8 @@ def tokens(value):
 
 
 def resolve_profile(mode, model=None, cut=0, context=None):
-    if mode == 'dual':
-        mode = 'legtop'
+    if mode not in MANIFEST['profiles']:
+        raise ValueError(f'Unknown profile: {mode}; choose {", ".join(MANIFEST["profiles"])}')
     spec = MANIFEST['profiles'][mode]
     model = (model or spec['default_model']).upper().replace('-', '_')
     model = {'IQ4XS':'IQ4_XS', 'Q4KXL':'Q4_K_XL', 'UD_Q6_K':'UD-Q6_K', 'FLASHNEXT':'FLASH_NEXT'}.get(model, model)
@@ -880,7 +880,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('mode', choices=[*MANIFEST['profiles'], 'dual'])
+    start.add_argument('mode', choices=list(MANIFEST['profiles']))
     start.add_argument('--model', help='Quantization; defaults depend on mode')
     start.add_argument('--cut-ctx', type=tokens, default=0, metavar='TOKENS', help='Subtract from tested ceiling; k = 1024')
     start.add_argument('--context', type=tokens, help='Explicit input/output context budget; k = 1024')
