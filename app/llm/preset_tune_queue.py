@@ -57,7 +57,7 @@ def experiment(job):
         profile=llm.resolve_profile(job['mode'],job['model'],context=job['context'])
     profile.setdefault('reserve_vram_mib',1024)
     profile.setdefault('reserve_ram_mib',3072)
-    for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch'):
+    for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch','cpu_output'):
         if key in job:profile[key]=job[key]
     report={'job':job,'profile':profile,'started_at':time.time()}
     hosts=['desktop','legion'] if profile['mode']=='legtop' else [profile['server_host']]

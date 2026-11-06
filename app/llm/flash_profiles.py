@@ -49,7 +49,7 @@ def command(profile):
         args[args.index('--spec-draft-p-min')+1] = str(profile.get('mtp_p_min',0.0))
         args[args.index('--n-gpu-layers')+1] = '99'
         cpu_count=48-placement['gpu_expert_layers']
-        overrides=['output.weight='+device]
+        overrides=['output.weight='+('CPU' if profile.get('cpu_output') else device)]
         if cpu_count:
             indices='|'.join(map(str,range(cpu_count)))
             overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=CPU')
@@ -60,6 +60,7 @@ def command(profile):
             args += ['--cache-type-k-draft',profile['draft_cache'],'--cache-type-v-draft',profile['draft_cache']]
         return batch_settings(args, profile)
     args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), engine='stage', placement='hybrid',
+        output_device='CPU' if profile.get('cpu_output') else 'Vulkan0',
         gpu_expert_layers=tuple(placement['gpu_expert_layers']), quant=profile['model'],
         cpu_expert_down_layers=tuple(placement.get('cpu_expert_down_layers', [])),
         local_expert_layers=tuple(placement.get('local_expert_layers', [])), ctx_checkpoints=2,

@@ -75,7 +75,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     tuning = MANIFEST['profiles'][mode].get('context_tuning', {}).get(key, {}).get(str(profile['context']), {})
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
-               'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers'}
+               'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
@@ -242,12 +242,15 @@ def server_command(profile):
         command += ['--device', 'CUDA0' if backend == 'cuda' else 'Vulkan0']
     for key,flag in (('threads','--threads'),('threads_batch','--threads-batch')):
         if key in profile:command += [flag,str(profile[key])]
+    cpu_rules=[]
     if profile.get('cpu_ffn_layers'):
         layers=profile['cpu_ffn_layers']
         if any(type(layer) is not int or not 0<=layer<64 for layer in layers):
             raise ValueError('27B CPU FFN layer indices must be integers from 0 to 63.')
         indices='|'.join(str(layer) for layer in sorted(set(layers)))
-        command += ['--override-tensor', r'blk\.('+indices+r')\.ffn_(gate|up|down)\.weight=CPU']
+        cpu_rules.append(r'blk\.('+indices+r')\.ffn_(gate|up|down)\.weight=CPU')
+    if profile.get('cpu_output'):cpu_rules.append('output.weight=CPU')
+    if cpu_rules:command += ['--override-tensor', ','.join(cpu_rules)]
     return command
 
 

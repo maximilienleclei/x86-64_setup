@@ -19,6 +19,15 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_cpu_output_override_is_separate_from_flash_draft_device(self):
+        for mode,model in [('desktop','flash-q2'),('legion','flash-q2'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
+            with self.subTest(mode=mode,model=model):
+                profile=llm.resolve_profile(mode,model);profile['cpu_output']=True
+                args=llm.server_command(profile)
+                self.assertIn('output.weight=CPU',args[args.index('--override-tensor')+1])
+                if profile.get('engine')=='flash-next':
+                    self.assertEqual(args[args.index('--spec-draft-device')+1], 'CUDA0' if mode=='legion' else 'Vulkan0')
+
     def test_dense_cpu_ffn_override_keeps_attention_and_draft_on_gpu(self):
         profile=llm.resolve_profile('desktop','27b-iq4')
         profile['cpu_ffn_layers']=[63,62,63]
