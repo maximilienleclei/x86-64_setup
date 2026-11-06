@@ -19,6 +19,14 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_all_model_families_keep_the_application_reserve(self):
+        for mode,spec in llm.MANIFEST['profiles'].items():
+            for model in spec['contexts']:
+                with self.subTest(mode=mode,model=model):
+                    profile=llm.resolve_profile(mode,model)
+                    self.assertEqual(profile['reserve_vram_mib'],1024)
+                    self.assertEqual(profile['reserve_ram_mib'],3072)
+
     def test_profiles_displays_context_specific_mtp_depth(self):
         tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}}}}
         output=io.StringIO()

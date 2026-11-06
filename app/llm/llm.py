@@ -108,13 +108,14 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
         raise ValueError('The resulting context must be at least 4096 and a multiple of 256 tokens.')
     profile = {'mode': mode, 'model': model, 'ceiling': ceiling, 'cut': cut,
             'context': context, 'server_host': 'legion' if mode == 'legion' else 'desktop',
-            'tensor_split': spec.get('tensor_split')}
+            'tensor_split': spec.get('tensor_split'),
+            'reserve_vram_mib':spec.get('reserve_vram_mib',MANIFEST['settings']['reserve_mib']),
+            'reserve_ram_mib':spec.get('reserve_ram_mib',MANIFEST['settings'].get('reserve_ram_mib',3072))}
     if model == 'FLASH_NEXT':
         single=spec['flash_next']
         profile.update(engine='flash-next',single_host=True,choice='FLASH_NEXT',model=single['quant'],
             repository='unsloth/Qwen3.8-Flash-Next-GGUF',backend=MANIFEST['hosts'][mode]['backend'],
-            placement={'gpu_expert_layers':single['gpu_expert_layers']},mtp_depth=3,allow_host_memory=True,
-            reserve_vram_mib=1024,reserve_ram_mib=3072)
+            placement={'gpu_expert_layers':single['gpu_expert_layers']},mtp_depth=3,allow_host_memory=True)
         return profile
     if mode == 'legtop':
         profile.update(reserve_vram_mib=spec['reserve_vram_mib'], reserve_ram_mib=spec['reserve_ram_mib'])
