@@ -87,14 +87,18 @@ for value in ['0','65536','abc','80,,443',',80','80,']:
 
 
 class Telemetry:
-    def __init__(self, mode):
-        self.rows=[];self.process=None;self.thread=None;self.mode=mode
+    def __init__(self, mode, output=None):
+        self.rows=[];self.process=None;self.thread=None;self.mode=mode;self.output=output
     def __enter__(self):
         if self.mode == 'desktop':return self
         command=llm.Host('legion').ssh+['nvidia-smi --query-gpu=timestamp,pstate,clocks.sm,clocks.mem,utilization.gpu,temperature.gpu,power.draw,clocks_event_reasons.active --format=csv,noheader -l 1']
         self.process=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
         def read():
-            for line in self.process.stdout:self.rows.append({'at':time.time(),'sample':line.strip()})
+            for line in self.process.stdout:
+                row={'at':time.time(),'sample':line.strip()};self.rows.append(row)
+                if self.output:
+                    self.output.parent.mkdir(parents=True,exist_ok=True)
+                    with self.output.open('a') as stream:stream.write(json.dumps(row)+'\n')
         self.thread=threading.Thread(target=read,daemon=True);self.thread.start();return self
     def __exit__(self,*args):
         if self.process:

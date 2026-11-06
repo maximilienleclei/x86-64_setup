@@ -627,7 +627,13 @@ def agent(action, data):
             'messages':[{'role':'user','content':content}], 'max_tokens':16,'cache_prompt':False,
             'temperature':0, 'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}, timeout=240 if flash else 60)
     if action == 'log':
-        return (ROOT / 'server.log').read_text()[-2500:] if (ROOT / 'server.log').exists() else ''
+        role=data.get('role','server')
+        if role not in ('server','rpc'):raise ValueError('Unknown log role')
+        path=ROOT/(role+'.log')
+        return path.read_text()[-100000:] if path.exists() else ''
+    if action == 'cuda_check':
+        check_cuda_device()
+        return True
     raise ValueError('Unknown agent operation')
 
 

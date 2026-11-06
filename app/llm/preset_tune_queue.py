@@ -23,6 +23,7 @@ def experiment(job):
     for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache'):
         if key in job:profile[key]=job[key]
     report={'job':job,'profile':profile,'started_at':time.time()}
+    hosts=['desktop','legion'] if profile['mode']=='legtop' else [profile['server_host']]
     print('START',job['label'],flush=True)
     try:
         current=llm.agent('state',{}) or {}
@@ -30,8 +31,9 @@ def experiment(job):
         if identical:
             try:identical=sweep.api('/health').get('status')=='ok'
             except Exception:identical=False
-        if not identical:llm.run_start(profile)
-        hosts=['desktop','legion'] if profile['mode']=='legtop' else [profile['server_host']]
+        with sweep.Telemetry(job['mode'],ROOT/'requests'/job['label']/'startup-gpu.jsonl') as startup:
+            if not identical:llm.run_start(profile)
+        report['startup_gpu_samples']=startup.rows
         report['memory_before']={host:llm.Host(host).call('status') for host in hosts}
         report['command']=llm.server_command(profile)
         sweep.ROOT=ROOT/'requests'/job['label'];sweep.ROOT.mkdir(parents=True,exist_ok=True)
@@ -49,10 +51,22 @@ def experiment(job):
             report['coding_tps']=[(row.get('timings') or {}).get('predicted_per_second',0) for row in code]
             report['speed_floor_passed']=report['score_s'] is not None and min(report['coding_tps'],default=0)>=10
         report['memory_after']={host:llm.Host(host).call('status') for host in hosts}
-    except Exception as error:report['error']=repr(error)
+    except Exception as error:
+        report['error']=repr(error)
+        report['failure_logs']={}
+        for host in hosts:
+            try:
+                report['failure_logs'][host]={role:llm.Host(host).call('log',{'role':role}) for role in ('server','rpc')}
+            except Exception as log_error:report['failure_logs'][host]={'error':repr(log_error)}
+        if 'legion' in hosts:
+            try:llm.Host('legion').call('cuda_check')
+            except Exception as gpu_error:
+                report['gpu_unavailable']=True
+                report['gpu_error']=repr(gpu_error)
     report['ended_at']=time.time()
     llm.atomic_json(ROOT/'results'/(job['label']+'.json'),report)
     print('RESULT',job['label'],'score',report.get('score_s'),'coding',report.get('coding_tps'),'error',report.get('error'),flush=True)
+    return report
 
 
 def main():
@@ -62,6 +76,7 @@ def main():
     original=llm.agent('state',{})
     llm.atomic_json(ROOT/'queue-original-profile.json',original)
     idle_since=time.monotonic()
+    gpu_unavailable=False
     try:
         while True:
             jobs=sorted(ROOT.joinpath('queue').glob('*.json'))
@@ -69,12 +84,17 @@ def main():
                 if time.monotonic()-idle_since>=60 or ROOT.joinpath('STOP').exists():break
                 time.sleep(1);continue
             path=jobs[0];job=json.loads(path.read_text())
-            if not ROOT.joinpath('results',job['label']+'.json').exists():experiment(job)
+            if not ROOT.joinpath('results',job['label']+'.json').exists():
+                result=experiment(job)
+                gpu_unavailable=result.get('gpu_unavailable',False)
             path.rename(ROOT/'processed'/path.name)
+            if gpu_unavailable:
+                print('GPU_UNAVAILABLE: stopping the queue; remaining jobs retained.',flush=True)
+                break
             idle_since=time.monotonic()
     finally:
         print('RESTORE_ORIGINAL_PROFILE',flush=True)
-        if original:llm.run_start(original)
+        if original and not (gpu_unavailable and 'legion' in original.get('hosts',[])):llm.run_start(original)
         else:llm.run_stop()
 
 
