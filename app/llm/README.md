@@ -72,6 +72,11 @@ RAM usage can therefore increase model paging. GPU free space is a startup
 margin, not a hard reservation against arbitrary future application usage.
 Brave and Apollo are not stopped by this launcher.
 
+Presets can also budget additional RAM for workspace that grows during a
+long cold prefill. Startup requires that workspace budget above the 3 GiB
+application reserve, so it can be consumed without spending the app margin.
+This is distinct from reclaimable model weight pages.
+
 The old 27B Q6 option defaults to its measured 92K ceiling. Startup still checks
 application headroom; use a smaller explicit context if needed. The original single-host 27B modes retain their existing
 models and ceilings. `llm profiles` lists all configured options.

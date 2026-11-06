@@ -116,7 +116,7 @@ def experiment(job):
         profile['model']=quant
     profile.setdefault('reserve_vram_mib',1024)
     profile.setdefault('reserve_ram_mib',3072)
-    for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch','cpu_output'):
+    for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch','cpu_output','prefill_ram_mib'):
         if key in job:profile[key]=job[key]
     report={'job':job,'profile':profile,'started_at':time.time()}
     hosts=['desktop','legion'] if profile['mode']=='legtop' else [profile['server_host']]
@@ -131,6 +131,7 @@ def experiment(job):
             if not identical:llm.run_start(profile)
         report['startup_gpu_samples']=startup.rows
         report['memory_before']={host:llm.Host(host).call('status') for host in hosts}
+        report['ram_before']={host:llm.Host(host).call('ram') for host in hosts}
         report['command']=llm.server_command(profile)
         sweep.ROOT=ROOT/'requests'/job['label'];sweep.ROOT.mkdir(parents=True,exist_ok=True)
         if job['phase']!='allocation':

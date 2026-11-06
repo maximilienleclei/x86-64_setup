@@ -66,6 +66,15 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Unsupported context tuning'):
                 llm.resolve_profile('legtop','flash-iq4',context=65536)
 
+    def test_prefill_workspace_budget_is_scoped_to_the_selected_context(self):
+        tuning={'IQ4_XS':{'262144':{'settings':{'prefill_ram_mib':{'legion':2816}}}}}
+        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
+            self.assertEqual(llm.resolve_profile('legtop','flash-iq4')['prefill_ram_mib'],{'legion':2816})
+            self.assertNotIn('prefill_ram_mib',llm.resolve_profile('legtop','flash-iq4',context=65536))
+            tuning['IQ4_XS']['262144']['settings']['prefill_ram_mib']={'legion':-1}
+            with self.assertRaisesRegex(ValueError,'Prefill RAM budgets'):
+                llm.resolve_profile('legtop','flash-iq4')
+
     def test_cuda_preflight_rejects_cached_smi_success_without_cuda_device(self):
         for state in ({'init':100,'enumerate':None,'devices':0},
                       {'init':0,'enumerate':0,'devices':0}):
@@ -432,6 +441,30 @@ class ControllerTests(unittest.TestCase):
         self.assertFalse(any(action=='save' for _,action,_ in calls))
         for name in ('desktop','legion'):
             self.assertGreaterEqual(sum(host==name and action=='stop' for host,action,_ in calls),2)
+
+    def test_start_reserves_prefill_workspace_before_publishing_the_profile(self):
+        calls=[]
+        class FakeHost:
+            def __init__(self,name):self.name=name
+            @contextlib.contextmanager
+            def lock(self):yield
+            def call(self,action,data=None,timeout=60):
+                calls.append((self.name,action))
+                if action=='state':return None
+                if action=='gpu_idle':return {'status':'active','waited_s':0}
+                if action=='ready':return {'health':{'status':'ok'}}
+                if action=='status':return {'memory':{self.name:{'free_mib':2048}}}
+                if action=='ram':return {'available_mib':5500}
+                return True
+        profile=llm.resolve_profile('legtop','flash-iq4');profile['prefill_ram_mib']={'legion':2816}
+        with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='desktop'), \
+             patch.object(llm,'agent',return_value=None),patch.object(llm.time,'sleep'), \
+             patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
+                          {'default_generation_settings':{'n_ctx':profile['context']}}):
+            with self.assertRaisesRegex(RuntimeError,'5888 MiB needed including 2816 MiB'):
+                llm.run_start(profile)
+        self.assertFalse(any(action=='save' for _,action in calls))
+        self.assertGreaterEqual(calls.count(('legion','stop')),2)
 
     def test_legion_download_failure_triggers_relay_without_placing_model_on_desktop(self):
         calls=[]

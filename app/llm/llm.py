@@ -75,10 +75,15 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     tuning = MANIFEST['profiles'][mode].get('context_tuning', {}).get(key, {}).get(str(profile['context']), {})
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
-               'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output'}
+               'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
+               'prefill_ram_mib'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
+    workspace=profile.get('prefill_ram_mib',{})
+    if not isinstance(workspace,dict) or any(name not in MANIFEST['hosts'] or type(value) is not int or value<0
+                                           for name,value in workspace.items()):
+        raise ValueError('Prefill RAM budgets require nonnegative MiB values per compute host.')
     return profile
 
 
@@ -894,8 +899,10 @@ def run_start(profile):
             if profile.get('reserve_ram_mib'):
                 for name in profile['hosts']:
                     memory = hosts[name].call('ram')
-                    if memory['available_mib'] < profile['reserve_ram_mib']:
-                        raise RuntimeError(f'{name}: insufficient application RAM headroom ({memory["available_mib"]:.0f} MiB available).')
+                    workspace=profile.get('prefill_ram_mib',{}).get(name,0)
+                    required=profile['reserve_ram_mib']+workspace
+                    if memory['available_mib'] < required:
+                        raise RuntimeError(f'{name}: insufficient application RAM headroom ({memory["available_mib"]:.0f} MiB available; {required} MiB needed including {workspace} MiB of prefill workspace).')
             for name in profile['hosts']:
                 hosts[name].call('save', profile)
             print('Ready: http://127.0.0.1:8080/ — Pi configuration updated if installed. Start a new Pi session after switching.', flush=True)
