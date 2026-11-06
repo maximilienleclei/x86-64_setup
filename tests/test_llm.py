@@ -19,6 +19,17 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_dense_cpu_ffn_override_keeps_attention_and_draft_on_gpu(self):
+        profile=llm.resolve_profile('desktop','27b-iq4')
+        profile['cpu_ffn_layers']=[63,62,63]
+        command=llm.server_command(profile)
+        self.assertEqual(command[command.index('--override-tensor')+1],
+                         r'blk\.(62|63)\.ffn_(gate|up|down)\.weight=CPU')
+        self.assertEqual(command[command.index('--n-gpu-layers')+1],'99')
+        profile['cpu_ffn_layers']=[64]
+        with self.assertRaisesRegex(ValueError,'27B CPU FFN layer indices'):
+            llm.server_command(profile)
+
     def test_context_tuning_applies_only_to_selected_model_and_context(self):
         tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':4,'threads':6}}}}
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
