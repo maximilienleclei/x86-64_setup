@@ -35,7 +35,8 @@ def auto_ffn_experiment(job):
         detail=(str(result.get('error'))+json.dumps(result.get('failure_logs',{}))).lower()
         if result.get('error') and (any(word in detail for word in ('device lost','reset required','vk_error_device_lost'))
                 or not any(word in detail for word in
-                ('failed to allocate','alloc_tensor_range','out of memory','insufficient free vram','residency','allocations spilled'))):
+                ('failed to allocate','alloc_tensor_range','out of memory','outofdevicememory',
+                 'out_of_device_memory','memory allocation','insufficient free vram','residency','allocations spilled'))):
             fault=result
         return not result.get('error') and min(free.values(),default=0)>=1152,child
     ok,chosen=trial(counts)
