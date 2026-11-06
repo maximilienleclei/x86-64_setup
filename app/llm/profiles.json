@@ -221,6 +221,47 @@
                 "legion": 1408.0
               }
             }
+          },
+          "196608": {
+            "settings": {
+              "placement": {
+                "gpu_expert_layers": [
+                  5,
+                  5
+                ],
+                "cpu_expert_down_layers": [
+                  29
+                ]
+              },
+              "mtp_depth": 3,
+              "draft_cache": "f16",
+              "threads": 8,
+              "threads_batch": 8,
+              "rpc_threads": 16,
+              "batch": 512,
+              "microbatch": 256
+            },
+            "validation": {
+              "report": "xs192-append-occupied-mtp3",
+              "occupied_tokens": 192512,
+              "coding_tps": [
+                15.014252227508292,
+                16.984005654307353,
+                16.6299495857535,
+                16.826372960714917
+              ],
+              "all_output_and_cache_checks_passed": true,
+              "reserve_vram_mib": 1024,
+              "reserve_ram_mib": 3072,
+              "min_sampled_available_ram_mib": {
+                "desktop": 26061.6953125,
+                "legion": 5033.43359375
+              },
+              "post_benchmark_free_vram_mib": {
+                "desktop": 1652.515625,
+                "legion": 1260.0
+              }
+            }
           }
         }
       }
