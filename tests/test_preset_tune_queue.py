@@ -14,6 +14,22 @@ spec.loader.exec_module(queue)
 
 
 class QueueFailureTests(unittest.TestCase):
+    def test_quant_trials_change_only_standalone_flash_target(self):
+        job=dict(label='quant',mode='desktop',model='flash-q2',context=51200,
+                 phase='allocation',target_quant='IQ2_XS')
+        telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
+        host=MagicMock();host.call.return_value='fixture log'
+        with tempfile.TemporaryDirectory() as folder,patch.object(queue,'ROOT',Path(folder)), \
+             patch.object(queue.llm,'agent',return_value={}),patch.object(queue.llm,'Host',return_value=host), \
+             patch.object(queue.sweep,'Telemetry',return_value=telemetry), \
+             patch.object(queue.llm,'run_start',side_effect=RuntimeError('fixture stop')) as start:
+            report=queue.experiment(job)
+            self.assertEqual(start.call_args.args[0]['model'],'IQ2_XS')
+            self.assertEqual(report['profile']['choice'],'FLASH_NEXT')
+        for mode,model in [('desktop','27b-iq4'),('legtop','flash-iq4')]:
+            with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,'standalone Flash-Next'):
+                queue.experiment({**job,'mode':mode,'model':model,'context':65536 if mode=='legtop' else 57344})
+
     def test_fast_workload_is_rejected_if_it_consumes_app_headroom(self):
         for free,expected in ((900,False),(1400,True)):
             with self.subTest(free=free),tempfile.TemporaryDirectory() as folder:

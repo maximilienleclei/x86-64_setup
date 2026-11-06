@@ -109,6 +109,11 @@ def experiment(job):
         profile.update(ceiling=262144,context=job['context'],cut=262144-job['context'])
     else:
         profile=llm.resolve_profile(job['mode'],job['model'],context=job['context'])
+    if 'target_quant' in job:
+        quant=job['target_quant']
+        if not profile.get('single_host') or profile.get('engine')!='flash-next' or quant not in llm.flash_profiles().trial().MODEL_SHARDS:
+            raise ValueError('Quant trials require a supported standalone Flash-Next quant.')
+        profile['model']=quant
     profile.setdefault('reserve_vram_mib',1024)
     profile.setdefault('reserve_ram_mib',3072)
     for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch','cpu_output'):
