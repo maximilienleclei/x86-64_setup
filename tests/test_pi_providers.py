@@ -93,6 +93,8 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
                 content+=event('message_delta',delta={'stop_reason':stop,'stop_sequence':None},usage={'output_tokens':20})
                 content+=event('message_stop')
                 return web.Response(text=content,headers={'Content-Type':'text/event-stream','request-id':'fixture-request'})
+            if body.get('model') == 'claude-redirect':
+                return web.Response(status=302,headers={'Location':'/credential-trap'})
             if body.get('model') == 'claude-rate-limit':
                 return web.json_response({'type':'error','error':{'type':'rate_limit_error','message':'fixture'}},status=429,headers={'retry-after':'3'})
             if body.get('stream'):
@@ -143,6 +145,11 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await response.read(),self.payload)
         self.assertFalse(self.calls[0]['body']['cache_prompt'])
         self.assertTrue(self.calls[0]['body']['stream_options']['include_usage'])
+
+    async def test_cloud_redirect_does_not_forward_credentials(self):
+        response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-redirect'},headers={'x-api-key':self.cloud},allow_redirects=False)
+        self.assertEqual(response.status,302)
+        self.assertEqual(len(self.calls),1)
 
     async def test_local_session_cannot_make_cloud_calls(self):
         with patch.object(self.gateway,'read_key',side_effect=AssertionError('must not read a cloud key')):
