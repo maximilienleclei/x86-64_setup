@@ -23,6 +23,9 @@ The lookup shard is byte-identical in both quants: 28,800,138,432 bytes. Q4_K_XL
 main computational tensors total about 82.52 GB, versus 64.86 GB for IQ4_XS.
 That is a substantial increase in the working weights, not just SSD capacity.
 The exact tensor sizes and types were read from the GGUF headers.
+The later [residency trial](XL_RESIDENCY_TRIAL.md) directly sampled local CPU
+tensor pages: tested rebalancing and higher RAM caps did not keep all working
+weights resident. Combined nominal memory capacity is not proof of residency.
 
 ## Reproduce
 
