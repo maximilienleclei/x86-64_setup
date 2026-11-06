@@ -930,11 +930,11 @@ def main():
             print(f'{mode}: default {MODEL_NAMES[mode][spec["default_model"]]}')
             for model, context in spec['contexts'].items():
                 default_context = spec.get('default_contexts', {}).get(model, context)
-                suffix = f'; default {default_context // 1024}K' if default_context != context else ''
+                default_note = f'; default {default_context // 1024}K' if default_context != context else ''
                 profile = resolve_profile(mode, model)
                 family = 'Qwen3.8-Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8-27B'
-                suffix += f'; {family} / {profile["model"]} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
-                print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:,} tokens){suffix}')
+                details = f'{family:18} / {profile["model"]:7} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
+                print(f'  {MODEL_NAMES[mode][model]:12} {context // 1024:3}K ({context:7,} tokens); {details}{default_note}')
         return
     profile = resolve_profile(args.mode, args.model, args.cut_ctx, args.context)
     if args.dry_run:
