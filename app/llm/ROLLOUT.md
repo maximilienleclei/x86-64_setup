@@ -121,6 +121,12 @@ comparison was deferred at the test cutoff. IQ2_XS and Q2_K_XL candidates
 were downloaded and SHA-256 verified on Legion but remain unbenchmarked.
 Q2_0 is the verified practical preset, not a proven absolute quant maximum.
 
+The subsequent [clock investigation](LEGION_CLOCK_INVESTIGATION.md) did not
+reproduce the persistent 232 MHz lock. Bounded tests reached 1.6–2.5 GHz at
+46–54°C, with power-cap flags and conflicting software thermal counters.
+The root cause remains unresolved; matching boot assertions alone are not
+evidence that firmware caused the slowdown.
+
 ## Pi, provider choice and caching
 
 ```sh
