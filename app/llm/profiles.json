@@ -262,6 +262,65 @@
                 "legion": 1260.0
               }
             }
+          },
+          "65536": {
+            "settings": {
+              "placement": {
+                "gpu_expert_layers": [
+                  6,
+                  6
+                ],
+                "cpu_expert_down_layers": [
+                  29,
+                  30
+                ],
+                "remote_expert_layers": [
+                  0
+                ],
+                "local_expert_layers": [
+                  47
+                ]
+              },
+              "mtp_depth": 6,
+              "mtp_p_min": 0.1,
+              "draft_cache": "f16",
+              "threads": 8,
+              "threads_batch": 8,
+              "rpc_threads": 16,
+              "batch": 512,
+              "microbatch": 256,
+              "prefill_ram_mib": {
+                "legion": 1024
+              }
+            },
+            "validation": {
+              "report": "xs64-ram-balanced-mtp6-p0.1-8k",
+              "occupied_tokens": 8192,
+              "validation_scope": "allocated context with representative coding and tool conversation",
+              "min_sampled_available_ram_mib": {
+                "desktop": 27500.21875,
+                "legion": 4463.03125
+              },
+              "coding_tps": [
+                21.687239228437985,
+                27.10559176884925,
+                26.551598320568583,
+                26.967823533977747
+              ],
+              "mean_task_seconds": 32.61542443095823,
+              "all_output_and_cache_checks_passed": true,
+              "reserve_vram_mib": 1024,
+              "reserve_ram_mib": 3072,
+              "post_benchmark_free_vram_mib": {
+                "desktop": 2392.0078125,
+                "legion": 1650.0
+              },
+              "post_benchmark_available_ram_mib": {
+                "desktop": 27840.3046875,
+                "legion": 4468.83203125
+              },
+              "workspace_budget_note": "One GiB additional Legion RAM is kept for cold-prefill growth; the final placement was tested with an 8K occupied conversation, not a filled 64K window."
+            }
           }
         }
       }
