@@ -217,7 +217,7 @@ def server_command(profile):
                '--cache-type-v', settings['cache'], '--spec-type', 'draft-mtp',
                '--spec-draft-n-max', str(profile.get('mtp_depth', settings['mtp_depth'])),
                '--spec-draft-p-min', str(profile.get('mtp_p_min', 0.0)),
-               '--cache-type-k-draft', settings['cache'], '--cache-type-v-draft', settings['cache'],
+               '--cache-type-k-draft', profile.get('draft_cache', settings['cache']), '--cache-type-v-draft', profile.get('draft_cache', settings['cache']),
                '--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
                '--host', '127.0.0.1', '--port', '8080',
                '--chat-template-kwargs', '{"reasoning_effort":"medium"}', '--ctx-checkpoints', '2', '--cache-ram', '0', '-lv', '4']
