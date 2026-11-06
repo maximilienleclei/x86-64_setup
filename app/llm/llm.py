@@ -70,6 +70,19 @@ def tokens(value):
 
 
 def resolve_profile(mode, model=None, cut=0, context=None):
+    profile = _resolve_profile(mode, model, cut, context)
+    key = profile.get('choice', profile['model'])
+    tuning = MANIFEST['profiles'][mode].get('context_tuning', {}).get(key, {}).get(str(profile['context']), {})
+    settings = tuning.get('settings', {})
+    allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
+               'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch'}
+    if set(settings) - allowed:
+        raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
+    profile.update(settings)
+    return profile
+
+
+def _resolve_profile(mode, model=None, cut=0, context=None):
     if mode not in MANIFEST['profiles']:
         raise ValueError(f'Unknown profile: {mode}; choose {", ".join(MANIFEST["profiles"])}')
     spec = MANIFEST['profiles'][mode]

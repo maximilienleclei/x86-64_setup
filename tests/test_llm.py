@@ -19,6 +19,17 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_context_tuning_applies_only_to_selected_model_and_context(self):
+        tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':4,'threads':6}}}}
+        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
+            tuned=llm.resolve_profile('legtop','flash-iq4',context=65536)
+            self.assertEqual((tuned['mtp_depth'],tuned['threads']), (4,6))
+            self.assertEqual(llm.resolve_profile('legtop','flash-iq4',context=131072)['mtp_depth'],3)
+            self.assertEqual(llm.resolve_profile('legtop','flash-q4',context=65536)['mtp_depth'],3)
+            tuning['IQ4_XS']['65536']['settings']['context']=1
+            with self.assertRaisesRegex(ValueError,'Unsupported context tuning'):
+                llm.resolve_profile('legtop','flash-iq4',context=65536)
+
     def test_cuda_preflight_rejects_cached_smi_success_without_cuda_device(self):
         for state in ({'init':100,'enumerate':None,'devices':0},
                       {'init':0,'enumerate':0,'devices':0}):
