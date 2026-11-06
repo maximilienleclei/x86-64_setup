@@ -195,3 +195,46 @@ Flash-Next startup warms a complete prefill batch before checking reserves.
 Before Legion model loads, the launcher allows up to 60 seconds for existing
 automatic GPU runtime power management to idle the device. It retains the
 existing power policy and continues if another app keeps the GPU busy.
+
+### Preset tuning queue
+
+`python3 app/llm/preset_tune_queue.py` consumes JSON jobs from
+`/home/max/app/llm/preset-tuning/queue`, saving reports to `results` and
+moving completed jobs to `processed`. It restores the previous profile when
+the queue has been empty for 60 seconds. Jobs specify `label`, `mode`,
+`model`, `context` and `phase`: `allocation` checks startup/headroom,
+`screen` runs one task repetition, and other phases run two. `occupied`
+sets the initial repository-prefix size. Leave at least 4K tokens for two
+repetitions of the growing conversation.
+
+Private jobs can override placement, MTP depth/confidence, threads and
+draft-cache precision. `cpu_ffn_layers` permits explicit 27B feed-forward
+weights on CPU while retaining GPU attention. This is an experimental
+placement option, not an automatic fallback. Each job requires at least
+1 GiB VRAM and 3 GiB available RAM at startup. A standalone Flash capacity
+trial can use `capacity_trial: true` to investigate contexts beyond the
+provisional public ceiling, up to the model's native 256K limit. These
+experiments do not expose arbitrary contexts in the user-facing CLI.
+
+For standalone Legion jobs, `native_client: true` runs the benchmark on
+Legion itself and copies its report back, avoiding a desktop API tunnel.
+It uses an immutable source snapshot and stops the native test services
+after the job. Jobs remain serial across both machines.
+
+Loading/warm-up NVIDIA telemetry is streamed to each job's
+`startup-gpu.jsonl`. A failed run preserves server/worker log tails, checks
+CUDA availability, and halts the queue if the device is unavailable.
+It does not automatically reset or reboot a GPU. See the
+[PMU investigation](LEGION_PMU_INVESTIGATION.md) and
+[Legion AC power policy](../../config/legion/README.md).
+
+Occupied suites use one append-only conversation with a stable tool schema.
+The earlier branching workload could evict the recurrent checkpoint needed
+to return to the shared prefix, causing full prompt reprocessing despite
+identical prefix text. Follow-ups now require at least 90% prefix reuse;
+a miss stops the suite immediately after that response. Cache validity,
+all output validators, and at least 10 tok/s on every code/edit response
+are required for a passing report. A passing short screen alone does not
+qualify a model/context at full occupancy. Production preset tuning belongs
+in the manifest's per-model/per-context `context_tuning` records only after
+the corresponding measurements have been reviewed.
