@@ -20,7 +20,7 @@ def experiment(job):
         profile.update(ceiling=262144,context=job['context'],cut=262144-job['context'])
     else:
         profile=llm.resolve_profile(job['mode'],job['model'],context=job['context'])
-    for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads'):
+    for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache'):
         if key in job:profile[key]=job[key]
     report={'job':job,'profile':profile,'started_at':time.time()}
     print('START',job['label'],flush=True)

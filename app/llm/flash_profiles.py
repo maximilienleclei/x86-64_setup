@@ -49,6 +49,8 @@ def command(profile):
         args[args.index('--override-tensor')+1]=','.join(overrides)
         args[args.index('--port')+1]='8080'
         args[args.index('--alias')+1]='qwen-desktop-legion'
+        if profile.get('draft_cache'):
+            args += ['--cache-type-k-draft',profile['draft_cache'],'--cache-type-v-draft',profile['draft_cache']]
         return args
     args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), engine='stage', placement='hybrid',
         gpu_expert_layers=tuple(placement['gpu_expert_layers']), quant=profile['model'],
@@ -63,6 +65,8 @@ def command(profile):
         rule=r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=RPC1[10.42.0.2:50053]'
         index=args.index('--override-tensor')+1
         args[index]=rule+','+args[index]
+    if profile.get('draft_cache'):
+        args += ['--cache-type-k-draft',profile['draft_cache'],'--cache-type-v-draft',profile['draft_cache']]
     return args
 
 
