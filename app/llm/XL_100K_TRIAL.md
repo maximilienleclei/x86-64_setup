@@ -40,6 +40,10 @@ was 32.8% slower. Against the earlier XL 50K placement, coding was 16.9% slower
 and prose 9.6% slower. Placement also changed, so those differences do not
 isolate the effect of increasing context length.
 
+A later [light-occupancy test](100K_LIGHT_TRIAL.md) keeps this 102,400 allocation
+and placement while using about 4K input tokens. It separately records warmed
+prose, the first complete coding request and an exact-request coding repeat.
+
 ## Placement
 
 The first attempt used GPU experts 7,6 with down tensors 18,29,30 on their
