@@ -9,6 +9,35 @@ spec.loader.exec_module(sweep)
 
 
 class ToolRoundTripTests(unittest.TestCase):
+    def test_one_correction_preserves_prefix_records_failure_and_counts_its_cost(self):
+        for repaired_ok in (True,False):
+            with self.subTest(repaired_ok=repaired_ok):
+                histories=[];repairs=[]
+                def request(messages,limit=400,tools=None,cached=False,force_tool=False):
+                    if histories:self.assertEqual(messages[:len(histories[-1])],histories[-1])
+                    last=messages[-1]['content'];repair=last.startswith('The isolated check failed:')
+                    if repair:repairs.append(messages)
+                    content=('READY' if last.endswith('Reply with exactly READY.') else
+                             'fixed shell' if repair else 'bad shell' if last==sweep.SHELL else 'src/settings.py:42')
+                    message={'role':'assistant','content':content}
+                    if force_tool:message['tool_calls']=[{'id':'call-1','type':'function','function':{'name':'read_file','arguments':'{"path":"src/settings.py"}'}}]
+                    histories.append(messages+[message])
+                    return {'message':message,'usage':{'prompt_tokens':100},'timings':{'cache_n':10000},
+                            'elapsed_s':3 if repair else 2,'finish_reason':'tool_calls' if force_tool else 'stop'}
+                def validate(content,kind):
+                    return {'ok':kind!='shell' or (content=='fixed shell' and repaired_ok),'stderr':'wrong order'}
+                telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
+                with patch.object(sweep,'request',side_effect=request),patch.object(sweep,'sandbox',side_effect=validate), \
+                     patch.object(sweep,'Telemetry',return_value=telemetry), \
+                     patch.object(sweep,'api',side_effect=[{'tokens':[1]},{'content':'repository context'}]):
+                    rows,_=sweep.suite('legtop',occupied=2048,repetitions=1)
+                shell=next(row for row in rows if row['name']=='shell')
+                self.assertEqual(len(repairs),1)
+                self.assertFalse(shell['attempts'][0]['validation']['ok'])
+                self.assertEqual(shell['validation']['ok'],repaired_ok)
+                self.assertEqual(shell['elapsed_s'],5)
+                self.assertEqual(sweep.score({'cases':rows}),13 if repaired_ok else None)
+
     def test_native_legion_telemetry_does_not_ssh_to_itself(self):
         process=MagicMock();process.stdout=[]
         with patch.object(sweep.llm,'local_host',return_value='legion'), \

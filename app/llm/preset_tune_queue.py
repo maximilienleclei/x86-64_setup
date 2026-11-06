@@ -118,7 +118,8 @@ def experiment(job):
     profile.setdefault('reserve_ram_mib',3072)
     for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch','cpu_output','prefill_ram_mib'):
         if key in job:profile[key]=job[key]
-    report={'job':job,'profile':profile,'started_at':time.time()}
+    report={'job':job,'profile':profile,'started_at':time.time(),
+            'benchmark_version':getattr(sweep,'BENCHMARK_VERSION',1)}
     hosts=['desktop','legion'] if profile['mode']=='legtop' else [profile['server_host']]
     print('START',job['label'],flush=True)
     try:
@@ -145,7 +146,8 @@ def experiment(job):
             if report['server_errors']:report['error']='Server errors'
             report['score_s']=sweep.score(report)
             code=[row for row in report['cases'] if row['name'] in ('code','edit')]
-            report['coding_tps']=[(row.get('timings') or {}).get('predicted_per_second',0) for row in code]
+            report['coding_tps']=[(attempt.get('timings') or {}).get('predicted_per_second',0)
+                                  for row in code for attempt in row.get('attempts',[row])]
             report['speed_floor_passed']=report['score_s'] is not None and min(report['coding_tps'],default=0)>=10
         report['memory_after']={host:llm.Host(host).call('status') for host in hosts}
         report['ram_after']={host:llm.Host(host).call('ram') for host in hosts}

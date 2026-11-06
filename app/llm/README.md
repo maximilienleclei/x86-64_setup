@@ -186,8 +186,11 @@ to run a stage. The default runs all three stages across all configured models.
 
 The screen measures two repetitions of Python implementation/editing, Bash
 file selection, a structured tool call and a cached tool follow-up. Generated
-code runs in an isolated network namespace against read-only fixtures. Failed
-validators, truncated answers and detected server errors exclude a setting
+code runs in an isolated network namespace against read-only fixtures. Version
+2 permits one check-driven correction per generated artifact, preserves both
+answers and counts the correction's full latency in task time. The version 1
+reports used first-attempt validation. A failed correction, truncated answer
+or detected server error excludes a setting
 from the task-time ranking. Finalists are tested at 8K and up to 32K occupied
 context; these are not full-window capacity tests. Raw responses retain
 streaming time to first output, elapsed time, server timings/draft acceptance,
