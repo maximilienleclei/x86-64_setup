@@ -104,11 +104,12 @@ class Telemetry:
             self.thread.join(timeout=2)
 
 
-def request(messages, limit=400, tools=None, cached=False):
+def request(messages, limit=400, tools=None, cached=False, force_tool=False):
     body={'model':'qwen-desktop-legion','messages':messages,'temperature':0,'seed':42,
           'max_tokens':limit,'cache_prompt':cached,'stream':True,'stream_options':{'include_usage':True},
           'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}
-    if tools:body.update(tools=tools,tool_choice={'type':'function','function':{'name':'read_file'}})
+    if tools:
+        body.update(tools=tools,tool_choice={'type':'function','function':{'name':'read_file'}} if force_tool else 'auto')
     req=urllib.request.Request(API+'/v1/chat/completions',data=json.dumps(body).encode(),
                                headers={'Content-Type':'application/json'})
     start=time.monotonic();first=None;events=[];content='';calls={};usage=None;timings=None;finish=None
@@ -133,8 +134,11 @@ def request(messages, limit=400, tools=None, cached=False):
     if calls:message['tool_calls']=list(calls.values())
     elapsed=time.monotonic()-start
     print('REQUEST_DONE',json.dumps({'elapsed_s':elapsed,'ttft_s':first,'usage':usage,'timings':timings,'finish':finish}),flush=True)
-    return {'request':body,'events':events,'message':message,'elapsed_s':elapsed,
+    result={'request':body,'events':events,'message':message,'elapsed_s':elapsed,
             'ttft_s':first,'usage':usage,'timings':timings,'finish_reason':finish}
+    (ROOT/'requests').mkdir(parents=True,exist_ok=True)
+    llm.atomic_json(ROOT/'requests'/f'{time.time_ns()}.json',result)
+    return result
 
 
 def suite(mode, occupied=0):
@@ -161,7 +165,7 @@ def suite(mode, occupied=0):
             shell=request([{'role':'system','content':SYSTEM},{'role':'user','content':prefix+SHELL}],180,cached=bool(occupied))
             shell.update(name='shell',repeat=repetition,validation=sandbox(shell['message']['content'],'shell'));rows.append(shell)
             tool_messages=[{'role':'system','content':SYSTEM},{'role':'user','content':prefix+'Read src/settings.py using read_file.'}]
-            tool=request(tool_messages,96,[TOOL],bool(occupied));calls=tool['message'].get('tool_calls',[])
+            tool=request(tool_messages,96,[TOOL],bool(occupied),force_tool=True);calls=tool['message'].get('tool_calls',[])
             try:valid=len(calls)==1 and calls[0]['function']['name']=='read_file' and json.loads(calls[0]['function']['arguments'])=={'path':'src/settings.py'}
             except (ValueError,KeyError):valid=False
             tool.update(name='tool',repeat=repetition,validation={'ok':valid});rows.append(tool)
@@ -169,8 +173,11 @@ def suite(mode, occupied=0):
                 follow=tool_messages+[tool['message'],{'role':'tool','tool_call_id':calls[0]['id'],
                     'content':'{"path":"src/settings.py","line":42,"function":"parse_settings"}'},
                     {'role':'user','content':'Reply with exactly src/settings.py:42.'}]
-                answer=request(follow,48,cached=True)
-                answer.update(name='tool_followup',repeat=repetition,validation={'ok':answer['message']['content'].strip()=='src/settings.py:42'})
+                answer=request(follow,48,tools=[TOOL],cached=True)
+                cache_n=(answer.get('timings') or {}).get('cache_n',0)
+                required=(tool.get('usage') or {}).get('prompt_tokens',1)*0.9
+                answer.update(name='tool_followup',repeat=repetition,cache_hit=cache_n>=required,
+                              validation={'ok':answer['message']['content'].strip()=='src/settings.py:42' and cache_n>=required})
                 rows.append(answer)
     return rows,telemetry.rows
 
@@ -186,11 +193,17 @@ def run(mode, name, depth, confidence, occupied):
     if path.exists():return json.loads(path.read_text())
     profile=llm.resolve_profile(mode,name)
     profile.update(mtp_depth=depth,mtp_p_min=confidence)
-    report={'mode':mode,'name':name,'depth':depth,'confidence':confidence,'occupied':occupied,'profile':profile,'started_at':time.time()}
+    report={'mode':mode,'name':name,'depth':depth,'confidence':confidence,'occupied':occupied,'profile':profile,'started_at':time.time(),
+            'harness_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     print('START',path.name,flush=True)
     try:
-        # Every setting has identical allocation/placement and normal startup guards.
-        llm.run_start(profile)
+        # Reuse only an identical, healthy managed profile; otherwise run all startup guards.
+        current=llm.agent('state',{}) or {}
+        same=all(current.get(key,0.0 if key=='mtp_p_min' else None)==value for key,value in profile.items())
+        if same:
+            try:same=api('/health').get('status')=='ok'
+            except Exception:same=False
+        if not same:llm.run_start(profile)
         host=llm.Host(profile['server_host'])
         report['command']=llm.server_command(profile)
         report['runtime_profile']=host.call('status')['profile']
@@ -213,7 +226,7 @@ def run(mode, name, depth, confidence, occupied):
     except Exception as error:
         report['error']=repr(error)
     report['score_s']=score(report);report['ended_at']=time.time()
-    path.write_text(json.dumps(report,indent=2)+'\n')
+    llm.atomic_json(path,report)
     print('RESULT',path.name,'score',report['score_s'],'error',report.get('error'),flush=True)
     return report
 
