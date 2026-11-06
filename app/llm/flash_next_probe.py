@@ -19,7 +19,7 @@ trial=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trial)
 
 
-def api(path,data=None,timeout=7200):
+def api(path,data=None,timeout=10800):
     body=None if data is None else json.dumps(data).encode()
     request=urllib.request.Request(API_URL+path,data=body,headers={'Content-Type':'application/json'})
     with urllib.request.urlopen(request,timeout=timeout) as response:return json.load(response)
@@ -55,7 +55,7 @@ def main():
     if args.tokens+args.generate+64>props['default_generation_settings']['n_ctx']:
         parser.error('The requested document/output budget exceeds the configured context.')
     configuration={'api_url':API_URL,'server_unit':SERVER_UNIT,'log_path':str(LOG_PATH)}
-    configuration['amd_performance_level']=trial.AMD_POWER_PATH.read_text().strip()
+    configuration['amd_performance_level']=trial.AMD_POWER_PATH.read_text().strip() if trial.AMD_POWER_PATH.exists() else None
     pid=subprocess.check_output(['systemctl','--user','show',SERVER_UNIT,'-p','MainPID','--value'],text=True).strip()
     process_file=Path(os.environ.get('LLM_PROCESS_FILE',str(ROOT.parent/'server-process.json')))
     if pid not in ('','0') and SERVER_UNIT=='arch-setup-llm-server.service' and process_file.exists():

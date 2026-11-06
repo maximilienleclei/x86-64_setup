@@ -26,6 +26,58 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual((result['model'],result['context']), (model,context))
                 self.assertEqual(llm.resolve_profile(mode,cut=llm.tokens('10k'))['context'],context-10240)
 
+    def test_standalone_flash_has_no_peer_or_rpc(self):
+        for host,device in [('desktop','Vulkan0'),('legion','CUDA0')]:
+            with self.subTest(host=host):
+                profile=llm.resolve_profile(host,'flash-next')
+                self.assertTrue(profile['single_host'])
+                self.assertEqual(profile['context'],51200)
+                self.assertEqual(profile['server_host'],host)
+                self.assertEqual(profile['reserve_vram_mib'],1024)
+                args=llm.server_command(profile)
+                self.assertNotIn('--rpc',args)
+                self.assertNotIn('--tensor-split',args)
+                self.assertEqual(args[args.index('--device')+1],device)
+                self.assertEqual(args[args.index('--spec-draft-device')+1],device)
+                self.assertEqual(args[args.index('--spec-draft-n-max')+1],'3')
+                self.assertIn('00001-of-00003.gguf',args[args.index('--model')+1])
+                self.assertIn('=CPU',args[args.index('--override-tensor')+1])
+                self.assertEqual(llm.flash_profiles().environment('server',profile)['GGML_RPC_STAGE'],'0')
+                with self.assertRaises(ValueError):llm.resolve_profile(host,'FLASH_NEXT',context=51456)
+
+    def test_flash_transfer_rejects_corruption_and_unexpected_paths(self):
+        from types import SimpleNamespace
+        f=llm.flash_profiles()
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            trial=SimpleNamespace(ROOT=root,MODEL_REVISION='pin',MODEL_REPOSITORY='repo',
+                MODEL_SHARDS={'Q2_0':3},model_manifest=lambda quant:root/'manifest.json')
+            names=[f'UD-Q2_0/Qwen3.8-Flash-Next-UD-Q2_0-{i:05}-of-00003.gguf' for i in range(1,4)]
+            names.append('MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf')
+            entries=[]
+            for name in names:
+                path=root/'models'/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'weight')
+                entries.append({'rfilename':name,'size':6,'lfs':{'sha256':hashlib.sha256(b'weight').hexdigest()}})
+            manifest={'repo':'repo','revision':'pin','files':entries}
+            with patch.object(f,'trial',return_value=trial):
+                self.assertTrue(f.verify_transferred_model({'model':'Q2_0'},manifest))
+                self.assertTrue((root/'manifest.json').exists())
+                (root/'models'/names[0]).write_bytes(b'broken')
+                with self.assertRaisesRegex(RuntimeError,'checksum'):
+                    f.verify_transferred_model({'model':'Q2_0'},manifest)
+                bad=json.loads(json.dumps(manifest));bad['files'][0]['rfilename']='../outside.gguf'
+                with self.assertRaisesRegex(RuntimeError,'paths'):
+                    f.verify_transferred_model({'model':'Q2_0'},bad)
+
+    def test_gpu_telemetry_is_optional_and_names_clock_limits(self):
+        fixture=subprocess.CompletedProcess([],0,'P4, 232, 9001, 47, 7.1, 0x00000400\n','')
+        with patch.object(llm.shutil,'which',return_value='/usr/bin/nvidia-smi'), patch.object(llm.subprocess,'run',return_value=fixture):
+            self.assertEqual(llm.nvidia_telemetry()['active_limits'],['reliability'])
+        with patch.object(llm.shutil,'which',return_value=None):
+            self.assertIsNone(llm.nvidia_telemetry())
+        with patch.object(llm.shutil,'which',return_value='/usr/bin/nvidia-smi'), patch.object(llm.subprocess,'run',return_value=subprocess.CompletedProcess([],1,'','unsupported')):
+            self.assertIsNone(llm.nvidia_telemetry())
+
     def test_excluded_models(self):
         for mode, model in [('desktop','IQ2_XXS'),('desktop','IQ3_XXS'),('legion','IQ2_XXS'),('legion','IQ4_XS'),('dual','IQ3_S')]:
             with self.subTest(mode=mode,model=model), self.assertRaises(ValueError):

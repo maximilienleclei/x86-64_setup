@@ -42,7 +42,12 @@
       "contexts": {
         "IQ3_XS": 114688,
         "IQ3_S": 98304,
-        "IQ4_XS": 57344
+        "IQ4_XS": 57344,
+        "FLASH_NEXT": 51200
+      },
+      "flash_next": {
+        "quant": "Q2_0",
+        "gpu_expert_layers": 9
       }
     },
     "legion": {
@@ -50,7 +55,12 @@
       "contexts": {
         "IQ3_XXS": 40960,
         "IQ3_XS": 32768,
-        "IQ3_S": 16384
+        "IQ3_S": 16384,
+        "FLASH_NEXT": 51200
+      },
+      "flash_next": {
+        "quant": "Q2_0",
+        "gpu_expert_layers": 4
       }
     },
     "legtop": {

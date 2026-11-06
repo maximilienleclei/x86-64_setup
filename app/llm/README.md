@@ -13,8 +13,10 @@ llm start legtop --context 100k           # 102,400 input/output tokens
 llm start legtop --model IQ4_XS --context 50k
 llm start desktop                       # Original single-host 27B IQ4_XS
 llm start legion                        # Original single-host 27B IQ3_XXS
+llm start desktop --model FLASH_NEXT      # Standalone Flash-Next, 50K and MTP3
+llm start legion --model FLASH_NEXT       # Native CUDA; no RPC peer needed
 llm profiles
-llm status
+llm status                              # VRAM and NVIDIA clock-limit diagnostics
 llm stop
 llm start legtop --dry-run
 ```
@@ -45,6 +47,18 @@ Brave and Apollo are not stopped by this launcher.
 The old 27B Q6 option retains its measured 92K ceiling, with a 50K default for
 application headroom. The original single-host 27B modes retain their existing
 models and ceilings. `llm profiles` lists all configured options.
+
+## Standalone Flash-Next
+
+`FLASH_NEXT` selects the measured standalone quant for that machine at 51,200
+tokens. The original standalone 27B defaults remain available. Standalone
+Flash-Next runs GPU attention/shared weights and MTP locally, with most routed
+experts on CPU and file-backed NVMe pages. The native CUDA and Vulkan builds
+verify local receipts and do not contact the other machine during inference.
+The first setup can download directly; Legion can also receive SHA-256 verified
+shards through desktop if its download fails. `llm profiles` prints the chosen
+quant. See the rollout report for measured paging and speed; mapping a model
+successfully does not imply that all computational weights stay resident.
 
 ## Engine, files and caching
 

@@ -24,8 +24,10 @@ def main():
     parser.add_argument('--touch-cpu', action='store_true',
                         help='Read one byte per local CPU weight page before sampling')
     args = parser.parse_args()
-    pid = subprocess.check_output(['systemctl', '--user', 'show',
-        'arch-setup-flash-next-trial.service', '-p', 'MainPID', '--value'], text=True).strip()
+    unit=os.environ.get('LLM_SERVER_UNIT','arch-setup-flash-next-trial.service')
+    pid = subprocess.check_output(['systemctl', '--user', 'show',unit,'-p','MainPID','--value'],text=True).strip()
+    if unit=='arch-setup-llm-server.service':
+        pid=str(json.loads((ROOT.parent/'server-process.json').read_text())['pid'])
     command = (Path('/proc') / pid / 'cmdline').read_bytes().decode().strip('\0').split('\0')
     if command[command.index('--n-gpu-layers') + 1] != '99':
         parser.error('This probe requires the trial hybrid placement with all default layers offloaded.')

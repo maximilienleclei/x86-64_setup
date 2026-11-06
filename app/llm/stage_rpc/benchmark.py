@@ -16,19 +16,23 @@ spec.loader.exec_module(probe)
 
 
 def runtime():
-    pid=subprocess.check_output(['systemctl','--user','show','arch-setup-flash-next-trial.service',
+    pid=subprocess.check_output(['systemctl','--user','show',probe.SERVER_UNIT,
         '-p','MainPID','--value'],text=True).strip()
+    if probe.SERVER_UNIT == 'arch-setup-llm-server.service':
+        pid=str(json.loads(Path('/home/max/app/llm/server-process.json').read_text())['pid'])
     proc=Path('/proc')/pid
     args=proc.joinpath('cmdline').read_bytes().decode().strip('\0').split('\0')
     environment=dict(item.split('=',1) for item in proc.joinpath('environ').read_bytes().decode().split('\0') if '=' in item)
     libraries=sorted({line.split()[-1] for line in proc.joinpath('maps').read_text().splitlines()
-        if any(name in line for name in ['libggml-base.so','libggml-rpc.so','libggml-cpu.so','libggml-vulkan.so','libllama.so'])})
+        if any(name in line for name in ['libggml-base.so','libggml-rpc.so','libggml-cpu.so','libggml-vulkan.so','libggml-cuda.so','libllama.so'])})
     result={'pid':int(pid),'command':args,'environment':{key:environment.get(key) for key in
         ['GGML_RPC_STAGE','GGML_RPC_STAGE_TRACE','GGML_RPC_LOCAL_COPY']},
         'binary_sha256':hashlib.sha256(Path(args[0]).read_bytes()).hexdigest(),
         'libraries':{name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in libraries}}
-    result['rpc_runtime']=probe.trial.remote_runtime()
-    result['amd_performance_level']=Path('/sys/class/drm/card1/device/power_dpm_force_performance_level').read_text().strip()
+    result['service_limits']=dict(line.split('=',1) for line in subprocess.check_output(['systemctl','--user','show',probe.SERVER_UNIT,'-p','MemoryMax,MemorySwapMax'],text=True).splitlines() if '=' in line)
+    result['rpc_runtime']=probe.rpc_runtime() if '--rpc' in args else None
+    power=Path('/sys/class/drm/card1/device/power_dpm_force_performance_level')
+    result['amd_performance_level']=power.read_text().strip() if power.exists() else None
     for key in ['GGML_RPC_STAGE_COMPRESS','GGML_VK_TRIM_LOAD_STAGING']:
         result['environment'][key]=environment.get(key)
     if 'stage-build-vulkan' in args[0]:
@@ -38,7 +42,7 @@ def runtime():
 
 def network():
     base=Path('/sys/class/net/enp16s0/statistics')
-    return {key:int((base/key).read_text()) for key in ['rx_bytes','tx_bytes']}
+    return {key:int((base/key).read_text()) for key in ['rx_bytes','tx_bytes']} if base.exists() else {}
 
 
 def process_io(pid):
@@ -68,7 +72,7 @@ def main():
     props=probe.api('/props')
     if props['default_generation_settings']['n_ctx']<50000:
         raise SystemExit('Keep at least 50K configured context for this comparison.')
-    log_path=probe.ROOT/'server.log'
+    log_path=probe.LOG_PATH
     run_log_offset=log_path.stat().st_size
     inventory=''.join(f'Module {i}: handle_{i}(request) validates input, reads record {i*7}, updates cache key {i*13}, and returns the result. Tests cover missing records and retries.\n' for i in range(12))
     code='Write Python code for a bounded LRU cache with get and put methods. Use OrderedDict. Include three unittest tests: eviction, updating an existing key, and moving a hit to the most recent position. Return only code.'

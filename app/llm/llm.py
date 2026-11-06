@@ -44,7 +44,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
         mode = 'legtop'
     spec = MANIFEST['profiles'][mode]
     model = (model or spec['default_model']).upper().replace('-', '_')
-    model = {'IQ4XS':'IQ4_XS', 'Q4KXL':'Q4_K_XL', 'UD_Q6_K':'UD-Q6_K'}.get(model, model)
+    model = {'IQ4XS':'IQ4_XS', 'Q4KXL':'Q4_K_XL', 'UD_Q6_K':'UD-Q6_K', 'FLASHNEXT':'FLASH_NEXT'}.get(model, model)
     if mode == 'legtop' and model == 'UD-Q6_K':
         model = '27B'
     if model not in spec['contexts']:
@@ -64,6 +64,13 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     profile = {'mode': mode, 'model': model, 'ceiling': ceiling, 'cut': cut,
             'context': context, 'server_host': 'legion' if mode == 'legion' else 'desktop',
             'tensor_split': spec.get('tensor_split')}
+    if model == 'FLASH_NEXT':
+        single=spec['flash_next']
+        profile.update(engine='flash-next',single_host=True,choice='FLASH_NEXT',model=single['quant'],
+            repository='unsloth/Qwen3.8-Flash-Next-GGUF',backend=MANIFEST['hosts'][mode]['backend'],
+            placement={'gpu_expert_layers':single['gpu_expert_layers']},mtp_depth=3,allow_host_memory=True,
+            reserve_vram_mib=1024,reserve_ram_mib=3072)
+        return profile
     if mode == 'legtop':
         profile.update(reserve_vram_mib=spec['reserve_vram_mib'], reserve_ram_mib=spec['reserve_ram_mib'])
         if model != '27B':
@@ -274,6 +281,30 @@ def gpu_memory(pid=None):
     return result
 
 
+def nvidia_telemetry():
+    """Read clock limits for diagnostics without changing GPU policy."""
+    if not shutil.which('nvidia-smi'):
+        return None
+    fields=['pstate','clocks.sm','clocks.mem','temperature.gpu','power.draw','clocks_event_reasons.active']
+    try:
+        result=subprocess.run(['nvidia-smi','--query-gpu='+','.join(fields),
+            '--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=10)
+        if result.returncode:
+            return None
+        values=[value.strip() for value in result.stdout.splitlines()[0].split(',')]
+        if len(values)!=len(fields):
+            return None
+        data=dict(zip(fields,values))
+        bits=int(data['clocks_event_reasons.active'],16)
+        labels=['idle','application clocks','power cap','hardware slowdown','sync boost',
+            'software thermal','hardware thermal','power brake','display clocks','board limit','reliability']
+        data['active_limits']=[label for bit,label in enumerate(labels) if bits & (1 << bit)]
+        if bits >> len(labels):data['active_limits'].append(hex(bits & ~((1 << len(labels))-1)))
+        return data
+    except (OSError,subprocess.TimeoutExpired,ValueError,IndexError):
+        return None
+
+
 def watch(payload):
     """systemd owns the process group; fail closed if AMD starts spilling."""
     role, command = payload['role'], payload['command']
@@ -330,11 +361,11 @@ def start_unit(role, command, disable_cuda_graphs=False, profile=None):
     data = {'role': role, 'command': command, 'disable_cuda_graphs': disable_cuda_graphs}
     if profile.get('engine') == 'flash-next' and role in ('server', 'rpc'):
         f = flash_profiles()
-        data.update(environment=f.environment(role), allow_host_memory=True)
+        data.update(environment=f.environment(role, profile), allow_host_memory=True)
         extra += ['--property=MemorySwapMax=0', '--property=LimitCORE=0']
         if profile['model'] == 'Q4_K_XL':
             extra += ['--property=MemoryMax=28G']
-        if role == 'server':
+        if role == 'server' and profile.get('backend','vulkan') == 'vulkan':
             f.trial().enable_amd_high()
             extra += ['--property=ExecStopPost='+shlex.join([sys.executable, f.trial().__file__, 'power-restore'])]
     payload = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
@@ -343,13 +374,15 @@ def start_unit(role, command, disable_cuda_graphs=False, profile=None):
         '--property=KillMode=control-group', '--property=TimeoutStopSec=15',
         *extra, '/usr/bin/python3', str(SELF), '_watch', payload], check=True)
     except BaseException:
-        if profile.get('engine') == 'flash-next' and role == 'server':
+        if profile.get('engine') == 'flash-next' and role == 'server' and profile.get('backend','vulkan') == 'vulkan':
             flash_profiles().trial().restore_amd_power()
         raise
 
 
 def check_engine(role, profile=None):
     if profile and profile.get('engine') == 'flash-next':
+        if profile.get('single_host'):
+            return str(flash_profiles().single_binary(profile))
         f = flash_profiles().trial()
         binary = f.ROOT / ('stage-build-cuda' if role == 'rpc' else 'stage-build-vulkan') / 'bin' / ('ggml-rpc-server' if role == 'rpc' else 'llama-server')
         if not binary.is_file():
@@ -385,6 +418,15 @@ def update_pi(profile):
 
 
 def agent(action, data):
+    if action == 'flash_directory':
+        (flash_profiles().trial().ROOT/'models').mkdir(parents=True,exist_ok=True)
+        return True
+    if action == 'flash_verify':
+        return flash_profiles().verify_transferred_model(data['profile'], data['manifest'])
+    if action == 'flash_relay':
+        if local_host() != 'desktop':
+            raise RuntimeError('Flash download relay must run on desktop.')
+        return relay_flash(Host('legion'), data['profile'])
     if action == 'relay':
         if local_host() != 'desktop':
             raise RuntimeError('Download relay must run on desktop.')
@@ -413,7 +455,7 @@ def agent(action, data):
             unit = unit_state(role)
             error = ROOT / f'{role}-error.json'
             processes[role] = {**unit, 'error': json.loads(error.read_text()) if error.exists() else None}
-        return {'host': local_host(), 'profile': state, 'processes': processes, 'memory': gpu_memory()}
+        return {'host': local_host(), 'profile': state, 'processes': processes, 'memory': gpu_memory(), 'gpu_telemetry':nvidia_telemetry() if local_host()=='legion' else None}
     if action == 'ram':
         available = next(int(line.split()[1]) / 1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
         return {'available_mib': available}
@@ -435,7 +477,7 @@ def agent(action, data):
     if action == 'prepare_engine':
         return flash_profiles().prepare_engine(data['profile'])
     if action == 'prepare':
-        spec = resolve_profile(data.get('mode',local_host()), data['model'])
+        spec = data.get('profile') or resolve_profile(data.get('mode',local_host()), data['model'])
         return prepare_model(spec)
     if action == 'idle':
         if data.get('include_trial') and subprocess.run(['systemctl', '--user', 'is-active', '--quiet',
@@ -486,7 +528,7 @@ def agent(action, data):
         process = json.loads((ROOT / 'server-process.json').read_text())
         text = (ROOT / 'server.log').read_text()
         state = agent('state', {})
-        flash = 'stage-build-vulkan' in process['command'][0]
+        flash = any('Qwen3.8-Flash-Next' in arg for arg in process['command'])
         if not flash and 'offloaded 66/66 layers to GPU' not in text:
             raise RuntimeError('Full GPU layer placement has not been confirmed.')
         mem = gpu_memory(process['pid'])
@@ -573,6 +615,17 @@ def receive_model(data):
     verified(path, spec)
 
 
+def relay_flash(host, profile):
+    f=flash_profiles()
+    f.prepare_model(profile)
+    manifest=json.loads(f.trial().model_manifest(profile['model']).read_text())
+    host.call('flash_directory')
+    paths=[str(f.trial().ROOT/'models'/('UD-'+profile['model'])),str(f.trial().ROOT/'models/MTP')]
+    subprocess.run(['rsync','-a','--partial','-e',shlex.join(host.ssh[:-1]),*paths,
+        host.ssh[-1]+':'+str(f.trial().ROOT/'models/')],check=True,stdout=sys.stderr)
+    return host.call('flash_verify',{'profile':profile,'manifest':manifest},timeout=None)
+
+
 def relay_model(host, profile):
     profile = model_metadata(profile)
     info = host.call('partial', {'model':profile['model'], 'metadata':profile})
@@ -640,12 +693,17 @@ def run_start(profile):
             host.call('preflight', {'roles':roles[name], 'profile':profile}, timeout=None)
         print('Checking model files on ' + profile['server_host'] + '...', flush=True)
         try:
-            hosts[profile['server_host']].call('prepare', {'model':profile['model'],'mode':profile['mode']}, timeout=None)
+            hosts[profile['server_host']].call('prepare', {'model':profile['model'],'mode':profile['mode'],'profile':profile}, timeout=None)
         except subprocess.CalledProcessError:
             if profile['server_host'] != 'legion':
                 raise
-            print('Legion preparation failed; trying transfer through desktop without storing another model copy...', flush=True)
-            if caller == 'desktop':
+            print('Legion preparation failed; trying the verified desktop download relay...', flush=True)
+            if profile.get('engine') == 'flash-next':
+                if caller == 'desktop':
+                    relay_flash(hosts['legion'],profile)
+                else:
+                    Host('desktop').call('flash_relay',{'profile':profile},timeout=None)
+            elif caller == 'desktop':
                 relay_model(hosts['legion'], profile)
             else:
                 Host('desktop').call('relay', {'model':profile['model']}, timeout=None)
@@ -752,6 +810,9 @@ def run_status():
         try:
             status = Host(name).call('status')
             print(f'{name}: ' + ', '.join(f'{r}={v.get("ActiveState", "unknown")}' for r,v in status['processes'].items()))
+            telemetry=status.get('gpu_telemetry')
+            if telemetry:
+                print(f'  NVIDIA: {telemetry["pstate"]}, SM {telemetry["clocks.sm"]} MHz, memory {telemetry["clocks.mem"]} MHz; clock limits: '+(', '.join(telemetry['active_limits']) or 'none'))
             for gpu, memory in status['memory'].items():
                 if 'used_mib' in memory:
                     print(f'  {gpu} VRAM: {memory["used_mib"]:.0f} MiB used, {memory["free_mib"]:.0f} MiB free')
@@ -803,7 +864,11 @@ def main():
             ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True)
             if args.models:
                 for quant in MANIFEST['profiles'][local_host()]['contexts']:
-                    model_metadata(resolve_profile(local_host(), quant), refresh=True)
+                    candidate=resolve_profile(local_host(), quant)
+                    if candidate.get('engine') == 'flash-next':
+                        flash_profiles().trial().model_manifest(candidate['model']).unlink(missing_ok=True)
+                    else:
+                        model_metadata(candidate, refresh=True)
         return
     if args.action == 'stop':
         return run_stop()
@@ -815,6 +880,7 @@ def main():
             for model, context in spec['contexts'].items():
                 default_context = spec.get('default_contexts', {}).get(model, context)
                 suffix = f'; default {default_context // 1024}K' if default_context != context else ''
+                if model == 'FLASH_NEXT':suffix += '; '+spec['flash_next']['quant']+' / MTP3'
                 print(f'  {model:10} {context // 1024:3}K ({context:,} tokens){suffix}')
         return
     profile = resolve_profile(args.mode, args.model, args.cut_ctx, args.context)
