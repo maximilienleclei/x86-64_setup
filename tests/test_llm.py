@@ -19,6 +19,14 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_profiles_displays_context_specific_mtp_depth(self):
+        tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}}}}
+        output=io.StringIO()
+        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning), \
+             patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
+            llm.main()
+        self.assertIn('64K (MTP6)',output.getvalue())
+
     def test_cpu_output_override_is_separate_from_flash_draft_device(self):
         for mode,model in [('desktop','flash-q2'),('legion','flash-q2'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
             with self.subTest(mode=mode,model=model):

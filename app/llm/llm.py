@@ -1006,7 +1006,13 @@ def main():
                 profile = resolve_profile(mode, model)
                 family = 'Qwen3.8-Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8-27B'
                 details = f'{family:18} / {profile["model"]:7} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
-                presets = ', '.join(context_label(size) for size in context_presets(profile))
+                presets=[]
+                depth=profile.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
+                for size in context_presets(profile):
+                    variant=resolve_profile(mode,model,context=size)
+                    variant_depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
+                    presets.append(context_label(size)+(f' (MTP{variant_depth})' if variant_depth!=depth else ''))
+                presets=', '.join(presets)
                 print(f'  {MODEL_NAMES[mode][model]:12} {context_label(context):>7} ({context:7,} tokens); {details}; contexts: {presets}{default_note}')
         return
     profile = resolve_profile(args.mode, args.model)
