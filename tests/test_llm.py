@@ -19,6 +19,17 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_cuda_preflight_rejects_cached_smi_success_without_cuda_device(self):
+        for state in ({'init':100,'enumerate':None,'devices':0},
+                      {'init':0,'enumerate':0,'devices':0}):
+            with self.subTest(state=state), patch.object(llm.subprocess,'run',return_value=
+                    subprocess.CompletedProcess([],0,json.dumps(state),'')):
+                with self.assertRaisesRegex(RuntimeError,'CUDA GPU is unavailable'):
+                    llm.check_cuda_device()
+        with patch.object(llm.subprocess,'run',return_value=subprocess.CompletedProcess(
+                [],0,json.dumps({'init':0,'enumerate':0,'devices':1}),'')):
+            self.assertIsNone(llm.check_cuda_device())
+
     def test_defaults_and_cut(self):
         for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','Q4_K_XL',262144)]:
             with self.subTest(mode=mode):

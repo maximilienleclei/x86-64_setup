@@ -336,6 +336,28 @@ def wait_nvidia_idle(timeout=60, devices=Path('/sys/bus/pci/devices')):
     return {'status':'unavailable','waited_s':0}
 
 
+def check_cuda_device():
+    """Probe in a child process so the controller never retains a CUDA context."""
+    probe = '''import ctypes,json
+cuda=ctypes.CDLL('libcuda.so.1')
+initialized=cuda.cuInit(0)
+count=ctypes.c_int()
+enumerated=cuda.cuDeviceGetCount(ctypes.byref(count)) if initialized==0 else None
+print(json.dumps({'init':initialized,'enumerate':enumerated,'devices':count.value}))
+'''
+    try:
+        result = subprocess.run([sys.executable, '-c', probe], capture_output=True,
+                                text=True, timeout=15, check=True)
+        state = json.loads(result.stdout)
+        if state['init'] == 0 and state['enumerate'] == 0 and state['devices'] > 0:
+            return
+        reason = str(state)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
+        reason = str(error)
+    raise RuntimeError('Legion CUDA GPU is unavailable (' + reason +
+                       '). Check the NVIDIA driver/kernel log before retrying; no services were stopped.')
+
+
 def nvidia_telemetry():
     """Read clock limits for diagnostics without changing GPU policy."""
     if not shutil.which('nvidia-smi'):
@@ -518,6 +540,8 @@ def agent(action, data):
         return {'available_mib': available}
     if action == 'preflight':
         profile = data.get('profile', {})
+        if local_host() == 'legion' and any(role in ('server', 'rpc') for role in data['roles']):
+            check_cuda_device()
         for role in data['roles']:
             if role in ('server', 'rpc'):
                 check_engine(role, profile)
