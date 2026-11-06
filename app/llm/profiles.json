@@ -181,6 +181,48 @@
           70656,
           47104
         ]
+      },
+      "context_tuning": {
+        "IQ4_XS": {
+          "131072": {
+            "settings": {
+              "placement": {
+                "gpu_expert_layers": [
+                  5,
+                  5
+                ]
+              },
+              "mtp_depth": 3,
+              "draft_cache": "f16",
+              "threads": 8,
+              "threads_batch": 8,
+              "rpc_threads": 16,
+              "batch": 512,
+              "microbatch": 256
+            },
+            "validation": {
+              "report": "xs128-append-occupied-mtp3",
+              "occupied_tokens": 126976,
+              "coding_tps": [
+                16.230718101441763,
+                18.134820123025364,
+                17.885952015567934,
+                18.632971074628067
+              ],
+              "all_output_and_cache_checks_passed": true,
+              "reserve_vram_mib": 1024,
+              "reserve_ram_mib": 3072,
+              "min_sampled_available_ram_mib": {
+                "desktop": 26338.4921875,
+                "legion": 4936.89453125
+              },
+              "post_benchmark_free_vram_mib": {
+                "desktop": 2378.4765625,
+                "legion": 1408.0
+              }
+            }
+          }
+        }
       }
     }
   },
