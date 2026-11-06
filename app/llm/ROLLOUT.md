@@ -30,8 +30,10 @@ placements. Unverified aggressive smaller-context bands were removed;
 smaller contexts now reuse the conservative placement. The user requested a
 ten-minute cutoff, so further occupied-window and quant sweeps were stopped.
 
-The old 27B Q6 option defaults to 51,200 tokens. Its historical ceiling is
-94,208; the lower default passed the new application reserve. `legtop` is the
+The old 27B Q6 option now defaults to its historical 94,208-token ceiling at
+the user's request. The earlier 51,200-token default passed the new application
+reserve; 94,208 has not been revalidated against that reserve. Startup still
+enforces the configured headroom. `legtop` is the
 combined-machine command name. Original standalone 27B defaults are retained.
 
 ## Standalone quant study

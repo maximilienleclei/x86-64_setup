@@ -379,7 +379,8 @@ class CurrentMetadataTests(unittest.TestCase):
 class UnslothLegtopTests(unittest.TestCase):
     def test_q6_is_explicit_legtop_option_with_separate_storage(self):
         spec=llm.resolve_profile('legtop','UD-Q6_K')
-        self.assertEqual(spec['context'],51200)
+        self.assertEqual(spec['context'],94208)
+        self.assertEqual(llm.resolve_profile('legtop','27b-q6')['context'],94208)
         self.assertEqual(spec['tensor_split'],'47,53')
         command=llm.server_command(spec)
         self.assertEqual(command[command.index('--ubatch-size')+1],'64')

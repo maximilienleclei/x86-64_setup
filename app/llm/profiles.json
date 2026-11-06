@@ -101,7 +101,7 @@
       "reserve_ram_mib": 3072,
       "notes": "Native 262144-token budget. Full-batch startup checks enforce 1 GiB VRAM and 3 GiB available RAM. Conservative desktop placement leaves space for long-window workspace; see ROLLOUT.md for validation limits.",
       "default_contexts": {
-        "27B": 51200
+        "27B": 94208
       },
       "historical_occupied_context_verified": 102400,
       "context_validation": {

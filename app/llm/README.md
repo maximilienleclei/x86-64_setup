@@ -7,7 +7,7 @@ Pi's local model context and display name.
 ```sh
 llm start legtop                         # Flash-Next Q4_K_XL
 llm start legtop --model flash-iq4           # Smaller Flash-Next quant
-llm start legtop --model 27b-q6              # Old Qwen3.8-27B UD-Q6_K, 50K default
+llm start legtop --model 27b-q6              # Old Qwen3.8-27B UD-Q6_K, 92K default
 llm start legtop --context 100k           # 102,400 input/output tokens
 llm start legtop --model flash-iq4 --context 50k
 llm start desktop                       # Original single-host 27B IQ4_XS
@@ -60,8 +60,8 @@ RAM usage can therefore increase model paging. GPU free space is a startup
 margin, not a hard reservation against arbitrary future application usage.
 Brave and Apollo are not stopped by this launcher.
 
-The old 27B Q6 option retains its measured 92K ceiling, with a 50K default for
-application headroom. The original single-host 27B modes retain their existing
+The old 27B Q6 option defaults to its measured 92K ceiling. Startup still checks
+application headroom; use a smaller explicit context if needed. The original single-host 27B modes retain their existing
 models and ceilings. `llm profiles` lists all configured options.
 
 ## Standalone Flash-Next
