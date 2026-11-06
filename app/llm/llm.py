@@ -535,9 +535,16 @@ def agent(action, data):
         available = next(int(line.split()[1]) / 1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
         return {'health': health, 'memory': mem, 'available_ram_mib': available}
     if action == 'warm':
+        flash=data.get('profile',{}).get('engine')=='flash-next'
+        content='Reply with exactly: READY'
+        if flash:
+            # Allocate a complete prefill batch before measuring application headroom.
+            text=''.join(f'Entry {i}: validate request {i}, update item {i*7}, and check retries.\n' for i in range(100))
+            token_ids=api('/tokenize',{'content':text},timeout=15)['tokens'][:512]
+            content=api('/detokenize',{'tokens':token_ids},timeout=15)['content']+'\nReply with exactly: READY'
         return api('/v1/chat/completions', {'model':'qwen-desktop-legion',
-            'messages':[{'role':'user','content':'Reply with exactly: READY'}], 'max_tokens':16,
-            'temperature':0, 'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}, timeout=60)
+            'messages':[{'role':'user','content':content}], 'max_tokens':16,'cache_prompt':False,
+            'temperature':0, 'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}, timeout=240 if flash else 60)
     if action == 'log':
         return (ROOT / 'server.log').read_text()[-2500:] if (ROOT / 'server.log').exists() else ''
     raise ValueError('Unknown agent operation')
@@ -741,7 +748,9 @@ def run_start(profile):
                     print('Waiting for model loading and configured placement...', flush=True)
                     next_report = time.monotonic() + 10
                 time.sleep(2)
-            server.call('warm', timeout=75)
+            if profile.get('engine')=='flash-next':
+                print('Warming a full prefill batch before checking application headroom...',flush=True)
+            server.call('warm', {'profile':profile}, timeout=255 if profile.get('engine')=='flash-next' else 75)
             ready = server.call('ready')
             residency = ready.get('memory', {}).get('residency', {})
             if not profile.get('allow_host_memory') and profile['server_host'] == 'desktop' and (residency.get('total-vram', 0) <= 0 or residency.get('spill_mib', 0) > 32):
