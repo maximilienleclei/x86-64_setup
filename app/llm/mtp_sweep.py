@@ -91,7 +91,8 @@ class Telemetry:
         self.rows=[];self.process=None;self.thread=None;self.mode=mode;self.output=output
     def __enter__(self):
         if self.mode == 'desktop':return self
-        command=llm.Host('legion').ssh+['nvidia-smi --query-gpu=timestamp,pstate,clocks.sm,clocks.mem,utilization.gpu,temperature.gpu,power.draw,clocks_event_reasons.active --format=csv,noheader -l 1']
+        query='nvidia-smi --query-gpu=timestamp,pstate,clocks.sm,clocks.mem,utilization.gpu,temperature.gpu,power.draw,clocks_event_reasons.active --format=csv,noheader -l 1'
+        command=query.split() if llm.local_host()=='legion' else llm.Host('legion').ssh+[query]
         self.process=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
         def read():
             for line in self.process.stdout:

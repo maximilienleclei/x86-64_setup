@@ -9,6 +9,16 @@ spec.loader.exec_module(sweep)
 
 
 class ToolRoundTripTests(unittest.TestCase):
+    def test_native_legion_telemetry_does_not_ssh_to_itself(self):
+        process=MagicMock();process.stdout=[]
+        with patch.object(sweep.llm,'local_host',return_value='legion'), \
+             patch.object(sweep.subprocess,'Popen',return_value=process) as start, \
+             patch.object(sweep.llm,'Host') as host:
+            with sweep.Telemetry('legion'):
+                pass
+        self.assertEqual(start.call_args.args[0][0],'nvidia-smi')
+        host.assert_not_called()
+
     def test_occupied_cases_keep_one_schema_to_preserve_the_large_prefix(self):
         requests=[]
         histories=[]
