@@ -8,6 +8,21 @@ import stat
 import time
 
 
+def configure_local_compaction(root, context):
+    """Keep Pi's local-model history/output budgets inside its active window."""
+    output=min(8192,context//4)
+    reserve=min(16384,output+max(1024,context//8))
+    recent=min(20000,context//(8 if context<=32768 else 4))
+    root=Path(root)
+    for path in (root/'config/settings.json',root/'home/.pi-agent/settings.json'):
+        if not path.exists():continue
+        data=json.loads(path.read_text())
+        entry=data.setdefault('compaction',{}).setdefault('modelOverrides',{}).setdefault('local/qwen-desktop-legion',{})
+        entry.update(reserveTokens=reserve,keepRecentTokens=recent)
+        temporary=path.with_suffix('.tmp')
+        temporary.write_text(json.dumps(data,indent=2)+'\n');temporary.replace(path)
+
+
 def key_path(root):
     return Path(root) / 'secrets/anthropic-api-key'
 

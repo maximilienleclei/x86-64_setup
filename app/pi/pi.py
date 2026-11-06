@@ -133,7 +133,7 @@ def install(update=False):
             active=Path('/home/max/app/llm/active.json')
             if active.exists():
                 profile=json.loads(active.read_text());data=json.loads(model_config.read_text());entry=data['providers']['local']['models'][0]
-                entry.update(name=f'Qwen {profile.get("repository", "byteshape/Qwen3.8-27B-GGUF").split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2',contextWindow=profile['context'],maxTokens=min(8192,profile['context']//2));write_json(model_config,data)
+                entry.update(name=f'Qwen {profile.get("repository", "byteshape/Qwen3.8-27B-GGUF").split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2',contextWindow=profile['context'],maxTokens=min(8192,profile['context']//4));write_json(model_config,data)
         ensure_models()
         settings=ROOT/'searxng/settings.yml'
         if not settings.exists():settings.write_text((ASSETS/'searxng.yml').read_text().replace('GENERATE_ON_INSTALL',secrets.token_hex(32)))
@@ -244,10 +244,11 @@ def launch(workspace, arguments, readonly=False, provider='local', model=None):
             raise RuntimeError('The running model reported an invalid context size.')
         config=ROOT/'config/models.json';data=json.loads(config.read_text())
         entry=data['providers']['local']['models'][0]
-        entry.update(contextWindow=context,maxTokens=min(8192,context//2))
+        entry.update(contextWindow=context,maxTokens=min(8192,context//4))
         if entry['name'].startswith('Local Qwen'):
             entry['name']=f'Local Qwen | {context//1024}K context'
         write_json(config,data)
+        provider_config().configure_local_compaction(ROOT,context)
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
     if keys:run(['systemctl','--user','import-environment',*keys])

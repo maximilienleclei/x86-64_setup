@@ -511,7 +511,7 @@ def update_pi(profile):
         atomic_json(backup, data)
     family = 'Qwen3.8 Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8 27B'
     selected.update(name=f'{family} {profile["model"]} | {profile["mode"]} | MTP{profile.get("mtp_depth", 2)} | {profile["context"] // 1024}K',
-                    contextWindow=profile['context'], maxTokens=min(8192, profile['context'] // 2))
+                    contextWindow=profile['context'], maxTokens=min(8192, profile['context'] // 4))
     atomic_json(path, data)
     return True
 

@@ -16,6 +16,25 @@ spec.loader.exec_module(providers)
 
 
 class CredentialTests(unittest.TestCase):
+    def test_small_local_compaction_budgets_fit_without_changing_other_models(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            paths=(root/'config/settings.json',root/'home/.pi-agent/settings.json')
+            for path in paths:
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_text(json.dumps({'theme':'dark','compaction':{'enabled':False,
+                    'modelOverrides':{'anthropic/sonnet':{'reserveTokens':12345}}}}))
+            for context in (12288,16384,24576,32768,262144):
+                providers.configure_local_compaction(root,context)
+                for path in paths:
+                    data=json.loads(path.read_text());settings=data['compaction']
+                    local=settings['modelOverrides']['local/qwen-desktop-legion']
+                    self.assertGreaterEqual(local['reserveTokens'],min(8192,context//4))
+                    self.assertLess(local['reserveTokens']+local['keepRecentTokens'],context)
+                    self.assertEqual(settings['modelOverrides']['anthropic/sonnet']['reserveTokens'],12345)
+                    self.assertFalse(settings['enabled'])
+                    self.assertEqual(data['theme'],'dark')
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
