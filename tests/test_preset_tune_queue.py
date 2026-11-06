@@ -16,7 +16,7 @@ spec.loader.exec_module(queue)
 class QueueFailureTests(unittest.TestCase):
     def test_quant_trials_change_only_standalone_flash_target(self):
         job=dict(label='quant',mode='desktop',model='flash-q2',context=51200,
-                 phase='allocation',target_quant='IQ2_XS')
+                 phase='allocation',target_quant='IQ2_XS',cuda_graphs=False)
         telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
         host=MagicMock();host.call.return_value='fixture log'
         with tempfile.TemporaryDirectory() as folder,patch.object(queue,'ROOT',Path(folder)), \
@@ -25,6 +25,7 @@ class QueueFailureTests(unittest.TestCase):
              patch.object(queue.llm,'run_start',side_effect=RuntimeError('fixture stop')) as start:
             report=queue.experiment(job)
             self.assertEqual(start.call_args.args[0]['model'],'IQ2_XS')
+            self.assertIs(start.call_args.args[0]['cuda_graphs'],False)
             self.assertEqual(report['profile']['choice'],'FLASH_NEXT')
         for mode,model in [('desktop','27b-iq4'),('legtop','flash-iq4')]:
             with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,'standalone Flash-Next'):

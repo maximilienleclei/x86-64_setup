@@ -69,6 +69,31 @@ standalone Q2 token-per-second measurements.
 
 ## Evidence
 
+## Evening inference comparison
+
+After the PMU recovery reboot, a fresh bounded CUDA check again reached
+2,565 MHz / 14,001 MHz memory at full utilization and completed without error.
+Native Q2's mixed coding workload nevertheless measured 7.2–9.7 tok/s.
+An identical coding request rose from 7.0 tok/s on its first run to 38.0 on
+the next automatic-clock run. A temporary stock-range clock floor produced
+45.4 tok/s, followed by 39.3 after automatic clocks were restored; the output
+hash was identical in all four requests. Weight-cache and graph warm-up
+effects need to be separated before attributing this difference.
+
+The complete legtop coding/tool sequence showed much less benefit: 35.0 s
+with the temporary floor versus 35.5 s on the following automatic-clock run.
+The initial automatic run took 38.2 s and read 296 MiB from desktop's disk;
+the later two read about 1 MiB and 0 MiB. This does not justify a permanent
+clock-floor policy. Automatic clocks were restored, and the stock 70 W power
+limit was not changed. The separately configured AC runtime keep-awake
+policy remains in place.
+
+These checks are recorded under `/home/max/app/llm/preset-tuning/` in
+`clock-health-post-native.log`, `clock-inference-compare.log`, and
+`clock-legtop-compare.json`.
+
+## Earlier evidence
+
 Raw scripts and output are under `/home/max/app/llm/rollout/`:
 `legion-clock-investigation-current.{py,log}` and
 `legion-clock-profile-compare.{py,log}`. Earlier paired evidence is in
