@@ -33,8 +33,9 @@ def auto_ffn_experiment(job):
         trials.append({'label':child['label'],'counts':dict(candidate),'free_vram_mib':free,'error':result.get('error')})
         if result.get('gpu_unavailable'):fault=result
         detail=(str(result.get('error'))+json.dumps(result.get('failure_logs',{}))).lower()
-        if result.get('error') and not any(word in detail for word in
-                ('allocat','out of memory','insufficient free vram','residency')):
+        if result.get('error') and (any(word in detail for word in ('device lost','reset required','vk_error_device_lost'))
+                or not any(word in detail for word in
+                ('failed to allocate','alloc_tensor_range','out of memory','insufficient free vram','residency','allocations spilled'))):
             fault=result
         return not result.get('error') and min(free.values(),default=0)>=1152,child
     ok,chosen=trial(counts)
@@ -144,6 +145,7 @@ def experiment(job):
         if not report['headroom_passed']:
             report['error']='Application headroom fell below its reserve after the workload.'
             report['speed_floor_passed']=False
+            report['score_s']=None
     except Exception as error:
         report['error']=repr(error)
         report['failure_logs']={}
