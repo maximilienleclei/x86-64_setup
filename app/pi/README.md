@@ -51,6 +51,11 @@ reuse the common prefix. Cached-token counters pass through to Pi. A cold
 request can explicitly disable reuse for diagnostics; no reply text is served
 from a response cache.
 
+The checkpoint history is bounded. Appending to a conversation preserves the
+live prefix; branching far back can require a cold prefill if the necessary
+recurrent checkpoint has been evicted. Identical prefix text alone does not
+guarantee that its recurrent state remains available.
+
 The global slot RAM pool remains disabled to preserve application RAM. Live
 KV state is lost on model switches or server restarts; Pi's saved history is
 retained and can be reprocessed. RPC's on-disk weight cache is separate from
@@ -67,6 +72,13 @@ otherwise retains the wrapper's existing permissions.
 Runtime and private sessions live under `/home/max/app/pi/`. User settings and the SearXNG secret survive repeated setup. `llm start` updates the model's context limit; start a new Pi session after changing LLM profiles. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/pi/logs/web-requests.jsonl`.
 
 Each launch restores a missing gateway user service independently of runtime bootstrap, so deleting the service file does not require reinstalling Pi.
+
+Local output budgets are capped at one quarter of the selected context, up
+to 8,192 tokens. Local-only compaction overrides scale the reserved output
+and retained history down for small contexts, including the 12K/16K presets.
+The launcher updates the managed local-model budget in both configuration
+and the existing runtime settings while retaining other preferences and
+other models' overrides. Anthropic compaction settings are unaffected.
 
 To stop the web services:
 
