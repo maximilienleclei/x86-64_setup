@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessa
 
 from library import Game, get_all_games
 from play.config import has_config, is_installed, get_incompatible_games
-from save.nextcloud import StatusPoller as NextcloudPoller, SyncStatus
+from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, launch_game
@@ -50,7 +50,7 @@ class _InstalledScanWorker(QThread):
 class MainWindow(QMainWindow):
     """Main application window."""
 
-    _nextcloud_status_changed = pyqtSignal(SyncStatus)
+    _dropbox_status_changed = pyqtSignal(SyncStatus)
 
     def __init__(self):
         super().__init__()
@@ -64,7 +64,7 @@ class MainWindow(QMainWindow):
         # State
         self.games: list[Game] = []
         self._selected_game: Game | None = None
-        self._nextcloud_poller: NextcloudPoller | None = None
+        self._dropbox_poller: DropboxPoller | None = None
         self._conflict_info: ConflictInfo | None = None
 
         self._setup_window()
@@ -170,19 +170,18 @@ class MainWindow(QMainWindow):
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
-        """Initialize navigation, Nextcloud poller, and startup sync."""
+        """Initialize navigation, Dropbox poller, and startup sync."""
         self.navigation.set_sidebar_list(self.sidebar.game_list)
         self.navigation.set_sidebar(self.sidebar)
         self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
 
-        # Start Nextcloud status polling (always start — socket may appear later in gamescope)
-        sync_folder = str(Path.home() / "cloud")
-        self._nextcloud_status_changed.connect(
-            self.sidebar.set_nextcloud_status, Qt.ConnectionType.QueuedConnection
+        # Start Dropbox status polling (always start — daemon may come up later)
+        self._dropbox_status_changed.connect(
+            self.sidebar.set_dropbox_status, Qt.ConnectionType.QueuedConnection
         )
-        self._nextcloud_poller = NextcloudPoller(sync_folder, self._nextcloud_status_changed.emit)
-        self._nextcloud_poller.start()
+        self._dropbox_poller = DropboxPoller(self._dropbox_status_changed.emit)
+        self._dropbox_poller.start()
 
         # Load initial icons
         for game in self.games[:30]:
@@ -407,8 +406,8 @@ class MainWindow(QMainWindow):
                 log.warning(f"Failed to write last focused marker: {e}")
 
         self.navigation.stop()
-        if self._nextcloud_poller:
-            self._nextcloud_poller.stop()
+        if self._dropbox_poller:
+            self._dropbox_poller.stop()
         if hasattr(self, '_installed_worker') and self._installed_worker.isRunning():
             self._installed_worker.wait(2000)
         self.art_service.cancel_all()

@@ -42,7 +42,7 @@ video_game_interface/
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync
 │   ├── ludusavi.py                      # Ludusavi CLI wrapper
-│   ├── nextcloud.py                     # Nextcloud cloud sync
+│   ├── dropbox.py                       # Dropbox sync status (daemon command socket)
 │   ├── session.py                       # Save conflict detection
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
@@ -53,7 +53,7 @@ video_game_interface/
 │   │   ├── hero.py                      # Large game artwork display
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Save sync status indicator
-│   │   ├── nextcloud_status.py          # Cloud sync status
+│   │   ├── dropbox_status.py            # Dropbox sync status
 │   │   └── legend.py                    # Info legend (rankings explanation)
 │   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine)

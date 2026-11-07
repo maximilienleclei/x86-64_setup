@@ -1,10 +1,10 @@
-"""Nextcloud sync status indicator widget."""
+"""Dropbox sync status indicator widget."""
 
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPainter, QColor, QBrush, QFont, QPen
 from PyQt6.QtWidgets import QWidget
 
-from save.nextcloud import SyncStatus
+from save.dropbox import SyncStatus
 
 
 # Status colors
@@ -18,12 +18,12 @@ STATUS_COLORS = {
 }
 
 STATUS_TOOLTIPS = {
-    SyncStatus.OK: "Nextcloud: Synced",
-    SyncStatus.SYNC: "Nextcloud: Syncing...",
-    SyncStatus.PAUSED: "Nextcloud: Paused",
-    SyncStatus.ERROR: "Nextcloud: Sync Error",
-    SyncStatus.OFFLINE: "Nextcloud: Offline",
-    SyncStatus.UNKNOWN: "Nextcloud: Unknown",
+    SyncStatus.OK: "Dropbox: Synced",
+    SyncStatus.SYNC: "Dropbox: Syncing...",
+    SyncStatus.PAUSED: "Dropbox: Paused",
+    SyncStatus.ERROR: "Dropbox: Sync Error",
+    SyncStatus.OFFLINE: "Dropbox: Offline",
+    SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
 # Indicator dimensions
@@ -32,8 +32,8 @@ TEXT_COLOR = "#c7d5e0"
 PULSE_INTERVAL_MS = 50
 
 
-class NextcloudStatusIndicator(QWidget):
-    """Indicator showing Nextcloud sync status with label."""
+class DropboxStatusIndicator(QWidget):
+    """Indicator showing Dropbox sync status with label."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -53,7 +53,7 @@ class NextcloudStatusIndicator(QWidget):
 
         old_status = self._status
         self._status = status
-        self.setToolTip(STATUS_TOOLTIPS.get(status, "Nextcloud"))
+        self.setToolTip(STATUS_TOOLTIPS.get(status, "Dropbox"))
 
         # Start/stop pulse animation for syncing state
         if status == SyncStatus.SYNC and old_status != SyncStatus.SYNC:
@@ -111,14 +111,14 @@ class NextcloudStatusIndicator(QWidget):
         circle_y = (self.height() - INDICATOR_SIZE) // 2
         painter.drawEllipse(circle_x, circle_y, INDICATOR_SIZE, INDICATOR_SIZE)
 
-        # Draw "Nextcloud" text
+        # Draw "Dropbox" text
         painter.setPen(QPen(QColor(TEXT_COLOR)))
         font = QFont()
         font.setPointSize(9)
         painter.setFont(font)
         text_x = circle_x + INDICATOR_SIZE + 6
         painter.drawText(text_x, 0, self.width() - text_x, self.height(),
-                        Qt.AlignmentFlag.AlignVCenter, "Nextcloud")
+                        Qt.AlignmentFlag.AlignVCenter, "Dropbox")
 
     def sizeHint(self):
         return QSize(88, 24)

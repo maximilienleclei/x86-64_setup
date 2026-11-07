@@ -24,7 +24,7 @@ from save.session import (
 
 log = logging.getLogger("ui.interface.saves")
 
-BACKUP_PATH = Path.home() / "cloud" / "video_game_interface" / "save" / "data"
+BACKUP_PATH = Path.home() / "cloud" / "Dropbox" / "consume" / "play" / "digital" / "self" / "Ludusavi"
 PREFIXES_PATH = Path.home() / "local" / "proton_prefixes"
 STEAM_PATH = Path.home() / "local" / "app" / "Steam" / ".local" / "share" / "Steam"
 

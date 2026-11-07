@@ -59,14 +59,6 @@ def launch(normalized_title: str) -> bool:
     # Write marker so run.sh restarts the launcher after the game exits
     RESTART_MARKER.touch()
 
-    # Stop Nextcloud before exec'ing (managed by run.sh in gamescope sessions)
-    nc_pid = os.environ.get("NEXTCLOUD_PID")
-    if nc_pid:
-        try:
-            os.kill(int(nc_pid), signal.SIGTERM)
-        except (ProcessLookupError, ValueError):
-            pass
-
     # Fork a kill combo watcher before exec'ing into the game
     game_pid = os.getpid()
     watcher_pid = os.fork()

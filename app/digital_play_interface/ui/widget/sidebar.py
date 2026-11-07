@@ -9,14 +9,14 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from save.nextcloud import SyncStatus
+from save.dropbox import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
     ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
 )
-from .nextcloud_status import NextcloudStatusIndicator
+from .dropbox_status import DropboxStatusIndicator
 
 ICON_SIZE = 24
 DOT_SIZE = 3
@@ -192,8 +192,8 @@ class Sidebar(QFrame):
         status_row.setContentsMargins(8, 4, 8, 4)
         status_row.setSpacing(8)
 
-        self.nextcloud_indicator = NextcloudStatusIndicator()
-        status_row.addWidget(self.nextcloud_indicator)
+        self.dropbox_indicator = DropboxStatusIndicator()
+        status_row.addWidget(self.dropbox_indicator)
 
         self._sync_btn_style = f"""
             QPushButton {{
@@ -369,8 +369,8 @@ class Sidebar(QFrame):
             delegate.set_sidebar_focused(focused)
             self.game_list.viewport().update()
 
-    def set_nextcloud_status(self, status: SyncStatus):
-        self.nextcloud_indicator.set_status(status)
+    def set_dropbox_status(self, status: SyncStatus):
+        self.dropbox_indicator.set_status(status)
 
     def set_last_synced(self, time_str: str):
         self.last_synced_label.setText(f"Last: {time_str}" if time_str else "")
