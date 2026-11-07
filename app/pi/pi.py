@@ -125,6 +125,15 @@ def ensure_gateway_unit():
         run(['systemctl', '--user', 'daemon-reload'])
 
 
+def ensure_free_bridge_unit():
+    unit=UNIT_DIR/(UNIT+'-bridge.service')
+    content=(ASSETS/'gateway-bridge.service').read_text().replace('/home/max/app/pi',str(ROOT))
+    if not unit.exists() or unit.read_text()!=content:
+        unit.parent.mkdir(parents=True,exist_ok=True);unit.write_text(content)
+        run(['systemctl','--user','daemon-reload'])
+    run(['systemctl','--user','start',UNIT+'-bridge.service'])
+
+
 def dependencies():
     missing = [name for name in ('podman','bwrap','socat','zenity','rg','fd','git') if not shutil.which(name)]
     if missing:
@@ -257,6 +266,12 @@ def sandbox_command(workspace, arguments, readonly=False, model=None, token=None
     return command+arguments
 
 
+def free_command(workspace,arguments,model,token):
+    return ['/usr/bin/env','--chdir='+str(workspace),'PI_FREE=1',
+            'PI_RUNTIME_DIR='+str(ROOT),'PI_GATEWAY_TOKEN='+token,
+            'PI_SELECTED_MODEL='+model,'/bin/bash',str(ROOT/'inside.sh'),*arguments]
+
+
 def other_local_sessions(sessions):
     """Count live local pi sessions; a session holds a lock on its file while it runs."""
     alive=0
@@ -289,7 +304,8 @@ def run_session(command):
     sys.exit(code)
 
 
-def launch(workspace, arguments, readonly=False, model=None):
+def launch(workspace, arguments, readonly=False, model=None, free=False):
+    if free and readonly:raise RuntimeError('--free cannot be combined with --read-only.')
     workspace=Path(workspace).resolve()
     if not workspace.is_dir():
         raise RuntimeError('Choose an existing directory.')
@@ -312,8 +328,12 @@ def launch(workspace, arguments, readonly=False, model=None):
         if (ROOT/'run/gateway.sock').exists():break
         time.sleep(.1)
     else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
-    token=provider_config().create_session(ROOT,'local')
-    run_session(sandbox_command(workspace,arguments,readonly,model,token))
+    token=provider_config().create_session(ROOT,'free' if free else 'local')
+    if free:
+        ensure_free_bridge_unit()
+        run_session(free_command(workspace,arguments,model,token))
+    else:
+        run_session(sandbox_command(workspace,arguments,readonly,model,token))
 
 
 def main():
@@ -322,12 +342,14 @@ def main():
     parser.add_argument('--setup',action='store_true',help='Install missing runtime components')
     parser.add_argument('--update',action='store_true',help='Explicitly fetch current upstream versions')
     parser.add_argument('--read-only',action='store_true',help='Make host files read-only, except Pi state and temporary files')
+    parser.add_argument('--free',action='store_true',help='Run directly on the host with internet, project trust and no gateway approval prompts')
     parser.add_argument('--model',help='Starting local preset (default: the running one). Switch to any local or Claude model in /model')
     parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
     parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
     parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')
     args,extra=parser.parse_known_args()
-    if '--api-key' in extra or any(x.startswith('--api-key=') for x in extra):
+    if args.free and args.read_only:parser.error('--free cannot be combined with --read-only.')
+    if not args.free and ('--api-key' in extra or any(x.startswith('--api-key=') for x in extra)):
         parser.error('Use --set-anthropic-key instead of passing an API key in command-line arguments.')
     if args.set_anthropic_key:
         value=os.environ.get('ANTHROPIC_API_KEY')
@@ -346,7 +368,8 @@ def main():
         workspace=args.workspace or os.getcwd()
         if not args.workspace and extra and not extra[0].startswith('-') and Path(extra[0]).is_dir():
             workspace=extra.pop(0)
-        launch(workspace,extra,args.read_only,args.model)
+        if args.free:launch(workspace,extra,args.read_only,args.model,free=True)
+        else:launch(workspace,extra,args.read_only,args.model)
 
 
 if __name__=='__main__':

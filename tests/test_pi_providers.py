@@ -122,7 +122,9 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
                 return web.Response(body=self.payload,headers={'Content-Type':'text/event-stream','request-id':'fixture-request'})
             return web.json_response({'choices':[{'message':{'role':'assistant','content':'READY'}}], 'usage':{'prompt_tokens':100,'prompt_tokens_details':{'cached_tokens':90}}})
 
+        async def public_page(req):return web.Response(text='NETWORK_OK')
         backend = web.Application()
+        backend.router.add_get('/public',public_page)
         backend.router.add_post('/v1/chat/completions',upstream)
         backend.router.add_post('/v1/messages',upstream)
         self.backend = TestServer(backend);await self.backend.start_server()
@@ -172,6 +174,26 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.calls[0]['body']['cache_prompt'])
         self.assertEqual(self.calls[0]['body']['messages'][0]['content'],'hello')
         self.assertEqual((await response.json())['usage']['prompt_tokens_details']['cached_tokens'],90)
+
+    async def test_free_session_cloud_has_no_approval_dialog(self):
+        from unittest.mock import AsyncMock
+        token=providers.create_session(self.root,'free')
+        providers.save_key(self.root,'sk-ant-fixture-private-key')
+        with patch.object(self.gateway,'approve',new_callable=AsyncMock) as approve:
+            response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-sonnet-5','messages':[]},headers={'Authorization':'Bearer '+token})
+            self.assertEqual(response.status,200,await response.text())
+            approve.assert_not_awaited()
+        self.assertEqual(providers.session_provider(self.root,self.local),'local')
+
+    async def test_free_web_fetch_allows_http_private_urls_without_approval(self):
+        from aiohttp import ClientSession
+        from unittest.mock import AsyncMock
+        token=providers.create_session(self.root,'free')
+        with patch.object(self.gateway,'ClientSession',ClientSession),patch.object(self.gateway,'approve',new_callable=AsyncMock) as approve:
+            response=await self.client.post('/fetch',json={'url':str(self.backend.make_url('/public'))},headers={'Authorization':'Bearer '+token})
+            self.assertEqual(response.status,200,await response.text())
+            self.assertEqual((await response.json())['text'],'NETWORK_OK')
+            approve.assert_not_awaited()
 
     async def test_explicit_cold_control_and_stream_usage(self):
         response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})

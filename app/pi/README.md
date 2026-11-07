@@ -27,6 +27,7 @@ pi                                      # opens on the running preset, else legt
 pi --model desktop-27b-iq3xs-84k        # choose the starting local preset
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --providers                          # choices and credential status
+pi --free                               # unrestricted host session, including internet
 ```
 
 Machine setup installs current Node.js LTS and Pi using the official `curl -fsSL https://pi.dev/install.sh | sh` installer, alongside the Codex/Claude installers. The first launch recreates these if missing and installs Python gateway dependencies and the current SearXNG container. Downloads happen during setup, outside the agent sandbox. To prepare without launching a session, run `pi --setup`. Run `pi --update` explicitly to fetch newer versions. Versions are recorded for diagnostics; this repository does not pin them. Pi’s official installer manages its own release dependencies. New upstream releases may change compatibility.
@@ -35,7 +36,18 @@ System dependencies come from the repository's base package configuration: Podma
 
 Pi opens in the directory you launch it from. The host filesystem is available at its real paths with your user permissions, including other projects, your real home and SSH files. Pi settings and sessions remain under `/home/max/app/pi/home`. `pi --read-only` makes the host filesystem read-only except Pi state and temporary files.
 
-Bubblewrap still creates separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
+Regular Pi uses Bubblewrap's separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
+
+`pi --free` runs directly on the host with your environment, filesystem permissions,
+process access and internet/LAN connectivity. Commands such as `curl`, `git clone`
+and `pip install` can use the network. Pi's project files are trusted (`--approve`),
+and extensions, skills, themes and context files load normally. Offline flags are
+removed. Web tools and Anthropic requests skip host approval dialogs for this
+session. Normal OS permissions and API authentication still apply.
+`--free` cannot be combined with `--read-only`. Start a new session to change modes.
+Local model switching, prefix caching and session history work in both modes.
+Free sessions share a loopback gateway bridge managed by `pi-gateway-bridge.service`,
+so multiple sessions can coexist without competing for the same listening port.
 
 A Unix socket exposes the model providers and two web tools. Both local and Claude models appear in
 `/model`, so you can switch inside a session. There are no provider launch flags. A session that picks a Claude model gets

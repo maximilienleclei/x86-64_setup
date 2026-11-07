@@ -12,6 +12,50 @@ spec.loader.exec_module(pi)
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_free_flag_launches_without_sandbox_and_rejects_readonly(self):
+        import sys
+        with patch.object(sys,'argv',['pi','--free']),patch.object(pi,'launch') as launch:
+            pi.main()
+        self.assertTrue(launch.call_args.kwargs['free'])
+        with patch.object(sys,'argv',['pi','--free','--read-only']),patch.object(pi,'launch') as launch:
+            with self.assertRaises(SystemExit) as raised:pi.main()
+        self.assertEqual(raised.exception.code,2);launch.assert_not_called()
+        command=pi.free_command(Path('/home/max'),[],'a-preset','fixture')
+        self.assertNotIn('bwrap',command);self.assertIn('PI_FREE=1',command)
+
+    def test_free_launch_uses_a_free_capability_and_shared_bridge(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)),patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
+            root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
+            shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
+            with patch.object(pi,'runtime_ready',return_value=True),patch.object(pi,'local_presets',return_value=[]),patch.object(pi,'llm_output',return_value=''),patch.object(pi,'run') as run,patch.object(pi,'run_session') as execute:
+                pi.launch(SOURCE,[],free=True)
+            command=execute.call_args.args[0]
+            token=next(arg.split('=',1)[1] for arg in command if arg.startswith('PI_GATEWAY_TOKEN='))
+            self.assertEqual(pi.provider_config().session_provider(root,token),'free')
+            self.assertIn('PI_FREE=1',command);self.assertNotIn('bwrap',command)
+            self.assertIn(unittest.mock.call(['systemctl','--user','start',pi.UNIT+'-bridge.service']),run.call_args_list)
+            self.assertTrue((root/'units'/(pi.UNIT+'-bridge.service')).exists())
+
+    def test_free_runtime_preserves_host_network_files_and_environment(self):
+        import os,shutil,subprocess
+        with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)):
+            root=Path(directory);(root/'config').mkdir();(root/'secrets').mkdir()
+            for name in ('models.json','settings.json'):shutil.copy2(SOURCE/name,root/'config'/name)
+            shutil.copy2(SOURCE/'inside.sh',root/'inside.sh')
+            (root/'secrets/visible').write_text('host access')
+            code='import os,pathlib; assert os.environ["PI_TEST_HOST_ENV"]=="preserved"; assert "PI_OFFLINE" not in os.environ; assert pathlib.Path('+repr(str(root/'secrets/visible'))+').read_text()=="host access"; print(os.readlink("/proc/self/ns/net"))'
+            result=subprocess.run(pi.free_command(root,['--sandbox-check','/usr/bin/python3','-c',code],'fixture','fixture'),capture_output=True,text=True,env={**os.environ,'PI_OFFLINE':'1','PI_TEST_HOST_ENV':'preserved'},timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(result.stdout.strip(),os.readlink('/proc/self/ns/net'))
+            binary=root/'runtime/bin/pi';binary.parent.mkdir(parents=True)
+            binary.write_text('#!/usr/bin/python3\nimport sys; print("\\n".join(sys.argv[1:]))\n');binary.chmod(0o755)
+            result=subprocess.run(pi.free_command(root,[],'fixture','fixture'),capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertIn('--approve',result.stdout)
+            for flag in ('--offline','--no-extensions','--no-skills','--no-context-files','--no-approve'):
+                self.assertNotIn(flag,result.stdout)
+
     def test_native_mode_and_prompt_arguments_are_not_consumed_by_wrapper(self):
         import sys
         with patch.object(sys,'argv',['pi','--mode','rpc','--no-session','-p','Reply hello']), patch.object(pi,'launch') as launch:

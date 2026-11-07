@@ -13,11 +13,16 @@ def authorise(req,cloud=False):
  try:provider=session_provider(R,token)
  except ValueError as error:
   raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
- if cloud and provider!='anthropic' and token not in cloud_approved:
+ if cloud and provider not in ('anthropic','free') and token not in cloud_approved:
   # A local session may switch to Claude from /model, but only after the user approves on the host.
   if req.method!='POST':raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Approve cloud use for this Pi session first.'}}),content_type='application/json')
   return token
  return None
+
+def unrestricted(req):
+ token=req.headers.get('Authorization','').removeprefix('Bearer ')
+ try:return session_provider(R,token)=='free'
+ except ValueError:return False
 
 async def forward(req,target,body=None,headers=None,out=None):
  # A cold 100K local prefill already takes >15 minutes; larger windows take longer.
@@ -62,7 +67,7 @@ class PublicResolver(DefaultResolver):
 async def search(req):
  d=await req.json();q=d.get('query','')
  if not isinstance(q,str) or not 1<=len(q)<=500:raise web.HTTPBadRequest()
- await approve('Search engines will receive:',q)
+ if not unrestricted(req):await approve('Search engines will receive:',q)
  async with ClientSession(timeout=ClientTimeout(total=35)) as s:
   async with s.get(f'http://127.0.0.1:{SEARCH_PORT}/search',params={'q':q,'format':'json'}) as r:
    r.raise_for_status();data=await r.json()
@@ -70,6 +75,11 @@ async def search(req):
 async def fetch(req):
  d=await req.json();url=d.get('url','')
  if not isinstance(url,str) or len(url)>2000:raise web.HTTPBadRequest()
+ if unrestricted(req):
+  async with ClientSession() as s:
+   async with s.get(url) as r:
+    r.raise_for_status()
+    return web.json_response({'url':str(r.url),'text':await r.text(errors='replace')})
  await approve('Fetch public page:',url)
  async with ClientSession(connector=TCPConnector(resolver=PublicResolver(),use_dns_cache=False),timeout=ClientTimeout(total=30),headers={'User-Agent':'PiLocalResearch/1.0'}) as s:
   for _ in range(5):

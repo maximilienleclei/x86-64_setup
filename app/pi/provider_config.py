@@ -76,8 +76,8 @@ def process_start(pid):
 
 
 def create_session(root, provider):
-    if provider not in ('local', 'anthropic'):
-        raise ValueError('Choose local or anthropic.')
+    if provider not in ('local', 'anthropic', 'free'):
+        raise ValueError('Choose local, anthropic or free.')
     folder = Path(root) / 'run/provider-sessions'
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     folder.chmod(0o700)
@@ -104,7 +104,7 @@ def session_provider(root, token):
     path = Path(root) / 'run/provider-sessions' / (token + '.json')
     try:
         data = json.loads(path.read_text())
-        if data['provider'] not in ('local', 'anthropic') or process_start(data['pid']) != data['process_start']:
+        if data['provider'] not in ('local', 'anthropic', 'free') or process_start(data['pid']) != data['process_start']:
             raise ValueError()
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         raise ValueError('Gateway session is no longer active. Start a new Pi session.') from None
