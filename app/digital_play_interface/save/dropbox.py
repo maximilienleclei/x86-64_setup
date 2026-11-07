@@ -10,7 +10,18 @@ from typing import Callable
 
 log = logging.getLogger("save.dropbox")
 
-SOCKET_PATH = Path.home() / ".dropbox" / "command_socket"
+# Dropbox runs with a remapped HOME (~/app/Dropbox), so check there first
+SOCKET_CANDIDATES = [
+    Path.home() / "app" / "Dropbox" / ".dropbox" / "command_socket",
+    Path.home() / ".dropbox" / "command_socket",
+]
+
+
+def _socket_path() -> Path | None:
+    for path in SOCKET_CANDIDATES:
+        if path.exists():
+            return path
+    return None
 
 
 class SyncStatus(Enum):
@@ -24,7 +35,7 @@ class SyncStatus(Enum):
 
 def is_available() -> bool:
     """Check if the Dropbox daemon's command socket exists."""
-    return SOCKET_PATH.exists()
+    return _socket_path() is not None
 
 
 def _parse_status(text: str) -> SyncStatus:
@@ -46,12 +57,13 @@ def _parse_status(text: str) -> SyncStatus:
 
 def get_status() -> SyncStatus:
     """Query the Dropbox daemon for its current status."""
-    if not SOCKET_PATH.exists():
+    socket_path = _socket_path()
+    if socket_path is None:
         return SyncStatus.OFFLINE
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(2)
-            sock.connect(str(SOCKET_PATH))
+            sock.connect(str(socket_path))
             sock.sendall(b"get_dropbox_status\ndone\n")
             data = b""
             while not data.endswith(b"done\n"):
