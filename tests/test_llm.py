@@ -110,11 +110,36 @@ class ProfileTests(unittest.TestCase):
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
         text=output.getvalue()
-        self.assertRegex(text,r'27b-iq3xs-112k\s+\(MTP2\) \[13\.3 tok/s\]')
-        self.assertRegex(text,r'27b-iq3xs-84k\s+\(MTP2\) \[26\.7 tok/s\]')
-        self.assertRegex(text,r'27b-iq3xs-56k\s+\(MTP2\) \[unmeasured\]')
+        self.assertRegex(text,r'\[13\.3 tok/s\]\s+27b-iq3xs-112k\s+\(MTP2\)')
+        self.assertRegex(text,r'\[26\.7 tok/s\]\s+27b-iq3xs-84k\s+\(MTP2\)')
+        self.assertRegex(text,r'\[unmeasured\]\s+27b-iq3xs-56k\s+\(MTP2\)')
+        self.assertLess(text.index('27b-iq3xs-84k'),text.index('[13.3 tok/s]'))
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
+
+    def test_profiles_sorts_each_machine_by_speed_with_aligned_columns(self):
+        output=io.StringIO()
+        with patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
+            llm.main()
+        sections={}
+        for line in output.getvalue().splitlines():
+            if ': default ' in line:
+                mode=line.split(':')[0];sections[mode]=[]
+            elif line.startswith('  '):
+                sections[mode].append(line)
+        self.assertEqual(set(sections),{'desktop','legion','legtop'})
+        for mode,lines in sections.items():
+            expected=[]
+            for name,(model,size) in llm.named_presets(mode).items():
+                validation=llm.MANIFEST['profiles'][mode]['context_tuning'][model][str(size)].get('validation',{})
+                expected.append((name,llm.measured_speed_summary(validation)[0]))
+            expected.sort(key=lambda row:-row[1])
+            actual=[line.split('] ',1)[1].split()[0] for line in lines]
+            self.assertEqual(actual,[name for name,speed in expected],mode)
+            self.assertEqual(len({line.index(name) for line,name in zip(lines,actual)}),1,mode)
+        self.assertEqual(llm.measured_speed_summary({})[0],-llm.math.inf)
+        self.assertEqual(llm.measured_speed_summary({'restoration_smoke':{
+            'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}})[0],10.36)
 
     def test_speed_labels_distinguish_restored_smoke_and_invalid_measurements(self):
         validation={'coding_tps':[13.79],'restoration_smoke':{
@@ -397,7 +422,7 @@ class ProfileTests(unittest.TestCase):
             if line.startswith('  '):
                 self.assertNotIn('contexts:',line)
                 self.assertNotIn('Qwen3.8',line)
-                self.assertRegex(line,r'^  \S+-\d+(?:\.\d+)?k +\(MTP[1-9]\) \[')
+                self.assertRegex(line,r'^  \[[^\]]+\] +\S+-\d+(?:\.\d+)?k +\(MTP[1-9]\)$')
         self.assertRegex(listing,r'flash-iq4-192k +\(MTP6\)')
         self.assertRegex(listing,r'27b-q6-92k +\(MTP4\)')
         self.assertRegex(listing,r'27b-q6-69k +\(MTP6\)')

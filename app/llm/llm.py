@@ -73,7 +73,7 @@ def named_preset_choice(mode, name):
     return None
 
 
-def measured_speed_label(validation):
+def measured_speed_summary(validation):
     """Keep current smoke timings distinct from full-suite coding measurements."""
     validation=validation or {}
     def valid(values):
@@ -81,12 +81,17 @@ def measured_speed_label(validation):
     smoke=validation.get('restoration_smoke',{})
     pair=[smoke.get('first_short_coding_tps'),smoke.get('warm_short_coding_tps')]
     if valid(pair):
-        return f'{pair[0]:.1f} first / {pair[1]:.1f} warm tok/s (smoke)'
+        return pair[0], f'{pair[0]:.1f} first / {pair[1]:.1f} warm tok/s (smoke)'
     rates=validation.get('coding_tps',[])
     if not valid(rates):
-        return 'unmeasured'
+        return -math.inf, 'unmeasured'
     prefix='' if validation.get('benchmark_version',0)>=5 else 'historical '
-    return f'{prefix}{statistics.harmonic_mean(rates):.1f} tok/s'
+    speed=statistics.harmonic_mean(rates)
+    return speed, f'{prefix}{speed:.1f} tok/s'
+
+
+def measured_speed_label(validation):
+    return measured_speed_summary(validation)[1]
 
 
 def vram_reserve(profile, host):
@@ -1086,12 +1091,17 @@ def main():
     if args.action == 'profiles':
         for mode, spec in MANIFEST['profiles'].items():
             print(f'{mode}: default {preset_label(resolve_profile(mode))}')
+            rows=[]
             for name,(model,size) in named_presets(mode).items():
                 variant=resolve_profile(mode,name)
                 depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
                 validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
-                print(f'  {name:18} (MTP{depth}) [{measured_speed_label(validation)}]')
-        print('Speeds: recorded short-coding decode, not a filled-window guarantee. XL first/warm rates are short smoke tests.')
+                speed,label=measured_speed_summary(validation)
+                rows.append((speed,f'[{label}]',name,depth))
+            width=max((len(row[1]) for row in rows),default=0)
+            for speed,label,name,depth in sorted(rows,key=lambda row: -row[0]):
+                print(f'  {label:{width}} {name:18} (MTP{depth})')
+        print('Speeds: fastest first per machine; unmeasured last. Recorded short-coding decode, not a filled-window guarantee. XL sorts by first-request smoke speed; warm rate shown separately.')
         return
     if args.context is not None and named_preset_choice(args.mode,args.model):
         parser.error('A named --model preset already selects context; omit --context.')
