@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Pi with local inference or an explicitly selected Anthropic API provider."""
+"""Run Pi with local inference; Anthropic is available after host approval, or pre-approved with --anthropic."""
 import argparse
 import hashlib
 import getpass
@@ -333,7 +333,7 @@ def main():
     provider.add_argument('--provider',choices=['local','anthropic'],default='local')
     provider.add_argument('--local',dest='provider',action='store_const',const='local')
     provider.add_argument('--anthropic',dest='provider',action='store_const',const='anthropic')
-    parser.add_argument('--model',help='Local preset name or an Anthropic model name/pattern (default: running preset, or sonnet for --anthropic)')
+    parser.add_argument('--model',help='Starting model: a local preset or an Anthropic model name/pattern (switch later in /model)')
     parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
     parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
     parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')

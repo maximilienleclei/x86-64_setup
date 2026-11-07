@@ -25,7 +25,7 @@ The repository installs `pi` on both hosts. From a project directory:
 ```sh
 pi --local                              # default; opens on the running preset, else legtop-flash-q4-100k
 pi --set-anthropic-key                   # hidden prompt; stored privately
-pi --anthropic                          # newest Sonnet match in Pi's catalog
+pi --anthropic                          # start on the newest Sonnet (switch anytime in /model)
 pi --anthropic --model opus              # select another Anthropic model
 pi --providers                          # choices and credential status
 ```
@@ -38,19 +38,20 @@ Pi opens in the directory you launch it from. The host filesystem is available a
 
 Bubblewrap still creates separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
 
-A Unix socket exposes the selected model provider and two web tools. Local
-sessions authorize local inference only. Anthropic is enabled by an explicit
-`--anthropic` / `--provider anthropic` launch; cloud requests go to the fixed
-Anthropic Messages API. There is no automatic cloud fallback when local
-inference fails. Start a new session with the appropriate provider to change
-from local-only to Anthropic. Selecting Anthropic sends its conversation and
-tool results to Anthropic; web-tool approvals remain separate.
+A Unix socket exposes the model providers and two web tools. Both local and Claude models appear in
+`/model`, so you can switch inside a session. `--anthropic` / `--provider anthropic` only chooses the
+starting model and pre-approves cloud use for that session. A local session that picks a Claude model gets
+a host dialog on its first cloud request ("Send this Pi conversation to Anthropic?"); **Allow this session**
+remembers it for that session only, **Block** returns an error and nothing leaves the machine. There is no
+automatic cloud fallback when local inference fails. Selecting Anthropic sends its conversation and tool
+results to Anthropic; web-tool approvals remain separate. Cloud requests go to the fixed Anthropic Messages
+API. Without a saved key no dialog appears; run `pi --set-anthropic-key` first.
 
 `--set-anthropic-key` uses a hidden terminal prompt (or reads
 `ANTHROPIC_API_KEY` for that explicit command) and atomically stores the key at
 `/home/max/app/pi/secrets/anthropic-api-key`, mode 600 in a mode-700 directory.
 The real key stays in the host gateway. Pi receives a per-launch capability,
-not the API key; local capabilities cannot authorize Anthropic requests. Keys
+not the API key; a local capability cannot reach Anthropic until you approve it on the host. Keys
 are not passed in command-line arguments, copied into model configuration or
 printed. Existing Pi OAuth credentials do not override the gateway capability.
 A cloud launch does not require a local `llm` server. `--model sonnet` / `opus`

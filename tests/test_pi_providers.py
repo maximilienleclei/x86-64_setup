@@ -225,11 +225,32 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status,302)
         self.assertEqual(len(self.calls),1)
 
-    async def test_local_session_cannot_make_cloud_calls(self):
-        with patch.object(self.gateway,'read_key',side_effect=AssertionError('must not read a cloud key')):
+    async def test_local_session_needs_host_approval_to_use_claude(self):
+        providers.save_key(self.root,'sk-ant-fixture-only-credentials')
+        asked=[]
+        async def deny(kind,value,**kwargs):
+            asked.append(kind);raise self.gateway.web.HTTPForbidden(text='declined')
+        body={'model':'claude-sonnet-5','messages':[]}
+        with patch.object(self.gateway,'approve',deny):
+            response=await self.client.post('/anthropic/v1/messages',json=body,headers={'x-api-key':self.local})
+            self.assertEqual(response.status,403);self.assertEqual(self.calls,[])
+            self.assertIn('not approved',await response.text())
+            self.assertEqual((await self.client.get('/anthropic/v1/models',headers={'x-api-key':self.local})).status,403)
+        self.assertEqual(len(asked),1)
+        async def allow(kind,value,**kwargs):asked.append(kind)
+        with patch.object(self.gateway,'approve',allow):
+            for _ in range(2):
+                self.assertEqual((await self.client.post('/anthropic/v1/messages',json=body,headers={'x-api-key':self.local})).status,200)
+        self.assertEqual(len(asked),2)  # approved once, remembered for the session
+        self.assertEqual(len(self.calls),2)
+        other=providers.create_session(self.root,'local')
+        with patch.object(self.gateway,'approve',deny):
+            self.assertEqual((await self.client.post('/anthropic/v1/messages',json=body,headers={'x-api-key':other})).status,403)
+
+    async def test_local_session_without_a_key_is_never_asked(self):
+        with patch.object(self.gateway,'approve',side_effect=AssertionError('no dialog without a key')):
             response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-sonnet-5'},headers={'x-api-key':self.local})
-            self.assertEqual(response.status,403)
-            self.assertEqual(self.calls,[])
+            self.assertEqual(response.status,401)
 
     async def test_cloud_key_remains_host_side_and_sse_is_preserved(self):
         key='sk-ant-fixture-only-credentials'

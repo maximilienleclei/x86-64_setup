@@ -5,7 +5,7 @@ from aiohttp import web,ClientSession,ClientTimeout,TCPConnector
 from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
 from provider_config import read_key,session_provider
-R=Path(os.environ.get('PI_HOME','/home/max/app/pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock()
+R=Path(os.environ.get('PI_HOME','/home/max/app/pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock(); cloud_approved=set()
 LLM=os.environ.get('PI_LLM','/usr/local/lib/arch-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}; catalogue=None
 
 def authorise(req,cloud=False):
@@ -13,8 +13,11 @@ def authorise(req,cloud=False):
  try:provider=session_provider(R,token)
  except ValueError as error:
   raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
- if cloud and provider!='anthropic':
-  raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Start Pi with --provider anthropic to enable cloud model requests.'}}),content_type='application/json')
+ if cloud and provider!='anthropic' and token not in cloud_approved:
+  # A local session may switch to Claude from /model, but only after the user approves on the host.
+  if req.method!='POST':raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Approve cloud use for this Pi session first.'}}),content_type='application/json')
+  return token
+ return None
 
 async def forward(req,target,body=None,headers=None,out=None):
  # A cold 100K local prefill already takes >15 minutes; larger windows take longer.
@@ -28,10 +31,14 @@ async def forward(req,target,body=None,headers=None,out=None):
    await out.write_eof();return out
 
 async def anthropic(req):
- authorise(req,cloud=True)
+ pending=authorise(req,cloud=True)
  try:key=read_key(R)
  except (ValueError,OSError) as error:
   raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
+ if pending:
+  try:await approve('Send this Pi conversation to Anthropic?','A local Pi session selected a Claude model. Allowing sends this conversation, file contents and tool results to Anthropic for the rest of this session.',note='Choose Block to keep everything local.',ok='Allow this session')
+  except web.HTTPForbidden:raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Cloud use was not approved. Pick a local model, or approve when asked.'}}),content_type='application/json')
+  cloud_approved.add(pending)
  body=await req.json() if req.method=='POST' else None
  if body is not None and (not isinstance(body.get('model'),str) or not body['model'].startswith('claude-')):
   raise web.HTTPBadRequest(text='Choose an Anthropic Claude model.')
@@ -40,9 +47,9 @@ async def anthropic(req):
   if name in req.headers:headers[name]=req.headers[name]
  # The destination is fixed; clients cannot select an arbitrary host or URL.
  return await forward(req,'https://api.anthropic.com'+req.path.removeprefix('/anthropic'),body,headers)
-async def approve(kind,value):
+async def approve(kind,value,note='This query or URL will leave your machine. Your chat history is not included.',ok='Allow once'):
  async with approval_lock:
-  p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label=Allow once','--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\nThis query or URL will leave your machine. Your chat history is not included.')
+  p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label='+ok,'--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\n'+note)
   try:ok=await asyncio.wait_for(p.wait(),180)==0
   except asyncio.TimeoutError:p.kill();await p.wait();ok=False
   with (R/'logs/web-requests.jsonl').open('a') as f:f.write(json.dumps({'time':time.time(),'kind':kind,'value':value,'approved':ok})+'\n')
