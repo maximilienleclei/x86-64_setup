@@ -1111,7 +1111,6 @@ def main():
             for speed,name,depth in sorted(rows,key=lambda row: -row[0]):
                 label=f'~{speed:.0f}' if math.isfinite(speed) else '?'
                 print(f'  {label:5} {name:26} {depth}')
-        print('Speeds: approximate, fastest first per machine; ? = unmeasured. Recorded short-coding decode, not a filled-window guarantee. XL uses its warm smoke measurement.')
         return
     profile = args.preset
     if args.dry_run:
