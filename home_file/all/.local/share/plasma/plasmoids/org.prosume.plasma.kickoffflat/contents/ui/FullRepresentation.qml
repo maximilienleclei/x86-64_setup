@@ -68,7 +68,7 @@ EmptyPage {
 
     header: Header {
         id: header
-        preferredNameAndIconWidth: normalPage.preferredSideBarWidth
+        preferredNameAndIconWidth: Kirigami.Units.gridUnit * 10
         Binding {
             target: kickoff
             property: "header"

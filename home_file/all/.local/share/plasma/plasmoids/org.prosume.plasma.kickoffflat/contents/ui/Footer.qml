@@ -40,7 +40,7 @@ PlasmaExtras.PlasmoidHeading {
     PC3.TabBar {
         id: tabBar
 
-        property real tabWidth: Math.max(applicationsTab.implicitWidth, placesTab.implicitWidth)
+        property real tabWidth: Math.max(favoritesTab.implicitWidth, allAppsTab.implicitWidth)
 
         focus: true
 
@@ -88,7 +88,7 @@ PlasmaExtras.PlasmoidHeading {
         }
 
         PC3.TabButton {
-            id: applicationsTab
+            id: favoritesTab
             focus: true
             width: tabBar.tabWidth
             anchors.top: tabBarListView.contentItem.top
@@ -97,15 +97,15 @@ PlasmaExtras.PlasmoidHeading {
             anchors.bottomMargin: -root.bottomPadding
             icon.width: Kirigami.Units.iconSizes.smallMedium
             icon.height: Kirigami.Units.iconSizes.smallMedium
-            icon.name: "applications-all-symbolic"
-            text: i18nc("@title:tab kickoff sidebar tab", "Applications") // qmllint disable unqualified
+            icon.name: "bookmarks-symbolic"
+            text: i18nc("@title:tab kickoff sidebar tab", "Favorites") // qmllint disable unqualified
             Keys.onBacktabPressed: event => {
                 (kickoff.lastCentralPane || nextItemInFocusChain(false))
                     .forceActiveFocus(Qt.BacktabFocusReason)
             }
         }
         PC3.TabButton {
-            id: placesTab
+            id: allAppsTab
             width: tabBar.tabWidth
             anchors.top: tabBarListView.contentItem.top
             anchors.bottom: tabBarListView.contentItem.bottom
@@ -113,8 +113,8 @@ PlasmaExtras.PlasmoidHeading {
             anchors.bottomMargin: -root.bottomPadding
             icon.width: Kirigami.Units.iconSizes.smallMedium
             icon.height: Kirigami.Units.iconSizes.smallMedium
-            icon.name: "compass"
-            text: i18nc("@title:tab kickoff sidebar tab", "Places") //Explore? // qmllint disable unqualified
+            icon.name: "applications-all-symbolic"
+            text: i18nc("@title:tab kickoff sidebar tab", "All Applications") // qmllint disable unqualified
         }
 
         Connections {

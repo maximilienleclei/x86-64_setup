@@ -36,6 +36,7 @@ FocusScope {
 
     TriangleMouseFilter {
         id: sideBarFilter
+        visible: false
         active: Plasmoid.configuration.switchCategoryOnHover
         anchors {
             top: parent.top
@@ -87,7 +88,8 @@ FocusScope {
             bottom: parent.bottom
         }
         LayoutMirroring.enabled: kickoff.sideBarOnRight
-        implicitWidth: naturalSize.width
+        visible: false
+        implicitWidth: 0
         implicitHeight: implicitWidth
         elementId: "vertical-line"
         svg: KickoffSingleton.lineSvg

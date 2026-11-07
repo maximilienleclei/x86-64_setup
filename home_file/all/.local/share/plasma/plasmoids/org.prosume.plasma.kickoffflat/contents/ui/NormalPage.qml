@@ -10,30 +10,20 @@ import QtQuick.Templates as T
 
 EmptyPage {
     id: root
-    property real preferredSideBarWidth: Math.max(footer.tabBar.implicitWidth, applicationsPage.implicitSideBarWidth)
+    property real preferredSideBarWidth: 0
 
     contentItem: HorizontalStackView {
         id: stackView
         focus: true
-        reverseTransitions: footer.tabBar.currentIndex === 1
         initialItem: ApplicationsPage {
             id: applicationsPage
-            preferredSideBarWidth: root.preferredSideBarWidth + kickoff.backgroundMetrics.leftPadding
-        }
-        Component {
-            id: placesPage
-            PlacesPage {
-                preferredSideBarWidth: root.preferredSideBarWidth + kickoff.backgroundMetrics.leftPadding
-                preferredSideBarHeight: applicationsPage.implicitSideBarHeight
-            }
+            preferredSideBarWidth: 0
         }
         Connections {
             target: footer.tabBar
             function onCurrentIndexChanged() {
-                if (footer.tabBar.currentIndex === 0) {
-                    stackView.replace(applicationsPage)
-                } else if (footer.tabBar.currentIndex === 1) {
-                    stackView.replace(placesPage)
+                if (applicationsPage.sideBarItem) {
+                    applicationsPage.sideBarItem.currentIndex = footer.tabBar.currentIndex
                 }
             }
         }
