@@ -284,7 +284,7 @@ class SetupDialog(QDialog):
 
     def _browse_executable(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Select Game Executable", "/home/maximilienleclei/local/storage", "All Files (*)"
+            self, "Select Game Executable", str(Path.home() / "local" / "storage"), "All Files (*)"
         )
         if path:
             self.exe_path.setText(path)

@@ -5,6 +5,20 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
+HOME = Path.home()
+
+
+def _expand(path: str | None) -> str | None:
+    """Expand a leading ~ so launch.json stays portable across machines."""
+    return str(Path(path).expanduser()) if path and path.startswith("~") else path
+
+
+def _contract(path: str | None) -> str | None:
+    """Replace the home dir prefix with ~ for storage."""
+    if path and (path == str(HOME) or path.startswith(str(HOME) + "/")):
+        return "~" + path[len(str(HOME)):]
+    return path
+
 CONFIG_FILE = Path(__file__).parent / "launch.json"
 
 
@@ -29,6 +43,9 @@ class LaunchConfig:
         data = asdict(self)
         data["launch_type"] = self.launch_type.value
         result = {k: v for k, v in data.items() if v is not None}
+        for key in ("executable_path", "proton_prefix"):
+            if key in result:
+                result[key] = _contract(result[key])
         if self.offline:
             result.pop("offline", None)
         if not self.skip_steam_wrapper:
@@ -42,6 +59,9 @@ class LaunchConfig:
         if "offline" in data:
             data["offline"] = bool(data["offline"])
         allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'offline', 'skip_steam_wrapper'}
+        for key in ("executable_path", "proton_prefix"):
+            if key in data:
+                data[key] = _expand(data[key])
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
     def get_command(self) -> str:
@@ -117,7 +137,7 @@ class LaunchConfig:
     def _find_proton_path(self) -> str | None:
         if not self.proton_version:
             return None
-        steam_root = Path("/home/maximilienleclei/.local/share/Steam")
+        steam_root = HOME / ".local/share/Steam"
         search_paths = [
             steam_root / "steamapps" / "common",
             steam_root / "compatibilitytools.d",
@@ -136,8 +156,8 @@ class LaunchConfig:
     @staticmethod
     def _find_steam_path() -> str | None:
         for path in [
-            Path("/home/maximilienleclei/.local/share/Steam"),
-            Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
+            HOME / ".local/share/Steam",
+            HOME / "local/app/Steam/.local/share/Steam",
         ]:
             if path.exists():
                 return str(path)
@@ -147,19 +167,19 @@ class LaunchConfig:
     def _find_steam_home() -> str:
         """Find the HOME directory where Steam's .steam/ dir lives."""
         for home in [
-            Path("/home/maximilienleclei/local/app/Steam"),
-            Path("/home/maximilienleclei"),
+            HOME / "local/app/Steam",
+            HOME,
         ]:
             if (home / ".steam" / "steam.pipe").exists():
                 return str(home)
-        return "/home/maximilienleclei"
+        return str(HOME)
 
     @staticmethod
     def _find_steam_remote() -> str | None:
         """Find steam-runtime-steam-remote binary."""
         for steam in [
-            Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
-            Path("/home/maximilienleclei/.local/share/Steam"),
+            HOME / "local/app/Steam/.local/share/Steam",
+            HOME / ".local/share/Steam",
         ]:
             remote = steam / "ubuntu12_32/steam-runtime/amd64/usr/bin/steam-runtime-steam-remote"
             if remote.exists():
@@ -281,10 +301,10 @@ def get_incompatible_games() -> set[str]:
 
 # --- Steam launch options sync ---
 
-_PROTON_PREFIX_BASE = Path("/home/maximilienleclei/local/proton_prefixes")
+_PROTON_PREFIX_BASE = HOME / "local/proton_prefixes"
 _STEAM_PATHS = [
-    Path("/home/maximilienleclei/.local/share/Steam"),
-    Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
+    HOME / ".local/share/Steam",
+    HOME / "local/app/Steam/.local/share/Steam",
 ]
 
 

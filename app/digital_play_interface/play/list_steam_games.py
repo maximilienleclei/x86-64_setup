@@ -11,8 +11,8 @@ from pathlib import Path
 def _find_steam_path() -> Path | None:
     """Find the Steam installation directory."""
     for path in [
-        Path("/home/maximilienleclei/.local/share/Steam"),
-        Path("/home/maximilienleclei/local/app/Steam/.local/share/Steam"),
+        Path.home() / ".local/share/Steam",
+        Path.home() / "local/app/Steam/.local/share/Steam",
     ]:
         if (path / "steamapps" / "libraryfolders.vdf").exists():
             return path
