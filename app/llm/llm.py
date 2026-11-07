@@ -1105,12 +1105,13 @@ def main():
                 variant=resolve_profile(mode,name)
                 depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
                 validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
-                speed,label=measured_speed_summary(validation)
-                rows.append((speed,f'[{label}]',name,depth))
-            width=max((len(row[1]) for row in rows),default=0)
-            for speed,label,name,depth in sorted(rows,key=lambda row: -row[0]):
-                print(f'  {label:{width}} {name:26} (MTP{depth})')
-        print('Speeds: fastest first per machine; unmeasured last. Recorded short-coding decode, not a filled-window guarantee. XL uses its warm smoke measurement.')
+                speed,_=measured_speed_summary(validation)
+                rows.append((speed,name,depth))
+            print(f'  {"tok/s":5} {"name":26} mtp')
+            for speed,name,depth in sorted(rows,key=lambda row: -row[0]):
+                label=f'~{speed:.0f}' if math.isfinite(speed) else '?'
+                print(f'  {label:5} {name:26} {depth}')
+        print('Speeds: approximate, fastest first per machine; ? = unmeasured. Recorded short-coding decode, not a filled-window guarantee. XL uses its warm smoke measurement.')
         return
     profile = args.preset
     if args.dry_run:

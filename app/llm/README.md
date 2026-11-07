@@ -9,7 +9,9 @@ own MTP depth and recorded tok/s, such as `desktop-27b-iq3xs-84k`. Desktop defau
 to `desktop-27b-iq3xs-112k`; Legion defaults to `legion-27b-iq3xxs-40k` and legtop to
 `legtop-flash-q4-100k`. The `k` suffix is canonical; the same names without it are
 also accepted.
-Speeds appear first, with presets sorted fastest to slowest within each machine.
+The aligned `tok/s`, `name`, and `mtp` columns show approximate whole-number
+speeds (e.g. `~74`) first, sorted fastest to slowest within each machine.
+Missing speed measurements display `?`.
 Unmeasured presets appear last; XL is sorted by its warm smoke speed.
 Most speeds are harmonic means over short coding/edit responses. Restored XL
 shows its warm smoke measurement as a single rate. These are not live or

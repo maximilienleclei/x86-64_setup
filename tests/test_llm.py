@@ -100,7 +100,7 @@ class ProfileTests(unittest.TestCase):
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning), \
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
-        self.assertRegex(output.getvalue(),r'flash-iq4-64k\s+\(MTP6\)')
+        self.assertRegex(output.getvalue(),r'flash-iq4-64k\s+6')
 
     def test_profiles_displays_each_contexts_speed_without_raw_token_counts(self):
         tuning={'IQ3_XS':{'114688':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
@@ -110,10 +110,10 @@ class ProfileTests(unittest.TestCase):
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
         text=output.getvalue()
-        self.assertRegex(text,r'\[13\.3 tok/s\]\s+desktop-27b-iq3xs-112k\s+\(MTP2\)')
-        self.assertRegex(text,r'\[26\.7 tok/s\]\s+desktop-27b-iq3xs-84k\s+\(MTP2\)')
-        self.assertRegex(text,r'\[unmeasured\]\s+desktop-27b-iq3xs-56k\s+\(MTP2\)')
-        self.assertLess(text.index('27b-iq3xs-84k'),text.index('[13.3 tok/s]'))
+        self.assertRegex(text,r'~13\s+desktop-27b-iq3xs-112k\s+2')
+        self.assertRegex(text,r'~27\s+desktop-27b-iq3xs-84k\s+2')
+        self.assertRegex(text,r'\?\s+desktop-27b-iq3xs-56k\s+2')
+        self.assertLess(text.index('27b-iq3xs-84k'),text.index('~13'))
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
 
@@ -125,16 +125,17 @@ class ProfileTests(unittest.TestCase):
         for line in output.getvalue().splitlines():
             if ': default ' in line:
                 mode=line.split(':')[0];sections[mode]=[]
-            elif line.startswith('  '):
+            elif line.startswith('  ') and line.split()[0]!='tok/s':
                 sections[mode].append(line)
         self.assertEqual(set(sections),{'desktop','legion','legtop'})
+        self.assertEqual(output.getvalue().count('  tok/s name'),3)
         for mode,lines in sections.items():
             expected=[]
             for name,(model,size) in llm.named_presets(mode).items():
                 validation=llm.MANIFEST['profiles'][mode]['context_tuning'][model][str(size)].get('validation',{})
                 expected.append((name,llm.measured_speed_summary(validation)[0]))
             expected.sort(key=lambda row:-row[1])
-            actual=[line.split('] ',1)[1].split()[0] for line in lines]
+            actual=[line.split()[1] for line in lines]
             self.assertEqual(actual,[name for name,speed in expected],mode)
             self.assertEqual(len({line.index(name) for line,name in zip(lines,actual)}),1,mode)
         self.assertEqual(llm.measured_speed_summary({})[0],-llm.math.inf)
@@ -426,13 +427,13 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('legion: default legion-27b-iq3xxs-40k', listing)
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
-            if line.startswith('  '):
+            if line.startswith('  ') and line.split()[0]!='tok/s':
                 self.assertNotIn('contexts:',line)
                 self.assertNotIn('Qwen3.8',line)
-                self.assertRegex(line,r'^  \[[^\]]+\] +\S+-\d+(?:\.\d+)?k +\(MTP[1-9]\)$')
-        self.assertRegex(listing,r'flash-iq4-192k +\(MTP6\)')
-        self.assertRegex(listing,r'27b-q6-92k +\(MTP4\)')
-        self.assertRegex(listing,r'27b-q6-69k +\(MTP6\)')
+                self.assertRegex(line,r'^  (?:~\d+|\?) +\S+-\d+(?:\.\d+)?k +[1-9]$')
+        self.assertRegex(listing,r'flash-iq4-192k +6')
+        self.assertRegex(listing,r'27b-q6-92k +4')
+        self.assertRegex(listing,r'27b-q6-69k +6')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
