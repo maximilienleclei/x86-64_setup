@@ -123,12 +123,11 @@ class ProfileTests(unittest.TestCase):
             llm.main()
         sections={}
         for line in output.getvalue().splitlines():
-            if line.endswith(':') and not line.startswith(' '):
-                mode=line.split(':')[0];sections[mode]=[]
-            elif line.startswith('  ') and line.split()[0]!='tok/s':
-                sections[mode].append(line)
+            if line.startswith('  ') and line.split()[0]!='tok/s':
+                mode=line.split()[1].partition('-')[0]
+                sections.setdefault(mode,[]).append(line)
         self.assertEqual(set(sections),{'desktop','legion','legtop'})
-        self.assertEqual(output.getvalue().count('  tok/s name'),3)
+        self.assertEqual(output.getvalue().count('  tok/s name'),1)
         for mode,lines in sections.items():
             expected=[]
             for name,(model,size) in llm.named_presets(mode).items():
@@ -422,9 +421,9 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
         listing = subprocess.run(['python3', str(MODULE), 'profiles'],
                                  capture_output=True, text=True, check=True).stdout
-        self.assertIn('legtop:\n', listing)
-        self.assertIn('desktop:\n', listing)
-        self.assertIn('legion:\n', listing)
+        self.assertNotIn('legtop:\n', listing)
+        self.assertNotIn('desktop:\n', listing)
+        self.assertNotIn('legion:\n', listing)
         self.assertNotIn('default', listing)
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():

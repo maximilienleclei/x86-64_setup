@@ -1098,8 +1098,8 @@ def main():
     if args.action == 'status':
         return run_status()
     if args.action == 'profiles':
+        print(f'  {"tok/s":5} {"name":26} mtp')
         for mode, spec in MANIFEST['profiles'].items():
-            print(f'{mode}:')
             rows=[]
             for name,(model,size) in named_presets(mode).items():
                 variant=resolve_profile(mode,name)
@@ -1107,7 +1107,6 @@ def main():
                 validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
                 speed,_=measured_speed_summary(validation)
                 rows.append((speed,name,depth))
-            print(f'  {"tok/s":5} {"name":26} mtp')
             for speed,name,depth in sorted(rows,key=lambda row: -row[0]):
                 label=f'~{speed:.0f}' if math.isfinite(speed) else '?'
                 print(f'  {label:5} {name:26} {depth}')
