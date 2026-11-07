@@ -85,7 +85,7 @@ class ProfileTests(unittest.TestCase):
     def test_restored_xl_has_scoped_legacy_memory_policy(self):
         p=llm.resolve_profile('legtop','flash-q4')
         self.assertEqual((p['context'],p['mtp_depth'],p['draft_cache'],p['microbatch']),(102400,3,'f16',256))
-        self.assertEqual(p['placement'],{'gpu_expert_layers':[7,6],'cpu_expert_down_layers':[18,29,30],'local_expert_layers':[47]})
+        self.assertEqual(p['placement'],{'gpu_expert_layers':[7,6],'cpu_expert_down_layers':[18,29,30],'local_expert_layers':[47],'local_expert_down_layers':[29,30]})
         self.assertTrue(p['allow_gpu_paging'])
         self.assertFalse(llm.resolve_profile('legtop','flash-iq4').get('allow_gpu_paging',False))
         self.assertEqual([llm.ram_reserve(p,h) for h in ['desktop','legion']],[3072,1024])

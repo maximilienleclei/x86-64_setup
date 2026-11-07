@@ -223,3 +223,11 @@ VRAM and 1,804 MiB unresident GPU allocations, and was rejected by the newer
 residency deduction. Only XL now checks its 256 MiB GPU floor against raw free
 VRAM, preserving the older host-memory allowance. Other profiles keep the
 unresident-allocation deduction.
+
+With the exact old CPU allocation, the restored launch had only 460 MiB
+available RAM on Legion today and correctly failed the 1 GiB floor. The
+final restoration therefore keeps GPU experts 7,6, all three CPU down
+projections and the layer-47 relocation, but executes down projections 29
+and 30 on Desktop CPU. This frees 1,200 MiB of Legion RAM while preserving
+the 100K/MTP3/cache/batch settings. Historical speeds remain historical
+until separately reproduced on this adjusted allocation.

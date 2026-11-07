@@ -1545,6 +1545,10 @@
           ],
           "local_expert_layers": [
             47
+          ],
+          "local_expert_down_layers": [
+            29,
+            30
           ]
         }
       },
@@ -2107,6 +2111,10 @@
                 ],
                 "local_expert_layers": [
                   47
+                ],
+                "local_expert_down_layers": [
+                  29,
+                  30
                 ]
               },
               "mtp_depth": 3,
@@ -2131,7 +2139,7 @@
             },
             "validation": {
               "date": "2026-11-05",
-              "validation_scope": "Historical 100K occupied coding and warm 4K coding, restored at explicit user request on 2026-11-07. Exception to the overnight short/occupied speed qualification and standard headroom policy.",
+              "validation_scope": "Historical 100K coding predecessor; current restoration moves CPU down projections 29 and 30 to Desktop to recover Legion RAM. Historical speeds do not measure that adjustment.",
               "occupied_tokens": 100104,
               "coding_tps": [
                 13.79
@@ -2147,7 +2155,8 @@
                 455
               ],
               "report": "XL_100K_TRIAL.md",
-              "warm_report": "100K_LIGHT_TRIAL.md"
+              "warm_report": "100K_LIGHT_TRIAL.md",
+              "restoration_adjustment": "local_expert_down_layers [29,30]; original historical placement left only 460 MiB RAM available on Legion in the restoration attempt."
             }
           }
         }

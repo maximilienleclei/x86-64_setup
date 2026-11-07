@@ -61,7 +61,8 @@ request. These checks provide headroom at launch rather than reserving memory
 against future application growth.
 
 **Restored XL exception:** `flash-q4` uses the November 5 placement at 100K,
-MTP3, F16 draft cache and microbatch 256. It permits 256 MiB free VRAM on
+MTP3, F16 draft cache and microbatch 256. CPU down projections 29 and 30
+execute on Desktop to recover Legion RAM under its current background load. It permits 256 MiB free VRAM on
 each host, 3 GiB available Desktop RAM and 1 GiB available Legion RAM,
 without the additional prefill RAM allowance. XL also permits RAM-backed
 Vulkan GPU allocations; its GPU margin uses raw free VRAM. This explicitly restores the
