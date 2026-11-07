@@ -68,11 +68,12 @@ video_game_interface/
 
 ---
 
+## Launching
+
 ### Key Proton commands
 - Always use `waitforexitandrun` (not `run`) to trigger protonfixes
 - Always pass `SteamAppId=APPID SteamGameId=APPID`
-- In launch config: `"skip_steam_wrapper": true` adds UMU_ID automatically
+- In launch config: `"skip_steam_wrapper": true` adds `UMU_ID=umu-APPID` (skips Proton's steam.exe wrapper)
 
 ### Launch config location
 - All configs in `play/launch.json` (single file)
-
