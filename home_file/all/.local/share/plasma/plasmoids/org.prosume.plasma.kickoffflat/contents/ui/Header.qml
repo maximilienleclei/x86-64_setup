@@ -73,7 +73,9 @@ PlasmaExtras.PlasmoidHeading {
                 anchors.left: parent.left
                 LayoutMirroring.enabled: kickoff.sideBarOnRight
                 height: parent.height
-                width: root.preferredNameAndIconWidth - layoutContainer.anchors.leftMargin
+                // User name and avatar are intentionally hidden.
+                visible: false
+                width: 0
 
                 KirigamiComponents.AvatarButton {
                     id: avatar
@@ -188,7 +190,6 @@ PlasmaExtras.PlasmoidHeading {
                     id: searchField
                     Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                     Layout.fillWidth: true
-                    Layout.leftMargin: kickoff.backgroundMetrics.leftPadding
                     focus: true
 
                     Binding {
