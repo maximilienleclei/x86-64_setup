@@ -1096,10 +1096,11 @@ def main():
     if args.action == 'status':
         return run_status()
     if args.action == 'profiles':
-        print(f'  {"tok/s":5} {"name":26} mtp')
+        header=f'  {"tok/s":5} {"name":26} mtp'
+        print(header)
         for index,(mode,spec) in enumerate(MANIFEST['profiles'].items()):
             if index:
-                print('---------------')
+                print('-'*len(header))
             rows=[]
             for name,(model,size) in named_presets(mode).items():
                 variant=resolve_profile(mode,name)
