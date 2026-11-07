@@ -12,25 +12,24 @@ llm start legtop --model 27b-q6 --context 46k
 llm start desktop
 llm start desktop --model flash-iq2
 llm start legion
-llm start legion --model flash-iq1
+llm start legion --model 27b-iq3xs --context 24k
 llm status
 llm stop
 llm start legtop --dry-run
 ```
 
-| Target | Model option | Context presets | MTP | Measured coding tok/s |
+| Target | Model option | Context presets | MTP by preset | Coding tok/s by preset |
 | --- | --- | --- | --- | --- |
-| desktop | `27b-iq3xs` | 112K, 84K, 56K | 2 | 37.1–69.9 |
-| desktop | `27b-iq3s` | 96K, 72K, 48K | 2 | 33.1–69.7 |
-| desktop | `27b-iq4` (default) | 56K, 42K | 2 | 26.1–34.4 |
-| desktop | `flash-q2` | 256K, 128K | 3 | 11.0–21.3 |
-| desktop | `flash-iq2` | 50K | 3 | 11.0–18.4 |
-| legion | `27b-iq3xxs` (default) | 40K, 30K | 2 | 34.1–43.3 |
-| legion | `27b-iq3xs` | 32K, 24K | 2 | 31.1–40.0 |
-| legion | `27b-iq3s` | 16K, 12K | 2 | 33.3–35.9 |
-| legion | `flash-iq1` | 128K, 64K | 3 | 10.5–18.2 |
-| legtop | `27b-q6` | 92K, 69K, 46K | 2,3 | 31.8–42.4 |
-| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6 | 21.6–27.6 |
+| desktop | `27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
+| desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
+| desktop | `27b-iq4` (default) | 56K, 42K | 2, 3 | 58.7, 67.0 |
+| desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
+| desktop | `flash-iq2` | 50K | 4 | 15.8 |
+| legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
+| legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
+| legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
+| legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
+| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
 K means 1,024 tokens, including input and output. The largest listed context
 is the default for each model. `--context` accepts only the listed presets;
@@ -38,7 +37,8 @@ arbitrary sizes and `--cut-ctx` are unavailable. Percentage aliases work only
 when the resulting size is a listed preset. Friendly names are case insensitive;
 `legtop` is the sole combined-machine target name.
 
-These ranges come from coding/edit tasks with short representative conversations,
+These figures are harmonic means of coding/edit decode speeds over two short
+representative conversations,
 with the complete context allocation present. They are not predictions of speed
 at a filled window. All retained presets passed executable coding and shell
 checks, a structured tool call, live prefix-cache reuse, and the measured
@@ -54,16 +54,18 @@ after warm-up. Legtop permits **768 MiB free Desktop VRAM** and
 Both machines still require 3 GiB available RAM. Flash presets can require extra startup RAM for prefill workspace.
 Each context has its own measured expert/FFN placement and MTP settings.
 Smaller windows can run faster; they do not simply reuse the largest placement.
-Brave and Apollo stay running. These checks provide headroom at launch rather
-than reserving memory against future application growth.
+Desktop's apps stay running. Legion's Apollo remains stopped at the user's
+request. These checks provide headroom at launch rather than reserving memory
+against future application growth.
 
-IQ4_XS tops out at a retained **192K** on legtop. The full 256K experiment
-ran below the RAM reserve; replacement 256K placements were not qualified
-at a filled window. Q4_K_XL larger contexts failed the practical requirements.
-Standalone options deliberately have distinct quant names: Desktop `flash-q2`
-is Q2_0, Desktop `flash-iq2` is IQ2_XS, and Legion `flash-iq1` is IQ1_S.
-The tested Legion Q2_0/IQ2_XS/Q2_K_XL options were too slow and are not exposed.
-Only passing sizes remain; a requested fraction can be absent after a failed test.
+The largest retained combined IQ4_XS preset is **192K**. The older filled-256K
+experiment fell below the RAM reserve; it is not a full-window qualification
+of these placements. Q4_K_XL did not meet the practical speed/headroom checks
+in this search. These are the largest retained tested presets, not a proof
+that a larger allocation cannot be mapped.
+
+Desktop `flash-q2` means Q2_0 and `flash-iq2` means IQ2_XS. No standalone Legion Flash placement qualified under the strict coding-speed floor; its 27B options remain available.
+Only passing sizes are exposed. Models remain on disk when an option is retired.
 
 Routed expert weights and the active, lazily fetched per-layer token-embedding
 lookup use CPU RAM and NVMe-backed pages as well as VRAM. Successful mmap does
@@ -166,7 +168,8 @@ file selection, a structured tool call and a cached tool follow-up. Generated
 code runs in an isolated network namespace against read-only fixtures. Version
 2 permits one check-driven correction per generated artifact, preserves both
 answers and counts the correction's full latency in task time. The version 1
-reports used first-attempt validation. A failed correction, truncated answer
+reports used first-attempt validation. Current version 5 allows complete coding,
+editing and tool responses and explicitly asks the shell task to sort basenames. A failed correction, truncated answer
 or detected server error excludes a setting
 from the task-time ranking. Finalists are tested at 8K and up to 32K occupied
 context; these are not full-window capacity tests. Raw responses retain

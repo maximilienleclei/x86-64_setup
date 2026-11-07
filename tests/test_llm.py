@@ -342,7 +342,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(line.split('; ', 1)[1].split(' / ')[0].strip(), family)
                 self.assertRegex(line, r' / [A-Z0-9_-]+ +/ MTP[1-9]; contexts: ')
         self.assertRegex(listing, r'flash-iq4[^\n]*; Qwen3\.8-Flash-Next / IQ4_XS +/ MTP6')
-        self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B +/ UD-Q6_K / MTP[1-3]')
+        self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B +/ UD-Q6_K / MTP4')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
@@ -654,7 +654,7 @@ class UnslothLegtopTests(unittest.TestCase):
         spec=llm.resolve_profile('legtop','UD-Q6_K')
         self.assertEqual(spec['context'],94208)
         self.assertEqual(llm.resolve_profile('legtop','27b-q6')['context'],94208)
-        self.assertEqual(spec['tensor_split'],'47,53')
+        self.assertEqual(spec['tensor_split'],'45,55')
         command=llm.server_command(spec)
         self.assertEqual(command[command.index('--ubatch-size')+1],'64')
         self.assertEqual(command[command.index('--batch-size')+1],'128')

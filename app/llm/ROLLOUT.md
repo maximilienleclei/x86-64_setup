@@ -1,181 +1,150 @@
-# Local inference rollout — November 6–7, 2026
+# Local inference placement tuning — November 7, 2026
 
-IQ4_XS is the combined default; Q4_K_XL did not qualify under the speed/headroom requirements. Retained presets require at least 10 measured coding tok/s,
-working code/shell/tool/cache checks, and 1 GiB VRAM plus 3 GiB available
-RAM on every participating machine. Models remain on disk when an option is retired.
+These are the best passing configurations in a bounded search on the existing
+Desktop/Legion hardware. Each context has its own measured placement and MTP
+settings. This is not a claim of a global optimum. The default combined model
+remains IQ4_XS; XL did not qualify under the practical requirements.
 
-| Target | Model option | Context presets | MTP | Measured coding tok/s |
+| Target | Model option | Context presets | MTP by preset | Coding tok/s by preset |
 | --- | --- | --- | --- | --- |
-| desktop | `27b-iq3xs` | 112K, 84K, 56K | 2 | 37.1–69.9 |
-| desktop | `27b-iq3s` | 96K, 72K, 48K | 2 | 33.1–69.7 |
-| desktop | `27b-iq4` (default) | 56K, 42K | 2 | 26.1–34.4 |
-| desktop | `flash-q2` | 256K, 128K | 3 | 11.0–21.3 |
-| desktop | `flash-iq2` | 50K | 3 | 11.0–18.4 |
-| legion | `27b-iq3xxs` (default) | 40K, 30K | 2 | 34.1–43.3 |
-| legion | `27b-iq3xs` | 32K, 24K | 2 | 31.1–40.0 |
-| legion | `27b-iq3s` | 16K, 12K | 2 | 33.3–35.9 |
-| legion | `flash-iq1` | 128K, 64K | 3 | 10.5–18.2 |
-| legtop | `27b-q6` | 92K, 69K, 46K | 2,3 | 31.8–42.4 |
-| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6 | 21.6–27.6 |
+| desktop | `27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
+| desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
+| desktop | `27b-iq4` (default) | 56K, 42K | 2, 3 | 58.7, 67.0 |
+| desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
+| desktop | `flash-iq2` | 50K | 4 | 15.8 |
+| legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
+| legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
+| legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
+| legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
+| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
-The manifest records exact per-context placement, CPU FFN layers, MTP depth,
-confidence threshold, batch sizes, memory observations and report labels.
-Tests use deterministic coding/Linux requests with thinking disabled. Each
-confirmation runs two task repetitions; a failed artifact gets at most one
-check-driven correction, with its time and original failure retained. Versions 3–4
-allow complete range-edit responses and tool-call JSON instead of truncating
-them at the earlier 500/96-token caps; context calibration is constrained to
-READY while retaining the same tool schema. This is a focused functional benchmark,
-not a general quality evaluation or a runtime throughput guarantee. Some
-2K repository-prefix cases repeatedly sorted full paths instead of the requested
-basenames; those failed attempts remain recorded. Short-conversation passes
-do not establish correctness for every longer conversation.
+K is 1,024 tokens, shared by input and output. Values in the last two columns
+follow the order of the context presets. Coding tok/s is the harmonic mean
+of code/edit decode speeds, including any permitted correction attempts.
+These are short-conversation measurements with the entire context allocated;
+they do not predict speed at a filled window.
 
-## Context occupancy and limits
+## What changed
 
-The table measures representative conversations (0, 2K or 8K initial tokens)
-with the full configured context allocated. Higher occupancy can lower decode
-speed and greatly increase cold prefill time. Final placement/depth settings
-have not all been rechecked at a filled window.
+Desktop's IQ3_XS and IQ3_S presets now keep all dense FFNs on GPU. The 56K
+IQ4_XS preset needs only its final FFN on CPU, with a smaller microbatch; the
+42K preset keeps all FFNs on GPU. This removes much of the earlier CPU
+bottleneck. IQ3_XS uses MTP4, IQ3_S MTP2, and IQ4_XS MTP2/MTP3 by context.
 
-Earlier IQ4_XS placements passed near-full 128K and 192K conversations at
-approximately 16–19 and 15–17 coding tok/s respectively. Those used MTP3
-and different CPU placement; their measurements are preserved separately in
-the manifest, and are not presented as full-window speeds of the new MTP6 presets.
+Legion's XXS presets use MTP2 with fewer CPU FFNs. Its XS/S presets benefited
+from MTP8 even when the larger draft workspace required more CPU FFNs.
+The complete coding/tool/cache suites, rather than draft acceptance alone,
+determine which settings qualify.
 
-The 256K IQ4_XS run processed 258,345 input tokens and generated correct
-code at 10.8–14.5 tok/s, but Legion available RAM fell to about 693 MiB.
-That fails the requested 3 GiB reserve. Rebalanced allocations recovered
-startup headroom, but were not qualified at a filled window; 256K is retired.
-Q4_K_XL larger contexts also fell below the practical speed/headroom requirements.
-The final 64K XL trial moved another expert layer to Desktop CPU to preserve
-Legion RAM. Its first coding generation reached only **6.75 tok/s**, so the run stopped
-and XL was excluded under the requested floor.
+Combined Q6 keeps all dense FFNs on GPU. At 92K it uses a 45,55 tensor split
+and MTP4; the lower windows use 47,53 and MTP6. The device order is Legion
+first, Desktop second, so the 16 GiB Desktop receives the larger share.
+Combined Flash uses Desktop first; its expert-placement counts must not be
+interpreted using the dense model's device order.
 
-Standalone Desktop Q2_0 reached the native 256K allocation. The tested 192K
-settings either fell below the floor or failed structured tool checks, so only
-the passing 256K/128K sizes remain; the requested 75% option is excluded. IQ2_XS is its
-largest passing tested quant at 50K; the larger Q2_K_XL trial fell to 6.85
-coding tok/s. Legion's Q2_0, IQ2_XS, Q2_K_XL and IQ1_M candidates did not
-sustain the floor. IQ1_S passed at 128K and 64K; tested 96K placements fell
-below 10 tok/s and are excluded rather than offered as an unverified 75% preset.
-These are measured choices under current application load, not mathematical
-limits on what can be memory-mapped.
+Flash searches compared GPU expert ranges, partial down projections, CPU
+expert ownership, draft cache, microbatch, MTP and CPU/RPC threads. The
+current combined context settings are recorded exactly in profiles.json.
+More GPU-resident bytes were not always faster: additional partial layers
+can add CPU/RPC overhead. Q8 draft cache and a smaller microbatch improved
+the combined IQ4_XS baseline without changing model-weight quantization.
 
-The 28.8 GB per-layer token-embedding table is an **active lazy lookup**,
-not unused data. Selected rows and CPU expert weights compete for reclaimable
-file cache. RAM+VRAM residency is not guaranteed; NVMe reads and app activity
-can change the speed materially.
+## Application headroom
 
-## Placement, MTP and GPU health
+Standalone modes require 896 MiB free GPU memory. Desktop-driven legtop
+requires 768 MiB on Desktop and 256 MiB on Legion. Both hosts require 3 GiB
+available RAM; combined Flash also budgets prefill workspace at startup.
+Desktop's apps remained running. Legion's Apollo was stopped at the user's
+request before the search and remains stopped. No other application was killed.
 
-Lower-window Flash placements use more GPU experts where the reserve permits.
-Moving selected down projections or complete expert layers to Desktop CPU
-balances Legion's smaller VRAM/RAM budget. The 27B tuner keeps attention on
-GPU and finds the smallest CPU FFN placement meeting a margin above the reserve.
-In legtop 27B mode those CPU FFNs execute on Desktop; the per-GPU tuning
-counts describe which GPU allocation they were removed from. Flash-Next
-can additionally place experts on Legion CPU through the stage RPC backend.
-MTP comparisons use task completion time and functional checks, rather than
-acceptance rate alone. A faster draft setting is rejected if it fails those checks.
+GPU startup checks deduct unresident allocations from raw free memory; the
+error now shows both figures and the required reserve. A raw reading above
+the reserve does not by itself establish a fit. These checks cannot reserve
+memory against another application's later growth.
 
-The post-recovery CUDA probe reached 2,565 MHz SM / 14,001 MHz memory,
-100% utilization and 54–58°C. The persistent 232 MHz lock was not reproduced.
-Temporary stock clock floors improved a warmed complete legtop task sequence
-by only about 1.5%; clocks and the balanced laptop profile were restored.
-Cold-versus-warm file-cache effects were substantial. The authorized AC
-keep-awake policy remains; no permanent clock lock, power increase, app kill
-or automatic GPU reset was added. See [clock investigation](LEGION_CLOCK_INVESTIGATION.md)
-and [PMU investigation](LEGION_PMU_INVESTIGATION.md).
+Available RAM includes reclaimable mmap file cache. A high available-RAM
+reading does not mean Flash expert weights are unused or fully resident.
+CPU weights and the active lazy Engram lookup compete for RAM and NVMe-backed
+pages. Both combined GGUFs have a 28.8 GB IQ4_NL per-layer embedding table;
+this search did not change it to BF16.
 
-The depth comparison covers the standalone default 27B models at their
-largest preset and combined Q6 at 92K. Other 27B contexts retain MTP2.
-These are the best passing settings in the bounded tests, not an exhaustive
-search of every depth/placement combination.
+Minimum RAM below includes startup/workload sampling. GPU values are the
+smaller post-task reading from short and occupied checks, not a continuous
+minimum or a guarantee under every future application load.
 
-Mean model-request seconds per short coding/edit/shell/tool sequence; lower is better.
+| Target | Model | Context | MTP | Coding mean (range) tok/s | Post-task free VRAM MiB | Minimum sampled available RAM GiB |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| desktop | `27b-iq3xs` | 112K | 4 | 74.3 (71.6–76.4) | D 1059 | D 27.30 |
+| desktop | `27b-iq3xs` | 84K | 4 | 74.0 (71.7–76.4) | D 2085 | D 27.08 |
+| desktop | `27b-iq3xs` | 56K | 4 | 74.2 (71.4–76.2) | D 3106 | D 27.33 |
+| desktop | `27b-iq3s` | 96K | 2 | 69.1 (68.6–69.7) | D 1300 | D 27.28 |
+| desktop | `27b-iq3s` | 72K | 2 | 69.1 (68.6–69.7) | D 2179 | D 27.11 |
+| desktop | `27b-iq3s` | 48K | 2 | 69.1 (68.6–69.6) | D 3054 | D 27.35 |
+| desktop | `27b-iq4` | 56K | 2 | 58.7 (58.6–59.0) | D 904 | D 27.30 |
+| desktop | `27b-iq4` | 42K | 3 | 67.0 (66.6–67.6) | D 1168 | D 27.14 |
+| desktop | `flash-q2` | 256K | 4 | 17.0 (10.9–21.7) | D 961 | D 27.35 |
+| desktop | `flash-q2` | 192K | 6 | 21.3 (17.1–24.1) | D 1137 | D 27.43 |
+| desktop | `flash-q2` | 128K | 6 | 24.7 (18.6–28.9) | D 1007 | D 27.43 |
+| desktop | `flash-iq2` | 50K | 4 | 15.8 (10.5–20.5) | D 1400 | D 27.44 |
+| legion | `27b-iq3xxs` | 40K | 2 | 39.5 (39.4–39.6) | L 961 | L 24.71 |
+| legion | `27b-iq3xxs` | 30K | 2 | 48.8 (48.4–49.2) | L 983 | L 24.79 |
+| legion | `27b-iq3xs` | 32K | 8 | 42.9 (36.9–50.2) | L 983 | L 25.07 |
+| legion | `27b-iq3xs` | 24K | 8 | 48.7 (42.9–55.7) | L 951 | L 24.95 |
+| legion | `27b-iq3s` | 16K | 8 | 44.1 (38.4–51.3) | L 989 | L 24.89 |
+| legion | `27b-iq3s` | 12K | 8 | 46.5 (39.2–54.0) | L 975 | L 24.85 |
+| legtop | `27b-q6` | 92K | 4 | 49.6 (47.1–52.2) | D 1115, L 941 | D 27.06, L 25.25 |
+| legtop | `27b-q6` | 69K | 6 | 54.3 (50.2–59.1) | D 2166, L 529 | D 27.04, L 25.26 |
+| legtop | `27b-q6` | 46K | 6 | 54.5 (50.3–59.4) | D 2628, L 1025 | D 27.05, L 25.24 |
+| legtop | `flash-iq4` | 192K | 6 | 25.3 (22.0–27.5) | D 3162, L 1581 | D 27.21, L 5.43 |
+| legtop | `flash-iq4` | 128K | 6 | 27.8 (25.2–29.7) | D 912, L 1645 | D 27.27, L 4.83 |
+| legtop | `flash-iq4` | 64K | 6 | 26.9 (23.1–29.9) | D 972, L 1961 | D 27.22, L 4.00 |
 
-| Target | MTP1 | MTP2 | MTP3 |
-| --- | ---: | ---: | ---: |
-| Desktop 27B IQ4 at 56K | 46.21 | 39.98 | 45.03 |
-| Legion 27B IQ3_XXS at 40K | 26.56 | 22.23 | 23.94 |
-| Legtop 27B Q6 at 92K | 39.86 | 33.00 | 30.74 |
+## Functional and occupied-context validation
 
-## Pi and caching
+A passing preset needs two full short coding/Linux/tool conversations and an
+append-only occupied conversation using the same effective server command
+and settings. Each generated Python/Bash artifact executes in an isolated
+validator. The suite checks a structured tool call and actual prefix reuse;
+occupied follow-ups require at least 90% prefix reuse. One check-driven
+correction is permitted and its time is included. Every code/edit response
+must reach 10 tok/s. Probes cannot qualify a preset.
 
-```sh
-llm start legtop
-pi                              # local by default
-pi --local
-pi --set-anthropic-key           # hidden prompt, once per host
-pi --anthropic
-pi --anthropic --model opus
-pi --providers
-```
+Dense occupied checks use 4K or 8K prefixes. Standalone Flash uses 2K and
+combined Flash 8K. Independent LRU-cache implementation requests compare
+first and repeated coding workloads. This focused benchmark is not a broad
+quality evaluation. A passing short or 8K check is not a full-window speed
+or capacity guarantee.
 
-The key is stored privately, outside model config and command arguments.
-Provider selection is explicit, with no automatic cloud fallback. No real
-Anthropic key was supplied and no paid request was made. Provider tests use
-isolated mocks for both installed SDK versions.
+Earlier IQ4_XS near-full 128K/192K measurements used MTP3 and different CPU
+placements. Their roughly 16–19 / 15–17 tok/s results remain historical
+evidence, not filled-window speeds for the new presets. The earlier 256K
+run generated at 10.8–14.5 tok/s but left only about 693 MiB available RAM
+on Legion; no replacement filled-256K placement qualified in this search.
 
-Local requests reuse live KV/recurrent/MTP prefixes; tool follow-ups check
-actual cached-token usage. Two recurrent checkpoints support bounded rewinds;
-the global slot RAM pool stays disabled. Stopping or switching models loses
-live KV. Pi session history survives and can be reprocessed; disk weight
-caching is separate from conversation caching. Persistent disk KV restoration
-for incomplete MTP state is not claimed.
+XL's best short 64K candidate passed at 10.3–15.8 tok/s, but its 8K occupied
+coding response fell to 7.76 tok/s. Other 64K layouts and the tested 128K
+layouts failed the speed or memory requirements. Fine CPU-down ownership
+and translated layer-boundary trials did not produce a qualifying replacement.
+This excludes XL from the current menu, rather than proving all possible
+placements are slow. Its files are retained.
 
-Pi adapts output and compaction budgets to the selected local context,
-including the small 12K/16K options. It recreates its missing gateway unit on
-launch. Installed coding/tool/cache checks passed on both SDK versions, including
-the small 12K preset and the final combined Flash default.
+Rechecked standalone Legion Flash incumbents also fell below the strict first/short coding floor, despite substantially faster long/warm LRU responses. Failed incumbents are excluded; see the retained presets above for any replacement that qualified.
 
-## Reproduction
+## Caching and reproduction
 
-Exact reports, commands, timings, outputs, telemetry and failed attempts:
-`/home/max/app/llm/preset-tuning`. Final per-preset summaries are versioned in
-[profiles.json](profiles.json). Deployment receipts verify installed assets
-on both hosts against their Git revision. Installed Pi session artifacts live
-under `preset-tuning/pi-validation` on the machine running the test.
+Live KV/recurrent/MTP prefixes are reused, with two recurrent checkpoints for
+bounded rewinds. Stopping or switching models discards live KV. Pi history
+can be reprocessed; RPC disk weight caching is separate. Persistent disk KV
+restoration for incomplete MTP state is not claimed.
 
-## Installed verification
+Raw reports, exact commands, generated output, failed attempts, RAM/IO/clock
+telemetry and review records are under:
+`/home/max/app/llm/preset-tuning/overnight-20261107`.
+Per-preset settings and qualification summaries are versioned in
+[profiles.json](profiles.json). The engine pins remain unchanged: the Flash
+Daniel Han revision plus protocol-78 stage patch, and the independent 27B pin.
+No new permanent clock lock, power increase or automatic GPU reset was added.
 
-Revision `d9cd8e7` installed and SHA-256 verified 24 program assets per host.
-All 25 configured presets passed installed CLI checks on each host.
-Automated validation passed: 58 LLM, 7 queue, 7 MTP and 27 Pi tests (99 total).
-
-Each real Pi session wrote and checked a Python function through tools, then
-reran its checks in a second turn with actual cached input usage:
-
-| Pi client / SDK | Backend | Second-turn cached input tokens (maximum) |
-| --- | --- | ---: |
-| legion / 1.0.2 | Legion 27B IQ3_S / 12K | 4,342 |
-| desktop / 0.87.1 | Legion 27B IQ3_S / 12K via SSH | 3,112 |
-| desktop / 0.87.1 | Legtop Flash IQ4_XS / 192K | 2,964 |
-
-The final IQ4_XS / MTP6 / 192K service is running on Desktop with a Legion
-worker and a verified Legion API tunnel. Both local API endpoints are ready.
-No Anthropic key was supplied and no paid request was made.
-
-## Revised Legion VRAM preference
-
-For Desktop-driven legtop use, the requested Legion GPU margin is now
-256 MiB. Desktop keeps its 1 GiB GPU margin; both hosts retain 3 GiB
-available RAM. Standalone modes retain the original 1 GiB GPU margin.
-Existing measurements above record the earlier policy, and this change
-alone does not alter their placements. The immediate XL recheck found
-Desktop headroom was also tight: 339 MiB with the historical 100K placement,
-30 MiB with the 6/6 balanced 100K candidate, and 131 MiB at 64K. These were
-startup rejections, not generation speed measurements.
-
-A subsequent ten-hour placement search uses an 896 MiB Desktop/standalone
-VRAM floor, 256 MiB on Legion during legtop, and the same 3 GiB RAM reserve.
-
-The combined search subsequently permits 768 MiB free Desktop VRAM, while
-standalone modes remain at 896 MiB and Legion keeps its 256 MiB combined
-minimum. The smallest XL down projection is approximately 600 MiB, so GPU placement
-changes have coarse memory steps. This permits testing layouts slightly below
-the original margin, within the requested tolerance. The launcher also deducts
-unresident GPU allocations from raw free VRAM; a raw reading above the minimum
-alone does not establish a fit. Final retained layouts still require
-post-workload headroom and functional validation.
+Pi remains local by default, with explicit `--anthropic` selection and private
+key entry through `--set-anthropic-key`. No real Anthropic key was supplied
+and no paid request was made.
