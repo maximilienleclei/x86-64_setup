@@ -238,3 +238,17 @@ warm coding repeat passed at 15.46 tok/s. A follow-up reused 249 of 268
 prompt tokens. Legion had about 1.62 GiB available RAM afterward. These are
 short smoke measurements, not a reproduction of the historical filled-100K
 coding task. Installed CLI output confirms `legtop: default flash-q4`.
+
+## Profile listing and memory observations
+
+`llm profiles` now prints compact sizes such as `40K`, without duplicate raw
+token counts, and a measured speed beside every context choice. Qualified
+short coding/edit rates use their harmonic mean. Restored XL retains separate
+first/warm smoke labels; missing measurements display `unmeasured`.
+
+[Memory observations for all 28 current presets](MEMORY_PROFILES.md) report
+system GPU memory in use and available RAM. The GPU readings include other
+apps; available RAM includes reclaimable mapped-weight cache. A clean
+model-only physical-RAM figure was not captured consistently, so process RSS
+or total-minus-available is not presented as that figure. The XL row is a
+later live snapshot of its restored placement.

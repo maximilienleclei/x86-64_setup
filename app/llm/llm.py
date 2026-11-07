@@ -11,11 +11,13 @@ import socket
 import hashlib
 import json
 import importlib.util
+import math
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import statistics
 import sys
 import time
 import urllib.request
@@ -50,6 +52,22 @@ def context_presets(profile):
 
 def context_label(size):
     return f'{size / 1024:g}K'
+
+
+def measured_speed_label(validation):
+    """Keep current smoke timings distinct from full-suite coding measurements."""
+    validation=validation or {}
+    def valid(values):
+        return bool(values) and all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in values)
+    smoke=validation.get('restoration_smoke',{})
+    pair=[smoke.get('first_short_coding_tps'),smoke.get('warm_short_coding_tps')]
+    if valid(pair):
+        return f'{pair[0]:.1f} first / {pair[1]:.1f} warm tok/s (smoke)'
+    rates=validation.get('coding_tps',[])
+    if not valid(rates):
+        return 'unmeasured'
+    prefix='' if validation.get('benchmark_version',0)>=5 else 'historical '
+    return f'{prefix}{statistics.harmonic_mean(rates):.1f} tok/s'
 
 
 def vram_reserve(profile, host):
@@ -1057,9 +1075,12 @@ def main():
                 for size in context_presets(profile):
                     variant=resolve_profile(mode,model,context=size)
                     variant_depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
-                    presets.append(context_label(size)+(f' (MTP{variant_depth})' if variant_depth!=depth else ''))
+                    validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
+                    speed=measured_speed_label(validation)
+                    presets.append(context_label(size)+(f' (MTP{variant_depth})' if variant_depth!=depth else '')+f' [{speed}]')
                 presets=', '.join(presets)
-                print(f'  {MODEL_NAMES[mode][model]:12} {context_label(context):>7} ({context:7,} tokens); {details}; contexts: {presets}{default_note}')
+                print(f'  {MODEL_NAMES[mode][model]:12} {context_label(context):>7}; {details}; contexts: {presets}{default_note}')
+        print('Speeds: recorded short-coding decode, not a filled-window guarantee. XL first/warm rates are short smoke tests.')
         return
     profile = resolve_profile(args.mode, args.model)
     if args.context is not None:

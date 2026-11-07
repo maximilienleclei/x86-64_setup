@@ -102,6 +102,29 @@ class ProfileTests(unittest.TestCase):
             llm.main()
         self.assertIn('64K (MTP6)',output.getvalue())
 
+    def test_profiles_displays_each_contexts_speed_without_raw_token_counts(self):
+        tuning={'IQ3_XS':{'114688':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
+                          '86016':{'validation':{'benchmark_version':5,'coding_tps':[20,40]}}}}
+        output=io.StringIO()
+        with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning), \
+             patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
+            llm.main()
+        text=output.getvalue()
+        self.assertIn('112K [13.3 tok/s]',text)
+        self.assertIn('84K [26.7 tok/s]',text)
+        self.assertIn('56K [unmeasured]',text)
+        self.assertNotIn('114,688',text)
+        self.assertNotIn(' tokens)',text)
+
+    def test_speed_labels_distinguish_restored_smoke_and_invalid_measurements(self):
+        validation={'coding_tps':[13.79],'restoration_smoke':{
+            'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}}
+        self.assertEqual(llm.measured_speed_label(validation),'10.4 first / 15.5 warm tok/s (smoke)')
+        self.assertEqual(llm.measured_speed_label({'coding_tps':[13.79]}),'historical 13.8 tok/s')
+        for values in ([],[0],[10,float('nan')],[float('inf')],[-1],[True]):
+            with self.subTest(values=values):
+                self.assertEqual(llm.measured_speed_label({'coding_tps':values}),'unmeasured')
+
     def test_cpu_output_override_is_separate_from_flash_draft_device(self):
         for mode,model in [('desktop','flash-q2'),('legion','flash-iq1'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
             with self.subTest(mode=mode,model=model):
@@ -636,7 +659,7 @@ class ControllerTests(unittest.TestCase):
         writes=[]
         with patch.object(wrappers,'build_path',side_effect=lambda x:x), patch.object(wrappers,'write_file',side_effect=lambda p,t,mode:writes.append((p,t,mode))):
             wrappers._install_llm_wrapper()
-        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md','/usr/local/lib/arch-setup-llm/ROLLOUT.md', *{'/usr/local/lib/arch-setup-llm/'+name for name in ['flash_profiles.py','flash_next_trial.py','stage_rpc/build.py','stage_rpc/ggml-stage-v1.patch','stage_rpc/smoke.cpp','stage_rpc/stage_codec_smoke.cpp','stage_rpc/vulkan_staging_smoke.cpp']}})
+        self.assertEqual({p for p,_,_ in writes},{'/usr/local/bin/llm','/usr/local/lib/arch-setup-llm/llm.py','/usr/local/lib/arch-setup-llm/profiles.json','/usr/local/lib/arch-setup-llm/engine_setup.py','/usr/local/lib/arch-setup-llm/README.md','/usr/local/lib/arch-setup-llm/ROLLOUT.md','/usr/local/lib/arch-setup-llm/MEMORY_PROFILES.md', *{'/usr/local/lib/arch-setup-llm/'+name for name in ['flash_profiles.py','flash_next_trial.py','stage_rpc/build.py','stage_rpc/ggml-stage-v1.patch','stage_rpc/smoke.cpp','stage_rpc/stage_codec_smoke.cpp','stage_rpc/vulkan_staging_smoke.cpp']}})
 
 
 if __name__ == '__main__':
