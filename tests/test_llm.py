@@ -92,12 +92,13 @@ class ProfileTests(unittest.TestCase):
             llm.server_command(profile)
 
     def test_context_tuning_applies_only_to_selected_model_and_context(self):
+        desktop_depth=llm.resolve_profile('desktop','flash-q2')['mtp_depth']
         tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':4,'threads':6}}}}
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
             tuned=llm.resolve_profile('legtop','flash-iq4',context=65536)
             self.assertEqual((tuned['mtp_depth'],tuned['threads']), (4,6))
             self.assertEqual(llm.resolve_profile('legtop','flash-iq4',context=131072)['mtp_depth'],3)
-            self.assertEqual(llm.resolve_profile('desktop','flash-q2')['mtp_depth'],3)
+            self.assertEqual(llm.resolve_profile('desktop','flash-q2')['mtp_depth'],desktop_depth)
             tuning['IQ4_XS']['65536']['settings']['context']=1
             with self.assertRaisesRegex(ValueError,'Unsupported context tuning'):
                 llm.resolve_profile('legtop','flash-iq4',context=65536)
@@ -105,11 +106,11 @@ class ProfileTests(unittest.TestCase):
     def test_prefill_workspace_budget_is_scoped_to_the_selected_context(self):
         tuning={'IQ4_XS':{'196608':{'settings':{'prefill_ram_mib':{'legion':2816}}}}}
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
-            self.assertEqual(llm.resolve_profile('legtop','flash-iq4')['prefill_ram_mib'],{'legion':2816})
+            self.assertEqual(llm.resolve_profile('legtop','flash-iq4',context=196608)['prefill_ram_mib'],{'legion':2816})
             self.assertNotIn('prefill_ram_mib',llm.resolve_profile('legtop','flash-iq4',context=65536))
             tuning['IQ4_XS']['196608']['settings']['prefill_ram_mib']={'legion':-1}
             with self.assertRaisesRegex(ValueError,'Prefill RAM budgets'):
-                llm.resolve_profile('legtop','flash-iq4')
+                llm.resolve_profile('legtop','flash-iq4',context=196608)
 
     def test_cuda_preflight_rejects_cached_smi_success_without_cuda_device(self):
         for state in ({'init':100,'enumerate':None,'devices':0},
@@ -142,7 +143,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertNotIn('--tensor-split',args)
                 self.assertEqual(args[args.index('--device')+1],device)
                 self.assertEqual(args[args.index('--spec-draft-device')+1],device)
-                self.assertEqual(args[args.index('--spec-draft-n-max')+1],'3')
+                self.assertEqual(args[args.index('--spec-draft-n-max')+1],str(profile['mtp_depth']))
                 self.assertIn('00001-of-00003.gguf',args[args.index('--model')+1])
                 self.assertIn('=CPU',args[args.index('--override-tensor')+1])
                 self.assertEqual(llm.flash_profiles().environment('server',profile)['GGML_RPC_STAGE'],'0')
@@ -238,6 +239,8 @@ class ProfileTests(unittest.TestCase):
 
     def test_gpu_and_context_flags(self):
         profile = llm.resolve_profile('legtop','IQ4_XS',context=131072)
+        profile.update(mtp_depth=6,batch=512,microbatch=256,
+                       placement={'gpu_expert_layers':[5,5],'local_expert_layers':[47]})
         args = llm.server_command(profile)
         for flag, value in {'--ctx-size':'131072','--fit':'off','--n-gpu-layers':'99',
                             '--tensor-split':'25,24,0','--spec-draft-n-max':'6',
@@ -325,7 +328,8 @@ class ProfileTests(unittest.TestCase):
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
-        profile=llm.resolve_profile('legtop')
+        profile=llm.resolve_profile('legtop','flash-iq4')
+        profile['placement']={'gpu_expert_layers':[6,6],'local_expert_layers':[47]}
         args=llm.server_command(profile)
         self.assertEqual(args[args.index('--port')+1], '8080')
         self.assertEqual(args[args.index('--alias')+1], 'qwen-desktop-legion')
@@ -349,7 +353,7 @@ class ProfileTests(unittest.TestCase):
     def test_cpu_down_projections_can_change_host_without_moving_gate_up(self):
         import re
         profile=llm.resolve_profile('legtop','flash-iq4',context=65536)
-        profile['placement']={**profile['placement'],'cpu_expert_down_layers':[19,29,30],
+        profile['placement']={'gpu_expert_layers':[6,6],'cpu_expert_down_layers':[19,29,30],
                               'local_expert_down_layers':[29],'remote_expert_down_layers':[19]}
         args=llm.server_command(profile)
         rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
