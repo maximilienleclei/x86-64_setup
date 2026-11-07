@@ -48,7 +48,7 @@ for rejected settings and occupied-context evidence.
 
 ## Context and application headroom
 
-Standalone modes reserve **1 GiB VRAM and 3 GiB available RAM per host**
+Standalone modes reserve **896 MiB VRAM and 3 GiB available RAM per host**
 after warm-up. Legtop keeps the same Desktop margin but permits just
 **256 MiB free VRAM on Legion**, as requested for Desktop-driven use.
 Both machines still require 3 GiB available RAM. Flash presets can require extra startup RAM for prefill workspace.
@@ -198,7 +198,7 @@ Private jobs can override placement, MTP depth/confidence, threads and
 draft-cache precision. `cpu_ffn_layers` permits explicit 27B feed-forward
 weights on CPU while retaining GPU attention. This is an experimental
 placement option, not an automatic fallback. Each job requires at least
-1 GiB VRAM and 3 GiB available RAM at startup. A standalone Flash capacity
+896 MiB VRAM and 3 GiB available RAM at startup (256 MiB VRAM on Legion for legtop). A standalone Flash capacity
 trial can use `capacity_trial: true` to investigate contexts beyond the
 provisional public ceiling, up to the model's native 256K limit. These
 experiments do not expose arbitrary contexts in the user-facing CLI.

@@ -908,7 +908,7 @@
           ]
         }
       },
-      "reserve_vram_mib": 1024,
+      "reserve_vram_mib": 896,
       "reserve_ram_mib": 3072,
       "context_presets": {
         "27B": [
@@ -1262,7 +1262,7 @@
           }
         }
       },
-      "notes": "Desktop-driven legtop permits 256 MiB free Legion VRAM; Desktop still requires 1024 MiB, and both hosts require 3072 MiB available RAM. Existing measurements predate this policy change; placements remain explicitly selected.",
+      "notes": "Placement search targets 896 MiB free Desktop VRAM and 256 MiB free Legion VRAM for Desktop-driven legtop. Both hosts retain 3072 MiB available RAM. Standalone modes use 896 MiB VRAM. Existing validation records retain their original measured margins.",
       "reserve_vram_mib_by_host": {
         "legion": 256
       }
@@ -1275,7 +1275,7 @@
     "microbatch": 128,
     "parallel": 1,
     "vision": false,
-    "reserve_mib": 1024,
+    "reserve_mib": 896,
     "reserve_ram_mib": 3072
   },
   "measured_at": "2026-11-07",

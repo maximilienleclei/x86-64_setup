@@ -163,4 +163,10 @@ For Desktop-driven legtop use, the requested Legion GPU margin is now
 256 MiB. Desktop keeps its 1 GiB GPU margin; both hosts retain 3 GiB
 available RAM. Standalone modes retain the original 1 GiB GPU margin.
 Existing measurements above record the earlier policy, and this change
-alone does not alter their placements. XL is being rechecked under the revised limit.
+alone does not alter their placements. The immediate XL recheck found
+Desktop headroom was also tight: 339 MiB with the historical 100K placement,
+30 MiB with the 6/6 balanced 100K candidate, and 131 MiB at 64K. These were
+startup rejections, not generation speed measurements.
+
+A subsequent ten-hour placement search uses an 896 MiB Desktop/standalone
+VRAM floor, 256 MiB on Legion during legtop, and the same 3 GiB RAM reserve.

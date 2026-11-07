@@ -32,7 +32,7 @@ class QueueFailureTests(unittest.TestCase):
                 queue.experiment({**job,'mode':mode,'model':model,'context':65536 if mode=='legtop' else 57344})
 
     def test_fast_workload_is_rejected_if_it_consumes_app_headroom(self):
-        for free,expected in ((900,False),(1400,True)):
+        for free,expected in ((880,False),(900,True),(1400,True)):
             with self.subTest(free=free),tempfile.TemporaryDirectory() as folder:
                 root=Path(folder);(root/'server.log').write_text('')
                 host=MagicMock()
@@ -51,8 +51,8 @@ class QueueFailureTests(unittest.TestCase):
                 self.assertEqual(report['speed_floor_passed'],expected)
 
     def test_dense_placement_search_keeps_only_required_cpu_layers(self):
-        for mode,expected in [('desktop',list(range(58,64))),
-                              ('legtop',list(range(61,64)))]:
+        for mode,expected in [('desktop',list(range(60,64))),
+                              ('legtop',[63])]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 job={'label':'dense','mode':mode,'model':'27b-iq4' if mode=='desktop' else '27b-q6',
                      'context':57344 if mode=='desktop' else 94208,'phase':'screen','auto_cpu_ffn':True}

@@ -20,7 +20,10 @@ def auto_ffn_experiment(job):
     profile=llm.resolve_profile(job['mode'],job['model'])
     if profile.get('engine')=='flash-next':raise ValueError('Automatic FFN tuning is only for 27B profiles.')
     names=['legion','desktop'] if job['mode']=='legtop' else [job['mode']]
-    counts={name:0 for name in names};trials=[];fault=None
+    previous=profile.get('cpu_ffn_layers',[])
+    counts={name:sum((layer<32 if name=='legion' else layer>=32) for layer in previous)
+            if job['mode']=='legtop' else len(previous) for name in names}
+    trials=[];fault=None
     def trial(candidate):
         nonlocal fault
         layers=[]
@@ -39,11 +42,11 @@ def auto_ffn_experiment(job):
                  'out_of_device_memory','memory allocation','insufficient free vram','residency','allocations spilled'))):
             fault=result
         return not result.get('error') and all(
-            free[name] >= llm.vram_reserve(profile, name) + 128 for name in names),child
+            free[name] >= llm.vram_reserve(profile, name) + 64 for name in names),child
     ok,chosen=trial(counts)
     if not ok and not fault:
         for seed in (8,16,24,32):
-            counts={name:seed for name in names};ok,chosen=trial(counts)
+            counts={name:max(seed,counts[name]) for name in names};ok,chosen=trial(counts)
             if ok or fault:break
     if ok:
         for name in names:
@@ -115,7 +118,7 @@ def experiment(job):
         if not profile.get('single_host') or profile.get('engine')!='flash-next' or quant not in llm.flash_profiles().trial().MODEL_SHARDS:
             raise ValueError('Quant trials require a supported standalone Flash-Next quant.')
         profile['model']=quant
-    profile.setdefault('reserve_vram_mib',1024)
+    profile.setdefault('reserve_vram_mib',llm.MANIFEST['settings']['reserve_mib'])
     profile.setdefault('reserve_ram_mib',3072)
     for key in ('placement','mtp_depth','mtp_p_min','threads','threads_batch','rpc_threads','draft_cache','cpu_ffn_layers','batch','microbatch','cpu_output','prefill_ram_mib','cuda_graphs'):
         if key in job:profile[key]=job[key]
@@ -139,7 +142,8 @@ def experiment(job):
         if job['phase']!='allocation':
             log_start=llm.ROOT.joinpath('server.log').stat().st_size if profile['server_host']=='desktop' else None
             report['cases'],report['gpu_samples']=sweep.suite(job['mode'],job.get('occupied',0),
-                repetitions=1 if job['phase']=='screen' else 2,minimum_tps=10)
+                repetitions=job.get('repetitions',1 if job['phase']=='screen' else 2),
+                minimum_tps=0 if job.get('collect_below_floor') else 10)
             if log_start is not None:
                 with llm.ROOT.joinpath('server.log').open() as stream:stream.seek(log_start);log=stream.read()
             else:log=llm.Host(profile['server_host']).call('log')
