@@ -5,7 +5,7 @@ def _setup_weather_widget_repair(hostname: HostName) -> None:
     weather_script = r'''#!/bin/bash
 set -u
 
-# Show the weather as a standalone panel widget right of the clock, so the
+# Show the weather as a standalone panel widget left of the clock, so the
 # temperature is printed next to the icon instead of as a badge covering it.
 read -r -d '' plasma_script <<'PLASMA_SCRIPT' || true
 const weatherWidget = "org.kde.plasma.weather";
@@ -94,17 +94,17 @@ wait_for_plasmashell() {
     return 1
 }
 
-# Plasma appends new panel widgets, so move the weather widget right after the
+# Plasma appends new panel widgets, so move the weather widget in front of the
 # clock while plasmashell is stopped. A running shell would write its own
 # in-memory order back over the file on exit.
-place_weather_after_anchor() {
+place_weather_before_anchor() {
     local panel_id=$1 anchor_id=$2 weather_id=$3 status=$4
     local current items=() ordered=() item
 
     current="$(/usr/bin/kreadconfig6 --file "$applets_config" \
         --group Containments --group "$panel_id" --group General \
         --key AppletOrder)"
-    if [[ "$status" == "ok" && ";$current;" == *";$anchor_id;$weather_id;"* ]]; then
+    if [[ "$status" == "ok" && ";$current;" == *";$weather_id;$anchor_id;"* ]]; then
         return 0
     fi
 
@@ -115,8 +115,8 @@ place_weather_after_anchor() {
     IFS=';' read -ra items <<< "$current"
     for item in "${items[@]}"; do
         [[ "$item" == "$weather_id" ]] && continue
-        ordered+=("$item")
         [[ "$item" == "$anchor_id" ]] && ordered+=("$weather_id")
+        ordered+=("$item")
     done
     /usr/bin/kwriteconfig6 --file "$applets_config" \
         --group Containments --group "$panel_id" --group General \
@@ -131,7 +131,7 @@ for attempt in {1..90}; do
         2>/dev/null || true)"
     if [[ "$state" == configured:* ]]; then
         IFS=: read -r _ panel_id anchor_id weather_id status <<< "$state"
-        if ! place_weather_after_anchor \
+        if ! place_weather_before_anchor \
             "$panel_id" "$anchor_id" "$weather_id" "$status"; then
             echo "Could not reload Plasma after configuring the Toronto weather widget" >&2
             exit 1
