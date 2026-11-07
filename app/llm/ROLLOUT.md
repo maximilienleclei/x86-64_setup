@@ -15,6 +15,7 @@ remains IQ4_XS; XL did not qualify under the practical requirements.
 | legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
 | legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
 | legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
+| legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
 | legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
@@ -92,6 +93,9 @@ minimum or a guarantee under every future application load.
 | legion | `27b-iq3xs` | 24K | 8 | 48.7 (42.9–55.7) | L 951 | L 24.95 |
 | legion | `27b-iq3s` | 16K | 8 | 44.1 (38.4–51.3) | L 989 | L 24.89 |
 | legion | `27b-iq3s` | 12K | 8 | 46.5 (39.2–54.0) | L 975 | L 24.85 |
+| legion | `flash-iq1` | 96K | 3 | 14.8 (11.1–33.9) | L 1057 | L 24.67 |
+| legion | `flash-iq1` | 64K | 2 | 14.9 (14.0–16.8) | L 941 | L 24.79 |
+| legion | `flash-iq1` | 50K | 3 | 18.6 (15.8–21.0) | L 1103 | L 24.63 |
 | legtop | `27b-q6` | 92K | 4 | 49.6 (47.1–52.2) | D 1115, L 941 | D 27.06, L 25.25 |
 | legtop | `27b-q6` | 69K | 6 | 54.3 (50.2–59.1) | D 2166, L 529 | D 27.04, L 25.26 |
 | legtop | `27b-q6` | 46K | 6 | 54.5 (50.3–59.4) | D 2628, L 1025 | D 27.05, L 25.24 |
@@ -129,6 +133,8 @@ This excludes XL from the current menu, rather than proving all possible
 placements are slow. Its files are retained.
 
 Rechecked standalone Legion Flash incumbents also fell below the strict first/short coding floor, despite substantially faster long/warm LRU responses. Failed incumbents are excluded; see the retained presets above for any replacement that qualified.
+
+The all-GPU Q6 stock-memory-clock A/B/A check measured auto-before: 49.0 tok/s, high: 48.5 tok/s, auto-after: 49.2 tok/s. Locking 14,001 MHz did not improve throughput; automatic clocks were restored. No sustained low-clock failure was detected during the search.
 
 ## Caching and reproduction
 

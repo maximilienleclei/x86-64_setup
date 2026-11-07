@@ -12,7 +12,7 @@ llm start legtop --model 27b-q6 --context 46k
 llm start desktop
 llm start desktop --model flash-iq2
 llm start legion
-llm start legion --model 27b-iq3xs --context 24k
+llm start legion --model flash-iq1
 llm status
 llm stop
 llm start legtop --dry-run
@@ -28,6 +28,7 @@ llm start legtop --dry-run
 | legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
 | legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
 | legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
+| legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
 | legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
@@ -64,7 +65,7 @@ of these placements. Q4_K_XL did not meet the practical speed/headroom checks
 in this search. These are the largest retained tested presets, not a proof
 that a larger allocation cannot be mapped.
 
-Desktop `flash-q2` means Q2_0 and `flash-iq2` means IQ2_XS. No standalone Legion Flash placement qualified under the strict coding-speed floor; its 27B options remain available.
+Desktop `flash-q2` means Q2_0 and `flash-iq2` means IQ2_XS. Legion `flash-iq1` means IQ1_S. Its current qualifying sizes are listed above.
 Only passing sizes are exposed. Models remain on disk when an option is retired.
 
 Routed expert weights and the active, lazily fetched per-layer token-embedding
