@@ -48,10 +48,10 @@ llm start legtop --dry-run
 K means 1,024 tokens, including input and output. The largest listed context
 is the default when selecting a legacy base-model name. Prefer a complete
 name from `llm profiles`, e.g. `llm start desktop --model 27b-iq3xs-84k`.
-Base-model names and `--context` remain supported for older scripts; a named
-preset cannot be combined with `--context`. Both forms accept only listed presets;
-arbitrary sizes and `--cut-ctx` are unavailable. Percentage aliases work only
-when the resulting size is a listed preset. Friendly names are case insensitive;
+Base-model names remain supported and select their default context.
+Choose other context sizes through the complete `--model` preset name;
+`--context`, percentage aliases, arbitrary sizes and `--cut-ctx` are unavailable.
+Friendly names are case insensitive;
 `legtop` is the sole combined-machine target name.
 
 These figures are harmonic means of coding/edit decode speeds over two short

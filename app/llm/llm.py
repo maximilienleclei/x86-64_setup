@@ -1062,7 +1062,6 @@ def main():
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
     start.add_argument('mode', choices=list(MANIFEST['profiles']))
     start.add_argument('--model', metavar='PRESET', help='Model/context preset, e.g. 27b-iq3xs-84k. Run llm profiles for choices and defaults. Legacy base-model names remain accepted.')
-    start.add_argument('--context', metavar='PRESET', help='Legacy fixed context selector for base-model names; named --model presets already select context. Percentage aliases such as 75%% must select a supported context.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     commands.add_parser('profiles', help='List available models, defaults and context presets')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
@@ -1103,20 +1102,7 @@ def main():
                 print(f'  {label:{width}} {name:18} (MTP{depth})')
         print('Speeds: fastest first per machine; unmeasured last. Recorded short-coding decode, not a filled-window guarantee. XL uses its warm smoke measurement.')
         return
-    if args.context is not None and named_preset_choice(args.mode,args.model):
-        parser.error('A named --model preset already selects context; omit --context.')
     profile = resolve_profile(args.mode, args.model)
-    if args.context is not None:
-        presets = context_presets(profile)
-        if args.context in ('100%', '75%', '50%', '25%'):
-            context = (profile['ceiling'] * int(args.context[:-1]) // 100) // 256 * 256
-        else:
-            try:context = tokens(args.context)
-            except argparse.ArgumentTypeError as error:parser.error(str(error))
-        if context not in presets:
-            choices = ', '.join(context_label(size).lower() for size in presets)
-            parser.error(f'{args.mode}/{model_label(profile)} context presets: {choices}')
-        profile = resolve_profile(args.mode, args.model, context=context)
     if args.dry_run:
         print(json.dumps({'profile': profile, 'command': server_command(profile)}, indent=2))
         return

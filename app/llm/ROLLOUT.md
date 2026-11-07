@@ -258,7 +258,8 @@ later live snapshot of its restored placement.
 Each entry from `llm profiles` is now directly selectable with `--model`,
 for example `llm start desktop --model 27b-iq3xs-84k`. Each name resolves to
 the same context-specific placement, MTP and memory policy as before. Names
-without the final `k` are accepted as aliases. Legacy base-model/context
-arguments remain supported; a full named preset cannot also use `--context`.
+without the final `k` are accepted as aliases. Legacy base-model names remain
+supported for their default context. The separate `--context` option has been
+removed; context selection uses the complete named model preset.
 Desktop's default is now `27b-iq3xs-112k` at the user's request. Legion's and
 legtop's defaults remain `27b-iq3xxs-40k` and `flash-q4-100k`.
