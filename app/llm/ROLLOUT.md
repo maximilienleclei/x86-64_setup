@@ -216,3 +216,10 @@ measured policies. This restoration is an explicit exception to the overnight
 strict speed/headroom qualification, not a new claim that it passed that
 suite. See [the historical 100K test](XL_100K_TRIAL.md) and
 [the warm coding repeat](100K_LIGHT_TRIAL.md).
+
+The restored XL profile also explicitly permits Vulkan GPU paging/host-backed
+allocations. Its first modern-launcher attempt had 453 MiB raw free Desktop
+VRAM and 1,804 MiB unresident GPU allocations, and was rejected by the newer
+residency deduction. Only XL now checks its 256 MiB GPU floor against raw free
+VRAM, preserving the older host-memory allowance. Other profiles keep the
+unresident-allocation deduction.

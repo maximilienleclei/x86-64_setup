@@ -63,7 +63,8 @@ against future application growth.
 **Restored XL exception:** `flash-q4` uses the November 5 placement at 100K,
 MTP3, F16 draft cache and microbatch 256. It permits 256 MiB free VRAM on
 each host, 3 GiB available Desktop RAM and 1 GiB available Legion RAM,
-without the additional prefill RAM allowance. This explicitly restores the
+without the additional prefill RAM allowance. XL also permits RAM-backed
+Vulkan GPU allocations; its GPU margin uses raw free VRAM. This explicitly restores the
 older, tighter memory regime; its historical measured Legion RAM margin
 was about 1.4–2 GiB. This model is exempt from the overnight strict short-task
 qualification at the user’s request. IQ4_XS and 27B keep their tuned policies.

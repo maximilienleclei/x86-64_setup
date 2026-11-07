@@ -43,7 +43,7 @@ class ProfileTests(unittest.TestCase):
         for desktop_free,legion_free,unresident,accepted,model,legion_ram in [(1500,400,0,True,'flash-iq4',16384),(740,400,0,False,'flash-iq4',16384),
                                                            (1500,200,0,False,'flash-iq4',16384),(1500,400,700,True,'flash-iq4',16384),
                                                            (1500,400,800,False,'flash-iq4',16384),
-                                                           (1500,400,0,True,'flash-q4',1200),(1500,400,0,False,'flash-q4',900)]:
+                                                           (1500,400,0,True,'flash-q4',1200),(1500,400,1804,True,'flash-q4',1200),(1500,400,0,False,'flash-q4',900)]:
             with self.subTest(desktop=desktop_free,legion=legion_free,unresident=unresident):
                 saves=[]
                 class FakeHost:
@@ -86,6 +86,8 @@ class ProfileTests(unittest.TestCase):
         p=llm.resolve_profile('legtop','flash-q4')
         self.assertEqual((p['context'],p['mtp_depth'],p['draft_cache'],p['microbatch']),(102400,3,'f16',256))
         self.assertEqual(p['placement'],{'gpu_expert_layers':[7,6],'cpu_expert_down_layers':[18,29,30],'local_expert_layers':[47]})
+        self.assertTrue(p['allow_gpu_paging'])
+        self.assertFalse(llm.resolve_profile('legtop','flash-iq4').get('allow_gpu_paging',False))
         self.assertEqual([llm.ram_reserve(p,h) for h in ['desktop','legion']],[3072,1024])
         self.assertEqual([llm.vram_reserve(p,h) for h in ['desktop','legion']],[256,256])
         self.assertEqual(llm.ram_reserve(llm.resolve_profile('legtop','flash-iq4'),'legion'),3072)

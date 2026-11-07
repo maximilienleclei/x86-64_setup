@@ -96,10 +96,14 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
                'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
-               'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host'}
+               'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host', 'allow_gpu_paging'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
+    paging=profile.get('allow_gpu_paging',False)
+    if type(paging) is not bool or paging and (profile.get('engine')!='flash-next'
+            or profile['server_host']!='desktop' or not profile.get('allow_host_memory')):
+        raise ValueError('GPU paging requires an explicitly configured Desktop Flash host-memory profile.')
     if 'tensor_split' in settings:
         try:parts=[float(value) for value in profile['tensor_split'].split(',')]
         except (AttributeError,ValueError):parts=[]
@@ -914,7 +918,7 @@ def run_start(profile):
                     unresident = residency.get('unresident_mib', 0) if name == 'desktop' else 0
                     reserve = vram_reserve(profile, name)
                     raw_free = (gpu or {}).get('free_mib', 0)
-                    effective_free = raw_free - unresident
+                    effective_free = raw_free - (0 if profile.get('allow_gpu_paging') else unresident)
                     if not gpu or effective_free < reserve:
                         raise RuntimeError(f'{name}: insufficient free VRAM ({effective_free:.0f} MiB free after pending GPU allocations; {raw_free:.0f} MiB raw free, {unresident:.0f} MiB unresident, {reserve} MiB required). Choose a smaller context preset or model; no automatic fallback was applied.')
             for _ in range(20):

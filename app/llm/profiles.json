@@ -2126,7 +2126,8 @@
               "reserve_ram_mib_by_host": {
                 "desktop": 3072,
                 "legion": 1024
-              }
+              },
+              "allow_gpu_paging": true
             },
             "validation": {
               "date": "2026-11-05",
