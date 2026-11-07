@@ -596,22 +596,8 @@ def check_engine(role, profile=None):
 
 
 def update_pi(profile):
-    path = Path('/home/max/app/pi/config/models.json')
-    if not path.exists():
-        return False
-    data = json.loads(path.read_text())
-    models = data['providers']['local']['models']
-    selected = next((m for m in models if m['id'] == 'qwen-desktop-legion'), None)
-    if selected is None:
-        raise RuntimeError('Pi local model ID is missing; configuration was not replaced.')
-    backup = ROOT / 'pi-models-before-llm.json'
-    if not backup.exists():
-        atomic_json(backup, data)
-    family = 'Qwen3.8 Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8 27B'
-    selected.update(name=f'{family} {profile["model"]} | {profile["mode"]} | MTP{profile.get("mtp_depth", 2)} | {profile["context"] // 1024}K',
-                    contextWindow=profile['context'], maxTokens=min(8192, profile['context'] // 4))
-    atomic_json(path, data)
-    return True
+    """Pi lists every preset itself and the gateway switches on first use; nothing to publish."""
+    return False
 
 
 def agent(action, data):
@@ -999,7 +985,7 @@ def run_start(profile):
                         raise RuntimeError(f'{name}: insufficient application RAM headroom ({memory["available_mib"]:.0f} MiB available; {required} MiB needed including {workspace} MiB of prefill workspace).')
             for name in profile['hosts']:
                 hosts[name].call('save', profile)
-            print('Ready: http://127.0.0.1:8080/ — Pi configuration updated if installed. Start a new Pi session after switching.', flush=True)
+            print('Ready: http://127.0.0.1:8080/ — Pi selects presets from /model and switches on its first message.', flush=True)
         except BaseException:
             for host in hosts.values():
                 try:
@@ -1047,6 +1033,23 @@ def run_status():
             print(f'{name}: unavailable ({error})')
 
 
+def profile_groups():
+    """Selectable presets per machine, fastest first; unmeasured presets last."""
+    groups=[]
+    for mode,spec in MANIFEST['profiles'].items():
+        rows=[]
+        for name,(model,size) in named_presets(mode).items():
+            variant=resolve_profile(mode,name)
+            validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
+            speed,_=measured_speed_summary(validation)
+            rows.append({'name':name,'mode':mode,'model':MODEL_NAMES[mode][model],'context':variant['context'],
+                         'mtp':variant.get('mtp_depth',MANIFEST['settings']['mtp_depth']),
+                         'tps':speed if math.isfinite(speed) else None,
+                         'engine':variant.get('engine')})
+        groups.append(sorted(rows,key=lambda row:-(row['tps'] if row['tps'] is not None else -math.inf)))
+    return groups
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1].startswith('_'):
         operation = sys.argv[1]
@@ -1071,7 +1074,9 @@ def main():
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
     start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required full preset, e.g. desktop-27b-iq3xs-84k. Run llm profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
-    commands.add_parser('profiles', help='List available model/context presets')
+    listing = commands.add_parser('profiles', help='List available model/context presets')
+    listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')
+    commands.add_parser('current', help='Print the running preset name, if any')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
     update.add_argument('--models', action='store_true', help='Also refresh metadata; changed weights download at next start')
     commands.add_parser('stop', help='Stop the managed profile')
@@ -1095,23 +1100,25 @@ def main():
         return run_stop()
     if args.action == 'status':
         return run_status()
+    if args.action == 'current':
+        state = agent('state', {})
+        if state:
+            print(preset_label(state))
+        return
     if args.action == 'profiles':
+        groups=profile_groups()
+        if args.json:
+            print(json.dumps([row for rows in groups for row in rows]))
+            return
         header=f'  {"tok/s":5} {"name":26} mtp'
         print(header)
         print('-'*len(header))
-        for index,(mode,spec) in enumerate(MANIFEST['profiles'].items()):
+        for index,rows in enumerate(groups):
             if index:
                 print('-'*len(header))
-            rows=[]
-            for name,(model,size) in named_presets(mode).items():
-                variant=resolve_profile(mode,name)
-                depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
-                validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
-                speed,_=measured_speed_summary(validation)
-                rows.append((speed,name,depth))
-            for speed,name,depth in sorted(rows,key=lambda row: -row[0]):
-                label=f'~{speed:.0f}' if math.isfinite(speed) else '?'
-                print(f'  {label:5} {name:26} {depth}')
+            for row in rows:
+                label=f'~{row["tps"]:.0f}' if row['tps'] is not None else '?'
+                print(f'  {label:5} {row["name"]:26} {row["mtp"]}')
         return
     profile = args.preset
     if args.dry_run:

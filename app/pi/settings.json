@@ -1,6 +1,6 @@
 {
   "defaultProvider": "local",
-  "defaultModel": "qwen-desktop-legion",
+  "defaultModel": "legtop-flash-q4-100k",
   "defaultThinkingLevel": "medium",
   "packages": [],
   "defaultProjectTrust": "never"

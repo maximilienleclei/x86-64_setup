@@ -109,7 +109,7 @@ def _install_sandboxed_app_wrappers() -> None:
 
 
 def _install_llm_wrapper() -> None:
-    """Install the local LLM controller and profile manifest."""
+    """Install the local LLM controller and profile manifest (driven by Pi's /llm and model picker; no shell command)."""
     project_root = Path(__file__).parent.parent
     for filename in ("llm.py", "engine_setup.py", "profiles.json", "README.md", "ROLLOUT.md", "MEMORY_PROFILES.md", "flash_profiles.py",
                      "flash_next_trial.py", "stage_rpc/build.py", "stage_rpc/ggml-stage-v1.patch",
@@ -120,11 +120,6 @@ def _install_llm_wrapper() -> None:
             source.read_text(),
             mode=0o755 if filename == "llm.py" else 0o644,
         )
-    write_file(
-        build_path("/usr/local/bin/llm"),
-        (project_root / "app/llm.sh").read_text(),
-        mode=0o755,
-    )
 
 
 def _install_pi_wrapper() -> None:

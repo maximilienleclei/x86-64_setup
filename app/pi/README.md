@@ -1,10 +1,33 @@
 # Pi with local models, Anthropic and approved web access
 
+## Local models: pick in `/model`, no shell command
+
+Every local preset (`desktop-27b-iq3xs-84k`, `legtop-flash-q4-100k`, ...) is listed under the `local`
+provider in `/model`, with its context size, MTP depth and measured speed. Selecting one does nothing yet;
+**the first message loads it**. The gateway runs the LLM controller on the host: if another preset is
+running it is stopped (never mid-generation), the new one is downloaded if needed, started and warmed,
+then your request goes through. Progress is shown as SSE keep-alives, so the request simply takes a few
+minutes. A failed load stops the server and returns the controller's error. Presets are rediscovered at each
+`pi` launch.
+
+`/llm` replaces the former `llm` command (which is no longer installed):
+
+```text
+/llm status              processes and VRAM on each host
+/llm stop                stop the managed server
+/llm start PRESET        load a preset now (tab-completes names)
+/llm dry-run PRESET      show the resolved server command
+/llm update [models]     rebuild the pinned llama.cpp; stop the server first
+/llm presets             show what is running
+```
+
+The controller (`/usr/local/lib/arch-setup-llm/llm.py`) stays as the engine. The sandbox only reaches it
+through gateway endpoints that accept preset names from its own list, never arbitrary arguments.
+
 The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
-llm start legtop-flash-q4-100k            # Flash-Next XL, or another llm profile
-pi --local                              # default; current model from llm start
+pi --local                              # default; opens on the running preset, else legtop-flash-q4-100k
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --anthropic                          # newest Sonnet match in Pi's catalog
 pi --anthropic --model opus              # select another Anthropic model
@@ -69,7 +92,7 @@ otherwise retains the wrapper's existing permissions.
 
 ## Runtime and diagnostics
 
-Runtime and private sessions live under `/home/max/app/pi/`. User settings and the SearXNG secret survive repeated setup. `llm start` updates the model's context limit; start a new Pi session after changing LLM profiles. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/pi/logs/web-requests.jsonl`.
+Runtime and private sessions live under `/home/max/app/pi/`. User settings and the SearXNG secret survive repeated setup. Switching models needs no new Pi session. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/pi/logs/web-requests.jsonl`.
 
 Each launch restores a missing gateway user service independently of runtime bootstrap, so deleting the service file does not require reinstalling Pi.
 

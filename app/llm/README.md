@@ -1,8 +1,11 @@
 # Local inference on desktop and Legion
 
+> The `llm` shell command is gone. Pick presets with `/model` in Pi (first message loads them) and use
+> `/llm status|stop|start|update|dry-run` inside Pi, see `app/pi/README.md`. Commands below show what each
+> operation does; they are run by Pi's gateway as `python3 /usr/local/lib/arch-setup-llm/llm.py ...`.
+
 `llm start legtop-flash-q4-100k` runs Qwen3.8-Flash-Next across desktop and Legion.
 This selects the restored Q4_K_XL 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
-Start a new Pi session after switching models.
 
 `llm profiles` lists one selectable model/context preset per line, with its
 own MTP depth and recorded tok/s, such as `desktop-27b-iq3xs-84k`. Every launch

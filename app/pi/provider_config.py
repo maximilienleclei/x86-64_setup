@@ -8,17 +8,24 @@ import stat
 import time
 
 
-def configure_local_compaction(root, context):
-    """Keep Pi's local-model history/output budgets inside its active window."""
+def local_compaction(context):
+    """Keep Pi's local-model history/output budgets inside a window of this size."""
     output=min(8192,context//4)
     reserve=min(16384,output+max(1024,context//8))
     recent=min(20000,context//(8 if context<=32768 else 4))
+    return {'reserveTokens':reserve,'keepRecentTokens':recent}
+
+
+def configure_local_compaction(root,contexts):
+    """Write compaction budgets for each local preset; contexts maps model ID to window."""
     root=Path(root)
     for path in (root/'config/settings.json',root/'home/.pi-agent/settings.json'):
         if not path.exists():continue
         data=json.loads(path.read_text())
-        entry=data.setdefault('compaction',{}).setdefault('modelOverrides',{}).setdefault('local/qwen-desktop-legion',{})
-        entry.update(reserveTokens=reserve,keepRecentTokens=recent)
+        overrides=data.setdefault('compaction',{}).setdefault('modelOverrides',{})
+        for stale in [key for key in overrides if key.startswith('local/')]:del overrides[stale]
+        for model,context in contexts.items():
+            overrides['local/'+model]=local_compaction(context)
         temporary=path.with_suffix('.tmp')
         temporary.write_text(json.dumps(data,indent=2)+'\n');temporary.replace(path)
 

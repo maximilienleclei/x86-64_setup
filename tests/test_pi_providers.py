@@ -25,10 +25,12 @@ class CredentialTests(unittest.TestCase):
                 path.write_text(json.dumps({'theme':'dark','compaction':{'enabled':False,
                     'modelOverrides':{'anthropic/sonnet':{'reserveTokens':12345}}}}))
             for context in (12288,16384,24576,32768,262144):
-                providers.configure_local_compaction(root,context)
+                providers.configure_local_compaction(root,{'stale-preset':4096})
+                providers.configure_local_compaction(root,{'a-preset':context})
                 for path in paths:
                     data=json.loads(path.read_text());settings=data['compaction']
-                    local=settings['modelOverrides']['local/qwen-desktop-legion']
+                    self.assertNotIn('local/stale-preset',settings['modelOverrides'])
+                    local=settings['modelOverrides']['local/a-preset']
                     self.assertGreaterEqual(local['reserveTokens'],min(8192,context//4))
                     self.assertLess(local['reserveTokens']+local['keepRecentTokens'],context)
                     self.assertEqual(settings['modelOverrides']['anthropic/sonnet']['reserveTokens'],12345)
@@ -128,6 +130,18 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             spec = importlib.util.spec_from_file_location('gateway_fixture', SOURCE/'gateway.py')
             self.gateway = importlib.util.module_from_spec(spec);spec.loader.exec_module(self.gateway)
         self.gateway.R = self.root
+        self.running='';self.llm_calls=[];self.start_exit=0
+        async def fake_llm(*arguments,sink=None):
+            self.llm_calls.append(arguments)
+            if arguments[0]=='profiles':return 0,json.dumps([{'name':'desktop-27b-iq3xs-84k'},{'name':'legion-flash-iq1-50k'}])
+            if arguments[0]=='current':return 0,self.running
+            if arguments[0]=='start' and '--dry-run' not in arguments:
+                if sink:await sink('Loading')
+                if self.start_exit:return self.start_exit,'Server exited: out of memory'
+                self.running=arguments[1]
+            if sink:await sink('ok')
+            return 0,'ok'
+        self.gateway.llm_run=fake_llm
         parent = self
 
         class RoutingSession:
@@ -153,17 +167,57 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.session_patch.stop();self.directory.cleanup()
 
     async def test_local_cache_enabled_and_usage_forwarded(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[{'role':'user','content':[{'type':'text','text':'hello'}]}]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[{'role':'user','content':[{'type':'text','text':'hello'}]}]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,200)
         self.assertTrue(self.calls[0]['body']['cache_prompt'])
         self.assertEqual(self.calls[0]['body']['messages'][0]['content'],'hello')
         self.assertEqual((await response.json())['usage']['prompt_tokens_details']['cached_tokens'],90)
 
     async def test_explicit_cold_control_and_stream_usage(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(await response.read(),self.payload)
         self.assertFalse(self.calls[0]['body']['cache_prompt'])
         self.assertTrue(self.calls[0]['body']['stream_options']['include_usage'])
+
+    def started(self):return [c[1] for c in self.llm_calls if c[0]=='start']
+
+    async def test_first_message_loads_the_selected_preset_once(self):
+        body={'model':'desktop-27b-iq3xs-84k','messages':[{'role':'user','content':'hi'}]}
+        headers={'Authorization':'Bearer '+self.local}
+        for _ in range(2):
+            self.assertEqual((await self.client.post('/v1/chat/completions',json=body,headers=headers)).status,200)
+        self.assertEqual(self.started(),['desktop-27b-iq3xs-84k'])
+        self.assertEqual(self.calls[0]['body']['model'],'qwen-desktop-legion')
+        body['model']='legion-flash-iq1-50k'
+        await self.client.post('/v1/chat/completions',json=body,headers=headers)
+        self.assertEqual(self.started(),['desktop-27b-iq3xs-84k','legion-flash-iq1-50k'])
+
+    async def test_streaming_switch_failure_is_reported_in_stream(self):
+        self.start_exit=1
+        response=await self.client.post('/v1/chat/completions',json={'model':'legion-flash-iq1-50k','stream':True,'messages':[]},headers={'Authorization':'Bearer '+self.local})
+        text=await response.text()
+        self.assertIn('out of memory',text);self.assertEqual(self.calls,[])
+        response=await self.client.post('/v1/chat/completions',json={'model':'legion-flash-iq1-50k','messages':[]},headers={'Authorization':'Bearer '+self.local})
+        self.assertEqual(response.status,502)
+        self.assertEqual(self.calls,[])
+
+    async def test_unknown_preset_never_reaches_the_controller(self):
+        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[]},headers={'Authorization':'Bearer '+self.local})
+        self.assertEqual(response.status,400)
+        response=await self.client.post('/llm/start',json={'preset':'--dry-run'},headers={'Authorization':'Bearer '+self.local})
+        self.assertEqual(response.status,400)
+        self.assertEqual(self.started(),[])
+
+    async def test_llm_controls_need_a_session_and_stream_output(self):
+        self.assertEqual((await self.client.post('/llm/stop',json={})).status,401)
+        headers={'Authorization':'Bearer '+self.local}
+        self.assertIn('ok',await (await self.client.post('/llm/stop',json={},headers=headers)).text())
+        self.assertIn('Ready: legion-flash-iq1-50k',await (await self.client.post('/llm/start',json={'preset':'legion-flash-iq1-50k'},headers=headers)).text())
+        self.assertEqual(self.running,'legion-flash-iq1-50k')
+        info=await (await self.client.post('/llm/profiles',json={},headers=headers)).json()
+        self.assertEqual(info['current'],'legion-flash-iq1-50k')
+        await self.client.post('/llm/update',json={'models':True},headers=headers)
+        self.assertIn(('update','--models'),self.llm_calls)
 
     async def test_cloud_redirect_does_not_forward_credentials(self):
         providers.save_key(self.root,'sk-ant-redirect-fixture-only')
@@ -201,9 +255,9 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.calls),1)
 
     async def test_unknown_session_and_local_images_rejected(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion'})
+        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k'})
         self.assertEqual(response.status,401)
-        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[{'role':'user','content':[{'type':'image_url','image_url':{'url':'fixture'}}]}]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[{'role':'user','content':[{'type':'image_url','image_url':{'url':'fixture'}}]}]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,400)
         self.assertEqual(self.calls,[])
 

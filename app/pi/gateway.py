@@ -6,6 +6,7 @@ from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
 from provider_config import read_key,session_provider
 R=Path(os.environ.get('PI_HOME','/home/max/app/pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock()
+LLM=os.environ.get('PI_LLM','/usr/local/lib/arch-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}; catalogue=None
 
 def authorise(req,cloud=False):
  token=req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')
@@ -15,14 +16,14 @@ def authorise(req,cloud=False):
  if cloud and provider!='anthropic':
   raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Start Pi with --provider anthropic to enable cloud model requests.'}}),content_type='application/json')
 
-async def forward(req,target,body=None,headers=None):
+async def forward(req,target,body=None,headers=None,out=None):
  # A cold 100K local prefill already takes >15 minutes; larger windows take longer.
  async with ClientSession(timeout=ClientTimeout(total=21600,sock_connect=15)) as s:
   async with s.request(req.method,target,json=body,headers=headers,params=req.query,allow_redirects=False) as r:
    response_headers={'Content-Type':r.headers.get('Content-Type','application/json')}
    for name in ['request-id','x-request-id','retry-after','cache-control']:
     if name in r.headers:response_headers[name]=r.headers[name]
-   out=web.StreamResponse(status=r.status,headers=response_headers);await out.prepare(req)
+   if out is None:out=web.StreamResponse(status=r.status,headers=response_headers);await out.prepare(req)
    async for b in r.content.iter_any():await out.write(b)
    await out.write_eof();return out
 
@@ -85,15 +86,68 @@ async def fetch(req):
     for tag in soup(['script','style','noscript','nav','footer']):tag.decompose()
     return web.json_response({'url':url,'text':soup.get_text(' ',strip=True)[:24000]})
  raise web.HTTPBadRequest(text='Too many redirects')
+async def llm_run(*arguments,sink=None):
+ """Run the LLM controller on this host; returns (exit code, output). sink gets each line."""
+ p=await asyncio.create_subprocess_exec('/usr/bin/python3',LLM,*arguments,stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.STDOUT)
+ lines=[]
+ async for raw in p.stdout:
+  line=raw.decode(errors='replace').rstrip()
+  lines.append(line)
+  if sink:await sink(line)
+ return await p.wait(),'\n'.join(lines)
+async def presets():
+ global catalogue
+ if catalogue is None:
+  code,out=await llm_run('profiles','--json')
+  if code:raise web.HTTPServiceUnavailable(text='Cannot list local presets: '+out[-500:])
+  catalogue={x['name'] for x in json.loads(out)}
+ return catalogue
+async def current():
+ code,out=await llm_run('current');return out.strip() if code==0 else ''
+class SwitchFailed(Exception):pass
+async def switch(preset,progress=None):
+ """Make preset the running model. Concurrent requests for it share one load, and a client disconnect never abandons it."""
+ async def work():
+  async with switch_lock:
+   if await current()==preset:return
+   async def note(line):
+    for f in list(listeners):await f(line)
+   code,out=await llm_run('start',preset,sink=note)
+   if code:raise SwitchFailed(out[-1500:] or 'llm start failed')
+ listeners=switching.setdefault(preset,{'task':None,'listeners':set()})['listeners']
+ entry=switching[preset]
+ if progress:listeners.add(progress)
+ if entry['task'] is None or entry['task'].done():
+  entry['task']=asyncio.create_task(work())
+  entry['task'].add_done_callback(lambda t:(switching.pop(preset,None),t.exception()))
+ try:await asyncio.shield(entry['task'])
+ finally:listeners.discard(progress)
+async def llm_control(req):
+ authorise(req)
+ action=req.match_info['action']
+ d=await req.json() if req.method=='POST' and req.can_read_body else {}
+ known=await presets()
+ if action=='profiles':return web.json_response({'presets':sorted(known),'current':await current()})
+ arguments={'status':['status'],'stop':['stop'],'update':['update']+(['--models'] if d.get('models') else []),'start':['start',d.get('preset')],'dry-run':['start',d.get('preset'),'--dry-run']}.get(action)
+ if arguments is None or (action in('start','dry-run') and d.get('preset') not in known):raise web.HTTPBadRequest(text='Unknown action or preset. Choose one from /model.')
+ out=web.StreamResponse(headers={'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-cache'});await out.prepare(req)
+ async def write(line):await out.write((line+'\n').encode())
+ if action=='start':
+  try:await switch(d['preset'],write);await write('Ready: '+d['preset'])
+  except SwitchFailed as error:await write('FAILED: '+str(error))
+ else:
+  async with switch_lock:code,_=await llm_run(*arguments,sink=write)
+  if code:await write(f'FAILED (exit {code})')
+ await out.write_eof();return out
 async def model(req):
  authorise(req)
  path=req.path
  if path=='/v1/models' and req.method=='GET':
-  async with ClientSession() as s:
-   async with s.get('http://127.0.0.1:8080/v1/models') as r:return web.Response(body=await r.read(),content_type='application/json',status=r.status)
+  return web.json_response({'object':'list','data':[{'id':x,'object':'model'} for x in sorted(await presets())]})
  if path!='/v1/chat/completions' or req.method!='POST':raise web.HTTPForbidden()
  d=await req.json()
- if d.get('model')!='qwen-desktop-legion':raise web.HTTPBadRequest(text='Only the local model is allowed')
+ preset=d.get('model')
+ if not isinstance(preset,str) or preset not in await presets():raise web.HTTPBadRequest(text='Choose a local preset from /model')
  for m in d.get('messages',[]):
   if isinstance(m.get('content'),list):
    if any(x.get('type')!='text' or not isinstance(x.get('text'),str) for x in m['content']):raise web.HTTPBadRequest(text='Text-only model gateway')
@@ -101,9 +155,30 @@ async def model(req):
   if m.get('content') is not None and not isinstance(m['content'],str):raise web.HTTPBadRequest(text='Text-only model gateway')
  d.setdefault('cache_prompt',True)
  if d.get('stream'):d.setdefault('stream_options',{}).setdefault('include_usage',True)
- return await forward(req,'http://127.0.0.1:8080/v1/chat/completions',d)
+ d['model']='qwen-desktop-legion' # alias the llama.cpp server registers for every preset
+ out=None
+ if await current()!=preset:
+  # Loading takes minutes; keep the SSE connection alive meanwhile with comment lines.
+  if d.get('stream'):
+   out=web.StreamResponse(headers={'Content-Type':'text/event-stream','Cache-Control':'no-cache'});await out.prepare(req)
+  last=['']
+  async def progress(line):last[0]=line
+  task=asyncio.ensure_future(switch(preset,progress))
+  try:
+   while True:
+    done,_=await asyncio.wait({task},timeout=10)
+    if done:break
+    if out is not None:await out.write((': loading '+preset+' - '+last[0].replace('\n',' ')+'\n\n').encode())
+   task.result()
+  except SwitchFailed as error:
+   if out is None:raise web.HTTPBadGateway(text='Loading '+preset+' failed: '+str(error))
+   await out.write(('data: '+json.dumps({'error':{'message':'Loading '+preset+' failed: '+str(error),'type':'server_error'}})+'\n\ndata: [DONE]\n\n').encode());await out.write_eof();return out
+  finally:
+   if not task.done():task.cancel()
+ return await forward(req,'http://127.0.0.1:8080/v1/chat/completions',d,out=out)
 app=web.Application(client_max_size=8*1024*1024)
 app.router.add_post('/search',search);app.router.add_post('/fetch',fetch);app.router.add_route('*','/v1/{rest:.*}',model)
+app.router.add_route('*','/llm/{action}',llm_control)
 app.router.add_post('/anthropic/v1/messages',anthropic)
 app.router.add_post('/anthropic/v1/messages/count_tokens',anthropic)
 app.router.add_get('/anthropic/v1/models',anthropic)

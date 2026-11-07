@@ -44,7 +44,7 @@ class BootstrapTests(unittest.TestCase):
         writes = {}
         with patch.object(wrappers, 'build_path', side_effect=lambda p:p), patch.object(wrappers, 'write_file', side_effect=lambda p,t,mode:writes.update({p:(t,mode)})):
             wrappers._install_pi_wrapper()
-        for name in ('pi.py','gateway.py','gateway.service','web.ts','inside.sh','settings.json','models.json','searxng.yml'):
+        for name in ('pi.py','gateway.py','gateway.service','web.ts','llm.ts','inside.sh','settings.json','models.json','searxng.yml'):
             self.assertIn('/usr/local/lib/arch-setup-pi/'+name,writes)
         self.assertEqual(writes['/usr/local/bin/pi'][1],0o755)
 
@@ -115,7 +115,7 @@ class BootstrapTests(unittest.TestCase):
 
     def test_bootstrap_recreates_wiped_home_with_surviving_container(self):
         from types import SimpleNamespace
-        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'dependencies'), patch.object(pi,'install_pi'), patch.object(pi,'pi_release',return_value=Path(directory)/'release'), patch.object(pi,'run') as run, patch.object(pi.subprocess,'run',return_value=SimpleNamespace(returncode=0)), patch.object(pi.subprocess,'check_output',return_value='test-version'), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'dependencies'), patch.object(pi,'install_pi'), patch.object(pi,'local_presets',return_value=[]), patch.object(pi,'pi_release',return_value=Path(directory)/'release'), patch.object(pi,'run') as run, patch.object(pi.subprocess,'run',return_value=SimpleNamespace(returncode=0)), patch.object(pi.subprocess,'check_output',return_value='test-version'), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
             # Mock dependency installation only; exercise all bootstrap control flow.
             package=Path(directory)/'release/node_modules'/pi.PACKAGE/'package.json'
             package.parent.mkdir(parents=True)
@@ -150,18 +150,39 @@ class BootstrapTests(unittest.TestCase):
             data._install_native_cli_tools('max')
         chroot.assert_any_call('python3 /usr/local/lib/arch-setup-pi/pi.py --install-runtime','max')
 
-    def test_launch_recreates_home_and_reads_live_context_after_state_loss(self):
-        import io
+    def test_launch_recreates_home_and_lists_every_preset_without_a_running_server(self):
         import shutil
+        presets=[{'name':'desktop-27b-iq3xs-56k','mode':'desktop','model':'27b-iq3xs','context':57344,'mtp':4,'tps':74.3},
+                 {'name':'legion-flash-iq1-50k','mode':'legion','model':'flash-iq1','context':51200,'mtp':3,'tps':None}]
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
             root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
             shutil.copy2(SOURCE/'models.json',root/'config/models.json')
+            (root/'config/settings.json').write_text('{}')
             (root/'run/gateway.sock').touch()
-            responses=[io.StringIO('{"status":"ok"}'),io.StringIO('{"default_generation_settings":{"n_ctx":57344}}')]
-            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'install') as install, patch.object(pi.urllib.request,'urlopen',side_effect=responses), patch.object(pi,'run'), patch.object(pi.os,'execvp'):
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'install') as install, patch.object(pi,'local_presets',return_value=presets), \
+                 patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi.os,'execvp') as execute:
                 pi.launch(SOURCE,[])
             install.assert_not_called()
+            request.assert_not_called()
             self.assertTrue((root/'home').is_dir())
-            model=json.loads((root/'config/models.json').read_text())['providers']['local']['models'][0]
-            self.assertEqual(model['contextWindow'],57344)
-            self.assertEqual(model['maxTokens'],8192)
+            models=json.loads((root/'config/models.json').read_text())['providers']['local']['models']
+            self.assertEqual([m['id'] for m in models],['desktop-27b-iq3xs-56k','legion-flash-iq1-50k'])
+            self.assertEqual(models[0]['contextWindow'],57344)
+            self.assertEqual(models[0]['maxTokens'],8192)
+            self.assertIn('~74 tok/s',models[0]['name'])
+            self.assertNotIn('tok/s',models[1]['name'])
+            overrides=json.loads((root/'config/settings.json').read_text())['compaction']['modelOverrides']
+            self.assertEqual(set(overrides),{'local/desktop-27b-iq3xs-56k','local/legion-flash-iq1-50k'})
+            self.assertIn(pi.DEFAULT_PRESET,execute.call_args.args[1])
+            for name in ('web.ts','llm.ts','gateway.py'):
+                self.assertTrue(((root/'config'/name) if name.endswith('.ts') else (root/name)).is_file())
+
+    def test_launch_defaults_to_the_running_preset(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
+            root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
+            shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'local_presets',return_value=[]), \
+                 patch.object(pi,'llm_output',return_value='desktop-27b-iq3xs-84k\n'), patch.object(pi,'run'), patch.object(pi.os,'execvp') as execute:
+                pi.launch(SOURCE,[])
+            self.assertIn('desktop-27b-iq3xs-84k',execute.call_args.args[1])

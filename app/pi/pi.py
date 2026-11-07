@@ -25,6 +25,8 @@ CONTAINER = os.environ.get('PI_CONTAINER', 'pi-searxng')
 SEARCH_PORT = int(os.environ.get('PI_SEARCH_PORT', '18088'))
 UNIT = os.environ.get('PI_UNIT', 'pi-gateway')
 UNIT_DIR = Path('/home/max/.config/systemd/user')
+LLM_SCRIPT = Path(os.environ.get('PI_LLM', '/usr/local/lib/arch-setup-llm/llm.py'))
+DEFAULT_PRESET = 'legtop-flash-q4-100k'
 
 
 def provider_config():
@@ -32,6 +34,44 @@ def provider_config():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def llm_script():
+    for path in (LLM_SCRIPT, ASSETS.parent/'llm/llm.py'):
+        if path.is_file():
+            return path
+    return None
+
+
+def llm_output(*arguments):
+    script = llm_script()
+    if script is None:
+        return None
+    result = subprocess.run([sys.executable, str(script), *arguments], capture_output=True, text=True, timeout=60)
+    return result.stdout if result.returncode == 0 else None
+
+
+def local_presets():
+    """Every selectable local preset, as reported by the LLM controller."""
+    try:
+        return json.loads(llm_output('profiles', '--json') or '[]')
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return []
+
+
+def preset_entry(preset):
+    speed = f' | ~{preset["tps"]:.0f} tok/s' if preset.get('tps') else ''
+    context = preset['context']
+    return {'id': preset['name'],
+            'name': f'{preset["mode"]} {preset["model"]} | {context // 1024}K | MTP{preset["mtp"]}{speed}',
+            'reasoning': True, 'input': ['text'], 'contextWindow': context, 'maxTokens': min(8192, context // 4),
+            'cost': {'input': 0, 'output': 0, 'cacheRead': 0, 'cacheWrite': 0},
+            'compat': {'supportsDeveloperRole': False}}
+
+
+def default_preset():
+    current = (llm_output('current') or '').strip()
+    return current or DEFAULT_PRESET
 
 
 def ensure_models():
@@ -46,14 +86,19 @@ def ensure_models():
             provider_config().save_key(ROOT, old_key)
         for key in ('baseUrl', 'api', 'apiKey'):
             target[key] = template['providers'][name][key]
+    presets = local_presets()
+    if presets:
+        providers['local']['models'] = [preset_entry(preset) for preset in presets]
+        provider_config().configure_local_compaction(ROOT, {preset['name']: preset['context'] for preset in presets})
     write_json(path, data)
 
 
 def sync_runtime_assets():
     changed = False
-    for name in ('gateway.py', 'provider_config.py', 'inside.sh'):
-        source, target = ASSETS/name, ROOT/name
+    for name in ('gateway.py', 'provider_config.py', 'inside.sh', 'config/web.ts', 'config/llm.ts'):
+        source, target = ASSETS/Path(name).name, ROOT/name
         if not target.exists() or source.read_bytes() != target.read_bytes():
+            target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
             changed = True
     return changed
@@ -124,16 +169,11 @@ def install(update=False):
             run([str(python),'-m','pip','install','--upgrade','aiohttp','beautifulsoup4'])
         for name in ('gateway.py','provider_config.py','inside.sh'):
             shutil.copy2(ASSETS/name,ROOT/name)
-        for name in ('web.ts','settings.json'):
+        for name in ('web.ts','llm.ts','settings.json'):
             target=ROOT/'config'/name
-            if name=='web.ts' or not target.exists():shutil.copy2(ASSETS/name,target)
+            if name!='settings.json' or not target.exists():shutil.copy2(ASSETS/name,target)
         model_config=ROOT/'config/models.json'
-        if not model_config.exists():
-            shutil.copy2(ASSETS/'models.json',model_config)
-            active=Path('/home/max/app/llm/active.json')
-            if active.exists():
-                profile=json.loads(active.read_text());data=json.loads(model_config.read_text());entry=data['providers']['local']['models'][0]
-                entry.update(name=f'Qwen {profile.get("repository", "byteshape/Qwen3.8-27B-GGUF").split("/")[0]} {profile["model"]} | {profile["mode"]} | MTP2',contextWindow=profile['context'],maxTokens=min(8192,profile['context']//4));write_json(model_config,data)
+        if not model_config.exists():shutil.copy2(ASSETS/'models.json',model_config)
         ensure_models()
         settings=ROOT/'searxng/settings.yml'
         if not settings.exists():settings.write_text((ASSETS/'searxng.yml').read_text().replace('GENERATE_ON_INSTALL',secrets.token_hex(32)))
@@ -213,7 +253,7 @@ def sandbox_command(workspace, arguments, readonly=False, provider='local', mode
         position = command.index('/bin/bash')
         command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,
             '--setenv', 'PI_SELECTED_PROVIDER', provider,
-            '--setenv', 'PI_SELECTED_MODEL', model or ('qwen-desktop-legion' if provider=='local' else 'sonnet')]
+            '--setenv', 'PI_SELECTED_MODEL', model or (DEFAULT_PRESET if provider=='local' else 'sonnet')]
     return command+arguments
 
 
@@ -230,25 +270,8 @@ def launch(workspace, arguments, readonly=False, provider='local', model=None):
     (ROOT/'secrets').mkdir(parents=True,exist_ok=True,mode=0o700)
     changed=sync_runtime_assets()
     ensure_models()
-    if provider == 'local':
-        try:
-            with urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3) as response:
-                if json.load(response).get('status')!='ok':raise RuntimeError('Model is not ready.')
-        except OSError as error:raise RuntimeError('Start a model with llm start PRESET first. Run llm profiles for choices.') from error
-    # Active state may have been wiped while llama.cpp is still running.
-    # Read the live context instead of retaining the template's 4K placeholder.
-    if provider == 'local':
-        with urllib.request.urlopen('http://127.0.0.1:8080/props',timeout=3) as response:
-            context=json.load(response)['default_generation_settings']['n_ctx']
-        if not isinstance(context,int) or context < 4096:
-            raise RuntimeError('The running model reported an invalid context size.')
-        config=ROOT/'config/models.json';data=json.loads(config.read_text())
-        entry=data['providers']['local']['models'][0]
-        entry.update(contextWindow=context,maxTokens=min(8192,context//4))
-        if entry['name'].startswith('Local Qwen'):
-            entry['name']=f'Local Qwen | {context//1024}K context'
-        write_json(config,data)
-        provider_config().configure_local_compaction(ROOT,context)
+    if provider == 'local' and not model:
+        model = default_preset()
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
     if keys:run(['systemctl','--user','import-environment',*keys])
@@ -274,7 +297,7 @@ def main():
     provider.add_argument('--provider',choices=['local','anthropic'],default='local')
     provider.add_argument('--local',dest='provider',action='store_const',const='local')
     provider.add_argument('--anthropic',dest='provider',action='store_const',const='anthropic')
-    parser.add_argument('--model',help='Local model ID or an Anthropic model name/pattern (default: sonnet)')
+    parser.add_argument('--model',help='Local preset name or an Anthropic model name/pattern (default: running preset, or sonnet for --anthropic)')
     parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
     parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
     parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')
@@ -290,7 +313,7 @@ def main():
         except ValueError as error:raise RuntimeError(str(error)) from None
         print('Anthropic API key saved privately. Run pi --anthropic to use it.')
     elif args.providers:
-        print('local (default): current model from llm start')
+        print('local (default): choose a preset with /model; the first message loads it. /llm manages the server')
         print('anthropic: '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
     elif args.install_runtime:install_pi()
     elif args.setup or args.update:install(args.update)
