@@ -154,3 +154,47 @@ No new permanent clock lock, power increase or automatic GPU reset was added.
 Pi remains local by default, with explicit `--anthropic` selection and private
 key entry through `--set-anthropic-key`. No real Anthropic key was supplied
 and no paid request was made.
+
+## Final longer-coding review and 48K limit
+
+All 27 selected recipes passed independent LRU-cache implementation checks
+with a 4,200-token prompt, including executable validation, both first and
+repeated coding responses above 10 tok/s, and live prefix reuse. Legion's
+50K Flash option decoded at 16.6 tok/s on the first request and 32.0 on the
+repeat; the repeat reused 4,196 input tokens. Its cold prompt took about
+127 seconds, versus 0.18 seconds of prompt processing on the repeat.
+
+The additional 49,152-token prefix attempt on legtop IQ4_XS / 192K exceeded
+its 12-minute overall case budget during cold prefill, including model load
+and warm-up. No decode speed was measured at that occupancy. Available RAM
+stayed above 27.2 GiB on Desktop and 5.6 GiB on Legion during the attempt.
+The owned server was stopped after the client timeout left prompt processing
+active. This is an incomplete larger-occupancy check, not a 48K or full-window
+qualification. The selected combined presets retain their completed short
+and 8K-prefix evidence.
+
+## Installed Pi verification
+
+Runtime configuration `0d58fcb` was installed and SHA-256 verified on both
+hosts (24 program assets each). All 27 presets passed installed CLI checks
+on each machine. Component validation passed: 63 LLM, 7 queue, 7 MTP and
+27 Pi tests, 104 total.
+
+Each live Pi session created and checked a Python port parser through Bash,
+then repeated its checks in a second turn with actual cached-input usage.
+Pi's private temporary filesystem is intentional; the tool checks execute
+inside that environment.
+
+| Pi client | Backend | Maximum second-turn cached input tokens |
+| --- | --- | ---: |
+| legion | Legion 27B IQ3_S / 12K | 3,248 |
+| desktop | Legion 27B IQ3_S / 12K via tunnel | 3,015 |
+| legion | Legion Flash IQ1_S / 50K | 2,913 |
+| desktop | Legtop Flash IQ4_XS / 192K | 3,040 |
+
+Legtop IQ4_XS / MTP6 / 192K is left running on Desktop, with the Legion
+worker and no unnecessary Legion API tunnel. Start a new Pi session after
+switching models. No Anthropic request was made.
+
+The longer-coding cold/warm comparison above also includes warmed weight/file
+caches; it does not isolate KV caching's contribution to decode speed.
