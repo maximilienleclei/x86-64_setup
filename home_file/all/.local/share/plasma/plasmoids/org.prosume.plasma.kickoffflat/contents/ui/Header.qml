@@ -245,7 +245,8 @@ PlasmaExtras.PlasmoidHeading {
                 PC3.ToolButton {
                     id: configureButton
                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                    visible: Plasmoid.internalAction("configure").enabled
+                    // Hidden on purpose; configure via the widget's right-click menu.
+                    visible: false
                     icon.name: "configure"
                     text: Plasmoid.internalAction("configure").text
                     display: PC3.ToolButton.IconOnly
