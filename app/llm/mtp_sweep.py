@@ -304,9 +304,8 @@ def main():
     args=parser.parse_args();ROOT.mkdir(parents=True,exist_ok=True)
     saved=ROOT/'original-profile.json'
     if not saved.exists():saved.write_text(json.dumps(llm.agent('state',{}),indent=2)+'\n')
-    profiles=args.profile or ['legtop/flash-q4','legtop/flash-iq4','legtop/27b-q6',
-        'desktop/27b-iq4','legion/27b-iq3xxs','desktop/flash-q2','legion/flash-q2',
-        'desktop/27b-iq3xs','desktop/27b-iq3s','legion/27b-iq3xs','legion/27b-iq3s']
+    profiles=args.profile or [mode+'/'+llm.MODEL_NAMES[mode][key]
+        for mode,profile in llm.MANIFEST['profiles'].items() for key in profile['contexts']]
     try:
         phases=('short','confidence','occupied') if args.phase=='all' else (args.phase,)
         for phase in phases:
