@@ -32,10 +32,10 @@ class ToolRoundTripTests(unittest.TestCase):
                     content=('READY' if last.endswith('Reply with exactly READY.') else
                              'fixed shell' if repair else 'bad shell' if last==sweep.SHELL else 'src/settings.py:42')
                     message={'role':'assistant','content':content}
-                    if force_tool:message['tool_calls']=[{'id':'call-1','type':'function','function':{'name':'read_file','arguments':'{"path":"src/settings.py"}'}}]
+                    if force_tool is True:message['tool_calls']=[{'id':'call-1','type':'function','function':{'name':'read_file','arguments':'{"path":"src/settings.py"}'}}]
                     histories.append(messages+[message])
                     return {'message':message,'usage':{'prompt_tokens':100},'timings':{'cache_n':10000},
-                            'elapsed_s':3 if repair else 2,'finish_reason':'tool_calls' if force_tool else 'stop'}
+                            'elapsed_s':3 if repair else 2,'finish_reason':'tool_calls' if force_tool is True else 'stop'}
                 def validate(content,kind):
                     return {'ok':kind!='shell' or (content=='fixed shell' and repaired_ok),'stderr':'wrong order'}
                 telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
@@ -69,7 +69,7 @@ class ToolRoundTripTests(unittest.TestCase):
                 self.assertEqual(messages[:len(histories[-1])],histories[-1])
             content='READY' if messages[-1]['content'].endswith('Reply with exactly READY.') else 'src/settings.py:42'
             message={'role':'assistant','content':content}
-            if force_tool:message['tool_calls']=[{'id':'call-1','type':'function','function':{'name':'read_file','arguments':'{"path":"src/settings.py"}'}}]
+            if force_tool is True:message['tool_calls']=[{'id':'call-1','type':'function','function':{'name':'read_file','arguments':'{"path":"src/settings.py"}'}}]
             histories.append(messages+[message])
             return {'message':message,'usage':{'prompt_tokens':100},'timings':{'cache_n':10000}}
         telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
@@ -97,7 +97,7 @@ class ToolRoundTripTests(unittest.TestCase):
             def request(messages,limit=400,tools=None,cached=False,force_tool=False):
                 requests.append((messages,tools,cached,force_tool))
                 message={'role':'assistant','content':'src/settings.py:42'}
-                if force_tool:
+                if force_tool is True:
                     message['tool_calls']=[{'id':'call-1','type':'function',
                         'function':{'name':'read_file','arguments':'{"path":"src/settings.py"}'}}]
                 return {'message':message,'usage':{'prompt_tokens':100},'timings':{'cache_n':cache_n}}
