@@ -1262,7 +1262,10 @@
           }
         }
       },
-      "notes": "Qualified coding/tool presets with >=10 measured coding tok/s and 1 GiB VRAM + 3 GiB available RAM per participating host. Allocated context is not a filled-context throughput guarantee; see ROLLOUT.md."
+      "notes": "Desktop-driven legtop permits 256 MiB free Legion VRAM; Desktop still requires 1024 MiB, and both hosts require 3072 MiB available RAM. Existing measurements predate this policy change; placements remain explicitly selected.",
+      "reserve_vram_mib_by_host": {
+        "legion": 256
+      }
     }
   },
   "settings": {

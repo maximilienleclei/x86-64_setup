@@ -19,6 +19,42 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
+    def test_legtop_has_a_smaller_legion_only_vram_reserve(self):
+        combined=llm.resolve_profile('legtop')
+        self.assertEqual(llm.vram_reserve(combined,'legion'),256)
+        self.assertEqual(llm.vram_reserve(combined,'desktop'),1024)
+        self.assertEqual(llm.vram_reserve(llm.resolve_profile('legion'),'legion'),1024)
+        with patch.dict(llm.MANIFEST['profiles']['legtop'],reserve_vram_mib_by_host={'legion':-1}):
+            with self.assertRaisesRegex(ValueError,'VRAM reserves'):
+                llm.resolve_profile('legtop')
+
+    def test_start_enforces_each_hosts_vram_margin(self):
+        for desktop_free,legion_free,accepted in [(1500,400,True),(900,400,False),(1500,200,False)]:
+            with self.subTest(desktop=desktop_free,legion=legion_free):
+                saves=[]
+                class FakeHost:
+                    def __init__(self,name):self.name=name
+                    @contextlib.contextmanager
+                    def lock(self):yield
+                    def call(self,action,data=None,timeout=60):
+                        if action=='save':saves.append(self.name)
+                        if action=='state':return None
+                        if action=='gpu_idle':return {'status':'active','waited_s':0}
+                        if action=='ready':return {'health':{'status':'ok'}}
+                        if action=='status':return {'memory':{self.name:{'free_mib':desktop_free if self.name=='desktop' else legion_free}}}
+                        if action=='ram':return {'available_mib':16384}
+                        return True
+                profile=llm.resolve_profile('legtop')
+                with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='desktop'), \
+                     patch.object(llm,'agent',return_value=None),patch.object(llm,'update_pi') as publish, \
+                     patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
+                                  {'default_generation_settings':{'n_ctx':profile['context']}}):
+                    if accepted:
+                        llm.run_start(profile);self.assertEqual(set(saves),{'desktop','legion'})
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'insufficient free VRAM'):llm.run_start(profile)
+                        self.assertEqual(saves,[])
+
     def test_all_model_families_keep_the_application_reserve(self):
         for mode,spec in llm.MANIFEST['profiles'].items():
             for model in spec['contexts']:

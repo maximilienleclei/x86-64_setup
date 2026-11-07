@@ -38,7 +38,8 @@ def auto_ffn_experiment(job):
                 ('failed to allocate','alloc_tensor_range','out of memory','outofdevicememory',
                  'out_of_device_memory','memory allocation','insufficient free vram','residency','allocations spilled'))):
             fault=result
-        return not result.get('error') and min(free.values(),default=0)>=1152,child
+        return not result.get('error') and all(
+            free[name] >= llm.vram_reserve(profile, name) + 128 for name in names),child
     ok,chosen=trial(counts)
     if not ok and not fault:
         for seed in (8,16,24,32):
@@ -152,7 +153,7 @@ def experiment(job):
         report['memory_after']={host:llm.Host(host).call('status') for host in hosts}
         report['ram_after']={host:llm.Host(host).call('ram') for host in hosts}
         report['headroom_passed']=all(
-            report['memory_after'][host]['memory'].get(host,{}).get('free_mib',0)>=profile['reserve_vram_mib']
+            report['memory_after'][host]['memory'].get(host,{}).get('free_mib',0)>=llm.vram_reserve(profile,host)
             and report['ram_after'][host]['available_mib']>=profile['reserve_ram_mib'] for host in hosts)
         if not report['headroom_passed']:
             report['error']='Application headroom fell below its reserve after the workload.'

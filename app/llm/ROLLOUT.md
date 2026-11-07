@@ -156,3 +156,11 @@ reran its checks in a second turn with actual cached input usage:
 The final IQ4_XS / MTP6 / 192K service is running on Desktop with a Legion
 worker and a verified Legion API tunnel. Both local API endpoints are ready.
 No Anthropic key was supplied and no paid request was made.
+
+## Revised Legion VRAM preference
+
+For Desktop-driven legtop use, the requested Legion GPU margin is now
+256 MiB. Desktop keeps its 1 GiB GPU margin; both hosts retain 3 GiB
+available RAM. Standalone modes retain the original 1 GiB GPU margin.
+Existing measurements above record the earlier policy, and this change
+alone does not alter their placements. XL is being rechecked under the revised limit.

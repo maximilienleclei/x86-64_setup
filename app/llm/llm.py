@@ -52,6 +52,15 @@ def context_label(size):
     return f'{size / 1024:g}K'
 
 
+def vram_reserve(profile, host):
+    overrides = profile.get('reserve_vram_mib_by_host', {})
+    if not isinstance(overrides, dict) or any(
+            name not in MANIFEST['hosts'] or type(value) is not int or value < 0
+            for name, value in overrides.items()):
+        raise ValueError('VRAM reserves require nonnegative MiB values per compute host.')
+    return overrides.get(host, profile.get('reserve_vram_mib', MANIFEST['settings']['reserve_mib']))
+
+
 def flash_profiles():
     spec = importlib.util.spec_from_file_location('managed_flash_profiles', Path(__file__).resolve().with_name('flash_profiles.py'))
     module = importlib.util.module_from_spec(spec)
@@ -82,6 +91,8 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
+    for host in MANIFEST['hosts']:
+        vram_reserve(profile, host)
     workspace=profile.get('prefill_ram_mib',{})
     if not isinstance(workspace,dict) or any(name not in MANIFEST['hosts'] or type(value) is not int or value<0
                                            for name,value in workspace.items()):
@@ -118,6 +129,8 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
             'tensor_split': spec.get('tensor_split'),
             'reserve_vram_mib':spec.get('reserve_vram_mib',MANIFEST['settings']['reserve_mib']),
             'reserve_ram_mib':spec.get('reserve_ram_mib',MANIFEST['settings'].get('reserve_ram_mib',3072))}
+    if 'reserve_vram_mib_by_host' in spec:
+        profile['reserve_vram_mib_by_host'] = dict(spec['reserve_vram_mib_by_host'])
     if model == 'FLASH_NEXT' or model in spec.get('flash_options',{}):
         single=spec['flash_next'] if model=='FLASH_NEXT' else spec['flash_options'][model]
         profile.update(engine='flash-next',single_host=True,choice=model,model=single['quant'],
@@ -883,7 +896,7 @@ def run_start(profile):
                 if roles[name] and ('server' in roles[name] or 'rpc' in roles[name]):
                     gpu = memory.get(name)
                     unresident = residency.get('unresident_mib', 0) if name == 'desktop' else 0
-                    reserve = profile.get('reserve_vram_mib', MANIFEST['settings']['reserve_mib'])
+                    reserve = vram_reserve(profile, name)
                     if not gpu or gpu['free_mib'] - unresident < reserve:
                         raise RuntimeError(f'{name}: insufficient free VRAM ({(gpu or {}).get("free_mib", 0):.0f} MiB free). Choose a smaller context preset or model; no automatic fallback was applied.')
             for _ in range(20):

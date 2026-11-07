@@ -48,8 +48,10 @@ for rejected settings and occupied-context evidence.
 
 ## Context and application headroom
 
-Every model reserves at least **1 GiB VRAM and 3 GiB available RAM per host**
-after warm-up. Flash presets can require extra startup RAM for prefill workspace.
+Standalone modes reserve **1 GiB VRAM and 3 GiB available RAM per host**
+after warm-up. Legtop keeps the same Desktop margin but permits just
+**256 MiB free VRAM on Legion**, as requested for Desktop-driven use.
+Both machines still require 3 GiB available RAM. Flash presets can require extra startup RAM for prefill workspace.
 Each context has its own measured expert/FFN placement and MTP settings.
 Smaller windows can run faster; they do not simply reuse the largest placement.
 Brave and Apollo stay running. These checks provide headroom at launch rather
