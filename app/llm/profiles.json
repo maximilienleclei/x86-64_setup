@@ -1262,8 +1262,9 @@
           }
         }
       },
-      "notes": "Placement search targets 896 MiB free Desktop VRAM and 256 MiB free Legion VRAM for Desktop-driven legtop. Both hosts retain 3072 MiB available RAM. Standalone modes use 896 MiB VRAM. Existing validation records retain their original measured margins.",
+      "notes": "Placement search permits 768 MiB free Desktop VRAM and 256 MiB free Legion VRAM for Desktop-driven legtop. Standalone modes keep 896 MiB. Both hosts retain 3072 MiB available RAM.",
       "reserve_vram_mib_by_host": {
+        "desktop": 768,
         "legion": 256
       }
     }

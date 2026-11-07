@@ -52,7 +52,7 @@ class QueueFailureTests(unittest.TestCase):
 
     def test_dense_placement_search_keeps_only_required_cpu_layers(self):
         for mode,expected in [('desktop',list(range(60,64))),
-                              ('legtop',[63])]:
+                              ('legtop',[])]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 job={'label':'dense','mode':mode,'model':'27b-iq4' if mode=='desktop' else '27b-q6',
                      'context':57344 if mode=='desktop' else 94208,'phase':'screen','auto_cpu_ffn':True}

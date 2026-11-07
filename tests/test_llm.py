@@ -19,17 +19,17 @@ spec.loader.exec_module(llm)
 
 
 class ProfileTests(unittest.TestCase):
-    def test_legtop_has_a_smaller_legion_only_vram_reserve(self):
+    def test_legtop_has_host_specific_vram_reserves(self):
         combined=llm.resolve_profile('legtop')
         self.assertEqual(llm.vram_reserve(combined,'legion'),256)
-        self.assertEqual(llm.vram_reserve(combined,'desktop'),896)
+        self.assertEqual(llm.vram_reserve(combined,'desktop'),768)
         self.assertEqual(llm.vram_reserve(llm.resolve_profile('legion'),'legion'),896)
         with patch.dict(llm.MANIFEST['profiles']['legtop'],reserve_vram_mib_by_host={'legion':-1}):
             with self.assertRaisesRegex(ValueError,'VRAM reserves'):
                 llm.resolve_profile('legtop')
 
     def test_start_enforces_each_hosts_vram_margin(self):
-        for desktop_free,legion_free,accepted in [(1500,400,True),(880,400,False),(1500,200,False)]:
+        for desktop_free,legion_free,accepted in [(1500,400,True),(740,400,False),(1500,200,False)]:
             with self.subTest(desktop=desktop_free,legion=legion_free):
                 saves=[]
                 class FakeHost:
@@ -60,8 +60,10 @@ class ProfileTests(unittest.TestCase):
             for model in spec['contexts']:
                 with self.subTest(mode=mode,model=model):
                     profile=llm.resolve_profile(mode,model)
-                    self.assertEqual(profile['reserve_vram_mib'],896)
                     self.assertEqual(profile['reserve_ram_mib'],3072)
+                    for host in ('desktop','legion') if mode=='legtop' else (mode,):
+                        self.assertEqual(llm.vram_reserve(profile,host),
+                                         {'desktop':768,'legion':256}[host] if mode=='legtop' else 896)
 
     def test_profiles_displays_context_specific_mtp_depth(self):
         tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}},'196608':{'settings':{'mtp_depth':3}}}}

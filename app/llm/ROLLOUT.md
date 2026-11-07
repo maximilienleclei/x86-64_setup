@@ -170,3 +170,12 @@ startup rejections, not generation speed measurements.
 
 A subsequent ten-hour placement search uses an 896 MiB Desktop/standalone
 VRAM floor, 256 MiB on Legion during legtop, and the same 3 GiB RAM reserve.
+
+The combined search subsequently permits 768 MiB free Desktop VRAM, while
+standalone modes remain at 896 MiB and Legion keeps its 256 MiB combined
+minimum. The smallest XL down projection is approximately 600 MiB, so GPU placement
+changes have coarse memory steps. This permits testing layouts slightly below
+the original margin, within the requested tolerance. The launcher also deducts
+unresident GPU allocations from raw free VRAM; a raw reading above the minimum
+alone does not establish a fit. Final retained layouts still require
+post-workload headroom and functional validation.
