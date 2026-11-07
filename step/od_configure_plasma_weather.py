@@ -5,101 +5,80 @@ def _setup_weather_widget_repair(hostname: HostName) -> None:
     weather_script = r'''#!/bin/bash
 set -u
 
+# Show the weather as a standalone panel widget beside the system tray, so the
+# temperature is printed next to the icon instead of as a badge covering it.
 read -r -d '' plasma_script <<'PLASMA_SCRIPT' || true
 const weatherWidget = "org.kde.plasma.weather";
 const weatherProvider = "envcan";
 const weatherPlaceDisplayName = "Toronto, ON";
 const weatherPlaceInfo = "ON|s0000458";
 
-function configureWeatherApplet(appletConfig) {
-    const configuration = ConfigFile(appletConfig, "Configuration");
-    const appearance = ConfigFile(configuration, "Appearance");
-    appearance.writeEntry("showTemperatureInCompactMode", true);
-    appearance.writeEntry("showTemperatureInBadge", true);
-
-    const weatherStation = ConfigFile(configuration, "WeatherStation");
-    weatherStation.writeEntry("placeDisplayName", weatherPlaceDisplayName);
-    weatherStation.writeEntry("placeInfo", weatherPlaceInfo);
-    weatherStation.writeEntry("provider", weatherProvider);
-}
-
-function configureWeatherChildren(panel, systemTray) {
-    const plasmaConfig = ConfigFile(
-        "plasma-org.kde.plasma.desktop-appletsrc", "Containments"
-    );
-    const panelConfig = ConfigFile(plasmaConfig, String(panel.id));
-    const appletsConfig = ConfigFile(panelConfig, "Applets");
-    const systemTrayConfig = ConfigFile(appletsConfig, String(systemTray.id));
-    const childAppletsConfig = ConfigFile(systemTrayConfig, "Applets");
-    let configured = false;
-
-    for (const childId of childAppletsConfig.groupList) {
-        const childConfig = ConfigFile(childAppletsConfig, String(childId));
-        if (childConfig.readEntry("plugin") === weatherWidget) {
-            configureWeatherApplet(childConfig);
-            configured = true;
+function removeWeatherFromTray(systemTray) {
+    systemTray.currentConfigGroup = ["General"];
+    let changed = false;
+    for (const key of ["extraItems", "hiddenItems", "shownItems"]) {
+        const existing = systemTray.readConfig(key, "");
+        const items = existing ? String(existing).split(",") : [];
+        const index = items.indexOf(weatherWidget);
+        if (index !== -1) {
+            items.splice(index, 1);
+            systemTray.writeConfig(key, items.join(","));
+            changed = true;
         }
     }
-    return configured;
-}
-
-function updateWeatherTrayVisibility(systemTray) {
-    systemTray.currentConfigGroup = ["General"];
-    const existingExtra = systemTray.readConfig("extraItems", "");
-    const extraItems = existingExtra ? existingExtra.split(",") : [];
-    const existingHidden = systemTray.readConfig("hiddenItems", "");
-    const hiddenItems = existingHidden ? existingHidden.split(",") : [];
-    const existingShown = systemTray.readConfig("shownItems", "");
-    const shownItems = existingShown ? existingShown.split(",") : [];
-    let changed = false;
-
-    if (extraItems.indexOf(weatherWidget) === -1) {
-        extraItems.push(weatherWidget);
-        systemTray.writeConfig("extraItems", extraItems.join(","));
-        changed = true;
+    if (changed) {
+        systemTray.reloadConfig();
     }
-
-    const hiddenIndex = hiddenItems.indexOf(weatherWidget);
-    if (hiddenIndex !== -1) {
-        hiddenItems.splice(hiddenIndex, 1);
-        systemTray.writeConfig("hiddenItems", hiddenItems.join(","));
-        changed = true;
-    }
-
-    if (shownItems.indexOf(weatherWidget) === -1) {
-        shownItems.push(weatherWidget);
-        systemTray.writeConfig("shownItems", shownItems.join(","));
-        changed = true;
-    }
-
     return changed;
 }
 
-let configured = false;
-for (const panel of panels()) {
+function findWidget(panel, type) {
     for (const widgetId of panel.widgetIds) {
         const widget = panel.widgetById(widgetId);
-        if (!widget || widget.type !== "org.kde.plasma.systemtray") {
-            continue;
-        }
-
-        // Reload on every retry: the tray creates its child applets
-        // asynchronously, after the first migration has already run.
-        updateWeatherTrayVisibility(widget);
-        widget.reloadConfig();
-        if (configureWeatherChildren(panel, widget)) {
-            widget.reloadConfig();
-            configured = true;
+        if (widget && widget.type === type) {
+            return widget;
         }
     }
+    return null;
 }
 
-print(configured ? "configured" : "waiting");
+let result = "waiting";
+for (const panel of panels()) {
+    const systemTray = findWidget(panel, "org.kde.plasma.systemtray");
+    if (!systemTray) {
+        continue;
+    }
+
+    let changed = removeWeatherFromTray(systemTray);
+    let weather = findWidget(panel, weatherWidget);
+    if (!weather) {
+        weather = panel.addWidget(weatherWidget);
+        changed = true;
+    }
+    if (!weather) {
+        continue;
+    }
+
+    weather.currentConfigGroup = ["Appearance"];
+    weather.writeConfig("showTemperatureInCompactMode", true);
+    weather.writeConfig("showTemperatureInBadge", false);
+    weather.currentConfigGroup = ["WeatherStation"];
+    weather.writeConfig("placeDisplayName", weatherPlaceDisplayName);
+    weather.writeConfig("placeInfo", weatherPlaceInfo);
+    weather.writeConfig("provider", weatherProvider);
+    weather.reloadConfig();
+
+    result = "configured:" + panel.id + ":" + systemTray.id + ":" + weather.id
+        + ":" + (changed ? "changed" : "ok");
+    break;
+}
+
+print(result);
 PLASMA_SCRIPT
 
-reload_plasmashell() {
-    /usr/bin/systemctl --user restart plasma-plasmashell.service || return 1
+applets_config=plasma-org.kde.plasma.desktop-appletsrc
 
+wait_for_plasmashell() {
     for reload_attempt in {1..30}; do
         if /usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
             org.kde.PlasmaShell.evaluateScript 'print("ready")' \
@@ -111,12 +90,45 @@ reload_plasmashell() {
     return 1
 }
 
+# Plasma appends new panel widgets, so move the weather widget in front of the
+# system tray while plasmashell is stopped. A running shell would write its own
+# in-memory order back over the file on exit.
+place_weather_before_tray() {
+    local panel_id=$1 tray_id=$2 weather_id=$3 status=$4
+    local current items=() ordered=() item
+
+    current="$(/usr/bin/kreadconfig6 --file "$applets_config" \
+        --group Containments --group "$panel_id" --group General \
+        --key AppletOrder)"
+    if [[ "$status" == "ok" && ";$current;" == *";$weather_id;$tray_id;"* ]]; then
+        return 0
+    fi
+
+    /usr/bin/systemctl --user stop plasma-plasmashell.service || return 1
+    current="$(/usr/bin/kreadconfig6 --file "$applets_config" \
+        --group Containments --group "$panel_id" --group General \
+        --key AppletOrder)"
+    IFS=';' read -ra items <<< "$current"
+    for item in "${items[@]}"; do
+        [[ "$item" == "$weather_id" ]] && continue
+        [[ "$item" == "$tray_id" ]] && ordered+=("$weather_id")
+        ordered+=("$item")
+    done
+    /usr/bin/kwriteconfig6 --file "$applets_config" \
+        --group Containments --group "$panel_id" --group General \
+        --key AppletOrder "$(IFS=';'; echo "${ordered[*]}")"
+    /usr/bin/systemctl --user start plasma-plasmashell.service || return 1
+    wait_for_plasmashell
+}
+
 for attempt in {1..90}; do
     state="$(/usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
         org.kde.PlasmaShell.evaluateScript "$plasma_script" \
         2>/dev/null || true)"
-    if [[ "$state" == *"configured"* ]]; then
-        if ! reload_plasmashell; then
+    if [[ "$state" == configured:* ]]; then
+        IFS=: read -r _ panel_id tray_id weather_id status <<< "$state"
+        if ! place_weather_before_tray \
+            "$panel_id" "$tray_id" "$weather_id" "$status"; then
             echo "Could not reload Plasma after configuring the Toronto weather widget" >&2
             exit 1
         fi

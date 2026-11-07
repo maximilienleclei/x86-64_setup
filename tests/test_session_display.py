@@ -155,12 +155,20 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         self.assertNotIn("bbcukmet", weather_repair_script)
         self.assertIn("for attempt in {1..90}", weather_repair_script)
         self.assertIn("org.kde.PlasmaShell.evaluateScript", weather_repair_script)
-        self.assertIn('print(configured ? "configured" : "waiting")', weather_repair_script)
-        self.assertIn('writeEntry("placeInfo", weatherPlaceInfo)', weather_repair_script)
+        self.assertIn('let result = "waiting";', weather_repair_script)
+        self.assertIn('weather.writeConfig("placeInfo", weatherPlaceInfo)', weather_repair_script)
+        self.assertIn('weather.writeConfig("showTemperatureInBadge", false)', weather_repair_script)
+        self.assertIn('panel.addWidget(weatherWidget)', weather_repair_script)
+        self.assertIn('for (const key of ["extraItems", "hiddenItems", "shownItems"])', weather_repair_script)
         self.assertIn(
-            "/usr/bin/systemctl --user restart plasma-plasmashell.service",
+            "/usr/bin/systemctl --user stop plasma-plasmashell.service",
             weather_repair_script,
         )
+        self.assertIn(
+            "/usr/bin/systemctl --user start plasma-plasmashell.service",
+            weather_repair_script,
+        )
+        self.assertIn("--key AppletOrder", weather_repair_script)
         self.assertIn("for reload_attempt in {1..30}", weather_repair_script)
         self.assertIn(
             "ExecStart=/usr/local/bin/arch-setup-weather-widget",
