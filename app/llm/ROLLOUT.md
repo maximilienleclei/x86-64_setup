@@ -10,15 +10,15 @@ that restoration is described at the end of this report.
 | --- | --- | --- | --- | --- |
 | desktop | `27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
 | desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
-| desktop | `27b-iq4` (default) | 56K, 42K | 2, 3 | 58.7, 67.0 |
+| desktop | `27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
 | desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
 | desktop | `flash-iq2` | 50K | 4 | 15.8 |
-| legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
+| legion | `27b-iq3xxs` | 40K, 30K | 2, 2 | 39.5, 48.8 |
 | legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
 | legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
 | legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
-| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
+| legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
 K is 1,024 tokens, shared by input and output. Values in the last two columns
 follow the order of the context presets. Coding tok/s is the harmonic mean
@@ -258,7 +258,6 @@ later live snapshot of its restored placement.
 Each entry from `llm profiles` is now directly selectable as the start argument,
 for example `llm start desktop-27b-iq3xs-84k`. Each name resolves to
 the same context-specific placement, MTP and memory policy as before. Names
-without the final `k` are accepted as aliases. Machine names alone select their
-configured default; separate `--model` and `--context` options are removed.
-Desktop's default is `desktop-27b-iq3xs-112k`. Legion's and legtop's defaults
-are `legion-27b-iq3xxs-40k` and `legtop-flash-q4-100k`.
+without the final `k` are accepted as aliases. Every start now requires a full preset name; bare machine names are rejected.
+There is no configured default model or resolver fallback. Separate `--model`
+and `--context` options are removed.

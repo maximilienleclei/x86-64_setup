@@ -3,7 +3,7 @@
 The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
-llm start legtop                         # Flash-Next XL, or another llm profile
+llm start legtop-flash-q4-100k            # Flash-Next XL, or another llm profile
 pi --local                              # default; current model from llm start
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --anthropic                          # newest Sonnet match in Pi's catalog

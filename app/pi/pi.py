@@ -234,7 +234,7 @@ def launch(workspace, arguments, readonly=False, provider='local', model=None):
         try:
             with urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3) as response:
                 if json.load(response).get('status')!='ok':raise RuntimeError('Model is not ready.')
-        except OSError as error:raise RuntimeError('Start a model with llm start desktop, legion, or legtop first.') from error
+        except OSError as error:raise RuntimeError('Start a model with llm start PRESET first. Run llm profiles for choices.') from error
     # Active state may have been wiped while llama.cpp is still running.
     # Read the live context instead of retaining the template's 4K placeholder.
     if provider == 'local':

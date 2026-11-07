@@ -1,13 +1,13 @@
 # Local inference on desktop and Legion
 
-`llm start legtop` runs Qwen3.8-Flash-Next across desktop and Legion.
-Q4_K_XL is the combined default again, using the restored 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
+`llm start legtop-flash-q4-100k` runs Qwen3.8-Flash-Next across desktop and Legion.
+This selects the restored Q4_K_XL 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
 Start a new Pi session after switching models.
 
 `llm profiles` lists one selectable model/context preset per line, with its
-own MTP depth and recorded tok/s, such as `desktop-27b-iq3xs-84k`. Desktop defaults
-to `desktop-27b-iq3xs-112k`; Legion defaults to `legion-27b-iq3xxs-40k` and legtop to
-`legtop-flash-q4-100k`. The `k` suffix is canonical; the same names without it are
+own MTP depth and recorded tok/s, such as `desktop-27b-iq3xs-84k`. Every launch
+requires an explicit preset; no default model is configured. The `k` suffix is
+canonical; the same names without it are
 also accepted.
 The aligned `tok/s`, `name`, and `mtp` columns show approximate whole-number
 speeds (e.g. `~74`) first, sorted fastest to slowest within each machine.
@@ -20,36 +20,36 @@ separate measured system GPU usage from available RAM and explain file-cache acc
 
 ```sh
 llm profiles
-llm start legtop
+llm start legtop-flash-q4-100k
 llm start legtop-flash-iq4-64k
 llm start legtop-27b-q6-46k
-llm start desktop
+llm start desktop-27b-iq3xs-112k
 llm start desktop-flash-iq2-50k
-llm start legion
+llm start legion-27b-iq3xxs-40k
 llm start legion-flash-iq1-50k
 llm status
 llm stop
-llm start legtop --dry-run
+llm start legtop-flash-q4-100k --dry-run
 ```
 
 | Target | Model | Context presets | MTP by preset | Coding tok/s by preset |
 | --- | --- | --- | --- | --- |
-| desktop | `27b-iq3xs` (default) | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
+| desktop | `27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
 | desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
 | desktop | `27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
 | desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
 | desktop | `flash-iq2` | 50K | 4 | 15.8 |
-| legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
+| legion | `27b-iq3xxs` | 40K, 30K | 2, 2 | 39.5, 48.8 |
 | legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
 | legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
 | legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
-| legtop | `flash-q4` (default) | 100K | 3 | Historical: 13.8 at 100K occupied; 17.1 warm at 4K |
+| legtop | `flash-q4` | 100K | 3 | Historical: 13.8 at 100K occupied; 17.1 warm at 4K |
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
 | legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
 K means 1,024 tokens, including input and output. Use a complete
 name from `llm profiles`, e.g. `llm start desktop-27b-iq3xs-84k`.
-Machine names alone select their configured defaults, e.g. `llm start desktop`.
+Machine names alone are rejected; each launch requires a full preset name.
 The full preset name selects the machine, model, context and tuning together.
 Separate `--model` and `--context` flags, percentage aliases, arbitrary sizes
 and `--cut-ctx` are unavailable.
@@ -134,7 +134,7 @@ Flash-Next legtop uses RPC port 50053; the old 27B RPC uses 50052.
 
 ### After wiping the machines
 
-Provision each machine using its repository host configuration (hostnames `desktop` and `legion`). The app setup installs both launchers. For each machine alone, `llm start desktop` or `llm start legion` needs no peer. First startup needs Internet access for source and model downloads.
+Provision each machine using its repository host configuration (hostnames `desktop` and `legion`). The app setup installs both launchers. For each machine alone, `llm start desktop-27b-iq3xs-112k` or `llm start legion-27b-iq3xxs-40k` needs no peer. First startup needs Internet access for source and model downloads.
 
 For legtop operation, configure the direct Ethernet link once. Replace `INTERFACE` with the cable interface from `nmcli device status`. On desktop:
 

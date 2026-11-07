@@ -76,8 +76,6 @@ def named_preset_choice(mode, name):
 
 def start_profile(preset):
     preset=preset.lower()
-    if preset in MANIFEST['profiles']:
-        return resolve_profile(preset)
     mode=preset.partition('-')[0]
     if mode in MANIFEST['profiles'] and named_preset_choice(mode,preset):
         return resolve_profile(mode,preset)
@@ -177,6 +175,8 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
     if mode not in MANIFEST['profiles']:
         raise ValueError(f'Unknown profile: {mode}; choose {", ".join(MANIFEST["profiles"])}')
     spec = MANIFEST['profiles'][mode]
+    if not model:
+        raise ValueError('A model preset is required. Run llm profiles for choices.')
     selected=named_preset_choice(mode,model)
     if selected:
         model,selected_context=selected
@@ -185,15 +185,13 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
         context=selected_context
     if model is not None:
         model = {name: quant for quant, name in MODEL_NAMES[mode].items()}.get(model.lower(), model)
-    model = (model or spec['default_model']).upper().replace('-', '_')
+    model = model.upper().replace('-', '_')
     model = {'IQ4XS':'IQ4_XS', 'Q4KXL':'Q4_K_XL', 'UD_Q6_K':'UD-Q6_K', 'FLASHNEXT':'FLASH_NEXT'}.get(model, model)
     if mode == 'legtop' and model == 'UD-Q6_K':
         model = '27B'
     if model not in spec['contexts']:
         raise ValueError(f'{mode} presets: {", ".join(named_presets(mode))}')
     ceiling = spec['contexts'][model]
-    if context is None and not cut:
-        context = spec.get('default_contexts', {}).get(model)
     if context is not None:
         if cut:
             raise ValueError('Cannot combine an explicit context with a context cut.')
@@ -1071,9 +1069,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Full preset, e.g. desktop-27b-iq3xs-84k. Run llm profiles for choices. A machine name selects its default.')
+    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required full preset, e.g. desktop-27b-iq3xs-84k. Run llm profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
-    commands.add_parser('profiles', help='List available models, defaults and context presets')
+    commands.add_parser('profiles', help='List available model/context presets')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
     update.add_argument('--models', action='store_true', help='Also refresh metadata; changed weights download at next start')
     commands.add_parser('stop', help='Stop the managed profile')

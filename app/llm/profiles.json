@@ -38,7 +38,6 @@
   },
   "profiles": {
     "desktop": {
-      "default_model": "IQ3_XS",
       "contexts": {
         "IQ3_XS": 114688,
         "IQ3_S": 98304,
@@ -843,7 +842,6 @@
       "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md."
     },
     "legion": {
-      "default_model": "IQ3_XXS",
       "contexts": {
         "IQ3_XXS": 40960,
         "IQ3_XS": 32768,
@@ -1512,7 +1510,6 @@
       "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md."
     },
     "legtop": {
-      "default_model": "Q4_K_XL",
       "contexts": {
         "27B": 94208,
         "IQ4_XS": 196608,
