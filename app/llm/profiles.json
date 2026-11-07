@@ -2156,7 +2156,17 @@
               ],
               "report": "XL_100K_TRIAL.md",
               "warm_report": "100K_LIGHT_TRIAL.md",
-              "restoration_adjustment": "local_expert_down_layers [29,30]; original historical placement left only 460 MiB RAM available on Legion in the restoration attempt."
+              "restoration_adjustment": "local_expert_down_layers [29,30]; original historical placement left only 460 MiB RAM available on Legion in the restoration attempt.",
+              "restoration_smoke": {
+                "date": "2026-11-07",
+                "scope": "Short Python port-parser request, executable checks, cached follow-up and warm coding repeat. Not a new filled-100K benchmark.",
+                "first_short_coding_tps": 10.364986906150156,
+                "warm_short_coding_tps": 15.458932353905517,
+                "cached_followup_tokens": 249,
+                "legion_available_ram_mib": 1662.42578125,
+                "report": "/home/max/app/llm/preset-tuning/xl-restoration-20261107/smoke-result.json",
+                "warm_report": "/home/max/app/llm/preset-tuning/xl-restoration-20261107/warm-code-result.json"
+              }
             }
           }
         }

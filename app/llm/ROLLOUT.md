@@ -231,3 +231,10 @@ projections and the layer-47 relocation, but executes down projections 29
 and 30 on Desktop CPU. This frees 1,200 MiB of Legion RAM while preserving
 the 100K/MTP3/cache/batch settings. Historical speeds remain historical
 until separately reproduced on this adjusted allocation.
+
+The adjusted XL restoration is running at 100K / MTP3. Its short Python
+port-parser request passed executable checks at 10.36 tok/s; an identical
+warm coding repeat passed at 15.46 tok/s. A follow-up reused 249 of 268
+prompt tokens. Legion had about 1.62 GiB available RAM afterward. These are
+short smoke measurements, not a reproduction of the historical filled-100K
+coding task. Installed CLI output confirms `legtop: default flash-q4`.
