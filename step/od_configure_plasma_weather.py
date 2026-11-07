@@ -5,7 +5,7 @@ def _setup_weather_widget_repair(hostname: HostName) -> None:
     weather_script = r'''#!/bin/bash
 set -u
 
-# Show the weather as a standalone panel widget left of the clock, so the
+# Show the weather as a standalone panel widget beside the system tray, so the
 # temperature is printed next to the icon instead of as a badge covering it.
 read -r -d '' plasma_script <<'PLASMA_SCRIPT' || true
 const weatherWidget = "org.kde.plasma.weather";
@@ -68,11 +68,7 @@ for (const panel of panels()) {
     weather.writeConfig("provider", weatherProvider);
     weather.reloadConfig();
 
-    // Anchor the weather to the clock, falling back to the tray without one.
-    const clock = findWidget(panel, "org.kde.plasma.digitalclock");
-    const anchor = clock ? clock : systemTray;
-
-    result = "configured:" + panel.id + ":" + anchor.id + ":" + weather.id
+    result = "configured:" + panel.id + ":" + systemTray.id + ":" + weather.id
         + ":" + (changed ? "changed" : "ok");
     break;
 }
@@ -95,16 +91,16 @@ wait_for_plasmashell() {
 }
 
 # Plasma appends new panel widgets, so move the weather widget in front of the
-# clock while plasmashell is stopped. A running shell would write its own
+# system tray while plasmashell is stopped. A running shell would write its own
 # in-memory order back over the file on exit.
-place_weather_before_anchor() {
-    local panel_id=$1 anchor_id=$2 weather_id=$3 status=$4
+place_weather_before_tray() {
+    local panel_id=$1 tray_id=$2 weather_id=$3 status=$4
     local current items=() ordered=() item
 
     current="$(/usr/bin/kreadconfig6 --file "$applets_config" \
         --group Containments --group "$panel_id" --group General \
         --key AppletOrder)"
-    if [[ "$status" == "ok" && ";$current;" == *";$weather_id;$anchor_id;"* ]]; then
+    if [[ "$status" == "ok" && ";$current;" == *";$weather_id;$tray_id;"* ]]; then
         return 0
     fi
 
@@ -115,7 +111,7 @@ place_weather_before_anchor() {
     IFS=';' read -ra items <<< "$current"
     for item in "${items[@]}"; do
         [[ "$item" == "$weather_id" ]] && continue
-        [[ "$item" == "$anchor_id" ]] && ordered+=("$weather_id")
+        [[ "$item" == "$tray_id" ]] && ordered+=("$weather_id")
         ordered+=("$item")
     done
     /usr/bin/kwriteconfig6 --file "$applets_config" \
@@ -130,9 +126,9 @@ for attempt in {1..90}; do
         org.kde.PlasmaShell.evaluateScript "$plasma_script" \
         2>/dev/null || true)"
     if [[ "$state" == configured:* ]]; then
-        IFS=: read -r _ panel_id anchor_id weather_id status <<< "$state"
-        if ! place_weather_before_anchor \
-            "$panel_id" "$anchor_id" "$weather_id" "$status"; then
+        IFS=: read -r _ panel_id tray_id weather_id status <<< "$state"
+        if ! place_weather_before_tray \
+            "$panel_id" "$tray_id" "$weather_id" "$status"; then
             echo "Could not reload Plasma after configuring the Toronto weather widget" >&2
             exit 1
         fi
