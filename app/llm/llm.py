@@ -1098,6 +1098,7 @@ def main():
     if args.action == 'profiles':
         header=f'  {"tok/s":5} {"name":26} mtp'
         print(header)
+        print('-'*len(header))
         for index,(mode,spec) in enumerate(MANIFEST['profiles'].items()):
             if index:
                 print('-'*len(header))
