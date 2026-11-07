@@ -49,7 +49,8 @@ That fails the requested 3 GiB reserve. Rebalanced allocations recovered
 startup headroom, but were not qualified at a filled window; 256K is retired.
 Q4_K_XL larger contexts also fell below the practical speed/headroom requirements.
 The final 64K XL trial moved another expert layer to Desktop CPU to preserve
-Legion RAM. It is retained only if its final confirmation passes.
+Legion RAM. Its first coding generation reached only **6.75 tok/s**, so the run stopped
+and XL was excluded under the requested floor.
 
 Standalone Desktop Q2_0 reached the native 256K allocation. The tested 192K
 settings either fell below the floor or failed structured tool checks, so only
@@ -87,6 +88,11 @@ keep-awake policy remains; no permanent clock lock, power increase, app kill
 or automatic GPU reset was added. See [clock investigation](LEGION_CLOCK_INVESTIGATION.md)
 and [PMU investigation](LEGION_PMU_INVESTIGATION.md).
 
+The depth comparison covers the standalone default 27B models at their
+largest preset and combined Q6 at 92K. Other 27B contexts retain MTP2.
+These are the best passing settings in the bounded tests, not an exhaustive
+search of every depth/placement combination.
+
 Mean model-request seconds per short coding/edit/shell/tool sequence; lower is better.
 
 | Target | MTP1 | MTP2 | MTP3 |
@@ -121,8 +127,8 @@ for incomplete MTP state is not claimed.
 
 Pi adapts output and compaction budgets to the selected local context,
 including the small 12K/16K options. It recreates its missing gateway unit on
-launch. Installed coding/tool/cache validation results are recorded below
-when final deployment completes.
+launch. Installed coding/tool/cache checks passed on both SDK versions, including
+the small 12K preset and the final combined Flash default.
 
 ## Reproduction
 
@@ -131,3 +137,22 @@ Exact reports, commands, timings, outputs, telemetry and failed attempts:
 [profiles.json](profiles.json). Deployment receipts verify installed assets
 on both hosts against their Git revision. Installed Pi session artifacts live
 under `preset-tuning/pi-validation` on the machine running the test.
+
+## Installed verification
+
+Revision `d9cd8e7` installed and SHA-256 verified 24 program assets per host.
+All 25 configured presets passed installed CLI checks on each host.
+Automated validation passed: 58 LLM, 7 queue, 7 MTP and 27 Pi tests (99 total).
+
+Each real Pi session wrote and checked a Python function through tools, then
+reran its checks in a second turn with actual cached input usage:
+
+| Pi client / SDK | Backend | Second-turn cached input tokens (maximum) |
+| --- | --- | ---: |
+| legion / 1.0.2 | Legion 27B IQ3_S / 12K | 4,342 |
+| desktop / 0.87.1 | Legion 27B IQ3_S / 12K via SSH | 3,112 |
+| desktop / 0.87.1 | Legtop Flash IQ4_XS / 192K | 2,964 |
+
+The final IQ4_XS / MTP6 / 192K service is running on Desktop with a Legion
+worker and a verified Legion API tunnel. Both local API endpoints are ready.
+No Anthropic key was supplied and no paid request was made.
