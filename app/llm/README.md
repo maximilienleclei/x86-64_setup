@@ -5,9 +5,9 @@ Q4_K_XL is the combined default again, using the restored 100K / MTP3 setup. The
 Start a new Pi session after switching models.
 
 `llm profiles` lists one selectable model/context preset per line, with its
-own MTP depth and recorded tok/s, such as `27b-iq3xs-84k`. Desktop defaults
-to `27b-iq3xs-112k`; Legion defaults to `27b-iq3xxs-40k` and legtop to
-`flash-q4-100k`. The `k` suffix is canonical; the same names without it are
+own MTP depth and recorded tok/s, such as `desktop-27b-iq3xs-84k`. Desktop defaults
+to `desktop-27b-iq3xs-112k`; Legion defaults to `legion-27b-iq3xxs-40k` and legtop to
+`legtop-flash-q4-100k`. The `k` suffix is canonical; the same names without it are
 also accepted.
 Speeds appear first, with presets sorted fastest to slowest within each machine.
 Unmeasured presets appear last; XL is sorted by its warm smoke speed.
@@ -19,18 +19,18 @@ separate measured system GPU usage from available RAM and explain file-cache acc
 ```sh
 llm profiles
 llm start legtop
-llm start legtop --model flash-iq4-64k
-llm start legtop --model 27b-q6-46k
+llm start legtop-flash-iq4-64k
+llm start legtop-27b-q6-46k
 llm start desktop
-llm start desktop --model flash-iq2-50k
+llm start desktop-flash-iq2-50k
 llm start legion
-llm start legion --model flash-iq1-50k
+llm start legion-flash-iq1-50k
 llm status
 llm stop
 llm start legtop --dry-run
 ```
 
-| Target | Model option | Context presets | MTP by preset | Coding tok/s by preset |
+| Target | Model | Context presets | MTP by preset | Coding tok/s by preset |
 | --- | --- | --- | --- | --- |
 | desktop | `27b-iq3xs` (default) | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
 | desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
@@ -45,12 +45,12 @@ llm start legtop --dry-run
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
 | legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
-K means 1,024 tokens, including input and output. The largest listed context
-is the default when selecting a legacy base-model name. Prefer a complete
-name from `llm profiles`, e.g. `llm start desktop --model 27b-iq3xs-84k`.
-Base-model names remain supported and select their default context.
-Choose other context sizes through the complete `--model` preset name;
-`--context`, percentage aliases, arbitrary sizes and `--cut-ctx` are unavailable.
+K means 1,024 tokens, including input and output. Use a complete
+name from `llm profiles`, e.g. `llm start desktop-27b-iq3xs-84k`.
+Machine names alone select their configured defaults, e.g. `llm start desktop`.
+The full preset name selects the machine, model, context and tuning together.
+Separate `--model` and `--context` flags, percentage aliases, arbitrary sizes
+and `--cut-ctx` are unavailable.
 Friendly names are case insensitive;
 `legtop` is the sole combined-machine target name.
 

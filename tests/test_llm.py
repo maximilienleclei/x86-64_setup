@@ -110,9 +110,9 @@ class ProfileTests(unittest.TestCase):
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
         text=output.getvalue()
-        self.assertRegex(text,r'\[13\.3 tok/s\]\s+27b-iq3xs-112k\s+\(MTP2\)')
-        self.assertRegex(text,r'\[26\.7 tok/s\]\s+27b-iq3xs-84k\s+\(MTP2\)')
-        self.assertRegex(text,r'\[unmeasured\]\s+27b-iq3xs-56k\s+\(MTP2\)')
+        self.assertRegex(text,r'\[13\.3 tok/s\]\s+desktop-27b-iq3xs-112k\s+\(MTP2\)')
+        self.assertRegex(text,r'\[26\.7 tok/s\]\s+desktop-27b-iq3xs-84k\s+\(MTP2\)')
+        self.assertRegex(text,r'\[unmeasured\]\s+desktop-27b-iq3xs-56k\s+\(MTP2\)')
         self.assertLess(text.index('27b-iq3xs-84k'),text.index('[13.3 tok/s]'))
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
@@ -330,7 +330,7 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('--model-draft',args)
 
     def test_dry_run_has_no_side_effects(self):
-        result = subprocess.run(['python3',str(MODULE),'start','legion','--model','27b-iq3xs-32k','--dry-run'],capture_output=True,text=True,check=True)
+        result = subprocess.run(['python3',str(MODULE),'start','legion-27b-iq3xs-32k','--dry-run'],capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(result.stdout)['profile']['context'],32768)
 
     def test_context_limits_and_aliases(self):
@@ -339,7 +339,7 @@ class ProfileTests(unittest.TestCase):
             llm.resolve_profile('dual')
         rejected = subprocess.run(['python3', str(MODULE), 'start', 'dual', '--dry-run'], capture_output=True, text=True)
         self.assertEqual(rejected.returncode, 2)
-        self.assertIn('invalid choice', rejected.stderr)
+        self.assertIn('Unknown preset', rejected.stderr)
         self.assertEqual(llm.resolve_profile('legtop', 'iq4xs', context=51200)['context'], 51200)
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', context=262400)
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', cut=256, context=51200)
@@ -351,10 +351,11 @@ class ProfileTests(unittest.TestCase):
         for arguments in (['--context','128k'],['--context','50%'],['--context','4096'],['--cut-ctx','10k']):
             result=subprocess.run(['python3',str(MODULE),'start','legtop',*arguments,'--dry-run'],capture_output=True,text=True)
             self.assertEqual(result.returncode,2,result.stdout+result.stderr)
-        result=subprocess.run(['python3',str(MODULE),'start','legtop','--model','flash-iq4-128k','--dry-run'],capture_output=True,text=True,check=True)
+        result=subprocess.run(['python3',str(MODULE),'start','legtop-flash-iq4-128k','--dry-run'],capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(result.stdout)['profile']['context'],131072)
         result=subprocess.run(['python3',str(MODULE),'start','--help'],capture_output=True,text=True,check=True)
         self.assertNotIn('--context',result.stdout)
+        self.assertNotIn('--model',result.stdout)
 
     def test_named_presets_select_exact_model_context_and_settings(self):
         for mode in llm.MANIFEST['profiles']:
@@ -365,6 +366,12 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(llm.resolve_profile(mode,name.upper()),expected)
                     self.assertEqual(llm.resolve_profile(mode,name[:-1]),expected)
                     self.assertEqual(llm.preset_label(expected),name)
+                    self.assertEqual(llm.start_profile(name),expected)
+                    self.assertEqual(llm.start_profile(name.upper()),expected)
+                    self.assertEqual(llm.start_profile(name[:-1]),expected)
+            self.assertEqual(llm.start_profile(mode),llm.resolve_profile(mode))
+        for name in ['dual','27b-iq3xs-112k','legion-27b-iq3xs-112k','desktop-flash-iq4-64k','legtop-flash-q4-200k']:
+            with self.subTest(name=name),self.assertRaises(llm.argparse.ArgumentTypeError):llm.start_profile(name)
         self.assertEqual(llm.resolve_profile('desktop','27b-iq4-42k')['mtp_depth'],3)
         self.assertEqual(llm.resolve_profile('legion','flash-iq1-64k')['mtp_depth'],2)
         for name in ['27b-iq3xs-80k','27b-iq3xs-4096','flash-iq4-64k']:
@@ -373,10 +380,12 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):llm.resolve_profile('desktop','27b-iq3xs-84k',cut=256)
 
     def test_named_presets_work_in_cli_and_reject_context_override(self):
-        result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','27b-iq3xs-84k','--dry-run'],capture_output=True,text=True,check=True)
+        result=subprocess.run(['python3',str(MODULE),'start','desktop-27b-iq3xs-84k','--dry-run'],capture_output=True,text=True,check=True)
         p=json.loads(result.stdout)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ3_XS',86016,4))
-        result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','27b-iq3xs-84k','--context','112k','--dry-run'],capture_output=True,text=True)
+        result=subprocess.run(['python3',str(MODULE),'start','desktop-27b-iq3xs-84k','--context','112k','--dry-run'],capture_output=True,text=True)
         self.assertEqual(result.returncode,2);self.assertIn('unrecognized arguments: --context',result.stderr)
+        result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','27b-iq3xs-84k','--dry-run'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,2);self.assertIn('unrecognized arguments: --model',result.stderr)
 
     def test_quant_names_select_the_correct_model_family(self):
         desktop=llm.resolve_profile('desktop', 'IQ4_XS')
@@ -406,16 +415,15 @@ class ProfileTests(unittest.TestCase):
                            ('legtop','27b-iq4'), ('legtop','flash-q2')]:
             with self.subTest(mode=mode, name=name), self.assertRaises(ValueError):
                 llm.resolve_profile(mode, name)
-        result = subprocess.run(['python3', str(MODULE), 'start', 'legtop', '--model',
-                                 'flash-iq4-64k', '--dry-run'],
+        result = subprocess.run(['python3', str(MODULE), 'start', 'legtop-flash-iq4-64k', '--dry-run'],
                                 capture_output=True, text=True, check=True)
         profile = json.loads(result.stdout)['profile']
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
         listing = subprocess.run(['python3', str(MODULE), 'profiles'],
                                  capture_output=True, text=True, check=True).stdout
-        self.assertIn('legtop: default flash-q4-100k', listing)
-        self.assertIn('desktop: default 27b-iq3xs-112k', listing)
-        self.assertIn('legion: default 27b-iq3xxs-40k', listing)
+        self.assertIn('legtop: default legtop-flash-q4-100k', listing)
+        self.assertIn('desktop: default desktop-27b-iq3xs-112k', listing)
+        self.assertIn('legion: default legion-27b-iq3xxs-40k', listing)
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
             if line.startswith('  '):

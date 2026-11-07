@@ -55,12 +55,12 @@ def context_label(size):
 
 
 def named_presets(mode):
-    return {f'{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key,size)
+    return {f'{mode}-{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key,size)
             for key,sizes in MANIFEST['profiles'][mode]['context_presets'].items() for size in sizes}
 
 
 def preset_label(profile):
-    return f'{model_label(profile)}-{context_label(profile["context"]).lower()}'
+    return f'{profile["mode"]}-{model_label(profile)}-{context_label(profile["context"]).lower()}'
 
 
 def named_preset_choice(mode, name):
@@ -68,9 +68,20 @@ def named_preset_choice(mode, name):
         return None
     name=name.lower()
     for label,choice in named_presets(mode).items():
-        if name in (label,label[:-1]):
+        short=label[len(mode)+1:]
+        if name in (label,label[:-1],short,short[:-1]):
             return choice
     return None
+
+
+def start_profile(preset):
+    preset=preset.lower()
+    if preset in MANIFEST['profiles']:
+        return resolve_profile(preset)
+    mode=preset.partition('-')[0]
+    if mode in MANIFEST['profiles'] and named_preset_choice(mode,preset):
+        return resolve_profile(mode,preset)
+    raise argparse.ArgumentTypeError('Unknown preset. Run llm profiles for choices; e.g. desktop-27b-iq3xs-112k.')
 
 
 def measured_speed_summary(validation):
@@ -925,7 +936,7 @@ def run_start(profile):
             idle=hosts['legion'].call('gpu_idle',{'timeout':60},timeout=75)
             print(f'Legion GPU: {idle["status"]} after {idle["waited_s"]:.0f}s; existing power policy retained.',flush=True)
         profile['hosts'] = sorted(name for name in names if roles[name])
-        print(f'{profile["mode"]} / {preset_label(profile)}: MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
+        print(f'{preset_label(profile)}: MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
         try:
             if profile['mode'] == 'legtop':
                 hosts['legion'].call('launch', {'role':'rpc','profile':profile})
@@ -1018,7 +1029,7 @@ def run_status():
     state = agent('state', {})
     names = state['hosts'] if state else [local_host()]
     if state:
-        print(f'{state["mode"]} / {preset_label(state)} / MTP{state.get("mtp_depth",2)} / Q8')
+        print(f'{preset_label(state)} / MTP{state.get("mtp_depth",2)} / Q8')
     else:
         print('No active managed profile.')
     for name in names:
@@ -1060,8 +1071,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('mode', choices=list(MANIFEST['profiles']))
-    start.add_argument('--model', metavar='PRESET', help='Model/context preset, e.g. 27b-iq3xs-84k. Run llm profiles for choices and defaults. Legacy base-model names remain accepted.')
+    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Full preset, e.g. desktop-27b-iq3xs-84k. Run llm profiles for choices. A machine name selects its default.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     commands.add_parser('profiles', help='List available models, defaults and context presets')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
@@ -1099,10 +1109,10 @@ def main():
                 rows.append((speed,f'[{label}]',name,depth))
             width=max((len(row[1]) for row in rows),default=0)
             for speed,label,name,depth in sorted(rows,key=lambda row: -row[0]):
-                print(f'  {label:{width}} {name:18} (MTP{depth})')
+                print(f'  {label:{width}} {name:26} (MTP{depth})')
         print('Speeds: fastest first per machine; unmeasured last. Recorded short-coding decode, not a filled-window guarantee. XL uses its warm smoke measurement.')
         return
-    profile = resolve_profile(args.mode, args.model)
+    profile = args.preset
     if args.dry_run:
         print(json.dumps({'profile': profile, 'command': server_command(profile)}, indent=2))
         return
