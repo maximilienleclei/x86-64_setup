@@ -110,9 +110,9 @@ class ProfileTests(unittest.TestCase):
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
         text=output.getvalue()
-        self.assertIn('112K [13.3 tok/s]',text)
-        self.assertIn('84K [26.7 tok/s]',text)
-        self.assertIn('56K [unmeasured]',text)
+        self.assertIn('112K (MTP2) [13.3 tok/s]',text)
+        self.assertIn('84K (MTP2) [26.7 tok/s]',text)
+        self.assertIn('56K (MTP2) [unmeasured]',text)
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
 
@@ -373,12 +373,13 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
             if line.startswith('  '):
-                self.assertRegex(line, r'/ MTP[1-9]; contexts: ')
-                family = 'Qwen3.8-Flash-Next' if line.strip().startswith('flash-') else 'Qwen3.8-27B'
-                self.assertEqual(line.split('; ', 1)[1].split(' / ')[0].strip(), family)
-                self.assertRegex(line, r' / [A-Z0-9_-]+ +/ MTP[1-9]; contexts: ')
-        self.assertRegex(listing, r'flash-iq4[^\n]*; Qwen3\.8-Flash-Next / IQ4_XS +/ MTP6')
-        self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B +/ UD-Q6_K / MTP4')
+                self.assertIn('contexts: ',line)
+                self.assertNotIn('Qwen3.8',line)
+                self.assertNotIn(' / IQ',line)
+                for size in line.split('contexts: ',1)[1].split(', '):
+                    self.assertRegex(size, r'^\d+(?:\.\d+)?K \(MTP[1-9]\) \[')
+        self.assertRegex(listing, r'flash-iq4 +contexts: 192K \(MTP6\)')
+        self.assertRegex(listing, r'27b-q6 +contexts: 92K \(MTP4\).*69K \(MTP6\).*46K \(MTP6\)')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re

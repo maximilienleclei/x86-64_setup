@@ -1068,18 +1068,15 @@ def main():
                 default_context = spec.get('default_contexts', {}).get(model, context)
                 default_note = f'; default {default_context // 1024}K' if default_context != context else ''
                 profile = resolve_profile(mode, model)
-                family = 'Qwen3.8-Flash-Next' if profile.get('engine') == 'flash-next' else 'Qwen3.8-27B'
-                details = f'{family:18} / {profile["model"]:7} / MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
                 presets=[]
-                depth=profile.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
                 for size in context_presets(profile):
                     variant=resolve_profile(mode,model,context=size)
                     variant_depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
                     validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
                     speed=measured_speed_label(validation)
-                    presets.append(context_label(size)+(f' (MTP{variant_depth})' if variant_depth!=depth else '')+f' [{speed}]')
+                    presets.append(f'{context_label(size)} (MTP{variant_depth}) [{speed}]')
                 presets=', '.join(presets)
-                print(f'  {MODEL_NAMES[mode][model]:12} {context_label(context):>7}; {details}; contexts: {presets}{default_note}')
+                print(f'  {MODEL_NAMES[mode][model]:12} contexts: {presets}{default_note}')
         print('Speeds: recorded short-coding decode, not a filled-window guarantee. XL first/warm rates are short smoke tests.')
         return
     profile = resolve_profile(args.mode, args.model)

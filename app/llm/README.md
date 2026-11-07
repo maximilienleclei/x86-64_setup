@@ -4,7 +4,8 @@
 Q4_K_XL is the combined default again, using the restored 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
 Start a new Pi session after switching models.
 
-`llm profiles` shows compact context sizes and recorded tok/s for each preset.
+`llm profiles` lists each context with its own MTP depth and recorded tok/s,
+using the friendly model name without a repeated family/quant section.
 Most speeds are harmonic means over short coding/edit responses. Restored XL
 shows its separate first/warm smoke measurements. These are not live or
 filled-window speed guarantees. [Memory observations for every preset](MEMORY_PROFILES.md)
