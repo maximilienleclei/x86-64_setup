@@ -36,6 +36,8 @@ def command(profile):
     f = trial()
     placement = profile['placement']
     if profile.get('single_host'):
+        if placement.get('local_expert_down_layers') or placement.get('remote_expert_down_layers'):
+            raise ValueError('Expert-down host overrides require legtop.')
         device = 'CUDA0' if profile['backend']=='cuda' else 'Vulkan0'
         threads = profile.get('threads',16 if profile['backend']=='cuda' else 8)
         args = f.server_command(profile['context'], draft_tokens=profile.get('mtp_depth',3), output_device=device,
@@ -73,6 +75,23 @@ def command(profile):
     args[args.index('--port') + 1] = '8080'
     args[args.index('--alias') + 1] = 'qwen-desktop-legion'
     args[args.index('--spec-draft-p-min')+1] = str(profile.get('mtp_p_min',0.0))
+    # CPU projections can change host without relocating the gate/up weights.
+    # First-match precedence is required to override the owning CPU's rule.
+    down=set(placement.get('cpu_expert_down_layers',[]))
+    local=set(placement.get('local_expert_down_layers',[]))
+    remote=set(placement.get('remote_expert_down_layers',[]))
+    if (local & remote or not local <= down or not remote <= down
+            or any(type(i) is not int or not 25<=i<48 for i in local)
+            or any(type(i) is not int or not 0<=i<25 for i in remote)):
+        raise ValueError('Expert-down host overrides must select CPU down projections on the other host.')
+    rules=[]
+    for layers,target in ((local,'CPU'),(remote,'RPC1[10.42.0.2:50053]')):
+        if layers:
+            indices='|'.join(map(str,sorted(layers)))
+            rules.append(r'blk\.('+indices+r')\.ffn_down_exps\.weight='+target)
+    if rules:
+        index=args.index('--override-tensor')+1
+        args[index]=','.join(rules)+','+args[index]
     if placement.get('remote_expert_layers'):
         indices='|'.join(str(layer) for layer in placement['remote_expert_layers'])
         rule=r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=RPC1[10.42.0.2:50053]'

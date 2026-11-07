@@ -225,3 +225,9 @@ are required for a passing report. A passing short screen alone does not
 qualify a model/context at full occupancy. Production preset tuning belongs
 in the manifest's per-model/per-context `context_tuning` records only after
 the corresponding measurements have been reviewed.
+
+Combined Flash placements can move individual CPU down projections between
+hosts using `local_expert_down_layers` and `remote_expert_down_layers`.
+The layer must already have its down projection on CPU; its gate/up weights
+and attention stay on their assigned GPUs. This permits finer RAM balancing
+than relocating a complete expert layer.

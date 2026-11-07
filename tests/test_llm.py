@@ -346,6 +346,23 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(target('blk.0.ffn_down_exps.weight'),'RPC1[10.42.0.2:50053]')
         self.assertIsNone(target('blk.0.attn_qkv.weight'))
 
+    def test_cpu_down_projections_can_change_host_without_moving_gate_up(self):
+        import re
+        profile=llm.resolve_profile('legtop','flash-iq4',context=65536)
+        profile['placement']={**profile['placement'],'cpu_expert_down_layers':[19,29,30],
+                              'local_expert_down_layers':[29],'remote_expert_down_layers':[19]}
+        args=llm.server_command(profile)
+        rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
+        target=lambda name:next((value for pattern,value in rules if re.search(pattern,name)),None)
+        self.assertEqual(target('blk.29.ffn_down_exps.weight'),'CPU')
+        self.assertEqual(target('blk.19.ffn_down_exps.weight'),'RPC1[10.42.0.2:50053]')
+        self.assertEqual(target('blk.30.ffn_down_exps.weight'),'RPC1[10.42.0.2:50053]')
+        self.assertIsNone(target('blk.29.ffn_gate_up_exps.weight'))
+        self.assertIsNone(target('blk.19.attn_qkv.weight'))
+        profile['placement']['local_expert_down_layers']=[31]
+        with self.assertRaisesRegex(ValueError,'Expert-down host overrides'):
+            llm.server_command(profile)
+
 
 class ModelFilesTests(unittest.TestCase):
     def setUp(self):
