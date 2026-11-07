@@ -211,7 +211,9 @@ def suite(mode, occupied=0, repetitions=2, minimum_tps=0):
             shell.update(name='shell',repeat=repetition);rows.append(shell)
             if occupied:conversation=shell_history
             tool_messages=(conversation if occupied else [{'role':'system','content':SYSTEM}])+[{'role':'user','content':'Read src/settings.py using read_file.'}]
-            tool=ask(tool_messages,96,[TOOL],bool(occupied),force_tool=True);calls=tool['message'].get('tool_calls',[])
+            # Allow the normal tool-call wrapper and brief assistant text. A
+            # 96-token cap can truncate JSON before the call reaches the parser.
+            tool=ask(tool_messages,256,[TOOL],bool(occupied),force_tool=True);calls=tool['message'].get('tool_calls',[])
             try:valid=len(calls)==1 and calls[0]['function']['name']=='read_file' and json.loads(calls[0]['function']['arguments'])=={'path':'src/settings.py'}
             except (ValueError,KeyError):valid=False
             tool.update(name='tool',repeat=repetition,validation={'ok':valid});rows.append(tool)
