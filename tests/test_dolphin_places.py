@@ -45,7 +45,7 @@ class DolphinPlacesTests(unittest.TestCase):
         )
         self.assertIn('<bookmark:icon name="user-trash"/>', content)
         self.assertIn('<bookmark:icon name="dropboxstatus-logo"/>', content)
-        self.assertIn('<bookmark:icon name="nextcloud-places"/>', content)
+        self.assertIn('<bookmark:icon name="cloudstatus"/>', content)
         for title in ("Desktop", "Documents", "Music", "Pictures", "Videos"):
             self.assertNotIn(f"<title>{title}</title>", content)
         self.assertNotIn("<title>NVMe_SSD_2000GB</title>", content)

@@ -52,7 +52,7 @@ def _render_dolphin_places(
         bookmarks += _xbel_bookmark(
             "Nextcloud",
             f"file://{home}/cloud/Nextcloud",
-            "nextcloud-places",
+            "cloudstatus",
             "custom/1",
             False,
         )
