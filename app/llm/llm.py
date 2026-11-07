@@ -27,7 +27,7 @@ MODEL_NAMES = {
     'desktop': {'IQ4_XS':'27b-iq4', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
                 'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
     'legion': {'IQ3_XXS':'27b-iq3xxs', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
-               'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
+               'FLASH_IQ1':'flash-iq1', 'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
     'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'27b-q6'},
 }
 
