@@ -18,6 +18,17 @@ llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(llm)
 
 
+def standalone_flash_fixture(host):
+    """Exercise CUDA command construction even when no Legion Flash preset qualifies."""
+    if host=='desktop':return llm.resolve_profile(host,'flash-q2')
+    spec=llm.MANIFEST['profiles']['legion']
+    with patch.dict(spec,contexts={**spec['contexts'],'FLASH_IQ1':131072},
+                    context_presets={**spec['context_presets'],'FLASH_IQ1':[131072]},
+                    flash_options={**spec.get('flash_options',{}),'FLASH_IQ1':{'quant':'IQ1_S','gpu_expert_layers':2}},
+                    context_tuning={k:v for k,v in spec['context_tuning'].items() if k!='FLASH_IQ1'}):
+        return llm.resolve_profile('legion','flash-iq1')
+
+
 class ProfileTests(unittest.TestCase):
     def test_legtop_has_host_specific_vram_reserves(self):
         combined=llm.resolve_profile('legtop')
@@ -81,7 +92,7 @@ class ProfileTests(unittest.TestCase):
     def test_cpu_output_override_is_separate_from_flash_draft_device(self):
         for mode,model in [('desktop','flash-q2'),('legion','flash-iq1'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
             with self.subTest(mode=mode,model=model):
-                profile=llm.resolve_profile(mode,model);profile['cpu_output']=True
+                profile=standalone_flash_fixture(mode) if mode=='legion' else llm.resolve_profile(mode,model);profile['cpu_output']=True
                 args=llm.server_command(profile)
                 self.assertIn('output.weight=CPU',args[args.index('--override-tensor')+1])
                 if profile.get('engine')=='flash-next':
@@ -140,7 +151,7 @@ class ProfileTests(unittest.TestCase):
     def test_standalone_flash_has_no_peer_or_rpc(self):
         for host,device in [('desktop','Vulkan0'),('legion','CUDA0')]:
             with self.subTest(host=host):
-                profile=llm.resolve_profile(host,'flash-q2' if host=='desktop' else 'flash-iq1')
+                profile=standalone_flash_fixture(host)
                 self.assertTrue(profile['single_host'])
                 self.assertEqual(profile['context'],262144 if host=='desktop' else 131072)
                 self.assertEqual(profile['server_host'],host)
@@ -172,7 +183,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_standalone_partial_experts_keep_up_projection_on_gpu(self):
         import re
-        profile=llm.resolve_profile('legion','flash-iq1')
+        profile=standalone_flash_fixture('legion')
         profile['placement']={'gpu_expert_layers':4,'cpu_expert_down_layers':[44]}
         args=llm.server_command(profile)
         rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
@@ -189,7 +200,7 @@ class ProfileTests(unittest.TestCase):
         for mode, model in [('legtop','flash-iq4'), ('desktop','flash-q2'),
                             ('legion','flash-iq1'), ('legtop','27b-q6')]:
             with self.subTest(mode=mode, model=model):
-                profile=llm.resolve_profile(mode,model)
+                profile=standalone_flash_fixture(mode) if mode=='legion' else llm.resolve_profile(mode,model)
                 profile.update(mtp_depth=5,mtp_p_min=0.3,threads=6,threads_batch=10,draft_cache='f16',batch=384,microbatch=128)
                 command=llm.server_command(profile)
                 self.assertEqual(command[command.index('--spec-draft-n-max')+1], '5')
@@ -654,10 +665,11 @@ class UnslothLegtopTests(unittest.TestCase):
         with self.assertRaises(ValueError):llm.resolve_profile('legion','UD-Q6_K')
 
     def test_q6_disables_cuda_graphs_on_rpc_only_when_requested(self):
-        for model, disabled in [('UD-Q6_K',True), ('IQ4_XS',False)]:
-            with self.subTest(model=model), patch.object(llm,'check_engine',return_value='/engine/rpc'), patch.object(llm,'start_unit') as start:
-                llm.agent('launch',{'role':'rpc','profile':llm.resolve_profile('legtop',model)})
-                self.assertEqual(start.call_args.kwargs['disable_cuda_graphs'],disabled)
+        for model, graphs in [('UD-Q6_K',False), ('UD-Q6_K',True), ('IQ4_XS',True)]:
+            with self.subTest(model=model,graphs=graphs), patch.object(llm,'check_engine',return_value='/engine/rpc'), patch.object(llm,'start_unit') as start:
+                profile=llm.resolve_profile('legtop',model);profile['cuda_graphs']=graphs
+                llm.agent('launch',{'role':'rpc','profile':profile})
+                self.assertEqual(start.call_args.kwargs['disable_cuda_graphs'],not graphs)
 
     def test_unsloth_metadata_selects_exact_filename(self):
         spec=llm.resolve_profile('legtop','UD-Q6_K')
