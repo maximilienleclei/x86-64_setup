@@ -54,6 +54,25 @@ def context_label(size):
     return f'{size / 1024:g}K'
 
 
+def named_presets(mode):
+    return {f'{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key,size)
+            for key,sizes in MANIFEST['profiles'][mode]['context_presets'].items() for size in sizes}
+
+
+def preset_label(profile):
+    return f'{model_label(profile)}-{context_label(profile["context"]).lower()}'
+
+
+def named_preset_choice(mode, name):
+    if not isinstance(name,str):
+        return None
+    name=name.lower()
+    for label,choice in named_presets(mode).items():
+        if name in (label,label[:-1]):
+            return choice
+    return None
+
+
 def measured_speed_label(validation):
     """Keep current smoke timings distinct from full-suite coding measurements."""
     validation=validation or {}
@@ -142,6 +161,12 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
     if mode not in MANIFEST['profiles']:
         raise ValueError(f'Unknown profile: {mode}; choose {", ".join(MANIFEST["profiles"])}')
     spec = MANIFEST['profiles'][mode]
+    selected=named_preset_choice(mode,model)
+    if selected:
+        model,selected_context=selected
+        if cut or context is not None and context!=selected_context:
+            raise ValueError('A named preset already selects its context; do not combine it with a different context or a context cut.')
+        context=selected_context
     if model is not None:
         model = {name: quant for quant, name in MODEL_NAMES[mode].items()}.get(model.lower(), model)
     model = (model or spec['default_model']).upper().replace('-', '_')
@@ -149,7 +174,7 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
     if mode == 'legtop' and model == 'UD-Q6_K':
         model = '27B'
     if model not in spec['contexts']:
-        raise ValueError(f'{mode} supports: {", ".join(MODEL_NAMES[mode][quant] for quant in spec["contexts"])}')
+        raise ValueError(f'{mode} presets: {", ".join(named_presets(mode))}')
     ceiling = spec['contexts'][model]
     if context is None and not cut:
         context = spec.get('default_contexts', {}).get(model)
@@ -895,7 +920,7 @@ def run_start(profile):
             idle=hosts['legion'].call('gpu_idle',{'timeout':60},timeout=75)
             print(f'Legion GPU: {idle["status"]} after {idle["waited_s"]:.0f}s; existing power policy retained.',flush=True)
         profile['hosts'] = sorted(name for name in names if roles[name])
-        print(f'{profile["mode"]} / {model_label(profile)}: {profile["context"]:,} tokens; MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
+        print(f'{profile["mode"]} / {preset_label(profile)}: MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
         try:
             if profile['mode'] == 'legtop':
                 hosts['legion'].call('launch', {'role':'rpc','profile':profile})
@@ -988,7 +1013,7 @@ def run_status():
     state = agent('state', {})
     names = state['hosts'] if state else [local_host()]
     if state:
-        print(f'{state["mode"]} / {model_label(state)} / {state["context"]:,} tokens / MTP{state.get("mtp_depth",2)} / Q8')
+        print(f'{state["mode"]} / {preset_label(state)} / MTP{state.get("mtp_depth",2)} / Q8')
     else:
         print('No active managed profile.')
     for name in names:
@@ -1031,11 +1056,8 @@ def main():
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
     start.add_argument('mode', choices=list(MANIFEST['profiles']))
-    start.add_argument('--model', metavar='NAME', help='Model: ' +
-                       ', '.join(sorted({MODEL_NAMES[mode][key] for mode,spec in MANIFEST['profiles'].items()
-                                         for key in spec['contexts']})) +
-                       '. Run llm profiles for choices per target and defaults.')
-    start.add_argument('--context', metavar='PRESET', help='Fixed input/output context preset, e.g. 64k or 256k; percentage aliases such as 75%% select a supported fraction of the ceiling. See llm profiles.')
+    start.add_argument('--model', metavar='PRESET', help='Model/context preset, e.g. 27b-iq3xs-84k. Run llm profiles for choices and defaults. Legacy base-model names remain accepted.')
+    start.add_argument('--context', metavar='PRESET', help='Legacy fixed context selector for base-model names; named --model presets already select context. Percentage aliases such as 75%% must select a supported context.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     commands.add_parser('profiles', help='List available models, defaults and context presets')
     update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
@@ -1063,22 +1085,16 @@ def main():
         return run_status()
     if args.action == 'profiles':
         for mode, spec in MANIFEST['profiles'].items():
-            print(f'{mode}: default {MODEL_NAMES[mode][spec["default_model"]]}')
-            for model, context in spec['contexts'].items():
-                default_context = spec.get('default_contexts', {}).get(model, context)
-                default_note = f'; default {default_context // 1024}K' if default_context != context else ''
-                profile = resolve_profile(mode, model)
-                presets=[]
-                for size in context_presets(profile):
-                    variant=resolve_profile(mode,model,context=size)
-                    variant_depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
-                    validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
-                    speed=measured_speed_label(validation)
-                    presets.append(f'{context_label(size)} (MTP{variant_depth}) [{speed}]')
-                presets=', '.join(presets)
-                print(f'  {MODEL_NAMES[mode][model]:12} contexts: {presets}{default_note}')
+            print(f'{mode}: default {preset_label(resolve_profile(mode))}')
+            for name,(model,size) in named_presets(mode).items():
+                variant=resolve_profile(mode,name)
+                depth=variant.get('mtp_depth',MANIFEST['settings']['mtp_depth'])
+                validation=spec.get('context_tuning',{}).get(model,{}).get(str(size),{}).get('validation',{})
+                print(f'  {name:18} (MTP{depth}) [{measured_speed_label(validation)}]')
         print('Speeds: recorded short-coding decode, not a filled-window guarantee. XL first/warm rates are short smoke tests.')
         return
+    if args.context is not None and named_preset_choice(args.mode,args.model):
+        parser.error('A named --model preset already selects context; omit --context.')
     profile = resolve_profile(args.mode, args.model)
     if args.context is not None:
         presets = context_presets(profile)

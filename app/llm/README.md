@@ -4,8 +4,11 @@
 Q4_K_XL is the combined default again, using the restored 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
 Start a new Pi session after switching models.
 
-`llm profiles` lists each context with its own MTP depth and recorded tok/s,
-using the friendly model name without a repeated family/quant section.
+`llm profiles` lists one selectable model/context preset per line, with its
+own MTP depth and recorded tok/s, such as `27b-iq3xs-84k`. Desktop defaults
+to `27b-iq3xs-112k`; Legion defaults to `27b-iq3xxs-40k` and legtop to
+`flash-q4-100k`. The `k` suffix is canonical; the same names without it are
+also accepted.
 Most speeds are harmonic means over short coding/edit responses. Restored XL
 shows its separate first/warm smoke measurements. These are not live or
 filled-window speed guarantees. [Memory observations for every preset](MEMORY_PROFILES.md)
@@ -14,12 +17,12 @@ separate measured system GPU usage from available RAM and explain file-cache acc
 ```sh
 llm profiles
 llm start legtop
-llm start legtop --model flash-iq4 --context 64k
-llm start legtop --model 27b-q6 --context 46k
+llm start legtop --model flash-iq4-64k
+llm start legtop --model 27b-q6-46k
 llm start desktop
-llm start desktop --model flash-iq2
+llm start desktop --model flash-iq2-50k
 llm start legion
-llm start legion --model flash-iq1
+llm start legion --model flash-iq1-50k
 llm status
 llm stop
 llm start legtop --dry-run
@@ -27,9 +30,9 @@ llm start legtop --dry-run
 
 | Target | Model option | Context presets | MTP by preset | Coding tok/s by preset |
 | --- | --- | --- | --- | --- |
-| desktop | `27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
+| desktop | `27b-iq3xs` (default) | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
 | desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
-| desktop | `27b-iq4` (default) | 56K, 42K | 2, 3 | 58.7, 67.0 |
+| desktop | `27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
 | desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
 | desktop | `flash-iq2` | 50K | 4 | 15.8 |
 | legion | `27b-iq3xxs` (default) | 40K, 30K | 2, 2 | 39.5, 48.8 |
@@ -41,7 +44,10 @@ llm start legtop --dry-run
 | legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
 K means 1,024 tokens, including input and output. The largest listed context
-is the default for each model. `--context` accepts only the listed presets;
+is the default when selecting a legacy base-model name. Prefer a complete
+name from `llm profiles`, e.g. `llm start desktop --model 27b-iq3xs-84k`.
+Base-model names and `--context` remain supported for older scripts; a named
+preset cannot be combined with `--context`. Both forms accept only listed presets;
 arbitrary sizes and `--cut-ctx` are unavailable. Percentage aliases work only
 when the resulting size is a listed preset. Friendly names are case insensitive;
 `legtop` is the sole combined-machine target name.

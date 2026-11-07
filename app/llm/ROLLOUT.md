@@ -252,3 +252,13 @@ apps; available RAM includes reclaimable mapped-weight cache. A clean
 model-only physical-RAM figure was not captured consistently, so process RSS
 or total-minus-available is not presented as that figure. The XL row is a
 later live snapshot of its restored placement.
+
+## Named model/context selection
+
+Each entry from `llm profiles` is now directly selectable with `--model`,
+for example `llm start desktop --model 27b-iq3xs-84k`. Each name resolves to
+the same context-specific placement, MTP and memory policy as before. Names
+without the final `k` are accepted as aliases. Legacy base-model/context
+arguments remain supported; a full named preset cannot also use `--context`.
+Desktop's default is now `27b-iq3xs-112k` at the user's request. Legion's and
+legtop's defaults remain `27b-iq3xxs-40k` and `flash-q4-100k`.

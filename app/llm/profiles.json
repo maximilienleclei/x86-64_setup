@@ -38,7 +38,7 @@
   },
   "profiles": {
     "desktop": {
-      "default_model": "IQ4_XS",
+      "default_model": "IQ3_XS",
       "contexts": {
         "IQ3_XS": 114688,
         "IQ3_S": 98304,

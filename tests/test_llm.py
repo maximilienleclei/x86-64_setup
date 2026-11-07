@@ -100,7 +100,7 @@ class ProfileTests(unittest.TestCase):
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning), \
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
-        self.assertIn('64K (MTP6)',output.getvalue())
+        self.assertRegex(output.getvalue(),r'flash-iq4-64k\s+\(MTP6\)')
 
     def test_profiles_displays_each_contexts_speed_without_raw_token_counts(self):
         tuning={'IQ3_XS':{'114688':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
@@ -110,9 +110,9 @@ class ProfileTests(unittest.TestCase):
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
             llm.main()
         text=output.getvalue()
-        self.assertIn('112K (MTP2) [13.3 tok/s]',text)
-        self.assertIn('84K (MTP2) [26.7 tok/s]',text)
-        self.assertIn('56K (MTP2) [unmeasured]',text)
+        self.assertRegex(text,r'27b-iq3xs-112k\s+\(MTP2\) \[13\.3 tok/s\]')
+        self.assertRegex(text,r'27b-iq3xs-84k\s+\(MTP2\) \[26\.7 tok/s\]')
+        self.assertRegex(text,r'27b-iq3xs-56k\s+\(MTP2\) \[unmeasured\]')
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
 
@@ -178,7 +178,7 @@ class ProfileTests(unittest.TestCase):
             self.assertIsNone(llm.check_cuda_device())
 
     def test_defaults_and_cut(self):
-        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','Q4_K_XL',102400)]:
+        for mode, model, context in [('desktop','IQ3_XS',114688),('legion','IQ3_XXS',40960),('legtop','Q4_K_XL',102400)]:
             with self.subTest(mode=mode):
                 result = llm.resolve_profile(mode)
                 self.assertEqual((result['model'],result['context']), (model,context))
@@ -332,6 +332,28 @@ class ProfileTests(unittest.TestCase):
             result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','flash-q2','--context',context,'--dry-run'],capture_output=True,text=True,check=True)
             self.assertEqual(json.loads(result.stdout)['profile']['context'],131072)
 
+    def test_named_presets_select_exact_model_context_and_settings(self):
+        for mode in llm.MANIFEST['profiles']:
+            for name,(key,size) in llm.named_presets(mode).items():
+                with self.subTest(mode=mode,name=name):
+                    expected=llm.resolve_profile(mode,key,context=size)
+                    self.assertEqual(llm.resolve_profile(mode,name),expected)
+                    self.assertEqual(llm.resolve_profile(mode,name.upper()),expected)
+                    self.assertEqual(llm.resolve_profile(mode,name[:-1]),expected)
+                    self.assertEqual(llm.preset_label(expected),name)
+        self.assertEqual(llm.resolve_profile('desktop','27b-iq4-42k')['mtp_depth'],3)
+        self.assertEqual(llm.resolve_profile('legion','flash-iq1-64k')['mtp_depth'],2)
+        for name in ['27b-iq3xs-80k','27b-iq3xs-4096','flash-iq4-64k']:
+            with self.subTest(name=name),self.assertRaises(ValueError):llm.resolve_profile('desktop',name)
+        with self.assertRaises(ValueError):llm.resolve_profile('desktop','27b-iq3xs-84k',context=114688)
+        with self.assertRaises(ValueError):llm.resolve_profile('desktop','27b-iq3xs-84k',cut=256)
+
+    def test_named_presets_work_in_cli_and_reject_context_override(self):
+        result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','27b-iq3xs-84k','--dry-run'],capture_output=True,text=True,check=True)
+        p=json.loads(result.stdout)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ3_XS',86016,4))
+        result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','27b-iq3xs-84k','--context','112k','--dry-run'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,2);self.assertIn('already selects context',result.stderr)
+
     def test_quant_names_select_the_correct_model_family(self):
         desktop=llm.resolve_profile('desktop', 'IQ4_XS')
         flash=llm.resolve_profile('legtop', 'IQ4_XS')
@@ -367,19 +389,18 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
         listing = subprocess.run(['python3', str(MODULE), 'profiles'],
                                  capture_output=True, text=True, check=True).stdout
-        self.assertIn('legtop: default flash-q4', listing)
-        self.assertIn('desktop: default 27b-iq4', listing)
-        self.assertIn('legion: default 27b-iq3xxs', listing)
+        self.assertIn('legtop: default flash-q4-100k', listing)
+        self.assertIn('desktop: default 27b-iq3xs-112k', listing)
+        self.assertIn('legion: default 27b-iq3xxs-40k', listing)
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
             if line.startswith('  '):
-                self.assertIn('contexts: ',line)
+                self.assertNotIn('contexts:',line)
                 self.assertNotIn('Qwen3.8',line)
-                self.assertNotIn(' / IQ',line)
-                for size in line.split('contexts: ',1)[1].split(', '):
-                    self.assertRegex(size, r'^\d+(?:\.\d+)?K \(MTP[1-9]\) \[')
-        self.assertRegex(listing, r'flash-iq4 +contexts: 192K \(MTP6\)')
-        self.assertRegex(listing, r'27b-q6 +contexts: 92K \(MTP4\).*69K \(MTP6\).*46K \(MTP6\)')
+                self.assertRegex(line,r'^  \S+-\d+(?:\.\d+)?k +\(MTP[1-9]\) \[')
+        self.assertRegex(listing,r'flash-iq4-192k +\(MTP6\)')
+        self.assertRegex(listing,r'27b-q6-92k +\(MTP4\)')
+        self.assertRegex(listing,r'27b-q6-69k +\(MTP6\)')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
@@ -561,7 +582,7 @@ class ControllerTests(unittest.TestCase):
             link = Path(directory)/'llm'
             link.symlink_to(MODULE)
             result = subprocess.run(['python3',str(link),'start','desktop','--dry-run'],capture_output=True,text=True,check=True)
-            self.assertEqual(json.loads(result.stdout)['profile']['model'],'IQ4_XS')
+            self.assertEqual(json.loads(result.stdout)['profile']['model'],'IQ3_XS')
 
     def test_unmanaged_listener_rejected(self):
         with socket.socket() as listener:
