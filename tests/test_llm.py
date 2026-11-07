@@ -123,7 +123,7 @@ class ProfileTests(unittest.TestCase):
             llm.main()
         sections={}
         for line in output.getvalue().splitlines():
-            if ': default ' in line:
+            if line.endswith(':') and not line.startswith(' '):
                 mode=line.split(':')[0];sections[mode]=[]
             elif line.startswith('  ') and line.split()[0]!='tok/s':
                 sections[mode].append(line)
@@ -422,9 +422,10 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
         listing = subprocess.run(['python3', str(MODULE), 'profiles'],
                                  capture_output=True, text=True, check=True).stdout
-        self.assertIn('legtop: default legtop-flash-q4-100k', listing)
-        self.assertIn('desktop: default desktop-27b-iq3xs-112k', listing)
-        self.assertIn('legion: default legion-27b-iq3xxs-40k', listing)
+        self.assertIn('legtop:\n', listing)
+        self.assertIn('desktop:\n', listing)
+        self.assertIn('legion:\n', listing)
+        self.assertNotIn('default', listing)
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
             if line.startswith('  ') and line.split()[0]!='tok/s':

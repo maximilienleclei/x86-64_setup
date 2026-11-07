@@ -1099,7 +1099,7 @@ def main():
         return run_status()
     if args.action == 'profiles':
         for mode, spec in MANIFEST['profiles'].items():
-            print(f'{mode}: default {preset_label(resolve_profile(mode))}')
+            print(f'{mode}:')
             rows=[]
             for name,(model,size) in named_presets(mode).items():
                 variant=resolve_profile(mode,name)
