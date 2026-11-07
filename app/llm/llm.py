@@ -903,8 +903,10 @@ def run_start(profile):
                     gpu = memory.get(name)
                     unresident = residency.get('unresident_mib', 0) if name == 'desktop' else 0
                     reserve = vram_reserve(profile, name)
-                    if not gpu or gpu['free_mib'] - unresident < reserve:
-                        raise RuntimeError(f'{name}: insufficient free VRAM ({(gpu or {}).get("free_mib", 0):.0f} MiB free). Choose a smaller context preset or model; no automatic fallback was applied.')
+                    raw_free = (gpu or {}).get('free_mib', 0)
+                    effective_free = raw_free - unresident
+                    if not gpu or effective_free < reserve:
+                        raise RuntimeError(f'{name}: insufficient free VRAM ({effective_free:.0f} MiB free after pending GPU allocations; {raw_free:.0f} MiB raw free, {unresident:.0f} MiB unresident, {reserve} MiB required). Choose a smaller context preset or model; no automatic fallback was applied.')
             for _ in range(20):
                 try:
                     if api('/health')['status'] == 'ok':

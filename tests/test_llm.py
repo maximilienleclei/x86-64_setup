@@ -29,8 +29,10 @@ class ProfileTests(unittest.TestCase):
                 llm.resolve_profile('legtop')
 
     def test_start_enforces_each_hosts_vram_margin(self):
-        for desktop_free,legion_free,accepted in [(1500,400,True),(740,400,False),(1500,200,False)]:
-            with self.subTest(desktop=desktop_free,legion=legion_free):
+        for desktop_free,legion_free,unresident,accepted in [(1500,400,0,True),(740,400,0,False),
+                                                           (1500,200,0,False),(1500,400,700,True),
+                                                           (1500,400,800,False)]:
+            with self.subTest(desktop=desktop_free,legion=legion_free,unresident=unresident):
                 saves=[]
                 class FakeHost:
                     def __init__(self,name):self.name=name
@@ -40,7 +42,7 @@ class ProfileTests(unittest.TestCase):
                         if action=='save':saves.append(self.name)
                         if action=='state':return None
                         if action=='gpu_idle':return {'status':'active','waited_s':0}
-                        if action=='ready':return {'health':{'status':'ok'}}
+                        if action=='ready':return {'health':{'status':'ok'},'memory':{'residency':{'unresident_mib':unresident}}}
                         if action=='status':return {'memory':{self.name:{'free_mib':desktop_free if self.name=='desktop' else legion_free}}}
                         if action=='ram':return {'available_mib':16384}
                         return True
@@ -52,7 +54,10 @@ class ProfileTests(unittest.TestCase):
                     if accepted:
                         llm.run_start(profile);self.assertEqual(set(saves),{'desktop','legion'})
                     else:
-                        with self.assertRaisesRegex(RuntimeError,'insufficient free VRAM'):llm.run_start(profile)
+                        with self.assertRaisesRegex(RuntimeError,'insufficient free VRAM') as failure:llm.run_start(profile)
+                        if unresident:
+                            self.assertIn('700 MiB free after pending GPU allocations',str(failure.exception))
+                            self.assertIn('1500 MiB raw free, 800 MiB unresident, 768 MiB required',str(failure.exception))
                         self.assertEqual(saves,[])
 
     def test_all_model_families_keep_the_application_reserve(self):
