@@ -28,7 +28,7 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(profile['reserve_ram_mib'],3072)
 
     def test_profiles_displays_context_specific_mtp_depth(self):
-        tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}}}}
+        tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}},'196608':{'settings':{'mtp_depth':3}}}}
         output=io.StringIO()
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning), \
              patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
@@ -36,7 +36,7 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('64K (MTP6)',output.getvalue())
 
     def test_cpu_output_override_is_separate_from_flash_draft_device(self):
-        for mode,model in [('desktop','flash-q2'),('legion','flash-q2'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
+        for mode,model in [('desktop','flash-q2'),('legion','flash-iq1'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
             with self.subTest(mode=mode,model=model):
                 profile=llm.resolve_profile(mode,model);profile['cpu_output']=True
                 args=llm.server_command(profile)
@@ -61,17 +61,17 @@ class ProfileTests(unittest.TestCase):
             tuned=llm.resolve_profile('legtop','flash-iq4',context=65536)
             self.assertEqual((tuned['mtp_depth'],tuned['threads']), (4,6))
             self.assertEqual(llm.resolve_profile('legtop','flash-iq4',context=131072)['mtp_depth'],3)
-            self.assertEqual(llm.resolve_profile('legtop','flash-q4',context=65536)['mtp_depth'],3)
+            self.assertEqual(llm.resolve_profile('desktop','flash-q2')['mtp_depth'],3)
             tuning['IQ4_XS']['65536']['settings']['context']=1
             with self.assertRaisesRegex(ValueError,'Unsupported context tuning'):
                 llm.resolve_profile('legtop','flash-iq4',context=65536)
 
     def test_prefill_workspace_budget_is_scoped_to_the_selected_context(self):
-        tuning={'IQ4_XS':{'262144':{'settings':{'prefill_ram_mib':{'legion':2816}}}}}
+        tuning={'IQ4_XS':{'196608':{'settings':{'prefill_ram_mib':{'legion':2816}}}}}
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
             self.assertEqual(llm.resolve_profile('legtop','flash-iq4')['prefill_ram_mib'],{'legion':2816})
             self.assertNotIn('prefill_ram_mib',llm.resolve_profile('legtop','flash-iq4',context=65536))
-            tuning['IQ4_XS']['262144']['settings']['prefill_ram_mib']={'legion':-1}
+            tuning['IQ4_XS']['196608']['settings']['prefill_ram_mib']={'legion':-1}
             with self.assertRaisesRegex(ValueError,'Prefill RAM budgets'):
                 llm.resolve_profile('legtop','flash-iq4')
 
@@ -87,7 +87,7 @@ class ProfileTests(unittest.TestCase):
             self.assertIsNone(llm.check_cuda_device())
 
     def test_defaults_and_cut(self):
-        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','Q4_K_XL',262144)]:
+        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','IQ4_XS',196608)]:
             with self.subTest(mode=mode):
                 result = llm.resolve_profile(mode)
                 self.assertEqual((result['model'],result['context']), (model,context))
@@ -96,9 +96,9 @@ class ProfileTests(unittest.TestCase):
     def test_standalone_flash_has_no_peer_or_rpc(self):
         for host,device in [('desktop','Vulkan0'),('legion','CUDA0')]:
             with self.subTest(host=host):
-                profile=llm.resolve_profile(host,'flash-next')
+                profile=llm.resolve_profile(host,'flash-q2' if host=='desktop' else 'flash-iq1')
                 self.assertTrue(profile['single_host'])
-                self.assertEqual(profile['context'],51200)
+                self.assertEqual(profile['context'],262144 if host=='desktop' else 131072)
                 self.assertEqual(profile['server_host'],host)
                 self.assertEqual(profile['reserve_vram_mib'],1024)
                 args=llm.server_command(profile)
@@ -110,7 +110,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertIn('00001-of-00003.gguf',args[args.index('--model')+1])
                 self.assertIn('=CPU',args[args.index('--override-tensor')+1])
                 self.assertEqual(llm.flash_profiles().environment('server',profile)['GGML_RPC_STAGE'],'0')
-                with self.assertRaises(ValueError):llm.resolve_profile(host,'FLASH_NEXT',context=51456)
+                with self.assertRaises(ValueError):llm.resolve_profile(host,profile['choice'],context=profile['ceiling']+256)
 
     def test_standalone_quant_options_keep_distinct_names_and_contexts(self):
         spec=llm.MANIFEST['profiles']['desktop']
@@ -128,7 +128,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_standalone_partial_experts_keep_up_projection_on_gpu(self):
         import re
-        profile=llm.resolve_profile('legion','flash-q2')
+        profile=llm.resolve_profile('legion','flash-iq1')
         profile['placement']={'gpu_expert_layers':4,'cpu_expert_down_layers':[44]}
         args=llm.server_command(profile)
         rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
@@ -142,8 +142,8 @@ class ProfileTests(unittest.TestCase):
             llm.server_command(profile)
 
     def test_mtp_experiment_overrides_reach_each_engine(self):
-        for mode, model in [('legtop','flash-q4'), ('desktop','flash-q2'),
-                            ('legion','flash-q2'), ('legtop','27b-q6')]:
+        for mode, model in [('legtop','flash-iq4'), ('desktop','flash-q2'),
+                            ('legion','flash-iq1'), ('legtop','27b-q6')]:
             with self.subTest(mode=mode, model=model):
                 profile=llm.resolve_profile(mode,model)
                 profile.update(mtp_depth=5,mtp_p_min=0.3,threads=6,threads_batch=10,draft_cache='f16',batch=384,microbatch=128)
@@ -201,10 +201,10 @@ class ProfileTests(unittest.TestCase):
                 llm.resolve_profile('legion',cut=cut)
 
     def test_gpu_and_context_flags(self):
-        profile = llm.resolve_profile('legtop','IQ4_XS',cut=32768)
+        profile = llm.resolve_profile('legtop','IQ4_XS',context=131072)
         args = llm.server_command(profile)
-        for flag, value in {'--ctx-size':'229376','--fit':'off','--n-gpu-layers':'99',
-                            '--tensor-split':'25,24,0','--spec-draft-n-max':'3',
+        for flag, value in {'--ctx-size':'131072','--fit':'off','--n-gpu-layers':'99',
+                            '--tensor-split':'25,24,0','--spec-draft-n-max':'6',
                             '--cache-type-k':'q8_0','--cache-type-v':'q8_0',
                             '--batch-size':'512','--ubatch-size':'256'}.items():
             self.assertEqual(args[args.index(flag)+1],value)
@@ -227,18 +227,17 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):llm.resolve_profile('legtop', cut=256, context=51200)
 
     def test_cli_accepts_only_context_presets(self):
-        for name in ('flash-q4','flash-iq4'):
-            self.assertEqual(llm.context_presets(llm.resolve_profile('legtop',name)), (262144,196608,131072,65536))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','flash-iq4')), (196608,131072,65536))
         self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','27b-q6')), (94208,70656,47104))
         self.assertEqual(llm.context_presets(llm.resolve_profile('legion','27b-iq3s')), (16384,12288))
         for arguments in (['--context','60k'],['--context','4096'],['--cut-ctx','10k']):
             result=subprocess.run(['python3',str(MODULE),'start','legtop',*arguments,'--dry-run'],capture_output=True,text=True)
             self.assertEqual(result.returncode,2,result.stdout+result.stderr)
-        result=subprocess.run(['python3',str(MODULE),'start','legtop','--context','128k','--dry-run'],capture_output=True,text=True,check=True)
+        result=subprocess.run(['python3',str(MODULE),'start','legtop','--model','flash-iq4','--context','128k','--dry-run'],capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(result.stdout)['profile']['context'],131072)
-        for context in ('75%', '37.5k'):
+        for context in ('50%', '128k'):
             result=subprocess.run(['python3',str(MODULE),'start','desktop','--model','flash-q2','--context',context,'--dry-run'],capture_output=True,text=True,check=True)
-            self.assertEqual(json.loads(result.stdout)['profile']['context'],38400)
+            self.assertEqual(json.loads(result.stdout)['profile']['context'],131072)
 
     def test_quant_names_select_the_correct_model_family(self):
         desktop=llm.resolve_profile('desktop', 'IQ4_XS')
@@ -275,18 +274,18 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
         listing = subprocess.run(['python3', str(MODULE), 'profiles'],
                                  capture_output=True, text=True, check=True).stdout
-        self.assertIn('legtop: default flash-q4', listing)
+        self.assertIn('legtop: default flash-iq4', listing)
         self.assertIn('desktop: default 27b-iq4', listing)
         self.assertIn('legion: default 27b-iq3xxs', listing)
         self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
             if line.startswith('  '):
-                self.assertIn('MTP3' if line.strip().startswith('flash-') else 'MTP2', line)
+                self.assertRegex(line, r'/ MTP[1-9]; contexts: ')
                 family = 'Qwen3.8-Flash-Next' if line.strip().startswith('flash-') else 'Qwen3.8-27B'
                 self.assertEqual(line.split('; ', 1)[1].split(' / ')[0].strip(), family)
-                self.assertRegex(line, r' / [A-Z0-9_-]+ +/ MTP[23]; contexts: ')
-        self.assertRegex(listing, r'flash-q4[^\n]*; Qwen3\.8-Flash-Next / Q4_K_XL / MTP3')
-        self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B +/ UD-Q6_K / MTP2')
+                self.assertRegex(line, r' / [A-Z0-9_-]+ +/ MTP[1-9]; contexts: ')
+        self.assertRegex(listing, r'flash-iq4[^\n]*; Qwen3\.8-Flash-Next / IQ4_XS +/ MTP6')
+        self.assertRegex(listing, r'27b-q6[^\n]*; Qwen3\.8-27B +/ UD-Q6_K / MTP[1-3]')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
@@ -560,7 +559,7 @@ class UnslothLegtopTests(unittest.TestCase):
         self.assertEqual(spec['repository'],'unsloth/Qwen3.8-27B-GGUF')
         self.assertEqual(llm.model_path(spec),llm.ENGINE/'unsloth/Qwen3.8-27B-UD-Q6_K.gguf')
         self.assertIn('/unsloth/Qwen3.8-27B-GGUF/resolve/',llm.model_url(spec))
-        self.assertEqual(llm.resolve_profile('legtop')['model'],'Q4_K_XL')
+        self.assertEqual(llm.resolve_profile('legtop')['model'],'IQ4_XS')
         with self.assertRaises(ValueError):llm.resolve_profile('legion','UD-Q6_K')
 
     def test_q6_disables_cuda_graphs_on_rpc_only_when_requested(self):

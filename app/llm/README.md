@@ -1,104 +1,79 @@
 # Local inference on desktop and Legion
 
-`llm start legtop` runs Qwen3.8-Flash-Next across desktop and Legion, using
-Q4_K_XL by default. It exposes the API at `http://127.0.0.1:8080/v1` and updates
-Pi's local model context and display name.
+`llm start legtop` runs Qwen3.8-Flash-Next across desktop and Legion.
+IQ4_XS is the combined default; Q4_K_XL did not qualify under the speed/headroom requirements. The API is `http://127.0.0.1:8080/v1`.
+Start a new Pi session after switching models.
 
 ```sh
-llm start legtop                         # Flash-Next Q4_K_XL
-llm start legtop --model flash-iq4           # Smaller Flash-Next quant
-llm start legtop --model 27b-q6              # Old Qwen3.8-27B UD-Q6_K, 92K default
-llm start legtop --context 128k           # 131,072 input/output tokens
-llm start legtop --model flash-iq4 --context 64k
-llm start desktop                       # Original single-host 27B IQ4_XS
-llm start legion                        # Original single-host 27B IQ3_XXS
-llm start desktop --model flash-q2      # Standalone Flash-Next, 50K and MTP3
-llm start legion --model flash-q2       # Native CUDA; no RPC peer needed
 llm profiles
-llm status                              # VRAM and NVIDIA clock-limit diagnostics
+llm start legtop
+llm start legtop --model flash-iq4 --context 64k
+llm start legtop --model 27b-q6 --context 46k
+llm start desktop
+llm start desktop --model flash-iq2
+llm start legion
+llm start legion --model flash-iq1
+llm status
 llm stop
 llm start legtop --dry-run
 ```
 
-Model names include the family, so they have the same meaning on every target:
+| Target | Model option | Context presets | MTP | Measured coding tok/s |
+| --- | --- | --- | --- | --- |
+| desktop | `27b-iq3xs` | 112K, 84K, 56K | 2 | 37.1–69.9 |
+| desktop | `27b-iq3s` | 96K, 72K, 48K | 2 | 33.1–69.7 |
+| desktop | `27b-iq4` (default) | 56K, 42K | 2 | 26.1–34.4 |
+| desktop | `flash-q2` | 256K, 128K | 3 | 11.0–21.3 |
+| desktop | `flash-iq2` | 50K | 3 | 11.0–18.4 |
+| legion | `27b-iq3xxs` (default) | 40K, 30K | 2 | 34.1–43.3 |
+| legion | `27b-iq3xs` | 32K, 24K | 2 | 31.1–40.0 |
+| legion | `27b-iq3s` | 16K, 12K | 2 | 33.3–35.9 |
+| legion | `flash-iq1` | 128K, 64K | 3 | 10.5–18.2 |
+| legtop | `27b-q6` | 92K, 69K, 46K | 2,3 | 31.8–42.4 |
+| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6 | 21.6–27.6 |
 
-| `--model` | Model | Targets |
-| --- | --- | --- |
-| `flash-q4` | Flash-Next Q4_K_XL | legtop (default) |
-| `flash-iq4` | Flash-Next IQ4_XS | legtop |
-| `flash-q2` | Flash-Next Q2_0 | desktop, legion |
-| `27b-q6` | Qwen3.8-27B UD-Q6_K | legtop |
-| `27b-iq4` | Qwen3.8-27B IQ4_XS | desktop (default) |
-| `27b-iq3xs` | Qwen3.8-27B IQ3_XS | desktop, legion |
-| `27b-iq3s` | Qwen3.8-27B IQ3_S | desktop, legion |
-| `27b-iq3xxs` | Qwen3.8-27B IQ3_XXS | legion (default) |
+K means 1,024 tokens, including input and output. The largest listed context
+is the default for each model. `--context` accepts only the listed presets;
+arbitrary sizes and `--cut-ctx` are unavailable. Percentage aliases work only
+when the resulting size is a listed preset. Friendly names are case insensitive;
+`legtop` is the sole combined-machine target name.
 
-Names are case-insensitive. Previous quant-only names remain accepted for
-existing scripts; prefer the family-qualified names above. Defaults, placement,
-and context limits are unchanged.
-
-K means 1,024 tokens. Context includes input and output. `--context` selects
-a fixed preset; arbitrary sizes and `--cut-ctx` are no longer accepted.
-Legtop Flash-Next offers **256K, 192K, 128K, and 64K**; `27b-q6` offers
-92K, 69K, and 46K. Legion's old 27B presets are 40K/30K, 32K/24K, and 16K/12K.
-Desktop's old 27B presets are 112K/84K/56K, 96K/72K/48K, and 56K/42K.
-`llm profiles` lists choices per model. Percentage aliases (`--context 75%`)
-are accepted only when the corresponding size is a listed preset. Fractional
-K values such as `37.5k` are supported for exact preset sizes.
-
-Standalone Flash-Next bounds are being measured separately per machine; their
-interim presets use the earlier verified 50K capacity with 75%/50% options.
-The final upper bound must preserve application headroom and sustain at least
-10 coding tok/s. That speed floor also applies to the final selection of the
-other tuned presets. Existing placements are candidates, not performance-optimal
-claims; requested sizes may be excluded if they cannot qualify. No automatic
-quant or context fallback is applied.
+These ranges come from coding/edit tasks with short representative conversations,
+with the complete context allocation present. They are not predictions of speed
+at a filled window. All retained presets passed executable coding and shell
+checks, a structured tool call, live prefix-cache reuse, and the measured
+10 coding tok/s floor. Runtime speed varies with prompt, output, app memory,
+and reclaimable weight-cache residency. See [the rollout report](ROLLOUT.md)
+for rejected settings and occupied-context evidence.
 
 ## Context and application headroom
 
-Both Flash-Next options target the native **262,144-token** context limit.
-They reserve at least **1,024 MiB GPU memory and 3,072 MiB available RAM on each
-participating host after startup warm-up**. Capacity probes have passed the
-XL allocation/short-generation checks with these margins. The occupied-context
-validation record is separate: the earlier trials exercised 100K, and the
-native-window occupied tests are recorded as they complete. The setup does not
-use RoPE scaling to claim a larger-than-native context.
+Every model reserves at least **1 GiB VRAM and 3 GiB available RAM per host**
+after warm-up. Flash presets can require extra startup RAM for prefill workspace.
+Each context has its own measured expert/FFN placement and MTP settings.
+Smaller windows can run faster; they do not simply reuse the largest placement.
+Brave and Apollo stay running. These checks provide headroom at launch rather
+than reserving memory against future application growth.
 
-Smaller context budgets reuse the same placement and gain memory headroom.
-Aggressive smaller-window placements remain deferred until verified. Routed
-experts use CPU RAM and file-backed NVMe pages, preserving capacity at a speed cost.
-RAM availability includes reclaimable file-backed weight pages; application
-RAM usage can therefore increase model paging. GPU free space is a startup
-margin, not a hard reservation against arbitrary future application usage.
-Brave and Apollo are not stopped by this launcher.
+IQ4_XS tops out at a retained **192K** on legtop. The full 256K experiment
+ran below the RAM reserve; replacement 256K placements were not qualified
+at a filled window. Q4_K_XL larger contexts failed the practical requirements.
+Standalone options deliberately have distinct quant names: Desktop `flash-q2`
+is Q2_0, Desktop `flash-iq2` is IQ2_XS, and Legion `flash-iq1` is IQ1_S.
+The tested Legion Q2_0/IQ2_XS/Q2_K_XL options were too slow and are not exposed.
+Only passing sizes remain; a requested fraction can be absent after a failed test.
 
-Presets can also budget additional RAM for workspace that grows during a
-long cold prefill. Startup requires that workspace budget above the 3 GiB
-application reserve, so it can be consumed without spending the app margin.
-This is distinct from reclaimable model weight pages.
-
-The old 27B Q6 option defaults to its measured 92K ceiling. Startup still checks
-application headroom; use a smaller explicit context if needed. The original single-host 27B modes retain their existing
-models and ceilings. `llm profiles` lists all configured options.
-
-## Standalone Flash-Next
-
-`flash-q2` selects the measured standalone quant for that machine at 51,200
-tokens. Both machines currently select verified Q2_0. The original standalone 27B defaults remain available. Standalone
-Flash-Next runs GPU attention/shared weights and MTP locally, with most routed
-experts on CPU and file-backed NVMe pages. The native CUDA and Vulkan builds
-verify local receipts and do not contact the other machine during inference.
-The first setup can download directly; Legion can also receive SHA-256 verified
-shards through desktop if its download fails. `llm profiles` prints the chosen
-quant. See the rollout report for measured paging and speed; mapping a model
-successfully does not imply that all computational weights stay resident.
+Routed expert weights and the active, lazily fetched per-layer token-embedding
+lookup use CPU RAM and NVMe-backed pages as well as VRAM. Successful mmap does
+not mean all weights reside in RAM+VRAM. Available RAM includes reclaimable
+weight-file cache; other apps can evict those pages and increase SSD reads.
 
 ## Engine, files and caching
 
 Flash-Next uses the pinned Daniel Han `qwen4exp/mtp` revision
 `6fcaa16f4b360649933a54d1f91ad40ed35c0e11` plus the recorded protocol-78 RPC
 stage patch. Both sides are verified against the build receipt. It uses shared
-Q4_K_M MTP at depth 3, Q8 main KV, one slot, two recurrent context checkpoints,
+Q4_K_M MTP at the selected preset depth, Q8 main KV, one slot, two recurrent context checkpoints,
 lossless RPC compression and stock AMD high performance policy while running.
 The previous AMD policy is restored when its service exits. The independent
 27B engine remains pinned to `4ceb1719101f32637b841206c172f3f058ffc182`.
@@ -195,9 +170,8 @@ from the task-time ranking. Finalists are tested at 8K and up to 32K occupied
 context; these are not full-window capacity tests. Raw responses retain
 streaming time to first output, elapsed time, server timings/draft acceptance,
 and NVIDIA clock/power samples. These tasks are a focused regression workload,
-not a broad model-quality evaluation. Model defaults remain unchanged by the
-sweep; profile records carry temporary depth/confidence overrides to the
-normal server command builders.
+not a broad model-quality evaluation. The sweep records temporary depth/confidence overrides; qualified settings
+are promoted explicitly into the preset manifest.
 
 The preset queue stops a candidate after a code/edit generation falls below
 10 tok/s. An incomplete suite cannot qualify for the task-time ranking.

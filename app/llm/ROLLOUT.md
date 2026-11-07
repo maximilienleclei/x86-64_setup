@@ -1,180 +1,133 @@
-# Local inference rollout — November 2026
+# Local inference rollout — November 6–7, 2026
 
-This rollout keeps `legtop` Q4_K_XL as the combined-machine default, with
-IQ4_XS and the old 27B available. Both Flash-Next windows target the native
-262,144-token limit, with 1 GiB VRAM and 3 GiB available RAM left per host.
-The standalone Flash-Next preset is `flash-q2`: Q2_0, MTP3, 51,200 tokens.
+IQ4_XS is the combined default; Q4_K_XL did not qualify under the speed/headroom requirements. Retained presets require at least 10 measured coding tok/s,
+working code/shell/tool/cache checks, and 1 GiB VRAM plus 3 GiB available
+RAM on every participating machine. Models remain on disk when an option is retired.
 
-## Combined-machine occupied context
+| Target | Model option | Context presets | MTP | Measured coding tok/s |
+| --- | --- | --- | --- | --- |
+| desktop | `27b-iq3xs` | 112K, 84K, 56K | 2 | 37.1–69.9 |
+| desktop | `27b-iq3s` | 96K, 72K, 48K | 2 | 33.1–69.7 |
+| desktop | `27b-iq4` (default) | 56K, 42K | 2 | 26.1–34.4 |
+| desktop | `flash-q2` | 256K, 128K | 3 | 11.0–21.3 |
+| desktop | `flash-iq2` | 50K | 3 | 11.0–18.4 |
+| legion | `27b-iq3xxs` (default) | 40K, 30K | 2 | 34.1–43.3 |
+| legion | `27b-iq3xs` | 32K, 24K | 2 | 31.1–40.0 |
+| legion | `27b-iq3s` | 16K, 12K | 2 | 33.3–35.9 |
+| legion | `flash-iq1` | 128K, 64K | 3 | 10.5–18.2 |
+| legtop | `27b-q6` | 92K, 69K, 46K | 2,3 | 31.8–42.4 |
+| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6 | 21.6–27.6 |
 
-XL completed a near-full check at **258,116 input tokens plus 8 generated
-tokens**, in a 262,144-token allocation, without server errors. It reused
-257,557 retained tokens after an earlier three-hour client timeout. The
-gateway and probe timeout are now six hours. Cold processing at this window
-can take hours; this is a capacity setting with a substantial speed cost.
+The manifest records exact per-context placement, CPU FFN layers, MTP depth,
+confidence threshold, batch sizes, memory observations and report labels.
+Tests use deterministic coding/Linux requests with thinking disabled. Each
+confirmation runs two task repetitions; a failed artifact gets at most one
+check-driven correction, with its time and original failure retained. Versions 3–4
+allow complete range-edit responses and tool-call JSON instead of truncating
+them at the earlier 500/96-token caps; context calibration is constrained to
+READY while retaining the same tool schema. This is a focused functional benchmark,
+not a general quality evaluation or a runtime throughput guarantee. Some
+2K repository-prefix cases repeatedly sorted full paths instead of the requested
+basenames; those failed attempts remain recorded. Short-conversation passes
+do not establish correctness for every longer conversation.
 
-The long test exposed workspace growth beyond startup: desktop's observed
-free VRAM briefly fell to 163 MiB. The final defaults reduce desktop GPU
-expert layers from 4 to **2 for XL**, and from 5 to **3 for XS**, freeing
-additional VRAM for that workspace. Legion retains four GPU expert layers.
-XL also moves expert layers 43–47 to desktop CPU; its worker RAM minimum
-was about 4.1 GiB after this rebalance. Startup now warms a full 512-token
-batch before checking the selected 1 GiB VRAM / 3 GiB available RAM reserve.
+## Context occupancy and limits
 
-**Validation limits:** the near-full result used XL's earlier four-expert
-desktop placement. The final more conservative placement is being applied
-through the normal startup checks; the occupied test was not repeated. XS
-passed native-window allocation/short generation earlier, but its native
-occupied-window test remains unverified. Historical 100K tests used earlier
-placements. Unverified aggressive smaller-context bands were removed;
-smaller contexts now reuse the conservative placement. The user requested a
-ten-minute cutoff, so further occupied-window and quant sweeps were stopped.
+The table measures representative conversations (0, 2K or 8K initial tokens)
+with the full configured context allocated. Higher occupancy can lower decode
+speed and greatly increase cold prefill time. Final placement/depth settings
+have not all been rechecked at a filled window.
 
-The old 27B Q6 option now defaults to its historical 94,208-token ceiling at
-the user's request. The earlier 51,200-token default passed the new application
-reserve; 94,208 has not been revalidated against that reserve. Startup still
-enforces the configured headroom. `legtop` is the
-combined-machine command name. Original standalone 27B defaults are retained.
+Earlier IQ4_XS placements passed near-full 128K and 192K conversations at
+approximately 16–19 and 15–17 coding tok/s respectively. Those used MTP3
+and different CPU placement; their measurements are preserved separately in
+the manifest, and are not presented as full-window speeds of the new MTP6 presets.
 
-## Standalone quant study
+The 256K IQ4_XS run processed 258,345 input tokens and generated correct
+code at 10.8–14.5 tok/s, but Legion available RAM fell to about 693 MiB.
+That fails the requested 3 GiB reserve. Rebalanced allocations recovered
+startup headroom, but were not qualified at a filled window; 256K is retired.
+Q4_K_XL larger contexts also fell below the practical speed/headroom requirements.
+The final 64K XL trial moved another expert layer to Desktop CPU to preserve
+Legion RAM. It is retained only if its final confirmation passes.
 
-A mapped GGUF is not a guarantee of RAM residency. The lazy lookup table is
-28.8 GB, and CPU computational weight pages can also be evicted to NVMe.
-Consequently there is no useful "largest quant" based on successful mmap
-alone. These presets choose practical throughput and verified tool/cache
-behavior, with the requested application reserve. They do not claim that Q2
-is fully resident in RAM plus VRAM.
+Standalone Desktop Q2_0 reached the native 256K allocation. The tested 192K
+settings either fell below the floor or failed structured tool checks, so only
+the passing 256K/128K sizes remain; the requested 75% option is excluded. IQ2_XS is its
+largest passing tested quant at 50K; the larger Q2_K_XL trial fell to 6.85
+coding tok/s. Legion's Q2_0, IQ2_XS, Q2_K_XL and IQ1_M candidates did not
+sustain the floor. IQ1_S passed at 128K and 64K; tested 96K placements fell
+below 10 tok/s and are excluded rather than offered as an unverified 75% preset.
+These are measured choices under current application load, not mathematical
+limits on what can be memory-mapped.
 
-Short, warmed desktop comparisons, all at a 51,200-token allocation:
+The 28.8 GB per-layer token-embedding table is an **active lazy lookup**,
+not unused data. Selected rows and CPU expert weights compete for reclaimable
+file cache. RAM+VRAM residency is not guaranteed; NVMe reads and app activity
+can change the speed materially.
 
-| Target quant | GPU expert layers | Prose tok/s | Code tok/s | Local CPU weight mapping |
-| --- | ---: | ---: | ---: | ---: |
-| IQ1_S | 10 | 20.36 | 29.20 | 26.95 GB |
-| IQ1_M | 10 | 23.35 | 30.38 | 27.89 GB |
-| Q2_0 | 9 | 19.64 | 29.27 | 30.94 GB |
-| IQ2_XS | 8 | 9.08 | 17.63 | 35.96 GB |
+## Placement, MTP and GPU health
 
-Q2 is the largest evaluated desktop quant near the earlier 20 tok/s target
-on both short workloads. The next larger IQ2_XS imposed substantially more
-CPU weight residency pressure and ran slower. This is a measured selection,
-not a mathematical limit on disk-backed inference.
+Lower-window Flash placements use more GPU experts where the reserve permits.
+Moving selected down projections or complete expert layers to Desktop CPU
+balances Legion's smaller VRAM/RAM budget. The 27B tuner keeps attention on
+GPU and finds the smallest CPU FFN placement meeting a margin above the reserve.
+In legtop 27B mode those CPU FFNs execute on Desktop; the per-GPU tuning
+counts describe which GPU allocation they were removed from. Flash-Next
+can additionally place experts on Legion CPU through the stage RPC backend.
+MTP comparisons use task completion time and functional checks, rather than
+acceptance rate alone. A faster draft setting is rejected if it fails those checks.
 
-At 50,047 input tokens, desktop Q2 generated prose at **11.76 tok/s**.
-Its cached full-context coding follow-up generated 643 tokens at
-**20.74 tok/s**, produced complete Python, and passed its four generated
-unit tests in a read-only, isolated network namespace. A final CACHE_OK
-append reused 50,748 tokens and took **1.21 seconds**.
+The post-recovery CUDA probe reached 2,565 MHz SM / 14,001 MHz memory,
+100% utilization and 54–58°C. The persistent 232 MHz lock was not reproduced.
+Temporary stock clock floors improved a warmed complete legtop task sequence
+by only about 1.5%; clocks and the balanced laptop profile were restored.
+Cold-versus-warm file-cache effects were substantial. The authorized AC
+keep-awake policy remains; no permanent clock lock, power increase, app kill
+or automatic GPU reset was added. See [clock investigation](LEGION_CLOCK_INVESTIGATION.md)
+and [PMU investigation](LEGION_PMU_INVESTIGATION.md).
 
-Desktop IQ1_S reached 99.99% CPU weight page residency after explicit
-prefetch, then 97.81% after the occupied-50K coding/append workload. Its
-occupied prose/code speeds were 15.98/25.08 tok/s. IQ1_M reached 97.91%
-after prefetch before occupied-window validation. These are snapshots of
-reclaimable Linux file cache, not pinned resident allocations or additional
-RAM reserved for apps. All model sizes in GB here are decimal; hardware
-reserves use binary GiB/MiB.
+Mean model-request seconds per short coding/edit/shell/tool sequence; lower is better.
 
-Legion's Q2 preset places four expert layers on its GPU, with attention,
-shared paths and MTP also local. The remaining experts use its CPU and
-NVMe-backed pages. The standalone server has no RPC endpoint or required
-peer connection; its local engine and model receipts were checked through
-the installed wrapper. Its filled-50K run completed without server errors: 4.48 tok/s prose and
-7.05 tok/s cached code during the low-clock phase below. Those are not
-post-recovery speed claims. A full-prefix append reused 50,100 tokens.
+| Target | MTP1 | MTP2 | MTP3 |
+| --- | ---: | ---: | ---: |
+| Desktop 27B IQ4 at 56K | 46.21 | 39.98 | 45.03 |
+| Legion 27B IQ3_XXS at 40K | 26.56 | 22.23 | 23.94 |
+| Legtop 27B Q6 at 92K | 39.86 | 33.00 | 30.74 |
 
-An experimental Legion IQ1_M run completed the 50K prompt and coding test,
-but failed a cached-versus-cold tool-follow-up comparison. It is excluded
-from the shipped presets. Q2 passed that comparison: **4.66 seconds cached
-versus 108.78 seconds cold**, with identical expected replies.
-
-## GPU clock recovery and benchmark comparability
-
-Later runs observed NVIDIA SM clocks around 180–232 MHz and roughly 7 W,
-with clock-event mask `0x400` (`reliability`). A separate CUDA workload
-reported 100% GPU utilization while the clock stayed at 232 MHz. CPU clocks
-were around 4.4–4.6 GHz, the AC adapter was online, and GPU temperature was
-about 47–53 °C. An earlier short IQ1_M run reached 29.85/40.45 tok/s for
-prose/code, while a later repeat reached 9.82/13.86 even with negligible SSD
-reads for the code case. Paging alone does not explain that difference.
-
-NVIDIA describes the reliability bit as a clock-limiting policy; it does
-not identify the underlying cause. [NVML clock-event reference](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlClocksEventReasons.html).
-
-Temporary stock clock, persistence, laptop performance-mode and supported
-Dynamic Boost controller tests did not remove the limit. They were
-restored, including the original CPU frequency ceilings. The power
-controller remains disabled/inactive, persistence disabled, GPU clock
-requests reset, and the laptop's original `balanced` profile restored.
-The compositor holds a GPU context; the graphics session and apps stayed
-running. Kernel logs also contain SBIOS platform-mode/target-temperature
-query errors from boot; their relationship to the limit is unproven.
-
-A later normal idle cycle succeeded: with only the managed test models
-stopped, the existing automatic PCI runtime policy reported the GPU
-**suspended**. After that idle period, the same CUDA workload reached about
-**2.4 GHz and 70 W** and completed successfully. The compositor and apps
-stayed open; power policy was not changed. The launcher now allows up to
-60 seconds for that natural idle transition before Legion model loads, and
-continues if apps keep it active. The reliability flag alone is not a fault
-diagnosis; it also appears during ordinary idle clock changes.
-
-`llm status` displays NVIDIA clocks and active clock limits. The standalone
-Legion figures above precede this recovery; a fresh exhaustive throughput
-comparison was deferred at the test cutoff. IQ2_XS and Q2_K_XL candidates
-were downloaded and SHA-256 verified on Legion but remain unbenchmarked.
-Q2_0 is the verified practical preset, not a proven absolute quant maximum.
-
-The subsequent [clock investigation](LEGION_CLOCK_INVESTIGATION.md) did not
-reproduce the persistent 232 MHz lock. Bounded tests reached 1.6–2.5 GHz at
-46–54°C, with power-cap flags and conflicting software thermal counters.
-The root cause remains unresolved; matching boot assertions alone are not
-evidence that firmware caused the slowdown.
-
-## Pi, provider choice and caching
+## Pi and caching
 
 ```sh
 llm start legtop
-pi                                  # local, default
-pi --set-anthropic-key               # hidden prompt, once on this host
-pi --anthropic                      # native Anthropic SDK, Sonnet default
+pi                              # local by default
+pi --local
+pi --set-anthropic-key           # hidden prompt, once per host
+pi --anthropic
 pi --anthropic --model opus
 pi --providers
-llm start desktop --model flash-q2
-llm start legion --model flash-q2
 ```
 
-The API key lives in a private host file, not Pi's model config, command
-arguments or model subprocess environment. Per-session capabilities gate
-cloud calls. The sandbox hides the new key store and other sessions'
-capability records from ordinary file tools. The gateway fixes the API
-host, refuses redirects, forwards streaming/tool/usage responses and has no
-automatic provider fallback. No real Anthropic key was supplied or paid API
-request made; both installed SDK versions passed the isolated mock tool
-round-trip tests.
+The key is stored privately, outside model config and command arguments.
+Provider selection is explicit, with no automatic cloud fallback. No real
+Anthropic key was supplied and no paid request was made. Provider tests use
+isolated mocks for both installed SDK versions.
 
-Local caching reuses live KV/recurrent/MTP prefixes, including checkpoint
-rewinds. The global slot RAM cache remains disabled. Server restarts and
-model switches lose live KV; Pi's saved conversation history survives and
-can be reprocessed. RPC's disk weight cache is separate.
+Local requests reuse live KV/recurrent/MTP prefixes; tool follow-ups check
+actual cached-token usage. Two recurrent checkpoints support bounded rewinds;
+the global slot RAM pool stays disabled. Stopping or switching models loses
+live KV. Pi session history survives and can be reprocessed; disk weight
+caching is separate from conversation caching. Persistent disk KV restoration
+for incomplete MTP state is not claimed.
 
-The installed Legion Pi 1.0.2 launcher, gateway and native CUDA backend
-passed an actual two-turn session: READY then CACHE_OK. The second turn
-reused **6,357 tokens** and took **5.02 seconds**, compared with **213.27
-seconds** cold. Desktop Pi 0.87.1 also passed the real two-turn cache test
-against the 27B backend. Provider mock tests cover both installed SDKs,
-streamed tools, errors, key/session handling and cached usage.
+Pi adapts output and compaction budgets to the selected local context,
+including the small 12K/16K options. It recreates its missing gateway unit on
+launch. Installed coding/tool/cache validation results are recorded below
+when final deployment completes.
 
-## Reproduction and artifacts
+## Reproduction
 
-Runtime JSON and generated code live in `/home/max/app/llm/flash-next`.
-Rollout logs and the serial validation drivers live in
-`/home/max/app/llm/rollout`. Reports retain exact commands, source/binary
-checksums, model paths, timings, usage, output and cache checks. The model
-and engine revision pins are in [README.md](README.md).
-
-Useful logs include `single-desktop-q2-full.log`,
-`single-desktop-q2-followups.log`, `legion-production-suite-q2.log`,
-`legion-powerd-trial.log`, and `native-validation.log`. The model-family
-selection remains explicit; no cloud calls or lower-quant fallback are
-triggered by a local startup failure.
-
-Final checks: 44 LLM tests, 14 Pi launcher tests and 12 provider tests passed.
+Exact reports, commands, timings, outputs, telemetry and failed attempts:
+`/home/max/app/llm/preset-tuning`. Final per-preset summaries are versioned in
+[profiles.json](profiles.json). Deployment receipts verify installed assets
+on both hosts against their Git revision. Installed Pi session artifacts live
+under `preset-tuning/pi-validation` on the machine running the test.
