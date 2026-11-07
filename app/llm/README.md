@@ -10,9 +10,9 @@ to `27b-iq3xs-112k`; Legion defaults to `27b-iq3xxs-40k` and legtop to
 `flash-q4-100k`. The `k` suffix is canonical; the same names without it are
 also accepted.
 Speeds appear first, with presets sorted fastest to slowest within each machine.
-Unmeasured presets appear last; XL is sorted by its first-request smoke speed.
+Unmeasured presets appear last; XL is sorted by its warm smoke speed.
 Most speeds are harmonic means over short coding/edit responses. Restored XL
-shows its separate first/warm smoke measurements. These are not live or
+shows its warm smoke measurement as a single rate. These are not live or
 filled-window speed guarantees. [Memory observations for every preset](MEMORY_PROFILES.md)
 separate measured system GPU usage from available RAM and explain file-cache accounting.
 

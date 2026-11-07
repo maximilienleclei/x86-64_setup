@@ -74,14 +74,14 @@ def named_preset_choice(mode, name):
 
 
 def measured_speed_summary(validation):
-    """Keep current smoke timings distinct from full-suite coding measurements."""
+    """Use the warm smoke rate when present, otherwise the coding harmonic mean."""
     validation=validation or {}
     def valid(values):
         return bool(values) and all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in values)
     smoke=validation.get('restoration_smoke',{})
     pair=[smoke.get('first_short_coding_tps'),smoke.get('warm_short_coding_tps')]
     if valid(pair):
-        return pair[0], f'{pair[0]:.1f} first / {pair[1]:.1f} warm tok/s (smoke)'
+        return pair[1], f'{pair[1]:.1f} tok/s'
     rates=validation.get('coding_tps',[])
     if not valid(rates):
         return -math.inf, 'unmeasured'
@@ -1101,7 +1101,7 @@ def main():
             width=max((len(row[1]) for row in rows),default=0)
             for speed,label,name,depth in sorted(rows,key=lambda row: -row[0]):
                 print(f'  {label:{width}} {name:18} (MTP{depth})')
-        print('Speeds: fastest first per machine; unmeasured last. Recorded short-coding decode, not a filled-window guarantee. XL sorts by first-request smoke speed; warm rate shown separately.')
+        print('Speeds: fastest first per machine; unmeasured last. Recorded short-coding decode, not a filled-window guarantee. XL uses its warm smoke measurement.')
         return
     if args.context is not None and named_preset_choice(args.mode,args.model):
         parser.error('A named --model preset already selects context; omit --context.')

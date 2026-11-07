@@ -139,12 +139,12 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(len({line.index(name) for line,name in zip(lines,actual)}),1,mode)
         self.assertEqual(llm.measured_speed_summary({})[0],-llm.math.inf)
         self.assertEqual(llm.measured_speed_summary({'restoration_smoke':{
-            'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}})[0],10.36)
+            'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}})[0],15.46)
 
     def test_speed_labels_distinguish_restored_smoke_and_invalid_measurements(self):
         validation={'coding_tps':[13.79],'restoration_smoke':{
             'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}}
-        self.assertEqual(llm.measured_speed_label(validation),'10.4 first / 15.5 warm tok/s (smoke)')
+        self.assertEqual(llm.measured_speed_label(validation),'15.5 tok/s')
         self.assertEqual(llm.measured_speed_label({'coding_tps':[13.79]}),'historical 13.8 tok/s')
         for values in ([],[0],[10,float('nan')],[float('inf')],[-1],[True]):
             with self.subTest(values=values):
