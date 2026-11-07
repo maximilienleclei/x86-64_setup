@@ -16,6 +16,6 @@ if [[ "${1:-}" == --sandbox-check ]]; then
 else
  "$PI_RUNTIME_DIR/runtime/bin/pi" \
  --offline --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve \
- -e "$PI_RUNTIME_DIR/config/web.ts" -e "$PI_RUNTIME_DIR/config/llm.ts" --provider "${PI_SELECTED_PROVIDER:-local}" \
+ -e "$PI_RUNTIME_DIR/config/web.ts" -e "$PI_RUNTIME_DIR/config/llm.ts" --provider local \
  --model "${PI_SELECTED_MODEL:-legtop-flash-q4-100k}" --api-key "${PI_GATEWAY_TOKEN:-local-only}" "$@"
 fi

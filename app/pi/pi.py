@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Pi with local inference; Anthropic is available after host approval, or pre-approved with --anthropic."""
+"""Run Pi with local inference; Claude models are available in /model after per-session host approval."""
 import argparse
 import hashlib
 import getpass
@@ -237,7 +237,7 @@ def runtime_ready():
                 and all((ROOT/name).is_file() for name in required))
 
 
-def sandbox_command(workspace, arguments, readonly=False, provider='local', model=None, token=None):
+def sandbox_command(workspace, arguments, readonly=False, model=None, token=None):
     # Host files retain their real paths and normal user permissions.
     command=['bwrap','--unshare-all','--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
         '--ro-bind' if readonly else '--bind','/','/',
@@ -253,8 +253,7 @@ def sandbox_command(workspace, arguments, readonly=False, provider='local', mode
     if token:
         position = command.index('/bin/bash')
         command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,
-            '--setenv', 'PI_SELECTED_PROVIDER', provider,
-            '--setenv', 'PI_SELECTED_MODEL', model or (DEFAULT_PRESET if provider=='local' else 'sonnet')]
+            '--setenv', 'PI_SELECTED_MODEL', model or DEFAULT_PRESET]
     return command+arguments
 
 
@@ -276,11 +275,8 @@ def stop_local_model():
         subprocess.run([sys.executable,str(script),'stop'])
 
 
-def run_session(command,local):
-    """Run the sandbox; when the last local session ends, stop the model server it loaded."""
-    if not local:
-        os.execvp(command[0],command)
-        return
+def run_session(command):
+    """Run the sandbox; when the last session ends, stop the model server it loaded."""
     sessions=ROOT/'run/local-sessions';sessions.mkdir(parents=True,exist_ok=True)
     marker=(sessions/str(os.getpid())).open('w');fcntl.flock(marker,fcntl.LOCK_EX)
     child=subprocess.Popen(command)
@@ -293,20 +289,17 @@ def run_session(command,local):
     sys.exit(code)
 
 
-def launch(workspace, arguments, readonly=False, provider='local', model=None):
+def launch(workspace, arguments, readonly=False, model=None):
     workspace=Path(workspace).resolve()
     if not workspace.is_dir():
         raise RuntimeError('Choose an existing directory.')
-    if provider == 'anthropic':
-        try:provider_config().read_key(ROOT)
-        except ValueError as error:raise RuntimeError(str(error)) from None
     if not runtime_ready():install()
     for folder in ('home','run','logs'):
         (ROOT/folder).mkdir(parents=True,exist_ok=True)
     (ROOT/'secrets').mkdir(parents=True,exist_ok=True,mode=0o700)
     changed=sync_runtime_assets()
     ensure_models()
-    if provider == 'local' and not model:
+    if not model:
         model = default_preset()
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
@@ -319,8 +312,8 @@ def launch(workspace, arguments, readonly=False, provider='local', model=None):
         if (ROOT/'run/gateway.sock').exists():break
         time.sleep(.1)
     else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
-    token=provider_config().create_session(ROOT,provider)
-    run_session(sandbox_command(workspace,arguments,readonly,provider,model,token),provider=='local')
+    token=provider_config().create_session(ROOT,'local')
+    run_session(sandbox_command(workspace,arguments,readonly,model,token))
 
 
 def main():
@@ -329,11 +322,7 @@ def main():
     parser.add_argument('--setup',action='store_true',help='Install missing runtime components')
     parser.add_argument('--update',action='store_true',help='Explicitly fetch current upstream versions')
     parser.add_argument('--read-only',action='store_true',help='Make host files read-only, except Pi state and temporary files')
-    provider=parser.add_mutually_exclusive_group()
-    provider.add_argument('--provider',choices=['local','anthropic'],default='local')
-    provider.add_argument('--local',dest='provider',action='store_const',const='local')
-    provider.add_argument('--anthropic',dest='provider',action='store_const',const='anthropic')
-    parser.add_argument('--model',help='Starting model: a local preset or an Anthropic model name/pattern (switch later in /model)')
+    parser.add_argument('--model',help='Starting local preset (default: the running one). Switch to any local or Claude model in /model')
     parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
     parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
     parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')
@@ -347,17 +336,17 @@ def main():
             value=getpass.getpass('Anthropic API key: ')
         try:provider_config().save_key(ROOT,value)
         except ValueError as error:raise RuntimeError(str(error)) from None
-        print('Anthropic API key saved privately. Run pi --anthropic to use it.')
+        print('Anthropic API key saved privately. Pick a Claude model in /model to use it.')
     elif args.providers:
         print('local (default): choose a preset with /model; it loads then and stops when the last local session closes')
-        print('anthropic: '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
+        print('claude (pick in /model; host approval per session): '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
     elif args.install_runtime:install_pi()
     elif args.setup or args.update:install(args.update)
     else:
         workspace=args.workspace or os.getcwd()
         if not args.workspace and extra and not extra[0].startswith('-') and Path(extra[0]).is_dir():
             workspace=extra.pop(0)
-        launch(workspace,extra,args.read_only,args.provider,args.model)
+        launch(workspace,extra,args.read_only,args.model)
 
 
 if __name__=='__main__':

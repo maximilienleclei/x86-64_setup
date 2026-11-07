@@ -18,10 +18,9 @@ class BootstrapTests(unittest.TestCase):
             pi.main()
         args=launch.call_args.args
         self.assertEqual(args[1],['--mode','rpc','--no-session','-p','Reply hello'])
-        self.assertEqual(args[3],'local')
-        self.assertIsNone(args[4])
+        self.assertIsNone(args[3])
 
-    def test_anthropic_launch_needs_no_local_server_and_passes_no_real_key(self):
+    def test_launch_passes_no_real_key_and_has_no_provider_flags(self):
         import shutil
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
             root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
@@ -29,15 +28,18 @@ class BootstrapTests(unittest.TestCase):
             (root/'run/gateway.sock').touch()
             key='sk-ant-test-private-credentials'
             pi.provider_config().save_key(root,key)
-            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
-                pi.launch(SOURCE,[],provider='anthropic')
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'local_presets',return_value=[]), patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
+                pi.launch(SOURCE,[])
             request.assert_not_called()
             command=execute.call_args.args[0]
             self.assertNotIn(key,command)
-            self.assertIn('anthropic',command)
-            self.assertIn('sonnet',command)
             config=json.loads((root/'config/models.json').read_text())
             self.assertEqual(config['providers']['anthropic']['apiKey'],'$PI_GATEWAY_TOKEN')
+        import sys
+        for flag in ('--anthropic','--local','--provider'):
+            with patch.object(sys,'argv',['pi',flag]), patch.object(pi,'launch') as launch:
+                pi.main()
+            self.assertIn(flag,launch.call_args.args[1])  # not consumed by the wrapper
 
     def test_installer_copies_every_runtime_asset(self):
         from step import na_setup_app_wrappers as wrappers
@@ -187,18 +189,13 @@ class BootstrapTests(unittest.TestCase):
             with patch.object(pi.subprocess,'Popen',return_value=Child()), patch.object(pi.signal,'signal'):
                 other=root/'run/local-sessions';other.mkdir(parents=True)
                 other_marker=(other/'999999').open('w');fcntl.flock(other_marker,fcntl.LOCK_EX)
-                with self.assertRaises(SystemExit) as raised:pi.run_session(['bwrap'],True)
+                with self.assertRaises(SystemExit) as raised:pi.run_session(['bwrap'])
                 self.assertEqual(raised.exception.code,3)
                 stop.assert_not_called()
                 other_marker.close()
-                with self.assertRaises(SystemExit):pi.run_session(['bwrap'],True)
+                with self.assertRaises(SystemExit):pi.run_session(['bwrap'])
                 stop.assert_called_once()
                 self.assertEqual(list(other.iterdir()),[])
-
-    def test_cloud_session_is_not_wrapped_and_never_stops_the_model(self):
-        with patch.object(pi.os,'execvp') as execute, patch.object(pi,'stop_local_model') as stop:
-            pi.run_session(['bwrap','x'],False)
-        execute.assert_called_once_with('bwrap',['bwrap','x']);stop.assert_not_called()
 
     def test_launch_defaults_to_the_running_preset(self):
         import shutil

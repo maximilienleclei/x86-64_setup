@@ -12,7 +12,7 @@ provider in `/model`, with its context size, MTP depth and measured speed.
   whatever preset a request names). That avoids loading every model you cycle past.
 - **Closing Pi stops the server** once the last local Pi session ends (sessions are tracked with lock files
   under `run/local-sessions`, so a second tab keeps the model alive). A killed or crashed `pi` is covered by
-  the next session's exit. `--anthropic` sessions never touch the server.
+  the next session's exit. The server stops when the last Pi session closes, whichever model that session used.
 - Presets are rediscovered at each `pi` launch. There is no `llm` shell command and no `/llm` command. The
   controller `/usr/local/lib/arch-setup-llm/llm.py` remains the engine; run `python3` on it directly for
   `status`, `update [--models]` or `start PRESET --dry-run`.
@@ -23,10 +23,9 @@ its own list, never arbitrary arguments.
 The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
-pi --local                              # default; opens on the running preset, else legtop-flash-q4-100k
+pi                                      # opens on the running preset, else legtop-flash-q4-100k; pick any local or Claude model in /model
+pi --model desktop-27b-iq3xs-84k        # choose the starting local preset
 pi --set-anthropic-key                   # hidden prompt; stored privately
-pi --anthropic                          # start on the newest Sonnet (switch anytime in /model)
-pi --anthropic --model opus              # select another Anthropic model
 pi --providers                          # choices and credential status
 ```
 
@@ -39,8 +38,7 @@ Pi opens in the directory you launch it from. The host filesystem is available a
 Bubblewrap still creates separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
 
 A Unix socket exposes the model providers and two web tools. Both local and Claude models appear in
-`/model`, so you can switch inside a session. `--anthropic` / `--provider anthropic` only chooses the
-starting model and pre-approves cloud use for that session. A local session that picks a Claude model gets
+`/model`, so you can switch inside a session. There are no provider launch flags. A session that picks a Claude model gets
 a host dialog on its first cloud request ("Send this Pi conversation to Anthropic?"); **Allow this session**
 remembers it for that session only, **Block** returns an error and nothing leaves the machine. There is no
 automatic cloud fallback when local inference fails. Selecting Anthropic sends its conversation and tool
