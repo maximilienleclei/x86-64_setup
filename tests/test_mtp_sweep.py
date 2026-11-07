@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import json
+import tempfile
 from unittest.mock import patch, MagicMock
 
 spec=importlib.util.spec_from_file_location('mtp_sweep',Path(__file__).parents[1]/'app/llm/mtp_sweep.py')
@@ -9,6 +11,26 @@ spec.loader.exec_module(sweep)
 
 
 class ToolRoundTripTests(unittest.TestCase):
+    def test_calibration_keeps_schema_but_cannot_emit_a_partial_tool_call(self):
+        bodies=[]
+        def open_request(req, **kwargs):
+            bodies.append(json.loads(req.data))
+            response=MagicMock()
+            response.__enter__.return_value=[b'data: [DONE]\n']
+            return response
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(sweep,'ROOT',Path(folder)), \
+             patch.object(sweep.urllib.request,'urlopen',side_effect=open_request):
+            sweep.request([{'role':'user','content':'Reply with exactly READY.'}],
+                          16,tools=[sweep.TOOL],force_tool='ready')
+            sweep.request([{'role':'user','content':'Read src/settings.py.'}],
+                          tools=[sweep.TOOL],force_tool=True)
+        self.assertEqual(bodies[0]['tools'],bodies[1]['tools'])
+        self.assertEqual(bodies[0]['tool_choice'],'none')
+        self.assertEqual(bodies[0]['grammar'],'root ::= "READY"')
+        self.assertNotIn('grammar',bodies[1])
+        self.assertEqual(bodies[1]['tool_choice']['function']['name'],'read_file')
+
     def test_below_floor_code_stops_without_qualifying_an_incomplete_suite(self):
         telemetry=MagicMock();telemetry.__enter__.return_value.rows=[]
         response={'message':{'role':'assistant','content':'code'},'finish_reason':'stop',
