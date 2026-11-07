@@ -122,22 +122,15 @@ async def switch(preset,progress=None):
   entry['task'].add_done_callback(lambda t:(switching.pop(preset,None),t.exception()))
  try:await asyncio.shield(entry['task'])
  finally:listeners.discard(progress)
-async def llm_control(req):
+async def llm_start(req):
+ """Load a preset when the user picks it in /model. Progress streams back as plain text."""
  authorise(req)
- action=req.match_info['action']
- d=await req.json() if req.method=='POST' and req.can_read_body else {}
- known=await presets()
- if action=='profiles':return web.json_response({'presets':sorted(known),'current':await current()})
- arguments={'status':['status'],'stop':['stop'],'update':['update']+(['--models'] if d.get('models') else []),'start':['start',d.get('preset')],'dry-run':['start',d.get('preset'),'--dry-run']}.get(action)
- if arguments is None or (action in('start','dry-run') and d.get('preset') not in known):raise web.HTTPBadRequest(text='Unknown action or preset. Choose one from /model.')
+ d=await req.json()
+ if d.get('preset') not in await presets():raise web.HTTPBadRequest(text='Choose a local preset from /model')
  out=web.StreamResponse(headers={'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-cache'});await out.prepare(req)
  async def write(line):await out.write((line+'\n').encode())
- if action=='start':
-  try:await switch(d['preset'],write);await write('Ready: '+d['preset'])
-  except SwitchFailed as error:await write('FAILED: '+str(error))
- else:
-  async with switch_lock:code,_=await llm_run(*arguments,sink=write)
-  if code:await write(f'FAILED (exit {code})')
+ try:await switch(d['preset'],write);await write('Ready: '+d['preset'])
+ except SwitchFailed as error:await write('FAILED: '+str(error))
  await out.write_eof();return out
 async def model(req):
  authorise(req)
@@ -178,7 +171,7 @@ async def model(req):
  return await forward(req,'http://127.0.0.1:8080/v1/chat/completions',d,out=out)
 app=web.Application(client_max_size=8*1024*1024)
 app.router.add_post('/search',search);app.router.add_post('/fetch',fetch);app.router.add_route('*','/v1/{rest:.*}',model)
-app.router.add_route('*','/llm/{action}',llm_control)
+app.router.add_post('/llm/start',llm_start)
 app.router.add_post('/anthropic/v1/messages',anthropic)
 app.router.add_post('/anthropic/v1/messages/count_tokens',anthropic)
 app.router.add_get('/anthropic/v1/models',anthropic)

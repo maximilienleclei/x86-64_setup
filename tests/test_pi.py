@@ -29,10 +29,10 @@ class BootstrapTests(unittest.TestCase):
             (root/'run/gateway.sock').touch()
             key='sk-ant-test-private-credentials'
             pi.provider_config().save_key(root,key)
-            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi.os,'execvp') as execute:
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[],provider='anthropic')
             request.assert_not_called()
-            command=execute.call_args.args[1]
+            command=execute.call_args.args[0]
             self.assertNotIn(key,command)
             self.assertIn('anthropic',command)
             self.assertIn('sonnet',command)
@@ -160,7 +160,7 @@ class BootstrapTests(unittest.TestCase):
             (root/'config/settings.json').write_text('{}')
             (root/'run/gateway.sock').touch()
             with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'install') as install, patch.object(pi,'local_presets',return_value=presets), \
-                 patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi.os,'execvp') as execute:
+                 patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[])
             install.assert_not_called()
             request.assert_not_called()
@@ -173,9 +173,32 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotIn('tok/s',models[1]['name'])
             overrides=json.loads((root/'config/settings.json').read_text())['compaction']['modelOverrides']
             self.assertEqual(set(overrides),{'local/desktop-27b-iq3xs-56k','local/legion-flash-iq1-50k'})
-            self.assertIn(pi.DEFAULT_PRESET,execute.call_args.args[1])
+            self.assertIn(pi.DEFAULT_PRESET,execute.call_args.args[0])
             for name in ('web.ts','llm.ts','gateway.py'):
                 self.assertTrue(((root/'config'/name) if name.endswith('.ts') else (root/name)).is_file())
+
+    def test_last_local_session_stops_the_model_but_others_keep_it(self):
+        import fcntl
+        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'stop_local_model') as stop:
+            root=Path(directory)
+            other_marker=None
+            class Child:
+                def wait(self):return 3
+            with patch.object(pi.subprocess,'Popen',return_value=Child()), patch.object(pi.signal,'signal'):
+                other=root/'run/local-sessions';other.mkdir(parents=True)
+                other_marker=(other/'999999').open('w');fcntl.flock(other_marker,fcntl.LOCK_EX)
+                with self.assertRaises(SystemExit) as raised:pi.run_session(['bwrap'],True)
+                self.assertEqual(raised.exception.code,3)
+                stop.assert_not_called()
+                other_marker.close()
+                with self.assertRaises(SystemExit):pi.run_session(['bwrap'],True)
+                stop.assert_called_once()
+                self.assertEqual(list(other.iterdir()),[])
+
+    def test_cloud_session_is_not_wrapped_and_never_stops_the_model(self):
+        with patch.object(pi.os,'execvp') as execute, patch.object(pi,'stop_local_model') as stop:
+            pi.run_session(['bwrap','x'],False)
+        execute.assert_called_once_with('bwrap',['bwrap','x']);stop.assert_not_called()
 
     def test_launch_defaults_to_the_running_preset(self):
         import shutil
@@ -183,6 +206,6 @@ class BootstrapTests(unittest.TestCase):
             root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
             shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
             with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'local_presets',return_value=[]), \
-                 patch.object(pi,'llm_output',return_value='desktop-27b-iq3xs-84k\n'), patch.object(pi,'run'), patch.object(pi.os,'execvp') as execute:
+                 patch.object(pi,'llm_output',return_value='desktop-27b-iq3xs-84k\n'), patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[])
-            self.assertIn('desktop-27b-iq3xs-84k',execute.call_args.args[1])
+            self.assertIn('desktop-27b-iq3xs-84k',execute.call_args.args[0])

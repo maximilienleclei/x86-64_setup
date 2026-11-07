@@ -208,16 +208,16 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status,400)
         self.assertEqual(self.started(),[])
 
-    async def test_llm_controls_need_a_session_and_stream_output(self):
-        self.assertEqual((await self.client.post('/llm/stop',json={})).status,401)
+    async def test_model_selection_start_needs_a_session_and_streams_progress(self):
+        self.assertEqual((await self.client.post('/llm/start',json={'preset':'legion-flash-iq1-50k'})).status,401)
         headers={'Authorization':'Bearer '+self.local}
-        self.assertIn('ok',await (await self.client.post('/llm/stop',json={},headers=headers)).text())
-        self.assertIn('Ready: legion-flash-iq1-50k',await (await self.client.post('/llm/start',json={'preset':'legion-flash-iq1-50k'},headers=headers)).text())
+        text=await (await self.client.post('/llm/start',json={'preset':'legion-flash-iq1-50k'},headers=headers)).text()
+        self.assertIn('Loading',text);self.assertIn('Ready: legion-flash-iq1-50k',text)
         self.assertEqual(self.running,'legion-flash-iq1-50k')
-        info=await (await self.client.post('/llm/profiles',json={},headers=headers)).json()
-        self.assertEqual(info['current'],'legion-flash-iq1-50k')
-        await self.client.post('/llm/update',json={'models':True},headers=headers)
-        self.assertIn(('update','--models'),self.llm_calls)
+        self.start_exit=1
+        text=await (await self.client.post('/llm/start',json={'preset':'desktop-27b-iq3xs-84k'},headers=headers)).text()
+        self.assertIn('FAILED',text)
+        self.assertEqual((await self.client.post('/llm/stop',json={},headers=headers)).status,404)
 
     async def test_cloud_redirect_does_not_forward_credentials(self):
         providers.save_key(self.root,'sk-ant-redirect-fixture-only')

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import signal
 import re
 import shutil
 import subprocess
@@ -257,6 +258,41 @@ def sandbox_command(workspace, arguments, readonly=False, provider='local', mode
     return command+arguments
 
 
+def other_local_sessions(sessions):
+    """Count live local pi sessions; a session holds a lock on its file while it runs."""
+    alive=0
+    for path in sessions.glob('*'):
+        with path.open('a') as stream:
+            try:fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except OSError:alive+=1;continue
+        path.unlink(missing_ok=True)
+    return alive
+
+
+def stop_local_model():
+    script=llm_script()
+    if script:
+        print('Stopping the local model...',flush=True)
+        subprocess.run([sys.executable,str(script),'stop'])
+
+
+def run_session(command,local):
+    """Run the sandbox; when the last local session ends, stop the model server it loaded."""
+    if not local:
+        os.execvp(command[0],command)
+        return
+    sessions=ROOT/'run/local-sessions';sessions.mkdir(parents=True,exist_ok=True)
+    marker=(sessions/str(os.getpid())).open('w');fcntl.flock(marker,fcntl.LOCK_EX)
+    child=subprocess.Popen(command)
+    signal.signal(signal.SIGINT,signal.SIG_IGN)  # the TUI handles Ctrl+C itself
+    for number in (signal.SIGTERM,signal.SIGHUP):
+        signal.signal(number,lambda n,_:child.send_signal(n))
+    code=child.wait()
+    marker.close();(sessions/str(os.getpid())).unlink(missing_ok=True)
+    if not other_local_sessions(sessions):stop_local_model()
+    sys.exit(code)
+
+
 def launch(workspace, arguments, readonly=False, provider='local', model=None):
     workspace=Path(workspace).resolve()
     if not workspace.is_dir():
@@ -284,7 +320,7 @@ def launch(workspace, arguments, readonly=False, provider='local', model=None):
         time.sleep(.1)
     else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
     token=provider_config().create_session(ROOT,provider)
-    os.execvp('bwrap',sandbox_command(workspace,arguments,readonly,provider,model,token))
+    run_session(sandbox_command(workspace,arguments,readonly,provider,model,token),provider=='local')
 
 
 def main():
@@ -313,7 +349,7 @@ def main():
         except ValueError as error:raise RuntimeError(str(error)) from None
         print('Anthropic API key saved privately. Run pi --anthropic to use it.')
     elif args.providers:
-        print('local (default): choose a preset with /model; the first message loads it. /llm manages the server')
+        print('local (default): choose a preset with /model; it loads then and stops when the last local session closes')
         print('anthropic: '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
     elif args.install_runtime:install_pi()
     elif args.setup or args.update:install(args.update)

@@ -1,28 +1,24 @@
 # Pi with local models, Anthropic and approved web access
 
-## Local models: pick in `/model`, no shell command
+## Local models: `/model` loads, closing Pi stops
 
 Every local preset (`desktop-27b-iq3xs-84k`, `legtop-flash-q4-100k`, ...) is listed under the `local`
-provider in `/model`, with its context size, MTP depth and measured speed. Selecting one does nothing yet;
-**the first message loads it**. The gateway runs the LLM controller on the host: if another preset is
-running it is stopped (never mid-generation), the new one is downloaded if needed, started and warmed,
-then your request goes through. Progress is shown as SSE keep-alives, so the request simply takes a few
-minutes. A failed load stops the server and returns the controller's error. Presets are rediscovered at each
-`pi` launch.
+provider in `/model`, with its context size, MTP depth and measured speed.
 
-`/llm` replaces the former `llm` command (which is no longer installed):
+- **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent
+  meanwhile waits for the same load. If another preset is running it is stopped first (never mid-generation).
+  Downloads, hash checks and warm-up happen as before. A failed load stops the server and shows the error.
+- **Ctrl+P cycling and the startup model do not load anything**; the first message does (the gateway loads
+  whatever preset a request names). That avoids loading every model you cycle past.
+- **Closing Pi stops the server** once the last local Pi session ends (sessions are tracked with lock files
+  under `run/local-sessions`, so a second tab keeps the model alive). A killed or crashed `pi` is covered by
+  the next session's exit. `--anthropic` sessions never touch the server.
+- Presets are rediscovered at each `pi` launch. There is no `llm` shell command and no `/llm` command. The
+  controller `/usr/local/lib/arch-setup-llm/llm.py` remains the engine; run `python3` on it directly for
+  `status`, `update [--models]` or `start PRESET --dry-run`.
 
-```text
-/llm status              processes and VRAM on each host
-/llm stop                stop the managed server
-/llm start PRESET        load a preset now (tab-completes names)
-/llm dry-run PRESET      show the resolved server command
-/llm update [models]     rebuild the pinned llama.cpp; stop the server first
-/llm presets             show what is running
-```
-
-The controller (`/usr/local/lib/arch-setup-llm/llm.py`) stays as the engine. The sandbox only reaches it
-through gateway endpoints that accept preset names from its own list, never arbitrary arguments.
+The sandbox reaches the controller only through the gateway's `/llm/start`, which accepts preset names from
+its own list, never arbitrary arguments.
 
 The repository installs `pi` on both hosts. From a project directory:
 
