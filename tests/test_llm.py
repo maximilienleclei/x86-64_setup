@@ -363,6 +363,33 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Expert-down host overrides'):
             llm.server_command(profile)
 
+    def test_flash_layer_boundary_changes_gpu_and_cpu_ownership_together(self):
+        import re
+        profile=llm.resolve_profile('legtop','flash-iq4',context=65536)
+        profile['placement']={'layer_boundary':27,'gpu_expert_layers':[6,6],
+                              'cpu_expert_down_layers':[26,29],'local_expert_down_layers':[29]}
+        args=llm.server_command(profile)
+        self.assertEqual(args[args.index('--tensor-split')+1],'27,22,0')
+        rules=[entry.rsplit('=',1) for entry in args[args.index('--override-tensor')+1].split(',')]
+        target=lambda name:next((value for pattern,value in rules if re.search(pattern,name)),None)
+        self.assertEqual(target('blk.20.ffn_gate_up_exps.weight'),'CPU')
+        self.assertIsNone(target('blk.21.ffn_gate_up_exps.weight'))
+        self.assertEqual(target('blk.33.ffn_gate_up_exps.weight'),'RPC1[10.42.0.2:50053]')
+        self.assertEqual(target('blk.26.ffn_down_exps.weight'),'CPU')
+        self.assertEqual(target('blk.29.ffn_down_exps.weight'),'CPU')
+        profile['placement']['layer_boundary']=48
+        with self.assertRaisesRegex(ValueError,'Flash layer boundary'):
+            llm.server_command(profile)
+
+    def test_dense_context_can_select_its_own_gpu_split(self):
+        tuning={'27B':{'94208':{'settings':{'tensor_split':'45,55'}}}}
+        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
+            args=llm.server_command(llm.resolve_profile('legtop','27b-q6'))
+            self.assertEqual(args[args.index('--tensor-split')+1],'45,55')
+            tuning['27B']['94208']['settings']['tensor_split']='nan,55'
+            with self.assertRaisesRegex(ValueError,'Dense tensor split'):
+                llm.resolve_profile('legtop','27b-q6')
+
 
 class ModelFilesTests(unittest.TestCase):
     def setUp(self):

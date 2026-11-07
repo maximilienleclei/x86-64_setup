@@ -153,7 +153,7 @@ print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().s
 def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_ops=False,
         engine='standard', placement='layers', gpu_expert_layers=(6,5), quant='IQ4_XS',
         cpu_expert_down_layers=(), threads=8, threads_batch=8, draft_p_min=0.0, ctx_checkpoints=0,
-        local_expert_layers=()):
+        local_expert_layers=(), layer_boundary=25):
     build='stage-build-vulkan' if engine=='stage' else 'build-vulkan'
     command=[str(ROOT/build/'bin/llama-server'),
         '--model', str(ROOT/'models'/('UD-'+quant)/('Qwen3.8-Flash-Next-UD-'+quant+'-00001-of-'+str(MODEL_SHARDS[quant]).zfill(5)+'.gguf')),
@@ -175,21 +175,23 @@ def server_command(context=51200, draft_tokens=2, output_device='Vulkan0', cpu_o
         '--chat-template-kwargs', '{"reasoning_effort":"medium"}',
         '--no-warmup', '-lv', '4']
     if placement=='hybrid':
+        if type(layer_boundary) is not int or not 1<=layer_boundary<48:
+            raise ValueError('Flash layer boundary must be between 1 and 47.')
         # All attention/shared paths follow the GPUs. Keep routed experts for
         # selected layers in the RAM of the host that owns those layers.
         command[command.index('--n-gpu-layers')+1]='99'
-        command[command.index('--tensor-split')+1]='25,24,0'
+        command[command.index('--tensor-split')+1]=f'{layer_boundary},{49-layer_boundary},0'
         overrides=['output.weight='+output_device]
         if local_expert_layers:
             indices='|'.join(str(layer) for layer in local_expert_layers)
             overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight=CPU')
-        for layers,buffer in [(range(25-gpu_expert_layers[0]),'CPU'),
-                (range(25+gpu_expert_layers[1],48),'RPC1[10.42.0.2:50053]')]:
+        for layers,buffer in [(range(layer_boundary-gpu_expert_layers[0]),'CPU'),
+                (range(layer_boundary+gpu_expert_layers[1],48),'RPC1[10.42.0.2:50053]')]:
             if layers:
                 indices='|'.join(str(layer) for layer in layers)
                 overrides.append(r'blk\.('+indices+r')\.ffn_(gate_up|gate|up|down)_exps\.weight='+buffer)
         for layer in cpu_expert_down_layers:
-            buffer='CPU' if layer<25 else 'RPC1[10.42.0.2:50053]'
+            buffer='CPU' if layer<layer_boundary else 'RPC1[10.42.0.2:50053]'
             overrides.append(r'blk\.'+str(layer)+r'\.ffn_down_exps\.weight='+buffer)
         command[command.index('--override-tensor')+1]=','.join(overrides)
         cpu_ops=True

@@ -87,10 +87,16 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
                'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
-               'prefill_ram_mib'}
+               'prefill_ram_mib', 'tensor_split'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
+    if 'tensor_split' in settings:
+        try:parts=[float(value) for value in profile['tensor_split'].split(',')]
+        except (AttributeError,ValueError):parts=[]
+        if (mode!='legtop' or profile.get('engine')=='flash-next' or len(parts)!=2
+                or any(not 0<value<100 for value in parts)):
+            raise ValueError('Dense tensor split requires two positive GPU shares for legtop 27B.')
     for host in MANIFEST['hosts']:
         vram_reserve(profile, host)
     workspace=profile.get('prefill_ram_mib',{})

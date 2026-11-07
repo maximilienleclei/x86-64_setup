@@ -70,7 +70,7 @@ def command(profile):
         output_device='CPU' if profile.get('cpu_output') else 'Vulkan0',
         gpu_expert_layers=tuple(placement['gpu_expert_layers']), quant=profile['model'],
         cpu_expert_down_layers=tuple(placement.get('cpu_expert_down_layers', [])),
-        local_expert_layers=tuple(placement.get('local_expert_layers', [])), ctx_checkpoints=2,
+        local_expert_layers=tuple(placement.get('local_expert_layers', [])), layer_boundary=placement.get('layer_boundary',25), ctx_checkpoints=2,
         threads=profile.get('threads',8), threads_batch=profile.get('threads_batch',8))
     args[args.index('--port') + 1] = '8080'
     args[args.index('--alias') + 1] = 'qwen-desktop-legion'
@@ -80,9 +80,10 @@ def command(profile):
     down=set(placement.get('cpu_expert_down_layers',[]))
     local=set(placement.get('local_expert_down_layers',[]))
     remote=set(placement.get('remote_expert_down_layers',[]))
+    boundary=placement.get('layer_boundary',25)
     if (local & remote or not local <= down or not remote <= down
-            or any(type(i) is not int or not 25<=i<48 for i in local)
-            or any(type(i) is not int or not 0<=i<25 for i in remote)):
+            or any(type(i) is not int or not boundary<=i<48 for i in local)
+            or any(type(i) is not int or not 0<=i<boundary for i in remote)):
         raise ValueError('Expert-down host overrides must select CPU down projections on the other host.')
     rules=[]
     for layers,target in ((local,'CPU'),(remote,'RPC1[10.42.0.2:50053]')):

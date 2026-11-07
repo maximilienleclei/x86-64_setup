@@ -231,3 +231,8 @@ hosts using `local_expert_down_layers` and `remote_expert_down_layers`.
 The layer must already have its down projection on CPU; its gate/up weights
 and attention stay on their assigned GPUs. This permits finer RAM balancing
 than relocating a complete expert layer.
+
+The Flash placement `layer_boundary` sets the attention/shared layer boundary
+(default 25). GPU expert ranges and CPU ownership follow the same boundary.
+Dense legtop presets can select a context-specific `tensor_split`. Both controls
+let placement searches account for the different GPU capacities.
