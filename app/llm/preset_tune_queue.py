@@ -158,7 +158,7 @@ def experiment(job):
         report['ram_after']={host:llm.Host(host).call('ram') for host in hosts}
         report['headroom_passed']=all(
             report['memory_after'][host]['memory'].get(host,{}).get('free_mib',0)>=llm.vram_reserve(profile,host)
-            and report['ram_after'][host]['available_mib']>=profile['reserve_ram_mib'] for host in hosts)
+            and report['ram_after'][host]['available_mib']>=llm.ram_reserve(profile,host) for host in hosts)
         if not report['headroom_passed']:
             report['error']='Application headroom fell below its reserve after the workload.'
             report['speed_floor_passed']=False

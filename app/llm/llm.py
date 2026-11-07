@@ -61,6 +61,15 @@ def vram_reserve(profile, host):
     return overrides.get(host, profile.get('reserve_vram_mib', MANIFEST['settings']['reserve_mib']))
 
 
+def ram_reserve(profile, host):
+    overrides = profile.get('reserve_ram_mib_by_host', {})
+    if not isinstance(overrides, dict) or any(
+            name not in MANIFEST['hosts'] or type(value) is not int or value < 0
+            for name, value in overrides.items()):
+        raise ValueError('RAM reserves require nonnegative MiB values per compute host.')
+    return overrides.get(host, profile.get('reserve_ram_mib', MANIFEST['settings'].get('reserve_ram_mib',3072)))
+
+
 def flash_profiles():
     spec = importlib.util.spec_from_file_location('managed_flash_profiles', Path(__file__).resolve().with_name('flash_profiles.py'))
     module = importlib.util.module_from_spec(spec)
@@ -87,7 +96,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
                'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
-               'prefill_ram_mib', 'tensor_split'}
+               'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
@@ -99,6 +108,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
             raise ValueError('Dense tensor split requires two positive GPU shares for legtop 27B.')
     for host in MANIFEST['hosts']:
         vram_reserve(profile, host)
+        ram_reserve(profile, host)
     workspace=profile.get('prefill_ram_mib',{})
     if not isinstance(workspace,dict) or any(name not in MANIFEST['hosts'] or type(value) is not int or value<0
                                            for name,value in workspace.items()):
@@ -919,11 +929,11 @@ def run_start(profile):
             actual = api('/props')['default_generation_settings']['n_ctx']
             if actual != profile['context']:
                 raise RuntimeError(f'Server context {actual} does not match requested {profile["context"]}.')
-            if profile.get('reserve_ram_mib'):
+            if profile.get('reserve_ram_mib') or profile.get('reserve_ram_mib_by_host'):
                 for name in profile['hosts']:
                     memory = hosts[name].call('ram')
                     workspace=profile.get('prefill_ram_mib',{}).get(name,0)
-                    required=profile['reserve_ram_mib']+workspace
+                    required=ram_reserve(profile,name)+workspace
                     if memory['available_mib'] < required:
                         raise RuntimeError(f'{name}: insufficient application RAM headroom ({memory["available_mib"]:.0f} MiB available; {required} MiB needed including {workspace} MiB of prefill workspace).')
             for name in profile['hosts']:

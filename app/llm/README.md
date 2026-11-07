@@ -1,7 +1,7 @@
 # Local inference on desktop and Legion
 
 `llm start legtop` runs Qwen3.8-Flash-Next across desktop and Legion.
-IQ4_XS is the combined default; Q4_K_XL did not qualify under the speed/headroom requirements. The API is `http://127.0.0.1:8080/v1`.
+Q4_K_XL is the combined default again, using the restored 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
 Start a new Pi session after switching models.
 
 ```sh
@@ -29,8 +29,9 @@ llm start legtop --dry-run
 | legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
 | legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
 | legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
+| legtop | `flash-q4` (default) | 100K | 3 | Historical: 13.8 at 100K occupied; 17.1 warm at 4K |
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
-| legtop | `flash-iq4` (default) | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
+| legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 
 K means 1,024 tokens, including input and output. The largest listed context
 is the default for each model. `--context` accepts only the listed presets;
@@ -41,7 +42,7 @@ when the resulting size is a listed preset. Friendly names are case insensitive;
 These figures are harmonic means of coding/edit decode speeds over two short
 representative conversations,
 with the complete context allocation present. They are not predictions of speed
-at a filled window. All retained presets passed executable coding and shell
+at a filled window. The tuned presets other than the explicitly restored XL passed executable coding and shell
 checks, a structured tool call, live prefix-cache reuse, and the measured
 10 coding tok/s floor. Runtime speed varies with prompt, output, app memory,
 and reclaimable weight-cache residency. See [the rollout report](ROLLOUT.md)
@@ -50,7 +51,7 @@ for rejected settings and occupied-context evidence.
 ## Context and application headroom
 
 Standalone modes reserve **896 MiB VRAM and 3 GiB available RAM per host**
-after warm-up. Legtop permits **768 MiB free Desktop VRAM** and
+after warm-up. Tuned legtop IQ4_XS and 27B permit **768 MiB free Desktop VRAM** and
 **256 MiB free VRAM on Legion**, as requested for Desktop-driven use.
 Both machines still require 3 GiB available RAM. Flash presets can require extra startup RAM for prefill workspace.
 Each context has its own measured expert/FFN placement and MTP settings.
@@ -59,10 +60,17 @@ Desktop's apps stay running. Legion's Apollo remains stopped at the user's
 request. These checks provide headroom at launch rather than reserving memory
 against future application growth.
 
+**Restored XL exception:** `flash-q4` uses the November 5 placement at 100K,
+MTP3, F16 draft cache and microbatch 256. It permits 256 MiB free VRAM on
+each host, 3 GiB available Desktop RAM and 1 GiB available Legion RAM,
+without the additional prefill RAM allowance. This explicitly restores the
+older, tighter memory regime; its historical measured Legion RAM margin
+was about 1.4–2 GiB. This model is exempt from the overnight strict short-task
+qualification at the user’s request. IQ4_XS and 27B keep their tuned policies.
+
 The largest retained combined IQ4_XS preset is **192K**. The older filled-256K
 experiment fell below the RAM reserve; it is not a full-window qualification
-of these placements. Q4_K_XL did not meet the practical speed/headroom checks
-in this search. These are the largest retained tested presets, not a proof
+of these placements. Q4_K_XL uses its separately documented historical 100K configuration. These are the largest retained tested presets, not a proof
 that a larger allocation cannot be mapped.
 
 Desktop `flash-q2` means Q2_0 and `flash-iq2` means IQ2_XS. Legion `flash-iq1` means IQ1_S. Its current qualifying sizes are listed above.

@@ -2,8 +2,9 @@
 
 These are the best passing configurations in a bounded search on the existing
 Desktop/Legion hardware. Each context has its own measured placement and MTP
-settings. This is not a claim of a global optimum. The default combined model
-remains IQ4_XS; XL did not qualify under the practical requirements.
+settings. This is not a claim of a global optimum. The overnight search selected IQ4_XS under its stricter requirements.
+The user subsequently requested restoration of the historical XL setup;
+that restoration is described at the end of this report.
 
 | Target | Model option | Context presets | MTP by preset | Coding tok/s by preset |
 | --- | --- | --- | --- | --- |
@@ -192,9 +193,26 @@ inside that environment.
 | legion | Legion Flash IQ1_S / 50K | 2,913 |
 | desktop | Legtop Flash IQ4_XS / 192K | 3,040 |
 
-Legtop IQ4_XS / MTP6 / 192K is left running on Desktop, with the Legion
+At completion of the overnight search, IQ4_XS / MTP6 / 192K was running on Desktop, with the Legion
 worker and no unnecessary Legion API tunnel. Start a new Pi session after
 switching models. No Anthropic request was made.
 
 The longer-coding cold/warm comparison above also includes warmed weight/file
 caches; it does not isolate KV caching's contribution to decode speed.
+
+## Explicit restoration of the historical XL setup
+
+At the user's subsequent request, `flash-q4` is restored as the legtop default
+at 102,400 tokens (100K), with GPU experts 7,6, CPU down projections
+18,29,30 and layer 47's experts on Desktop CPU. It uses MTP3, confidence 0,
+F16 draft cache, batch 512, microbatch 256, CUDA graphs and two checkpoints.
+This preserves the November 5 inference settings.
+
+Only this model relaxes the memory policy: 256 MiB free VRAM per host,
+3 GiB available Desktop RAM and 1 GiB available Legion RAM, without extra
+prefill RAM reserve. The historical Legion samples showed 1.4–2 GiB
+available RAM and 327–455 MiB free VRAM. The other models retain their
+measured policies. This restoration is an explicit exception to the overnight
+strict speed/headroom qualification, not a new claim that it passed that
+suite. See [the historical 100K test](XL_100K_TRIAL.md) and
+[the warm coding repeat](100K_LIGHT_TRIAL.md).

@@ -31,18 +31,19 @@ def standalone_flash_fixture(host):
 
 class ProfileTests(unittest.TestCase):
     def test_legtop_has_host_specific_vram_reserves(self):
-        combined=llm.resolve_profile('legtop')
+        combined=llm.resolve_profile('legtop','flash-iq4')
         self.assertEqual(llm.vram_reserve(combined,'legion'),256)
         self.assertEqual(llm.vram_reserve(combined,'desktop'),768)
         self.assertEqual(llm.vram_reserve(llm.resolve_profile('legion'),'legion'),896)
         with patch.dict(llm.MANIFEST['profiles']['legtop'],reserve_vram_mib_by_host={'legion':-1}):
             with self.assertRaisesRegex(ValueError,'VRAM reserves'):
-                llm.resolve_profile('legtop')
+                llm.resolve_profile('legtop','flash-iq4')
 
     def test_start_enforces_each_hosts_vram_margin(self):
-        for desktop_free,legion_free,unresident,accepted in [(1500,400,0,True),(740,400,0,False),
-                                                           (1500,200,0,False),(1500,400,700,True),
-                                                           (1500,400,800,False)]:
+        for desktop_free,legion_free,unresident,accepted,model,legion_ram in [(1500,400,0,True,'flash-iq4',16384),(740,400,0,False,'flash-iq4',16384),
+                                                           (1500,200,0,False,'flash-iq4',16384),(1500,400,700,True,'flash-iq4',16384),
+                                                           (1500,400,800,False,'flash-iq4',16384),
+                                                           (1500,400,0,True,'flash-q4',1200),(1500,400,0,False,'flash-q4',900)]:
             with self.subTest(desktop=desktop_free,legion=legion_free,unresident=unresident):
                 saves=[]
                 class FakeHost:
@@ -55,9 +56,9 @@ class ProfileTests(unittest.TestCase):
                         if action=='gpu_idle':return {'status':'active','waited_s':0}
                         if action=='ready':return {'health':{'status':'ok'},'memory':{'residency':{'unresident_mib':unresident}}}
                         if action=='status':return {'memory':{self.name:{'free_mib':desktop_free if self.name=='desktop' else legion_free}}}
-                        if action=='ram':return {'available_mib':16384}
+                        if action=='ram':return {'available_mib':legion_ram if self.name=='legion' else 16384}
                         return True
-                profile=llm.resolve_profile('legtop')
+                profile=llm.resolve_profile('legtop',model)
                 with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='desktop'), \
                      patch.object(llm,'agent',return_value=None),patch.object(llm,'update_pi') as publish, \
                      patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
@@ -65,7 +66,7 @@ class ProfileTests(unittest.TestCase):
                     if accepted:
                         llm.run_start(profile);self.assertEqual(set(saves),{'desktop','legion'})
                     else:
-                        with self.assertRaisesRegex(RuntimeError,'insufficient free VRAM') as failure:llm.run_start(profile)
+                        with self.assertRaisesRegex(RuntimeError,'insufficient application RAM' if legion_ram<1024 else 'insufficient free VRAM') as failure:llm.run_start(profile)
                         if unresident:
                             self.assertIn('700 MiB free after pending GPU allocations',str(failure.exception))
                             self.assertIn('1500 MiB raw free, 800 MiB unresident, 768 MiB required',str(failure.exception))
@@ -79,7 +80,17 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(profile['reserve_ram_mib'],3072)
                     for host in ('desktop','legion') if mode=='legtop' else (mode,):
                         self.assertEqual(llm.vram_reserve(profile,host),
-                                         {'desktop':768,'legion':256}[host] if mode=='legtop' else 896)
+                                         ({'desktop':256,'legion':256} if model=='Q4_K_XL' else {'desktop':768,'legion':256})[host] if mode=='legtop' else 896)
+
+    def test_restored_xl_has_scoped_legacy_memory_policy(self):
+        p=llm.resolve_profile('legtop','flash-q4')
+        self.assertEqual((p['context'],p['mtp_depth'],p['draft_cache'],p['microbatch']),(102400,3,'f16',256))
+        self.assertEqual(p['placement'],{'gpu_expert_layers':[7,6],'cpu_expert_down_layers':[18,29,30],'local_expert_layers':[47]})
+        self.assertEqual([llm.ram_reserve(p,h) for h in ['desktop','legion']],[3072,1024])
+        self.assertEqual([llm.vram_reserve(p,h) for h in ['desktop','legion']],[256,256])
+        self.assertEqual(llm.ram_reserve(llm.resolve_profile('legtop','flash-iq4'),'legion'),3072)
+        with self.assertRaisesRegex(ValueError,'RAM reserves'):
+            llm.ram_reserve({**p,'reserve_ram_mib_by_host':{'legion':-1}},'legion')
 
     def test_profiles_displays_context_specific_mtp_depth(self):
         tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}},'196608':{'settings':{'mtp_depth':3}}}}
@@ -142,7 +153,7 @@ class ProfileTests(unittest.TestCase):
             self.assertIsNone(llm.check_cuda_device())
 
     def test_defaults_and_cut(self):
-        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','IQ4_XS',196608)]:
+        for mode, model, context in [('desktop','IQ4_XS',57344),('legion','IQ3_XXS',40960),('legtop','Q4_K_XL',102400)]:
             with self.subTest(mode=mode):
                 result = llm.resolve_profile(mode)
                 self.assertEqual((result['model'],result['context']), (model,context))
@@ -331,7 +342,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
         listing = subprocess.run(['python3', str(MODULE), 'profiles'],
                                  capture_output=True, text=True, check=True).stdout
-        self.assertIn('legtop: default flash-iq4', listing)
+        self.assertIn('legtop: default flash-q4', listing)
         self.assertIn('desktop: default 27b-iq4', listing)
         self.assertIn('legion: default 27b-iq3xxs', listing)
         self.assertIn('flash-q2', listing)
@@ -661,7 +672,7 @@ class UnslothLegtopTests(unittest.TestCase):
         self.assertEqual(spec['repository'],'unsloth/Qwen3.8-27B-GGUF')
         self.assertEqual(llm.model_path(spec),llm.ENGINE/'unsloth/Qwen3.8-27B-UD-Q6_K.gguf')
         self.assertIn('/unsloth/Qwen3.8-27B-GGUF/resolve/',llm.model_url(spec))
-        self.assertEqual(llm.resolve_profile('legtop')['model'],'IQ4_XS')
+        self.assertEqual(llm.resolve_profile('legtop')['model'],'Q4_K_XL')
         with self.assertRaises(ValueError):llm.resolve_profile('legion','UD-Q6_K')
 
     def test_q6_disables_cuda_graphs_on_rpc_only_when_requested(self):
