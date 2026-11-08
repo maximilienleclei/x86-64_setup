@@ -12,6 +12,7 @@ from ..theme import BACKGROUND
 
 HERO_HEIGHT = 350
 HERO_CLEAR_HEIGHT = 250  # Height before gradient starts
+HERO_FADE_FRACTION = 0.45  # Bottom part of the full-width hero that fades out
 
 
 class HeroWidget(QWidget):
@@ -155,22 +156,21 @@ class HeroBackdrop(QWidget):
                 self._last_width = rect.width()
                 self._last_dpr = dpr
 
+            # Draw the full image height, fading into the background over its bottom part
             top = -self._scroll_offset
-            if top + HERO_HEIGHT > 0:
-                painter.save()
-                painter.setClipRect(QRect(0, 0, rect.width(), top + HERO_HEIGHT))
+            hero_h = int(self._scaled_hero.height() / dpr)
+            if top + hero_h > 0:
                 painter.drawPixmap(0, top, self._scaled_hero)
-                painter.restore()
 
-                # Fade to background
-                clear_y = top + HERO_CLEAR_HEIGHT
-                gradient = QLinearGradient(0, clear_y, 0, top + HERO_HEIGHT)
+                fade_h = int(hero_h * HERO_FADE_FRACTION)
+                fade_y = top + hero_h - fade_h
+                gradient = QLinearGradient(0, fade_y, 0, top + hero_h)
                 c = lambda a: QColor(bg.red(), bg.green(), bg.blue(), a)
                 gradient.setColorAt(0, c(0))
-                gradient.setColorAt(0.4, c(60))
-                gradient.setColorAt(0.7, c(150))
+                gradient.setColorAt(0.4, c(70))
+                gradient.setColorAt(0.75, c(170))
                 gradient.setColorAt(1, bg)
-                painter.fillRect(QRect(0, clear_y, rect.width(), HERO_HEIGHT - HERO_CLEAR_HEIGHT), gradient)
+                painter.fillRect(QRect(0, fade_y, rect.width(), fade_h + 1), gradient)
 
         # Scrim behind the sidebar
         if self._scrim_widget is not None:
@@ -223,24 +223,8 @@ class HeroBackgroundWidget(QWidget):
 
 
 class ContentOverlayWidget(QWidget):
-    """Content overlay with gradient from transparent to opaque.
+    """Content area below the hero clear zone.
 
-    Blends smoothly with the hero image above, transitioning from
-    transparent at top to solid background color.
+    Transparent: the window-wide HeroBackdrop draws the hero and its fade,
+    so the art continues behind the buttons and rank table.
     """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        # Gradient from transparent at top to solid background
-        gradient = QLinearGradient(0, 0, 0, self.height())
-        bg = QColor(BACKGROUND)
-        gradient.setColorAt(0, QColor(bg.red(), bg.green(), bg.blue(), 0))
-        gradient.setColorAt(0.15, QColor(bg.red(), bg.green(), bg.blue(), 255))
-        gradient.setColorAt(1, bg)
-
-        painter.fillRect(self.rect(), QBrush(gradient))
