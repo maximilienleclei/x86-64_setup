@@ -12,12 +12,16 @@ from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
 
 _STYLE = """
     QTableWidget::item {{ padding: 0px; margin: 0px; }}
-    QHeaderView::section {{ padding: 0px 2px; background-color: {header}; }}
+    QHeaderView {{ background: transparent; }}
+    QHeaderView::section {{ padding: 0px 2px; background-color: {header}; border: none; }}
+    /* Top corners rounded like the buttons */
+    QHeaderView::section:first {{ border-top-left-radius: {radius}px; }}
+    QHeaderView::section:last {{ border-top-right-radius: {radius}px; }}
     QTableWidget, QTableWidget > QWidget {{
         alternate-background-color: {alternate};
         background-color: {base};
     }}
-    QTableWidget {{ border: 1px solid transparent; border-radius: 3px; }}
+    QTableWidget {{ border: none; border-radius: {radius}px; }}
     QScrollBar:vertical {{ background: transparent; width: 10px; border: none; }}
     QScrollBar::handle:vertical {{
         background-color: {handle}; border-radius: 4px; min-height: 30px; margin: 2px 3px;
@@ -31,6 +35,9 @@ _STYLE = """
 # lighten in proportion (brightness x64/45, opacity x1.15).
 NORMAL = ("rgba(45, 45, 45, 200)", "rgba(45, 45, 45, 170)", "rgba(26, 26, 26, 140)", "rgba(150, 150, 150, 140)")
 LIT = ("rgba(64, 64, 64, 230)", "rgba(64, 64, 64, 196)", "rgba(37, 37, 37, 161)", "rgba(213, 213, 213, 161)")
+
+
+CORNER_RADIUS = 4  # Same as the buttons (theme: border-radius: 4px)
 
 
 class InfoTable(QTableWidget):
@@ -101,7 +108,8 @@ class InfoTable(QTableWidget):
 
     def _apply_style(self):
         header, alternate, base, handle = LIT if self.lit else NORMAL
-        self.setStyleSheet(_STYLE.format(header=header, alternate=alternate, base=base, handle=handle))
+        self.setStyleSheet(_STYLE.format(
+            header=header, alternate=alternate, base=base, handle=handle, radius=CORNER_RADIUS))
 
     def scroll_rows(self, delta: int):
         """Scroll by whole rows (Up/Down while focused)."""
@@ -122,10 +130,15 @@ class InfoTable(QTableWidget):
         header_height = self.horizontalHeader().height()
         row_height = self.rowHeight(0)
         rows = self.rowCount()
-        self.setMaximumHeight(header_height + row_height * rows + 2)  # +2 for border
-        self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS) + 2)
+        self.setMaximumHeight(header_height + row_height * rows)
+        self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS))
         self._update_width()
         self.verticalScrollBar().setValue(0)
+
+    def set_header_height(self, height: int):
+        """E.g. the height of the buttons next to the table."""
+        self.horizontalHeader().setFixedHeight(height)
+        self._update_height()
 
     def base_width(self) -> int:
         """Width without the scrollbar."""

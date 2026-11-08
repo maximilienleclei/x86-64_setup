@@ -254,6 +254,9 @@ class GameDetail(QScrollArea):
         # table scrolls, so its columns never move.
         # The Dropbox sync status is in the backup table's header.
         self.backup_section = BackupSection()
+        # Table titles as tall as the buttons beside them
+        for table in (self.backup_section, self.rankings_table):
+            table.set_header_height(self.setup_btn.sizeHint().height())
         self._gutters: dict[InfoTable, QSpacerItem] = {}
         self._table_boxes: dict[InfoTable, QHBoxLayout] = {}
         for table in (self.backup_section, self.rankings_table):
