@@ -62,7 +62,7 @@ video_game_interface/
 │   │   ├── hero.py                      # Large game artwork display
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup section: save sync status + history (next to rank table; info only, a save conflict is resolved on Play)
-│   │   ├── dropbox_status.py            # Dropbox sync status (in the detail panel, above the backup table)
+│   │   ├── dropbox_status.py            # Dropbox sync status (in the detail panel, left of the backup table)
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)

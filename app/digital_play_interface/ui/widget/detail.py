@@ -254,15 +254,11 @@ class GameDetail(QScrollArea):
         # table scrolls, so its columns never move.
         info_row = QHBoxLayout()
         info_row.setSpacing(ROW_SPACING)
-        # Dropbox sync status on top of the backup table
-        backup_column = QVBoxLayout()
-        backup_column.setSpacing(6)
+        # Dropbox sync status, left of the backup table
         self.dropbox_indicator = DropboxStatusIndicator()
-        backup_column.addWidget(self.dropbox_indicator, 0, Qt.AlignmentFlag.AlignLeft)
+        info_row.addWidget(self.dropbox_indicator, 0, Qt.AlignmentFlag.AlignTop)
         self.backup_section = BackupSection()
-        backup_column.addWidget(self.backup_section)
-        backup_column.addStretch()
-        info_row.addLayout(backup_column)
+        info_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
         info_row.addWidget(self.rankings_table)
         self._table_gutter = QSpacerItem(
             self.rankings_table.scrollbar_width(), 0,
