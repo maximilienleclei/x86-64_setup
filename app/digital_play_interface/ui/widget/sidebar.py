@@ -35,6 +35,9 @@ LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px marg
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
 SCROLLBAR_HANDLE = "#6a6a6a"
 SCROLLBAR_HANDLE_HOVER = "#8a8a8a"
+FIELD_BACKGROUND = "rgba(45, 45, 45, 110)"  # Search box and filter (theme: opaque #2d2d2d)
+FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 170)"  # Controller-highlighted (theme: opaque #383838)
+FIELD_BORDER = "rgba(56, 56, 56, 140)"
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -221,6 +224,9 @@ class Sidebar(QFrame):
             # Lighter handle than the theme's, so it reads over the hero
             f"#sidebar QScrollBar::handle:vertical {{ background-color: {SCROLLBAR_HANDLE}; }}"
             f"#sidebar QScrollBar::handle:vertical:hover {{ background-color: {SCROLLBAR_HANDLE_HOVER}; }}"
+            # Search box and filter: see-through, so the hero shows through them too
+            f"#sidebar QLineEdit, #sidebar QComboBox {{ background-color: {FIELD_BACKGROUND}; border-color: {FIELD_BORDER}; }}"
+            f"#sidebar QLineEdit:focus {{ border-color: {ACCENT}; }}"
         )
 
         layout = QVBoxLayout(self)
@@ -544,7 +550,7 @@ class Sidebar(QFrame):
         """Controller/keyboard focus on the search box (A/Enter to type)."""
         if highlighted:
             self.search_box.setStyleSheet(
-                f"QLineEdit {{ background-color: {BACKGROUND_HOVER}; border: 1px solid {ACCENT}; }}"
+                f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; border: 1px solid {ACCENT}; }}"
             )
         else:
             self.search_box.setStyleSheet("")
@@ -554,7 +560,7 @@ class Sidebar(QFrame):
             self.source_filter.setStyleSheet(f"""
                 QComboBox {{
                     combobox-popup: 0;
-                    background-color: {BACKGROUND_HOVER};
+                    background-color: {FIELD_BACKGROUND_LIT};
                     color: {TEXT};
                     border: 1px solid {ACCENT};
                     padding: 8px;
