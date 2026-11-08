@@ -177,7 +177,7 @@ class GameDetail(QScrollArea):
         self._focus_index = 0
 
         # Gap between buttons and info section
-        content_layout.addSpacing(24)
+        content_layout.addSpacing(50)  # Table starts just below the hero's bottom edge
 
         # Rankings
         self.rankings_table = RankingsTable()
