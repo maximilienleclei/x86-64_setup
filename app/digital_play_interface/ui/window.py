@@ -103,14 +103,6 @@ class MainWindow(QMainWindow):
         else:
             self.setWindowState(Qt.WindowState.WindowFullScreen)
 
-    def _toggle_maximized(self):
-        if self.isFullScreen():
-            self._toggle_fullscreen()  # Leaves fullscreen into maximized
-        elif self.isMaximized():
-            self.showNormal()
-        else:
-            self.showMaximized()
-
     def _maximize_after_fullscreen(self):
         if not self.isFullScreen():
             self.setWindowState(Qt.WindowState.WindowMaximized)
@@ -142,16 +134,15 @@ class MainWindow(QMainWindow):
 
         self.game_detail.set_backdrop(self.hero_backdrop)
 
-        # Window buttons (fullscreen, minimize, maximize, close) in the top-right
-        # corner; also reachable with the d-pad after the detail panel's buttons
+        # Window buttons (minimize, fullscreen, close) in the top-right corner;
+        # also reachable with the d-pad after the detail panel's buttons
         self.window_controls = WindowControls(central)
-        self.window_controls.fullscreen_requested.connect(self._toggle_fullscreen)
         self.window_controls.minimize_requested.connect(self.showMinimized)
-        self.window_controls.maximize_requested.connect(self._toggle_maximized)
+        self.window_controls.fullscreen_requested.connect(self._toggle_fullscreen)
         self.window_controls.close_requested.connect(self.close)
         for btn in self.window_controls.buttons():
             self.game_detail.add_nav_button(btn, *self.window_controls.styles_for(btn))
-        self.window_controls.update_state(self.isMaximized(), self.isFullScreen())
+        self.window_controls.update_state(self.isFullScreen())
         self.window_controls.place()
 
         # Fixed framerate while fullscreen (avoids VRR brightness flicker)
@@ -475,7 +466,7 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "frame_pacer"):
             self._update_frame_pacer()
-            self.window_controls.update_state(self.isMaximized(), self.isFullScreen())
+            self.window_controls.update_state(self.isFullScreen())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

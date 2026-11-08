@@ -1,7 +1,10 @@
 """In-app window chrome for the frameless main window.
 
-WindowControls: fullscreen / minimize / maximize / close buttons that float in
-the window's top-right corner (replacing the system title bar).
+WindowControls: minimize / fullscreen / close buttons that float in the
+window's top-right corner (replacing the system title bar). There is no
+maximize button: leaving fullscreen lands in maximized, and the hero handles
+the rest (drag to the screen top to maximize, drag away to restore,
+double-click to toggle).
 
 EdgeResizer: lets the user resize the frameless window by dragging its edges,
 using the compositor's interactive resize (works on Wayland).
@@ -10,8 +13,9 @@ Moving the window is handled by the hero area (see HeroBackgroundWidget),
 which calls start_window_move() on empty-space drags.
 """
 
-from PyQt6.QtCore import QEvent, QObject, QPoint, Qt, pyqtSignal
-from PyQt6.QtGui import QCursor
+from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
 
 BUTTON_SIZE = 28
@@ -43,8 +47,29 @@ def _styles(hover="rgba(255, 255, 255, 45)", pressed="rgba(255, 255, 255, 70)", 
 BTN_STYLE, BTN_STYLE_FOCUSED = _styles()
 CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED = _styles(hover="#c42b1c", pressed="#a32517")
 
-_GLYPH_MAXIMIZE = "□"
-_GLYPH_RESTORE = "❐"
+# Lucide icons (ISC license): corners pointing out = enter, in = exit
+_SVG_ENTER_FULLSCREEN = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+    'stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/>'
+    '<path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>'
+)
+_SVG_EXIT_FULLSCREEN = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+    'stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/>'
+    '<path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'
+)
+_ICON_LOGICAL = 16
+_ICON_RENDER_PX = 64  # Rendered large; Qt downsamples per screen scale
+
+
+def _svg_icon(svg: str) -> QIcon:
+    pixmap = QPixmap(_ICON_RENDER_PX, _ICON_RENDER_PX)
+    pixmap.fill(QColor(0, 0, 0, 0))
+    with QPainter(pixmap) as p:
+        QSvgRenderer(svg.encode()).render(p)
+    return QIcon(pixmap)
 
 
 def start_window_move(widget: QWidget) -> bool:
@@ -69,9 +94,8 @@ def toggle_maximized(widget: QWidget):
 class WindowControls(QWidget):
     """Row of window buttons for the top-right corner."""
 
-    fullscreen_requested = pyqtSignal()
     minimize_requested = pyqtSignal()
-    maximize_requested = pyqtSignal()
+    fullscreen_requested = pyqtSignal()
     close_requested = pyqtSignal()
 
     def __init__(self, parent: QWidget):
@@ -80,10 +104,13 @@ class WindowControls(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(BUTTON_SPACING)
 
-        self.fullscreen_button = self._make("⛶", "Toggle fullscreen (F11)", self.fullscreen_requested)
+        self._icon_enter = _svg_icon(_SVG_ENTER_FULLSCREEN)
+        self._icon_exit = _svg_icon(_SVG_EXIT_FULLSCREEN)
         self.minimize_button = self._make("–", "Minimize", self.minimize_requested)
-        self.maximize_button = self._make(_GLYPH_MAXIMIZE, "Maximize", self.maximize_requested)
+        self.fullscreen_button = self._make("", "", self.fullscreen_requested)
+        self.fullscreen_button.setIconSize(QSize(_ICON_LOGICAL, _ICON_LOGICAL))
         self.close_button = self._make("✕", "Close", self.close_requested)
+        self.update_state(fullscreen=False)
         for btn in self.buttons():
             layout.addWidget(btn)
         self.adjustSize()
@@ -98,7 +125,7 @@ class WindowControls(QWidget):
 
     def buttons(self) -> list[QPushButton]:
         """Left-to-right, as navigated with the d-pad."""
-        return [self.fullscreen_button, self.minimize_button, self.maximize_button, self.close_button]
+        return [self.minimize_button, self.fullscreen_button, self.close_button]
 
     def styles_for(self, btn: QPushButton) -> tuple[str, str]:
         """(normal, focused) stylesheet for a button."""
@@ -106,11 +133,10 @@ class WindowControls(QWidget):
             return CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED
         return BTN_STYLE, BTN_STYLE_FOCUSED
 
-    def update_state(self, maximized: bool, fullscreen: bool):
-        restore = maximized or fullscreen
-        self.maximize_button.setText(_GLYPH_RESTORE if restore else _GLYPH_MAXIMIZE)
-        self.maximize_button.setToolTip("Restore" if maximized and not fullscreen
-                                        else "Exit fullscreen" if fullscreen else "Maximize")
+    def update_state(self, fullscreen: bool):
+        btn = self.fullscreen_button
+        btn.setIcon(self._icon_exit if fullscreen else self._icon_enter)
+        btn.setToolTip("Exit fullscreen (F11)" if fullscreen else "Fullscreen (F11)")
 
     def place(self):
         """Pin to the parent's top-right corner."""
