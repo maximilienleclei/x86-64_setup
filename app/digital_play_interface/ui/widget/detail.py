@@ -21,12 +21,14 @@ from .hero import (
 from .rank_table import RankingsTable
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
+from .info_table import InfoTable
 from .dropbox_status import DropboxStatusIndicator
 from save.dropbox import SyncStatus
 
 
 # Spacing between action buttons, and between the button group / backup / rank table
 BUTTON_SPACING = 6
+INFO_TOP_SPACING = 6  # Between the Dropbox status and the backup table
 ROW_SPACING = 16
 
 _ICON_PX = 64
@@ -244,6 +246,7 @@ class GameDetail(QScrollArea):
         self._focused_btn: QPushButton | None = self.play_btn
         self._last_main_btn: QPushButton = self.play_btn
         self._buttons_active = False  # Detail panel has controller focus
+        self._table_return_btn: QPushButton | None = None  # Where Left from the backup table goes
 
         # Rankings
         self.rankings_table = RankingsTable()
@@ -252,22 +255,34 @@ class GameDetail(QScrollArea):
         # backup + rank table drop to a second row under the buttons.
         # A gutter right of the table is given up to the scrollbar when the
         # table scrolls, so its columns never move.
+        # Backup and rank tables side by side, same format and top; the Dropbox
+        # status sits on top of the backup table (an equal spacer tops the rank table).
         info_row = QHBoxLayout()
         info_row.setSpacing(ROW_SPACING)
-        # Dropbox sync status, left of the backup table
         self.dropbox_indicator = DropboxStatusIndicator()
-        info_row.addWidget(self.dropbox_indicator, 0, Qt.AlignmentFlag.AlignTop)
         self.backup_section = BackupSection()
-        info_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
-        info_row.addWidget(self.rankings_table)
-        self._table_gutter = QSpacerItem(
-            self.rankings_table.scrollbar_width(), 0,
-            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum,
-        )
-        info_row.addSpacerItem(self._table_gutter)
+        backup_column = QVBoxLayout()
+        backup_column.setSpacing(INFO_TOP_SPACING)
+        backup_column.addWidget(self.dropbox_indicator, 0, Qt.AlignmentFlag.AlignLeft)
+        backup_column.addWidget(self.backup_section, 1)
+        rank_column = QVBoxLayout()
+        rank_column.setSpacing(INFO_TOP_SPACING)
+        # (Qt adds no layout spacing after a spacer, so include it)
+        rank_column.addSpacing(self.dropbox_indicator.sizeHint().height() + INFO_TOP_SPACING)
+        rank_column.addWidget(self.rankings_table, 1)
+        for column in (backup_column, rank_column):
+            column.addStretch()  # Spare height below a short table, not around it
+        self._gutters: dict[InfoTable, QSpacerItem] = {}
+        for column, table in ((backup_column, self.backup_section), (rank_column, self.rankings_table)):
+            gutter = QSpacerItem(table.scrollbar_width(), 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+            self._gutters[table] = gutter
+            info_row.addLayout(column)
+            info_row.addSpacerItem(gutter)
+            table.scrollbar_shown.connect(
+                lambda shown, t=table: self._on_table_scrollbar_shown(t, shown)
+            )
         self._table_row = info_row
         self._btn_row = btn_block
-        self.rankings_table.scrollbar_shown.connect(self._on_table_scrollbar_shown)
 
         self._row_grid = QGridLayout()
         self._row_grid.setHorizontalSpacing(ROW_SPACING)
@@ -317,9 +332,10 @@ class GameDetail(QScrollArea):
         super().resizeEvent(event)
         self._update_row_layout()
 
-    def _on_table_scrollbar_shown(self, shown: bool):
-        width = 0 if shown else self.rankings_table.scrollbar_width()
-        self._table_gutter.changeSize(width, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+    def _on_table_scrollbar_shown(self, table: InfoTable, shown: bool):
+        """A table's scrollbar takes its gutter's place, so nothing else moves."""
+        width = 0 if shown else table.scrollbar_width()
+        self._gutters[table].changeSize(width, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
         self._table_row.invalidate()
 
     def set_backdrop(self, backdrop: HeroBackdrop):
@@ -440,7 +456,7 @@ class GameDetail(QScrollArea):
 
     # --- controller button focus ---
     #
-    # Three rows of buttons (the backup section is information only, not focusable):
+    # Three rows of buttons, then the backup and rank tables to their right:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Setup  Change Art
     #   series:  Previous Title  Next Title
@@ -451,6 +467,8 @@ class GameDetail(QScrollArea):
     # Left from the leftmost main/series button -> back to the game list.
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
     # with Play greyed out, Setup takes its place.
+    # Right from the last main/series button -> backup table -> rank table; Up/Down
+    # scroll the focused table; Left goes back (rank -> backup -> that button).
 
     def add_nav_button(self, btn: QPushButton, style: str, focused_style: str):
         """Add an external button to the window row (top-right corner)."""
@@ -476,13 +494,20 @@ class GameDetail(QScrollArea):
             self.prev_title_btn, self.next_title_btn, *self._window_buttons,
         ]
 
-    def _set_focus_button(self, btn: QPushButton | None):
+    def _tables(self) -> list[InfoTable]:
+        """Focusable tables, left to right (an empty rank table is hidden)."""
+        return [t for t in (self.backup_section, self.rankings_table) if t.rowCount() > 0]
+
+    def _set_focus_button(self, btn):
+        """Focus a button or a table."""
         self._focused_btn = btn
         if btn in (self.play_btn, self.setup_btn, self.change_cover_btn):
             self._last_main_btn = btn
         self._update_button_highlight()
 
     def _update_button_highlight(self):
+        for table in (self.backup_section, self.rankings_table):
+            table.set_focused(table is self._focused_btn and self._buttons_active)
         for btn in self._all_buttons():
             focused = btn is self._focused_btn and self._buttons_active
             if btn in self._extra_button_styles:
@@ -519,6 +544,11 @@ class GameDetail(QScrollArea):
     def _ensure_focus_valid(self):
         """Don't sit on a button that got greyed out (new game, install state changed)."""
         btn = self._focused_btn
+        if isinstance(btn, InfoTable):
+            if btn not in self._tables():  # New game without rankings
+                tables = self._tables()
+                self._set_focus_button(tables[0] if tables else self._first_main_button())
+            return
         if btn in (self.prev_title_btn, self.next_title_btn) and not btn.isEnabled():
             _, _, series = self._rows()
             last_main = self._last_main_btn if self._last_main_btn.isEnabled() else self._first_main_button()
@@ -527,17 +557,42 @@ class GameDetail(QScrollArea):
             self._set_focus_button(self.setup_btn)
 
     def focus_next_button(self) -> bool:
-        """Move focus right within the row. Returns False if already at the end."""
+        """Move focus right. Returns False if already at the end."""
+        tables = self._tables()
+        if isinstance(self._focused_btn, InfoTable):
+            i = tables.index(self._focused_btn) if self._focused_btn in tables else len(tables)
+            if i + 1 < len(tables):
+                self._set_focus_button(tables[i + 1])
+                return True
+            return False
+        window, main, series = self._rows()
         row = self._row_of(self._focused_btn)
         i = row.index(self._focused_btn) if self._focused_btn in row else -1
-        if i < 0 or i >= len(row) - 1:
+        if i < 0:
             return False
-        self._set_focus_button(row[i + 1])
-        return True
+        if i < len(row) - 1:
+            self._set_focus_button(row[i + 1])
+            return True
+        if self._focused_btn in main + series and tables:
+            self._table_return_btn = self._focused_btn  # Left from the backup table comes back here
+            self._set_focus_button(tables[0])
+            return True
+        return False
 
     def focus_prev_button(self) -> bool:
         """Move focus left within the row. Returns False (-> game list) at the left edge
         of the main/series rows; the window row just stops."""
+        if isinstance(self._focused_btn, InfoTable):
+            tables = self._tables()
+            i = tables.index(self._focused_btn) if self._focused_btn in tables else 0
+            if i > 0:
+                self._set_focus_button(tables[i - 1])
+            else:
+                back = self._table_return_btn
+                if back is None or not back.isVisible() or not back.isEnabled():
+                    back = self.change_cover_btn
+                self._set_focus_button(back)
+            return True
         window, _, _ = self._rows()
         row = self._row_of(self._focused_btn)
         i = row.index(self._focused_btn) if self._focused_btn in row else -1
@@ -547,6 +602,8 @@ class GameDetail(QScrollArea):
         return self._focused_btn in window
 
     def activate_focused_button(self):
+        if isinstance(self._focused_btn, InfoTable):
+            return  # Information only
         if self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
 
@@ -560,7 +617,10 @@ class GameDetail(QScrollArea):
         return None
 
     def focus_down(self) -> bool:
-        """Window row -> main row -> series row."""
+        """Window row -> main row -> series row. In a table: scroll down a row."""
+        if isinstance(self._focused_btn, InfoTable):
+            self._focused_btn.scroll_rows(1)
+            return True
         window, main, series = self._rows()
         btn = self._focused_btn
         if btn in window:
@@ -576,7 +636,10 @@ class GameDetail(QScrollArea):
         return False
 
     def focus_up(self) -> bool:
-        """Series row -> main row -> window row."""
+        """Series row -> main row -> window row. In a table: scroll up a row."""
+        if isinstance(self._focused_btn, InfoTable):
+            self._focused_btn.scroll_rows(-1)
+            return True
         window, main, series = self._rows()
         btn = self._focused_btn
         if btn is self.prev_title_btn:

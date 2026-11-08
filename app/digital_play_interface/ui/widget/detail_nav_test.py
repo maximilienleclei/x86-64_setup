@@ -83,7 +83,8 @@ def test_left_edges_return_false_for_game_list(detail):
     d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
     assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is True  # stays
-    d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is False
+    d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is True
+    assert d._focused_btn is d.backup_section  # Right from the row's end -> backup table
 
 
 def test_no_series_down_does_nothing(detail):
@@ -136,3 +137,67 @@ def test_hovering_play_animates_like_focus(detail):
     d.set_game_playable(False)
     QApplication.sendEvent(d.play_btn, QEnterEvent(pos, pos, pos))
     assert not d._play_glow.active  # Greyed out: no animation
+
+
+def _with_tables(d, history_rows=30, ranked=True):
+    from library.registry import Ranking
+    game = Game(id=9, title="R", normalized_title="r", release_date="2000",
+                rankings=[Ranking(f"s{i}", i + 1) for i in range(25)] if ranked else [])
+    d.set_game(game)
+    d.set_game_playable(True)
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")] * history_rows)
+    d.resize(1400, 400)
+    QApplication.processEvents()
+    d.reset_button_focus()
+    return game
+
+
+def test_right_from_row_end_into_backup_then_rank_and_back(detail):
+    d = detail
+    _with_tables(d)
+    d._set_focus_button(d.change_cover_btn)
+    assert d.focus_next_button() is True
+    assert d._focused_btn is d.backup_section and d.backup_section._focused
+    assert d.focus_next_button() is True
+    assert d._focused_btn is d.rankings_table
+    assert d.focus_next_button() is False  # Rightmost
+    d.focus_prev_button()
+    assert d._focused_btn is d.backup_section
+    d.focus_prev_button()
+    assert d._focused_btn is d.change_cover_btn  # Back where we came from
+    assert not d.backup_section._focused
+
+
+def test_right_from_series_row_end_and_back(detail):
+    d = detail
+    first, middle, last, _ = _games()
+    _start(d, middle)
+    d.backup_section.set_history([])
+    d._set_focus_button(d.next_title_btn)
+    d.focus_next_button()
+    assert d._focused_btn is d.backup_section
+    d.focus_prev_button()
+    assert d._focused_btn is d.next_title_btn
+
+
+def test_up_down_scroll_the_focused_table(detail):
+    d = detail
+    _with_tables(d)
+    d._set_focus_button(d.backup_section)
+    bar = d.backup_section.verticalScrollBar()
+    assert bar.maximum() > 0
+    d.focus_down()
+    d.focus_down()
+    assert bar.value() == 2 * d.backup_section.rowHeight(0)
+    d.focus_up()
+    assert bar.value() == d.backup_section.rowHeight(0)
+    assert d._focused_btn is d.backup_section  # Scrolling doesn't move focus
+
+
+def test_no_rankings_skips_rank_table(detail):
+    d = detail
+    _with_tables(d, ranked=False)
+    d._set_focus_button(d.change_cover_btn)
+    d.focus_next_button()
+    assert d._focused_btn is d.backup_section
+    assert d.focus_next_button() is False

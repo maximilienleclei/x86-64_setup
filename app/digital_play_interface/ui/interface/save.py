@@ -135,7 +135,7 @@ class SavesService(QObject):
         return [(e["timestamp"], e["status"]) for e in entries]
 
     def append_status_history(self, game_title: str, status_text: str):
-        """Persist a new status entry (keeps last 5)."""
+        """Persist a new status entry (the whole history is kept)."""
         self._storage.append_status_history(game_title, status_text)
 
     def mark_needs_backup(self, game_title: str):

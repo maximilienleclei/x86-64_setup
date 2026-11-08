@@ -1,0 +1,107 @@
+"""Shared look and behaviour of the detail panel's information tables (rank, backup).
+
+Grows up to the height of its content and scrolls internally when there isn't
+enough room, so the detail panel never scrolls. Widens to the right by the
+scrollbar's width only while it scrolls (paired with a gutter in the detail
+panel), so the columns never move. Can take controller/keyboard focus: outlined,
+and Up/Down scroll it a row at a time.
+"""
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
+
+from ..theme import TEXT
+
+_STYLE = """
+    QTableWidget::item {{ padding: 0px; margin: 0px; }}
+    QHeaderView::section {{ padding: 0px 2px; background-color: rgba(45, 45, 45, 200); }}
+    QTableWidget, QTableWidget > QWidget {{
+        alternate-background-color: rgba(45, 45, 45, 170);
+        background-color: rgba(26, 26, 26, 140);
+    }}
+    QTableWidget {{ border: 1px solid {border}; }}
+"""
+
+
+class InfoTable(QTableWidget):
+    scrollbar_shown = pyqtSignal(bool)
+
+    _MIN_ROWS = 3
+
+    def __init__(self, headers: list[str], widths: list[int], parent=None):
+        super().__init__(parent)
+        self._base_width = sum(widths)
+        self._focused = False
+
+        self.setColumnCount(len(headers))
+        self.setHorizontalHeaderLabels(headers)
+        for col, width in enumerate(widths):
+            self.setColumnWidth(col, width)
+        self.setFixedWidth(self._base_width)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        self.horizontalHeader().setStretchLastSection(False)
+        self.verticalHeader().setVisible(False)
+
+        self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setShowGrid(False)
+        self.setAlternatingRowColors(True)
+        self._apply_style()
+
+        # Scroll vertically inside the table when it doesn't fit
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QTableWidget.ScrollMode.ScrollPerPixel)
+
+    # --- focus (controller/keyboard) ---
+
+    def set_focused(self, focused: bool):
+        if focused != self._focused:
+            self._focused = focused
+            self._apply_style()
+
+    def _apply_style(self):
+        self.setStyleSheet(_STYLE.format(border=TEXT if self._focused else "transparent"))
+
+    def scroll_rows(self, delta: int):
+        """Scroll by whole rows (Up/Down while focused)."""
+        if self.rowCount() == 0:
+            return
+        bar = self.verticalScrollBar()
+        bar.setValue(bar.value() + delta * self.rowHeight(0))
+
+    # --- size ---
+
+    def _update_height(self):
+        """Allow growing up to the full content height; scroll below that."""
+        if self.rowCount() == 0:
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(0)
+            return
+
+        header_height = self.horizontalHeader().height()
+        row_height = self.rowHeight(0)
+        rows = self.rowCount()
+        self.setMaximumHeight(header_height + row_height * rows + 2)  # +2 for border
+        self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS) + 2)
+        self._update_width()
+        self.verticalScrollBar().setValue(0)
+
+    def scrollbar_width(self) -> int:
+        return self.verticalScrollBar().sizeHint().width()
+
+    def _update_width(self):
+        """Widen to the right by the scrollbar's width only while it's needed,
+        so the columns stay in place whether or not the table scrolls."""
+        needs_scroll = self.height() < self.maximumHeight()
+        width = self._base_width + (self.scrollbar_width() if needs_scroll else 0)
+        if width != self.width():
+            self.setFixedWidth(width)
+            self.scrollbar_shown.emit(needs_scroll)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_width()

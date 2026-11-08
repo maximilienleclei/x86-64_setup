@@ -5,13 +5,10 @@ from enum import Enum, auto
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import (
-    QHeaderView, QLabel, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-)
+from PyQt6.QtWidgets import QTableWidgetItem
 
 from ..theme import TEXT, TEXT_SECONDARY
-
-MAX_HISTORY = 5
+from .info_table import InfoTable
 
 
 class LudusaviStatus(Enum):
@@ -38,110 +35,59 @@ STATUS_STYLES = {
 }
 
 
-class BackupSection(QWidget):
-    """Save backup section styled like the rank table.
+class BackupSection(InfoTable):
+    """Save backup table, same format as the rank table (header, rows, scrolling).
 
-    Header shows the current status; rows below list recent status
-    history (newest first). Information only, like the rank table: a save
-    conflict is resolved when pressing Play; a failed backup is retried after the
-    game is next played.
-    """
-
-    WIDTH = 200
-    _ROW_HEIGHT = 30
-    _TABLE_STYLE = """
-        QTableWidget::item { padding: 0px 8px; margin: 0px; }
-        QTableWidget, QTableWidget > QWidget {
-            alternate-background-color: rgba(45, 45, 45, 170);
-            background-color: rgba(26, 26, 26, 140);
-            border: none;
-        }
+    Rows: the full status history, newest first. The current status is the top
+    row ("Now") when it isn't already the latest history entry (e.g. No backup).
+    Information only: a save conflict is resolved when pressing Play; a failed
+    backup is retried after the game is next played.
     """
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__(["Date", "Backup"], [95, 120], parent)
         self._status = LudusaviStatus.NO_BACKUP
         self._history: list[tuple[str, str]] = []
-        self.setObjectName("BackupSection")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(
-            "#BackupSection { background: transparent; border: 1px solid transparent; border-radius: 2px; }"
-        )
-        self.setFixedWidth(self.WIDTH)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(1, 1, 1, 1)
-        layout.setSpacing(0)
-
-        self._header = QLabel()
-        self._header.setFixedHeight(self._ROW_HEIGHT - 4)
-        self._header.setTextFormat(Qt.TextFormat.RichText)
-        self._header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._header.setStyleSheet(
-            f"QLabel {{ background-color: rgba(45, 45, 45, 200); color: {TEXT};"
-            " font-weight: bold; padding: 0px 8px; }"
-        )
-        layout.addWidget(self._header)
-
-        self._table = QTableWidget(0, 2)
-        self._table.horizontalHeader().setVisible(False)
-        self._table.verticalHeader().setVisible(False)
-        self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self._table.horizontalHeader().setStretchLastSection(True)
-        self._table.verticalHeader().setDefaultSectionSize(self._ROW_HEIGHT)
-        self._table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self._table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._table.setShowGrid(False)
-        self._table.setAlternatingRowColors(True)
-        self._table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._table.setStyleSheet(self._TABLE_STYLE)
-        self._table.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        layout.addWidget(self._table)
-
         self._update_display()
 
     def set_history(self, history: list[tuple[str, str]]):
-        """Load history from storage. Entries are (iso_timestamp, status_text)."""
-        self._history = history[-MAX_HISTORY:]
+        """Load history from storage. Entries are (iso_timestamp, status_text), oldest first."""
+        self._history = list(history)
         self._update_display()
 
     def set_status(self, status: LudusaviStatus) -> str | None:
-        """Update status. Returns status text if a new entry was added."""
+        """Update status. Returns status text if a new history entry was added."""
         self._status = status
         _, text = STATUS_STYLES[status]
         added = None
         # "No backup" is a state, not an event worth listing in the history
         if status != LudusaviStatus.NO_BACKUP and (not self._history or self._history[-1][1] != text):
             self._history.append((datetime.now().isoformat(), text))
-            self._history = self._history[-MAX_HISTORY:]
             added = text
         self._update_display()
         return added
 
-    def _format_timestamp(self, iso_ts: str) -> str:
+    @staticmethod
+    def _format_timestamp(iso_ts: str) -> str:
         try:
-            dt = datetime.fromisoformat(iso_ts)
-            return dt.strftime("%b %d %H:%M")
+            return datetime.fromisoformat(iso_ts).strftime("%b %d %H:%M")
         except (ValueError, TypeError):
             return iso_ts
 
     def _update_display(self):
-        color, text = STATUS_STYLES[self._status]
-        self._header.setText(f"Backup&nbsp;&nbsp;<span style='color:{color}'>● {text}</span>")
+        _, current = STATUS_STYLES[self._status]
+        rows = [(self._format_timestamp(ts), text) for ts, text in reversed(self._history)]
+        if not rows or rows[0][1] != current:
+            rows.insert(0, ("Now", current))
 
-        rows = list(reversed(self._history))
-        self._table.setRowCount(len(rows))
         status_colors = {t: c for c, t in STATUS_STYLES.values()}
-        for row, (ts, status_text) in enumerate(rows):
-            when = QTableWidgetItem(self._format_timestamp(ts))
-            when.setForeground(QColor(TEXT_SECONDARY))
-            self._table.setItem(row, 0, when)
-            item = QTableWidgetItem(status_text)
-            item.setForeground(QColor(status_colors.get(status_text, TEXT)))
-            self._table.setItem(row, 1, item)
-        self._table.setFixedHeight(self._ROW_HEIGHT * len(rows))
-        self._table.setVisible(bool(rows))
-        self.adjustSize()
+        self.setRowCount(len(rows))
+        for row, (when, text) in enumerate(rows):
+            when_item = QTableWidgetItem(when)
+            when_item.setForeground(QColor(TEXT_SECONDARY))
+            when_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.setItem(row, 0, when_item)
+            status_item = QTableWidgetItem(f"● {text}")
+            status_item.setForeground(QColor(status_colors.get(text, TEXT)))
+            self.setItem(row, 1, status_item)
+        self._update_height()

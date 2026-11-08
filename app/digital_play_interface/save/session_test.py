@@ -1235,7 +1235,7 @@ class TestStatusHistory:
         assert history[0]["status"] == "Synced"
         assert history[1]["status"] == "Backing up..."
 
-    def test_caps_at_five_entries(self, storage: SessionStorage, tmp_backup_path: Path):
+    def test_keeps_whole_history(self, storage: SessionStorage, tmp_backup_path: Path):
         game = "Test Game"
         storage.get_game_backup_path(game).mkdir(parents=True)
 
@@ -1243,8 +1243,8 @@ class TestStatusHistory:
             storage.append_status_history(game, f"status-{i}")
 
         history = storage.load_status_history(game)
-        assert len(history) == 5
-        assert history[0]["status"] == "status-3"
+        assert len(history) == 8
+        assert history[0]["status"] == "status-0"
         assert history[-1]["status"] == "status-7"
 
     def test_load_empty_when_no_file(self, storage: SessionStorage):

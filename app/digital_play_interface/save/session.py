@@ -312,13 +312,12 @@ class SessionStorage:
             return []
 
     def append_status_history(self, game_title: str, status_text: str):
-        """Append a status entry and keep only the last 5."""
+        """Append a status entry (the whole history is kept)."""
         history = self.load_status_history(game_title)
         history.append({
             "timestamp": datetime.now().isoformat(),
             "status": status_text,
         })
-        history = history[-5:]
         path = self._get_status_history_path(game_title)
         atomic_write(path, json.dumps(history))
 
