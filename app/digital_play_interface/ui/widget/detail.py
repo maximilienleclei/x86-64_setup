@@ -181,7 +181,7 @@ class GameDetail(QScrollArea):
 
         # Rankings
         self.rankings_table = RankingsTable()
-        content_layout.addWidget(self.rankings_table, 1)
+        content_layout.addWidget(self.rankings_table, 1, Qt.AlignmentFlag.AlignRight)
 
         content_layout.addStretch()
 
