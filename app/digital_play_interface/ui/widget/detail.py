@@ -93,7 +93,7 @@ class GameDetail(QScrollArea):
         super().__init__(parent)
         self.current_game: Game | None = None
         self._backdrop: HeroBackdrop | None = None
-        self._game_configured = False
+        self._game_playable = False
         self._detail_zone = DetailZone.BUTTONS
 
         self.setWidgetResizable(True)
@@ -307,10 +307,11 @@ class GameDetail(QScrollArea):
         self.setup_btn.show()
         self.change_cover_btn.show()
 
-    def set_game_configured(self, configured: bool):
-        self._game_configured = configured
-        self.play_btn.setEnabled(configured)
-        self.play_btn.setStyleSheet(get_play_button_style(configured))
+    def set_game_playable(self, playable: bool):
+        """Play is only enabled for installed games."""
+        self._game_playable = playable
+        self.play_btn.setEnabled(playable)
+        self.play_btn.setStyleSheet(get_play_button_style(playable))
 
     def set_hero(self, pixmap: QPixmap):
         if self._backdrop:
@@ -357,7 +358,7 @@ class GameDetail(QScrollArea):
                 style, focused_style = self._extra_button_styles[btn]
                 btn.setStyleSheet(focused_style if i == self._focus_index else style)
             elif i == self._focus_index:
-                if btn is self.play_btn and self._game_configured:
+                if btn is self.play_btn and self._game_playable:
                     btn.setStyleSheet(PLAY_BTN_STYLE_FOCUSED)
                 elif btn is self.play_btn:
                     btn.setStyleSheet(get_play_button_style(False))
@@ -365,12 +366,12 @@ class GameDetail(QScrollArea):
                     btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED)
             else:
                 if btn is self.play_btn:
-                    btn.setStyleSheet(get_play_button_style(self._game_configured))
+                    btn.setStyleSheet(get_play_button_style(self._game_playable))
                 else:
                     btn.setStyleSheet(SECONDARY_BTN_STYLE)
 
     def _clear_button_highlight(self):
-        self.play_btn.setStyleSheet(get_play_button_style(self._game_configured))
+        self.play_btn.setStyleSheet(get_play_button_style(self._game_playable))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         for btn, (style, _) in self._extra_button_styles.items():

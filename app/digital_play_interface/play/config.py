@@ -274,8 +274,23 @@ def _is_steam_game_installed(app_id: int | None) -> bool:
     return app_id in _installed_appids
 
 
+# normalized_title -> [(platform, path)] from play.scan (game content folders on all drives)
+_scanned: dict[str, list[tuple[str, str]]] = {}
+
+
+def set_scanned(installed: dict[str, list[tuple[str, str]]]):
+    global _scanned
+    _scanned = installed
+
+
+def get_install_locations(normalized_title: str) -> list[tuple[str, str]]:
+    return _scanned.get(normalized_title, [])
+
+
 def is_installed(normalized_title: str) -> bool:
-    """Check if a configured game's files actually exist on disk."""
+    """Found in a game content folder (play.scan), or installed per its launch config."""
+    if normalized_title in _scanned:
+        return True
     config = get_config(normalized_title)
     if not config:
         return False
@@ -283,8 +298,6 @@ def is_installed(normalized_title: str) -> bool:
         return config.executable_path is not None and Path(config.executable_path).exists()
     if config.launch_type == LaunchType.STEAM:
         return _is_steam_game_installed(config.steam_app_id)
-    if config.launch_type == LaunchType.CUSTOM:
-        return True
     return False
 
 

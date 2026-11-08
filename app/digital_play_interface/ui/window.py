@@ -10,7 +10,8 @@ from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
 from library import Game, get_all_games
-from play.config import has_config, is_installed, get_incompatible_games
+from play.config import has_config, is_installed, get_incompatible_games, set_scanned
+from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
@@ -36,7 +37,7 @@ SYNC_STATE_TO_STATUS = {
 
 
 class _InstalledScanWorker(QThread):
-    """Scan is_installed() for all games off the main thread."""
+    """Scan the game content folders on all drives, then is_installed() every game, off the main thread."""
 
     finished = pyqtSignal(set)  # set of normalized_titles
 
@@ -45,6 +46,13 @@ class _InstalledScanWorker(QThread):
         self._games = games
 
     def run(self):
+        try:
+            found = install_scan.Matcher(self._games).match_all(install_scan.scan())
+            set_scanned(found)
+            install_scan.save_cache(found)
+            log.info(f"Install scan: {len(found)} games found on disk")
+        except Exception as e:
+            log.warning(f"Install scan failed, keeping cached result: {e}")
         installed = {g.normalized_title for g in self._games if is_installed(g.normalized_title)}
         self.finished.emit(installed)
 
@@ -66,6 +74,7 @@ class MainWindow(QMainWindow):
         # State
         self.games: list[Game] = []
         self._selected_game: Game | None = None
+        self._installed_games: set[str] = set()
         self._dropbox_poller: DropboxPoller | None = None
         self._conflict_info: ConflictInfo | None = None
 
@@ -157,9 +166,13 @@ class MainWindow(QMainWindow):
         self.sidebar.set_incompatible_games(incompatible)
         self.sidebar.set_configured_games(configured)
 
-        # Scan is_installed in background (slow — hits filesystem for each game)
+        # Show last scan's installed games instantly, then rescan drives in the background
+        # (HDDs may need to spin up)
+        cached = install_scan.load_cache()
+        set_scanned(cached)
+        self._set_installed_games(set(cached))
         self._installed_worker = _InstalledScanWorker(self.games)
-        self._installed_worker.finished.connect(self.sidebar.set_installed_games)
+        self._installed_worker.finished.connect(self._set_installed_games)
         self._installed_worker.start()
 
         if self.games:
@@ -266,7 +279,7 @@ class MainWindow(QMainWindow):
     def _load_game_detail(self, game: Game):
         """Load art and save status for the selected game."""
         self.game_detail.set_game(game)
-        self.game_detail.set_game_configured(has_config(game.normalized_title))
+        self.game_detail.set_game_playable(game.normalized_title in self._installed_games)
 
         # Load art
         self.art_service.load_hero(game.id, game.title, game.normalized_title)
@@ -336,8 +349,18 @@ class MainWindow(QMainWindow):
 
     # --- Play ---
 
+    def _set_installed_games(self, installed: set[str]):
+        self._installed_games = installed
+        self.sidebar.set_installed_games(installed)
+        if self._selected_game:
+            self.game_detail.set_game_playable(self._selected_game.normalized_title in installed)
+
     def _on_play(self, game: Game):
         """Launch game, writing markers for post-game backup."""
+        if not has_config(game.normalized_title):
+            # Installed but no launch config yet: set it up first
+            self._on_setup(game)
+            return
         # Mark dirty + write marker so post-game backup triggers on restart
         self.saves_service.mark_needs_backup(game.title)
         try:
@@ -363,9 +386,14 @@ class MainWindow(QMainWindow):
     def _on_config_saved(self, normalized_title: str, config):
         is_configured = config is not None
         self.sidebar.set_game_configured(normalized_title, is_configured)
-        self.sidebar.set_game_installed(normalized_title, is_installed(normalized_title))
+        installed = is_installed(normalized_title)
+        self.sidebar.set_game_installed(normalized_title, installed)
+        if installed:
+            self._installed_games.add(normalized_title)
+        else:
+            self._installed_games.discard(normalized_title)
         if self._selected_game and self._selected_game.normalized_title == normalized_title:
-            self.game_detail.set_game_configured(is_configured)
+            self.game_detail.set_game_playable(installed)
 
     # --- Saves ---
 

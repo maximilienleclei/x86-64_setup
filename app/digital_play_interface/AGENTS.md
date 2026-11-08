@@ -41,6 +41,8 @@ video_game_interface/
 │   ├── launch.py                        # Subprocess execution
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
 │   ├── list_steam_games.py              # Lists installed Steam games
+│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json)
+│   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync
@@ -80,6 +82,11 @@ video_game_interface/
 - Always use `waitforexitandrun` (not `run`) to trigger protonfixes
 - Always pass `SteamAppId=APPID SteamGameId=APPID`
 - In launch config: `"skip_steam_wrapper": true` adds `UMU_ID=umu-APPID` (skips Proton's steam.exe wrapper)
+
+### Install detection
+- A game is installed if a folder/ROM named after it is in a game content folder (see `ROOTS` in `play/scan.py`), or its Steam/executable launch config is installed
+- Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders
+- Play is only enabled for installed games; Play on an installed game without launch config opens Setup
 
 ### Launch config location
 - All configs in `play/launch.json` (single file)
