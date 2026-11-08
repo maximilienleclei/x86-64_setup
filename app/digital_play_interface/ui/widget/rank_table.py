@@ -32,7 +32,11 @@ class RankingsTable(QTableWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
 
         self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.horizontalHeader().setStretchLastSection(False)
+        # Constant width (room for a scrollbar is always reserved) so the
+        # table's edges line up whether or not it scrolls; the Source column
+        # stretches into that room when there's no scrollbar.
+        self.horizontalHeader().setStretchLastSection(True)
+        self.setFixedWidth(self._BASE_WIDTH + self.verticalScrollBar().sizeHint().width())
 
         self.verticalHeader().setVisible(False)
 
@@ -119,15 +123,4 @@ class RankingsTable(QTableWidget):
         rows = self.rowCount()
         self.setMaximumHeight(header_height + row_height * rows + 2)  # +2 for border
         self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS) + 2)
-        self._update_width()
         self.verticalScrollBar().setValue(0)
-
-    def _update_width(self):
-        """Widen by the scrollbar's width only while it's needed."""
-        needs_scroll = self.height() < self.maximumHeight()
-        extra = self.verticalScrollBar().sizeHint().width() if needs_scroll else 0
-        self.setFixedWidth(self._BASE_WIDTH + extra)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._update_width()
