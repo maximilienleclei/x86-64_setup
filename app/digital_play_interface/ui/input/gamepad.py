@@ -31,12 +31,10 @@ class GamepadAction(Enum):
 
 
 AXIS_THRESHOLD = 16000
-# Holding a direction: one step on press, then one per REPEAT_DELAY. The first
-# repeat waits only slightly longer, enough that a normal tap moves one step but
-# too short to notice as a pause. (The keyboard uses the same timing, see
-# ui/input/navigation.py.)
+# Holding a direction: one step on press, then (after REPEAT_DELAY_INITIAL) one per
+# REPEAT_DELAY. (The keyboard uses the same timing, see ui/input/navigation.py.)
 REPEAT_DELAY = 100
-REPEAT_DELAY_INITIAL = 150
+REPEAT_DELAY_INITIAL = 300
 
 
 class GamepadReader(QThread):
