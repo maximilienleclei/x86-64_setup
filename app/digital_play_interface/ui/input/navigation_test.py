@@ -112,7 +112,7 @@ def test_left_in_list_jumps_to_top(ui):
     nav.set_scroll_settle_callback(lambda: loads.append(sidebar.game_list.currentRow()))
     _key(win, Qt.Key.Key_Left)
     QTest.qWait(200)
-    assert sidebar.game_list.currentRow() == 0  # 2 rows at 650 rows/s: there almost at once
+    assert sidebar.game_list.currentRow() == 0  # 2 rows at 180 rows/s: there almost at once
     assert not nav._to_top_timer.isActive()
     assert loads == [0]  # Page loaded once, at the top
     assert nav.current_focus == FocusPanel.SIDEBAR

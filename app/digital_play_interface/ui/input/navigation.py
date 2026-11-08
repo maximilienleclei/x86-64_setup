@@ -15,8 +15,8 @@ log = logging.getLogger("ui.input.navigation")
 # longer than any key repeat delay, or the page would load mid-hold.
 SCROLL_SETTLE_MS = 1500
 # Left in the game list: scroll back to the top at a constant speed (the whole
-# 1212-game list in ~1.9 s)
-TO_TOP_ROWS_PER_SEC = 650
+# 1212-game list in ~6.7 s)
+TO_TOP_ROWS_PER_SEC = 180
 TO_TOP_FRAME_MS = 16
 
 
