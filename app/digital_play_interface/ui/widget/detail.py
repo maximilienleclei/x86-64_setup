@@ -21,6 +21,8 @@ from .hero import (
 from .rank_table import RankingsTable
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
+from .dropbox_status import DropboxStatusIndicator
+from save.dropbox import SyncStatus
 
 
 # Spacing between action buttons, and between the button group / backup / rank table
@@ -233,8 +235,15 @@ class GameDetail(QScrollArea):
         # table scrolls, so its columns never move.
         info_row = QHBoxLayout()
         info_row.setSpacing(ROW_SPACING)
+        # Dropbox sync status on top of the backup table
+        backup_column = QVBoxLayout()
+        backup_column.setSpacing(6)
+        self.dropbox_indicator = DropboxStatusIndicator()
+        backup_column.addWidget(self.dropbox_indicator, 0, Qt.AlignmentFlag.AlignLeft)
         self.backup_section = BackupSection()
-        info_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
+        backup_column.addWidget(self.backup_section)
+        backup_column.addStretch()
+        info_row.addLayout(backup_column)
         info_row.addWidget(self.rankings_table)
         self._table_gutter = QSpacerItem(
             self.rankings_table.scrollbar_width(), 0,
@@ -381,6 +390,9 @@ class GameDetail(QScrollArea):
         elif self.current_game:
             self.title_label.setText(self.current_game.name)
             self.title_label.show()
+
+    def set_dropbox_status(self, status: SyncStatus):
+        self.dropbox_indicator.set_status(status)
 
     def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:
         return self.backup_section.set_status(status)

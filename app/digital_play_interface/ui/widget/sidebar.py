@@ -5,13 +5,11 @@ import math
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush
 from PyQt6.QtWidgets import (
-    QFrame, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
-    QLabel, QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
-    QPushButton,
+    QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
 )
 
 from library import Game
-from save.dropbox import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
@@ -19,7 +17,6 @@ from ..theme import (
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
     SIDEBAR_ICON_SIZE,
 )
-from .dropbox_status import DropboxStatusIndicator
 
 ICON_SIZE = SIDEBAR_ICON_SIZE
 DOT_SIZE = 3
@@ -149,7 +146,6 @@ class Sidebar(QFrame):
 
     game_selected = pyqtSignal(Game)
     visible_games_changed = pyqtSignal(list)
-    sync_requested = pyqtSignal()
 
     # Fixed filter indices (before the sources)
     _FIXED_FILTERS = [
@@ -198,53 +194,6 @@ class Sidebar(QFrame):
         self._populate_filter_dropdown()
         self.source_filter.currentIndexChanged.connect(self._on_filter_changed)
         layout.addWidget(self.source_filter)
-
-        # Status row
-        status_row = QHBoxLayout()
-        status_row.setContentsMargins(8, 4, 8, 4)
-        status_row.setSpacing(8)
-
-        self.dropbox_indicator = DropboxStatusIndicator()
-        status_row.addWidget(self.dropbox_indicator)
-
-        self._sync_btn_style = f"""
-            QPushButton {{
-                background-color: #3d6a99;
-                color: {TEXT};
-                border: none;
-                border-radius: 3px;
-                padding: 4px 8px;
-                font-size: 11px;
-            }}
-            QPushButton:hover {{
-                background-color: #4a7fb3;
-            }}
-            QPushButton:pressed {{
-                background-color: #2d5a89;
-            }}
-        """
-        self._sync_btn_style_highlight = f"""
-            QPushButton {{
-                background-color: #4a7fb3;
-                color: {TEXT};
-                border: none;
-                border-radius: 3px;
-                padding: 4px 8px;
-                font-size: 11px;
-            }}
-        """
-        self.sync_button = QPushButton("Sync")
-        self.sync_button.setFixedWidth(50)
-        self.sync_button.setStyleSheet(self._sync_btn_style)
-        self.sync_button.clicked.connect(self.sync_requested.emit)
-        status_row.addWidget(self.sync_button)
-
-        self.last_synced_label = QLabel("")
-        self.last_synced_label.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 11px;")
-        status_row.addWidget(self.last_synced_label)
-
-        status_row.addStretch()
-        layout.addLayout(status_row)
 
         # Game list
         self.game_list = QListWidget()
@@ -359,12 +308,6 @@ class Sidebar(QFrame):
         if isinstance(delegate, GameItemDelegate):
             delegate.set_sidebar_focused(focused)
             self.game_list.viewport().update()
-
-    def set_dropbox_status(self, status: SyncStatus):
-        self.dropbox_indicator.set_status(status)
-
-    def set_last_synced(self, time_str: str):
-        self.last_synced_label.setText(f"Last: {time_str}" if time_str else "")
 
     def set_game_icon(self, game_id: int, pixmap: QPixmap):
         dpr = self.game_list.viewport().devicePixelRatioF()
@@ -497,12 +440,6 @@ class Sidebar(QFrame):
             self._pending_visible_emit = False
 
     # --- controller highlight ---
-
-    def set_sync_highlighted(self, highlighted: bool):
-        if highlighted:
-            self.sync_button.setStyleSheet(self._sync_btn_style_highlight)
-        else:
-            self.sync_button.setStyleSheet(self._sync_btn_style)
 
     def set_filter_highlighted(self, highlighted: bool):
         if highlighted:

@@ -2,7 +2,6 @@
 
 import logging
 import os
-from datetime import datetime
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QEvent, QThread, QTimer, pyqtSignal
@@ -199,7 +198,6 @@ class MainWindow(QMainWindow):
         # Sidebar
         self.sidebar.game_selected.connect(self._on_game_selected)
         self.sidebar.visible_games_changed.connect(self._on_visible_games)
-        self.sidebar.sync_requested.connect(self._on_sync_requested)
 
         # Detail panel
         self.game_detail.play_requested.connect(self._on_play)
@@ -232,7 +230,7 @@ class MainWindow(QMainWindow):
 
         # Start Dropbox status polling (always start — daemon may come up later)
         self._dropbox_status_changed.connect(
-            self.sidebar.set_dropbox_status, Qt.ConnectionType.QueuedConnection
+            self.game_detail.set_dropbox_status, Qt.ConnectionType.QueuedConnection
         )
         self._dropbox_poller = DropboxPoller(self._dropbox_status_changed.emit)
         self._dropbox_poller.start()
@@ -409,12 +407,6 @@ class MainWindow(QMainWindow):
             self.game_detail.set_game_playable(installed)
 
     # --- Saves ---
-
-    def _on_sync_requested(self):
-        if self._selected_game and self.saves_service.is_available:
-            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, self._selected_game.title)
-            self.saves_service.backup_game_async(self._selected_game.title)
-        self.sidebar.set_last_synced(datetime.now().strftime("%H:%M"))
 
     def _resolve_conflict(self):
         if not self._selected_game or not self._conflict_info:

@@ -42,9 +42,9 @@ class BackupSection(QWidget):
     """Save backup section styled like the rank table.
 
     Header shows the current status; rows below list recent status
-    history (newest first). Information only, like the rank table: a failed
-    backup is retried with the sidebar's Sync button, a conflict is resolved
-    when pressing Play.
+    history (newest first). Information only, like the rank table: a save
+    conflict is resolved when pressing Play; a failed backup is retried after the
+    game is next played.
     """
 
     WIDTH = 200

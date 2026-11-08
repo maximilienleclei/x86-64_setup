@@ -26,7 +26,6 @@ class FocusPanel(Enum):
 class SidebarZone(Enum):
     """Sub-focus zones within the sidebar, top to bottom."""
     FILTER = auto()
-    SYNC = auto()
     LIST = auto()
 
 
@@ -34,8 +33,8 @@ class NavigationManager(QObject):
     """Two-panel focus model driven by gamepad input (or the keyboard: arrows,
     Enter = A, Escape = B).
 
-    SIDEBAR: d-pad up/down scrolls the game list, left jumps to its top.  At the top of the list,
-             up moves focus to Sync, then Filter dropdown.  A on Filter
+    SIDEBAR: d-pad up/down scrolls the game list, left scrolls back to its top.
+             At the top of the list, up moves focus to the Filter dropdown.  A on Filter
              opens the popup; up/down scrolls it; A selects; B cancels.
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
@@ -225,7 +224,6 @@ class NavigationManager(QObject):
         log.debug("sidebar zone: %s -> %s", old.name, zone.name)
         self._sidebar_zone = zone
         if self._sidebar:
-            self._sidebar.set_sync_highlighted(zone == SidebarZone.SYNC)
             self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER)
             # Dim the game list selection when focus leaves LIST
             self._sidebar.set_sidebar_focused(zone == SidebarZone.LIST)
@@ -275,12 +273,10 @@ class NavigationManager(QObject):
         if self._sidebar_zone == SidebarZone.LIST:
             lst = self._sidebar_list
             if lst and lst.currentRow() <= 0:
-                # At top of list — move to sync button
-                self._set_sidebar_zone(SidebarZone.SYNC)
+                # At top of list — move to the filter dropdown
+                self._set_sidebar_zone(SidebarZone.FILTER)
             else:
                 self._scroll_sidebar(-1)
-        elif self._sidebar_zone == SidebarZone.SYNC:
-            self._set_sidebar_zone(SidebarZone.FILTER)
         # FILTER + UP: do nothing (already at top)
 
     def _nav_down(self):
@@ -293,8 +289,6 @@ class NavigationManager(QObject):
             return
 
         if self._sidebar_zone == SidebarZone.FILTER:
-            self._set_sidebar_zone(SidebarZone.SYNC)
-        elif self._sidebar_zone == SidebarZone.SYNC:
             self._set_sidebar_zone(SidebarZone.LIST)
         else:
             self._scroll_sidebar(1)
@@ -345,10 +339,7 @@ class NavigationManager(QObject):
 
     def _on_select(self):
         if self._panel == FocusPanel.SIDEBAR:
-            if self._sidebar_zone == SidebarZone.SYNC:
-                if self._sidebar:
-                    self._sidebar.sync_button.click()
-            elif self._sidebar_zone == SidebarZone.FILTER:
+            if self._sidebar_zone == SidebarZone.FILTER:
                 self._open_filter_popup()
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.activate_focused()

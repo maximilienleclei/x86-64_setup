@@ -43,8 +43,6 @@ class DropboxStatusIndicator(QWidget):
         self._animation_timer_id = None
 
         self.setFixedSize(88, 24)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMouseTracking(True)
 
     def set_status(self, status: SyncStatus):
         """Update the displayed status."""
