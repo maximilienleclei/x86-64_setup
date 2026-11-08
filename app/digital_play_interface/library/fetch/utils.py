@@ -1,8 +1,101 @@
 """Shared utilities for scrapers."""
 
+import contextlib
 import json
+import socket
 import subprocess
+import time
+import urllib.request
 from pathlib import Path
+
+CF_PROFILE_ROOT = Path.home() / ".cache" / "video_game_interface" / "cf_profiles"
+
+
+@contextlib.contextmanager
+def cloudflare_browser(playwright, site: str, url: str, timeout: int = 300):
+    """Yield a Playwright page for a Cloudflare-protected site.
+
+    Playwright-launched browsers are flagged as automated, so the challenge
+    loops forever even when solved by hand. Instead, start Chromium as a plain
+    process (no automation flags) on `url`, wait - without attaching - until
+    the challenge is solved by hand, then attach over CDP. The profile persists
+    (outside the repo/Dropbox) so later scrapers for the same site reuse it.
+    """
+    profile = CF_PROFILE_ROOT / f"{site}_chromium"
+    profile.mkdir(parents=True, exist_ok=True)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    proc = subprocess.Popen(
+        [
+            playwright.chromium.executable_path,
+            f"--remote-debugging-port={port}",
+            f"--user-data-dir={profile}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            url,
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    browser = None
+    try:
+        host = url.split("/")[2]
+        print(f"  Opened browser on {host}; solve the Cloudflare challenge if shown (up to {timeout}s)...", flush=True)
+        deadline = time.time() + timeout
+        while True:
+            if proc.poll() is not None:
+                raise RuntimeError("Browser closed before the page loaded")
+            if time.time() > deadline:
+                raise TimeoutError("Cloudflare challenge was not solved in time")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=2) as r:
+                    tabs = json.load(r)
+            except OSError:
+                tabs = []
+            titles = [t.get("title", "") for t in tabs if t.get("type") == "page" and host in t.get("url", "")]
+            if titles and not any("just a moment" in t.lower() for t in titles) and all(titles):
+                break
+            time.sleep(1)
+        print("  Challenge cleared, attaching", flush=True)
+        time.sleep(2)
+
+        browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+        context = browser.contexts[0]
+        pages = [p for p in context.pages if host in p.url]
+        yield pages[0] if pages else context.new_page()
+    finally:
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception:
+                pass
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def wait_for_cloudflare(page, timeout: int = 300):
+    """Block until a Cloudflare challenge is solved (by hand, in the open window)."""
+    def blocked() -> bool:
+        try:
+            return "just a moment" in page.title().lower()
+        except Exception:
+            return True  # page is navigating
+
+    if not blocked():
+        return
+    print(f"  Cloudflare challenge: solve it in the browser window (waiting up to {timeout}s)...", flush=True)
+    deadline = time.time() + timeout
+    while blocked():
+        if time.time() > deadline:
+            raise TimeoutError("Cloudflare challenge was not solved in time")
+        time.sleep(1)
+    print("  Challenge cleared", flush=True)
+    time.sleep(2)
 
 
 def save_games(

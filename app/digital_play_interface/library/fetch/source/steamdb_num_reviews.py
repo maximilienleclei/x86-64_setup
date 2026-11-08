@@ -20,6 +20,10 @@ def scrape(page) -> list[dict]:
     """Scrape games sorted by reviews from SteamDB."""
     print("Loading SteamDB...")
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from utils import wait_for_cloudflare
+    wait_for_cloudflare(page)
     time.sleep(5)
 
     # Click Reviews column to sort
@@ -86,9 +90,13 @@ def save(games: list[dict]):
 if __name__ == "__main__":
     from playwright.sync_api import sync_playwright
 
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from utils import cloudflare_browser
+
+    # Cloudflare blocks automated browsers: this opens a normal Chromium window
+    # and waits for you to solve the challenge by hand if one appears.
     with sync_playwright() as p:
-        browser = p.firefox.launch(headless=True)
-        page = browser.new_page()
-        games = scrape(page)
-        save(games)
-        browser.close()
+        with cloudflare_browser(p, "steamdb", URL) as page:
+            games = scrape(page)
+            save(games)

@@ -17,6 +17,10 @@ def scrape(page) -> list[dict]:
     """
     print("Loading Grouvee...")
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from utils import wait_for_cloudflare
+    wait_for_cloudflare(page)
     time.sleep(3)
 
     # Scroll to load all games
@@ -28,12 +32,12 @@ def scrape(page) -> list[dict]:
     games = []
     seen = set()
 
-    for container in page.query_selector_all('div.mb-3.border-bottom'):
+    for container in page.query_selector_all('div.game-row'):
         if len(games) >= MAX_GAMES:
             break
 
         try:
-            title_el = container.query_selector('a.title-link')
+            title_el = container.query_selector('h4 a')
             if not title_el:
                 continue
 
@@ -63,11 +67,13 @@ def save(games: list[dict]):
 if __name__ == "__main__":
     from playwright.sync_api import sync_playwright
 
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+    from utils import cloudflare_browser
+
+    # Cloudflare blocks automated browsers: this opens a normal Chromium window
+    # and waits for you to solve the challenge by hand if one appears.
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
-
-        games = scrape(page)
-        save(games)
-
-        browser.close()
+        with cloudflare_browser(p, "grouvee", URL) as page:
+            games = scrape(page)
+            save(games)
