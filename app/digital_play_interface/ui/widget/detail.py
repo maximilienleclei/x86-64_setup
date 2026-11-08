@@ -15,7 +15,7 @@ from ..theme import (
     SECONDARY_BTN_STYLE_FOCUSED,
 )
 from .hero import (
-    HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget,
+    HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .rank_table import RankingsTable
@@ -130,7 +130,7 @@ class GameDetail(QScrollArea):
 
         self.container = HeroBackgroundWidget()
         self.setWidget(self.container)
-        self.container.logo_position_changed.connect(self._on_logo_position_changed)
+        self.logo_layer: LogoLayer | None = None  # Created with the backdrop (set_backdrop)
 
         # Transparent so the window-wide hero backdrop shows through
         self.setStyleSheet(
@@ -321,6 +321,16 @@ class GameDetail(QScrollArea):
         super().resizeEvent(event)
         self._balance_gaps()
         QTimer.singleShot(0, self._balance_gaps)  # Again once the layout has settled
+        self._place_logo_layer()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self._place_logo_layer()
+
+    def _place_logo_layer(self):
+        """The sidebar is everything left of this panel."""
+        if self.logo_layer and self._backdrop:
+            self.logo_layer.place(self.x(), self.geometry(), self._backdrop.hero_height())
 
     def _on_table_scrollbar_shown(self, table: InfoTable, shown: bool):
         """A table's scrollbar takes its gutter's place, so nothing else moves."""
@@ -331,7 +341,10 @@ class GameDetail(QScrollArea):
     def set_backdrop(self, backdrop: HeroBackdrop):
         """Hero is drawn by a window-wide backdrop behind this panel."""
         self._backdrop = backdrop
-        self.container.set_backdrop(backdrop)
+        # The logo lives in the backdrop, above the sidebar and this panel, so it
+        # can be placed partly over the sidebar
+        self.logo_layer = LogoLayer(backdrop)
+        self.logo_layer.logo_position_changed.connect(self._on_logo_position_changed)
         backdrop.set_scroll_offset(self.verticalScrollBar().value())
         backdrop.hero_height_changed.connect(self._on_hero_height_changed)
         self._on_hero_height_changed(backdrop.hero_height())
@@ -342,19 +355,22 @@ class GameDetail(QScrollArea):
         self._hero_spacer.changeSize(0, clear, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self._main_layout.invalidate()
         self.container.set_hero_height(hero_height)
+        self._place_logo_layer()
 
     def _on_scrolled(self, value: int):
         if self._backdrop:
             self._backdrop.set_scroll_offset(value)
 
     def set_game(self, game: Game | None):
-        self.container.flush_pending_save()  # Save edits under the previous game
+        if self.logo_layer:
+            self.logo_layer.flush_pending_save()  # Save edits under the previous game
         self.current_game = game
 
         if not game:
             self.title_label.clear()
             self.title_label.hide()
-            self.container.clear()
+            if self.logo_layer:
+                self.logo_layer.clear()
             if self._backdrop:
                 self._backdrop.clear()
             self.rankings_table.set_game(None)
@@ -370,8 +386,9 @@ class GameDetail(QScrollArea):
         self.title_label.hide()  # Will show as fallback if no logo
 
         # Clear previous art
-        self.container.clear()
-        self.container.set_logo_position(get_logo_position(game.normalized_title))
+        if self.logo_layer:
+            self.logo_layer.clear()
+            self.logo_layer.set_logo_position(get_logo_position(game.normalized_title))
         if self._backdrop:
             self._backdrop.clear()
 
@@ -405,7 +422,8 @@ class GameDetail(QScrollArea):
             self._backdrop.set_hero(pixmap)
 
     def set_logo(self, pixmap: QPixmap):
-        self.container.set_logo(pixmap)
+        if self.logo_layer:
+            self.logo_layer.set_logo(pixmap)
         if pixmap and not pixmap.isNull():
             self.title_label.hide()
         elif self.current_game:

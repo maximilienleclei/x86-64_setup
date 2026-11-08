@@ -5,7 +5,7 @@ devicePixelRatio on pixmaps for sharp rendering.
 """
 
 from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, QPointF, QTimer, pyqtSignal
-from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush
+from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush, QRegion
 from PyQt6.QtWidgets import QWidget
 
 from ..theme import BACKGROUND
@@ -217,12 +217,48 @@ class HeroBackdrop(QWidget):
 
 
 class HeroBackgroundWidget(QWidget):
-    """Detail-panel container: transparent, draws only the logo over the hero.
+    """Detail-panel container: transparent. Its empty hero space acts as the
+    title bar (drag to move the window, double-click to maximize). The logo is
+    drawn and edited by LogoLayer, above it."""
 
-    The logo can be dragged with the mouse (within the hero area of this
-    panel) and resized with the scroll wheel. Its placement is stored as
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hero_height = HERO_HEIGHT
+
+    def set_hero_height(self, height: int):
+        self._hero_height = height
+
+    def _over_hero(self, pos: QPointF) -> bool:
+        return 0 <= pos.y() < self._hero_height
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._over_hero(event.position()):
+            if start_window_move(self):
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._over_hero(event.position()):
+            toggle_maximized(self)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+
+LOGO_SIDEBAR_REACH = 0.4  # The logo may be placed this far into the sidebar (fraction of its width)
+
+
+class LogoLayer(QWidget):
+    """The game's logo, drawn over the hero, above the sidebar and detail panel.
+
+    Covers the hero area from LOGO_SIDEBAR_REACH into the sidebar to the
+    window's right edge (see place()). Masked to the logo itself, so clicks
+    anywhere else reach the widgets below. The logo can be dragged with the
+    mouse and resized with the scroll wheel. Its placement is stored as
     fractions of the hero image, so it stays on the same spot of the art at
     any window size or aspect ratio. Emits logo_position_changed after edits.
+    Without a stored placement it is centred over the detail panel.
     """
 
     logo_position_changed = pyqtSignal(dict)
@@ -231,67 +267,76 @@ class HeroBackgroundWidget(QWidget):
     _WHEEL_STEP = 1.1
     _SAVE_DELAY_MS = 600
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, backdrop: QWidget):
+        super().__init__(backdrop)
+        self._backdrop = backdrop
         self._logo_pixmap: QPixmap | None = None
         self._hero_height = HERO_HEIGHT
-        self._backdrop: QWidget | None = None
+        self._default_area = QRectF()  # Detail panel, in this widget's coords
         self._position: dict | None = None  # {"x", "y", "h"} fractions of the hero
         self._drag_offset: QPointF | None = None  # cursor - logo centre while dragging
         self._scaled_cache: tuple | None = None  # (key, pixmap)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMouseTracking(True)
+        self.hide()
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(self._SAVE_DELAY_MS)
         self._save_timer.timeout.connect(self._emit_position)
 
-    def set_backdrop(self, backdrop: QWidget):
-        """The hero is drawn by this window-wide widget; positions are relative to it."""
-        self._backdrop = backdrop
-
-    def set_hero_height(self, height: int):
-        self._hero_height = height
-        self.update()
+    def place(self, sidebar_width: int, detail_rect: QRect, hero_height: int):
+        """Span the hero from LOGO_SIDEBAR_REACH into the sidebar to the right edge."""
+        self._hero_height = hero_height
+        left = round(sidebar_width * (1 - LOGO_SIDEBAR_REACH))
+        self.setGeometry(left, 0, self._backdrop.width() - left, hero_height)
+        self._default_area = QRectF(detail_rect.translated(-left, 0))
+        self._refresh()
 
     def set_logo(self, pixmap: QPixmap | None):
         self._logo_pixmap = pixmap
         self._scaled_cache = None
-        self.update()
+        self._refresh()
 
     def set_logo_position(self, position: dict | None):
         self.flush_pending_save()
         self._position = dict(position) if position else None
-        self.update()
+        self._refresh()
 
     def clear(self):
         self._logo_pixmap = None
         self._scaled_cache = None
         self._drag_offset = None
+        self._refresh()
+
+    def _refresh(self):
+        """Show only the logo: mask to its rect (hidden without a logo)."""
+        rect = self._logo_rect()
+        if rect is None:
+            self.hide()
+            return
+        self.setMask(QRegion(rect.toAlignedRect()))
+        self.show()
         self.update()
 
     # --- Geometry ---
 
     def _hero_frame(self) -> tuple[float, float, float]:
         """(x offset of this widget inside the hero, hero width, hero height)."""
-        if self._backdrop is not None:
-            ox = self.mapTo(self._backdrop.window(), QPoint(0, 0)).x() - \
-                self._backdrop.mapTo(self._backdrop.window(), QPoint(0, 0)).x()
-            return ox, max(1, self._backdrop.width()), max(1, self._hero_height)
-        return 0, max(1, self.width()), max(1, self._hero_height)
+        return self.x(), max(1, self._backdrop.width()), max(1, self._hero_height)
 
     def _logo_aspect(self) -> float:
         return self._logo_pixmap.width() / max(1, self._logo_pixmap.height())
 
     def _default_rect(self) -> QRectF:
-        width = self.width()
-        box_w, box_h = min(400, int(width * 0.6)), 100
+        area = self._default_area if not self._default_area.isEmpty() else QRectF(self.rect())
+        box_w, box_h = min(400, int(area.width() * 0.6)), 100
         aspect = self._logo_aspect()
         w, h = (box_w, box_w / aspect) if box_w / aspect <= box_h else (box_h * aspect, box_h)
-        return QRectF((width - w) / 2, (self._hero_height - h) / 2, w, h)
+        return QRectF(area.x() + (area.width() - w) / 2, (self._hero_height - h) / 2, w, h)
 
     def _clamped(self, cx: float, cy: float, h: float) -> QRectF:
-        """Logo rect centred at (cx, cy) with height h, kept inside the hero area."""
+        """Logo rect centred at (cx, cy) with height h, kept inside this area."""
         aspect = self._logo_aspect()
         max_h = min(self._hero_height, self.width() / aspect)
         h = max(min(self._MIN_LOGO_HEIGHT, max_h), min(h, max_h))
@@ -315,7 +360,7 @@ class HeroBackgroundWidget(QWidget):
         c = rect.center()
         self._position = {"x": (c.x() + ox) / hero_w, "y": c.y() / hero_h, "h": rect.height() / hero_h}
         self._save_timer.start()
-        self.update()
+        self._refresh()
 
     def _emit_position(self):
         if self._position:
@@ -326,50 +371,25 @@ class HeroBackgroundWidget(QWidget):
             self._save_timer.stop()
             self._emit_position()
 
-    # --- Mouse editing ---
-
-    def _over_logo(self, pos: QPointF) -> bool:
-        rect = self._logo_rect()
-        return rect is not None and rect.contains(pos)
-
-    def _over_hero(self, pos: QPointF) -> bool:
-        return 0 <= pos.y() < self._hero_height
+    # --- Mouse editing (events only arrive over the logo, see _refresh) ---
 
     def mousePressEvent(self, event):
-        pos = event.position()
-        if event.button() == Qt.MouseButton.LeftButton and self._over_logo(pos):
-            self._drag_offset = pos - self._logo_rect().center()
+        rect = self._logo_rect()
+        if event.button() == Qt.MouseButton.LeftButton and rect is not None:
+            self._drag_offset = event.position() - rect.center()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
-        # Empty hero space acts as the title bar: drag to move the window
-        if event.button() == Qt.MouseButton.LeftButton and self._over_hero(pos):
-            if start_window_move(self):
-                event.accept()
-                return
         super().mousePressEvent(event)
 
-    def mouseDoubleClickEvent(self, event):
-        pos = event.position()
-        if event.button() == Qt.MouseButton.LeftButton and self._over_hero(pos) \
-                and not self._over_logo(pos):
-            toggle_maximized(self)
-            event.accept()
-            return
-        super().mouseDoubleClickEvent(event)
-
     def mouseMoveEvent(self, event):
-        pos = event.position()
         if self._drag_offset is not None:
             rect = self._logo_rect()
-            c = pos - self._drag_offset
+            c = event.position() - self._drag_offset
             self._set_rect(self._clamped(c.x(), c.y(), rect.height()))
             event.accept()
             return
-        if self._over_logo(pos):
-            self.setCursor(Qt.CursorShape.OpenHandCursor)
-        else:
-            self.unsetCursor()
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
@@ -382,21 +402,12 @@ class HeroBackgroundWidget(QWidget):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event):
-        pos = event.position()
-        if not self._over_logo(pos):
-            super().wheelEvent(event)
-            return
         steps = event.angleDelta().y() / 120
-        if steps:
-            rect = self._logo_rect()
+        rect = self._logo_rect()
+        if steps and rect is not None:
             c = rect.center()
             self._set_rect(self._clamped(c.x(), c.y(), rect.height() * self._WHEEL_STEP ** steps))
         event.accept()
-
-    def leaveEvent(self, event):
-        if self._drag_offset is None:
-            self.unsetCursor()
-        super().leaveEvent(event)
 
     # --- Painting ---
 

@@ -277,7 +277,11 @@ class Sidebar(QFrame):
     def _indented(widget: QWidget) -> QHBoxLayout:
         row = QHBoxLayout()
         row.setContentsMargins(FIELD_INDENT, 0, 0, 0)
-        row.addWidget(widget)
+        row.setSpacing(0)
+        # Half the sidebar's width: the rest of the top is room for the game's
+        # logo (it may reach into the sidebar, see hero.LOGO_SIDEBAR_REACH)
+        row.addWidget(widget, 1)
+        row.addStretch(1)
         return row
 
     def _sync_scrollbar_range(self, minimum: int, maximum: int):
