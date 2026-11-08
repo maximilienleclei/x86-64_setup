@@ -2,21 +2,22 @@
 """Merge all ranking JSONs and apply aliases (deletes, merges, renames).
 
 Reads all JSON files from fetch/, normalizes titles, applies
-fix.json transformations, and outputs a single merged JSON.
+fix.json transformations, and outputs a single merged JSON (merge.json).
+Only rankings: the game list itself comes from games.tsv (see registry.py),
+which looks up each listed game's ranks here.
 
 Output format:
 {
     "normalized_title": {
         "display_title": "Game Name",
-        "collections": {
-            "source_id": {"curr_rank": 1, "prev_rank": 2},
+        "collections": [
+            {"source": "source_id", "curr_rank": 1, "prev_rank": 2},
             ...
-        }
+        ]
     }
 }
 """
 
-import csv
 import json
 import logging
 import re
@@ -29,10 +30,7 @@ LIBRARY_DIR = Path(__file__).parent.parent
 MERGE_DIR = Path(__file__).parent
 INPUT_DIR = LIBRARY_DIR / "fetch" / "source"
 FIX_FILE = MERGE_DIR / "fix.json"
-OUTPUT_FILE = MERGE_DIR / "library.json"
-ADDITIONAL_FILE = MERGE_DIR / "extra.json"
-SELECTED_FILE = LIBRARY_DIR.parent / "games.tsv"
-SELECTED_TAG = "Selected"
+OUTPUT_FILE = MERGE_DIR / "merge.json"
 
 
 def normalize_title(title: str) -> str:
@@ -89,66 +87,6 @@ def normalize_title(title: str) -> str:
 def loose_key(normalized: str) -> str:
     """Punctuation-insensitive key, for matching hand-typed titles to scraped ones."""
     return re.sub(r"[^\w]|_", "", normalized.replace("&", "and"))
-
-
-def add_selected(games: dict[str, dict], merges: dict[str, str]) -> None:
-    """Tag every game from games.tsv (personal play list) as Selected, adding missing ones.
-
-    games.tsv titles are the preferred names: matched games get them as "name"
-    (shown in the UI). "display_title" stays untouched since it's the identity
-    for save backups and Proton prefixes.
-
-    fix.json merges are only followed when a single games.tsv title maps onto the
-    target; if several do (e.g. Halo 3 / Halo: Reach -> Master Chief Collection),
-    the target is a collection and each listed game gets its own entry.
-    """
-    if not SELECTED_FILE.exists():
-        return
-    log.info("  selected (games.tsv)...")
-
-    with open(SELECTED_FILE, "r", encoding="utf-8-sig", newline="") as f:
-        titles = [(row.get("Game") or "").strip() for row in csv.DictReader(f, delimiter="\t")]
-    titles = [t for t in titles if t]
-
-    by_loose = {}
-    for normalized in games:
-        by_loose.setdefault(loose_key(normalized), normalized)
-
-    def lookup(normalized: str) -> str | None:
-        if normalized in games:
-            return normalized
-        return by_loose.get(loose_key(normalized))
-
-    # Merge targets claimed by several distinct listed games are collections
-    claims: dict[str, set[str]] = {}
-    for title in titles:
-        normalized = normalize_title(title)
-        if lookup(normalized) is None and normalized in merges:
-            claims.setdefault(merges[normalized], set()).add(normalized)
-    collections = {target for target, srcs in claims.items() if len(srcs) > 1}
-
-    tagged = added = renamed = 0
-    for title in titles:
-        normalized = normalize_title(title)
-        key = lookup(normalized)
-        if key is None and merges.get(normalized) not in (None, *collections):
-            key = lookup(merges[normalized])
-        if key is None:
-            games[normalized] = {"display_title": title, "collections": []}
-            by_loose.setdefault(loose_key(normalized), normalized)
-            key = normalized
-            added += 1
-
-        entry = games[key]
-        if SELECTED_TAG in entry["collections"]:
-            continue  # Listed twice (e.g. remake with the same name) - first name wins
-        entry["collections"].append(SELECTED_TAG)
-        tagged += 1
-        if entry["display_title"] != title:
-            entry["name"] = title
-            renamed += 1
-
-    log.info(f"{tagged} tagged ({added} new games, {renamed} renamed)")
 
 
 def rank_key(rank: int) -> float:
@@ -245,39 +183,6 @@ def main() -> None:
             added += 1
 
         log.info(f"{added} added, {skipped} deleted, {merged_count} merged")
-
-    # Process additional games (collections as string tags, no ranks)
-    if ADDITIONAL_FILE.exists():
-        log.info(f"  additional_collections...")
-        try:
-            with open(ADDITIONAL_FILE, "r", encoding="utf-8") as f:
-                additional = json.load(f)
-        except json.JSONDecodeError as e:
-            log.warning(f"Skipping extra.json: invalid JSON: {e}")
-            log.info("skipped (bad JSON)")
-            additional = {}
-
-        added = 0
-        for collection, titles in additional.items():
-            for original_title in titles:
-                normalized = normalize_title(original_title)
-
-                # Get or create game entry
-                if normalized not in games:
-                    display_title = renames.get(normalized, original_title)
-                    display_title = display_title.replace("\u2019", "'").replace("\u2018", "'")
-                    display_title = re.sub(r"[™®©]", "", display_title)
-                    games[normalized] = {
-                        "display_title": display_title,
-                        "collections": [],
-                    }
-
-                games[normalized]["collections"].append(collection)
-                added += 1
-
-        log.info(f"{added} collection tags added")
-
-    add_selected(games, merges)
 
     # Write output (sorted alphabetically)
     log.info(f"\nTotal games: {len(games)}")

@@ -1,7 +1,19 @@
-"""Central game registry with lazy-loaded caching from library.json."""
+"""Central game registry: the games come from games.tsv, their ranks from merge.json.
 
+games.tsv (your play list) is the source of truth for which games exist and how
+they're named. merge.json (library/merge/run.py output) holds the scraped ranks;
+each listed game is matched to an entry there to get its rankings.
+
+Identity: a game matched in merge.json keeps that entry's key as normalized_title
+(launch.json, art cache, logo positions are keyed on it) and its display_title as
+`title` (save backups / Proton prefixes use it). `name` is always the games.tsv
+spelling and is what the UI shows.
+"""
+
+import csv
 import hashlib
 import json
+import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,9 +47,10 @@ class Game:
     title: str
     normalized_title: str
     rankings: list[Ranking] = field(default_factory=list)
-    tags: list[str] = field(default_factory=list)
     # Name shown in the UI (games.tsv spelling). `title` stays the identity for saves/prefixes.
     name: str = ""
+    system: str = ""        # games.tsv System column (emulator/platform)
+    release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
 
     def __post_init__(self):
         if not self.name:
@@ -74,11 +87,130 @@ class Game:
         return None
 
 
-MERGED_FILE = Path(__file__).parent / "merge" / "library.json"
+GAMES_FILE = Path(__file__).parent / "games.tsv"
+MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 
 _games: list[Game] | None = None
 _games_by_title: dict[str, Game] | None = None
 _load_lock = threading.Lock()
+
+
+def _read_games_tsv() -> list[dict]:
+    if not GAMES_FILE.exists():
+        return []
+    with open(GAMES_FILE, "r", encoding="utf-8-sig", newline="") as f:
+        return [row for row in csv.DictReader(f, delimiter="\t") if (row.get("Game") or "").strip()]
+
+
+def _read_merged() -> dict:
+    if not MERGED_FILE.exists():
+        return {}
+    with open(MERGED_FILE, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _read_merges() -> dict[str, str]:
+    from .merge.run import FIX_FILE, normalize_title
+    try:
+        with open(FIX_FILE, "r", encoding="utf-8") as f:
+            fix = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {normalize_title(k): normalize_title(v) for k, v in fix.get("merges", {}).items()}
+
+
+def _rankings(entry: dict) -> list[Ranking]:
+    return [
+        Ranking(source=c["source"], curr_rank=c["curr_rank"], prev_rank=c.get("prev_rank"))
+        for c in entry.get("collections", [])
+        if isinstance(c, dict)
+    ]
+
+
+def _names_year(entry: dict, key: str, row: dict) -> bool:
+    """Whether the merge.json entry names the row's release year ("God of War (2018)")."""
+    year = (row.get("Date") or "")[:4]
+    text = f"{key} {entry.get('display_title', '')}"
+    return bool(year) and re.search(rf"\b{year}\b", text) is not None
+
+
+def build_games(rows: list[dict], merged: dict, merges: dict[str, str]) -> list[Game]:
+    """One Game per games.tsv row, with ranks looked up in merge.json.
+
+    Matching: exact normalized title, then punctuation-insensitive, then fix.json
+    merges - unless several listed games map onto the same merge target, which
+    makes it a collection (e.g. Halo 3 / Halo: Reach -> Master Chief Collection)
+    that none of them should inherit.
+
+    The same title listed twice (e.g. God of War 2005 and 2018): the first row gets
+    the plain key (and the merge.json ranks), later rows get the year appended.
+    """
+    from .merge.run import normalize_title, loose_key
+
+    by_loose: dict[str, str] = {}
+    for key in merged:
+        by_loose.setdefault(loose_key(key), key)
+
+    def lookup(normalized: str) -> str | None:
+        if normalized in merged:
+            return normalized
+        return by_loose.get(loose_key(normalized))
+
+    titles = [row["Game"].strip() for row in rows]
+    claims: dict[str, set[str]] = {}
+    for title in titles:
+        normalized = normalize_title(title)
+        if lookup(normalized) is None and normalized in merges:
+            claims.setdefault(merges[normalized], set()).add(normalized)
+    collections = {target for target, srcs in claims.items() if len(srcs) > 1}
+
+    # Candidate merge.json entry per row
+    candidates: list[str | None] = []
+    for title in titles:
+        normalized = normalize_title(title)
+        key = lookup(normalized)
+        if key is None and merges.get(normalized) not in (None, *collections):
+            key = lookup(merges[normalized])
+        candidates.append(key)
+
+    # Each entry goes to one row: the row whose year is in the key ("god of war 2018"), else the first
+    owner: dict[str, int] = {}
+    for i, key in enumerate(candidates):
+        if key is None:
+            continue
+        if key not in owner or (
+            _names_year(merged[key], key, rows[i]) and not _names_year(merged[key], key, rows[owner[key]])
+        ):
+            owner[key] = i
+    used: set[str] = set(owner)
+
+    games: list[Game] = []
+    for i, (row, name) in enumerate(zip(rows, titles)):
+        key = candidates[i]
+        if key is not None and owner.get(key) == i:
+            entry = merged[key]
+            normalized_title, title, rankings = key, entry.get("display_title", name), _rankings(entry)
+        else:
+            normalized_title, title, rankings = normalize_title(name), name, []
+            if normalized_title in used:  # Same title listed twice: tell them apart by year
+                year = (row.get("Date") or "")[:4]
+                normalized_title = f"{normalized_title} {year}".strip()
+                title = f"{name} ({year})" if year else name
+                base, n = normalized_title, 2
+                while normalized_title in used:
+                    normalized_title, n = f"{base} {n}", n + 1
+            used.add(normalized_title)
+
+        games.append(Game(
+            id=int(hashlib.md5(normalized_title.encode()).hexdigest()[:8], 16) & 0x7FFFFFFF,
+            title=title,
+            normalized_title=normalized_title,
+            rankings=rankings,
+            name=name,
+            system=(row.get("System") or "").strip(),
+            release_date=(row.get("Date") or "").strip(),
+        ))
+    return games
 
 
 def _load() -> tuple[list[Game], dict[str, Game]]:
@@ -92,52 +224,10 @@ def _load() -> tuple[list[Game], dict[str, Game]]:
         if _games is not None:
             return _games, _games_by_title
 
-        games = []
-        games_by_title = {}
-
-        if not MERGED_FILE.exists():
-            _games = games
-            _games_by_title = games_by_title
-            return games, games_by_title
-
-        with open(MERGED_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        for normalized_title, entry in data.items():
-            display_title = entry.get("display_title", normalized_title)
-            collections = entry.get("collections", [])
-
-            rankings = []
-            tags = []
-
-            for item in collections:
-                if isinstance(item, dict):
-                    rankings.append(
-                        Ranking(
-                            source=item["source"],
-                            curr_rank=item["curr_rank"],
-                            prev_rank=item.get("prev_rank"),
-                        )
-                    )
-                elif isinstance(item, str):
-                    tags.append(item)
-
-            game_id = int(hashlib.md5(normalized_title.encode()).hexdigest()[:8], 16) & 0x7FFFFFFF
-
-            game = Game(
-                id=game_id,
-                title=display_title,
-                normalized_title=normalized_title,
-                rankings=rankings,
-                tags=tags,
-                name=entry.get("name", display_title),
-            )
-            games.append(game)
-            games_by_title[normalized_title] = game
-
+        games = build_games(_read_games_tsv(), _read_merged(), _read_merges())
         _games = games
-        _games_by_title = games_by_title
-        return games, games_by_title
+        _games_by_title = {g.normalized_title: g for g in games}
+        return _games, _games_by_title
 
 
 def get_all_games() -> list[Game]:
@@ -155,4 +245,3 @@ def reload():
     with _load_lock:
         _games = None
         _games_by_title = None
-    _load()

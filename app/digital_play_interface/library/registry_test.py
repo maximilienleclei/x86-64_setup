@@ -31,3 +31,57 @@ def test_best_rank_ignores_dropped():
     assert g.best_rank == 5
     only_dropped = Game(id=2, title="H", normalized_title="h", rankings=[Ranking("c", -1, 3)])
     assert only_dropped.best_rank == 9999 and only_dropped.source_count == 0
+
+
+# --- games.tsv -> games, merge.json -> ranks ---
+
+from library.registry import build_games
+
+
+def _row(name, date="2000-01-01", system="Windows"):
+    return {"Game": name, "Date": date, "System": system}
+
+
+def _entry(display, rank=1, source="s"):
+    return {"display_title": display, "collections": [{"source": source, "curr_rank": rank, "prev_rank": None}]}
+
+
+def test_only_listed_games_with_tsv_names_and_merge_identity():
+    merged = {"doom": _entry("Doom"), "unlisted": _entry("Unlisted")}
+    [g] = build_games([_row("DOOM")], merged, {})
+    assert (g.normalized_title, g.title, g.name, g.source_count) == ("doom", "Doom", "DOOM", 1)
+
+
+def test_unmatched_game_has_no_ranks():
+    [g] = build_games([_row("Brand New Game")], {}, {})
+    assert (g.normalized_title, g.title, g.name, g.rankings) == ("brand new game", "Brand New Game", "Brand New Game", [])
+
+
+def test_punctuation_insensitive_match():
+    [g] = build_games([_row("Worms W.M.D")], {"worms wmd": _entry("Worms WMD")}, {})
+    assert g.normalized_title == "worms wmd" and g.source_count == 1
+
+
+def test_merge_followed_for_single_game_but_not_collections():
+    merged = {"cave story": _entry("Cave Story"), "halo: mcc": _entry("Halo: MCC")}
+    merges = {"cave story+": "cave story", "halo 3": "halo: mcc", "halo: reach": "halo: mcc"}
+    cave, halo3, reach = build_games([_row("Cave Story+"), _row("Halo 3"), _row("Halo: Reach")], merged, merges)
+    assert cave.normalized_title == "cave story" and cave.source_count == 1
+    assert (halo3.normalized_title, halo3.source_count) == ("halo 3", 0)
+    assert (reach.normalized_title, reach.source_count) == ("halo: reach", 0)
+
+
+def test_same_name_twice_ranks_go_to_the_year_named_in_merge_entry():
+    merged = {"god of war 2018": _entry("God of War (2018)")}
+    merges = {"god of war": "god of war 2018"}
+    old, new = build_games([_row("God of War", "2005-03-22"), _row("God of War", "2018-04-20")], merged, merges)
+    assert (old.normalized_title, old.source_count) == ("god of war", 0)
+    assert (new.normalized_title, new.source_count) == ("god of war 2018", 1)
+    assert old.name == new.name == "God of War"
+
+
+def test_same_name_twice_without_year_hint_first_gets_ranks():
+    merged = {"doom": _entry("Doom")}
+    first, second = build_games([_row("DOOM", "1993-12-10"), _row("DOOM", "2016-05-13")], merged, {})
+    assert (first.normalized_title, first.source_count) == ("doom", 1)
+    assert (second.normalized_title, second.title, second.source_count) == ("doom 2016", "DOOM (2016)", 0)

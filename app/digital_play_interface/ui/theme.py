@@ -14,8 +14,6 @@ TEXT = "#e0e0e0"
 TEXT_SECONDARY = "#909090"
 TEXT_CONFIGURED = "#b0b0b0"
 TEXT_INCOMPATIBLE = "#c05050"
-TEXT_UNSELECTED = "#4f9a5f"            # Not in games.tsv (personal play list)
-TEXT_UNSELECTED_INSTALLED = "#90e0a0"  # Not in games.tsv, but installed
 ACCENT = "#a0a0a0"
 BORDER = "#383838"
 

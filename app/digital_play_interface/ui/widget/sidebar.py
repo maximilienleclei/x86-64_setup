@@ -15,7 +15,6 @@ from save.dropbox import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
-    TEXT_UNSELECTED, TEXT_UNSELECTED_INSTALLED,
     ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
     SIDEBAR_ICON_SIZE,
@@ -40,8 +39,6 @@ FILTER_TOP_10_25 = "__top_10_25__"
 FILTER_TOP_25_50 = "__top_25_50__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_SEPARATOR_PREFIX = "__separator"
-FILTER_TAG_PREFIX = "__tag__"
-SELECTED_TAG = "Selected"  # Tag for games from games.tsv (see library/merge/run.py)
 
 # Maps rank filter keys to (min_rank, max_rank) ranges
 _RANK_FILTERS = {
@@ -132,8 +129,6 @@ class GameItemDelegate(QStyledItemDelegate):
         is_configured = index.data(CONFIGURED_ROLE)
         if is_incompatible:
             text_color = TEXT_INCOMPATIBLE
-        elif SELECTED_TAG not in game.tags:
-            text_color = TEXT_UNSELECTED_INSTALLED if is_installed else TEXT_UNSELECTED
         elif is_installed:
             text_color = TEXT
         elif is_configured:
@@ -156,7 +151,7 @@ class Sidebar(QFrame):
     visible_games_changed = pyqtSignal(list)
     sync_requested = pyqtSignal()
 
-    # Fixed filter indices (before dynamic sources and tags)
+    # Fixed filter indices (before the sources)
     _FIXED_FILTERS = [
         ("Most Sources", None),
         ("Top 5", FILTER_TOP_5),
@@ -175,7 +170,6 @@ class Sidebar(QFrame):
         self._installed_games: set[str] = set()
         self._incompatible_games: set[str] = set()
         self._current_source_filter: str | None = None
-        self._all_tags: list[str] = []  # Unique tags from games
         self._scroll_timer: QTimer | None = None  # Debounce scroll events
         self._pending_visible_emit = False  # Prevent multiple queued emits
 
@@ -263,7 +257,7 @@ class Sidebar(QFrame):
         layout.addWidget(self.game_list)
 
     def _populate_filter_dropdown(self):
-        """Populate the filter dropdown with fixed filters, sources, and tags."""
+        """Populate the filter dropdown with fixed filters and sources."""
         self.source_filter.clear()
 
         # Fixed filters
@@ -279,27 +273,10 @@ class Sidebar(QFrame):
         for source_id in SOURCES.keys():
             self.source_filter.addItem(get_source_name(source_id), source_id)
 
-        # Tags/Collections (if any)
-        if self._all_tags:
-            self.source_filter.addItem("── Collections ──", "__separator_tags__")
-            idx = self.source_filter.count() - 1
-            self.source_filter.model().item(idx).setEnabled(False)
-
-            for tag in sorted(self._all_tags):
-                self.source_filter.addItem(tag, f"__tag__{tag}")
-
     def set_games(self, games: list[Game]):
         """Set the game list and populate the sidebar."""
         self.games = games
         self._game_icons.clear()
-
-        # Collect all unique tags
-        tags_set = set()
-        for game in games:
-            tags_set.update(game.tags)
-        self._all_tags = sorted(tags_set)
-
-        # Repopulate dropdown with tags
         self._populate_filter_dropdown()
 
         self._rebuild_list()
@@ -322,8 +299,6 @@ class Sidebar(QFrame):
         """Get the base label for a filter option (without count)."""
         if index < len(self._FIXED_FILTERS):
             return self._FIXED_FILTERS[index][0]
-        elif isinstance(data, str) and data.startswith(FILTER_TAG_PREFIX):
-            return data[len(FILTER_TAG_PREFIX):]
         elif data in SOURCES:
             return get_source_name(data)
         return self.source_filter.itemText(index).split(" (")[0]
@@ -335,9 +310,6 @@ class Sidebar(QFrame):
         if filter_data in _RANK_FILTERS:
             lo, hi = _RANK_FILTERS[filter_data]
             return [g for g in self.games if lo <= g.best_rank <= hi]
-        if isinstance(filter_data, str) and filter_data.startswith(FILTER_TAG_PREFIX):
-            tag = filter_data[len(FILTER_TAG_PREFIX):]
-            return [g for g in self.games if tag in g.tags]
         if filter_data in SOURCES:
             return [g for g in self.games if filter_data in g.source_ids]
         return []
@@ -429,11 +401,6 @@ class Sidebar(QFrame):
             games = sorted(self.games, key=lambda g: g.name.lower())
         elif source_filter in _RANK_FILTERS:
             games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
-        elif source_filter and source_filter.startswith(FILTER_TAG_PREFIX):
-            games = sorted(
-                self._filter_games(source_filter),
-                key=lambda g: (-g.source_count, g.name.lower())
-            )
         elif source_filter:
             # Filter by source, excluding fallen-off games (curr_rank == -1)
             filtered = [(g, g.get_ranking(source_filter)) for g in self.games]

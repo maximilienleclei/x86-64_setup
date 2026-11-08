@@ -23,7 +23,8 @@ video_game_interface/
 │   ├── alias.json                       # Title aliases for art lookup
 │   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
 │   └── util.py                          # Fetches and caches artwork from SteamGridDB
-├── library/                             # Game database and ranking aggregation
+├── library/                             # Game list (games.tsv) and ranking aggregation (merge.json)
+│   ├── games.tsv                        # THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date)
 │   ├── fetch/
 │   │   ├── source/                      # One scraper (.py) + output (.json) per ranking source
 │   │   │                                # NOTE: gamalytic_revenue.json is FROZEN (Gamalytic paywalled revenue; scraper aborts)
@@ -31,11 +32,11 @@ video_game_interface/
 │   │   ├── run.py                       # Orchestrates all scrapers
 │   │   └── utils.py
 │   ├── merge/
-│   │   ├── run.py                       # Combines rankings and deduplicates games; tags games.tsv entries "Selected" (adds missing ones, sets "name" = games.tsv spelling)
-│   │   ├── extra.json                   # Manual additions outside scrapers
-│   │   ├── fix.json                     # Title aliases and corrections
-│   │   └── library.json                 # Database
-│   └── registry.py                      # Game/ranking models with cached lookup (Game.name = UI label, Game.title = save/prefix identity; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
+│   │   ├── run.py                       # Combines scraped rankings into merge.json (ranks only, no game list)
+│   │   ├── fix.json                     # Title aliases and corrections (also used to match games.tsv names to merge.json)
+│   │   └── merge.json                   # Scraped ranks per game
+│   ├── registry.py                      # Builds games from games.tsv, ranks looked up in merge.json (Game.name = games.tsv name, Game.title/normalized_title = merge.json identity for saves/prefixes/launch config; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
+│   └── registry_test.py
 ├── play/                                # Game launching and process management
 │   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass)
 │   ├── launch.py                        # Subprocess execution
@@ -69,7 +70,6 @@ video_game_interface/
 │   ├── window.py                        # MainWindow coordinator
 │   └── theme.py                         # Stylesheet
 ├── venv/                                # gitignored
-├── games.tsv                            # Personal play list (Game column); merged in as "Selected" tag (non-selected games are green in sidebar). Rerun library/merge/run.py after editing
 ├── main.py
 └── run.sh                               # Launcher (exits/starts on game start/exit)
 ```
