@@ -62,7 +62,7 @@ def scrape(page) -> list[dict]:
         if len(all_rows) >= MAX_GAMES:
             break
 
-        next_btn = page.query_selector('button[aria-label="Go to next page"]:not([disabled])')
+        next_btn = page.query_selector('button[aria-label="Next page"]:not([disabled]), button[aria-label="Go to next page"]:not([disabled])')
         if next_btn:
             next_btn.click()
             time.sleep(2)

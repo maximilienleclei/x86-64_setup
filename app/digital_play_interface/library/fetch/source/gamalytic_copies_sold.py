@@ -65,7 +65,7 @@ def scrape(page) -> list[dict]:
             break
 
         # Next page
-        next_btn = page.query_selector('button[aria-label="Go to next page"]:not([disabled])')
+        next_btn = page.query_selector('button[aria-label="Next page"]:not([disabled]), button[aria-label="Go to next page"]:not([disabled])')
         if next_btn:
             next_btn.click()
             time.sleep(2)
