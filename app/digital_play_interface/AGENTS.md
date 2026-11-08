@@ -56,14 +56,14 @@ video_game_interface/
 │   ├── widget/                          # UI components
 │   │   ├── dialog/                      # art_picker, sync_conflict, launch_setting
 │   │   ├── sidebar.py                   # Game list (searchable, filterable)
-│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them
+│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
 │   │   ├── hero.py                      # Large game artwork display
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (grow to content, scroll, focus outline)
 │   │   ├── rank_table.py                # Ranking table display
-│   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status above it; a save conflict is resolved on Play)
-│   │   ├── dropbox_status.py            # Dropbox sync status (in the detail panel, left of the backup table)
+│   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
+│   │   ├── dropbox_status.py            # Dropbox sync status, drawn in the backup table's header ("Backup ● Dropbox")
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)

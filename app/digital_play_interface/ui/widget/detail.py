@@ -22,13 +22,11 @@ from .rank_table import RankingsTable
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
 from .info_table import InfoTable
-from .dropbox_status import DropboxStatusIndicator
 from save.dropbox import SyncStatus
 
 
 # Spacing between action buttons, and between the button group / backup / rank table
 BUTTON_SPACING = 6
-INFO_TOP_SPACING = 6  # Between the Dropbox status and the backup table
 ROW_SPACING = 16
 
 _ICON_PX = 64
@@ -255,20 +253,14 @@ class GameDetail(QScrollArea):
         # backup + rank table drop to a second row under the buttons.
         # A gutter right of the table is given up to the scrollbar when the
         # table scrolls, so its columns never move.
-        # Backup and rank tables side by side, same format and top; the Dropbox
-        # status sits on top of the backup table (an equal spacer tops the rank table).
+        # Backup and rank tables side by side, same format, level with the buttons.
+        # The Dropbox sync status is in the backup table's header.
         info_row = QHBoxLayout()
         info_row.setSpacing(ROW_SPACING)
-        self.dropbox_indicator = DropboxStatusIndicator()
         self.backup_section = BackupSection()
         backup_column = QVBoxLayout()
-        backup_column.setSpacing(INFO_TOP_SPACING)
-        backup_column.addWidget(self.dropbox_indicator, 0, Qt.AlignmentFlag.AlignLeft)
         backup_column.addWidget(self.backup_section, 1)
         rank_column = QVBoxLayout()
-        rank_column.setSpacing(INFO_TOP_SPACING)
-        # (Qt adds no layout spacing after a spacer, so include it)
-        rank_column.addSpacing(self.dropbox_indicator.sizeHint().height() + INFO_TOP_SPACING)
         rank_column.addWidget(self.rankings_table, 1)
         for column in (backup_column, rank_column):
             column.addStretch()  # Spare height below a short table, not around it
@@ -428,7 +420,7 @@ class GameDetail(QScrollArea):
         self._update_button_highlight()
 
     def set_dropbox_status(self, status: SyncStatus):
-        self.dropbox_indicator.set_status(status)
+        self.backup_section.dropbox_header.set_status(status)
 
     def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:
         return self.backup_section.set_status(status)
@@ -460,11 +452,12 @@ class GameDetail(QScrollArea):
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Setup  Change Art
     #   series:  Previous Title  Next Title
-    # Up from main -> Minimize; down from the window row -> Change Art.
+    # Up from main -> Minimize; down from the window row -> rank table (backup if no
+    # rankings; Change Art if neither); Up at the top of a table -> Minimize.
     # Down from Play -> Previous Title (else Next Title); from Setup/Change Art ->
     # Next Title (else Previous Title); greyed-out titles are skipped.
     # Up from Previous Title -> Play, from Next Title -> Setup.
-    # Left from the leftmost main/series button -> back to the game list.
+    # Left from the leftmost button of any row (incl. Minimize) -> back to the game list.
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
     # with Play greyed out, Setup takes its place.
     # Right from the last main/series button -> backup table -> rank table; Up/Down
@@ -581,7 +574,7 @@ class GameDetail(QScrollArea):
 
     def focus_prev_button(self) -> bool:
         """Move focus left within the row. Returns False (-> game list) at the left edge
-        of the main/series rows; the window row just stops."""
+        of a row."""
         if isinstance(self._focused_btn, InfoTable):
             tables = self._tables()
             i = tables.index(self._focused_btn) if self._focused_btn in tables else 0
@@ -599,7 +592,7 @@ class GameDetail(QScrollArea):
         if i > 0:
             self._set_focus_button(row[i - 1])
             return True
-        return self._focused_btn in window
+        return False  # Left edge of any row (incl. Minimize): back to the game list
 
     def activate_focused_button(self):
         if isinstance(self._focused_btn, InfoTable):
@@ -624,7 +617,12 @@ class GameDetail(QScrollArea):
         window, main, series = self._rows()
         btn = self._focused_btn
         if btn in window:
-            if self.change_cover_btn.isVisible():
+            # Window buttons sit above the rank table (backup if no rankings)
+            tables = self._tables()
+            if tables:
+                self._table_return_btn = None  # Left from the backup table -> Change Art
+                self._set_focus_button(tables[-1])
+            elif self.change_cover_btn.isVisible():
                 self._set_focus_button(self.change_cover_btn)
             return True
         if btn in main:
@@ -637,10 +635,14 @@ class GameDetail(QScrollArea):
 
     def focus_up(self) -> bool:
         """Series row -> main row -> window row. In a table: scroll up a row."""
-        if isinstance(self._focused_btn, InfoTable):
-            self._focused_btn.scroll_rows(-1)
-            return True
         window, main, series = self._rows()
+        if isinstance(self._focused_btn, InfoTable):
+            table = self._focused_btn
+            if table.verticalScrollBar().value() > 0:
+                table.scroll_rows(-1)
+            elif window:
+                self._set_focus_button(window[0])  # Already at the top: up to the window buttons
+            return True
         btn = self._focused_btn
         if btn is self.prev_title_btn:
             self._set_focus_button(self._first_main_button())

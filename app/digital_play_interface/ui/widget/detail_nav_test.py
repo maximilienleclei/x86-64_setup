@@ -42,9 +42,9 @@ def _start(d, game, playable=True):
     d.reset_button_focus()
 
 
-def test_up_from_main_row_goes_to_minimize_and_down_to_change_art(detail):
+def test_up_from_main_row_goes_to_minimize_and_down_to_rank_table(detail):
     d = detail
-    _start(d, _games()[1])
+    _with_tables(d)
     for btn in (d.play_btn, d.setup_btn, d.change_cover_btn):
         d._set_focus_button(btn)
         d.focus_up()
@@ -52,7 +52,28 @@ def test_up_from_main_row_goes_to_minimize_and_down_to_change_art(detail):
     for btn in d.window_btns:
         d._set_focus_button(btn)
         d.focus_down()
-        assert d._focused_btn is d.change_cover_btn
+        assert d._focused_btn is d.rankings_table
+
+
+def test_down_from_window_without_rankings_goes_to_backup_table(detail):
+    d = detail
+    _with_tables(d, ranked=False)
+    d._set_focus_button(d.window_btns[1])
+    d.focus_down()
+    assert d._focused_btn is d.backup_section
+    d.focus_prev_button()
+    assert d._focused_btn is d.change_cover_btn
+
+
+def test_up_at_top_of_table_goes_to_window_buttons(detail):
+    d = detail
+    _with_tables(d)
+    d._set_focus_button(d.rankings_table)
+    d.focus_down()
+    d.focus_up()  # Scrolls back to the top first
+    assert d._focused_btn is d.rankings_table
+    d.focus_up()
+    assert d._focused_btn is d.window_btns[0]
 
 
 def test_down_into_series_row_prefers_and_skips_greyed(detail):
@@ -82,7 +103,7 @@ def test_left_edges_return_false_for_game_list(detail):
     d._set_focus_button(d.prev_title_btn); assert d.focus_prev_button() is False
     d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
     assert d._focused_btn is d.prev_title_btn
-    d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is True  # stays
+    d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is False  # -> game list
     d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is True
     assert d._focused_btn is d.backup_section  # Right from the row's end -> backup table
 

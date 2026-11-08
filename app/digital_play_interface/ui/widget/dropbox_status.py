@@ -1,13 +1,16 @@
-"""Dropbox sync status indicator widget."""
+"""Dropbox sync status, shown in the backup table's header ("Backup ● Dropbox").
 
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPainter, QColor, QBrush, QFont, QPen
-from PyQt6.QtWidgets import QWidget
+The saves backed up in that table live in Dropbox, so the header names where
+they're synced and whether that's working: the dot is coloured by the Dropbox
+status and pulses while syncing; hovering it shows the status as text.
+"""
+
+from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtGui import QBrush, QColor, QFontMetrics, QPainter
+from PyQt6.QtWidgets import QHeaderView
 
 from save.dropbox import SyncStatus
 
-
-# Status colors
 STATUS_COLORS = {
     SyncStatus.OK: "#4CAF50",       # Green - synced
     SyncStatus.SYNC: "#2196F3",     # Blue - syncing
@@ -26,97 +29,79 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
-# Indicator dimensions
-INDICATOR_SIZE = 10
-TEXT_COLOR = "#c7d5e0"
+DOT_SIZE = 8
 PULSE_INTERVAL_MS = 50
 
 
-class DropboxStatusIndicator(QWidget):
-    """Indicator showing Dropbox sync status with label."""
+class DropboxHeader(QHeaderView):
+    """Horizontal header whose `section` is drawn as "<label> ● Dropbox"."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, section: int, label: str, parent=None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self._section = section
+        self._label = label
         self._status = SyncStatus.OFFLINE
         self._pulse_opacity = 1.0
         self._pulse_direction = -1
-        self._animation_timer_id = None
+        self._pulse_timer_id = None
+        self.setToolTip(STATUS_TOOLTIPS[self._status])
 
-        self.setFixedSize(88, 24)
+    @property
+    def status(self) -> SyncStatus:
+        return self._status
 
     def set_status(self, status: SyncStatus):
-        """Update the displayed status."""
         if status == self._status:
             return
-
-        old_status = self._status
         self._status = status
         self.setToolTip(STATUS_TOOLTIPS.get(status, "Dropbox"))
-
-        # Start/stop pulse animation for syncing state
-        if status == SyncStatus.SYNC and old_status != SyncStatus.SYNC:
-            self._start_pulse_animation()
-        elif status != SyncStatus.SYNC and old_status == SyncStatus.SYNC:
-            self._stop_pulse_animation()
-
-        self.update()
-
-    def _start_pulse_animation(self):
-        """Start pulsing animation for sync state."""
-        if self._animation_timer_id is None:
-            self._animation_timer_id = self.startTimer(PULSE_INTERVAL_MS)  # 20 FPS
-
-    def _stop_pulse_animation(self):
-        """Stop pulsing animation."""
-        if self._animation_timer_id is not None:
-            self.killTimer(self._animation_timer_id)
-            self._animation_timer_id = None
+        if status == SyncStatus.SYNC and self._pulse_timer_id is None:
+            self._pulse_timer_id = self.startTimer(PULSE_INTERVAL_MS)
+        elif status != SyncStatus.SYNC and self._pulse_timer_id is not None:
+            self.killTimer(self._pulse_timer_id)
+            self._pulse_timer_id = None
             self._pulse_opacity = 1.0
+        self.viewport().update()
 
     def timerEvent(self, event):
-        """Handle animation timer."""
-        if event.timerId() == self._animation_timer_id:
-            # Pulse between 0.3 and 1.0 opacity
-            self._pulse_opacity += self._pulse_direction * 0.05
-            if self._pulse_opacity <= 0.3:
-                self._pulse_opacity = 0.3
-                self._pulse_direction = 1
-            elif self._pulse_opacity >= 1.0:
-                self._pulse_opacity = 1.0
-                self._pulse_direction = -1
-            self.update()
+        if event.timerId() != self._pulse_timer_id:
+            return super().timerEvent(event)
+        # Pulse between 0.3 and 1.0 opacity while syncing
+        self._pulse_opacity += self._pulse_direction * 0.05
+        if self._pulse_opacity <= 0.3:
+            self._pulse_opacity, self._pulse_direction = 0.3, 1
+        elif self._pulse_opacity >= 1.0:
+            self._pulse_opacity, self._pulse_direction = 1.0, -1
+        self.viewport().update()
 
-    def paintEvent(self, event):
-        """Draw the status indicator with label."""
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    def paintSection(self, painter: QPainter, rect: QRect, index: int):
+        super().paintSection(painter, rect, index)  # Background (this section's text is empty)
+        if index != self._section:
+            return
+        painter.save()
+        font = painter.font()
+        font.setBold(True)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        label, dropbox, gap = f"{self._label} ", " Dropbox", 4
+        width = metrics.horizontalAdvance(label) + DOT_SIZE + gap + metrics.horizontalAdvance(dropbox)
+        x = rect.left() + max(0, (rect.width() - width) // 2)
 
-        # Draw background
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(0, 0, 0, 153)))  # 60% opacity black
-        painter.drawRoundedRect(self.rect(), 4, 4)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(QRect(x, rect.top(), rect.width(), rect.height()),
+                         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
+        x += metrics.horizontalAdvance(label)
 
-        # Get color for current status
         color = QColor(STATUS_COLORS.get(self._status, "#9E9E9E"))
-
-        # Apply pulse opacity for syncing state
         if self._status == SyncStatus.SYNC:
             color.setAlphaF(self._pulse_opacity)
-
-        # Draw status circle on the left
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(color))
-        circle_x = 8
-        circle_y = (self.height() - INDICATOR_SIZE) // 2
-        painter.drawEllipse(circle_x, circle_y, INDICATOR_SIZE, INDICATOR_SIZE)
+        painter.drawEllipse(x, rect.center().y() - DOT_SIZE // 2 + 1, DOT_SIZE, DOT_SIZE)
+        x += DOT_SIZE + gap
 
-        # Draw "Dropbox" text
-        painter.setPen(QPen(QColor(TEXT_COLOR)))
-        font = QFont()
-        font.setPointSize(9)
-        painter.setFont(font)
-        text_x = circle_x + INDICATOR_SIZE + 6
-        painter.drawText(text_x, 0, self.width() - text_x, self.height(),
-                        Qt.AlignmentFlag.AlignVCenter, "Dropbox")
-
-    def sizeHint(self):
-        return QSize(88, 24)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(QRect(x, rect.top(), rect.right() - x, rect.height()),
+                         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, dropbox.strip())
+        painter.restore()

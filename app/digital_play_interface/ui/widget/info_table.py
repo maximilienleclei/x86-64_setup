@@ -31,6 +31,7 @@ class InfoTable(QTableWidget):
     def __init__(self, headers: list[str], widths: list[int], parent=None):
         super().__init__(parent)
         self._base_width = sum(widths)
+        self._widths = list(widths)
         self._focused = False
 
         self.setColumnCount(len(headers))
@@ -40,8 +41,7 @@ class InfoTable(QTableWidget):
         self.setFixedWidth(self._base_width)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
 
-        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.horizontalHeader().setStretchLastSection(False)
+        self._setup_header()
         self.verticalHeader().setVisible(False)
 
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -55,6 +55,14 @@ class InfoTable(QTableWidget):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QTableWidget.ScrollMode.ScrollPerPixel)
+
+    def _setup_header(self):
+        """(Re)apply header settings, also after a subclass swaps in its own header."""
+        header = self.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        header.setStretchLastSection(False)
+        for col in range(self.columnCount()):
+            self.setColumnWidth(col, self._widths[col])
 
     # --- focus (controller/keyboard) ---
 
