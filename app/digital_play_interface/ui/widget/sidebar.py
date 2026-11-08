@@ -422,13 +422,13 @@ class Sidebar(QFrame):
 
         # Filter and sort
         if source_filter == FILTER_ALPHABETICAL:
-            games = sorted(self.games, key=lambda g: g.title.lower())
+            games = sorted(self.games, key=lambda g: g.name.lower())
         elif source_filter in _RANK_FILTERS:
             games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
         elif source_filter and source_filter.startswith(FILTER_TAG_PREFIX):
             games = sorted(
                 self._filter_games(source_filter),
-                key=lambda g: (-g.source_count, g.title.lower())
+                key=lambda g: (-g.source_count, g.name.lower())
             )
         elif source_filter:
             # Filter by source, excluding fallen-off games (curr_rank == -1)
@@ -437,13 +437,13 @@ class Sidebar(QFrame):
             filtered.sort(key=lambda x: x[1].rank)
             games = [g for g, _ in filtered]
         else:
-            games = sorted(self.games, key=lambda g: (-g.source_count, g.title.lower()))
+            games = sorted(self.games, key=lambda g: (-g.source_count, g.name.lower()))
 
         for game in games:
-            if query and query not in game.normalized_title:
+            if query and query not in game.normalized_title and query not in game.name.lower():
                 continue
 
-            item = QListWidgetItem(game.title)
+            item = QListWidgetItem(game.name)
             item.setData(Qt.ItemDataRole.UserRole, game)
             title = game.normalized_title
             item.setData(CONFIGURED_ROLE, title in self._configured_games)

@@ -148,7 +148,7 @@ class MainWindow(QMainWindow):
 
     def _load_games(self):
         self.games = get_all_games()
-        self.games.sort(key=lambda g: (-g.source_count, g.title.lower()))
+        self.games.sort(key=lambda g: (-g.source_count, g.name.lower()))
         self.sidebar.set_games(self.games)
 
         # Mark configured and incompatible games (instant)
@@ -353,7 +353,7 @@ class MainWindow(QMainWindow):
 
         error = launch_game(game.normalized_title)
         if error:
-            QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.title}':\n\n{error}")
+            QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
 
     def _on_setup(self, game: Game):
         dialog = SetupDialog(game, self)

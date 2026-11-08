@@ -36,6 +36,12 @@ class Game:
     normalized_title: str
     rankings: list[Ranking] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    # Name shown in the UI (games.tsv spelling). `title` stays the identity for saves/prefixes.
+    name: str = ""
+
+    def __post_init__(self):
+        if not self.name:
+            self.name = self.title
 
     @property
     def live_rankings(self) -> list[Ranking]:
@@ -124,6 +130,7 @@ def _load() -> tuple[list[Game], dict[str, Game]]:
                 normalized_title=normalized_title,
                 rankings=rankings,
                 tags=tags,
+                name=entry.get("name", display_title),
             )
             games.append(game)
             games_by_title[normalized_title] = game

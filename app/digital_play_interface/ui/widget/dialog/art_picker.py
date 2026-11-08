@@ -302,7 +302,7 @@ class ArtPickerDialog(QDialog):
         self._start_fetch()
 
     def _setup_ui(self):
-        self.setWindowTitle(f"Choose Art - {self.game.title}")
+        self.setWindowTitle(f"Choose Art - {self.game.name}")
         self.setMinimumSize(720, 550)
         self.resize(750, 600)
         self.setStyleSheet(f"""

@@ -62,7 +62,7 @@ class SetupDialog(QDialog):
         self.game = game
         self._existing_config = get_config(game.normalized_title)
 
-        self.setWindowTitle(f"Setup: {game.title}")
+        self.setWindowTitle(f"Setup: {game.name}")
         self.setMinimumWidth(500)
         self.setModal(True)
 
@@ -74,7 +74,7 @@ class SetupDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
 
-        title_label = QLabel(self.game.title)
+        title_label = QLabel(self.game.name)
         title_label.setStyleSheet(f"font-size: 18px; font-weight: bold; color: {TEXT};")
         layout.addWidget(title_label)
 

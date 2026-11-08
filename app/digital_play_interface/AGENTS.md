@@ -31,11 +31,11 @@ video_game_interface/
 │   │   ├── run.py                       # Orchestrates all scrapers
 │   │   └── utils.py
 │   ├── merge/
-│   │   ├── run.py                       # Combines rankings and deduplicates games; tags games.tsv entries "Selected" (adds missing ones)
+│   │   ├── run.py                       # Combines rankings and deduplicates games; tags games.tsv entries "Selected" (adds missing ones, sets "name" = games.tsv spelling)
 │   │   ├── extra.json                   # Manual additions outside scrapers
 │   │   ├── fix.json                     # Title aliases and corrections
 │   │   └── library.json                 # Database
-│   └── registry.py                      # Game/ranking models with cached lookup (dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
+│   └── registry.py                      # Game/ranking models with cached lookup (Game.name = UI label, Game.title = save/prefix identity; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
 ├── play/                                # Game launching and process management
 │   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass)
 │   ├── launch.py                        # Subprocess execution

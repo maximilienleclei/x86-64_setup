@@ -292,7 +292,7 @@ class GameDetail(QScrollArea):
             return
 
         # Store title for fallback (shown if no logo loads)
-        self.title_label.setText(game.title)
+        self.title_label.setText(game.name)
         self.title_label.hide()  # Will show as fallback if no logo
 
         # Clear previous art
@@ -321,7 +321,7 @@ class GameDetail(QScrollArea):
         if pixmap and not pixmap.isNull():
             self.title_label.hide()
         elif self.current_game:
-            self.title_label.setText(self.current_game.title)
+            self.title_label.setText(self.current_game.name)
             self.title_label.show()
 
     def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:

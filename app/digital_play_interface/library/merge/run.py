@@ -91,46 +91,64 @@ def loose_key(normalized: str) -> str:
     return re.sub(r"[^\w]|_", "", normalized.replace("&", "and"))
 
 
-def clean_display_title(title: str) -> str:
-    title = title.replace("\u2019", "'").replace("\u2018", "'")
-    return re.sub(r"[™®©]", "", title)
+def add_selected(games: dict[str, dict], merges: dict[str, str]) -> None:
+    """Tag every game from games.tsv (personal play list) as Selected, adding missing ones.
 
+    games.tsv titles are the preferred names: matched games get them as "name"
+    (shown in the UI). "display_title" stays untouched since it's the identity
+    for save backups and Proton prefixes.
 
-def add_selected(games: dict[str, dict], merges: dict[str, str], renames: dict[str, str]) -> None:
-    """Tag every game from games.tsv (personal play list) as Selected, adding missing ones."""
+    fix.json merges are only followed when a single games.tsv title maps onto the
+    target; if several do (e.g. Halo 3 / Halo: Reach -> Master Chief Collection),
+    the target is a collection and each listed game gets its own entry.
+    """
     if not SELECTED_FILE.exists():
         return
     log.info("  selected (games.tsv)...")
+
+    with open(SELECTED_FILE, "r", encoding="utf-8-sig", newline="") as f:
+        titles = [(row.get("Game") or "").strip() for row in csv.DictReader(f, delimiter="\t")]
+    titles = [t for t in titles if t]
 
     by_loose = {}
     for normalized in games:
         by_loose.setdefault(loose_key(normalized), normalized)
 
-    matched = added = 0
-    with open(SELECTED_FILE, "r", encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f, delimiter="\t"):
-            original_title = (row.get("Game") or "").strip()
-            if not original_title:
-                continue
-            normalized = normalize_title(original_title)
-            normalized = merges.get(normalized, normalized)
+    def lookup(normalized: str) -> str | None:
+        if normalized in games:
+            return normalized
+        return by_loose.get(loose_key(normalized))
 
-            if normalized not in games:
-                existing = by_loose.get(loose_key(normalized))
-                if existing:
-                    normalized = existing
-                else:
-                    games[normalized] = {
-                        "display_title": clean_display_title(renames.get(normalized, original_title)),
-                        "collections": [],
-                    }
-                    by_loose.setdefault(loose_key(normalized), normalized)
-                    added += 1
-            if SELECTED_TAG not in games[normalized]["collections"]:
-                games[normalized]["collections"].append(SELECTED_TAG)
-                matched += 1
+    # Merge targets claimed by several distinct listed games are collections
+    claims: dict[str, set[str]] = {}
+    for title in titles:
+        normalized = normalize_title(title)
+        if lookup(normalized) is None and normalized in merges:
+            claims.setdefault(merges[normalized], set()).add(normalized)
+    collections = {target for target, srcs in claims.items() if len(srcs) > 1}
 
-    log.info(f"{matched} tagged ({added} new games)")
+    tagged = added = renamed = 0
+    for title in titles:
+        normalized = normalize_title(title)
+        key = lookup(normalized)
+        if key is None and merges.get(normalized) not in (None, *collections):
+            key = lookup(merges[normalized])
+        if key is None:
+            games[normalized] = {"display_title": title, "collections": []}
+            by_loose.setdefault(loose_key(normalized), normalized)
+            key = normalized
+            added += 1
+
+        entry = games[key]
+        if SELECTED_TAG in entry["collections"]:
+            continue  # Listed twice (e.g. remake with the same name) - first name wins
+        entry["collections"].append(SELECTED_TAG)
+        tagged += 1
+        if entry["display_title"] != title:
+            entry["name"] = title
+            renamed += 1
+
+    log.info(f"{tagged} tagged ({added} new games, {renamed} renamed)")
 
 
 def rank_key(rank: int) -> float:
@@ -259,7 +277,7 @@ def main() -> None:
 
         log.info(f"{added} collection tags added")
 
-    add_selected(games, merges, renames)
+    add_selected(games, merges)
 
     # Write output (sorted alphabetically)
     log.info(f"\nTotal games: {len(games)}")
