@@ -8,6 +8,7 @@ import logging
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
+from .image import load_pixmap, load_pixmap_from_data
 from art.util import fetch_hero, fetch_icon, fetch_logo, get_art_path
 
 log = logging.getLogger("ui.interface.art")
@@ -145,7 +146,7 @@ class ArtService(QObject):
 
         path = get_art_path(art_type, normalized_title)
         if path:
-            pixmap = QPixmap(str(path))
+            pixmap = load_pixmap(str(path))
             if not pixmap.isNull():
                 cache.put(game_id, pixmap)
                 signal.emit(game_id, pixmap)
@@ -170,8 +171,8 @@ class ArtService(QObject):
         worker.start()
 
     def _on_worker_finished(self, game_id: int, art_type: str, data: bytes):
-        pixmap = QPixmap()
-        if not pixmap.loadFromData(data):
+        pixmap = load_pixmap_from_data(data)
+        if pixmap.isNull():
             log.warning(f"Failed to decode {art_type} pixmap for game {game_id}")
             return
         self._caches[art_type].put(game_id, pixmap)

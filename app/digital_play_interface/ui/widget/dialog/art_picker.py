@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
+from ...interface.image import load_pixmap_from_data
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
@@ -105,8 +106,7 @@ class ArtOption(QFrame):
 
         self.thumb_label = QLabel()
         self.thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pixmap = QPixmap()
-        pixmap.loadFromData(thumb_data)
+        pixmap = load_pixmap_from_data(thumb_data)
         scaled = pixmap.scaled(
             width, height,
             Qt.AspectRatioMode.KeepAspectRatio,
@@ -268,8 +268,7 @@ class ArtTab(QWidget):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(response.content)
 
-                pixmap = QPixmap()
-                pixmap.loadFromData(response.content)
+                pixmap = load_pixmap_from_data(response.content)
                 self.art_confirmed.emit(pixmap, self.art_type, self._current_search_term)
             else:
                 self.status_label.setText(f"Download failed: {response.status_code}")
