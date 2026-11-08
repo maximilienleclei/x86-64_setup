@@ -83,6 +83,11 @@ def normalize_title(title: str) -> str:
     return title
 
 
+def rank_key(rank: int) -> float:
+    """Sort key for ranks: lower is better, and -1 (dropped off the list) is the worst."""
+    return rank if rank > 0 else float("inf")
+
+
 def get_source_id(filename: str) -> str:
     """Extract source ID from filename (e.g., 'backloggd_avg_rating.json' -> 'backloggd_avg_rating')."""
     return Path(filename).stem
@@ -155,9 +160,9 @@ def main() -> None:
                     break
 
             if existing:
-                # Keep the better (lower) rank
+                # Keep the better (lower) rank; -1 (fell off the list) never beats a real rank
                 idx, old = existing
-                if entry["curr_rank"] < old["curr_rank"]:
+                if rank_key(entry["curr_rank"]) < rank_key(old["curr_rank"]):
                     games[normalized]["collections"][idx] = {
                         "source": source_id,
                         "curr_rank": entry["curr_rank"],
