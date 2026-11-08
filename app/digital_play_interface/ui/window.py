@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QEvent, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
-from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
+from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
 from play.config import has_config, is_installed, get_incompatible_games, set_scanned
@@ -121,24 +121,13 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.splitter.setStyleSheet("QSplitter { background: transparent; }")
-        self.splitter.splitterMoved.connect(lambda *_: central.update())
-        layout.addWidget(self.splitter)
-
+        # Sidebar (fixed width, fits the longest game name) | detail. No divider: the
+        # sidebar's darkening fades out into the detail panel (see HeroBackdrop)
         self.sidebar = Sidebar()
-        self.splitter.addWidget(self.sidebar)
+        layout.addWidget(self.sidebar)
 
         self.game_detail = GameDetail()
-        self.splitter.addWidget(self.game_detail)
-
-        self.splitter.setStretchFactor(0, 0)
-        self.splitter.setStretchFactor(1, 1)
-        self.splitter.setCollapsible(0, False)
-        # The sidebar has a fixed width (fits the longest game name): the divider can't be dragged
-        handle = self.splitter.handle(1)
-        handle.setEnabled(False)
-        handle.setCursor(Qt.CursorShape.ArrowCursor)
+        layout.addWidget(self.game_detail, 1)
 
         self.game_detail.set_backdrop(self.hero_backdrop)
 

@@ -103,6 +103,7 @@ class HeroWidget(QWidget):
 
 # Dim the hero behind the sidebar so the game list stays readable
 SIDEBAR_SCRIM_ALPHA = 170
+SIDEBAR_FADE_WIDTH = 64  # The scrim fades out over this far past the sidebar's right edge
 
 
 class HeroBackdrop(QWidget):
@@ -202,8 +203,15 @@ class HeroBackdrop(QWidget):
         # Scrim behind the sidebar
         if self._scrim_widget is not None:
             scrim = QRect(self._scrim_widget.mapTo(self, QPoint(0, 0)), self._scrim_widget.size())
-            painter.fillRect(scrim,
-                             QColor(bg.red(), bg.green(), bg.blue(), SIDEBAR_SCRIM_ALPHA))
+            c = lambda a: QColor(bg.red(), bg.green(), bg.blue(), a)
+            painter.fillRect(scrim, c(SIDEBAR_SCRIM_ALPHA))
+            # Soft edge instead of a divider line
+            fade = QRect(scrim.right() + 1, scrim.top(), SIDEBAR_FADE_WIDTH, scrim.height())
+            gradient = QLinearGradient(fade.left(), 0, fade.left() + SIDEBAR_FADE_WIDTH, 0)
+            gradient.setColorAt(0, c(SIDEBAR_SCRIM_ALPHA))
+            gradient.setColorAt(0.5, c(SIDEBAR_SCRIM_ALPHA // 3))
+            gradient.setColorAt(1, c(0))
+            painter.fillRect(fade, gradient)
 
         painter.end()
 

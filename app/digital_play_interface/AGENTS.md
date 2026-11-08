@@ -59,7 +59,7 @@ video_game_interface/
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
-│   │   ├── hero.py                      # Large game artwork display
+│   │   ├── hero.py                      # Large game artwork display (window-wide backdrop; darkened behind the sidebar, fading out past its right edge instead of a divider)
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (grow to content, scroll, cool blue tint when focused or hovered)
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
