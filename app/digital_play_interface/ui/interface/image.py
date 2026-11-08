@@ -61,13 +61,3 @@ def load_pixmap_from_data(data: bytes, min_size: int = 0) -> QPixmap:
     buffer.open(QIODevice.OpenModeFlag.ReadOnly)
     reader = QImageReader(buffer)
     return QPixmap.fromImage(_pick_frame(reader, min_size))
-
-
-def pixmap_to_png_bytes(pixmap: QPixmap) -> bytes:
-    """Encode a pixmap as PNG bytes."""
-    data = QByteArray()
-    buffer = QBuffer(data)
-    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    pixmap.save(buffer, "PNG")
-    buffer.close()
-    return bytes(data)
