@@ -171,21 +171,19 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
 
-        btn_row.addStretch()
-        content_layout.addLayout(btn_row)
 
         self._action_buttons = [self.play_btn, self.setup_btn, self.change_cover_btn]
         self._focus_index = 0
 
-        # Gap between buttons and info section
-        content_layout.addSpacing(4)  # Table and backup start 16px below the hero's bottom edge (same as the bottom margin)
-
         # Rankings
         self.rankings_table = RankingsTable()
-        # Right-aligned; a gutter on its right is given up to the scrollbar
+        # One row 16px below the hero: buttons on the left; backup and rank
+        # table right-aligned. A gutter on its right is given up to the scrollbar
         # when the table scrolls, so its columns never move.
         table_row = QHBoxLayout()
         table_row.setSpacing(16)
+        table_row.addLayout(btn_row)
+        table_row.setAlignment(btn_row, Qt.AlignmentFlag.AlignTop)
         table_row.addStretch()
         self.backup_section = BackupSection()
         table_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
