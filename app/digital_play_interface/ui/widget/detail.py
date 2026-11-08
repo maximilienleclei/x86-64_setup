@@ -15,7 +15,7 @@ from ..theme import (
     TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
     PLAY_BTN_STYLE_FOCUSED, SECONDARY_BTN_STYLE_FOCUSED,
 )
-from .hero import HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
+from .hero import HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
 from .rank_table import RankingsTable
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 
@@ -84,6 +84,7 @@ class GameDetail(QScrollArea):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current_game: Game | None = None
+        self._backdrop: HeroBackdrop | None = None
         self._game_configured = False
         self._detail_zone = DetailZone.BUTTONS
 
@@ -92,6 +93,14 @@ class GameDetail(QScrollArea):
 
         self.container = HeroBackgroundWidget()
         self.setWidget(self.container)
+
+        # Transparent so the window-wide hero backdrop shows through
+        self.setStyleSheet(
+            "GameDetail, GameDetail > QWidget, HeroBackgroundWidget, "
+            "QScrollBar:vertical { background: transparent; }"
+        )
+        self.viewport().setAutoFillBackground(False)
+        self.verticalScrollBar().valueChanged.connect(self._on_scrolled)
 
         # Ludusavi indicator overlay
         self.ludusavi_indicator = LudusaviStatusIndicator(self.container)
@@ -169,6 +178,15 @@ class GameDetail(QScrollArea):
 
         content_layout.addStretch()
 
+    def set_backdrop(self, backdrop: HeroBackdrop):
+        """Hero is drawn by a window-wide backdrop behind this panel."""
+        self._backdrop = backdrop
+        backdrop.set_scroll_offset(self.verticalScrollBar().value())
+
+    def _on_scrolled(self, value: int):
+        if self._backdrop:
+            self._backdrop.set_scroll_offset(value)
+
     def set_game(self, game: Game | None):
         self.current_game = game
 
@@ -176,6 +194,8 @@ class GameDetail(QScrollArea):
             self.title_label.clear()
             self.title_label.hide()
             self.container.clear()
+            if self._backdrop:
+                self._backdrop.clear()
             self.rankings_table.set_game(None)
             self.play_btn.hide()
             self.setup_btn.hide()
@@ -188,6 +208,8 @@ class GameDetail(QScrollArea):
 
         # Clear previous art
         self.container.clear()
+        if self._backdrop:
+            self._backdrop.clear()
 
         self.rankings_table.set_game(game)
 
@@ -201,7 +223,8 @@ class GameDetail(QScrollArea):
         self.play_btn.setStyleSheet(get_play_button_style(configured))
 
     def set_hero(self, pixmap: QPixmap):
-        self.container.set_hero(pixmap)
+        if self._backdrop:
+            self._backdrop.set_hero(pixmap)
 
     def set_logo(self, pixmap: QPixmap):
         self.container.set_logo(pixmap)

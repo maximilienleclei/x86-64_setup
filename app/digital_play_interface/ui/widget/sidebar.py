@@ -171,6 +171,13 @@ class Sidebar(QFrame):
         self.setMinimumWidth(250)
         self.setMaximumWidth(400)
 
+        # Transparent so the window-wide hero shows through (dimmed by the backdrop)
+        self.setObjectName("sidebar")
+        self.setStyleSheet(
+            "#sidebar, #sidebar QListWidget, #sidebar QListWidget > QWidget, "
+            "#sidebar QScrollBar:vertical { background: transparent; }"
+        )
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 0)
         layout.setSpacing(8)
@@ -239,6 +246,7 @@ class Sidebar(QFrame):
         self.game_list.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         self.game_list.setItemDelegate(GameItemDelegate(self.game_list))
         self.game_list.setMouseTracking(True)
+        self.game_list.viewport().setAutoFillBackground(False)
         self.game_list.itemClicked.connect(self._on_item_clicked)
         self.game_list.verticalScrollBar().valueChanged.connect(self._on_scroll)
         layout.addWidget(self.game_list)

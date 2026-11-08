@@ -15,7 +15,7 @@ from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, launch_game
-from .widget import Sidebar, GameDetail, LudusaviStatus, FILTER_SEPARATOR_PREFIX
+from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
@@ -87,13 +87,17 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.close)
 
     def _setup_ui(self):
-        central = QWidget()
+        # Hero is painted across the full window width, behind sidebar and detail
+        central = HeroBackdrop()
+        self.hero_backdrop = central
         self.setCentralWidget(central)
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setStyleSheet("QSplitter { background: transparent; }")
+        self.splitter.splitterMoved.connect(lambda *_: central.update())
         layout.addWidget(self.splitter)
 
         self.sidebar = Sidebar()
@@ -106,6 +110,9 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setCollapsible(0, False)
+
+        self.game_detail.set_backdrop(self.hero_backdrop)
+        self.hero_backdrop.set_scrim_widget(self.sidebar)
 
     def _load_games(self):
         self.games = get_all_games()
