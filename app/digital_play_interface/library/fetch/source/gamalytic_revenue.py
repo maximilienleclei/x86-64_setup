@@ -21,6 +21,12 @@ def scrape(page) -> list[dict]:
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     time.sleep(5)
 
+    # Gamalytic paywalled the Revenue column: the sort is silently ignored and the
+    # list falls back to copies-sold order. Refuse to save that as a revenue ranking.
+    if page.query_selector('[role="gridcell"][data-field="revenue"] a[aria-label*="Upgrade"]'):
+        print("ABORT: Gamalytic Revenue column is locked (needs Starter/Pro plan); not saving.")
+        return []
+
     all_rows = []
     seen_titles = set()
     page_num = 0
