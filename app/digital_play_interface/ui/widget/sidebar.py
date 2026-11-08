@@ -15,7 +15,7 @@ from save.dropbox import SyncStatus
 from ..theme import (
     SOURCES, get_source_color, get_source_name,
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
-    TEXT_SELECTED, TEXT_SELECTED_INSTALLED,
+    TEXT_UNSELECTED, TEXT_UNSELECTED_INSTALLED,
     ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
     SIDEBAR_ICON_SIZE,
@@ -128,8 +128,8 @@ class GameItemDelegate(QStyledItemDelegate):
         is_configured = index.data(CONFIGURED_ROLE)
         if is_incompatible:
             text_color = TEXT_INCOMPATIBLE
-        elif SELECTED_TAG in game.tags:
-            text_color = TEXT_SELECTED_INSTALLED if is_installed else TEXT_SELECTED
+        elif SELECTED_TAG not in game.tags:
+            text_color = TEXT_UNSELECTED_INSTALLED if is_installed else TEXT_UNSELECTED
         elif is_installed:
             text_color = TEXT
         elif is_configured:

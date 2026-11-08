@@ -67,7 +67,7 @@ video_game_interface/
 │   ├── window.py                        # MainWindow coordinator
 │   └── theme.py                         # Stylesheet
 ├── venv/                                # gitignored
-├── games.tsv                            # Personal play list (Game column); merged in as "Selected" tag (green in sidebar). Rerun library/merge/run.py after editing
+├── games.tsv                            # Personal play list (Game column); merged in as "Selected" tag (non-selected games are green in sidebar). Rerun library/merge/run.py after editing
 ├── main.py
 └── run.sh                               # Launcher (exits/starts on game start/exit)
 ```
