@@ -2,7 +2,7 @@
 
 import math
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QPoint
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
@@ -53,13 +53,17 @@ _RANK_FILTERS = {
 
 
 class DropDownComboBox(QComboBox):
-    """ComboBox that always shows popup below."""
+    """ComboBox whose popup drops down below it.
 
-    def showPopup(self):
-        super().showPopup()
-        popup = self.view().window()
-        pos = self.mapToGlobal(QPoint(0, self.height()))
-        popup.move(pos)
+    `combobox-popup: 0` (in the stylesheet) makes Qt place the list below the box
+    itself. Fusion's default centres the list on the current item, which on Wayland
+    (window position unknown to Qt) got clamped/cropped when not fullscreen. Moving
+    the popup after showing it doesn't work on Wayland either.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMaxVisibleItems(40)
 
 
 class GameItemDelegate(QStyledItemDelegate):
@@ -524,6 +528,7 @@ class Sidebar(QFrame):
         if highlighted:
             self.source_filter.setStyleSheet(f"""
                 QComboBox {{
+                    combobox-popup: 0;
                     background-color: {BACKGROUND_HOVER};
                     color: {TEXT};
                     border: 1px solid {ACCENT};

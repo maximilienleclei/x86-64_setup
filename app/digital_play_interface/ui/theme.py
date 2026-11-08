@@ -255,6 +255,7 @@ QLineEdit::placeholder {{
 }}
 
 QComboBox {{
+    combobox-popup: 0;
     background-color: {BACKGROUND_LIGHT};
     color: {TEXT};
     border: 1px solid {BORDER};
