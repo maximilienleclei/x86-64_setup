@@ -3,7 +3,7 @@
 import math
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer
-from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush
+from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QLinearGradient
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
@@ -28,6 +28,7 @@ SCROLL_DEBOUNCE_MS = 150
 DATE_WIDTH_SAMPLE = "0000-00-00"  # Date column width (YYYY-MM-DD)
 DATE_GAP = 8  # Between the date and the icon (same as icon -> name)
 DOTS_DATE_GAP = 6  # Between the rank dots and the date
+HIGHLIGHT_FADE_START = 0.5  # Row highlights fade out linearly from this fraction of the row to its end
 NAME_GAP = 8  # Between the icon and the name
 NAME_END_PADDING = 8  # After the longest name
 
@@ -84,9 +85,9 @@ class GameItemDelegate(QStyledItemDelegate):
 
         if option.state & QStyle.StateFlag.State_Selected:
             color = BACKGROUND_SELECTED if self._sidebar_focused else BACKGROUND_SELECTED_UNFOCUSED
-            painter.fillRect(option.rect, QColor(color))
+            self._fill_highlight(painter, option.rect, QColor(color))
         elif option.state & QStyle.StateFlag.State_MouseOver:
-            painter.fillRect(option.rect, QColor(BACKGROUND_HOVER))
+            self._fill_highlight(painter, option.rect, QColor(BACKGROUND_HOVER))
 
         game = index.data(Qt.ItemDataRole.UserRole)
         if not game:
@@ -154,6 +155,17 @@ class GameItemDelegate(QStyledItemDelegate):
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
 
         painter.restore()
+
+    @staticmethod
+    def _fill_highlight(painter: QPainter, rect: QRect, color: QColor):
+        """Row highlight: solid over the left half, then a linear fade to nothing at the right."""
+        fade_x = rect.left() + int(rect.width() * HIGHLIGHT_FADE_START)
+        gradient = QLinearGradient(fade_x, 0, rect.left() + rect.width(), 0)
+        gradient.setColorAt(0, color)
+        transparent = QColor(color)
+        transparent.setAlpha(0)
+        gradient.setColorAt(1, transparent)
+        painter.fillRect(rect, gradient)
 
     @staticmethod
     def name_offset(metrics) -> int:
