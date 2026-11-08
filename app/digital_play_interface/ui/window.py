@@ -34,7 +34,6 @@ SYNC_STATE_TO_STATUS = {
     SyncState.CONFLICT: LudusaviStatus.CONFLICT,
 }
 
-FULLSCREEN_EXIT_MAXIMIZE_DELAY_MS = 50
 
 class _InstalledScanWorker(QThread):
     """Scan is_installed() for all games off the main thread."""
@@ -94,18 +93,15 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F11"), self, activated=self._toggle_fullscreen)
 
     def _toggle_fullscreen(self):
+        WS = Qt.WindowState
         if self.isFullScreen():
-            # Leave fullscreen into maximized (same as dragging the title bar to the
-            # top of the screen), so the window fills the screen minus the taskbar
-            # KWin ignores a direct fullscreen->maximized switch, so do it in two steps
-            self.setWindowState(Qt.WindowState.WindowNoState)
-            QTimer.singleShot(FULLSCREEN_EXIT_MAXIMIZE_DELAY_MS, self._maximize_after_fullscreen)
+            # Only the fullscreen flag is dropped; maximized was set on entry, so
+            # KWin goes straight to maximized (fills the screen minus the taskbar)
+            # without passing through the old windowed geometry.
+            self.setWindowState(WS.WindowMaximized)
         else:
-            self.setWindowState(Qt.WindowState.WindowFullScreen)
-
-    def _maximize_after_fullscreen(self):
-        if not self.isFullScreen():
-            self.setWindowState(Qt.WindowState.WindowMaximized)
+            # Maximized underneath fullscreen, so exiting lands in maximized
+            self.setWindowState(WS.WindowMaximized | WS.WindowFullScreen)
 
     def _setup_ui(self):
         # Hero is painted across the full window width, behind sidebar and detail
