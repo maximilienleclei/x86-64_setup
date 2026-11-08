@@ -3,24 +3,32 @@
 Grows up to the height of its content and scrolls internally when there isn't
 enough room, so the detail panel never scrolls. Widens to the right by the
 scrollbar's width only while it scrolls (paired with a gutter in the detail
-panel), so the columns never move. Can take controller/keyboard focus: outlined,
-and Up/Down scroll it a row at a time.
+panel), so the columns never move. Can take controller/keyboard focus (Up/Down
+scroll it a row at a time). Focused or hovered, it lights up: a soft glow that
+slowly breathes around it, a thin cool-white border and a brighter header.
 """
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
-
-from ..theme import TEXT
+from PyQt6.QtCore import QEasingCurve, Qt, QVariantAnimation, pyqtSignal
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QHeaderView, QSizePolicy, QTableWidget
 
 _STYLE = """
     QTableWidget::item {{ padding: 0px; margin: 0px; }}
-    QHeaderView::section {{ padding: 0px 2px; background-color: rgba(45, 45, 45, 200); }}
+    QHeaderView::section {{ padding: 0px 2px; background-color: {header}; }}
     QTableWidget, QTableWidget > QWidget {{
         alternate-background-color: rgba(45, 45, 45, 170);
         background-color: rgba(26, 26, 26, 140);
     }}
-    QTableWidget {{ border: 1px solid {border}; }}
+    QTableWidget {{ border: 1px solid {border}; border-radius: 3px; }}
 """
+HEADER = "rgba(45, 45, 45, 200)"
+HEADER_LIT = "rgba(70, 82, 100, 225)"
+BORDER_LIT = "rgba(190, 215, 255, 150)"
+
+GLOW_COLOR = (140, 185, 255)  # Cool white-blue, next to the Play button's green glow
+GLOW_PULSE_MS = 2200          # One slow breath in and out
+GLOW_BLUR = (14, 26)
+GLOW_ALPHA = (70, 150)
 
 
 class InfoTable(QTableWidget):
@@ -33,6 +41,16 @@ class InfoTable(QTableWidget):
         self._base_width = sum(widths)
         self._widths = list(widths)
         self._focused = False
+        self._hovered = False
+        self._glow: QGraphicsDropShadowEffect | None = None
+        self._pulse = QVariantAnimation(self)
+        self._pulse.setDuration(GLOW_PULSE_MS)
+        self._pulse.setStartValue(0.0)
+        self._pulse.setKeyValueAt(0.5, 1.0)
+        self._pulse.setEndValue(0.0)
+        self._pulse.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self._pulse.setLoopCount(-1)
+        self._pulse.valueChanged.connect(self._on_pulse)
 
         self.setColumnCount(len(headers))
         self.setHorizontalHeaderLabels(headers)
@@ -69,10 +87,48 @@ class InfoTable(QTableWidget):
     def set_focused(self, focused: bool):
         if focused != self._focused:
             self._focused = focused
-            self._apply_style()
+            self._update_highlight()
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self._update_highlight()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self._update_highlight()
+        super().leaveEvent(event)
+
+    @property
+    def lit(self) -> bool:
+        return self._focused or self._hovered
+
+    def _update_highlight(self):
+        self._apply_style()
+        if self.lit and self._glow is None:
+            self._glow = QGraphicsDropShadowEffect(self)
+            self._glow.setOffset(0, 0)
+            self.setGraphicsEffect(self._glow)
+            self._on_pulse(0.0)
+            self._pulse.start()
+        elif not self.lit and self._glow is not None:
+            self._pulse.stop()
+            self.setGraphicsEffect(None)  # Deletes the effect
+            self._glow = None
+
+    def _on_pulse(self, t):
+        if self._glow is None:
+            return
+        t = float(t)
+        self._glow.setBlurRadius(GLOW_BLUR[0] + (GLOW_BLUR[1] - GLOW_BLUR[0]) * t)
+        self._glow.setColor(QColor(*GLOW_COLOR, int(GLOW_ALPHA[0] + (GLOW_ALPHA[1] - GLOW_ALPHA[0]) * t)))
 
     def _apply_style(self):
-        self.setStyleSheet(_STYLE.format(border=TEXT if self._focused else "transparent"))
+        lit = self.lit
+        self.setStyleSheet(_STYLE.format(
+            border=BORDER_LIT if lit else "transparent",
+            header=HEADER_LIT if lit else HEADER,
+        ))
 
     def scroll_rows(self, delta: int):
         """Scroll by whole rows (Up/Down while focused)."""

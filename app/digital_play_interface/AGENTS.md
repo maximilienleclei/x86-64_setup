@@ -60,7 +60,7 @@ video_game_interface/
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
 │   │   ├── hero.py                      # Large game artwork display
-│   │   ├── info_table.py                # Shared format of the rank and backup tables (grow to content, scroll, focus outline)
+│   │   ├── info_table.py                # Shared format of the rank and backup tables (grow to content, scroll, breathing glow when focused or hovered)
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
 │   │   ├── dropbox_status.py            # Dropbox sync status dot, drawn at the very left of the backup table's header

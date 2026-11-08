@@ -222,3 +222,19 @@ def test_no_rankings_skips_rank_table(detail):
     d.focus_next_button()
     assert d._focused_btn is d.backup_section
     assert d.focus_next_button() is False
+
+
+def test_tables_light_up_when_focused_or_hovered(detail):
+    from PyQt6.QtCore import QEvent, QPointF
+    from PyQt6.QtGui import QEnterEvent
+    d = detail
+    _with_tables(d)
+    t = d.rankings_table
+    assert not t.lit and t.graphicsEffect() is None
+    pos = QPointF(5, 5)
+    QApplication.sendEvent(t, QEnterEvent(pos, pos, pos))
+    assert t.lit and t.graphicsEffect() is not None  # Glow on hover
+    QApplication.sendEvent(t, QEvent(QEvent.Type.Leave))
+    assert not t.lit and t.graphicsEffect() is None
+    d._set_focus_button(t)
+    assert t.lit and t.graphicsEffect() is not None  # And on controller/keyboard focus
