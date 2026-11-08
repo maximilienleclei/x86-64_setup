@@ -441,6 +441,15 @@ class Sidebar(QFrame):
 
     # --- controller highlight ---
 
+    def set_search_highlighted(self, highlighted: bool):
+        """Controller/keyboard focus on the search box (A/Enter to type)."""
+        if highlighted:
+            self.search_box.setStyleSheet(
+                f"QLineEdit {{ background-color: {BACKGROUND_HOVER}; border: 1px solid {ACCENT}; }}"
+            )
+        else:
+            self.search_box.setStyleSheet("")
+
     def set_filter_highlighted(self, highlighted: bool):
         if highlighted:
             self.source_filter.setStyleSheet(f"""

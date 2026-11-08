@@ -151,3 +151,45 @@ def test_holding_a_direction_keeps_the_page_until_release(ui):
     assert loads == []  # Page stays on the starting game while held
     QTest.keyRelease(lst, Qt.Key.Key_Down)
     assert loads == [2]
+
+
+def test_search_box_reachable_with_arrows(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    lst = sidebar.game_list
+    lst.setFocus()
+    lst.setCurrentRow(0)
+    _key(win, Qt.Key.Key_Up)
+    assert nav._sidebar_zone == SidebarZone.FILTER
+    _key(win, Qt.Key.Key_Up)
+    assert nav._sidebar_zone == SidebarZone.SEARCH
+    _key(win, Qt.Key.Key_Return)  # Start typing
+    assert sidebar.search_box.hasFocus()
+    QTest.keyClicks(sidebar.search_box, "b")
+    assert sidebar.search_box.text() == "b"
+    assert sidebar.game_list.count() == 1  # Filtered
+    _key(win, Qt.Key.Key_Left)  # Text key: moves the cursor, doesn't navigate
+    assert nav._sidebar_zone == SidebarZone.SEARCH
+    _key(win, Qt.Key.Key_Return)  # Done typing -> results
+    assert nav._sidebar_zone == SidebarZone.LIST and lst.hasFocus()
+    _key(win, Qt.Key.Key_Right)
+    assert nav.current_focus == FocusPanel.DETAIL
+    sidebar.search_box.clear()
+
+
+def test_down_and_escape_leave_the_search_box(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    nav._set_sidebar_zone(SidebarZone.SEARCH)
+    _key(win, Qt.Key.Key_Return)
+    assert sidebar.search_box.hasFocus()
+    _key(win, Qt.Key.Key_Down)
+    assert nav._sidebar_zone == SidebarZone.FILTER and not sidebar.search_box.hasFocus()
+    nav._set_sidebar_zone(SidebarZone.SEARCH)
+    _key(win, Qt.Key.Key_Return)
+    _key(win, Qt.Key.Key_Escape)
+    assert nav._sidebar_zone == SidebarZone.LIST and sidebar.game_list.hasFocus()

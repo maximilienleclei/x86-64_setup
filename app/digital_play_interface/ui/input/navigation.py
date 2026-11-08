@@ -25,6 +25,7 @@ class FocusPanel(Enum):
 
 class SidebarZone(Enum):
     """Sub-focus zones within the sidebar, top to bottom."""
+    SEARCH = auto()
     FILTER = auto()
     LIST = auto()
 
@@ -34,7 +35,8 @@ class NavigationManager(QObject):
     Enter = A, Escape = B).
 
     SIDEBAR: d-pad up/down scrolls the game list, left scrolls back to its top.
-             At the top of the list, up moves focus to the Filter dropdown.  A on Filter
+             At the top of the list, up moves focus to the Filter dropdown, then
+             the search box (A starts typing; Enter/Down/B leave it).  A on Filter
              opens the popup; up/down scrolls it; A selects; B cancels.
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
@@ -125,7 +127,7 @@ class NavigationManager(QObject):
     # --- keyboard ---
     # Arrow keys, Enter and Escape drive the same navigation as the d-pad, A and B.
     # Filtered app-wide while the main window is active; left alone while a dialog
-    # or another popup is open, and Left/Right/Enter stay with a focused text field
+    # or another popup is open, and Left/Right stay with a focused text field
     # holding text (the search box) so editing works.
 
     _KEY_ACTIONS = {
@@ -137,7 +139,8 @@ class NavigationManager(QObject):
         Qt.Key.Key_Enter: GamepadAction.SELECT,
         Qt.Key.Key_Escape: GamepadAction.BACK,
     }
-    _TEXT_KEYS = {Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Return, Qt.Key.Key_Enter}
+    # Keys left to a text field holding text (Enter isn't: it finishes typing the search)
+    _TEXT_KEYS = {Qt.Key.Key_Left, Qt.Key.Key_Right}
     _DIRECTION_KEYS = {Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right}
 
     def _keyboard_applies(self, key) -> bool:
@@ -225,6 +228,9 @@ class NavigationManager(QObject):
         self._sidebar_zone = zone
         if self._sidebar:
             self._sidebar.set_filter_highlighted(zone == SidebarZone.FILTER)
+            self._sidebar.set_search_highlighted(zone == SidebarZone.SEARCH)
+            if old == SidebarZone.SEARCH and self._sidebar_list:
+                self._sidebar_list.setFocus()  # Done typing: keys back to navigation
             # Dim the game list selection when focus leaves LIST
             self._sidebar.set_sidebar_focused(zone == SidebarZone.LIST)
 
@@ -277,7 +283,9 @@ class NavigationManager(QObject):
                 self._set_sidebar_zone(SidebarZone.FILTER)
             else:
                 self._scroll_sidebar(-1)
-        # FILTER + UP: do nothing (already at top)
+        elif self._sidebar_zone == SidebarZone.FILTER:
+            self._set_sidebar_zone(SidebarZone.SEARCH)
+        # SEARCH + UP: do nothing (already at top)
 
     def _nav_down(self):
         if self._panel == FocusPanel.DETAIL:
@@ -288,7 +296,9 @@ class NavigationManager(QObject):
         if self._panel != FocusPanel.SIDEBAR:
             return
 
-        if self._sidebar_zone == SidebarZone.FILTER:
+        if self._sidebar_zone == SidebarZone.SEARCH:
+            self._set_sidebar_zone(SidebarZone.FILTER)
+        elif self._sidebar_zone == SidebarZone.FILTER:
             self._set_sidebar_zone(SidebarZone.LIST)
         else:
             self._scroll_sidebar(1)
@@ -341,6 +351,15 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.FILTER:
                 self._open_filter_popup()
+            elif self._sidebar_zone == SidebarZone.SEARCH and self._sidebar:
+                box = self._sidebar.search_box
+                if box.hasFocus():
+                    self._set_sidebar_zone(SidebarZone.LIST)  # Enter: done typing, on to the results
+                else:
+                    box.setFocus()  # Start typing
+                    box.selectAll()
+            elif self._search_has_focus():
+                self._sidebar_list.setFocus()  # Clicked into the search box: Enter finishes typing
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.activate_focused()
 
@@ -450,3 +469,8 @@ class NavigationManager(QObject):
             self.set_focus(FocusPanel.SIDEBAR)
         elif self._sidebar_zone != SidebarZone.LIST:
             self._set_sidebar_zone(SidebarZone.LIST)
+        elif self._search_has_focus():
+            self._sidebar_list.setFocus()
+
+    def _search_has_focus(self) -> bool:
+        return bool(self._sidebar and self._sidebar_list and self._sidebar.search_box.hasFocus())
