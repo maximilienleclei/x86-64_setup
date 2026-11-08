@@ -7,7 +7,7 @@ from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QLinearGradien
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
-    QHBoxLayout, QScrollBar,
+    QHBoxLayout, QScrollBar, QWidget,
 )
 
 from library import Game
@@ -31,6 +31,10 @@ DOTS_DATE_GAP = 6  # Between the rank dots and the date
 HIGHLIGHT_FADE_START = 0.5  # Row highlights fade out linearly from this fraction of the row to its end
 NAME_GAP = 8  # Between the icon and the name
 NAME_END_PADDING = 8  # After the longest name
+LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
+FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
+SCROLLBAR_HANDLE = "#6a6a6a"
+SCROLLBAR_HANDLE_HOVER = "#8a8a8a"
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -214,23 +218,28 @@ class Sidebar(QFrame):
         self.setStyleSheet(
             "#sidebar, #sidebar QListWidget, #sidebar QListWidget > QWidget, "
             "#sidebar QScrollBar:vertical { background: transparent; }"
+            # Lighter handle than the theme's, so it reads over the hero
+            f"#sidebar QScrollBar::handle:vertical {{ background-color: {SCROLLBAR_HANDLE}; }}"
+            f"#sidebar QScrollBar::handle:vertical:hover {{ background-color: {SCROLLBAR_HANDLE_HOVER}; }}"
         )
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 0)
+        # The list (with its scrollbar) hugs the window's left edge more closely
+        # than the search box and filter, which are indented by FIELD_INDENT
+        layout.setContentsMargins(LIST_LEFT_MARGIN, 8, 8, 0)
         layout.setSpacing(8)
 
         # Search
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search games...")
         self.search_box.textChanged.connect(self._rebuild_list)
-        layout.addWidget(self.search_box)
+        layout.addLayout(self._indented(self.search_box))
 
         # Source filter
         self.source_filter = DropDownComboBox()
         self._populate_filter_dropdown()
         self.source_filter.currentIndexChanged.connect(self._on_filter_changed)
-        layout.addWidget(self.source_filter)
+        layout.addLayout(self._indented(self.source_filter))
 
         # Game list
         self.game_list = QListWidget()
@@ -257,6 +266,13 @@ class Sidebar(QFrame):
         list_row.addWidget(self.list_scrollbar)
         list_row.addWidget(self.game_list, 1)
         layout.addLayout(list_row)
+
+    @staticmethod
+    def _indented(widget: QWidget) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setContentsMargins(FIELD_INDENT, 0, 0, 0)
+        row.addWidget(widget)
+        return row
 
     def _sync_scrollbar_range(self, minimum: int, maximum: int):
         inner = self.game_list.verticalScrollBar()
