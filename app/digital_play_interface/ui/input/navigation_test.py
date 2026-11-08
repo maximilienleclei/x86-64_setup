@@ -89,3 +89,14 @@ def test_search_box_keeps_left_right(ui):
     _key(win, Qt.Key.Key_Left)
     assert sidebar.search_box.cursorPosition() == 1
     assert nav.current_focus == FocusPanel.SIDEBAR
+
+
+def test_right_works_while_empty_search_box_has_focus(ui):
+    """At startup Qt focuses the (empty) search box; arrows must still navigate."""
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.search_box.clear()
+    sidebar.search_box.setFocus()
+    _key(win, Qt.Key.Key_Right)
+    assert nav.current_focus == FocusPanel.DETAIL

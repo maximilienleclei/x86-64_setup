@@ -107,7 +107,7 @@ class NavigationManager(QObject):
     # Arrow keys, Enter and Escape drive the same navigation as the d-pad, A and B.
     # Filtered app-wide while the main window is active; left alone while a dialog
     # or another popup is open, and Left/Right/Enter stay with a focused text field
-    # (the search box) so typing works.
+    # holding text (the search box) so editing works.
 
     _KEY_ACTIONS = {
         Qt.Key.Key_Up: GamepadAction.UP,
@@ -130,8 +130,10 @@ class NavigationManager(QObject):
         if app.activeWindow() is not self.parent():
             return False
         focus = app.focusWidget()
-        if isinstance(focus, (QLineEdit, QAbstractSpinBox)) and key in self._TEXT_KEYS:
-            return False
+        if key in self._TEXT_KEYS and (
+            (isinstance(focus, QLineEdit) and focus.text()) or isinstance(focus, QAbstractSpinBox)
+        ):
+            return False  # Editing text (an empty search box has nothing to edit)
         return True
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:

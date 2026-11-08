@@ -190,6 +190,9 @@ class MainWindow(QMainWindow):
             self.sidebar.select_game(initial_game)
             self._on_game_selected(initial_game)
 
+        # Keyboard focus on the game list, not the search box Qt would pick first
+        self.sidebar.game_list.setFocus()
+
         log.info(f"Loaded {len(self.games)} games")
 
     def _connect_signals(self):
