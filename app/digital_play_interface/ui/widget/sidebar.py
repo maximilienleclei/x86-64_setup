@@ -34,6 +34,7 @@ NAME_GAP = 8  # Between the icon and the name
 NAME_END_PADDING = 8  # After the longest name
 SIDEBAR_MAX_WIDTH = 538  # Longer names are elided (leaves the detail panel room in a 1280px window)
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
+FIELD_WIDTH_SHARE = 0.575  # Search box and filter width, fraction of their row (half, +15%)
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
 SCROLLBAR_HANDLE = "#6a6a6a"
 SCROLLBAR_HANDLE_HOVER = "#8a8a8a"
@@ -283,10 +284,12 @@ class Sidebar(QFrame):
         row = QHBoxLayout()
         row.setContentsMargins(FIELD_INDENT, 0, 0, 0)
         row.setSpacing(0)
-        # Half the sidebar's width: the rest of the top is room for the game's
-        # logo (it may reach into the sidebar, see hero.LOGO_SIDEBAR_REACH)
-        row.addWidget(widget, 1)
-        row.addStretch(1)
+        # FIELD_WIDTH_SHARE of the sidebar's width: the rest of the top is room
+        # for the game's logo (it may reach into the sidebar, see
+        # hero.LOGO_SIDEBAR_REACH)
+        share = round(FIELD_WIDTH_SHARE * 100)
+        row.addWidget(widget, share)
+        row.addStretch(100 - share)
         return row
 
     def _sync_scrollbar_range(self, minimum: int, maximum: int):
