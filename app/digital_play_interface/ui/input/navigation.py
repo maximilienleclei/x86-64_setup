@@ -14,7 +14,9 @@ log = logging.getLogger("ui.input.navigation")
 # in case a release never arrives (e.g. the window lost focus mid-hold); it must be
 # longer than any key repeat delay, or the page would load mid-hold.
 SCROLL_SETTLE_MS = 1500
-TO_TOP_MS = 1000         # Left in the game list: scroll back to the top in this time
+# Left in the game list: scroll back to the top at a constant speed (the whole
+# 1212-game list in ~1.9 s)
+TO_TOP_ROWS_PER_SEC = 650
 TO_TOP_FRAME_MS = 16
 
 
@@ -436,9 +438,9 @@ class NavigationManager(QObject):
             self._jump_to_top()
 
     def _jump_to_top(self):
-        """Left in the game list: scroll back up to the first game in TO_TOP_MS,
-        however far down we are, highlighting the games on the way (like holding Up,
-        just faster the further it has to go). The page loads once at the top."""
+        """Left in the game list: scroll back up to the first game at a constant
+        TO_TOP_ROWS_PER_SEC, highlighting the games on the way (like holding Up, just
+        faster). The page loads once at the top."""
         lst = self._sidebar_list
         if not lst or lst.count() == 0 or lst.currentRow() == 0:
             return
@@ -453,11 +455,11 @@ class NavigationManager(QObject):
         if not lst:
             self._stop_scroll_to_top()
             return
-        done = min(1.0, self._to_top_clock.elapsed() / TO_TOP_MS)
-        target = round(self._to_top_from * (1.0 - done))
+        travelled = int(self._to_top_clock.elapsed() * TO_TOP_ROWS_PER_SEC / 1000)
+        target = max(0, self._to_top_from - travelled)
         if target < lst.currentRow():
             self._scroll_sidebar(target - lst.currentRow(), auto=True)
-        if done >= 1.0 or lst.currentRow() <= 0:
+        if lst.currentRow() <= 0:
             self._stop_scroll_to_top()
             self._on_direction_released()  # Arrived: like letting go of Up
 
