@@ -93,6 +93,8 @@ class GameDetail(QScrollArea):
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Never scroll the panel itself; the rank table scrolls internally
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         self.container = HeroBackgroundWidget()
         self.setWidget(self.container)
@@ -179,7 +181,7 @@ class GameDetail(QScrollArea):
 
         # Rankings
         self.rankings_table = RankingsTable()
-        content_layout.addWidget(self.rankings_table)
+        content_layout.addWidget(self.rankings_table, 1)
 
         content_layout.addStretch()
 

@@ -2,7 +2,7 @@
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QTableWidget, QTableWidgetItem, QHeaderView
+from PyQt6.QtWidgets import QTableWidget, QTableWidgetItem, QHeaderView, QSizePolicy
 
 from library import Game
 from ..theme import get_source_name, get_source_color, TEXT_SECONDARY
@@ -12,8 +12,12 @@ class RankingsTable(QTableWidget):
     """Table displaying game rankings across all sources.
 
     Columns: Rank, Change, Source (in that order).
-    Sizes itself to fit all content - no internal scrolling.
+    Grows up to the height of its content and scrolls internally
+    when there isn't enough room, so the detail panel never scrolls.
     """
+
+    _BASE_WIDTH = 215
+    _MIN_ROWS = 3
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -24,7 +28,8 @@ class RankingsTable(QTableWidget):
         self.setColumnWidth(0, 40)   # Rank
         self.setColumnWidth(1, 35)   # Delta
         self.setColumnWidth(2, 140)  # Source
-        self.setFixedWidth(215)
+        self.setFixedWidth(self._BASE_WIDTH)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
 
         self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.horizontalHeader().setStretchLastSection(False)
@@ -45,18 +50,17 @@ class RankingsTable(QTableWidget):
         self.setShowGrid(False)
         self.setAlternatingRowColors(True)
 
-        # Disable scrollbars - table will size to content
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Scroll vertically inside the table when it doesn't fit
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-
-        # Make sure table sizes to content
-        self.setSizeAdjustPolicy(QTableWidget.SizeAdjustPolicy.AdjustToContents)
+        self.setVerticalScrollMode(QTableWidget.ScrollMode.ScrollPerPixel)
 
     def set_game(self, game: Game | None):
         self.setRowCount(0)
 
         if not game or not game.rankings:
-            self.setFixedHeight(0)
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(0)
             return
 
         # Sort by rank, putting fallen-off games (-1) at the bottom
@@ -104,14 +108,26 @@ class RankingsTable(QTableWidget):
         self._update_height()
 
     def _update_height(self):
-        """Set fixed height to fit all rows without scrolling."""
+        """Allow growing up to the full content height; scroll below that."""
         if self.rowCount() == 0:
-            self.setFixedHeight(0)
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(0)
             return
 
-        # Calculate total height: header + all rows
         header_height = self.horizontalHeader().height()
-        row_height = self.rowHeight(0) if self.rowCount() > 0 else 30
-        total_height = header_height + (row_height * self.rowCount()) + 2  # +2 for border
+        row_height = self.rowHeight(0)
+        rows = self.rowCount()
+        self.setMaximumHeight(header_height + row_height * rows + 2)  # +2 for border
+        self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS) + 2)
+        self._update_width()
+        self.verticalScrollBar().setValue(0)
 
-        self.setFixedHeight(total_height)
+    def _update_width(self):
+        """Widen by the scrollbar's width only while it's needed."""
+        needs_scroll = self.height() < self.maximumHeight()
+        extra = self.verticalScrollBar().sizeHint().width() if needs_scroll else 0
+        self.setFixedWidth(self._BASE_WIDTH + extra)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_width()
