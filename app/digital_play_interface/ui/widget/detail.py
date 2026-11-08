@@ -129,7 +129,7 @@ class GameDetail(QScrollArea):
         main_layout.addWidget(self.content_overlay, 1)
 
         content_layout = QVBoxLayout(self.content_overlay)
-        content_layout.setContentsMargins(16, 16, 16, 16)
+        content_layout.setContentsMargins(16, 16, 4, 16)  # Right: table gutter adds 12
         content_layout.setSpacing(12)
 
         # Title label (fallback when no logo available)
@@ -181,9 +181,26 @@ class GameDetail(QScrollArea):
 
         # Rankings
         self.rankings_table = RankingsTable()
-        content_layout.addWidget(self.rankings_table, 1, Qt.AlignmentFlag.AlignRight)
+        # Right-aligned; a gutter on its right is given up to the scrollbar
+        # when the table scrolls, so its columns never move.
+        table_row = QHBoxLayout()
+        table_row.addStretch()
+        table_row.addWidget(self.rankings_table)
+        self._table_gutter = QSpacerItem(
+            self.rankings_table.scrollbar_width(), 0,
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum,
+        )
+        table_row.addSpacerItem(self._table_gutter)
+        self._table_row = table_row
+        self.rankings_table.scrollbar_shown.connect(self._on_table_scrollbar_shown)
+        content_layout.addLayout(table_row, 1)
 
         content_layout.addStretch()
+
+    def _on_table_scrollbar_shown(self, shown: bool):
+        width = 0 if shown else self.rankings_table.scrollbar_width()
+        self._table_gutter.changeSize(width, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        self._table_row.invalidate()
 
     def set_backdrop(self, backdrop: HeroBackdrop):
         """Hero is drawn by a window-wide backdrop behind this panel."""

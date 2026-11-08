@@ -1,6 +1,6 @@
 """Rankings table showing game rankings across sources."""
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QTableWidget, QTableWidgetItem, QHeaderView, QSizePolicy
 
@@ -15,6 +15,8 @@ class RankingsTable(QTableWidget):
     Grows up to the height of its content and scrolls internally
     when there isn't enough room, so the detail panel never scrolls.
     """
+
+    scrollbar_shown = pyqtSignal(bool)
 
     _BASE_WIDTH = 215
     _MIN_ROWS = 3
@@ -32,11 +34,7 @@ class RankingsTable(QTableWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
 
         self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        # Constant width (room for a scrollbar is always reserved) so the
-        # table's edges line up whether or not it scrolls; the Source column
-        # stretches into that room when there's no scrollbar.
-        self.horizontalHeader().setStretchLastSection(True)
-        self.setFixedWidth(self._BASE_WIDTH + self.verticalScrollBar().sizeHint().width())
+        self.horizontalHeader().setStretchLastSection(False)
 
         self.verticalHeader().setVisible(False)
 
@@ -123,4 +121,21 @@ class RankingsTable(QTableWidget):
         rows = self.rowCount()
         self.setMaximumHeight(header_height + row_height * rows + 2)  # +2 for border
         self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS) + 2)
+        self._update_width()
         self.verticalScrollBar().setValue(0)
+
+    def scrollbar_width(self) -> int:
+        return self.verticalScrollBar().sizeHint().width()
+
+    def _update_width(self):
+        """Widen to the right by the scrollbar's width only while it's needed,
+        so the columns stay in place whether or not the table scrolls."""
+        needs_scroll = self.height() < self.maximumHeight()
+        width = self._BASE_WIDTH + (self.scrollbar_width() if needs_scroll else 0)
+        if width != self.width():
+            self.setFixedWidth(width)
+            self.scrollbar_shown.emit(needs_scroll)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_width()
