@@ -141,8 +141,11 @@ def test_holding_a_direction_keeps_the_page_until_release(ui):
     lst = sidebar.game_list
     lst.setFocus()
     lst.setCurrentRow(0)
-    QTest.keyPress(lst, Qt.Key.Key_Down)  # Held: the key repeat hasn't kicked in yet
-    QTest.qWait(700)
-    assert lst.currentRow() == 1 and loads == []  # Selection moved, page didn't
+    QTest.keyPress(lst, Qt.Key.Key_Down)  # Held
+    assert lst.currentRow() == 1
+    QTest.qWait(150)
+    assert lst.currentRow() == 2  # Keeps going after one repeat interval, no long pause
+    QTest.qWait(600)
+    assert loads == []  # Page stays on the starting game while held
     QTest.keyRelease(lst, Qt.Key.Key_Down)
-    assert loads == [1]
+    assert loads == [2]

@@ -6,7 +6,7 @@ from enum import Enum, auto
 from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
 
-from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
+from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
 
 log = logging.getLogger("ui.input.navigation")
 
@@ -75,6 +75,12 @@ class NavigationManager(QObject):
         self._settle_timer.timeout.connect(self._on_scroll_settled)
         self._settle_callback = None  # set by caller
 
+        # Held arrow key repeat (see eventFilter)
+        self._key_repeat_timer = QTimer(self)
+        self._key_repeat_timer.timeout.connect(self._on_key_repeat)
+        self._held_key = None
+        self._held_key_action: GamepadAction | None = None
+
         # Left in the game list: scroll to the top (see _jump_to_top)
         self._to_top_timer = QTimer(self)
         self._to_top_timer.setInterval(TO_TOP_FRAME_MS)
@@ -109,6 +115,7 @@ class NavigationManager(QObject):
 
     def stop(self):
         self._stop_scroll_to_top()
+        self._stop_key_repeat()
         app = QApplication.instance()
         if app:
             app.removeEventFilter(self)
@@ -159,11 +166,30 @@ class NavigationManager(QObject):
             return super().eventFilter(obj, event)
         if not self._keyboard_applies(key):
             return super().eventFilter(obj, event)
+        # The system's key repeat is ignored: held arrow keys repeat on our own timer
+        # with the d-pad's timing (no long pause after the first step)
+        if event.isAutoRepeat():
+            return True
         if etype == QEvent.Type.KeyPress:
-            self._on_action(action)  # Auto-repeat keeps scrolling, like holding the d-pad
-        elif key in self._DIRECTION_KEYS and not event.isAutoRepeat():
+            self._on_action(action)
+            if key in self._DIRECTION_KEYS:
+                self._held_key, self._held_key_action = key, action
+                self._key_repeat_timer.start(REPEAT_DELAY_INITIAL)
+        elif key in self._DIRECTION_KEYS:
+            if key == self._held_key:
+                self._stop_key_repeat()
             self._on_direction_released()
         return True
+
+    def _on_key_repeat(self):
+        if self._held_key_action is None:
+            return
+        self._key_repeat_timer.setInterval(REPEAT_DELAY)
+        self._on_action(self._held_key_action)
+
+    def _stop_key_repeat(self):
+        self._key_repeat_timer.stop()
+        self._held_key = self._held_key_action = None
 
     # --- properties ---
 

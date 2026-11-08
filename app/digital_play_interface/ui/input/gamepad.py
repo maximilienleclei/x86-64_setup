@@ -31,8 +31,11 @@ class GamepadAction(Enum):
 
 
 AXIS_THRESHOLD = 16000
-REPEAT_DELAY_INITIAL = 400
+# Holding a direction: one step on press, then one per REPEAT_DELAY. No longer
+# initial pause, so a held scroll moves at a steady pace from the start. (The
+# keyboard uses the same timing, see ui/input/navigation.py.)
 REPEAT_DELAY = 100
+REPEAT_DELAY_INITIAL = REPEAT_DELAY
 
 
 class GamepadReader(QThread):
