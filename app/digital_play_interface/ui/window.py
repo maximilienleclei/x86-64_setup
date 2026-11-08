@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
-from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
+from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox, QPushButton
 
 from library import Game, get_all_games
 from play.config import has_config, is_installed, get_incompatible_games
@@ -108,7 +108,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.splitter)
 
         self.sidebar = Sidebar()
-        self.sidebar.fullscreen_requested.connect(self._toggle_fullscreen)
         self.splitter.addWidget(self.sidebar)
 
         self.game_detail = GameDetail()
@@ -120,6 +119,25 @@ class MainWindow(QMainWindow):
         self.splitter.setCollapsible(0, False)
 
         self.game_detail.set_backdrop(self.hero_backdrop)
+
+        # Fullscreen toggle, floating in the top-right corner
+        self.fullscreen_button = QPushButton("⛶", central)
+        self.fullscreen_button.setToolTip("Toggle fullscreen (F11)")
+        self.fullscreen_button.setFixedSize(28, 28)
+        self.fullscreen_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.fullscreen_button.setStyleSheet("""
+            QPushButton {
+                background-color: rgba(0, 0, 0, 90);
+                color: white;
+                border: none;
+                border-radius: 3px;
+                font-size: 16px;
+            }
+            QPushButton:hover { background-color: rgba(255, 255, 255, 45); }
+            QPushButton:pressed { background-color: rgba(255, 255, 255, 70); }
+        """)
+        self.fullscreen_button.clicked.connect(self._toggle_fullscreen)
+        self.fullscreen_button.raise_()
         self.hero_backdrop.set_scrim_widget(self.sidebar)
 
     def _load_games(self):
@@ -411,6 +429,13 @@ class MainWindow(QMainWindow):
             combo.setCurrentIndex(idx)
 
     # --- Cleanup ---
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        margin = 8
+        btn = self.fullscreen_button
+        btn.move(self.centralWidget().width() - btn.width() - margin, margin)
+        btn.raise_()
 
     def closeEvent(self, event):
         # Save last focused game

@@ -144,7 +144,6 @@ class Sidebar(QFrame):
     game_selected = pyqtSignal(Game)
     visible_games_changed = pyqtSignal(list)
     sync_requested = pyqtSignal()
-    fullscreen_requested = pyqtSignal()
 
     # Fixed filter indices (before dynamic sources and tags)
     _FIXED_FILTERS = [
@@ -183,35 +182,11 @@ class Sidebar(QFrame):
         layout.setContentsMargins(8, 8, 8, 0)
         layout.setSpacing(8)
 
-        # Top row: fullscreen toggle + search
-        top_row = QHBoxLayout()
-        top_row.setContentsMargins(0, 0, 0, 0)
-        top_row.setSpacing(6)
-
-        self.fullscreen_button = QPushButton("⛶")
-        self.fullscreen_button.setToolTip("Toggle fullscreen (F11)")
-        self.fullscreen_button.setFixedSize(28, 28)
-        self.fullscreen_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.fullscreen_button.setStyleSheet(f"""
-            QPushButton {{
-                background-color: rgba(255, 255, 255, 20);
-                color: {TEXT};
-                border: none;
-                border-radius: 3px;
-                font-size: 16px;
-            }}
-            QPushButton:hover {{ background-color: rgba(255, 255, 255, 45); }}
-            QPushButton:pressed {{ background-color: rgba(255, 255, 255, 70); }}
-        """)
-        self.fullscreen_button.clicked.connect(self.fullscreen_requested.emit)
-        top_row.addWidget(self.fullscreen_button)
-
         # Search
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search games...")
         self.search_box.textChanged.connect(self._rebuild_list)
-        top_row.addWidget(self.search_box)
-        layout.addLayout(top_row)
+        layout.addWidget(self.search_box)
 
         # Source filter
         self.source_filter = DropDownComboBox()
