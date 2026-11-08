@@ -56,7 +56,8 @@ video_game_interface/
 │   ├── widget/                          # UI components
 │   │   ├── dialog/                      # art_picker, sync_conflict, launch_setting
 │   │   ├── sidebar.py                   # Game list (searchable, filterable)
-│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows)
+│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows); d-pad moves between rows: window buttons / main / series / backup
+│   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── hero.py                      # Large game artwork display
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup section: save sync status + history (next to rank table)

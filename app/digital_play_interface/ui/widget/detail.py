@@ -222,12 +222,13 @@ class GameDetail(QScrollArea):
         btn_block.addLayout(series_row)
 
 
-        self._action_buttons = [
-            self.play_btn, self.setup_btn, self.change_cover_btn, self.prev_title_btn, self.next_title_btn,
-        ]
-        # Buttons living outside this panel that join the d-pad row: btn -> (style, focused_style)
+        # Controller focus (see "controller button focus" below)
+        self._window_buttons: list[QPushButton] = []  # Minimize/fullscreen/close, added by the window
+        # Buttons living outside this panel: btn -> (style, focused_style)
         self._extra_button_styles: dict[QPushButton, tuple[str, str]] = {}
-        self._focus_index = 0
+        self._focused_btn: QPushButton | None = self.play_btn
+        self._last_main_btn: QPushButton = self.play_btn
+        self._buttons_active = False  # Detail panel has controller focus
 
         # Rankings
         self.rankings_table = RankingsTable()
@@ -364,6 +365,7 @@ class GameDetail(QScrollArea):
             btn.setEnabled(target is not None)
             btn.setToolTip(target.name if target else "")
             btn.show()
+        self._ensure_focus_valid()
 
     def set_game_playable(self, playable: bool):
         """Play is only enabled for installed games."""
@@ -408,102 +410,163 @@ class GameDetail(QScrollArea):
             self.go_to_game_requested.emit(self.current_game.next_titles[0])
 
     # --- controller button focus ---
+    #
+    # Three rows of buttons plus the backup section below:
+    #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
+    #   main:    Play  Setup  Change Art
+    #   series:  Previous Title  Next Title
+    # Up from main -> Minimize; down from the window row -> Change Art.
+    # Down from Play -> Previous Title (else Next Title); from Setup/Change Art ->
+    # Next Title (else Previous Title); greyed-out titles are skipped.
+    # Up from Previous Title -> Play, from Next Title -> Setup.
+    # Left from Play / the leftmost series button -> back to the game list.
 
     def add_nav_button(self, btn: QPushButton, style: str, focused_style: str):
-        """Append an external button to the end of the d-pad button row."""
+        """Add an external button to the window row (top-right corner)."""
         self._extra_button_styles[btn] = (style, focused_style)
-        self._action_buttons.append(btn)
+        self._window_buttons.append(btn)
         btn.setStyleSheet(style)
 
-    def _visible_buttons(self) -> list[QPushButton]:
-        return [b for b in self._action_buttons if b.isVisible()]
+    def _rows(self) -> tuple[list[QPushButton], list[QPushButton], list[QPushButton]]:
+        window = [b for b in self._window_buttons if b.isVisible()]
+        main = [b for b in (self.play_btn, self.setup_btn, self.change_cover_btn) if b.isVisible()]
+        series = [b for b in (self.prev_title_btn, self.next_title_btn) if b.isVisible() and b.isEnabled()]
+        return window, main, series
 
-    def _update_button_highlight(self):
-        buttons = self._visible_buttons()
-        for i, btn in enumerate(buttons):
-            if btn in self._extra_button_styles:
-                style, focused_style = self._extra_button_styles[btn]
-                btn.setStyleSheet(focused_style if i == self._focus_index else style)
-            elif i == self._focus_index:
-                if btn is self.play_btn and self._game_playable:
-                    btn.setStyleSheet(PLAY_BTN_STYLE_FOCUSED)
-                elif btn is self.play_btn:
-                    btn.setStyleSheet(get_play_button_style(False))
-                else:
-                    btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED)
-            else:
-                if btn is self.play_btn:
-                    btn.setStyleSheet(get_play_button_style(self._game_playable))
-                else:
-                    btn.setStyleSheet(SECONDARY_BTN_STYLE)
+    def _row_of(self, btn: QPushButton | None) -> list[QPushButton]:
+        for row in self._rows():
+            if btn in row:
+                return row
+        return []
 
-    def _clear_button_highlight(self):
-        self.play_btn.setStyleSheet(get_play_button_style(self._game_playable))
-        self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.prev_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.next_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        for btn, (style, _) in self._extra_button_styles.items():
-            btn.setStyleSheet(style)
+    def _all_buttons(self) -> list[QPushButton]:
+        return [
+            self.play_btn, self.setup_btn, self.change_cover_btn,
+            self.prev_title_btn, self.next_title_btn, *self._window_buttons,
+        ]
 
-    def reset_button_focus(self):
-        self._detail_zone = DetailZone.BUTTONS
-        self._focus_index = 0
-        self._highlight_ludusavi(False)
+    def _set_focus_button(self, btn: QPushButton | None):
+        self._focused_btn = btn
+        if btn in (self.play_btn, self.setup_btn, self.change_cover_btn):
+            self._last_main_btn = btn
         self._update_button_highlight()
 
-    def clear_button_focus(self):
+    def _update_button_highlight(self):
+        for btn in self._all_buttons():
+            focused = (btn is self._focused_btn and self._buttons_active
+                       and self._detail_zone == DetailZone.BUTTONS)
+            if btn in self._extra_button_styles:
+                style, focused_style = self._extra_button_styles[btn]
+                btn.setStyleSheet(focused_style if focused else style)
+            elif btn is self.play_btn:
+                btn.setStyleSheet(PLAY_BTN_STYLE_FOCUSED if focused and self._game_playable
+                                  else get_play_button_style(self._game_playable))
+            else:
+                btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
+
+    def _clear_button_highlight(self):
+        saved, self._buttons_active = self._buttons_active, False
+        self._update_button_highlight()
+        self._buttons_active = saved
+
+    def reset_button_focus(self):
+        self._buttons_active = True
         self._detail_zone = DetailZone.BUTTONS
-        self._focus_index = 0
+        self._highlight_ludusavi(False)
+        self._set_focus_button(self.play_btn)
+
+    def clear_button_focus(self):
+        self._buttons_active = False
+        self._detail_zone = DetailZone.BUTTONS
+        self._focused_btn = self.play_btn
+        self._last_main_btn = self.play_btn
         self._highlight_ludusavi(False)
         self._clear_button_highlight()
 
+    def _ensure_focus_valid(self):
+        """After the series buttons change (new game), don't sit on a greyed-out one."""
+        btn = self._focused_btn
+        if btn in (self.prev_title_btn, self.next_title_btn) and not btn.isEnabled():
+            _, _, series = self._rows()
+            self._set_focus_button(series[0] if series else self._last_main_btn)
+
     def focus_next_button(self) -> bool:
-        """Move focus right. Returns False if already at last button."""
-        buttons = self._visible_buttons()
-        if not buttons:
+        """Move focus right within the row. Returns False if already at the end."""
+        if self._detail_zone != DetailZone.BUTTONS:
             return False
-        if self._focus_index >= len(buttons) - 1:
+        row = self._row_of(self._focused_btn)
+        i = row.index(self._focused_btn) if self._focused_btn in row else -1
+        if i < 0 or i >= len(row) - 1:
             return False
-        self._focus_index += 1
-        self._update_button_highlight()
+        self._set_focus_button(row[i + 1])
         return True
 
     def focus_prev_button(self) -> bool:
-        """Move focus left. Returns False if already at first button."""
-        buttons = self._visible_buttons()
-        if not buttons:
+        """Move focus left within the row. Returns False (-> game list) at the left edge
+        of the main/series rows; the window row just stops."""
+        if self._detail_zone != DetailZone.BUTTONS:
             return False
-        if self._focus_index <= 0:
-            return False
-        self._focus_index -= 1
-        self._update_button_highlight()
-        return True
+        window, _, _ = self._rows()
+        row = self._row_of(self._focused_btn)
+        i = row.index(self._focused_btn) if self._focused_btn in row else -1
+        if i > 0:
+            self._set_focus_button(row[i - 1])
+            return True
+        return self._focused_btn in window
 
     def activate_focused_button(self):
-        buttons = self._visible_buttons()
-        if buttons and 0 <= self._focus_index < len(buttons):
-            buttons[self._focus_index].click()
+        if self._focused_btn is not None and self._focused_btn.isVisible():
+            self._focused_btn.click()
 
     # --- detail zone navigation (UP/DOWN) ---
 
+    def _series_target(self, prefer_next: bool) -> QPushButton | None:
+        order = (self.next_title_btn, self.prev_title_btn) if prefer_next else (self.prev_title_btn, self.next_title_btn)
+        for btn in order:
+            if btn.isVisible() and btn.isEnabled():
+                return btn
+        return None
+
     def focus_down(self) -> bool:
-        """Move focus down within detail (buttons -> backup section)."""
-        if self._detail_zone == DetailZone.BUTTONS:
-            self._detail_zone = DetailZone.LUDUSAVI
-            self._clear_button_highlight()
-            self._highlight_ludusavi(True)
+        """Window row -> main row -> series row -> backup section."""
+        if self._detail_zone != DetailZone.BUTTONS:
+            return False
+        window, main, series = self._rows()
+        btn = self._focused_btn
+        if btn in window:
+            if self.change_cover_btn.isVisible():
+                self._set_focus_button(self.change_cover_btn)
             return True
-        return False
+        if btn in main:
+            target = self._series_target(prefer_next=btn is not self.play_btn)
+            if target is not None:
+                self._set_focus_button(target)
+                return True
+        # Series row, or main row with no previous/next title: backup section
+        self._detail_zone = DetailZone.LUDUSAVI
+        self._clear_button_highlight()
+        self._highlight_ludusavi(True)
+        return True
 
     def focus_up(self) -> bool:
-        """Move focus up within detail (backup section -> buttons)."""
+        """Backup section -> series/main row -> window row."""
         if self._detail_zone == DetailZone.LUDUSAVI:
             self._detail_zone = DetailZone.BUTTONS
             self._highlight_ludusavi(False)
+            self._ensure_focus_valid()
             self._update_button_highlight()
             return True
-        return False
+        window, main, series = self._rows()
+        btn = self._focused_btn
+        if btn is self.prev_title_btn:
+            self._set_focus_button(self.play_btn)
+        elif btn is self.next_title_btn:
+            self._set_focus_button(self.setup_btn)
+        elif btn in main and window:
+            self._set_focus_button(window[0])
+        else:
+            return False
+        return True
 
     def activate_focused(self):
         """Activate whatever is currently focused."""

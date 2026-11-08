@@ -1,0 +1,105 @@
+"""Controller navigation between the detail panel's button rows."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtWidgets import QApplication, QPushButton
+
+from library.registry import Game, link_series
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def _games():
+    first = Game(id=1, title="A", normalized_title="a", release_date="2000")
+    middle = Game(id=2, title="B", normalized_title="b", release_date="2001", follows="A")
+    last = Game(id=3, title="C", normalized_title="c", release_date="2002", follows="B")
+    alone = Game(id=4, title="D", normalized_title="d", release_date="2003")
+    link_series([first, middle, last, alone])
+    return first, middle, last, alone
+
+
+@pytest.fixture
+def detail(app):
+    from ui.widget.detail import GameDetail
+    d = GameDetail()
+    d.window_btns = [QPushButton(t, d) for t in ("min", "max", "close")]
+    for b in d.window_btns:
+        d.add_nav_button(b, "", "")
+    d.resize(1400, 700)
+    d.show()
+    return d
+
+
+def _start(d, game):
+    d.set_game(game)
+    d.reset_button_focus()
+
+
+def test_up_from_main_row_goes_to_minimize_and_down_to_change_art(detail):
+    d = detail
+    _start(d, _games()[1])
+    for btn in (d.play_btn, d.setup_btn, d.change_cover_btn):
+        d._set_focus_button(btn)
+        d.focus_up()
+        assert d._focused_btn is d.window_btns[0]
+    for btn in d.window_btns:
+        d._set_focus_button(btn)
+        d.focus_down()
+        assert d._focused_btn is d.change_cover_btn
+
+
+def test_down_into_series_row_prefers_and_skips_greyed(detail):
+    d = detail
+    first, middle, last, alone = _games()
+    _start(d, middle)  # both enabled
+    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    _start(d, first)  # only next
+    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    _start(d, last)  # only previous
+    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+
+
+def test_up_from_series_row(detail):
+    d = detail
+    _start(d, _games()[1])
+    d._set_focus_button(d.prev_title_btn); d.focus_up(); assert d._focused_btn is d.play_btn
+    d._set_focus_button(d.next_title_btn); d.focus_up(); assert d._focused_btn is d.setup_btn
+
+
+def test_left_edges_return_false_for_game_list(detail):
+    d = detail
+    _start(d, _games()[1])
+    d._set_focus_button(d.play_btn); assert d.focus_prev_button() is False
+    d._set_focus_button(d.prev_title_btn); assert d.focus_prev_button() is False
+    d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
+    assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is True  # stays
+    d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is False
+
+
+def test_no_series_down_goes_to_backup_and_back(detail):
+    from ui.widget.detail import DetailZone
+    d = detail
+    _start(d, _games()[3])
+    d._set_focus_button(d.setup_btn)
+    d.focus_down()
+    assert d._detail_zone == DetailZone.LUDUSAVI
+    d.focus_up()
+    assert d._detail_zone == DetailZone.BUTTONS and d._focused_btn is d.setup_btn
+
+
+def test_focus_leaves_greyed_series_button_after_jump(detail):
+    d = detail
+    first, middle, last, _ = _games()
+    _start(d, middle)
+    d._set_focus_button(d.next_title_btn)
+    d.set_game(last)  # Next Title now greyed
+    assert d._focused_btn is d.prev_title_btn
