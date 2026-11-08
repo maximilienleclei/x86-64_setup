@@ -1,4 +1,14 @@
 {
+  "007 first light": {
+    "display_title": "007 First Light",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 80,
+        "prev_rank": 80
+      }
+    ]
+  },
   "100 asian cats": {
     "display_title": "100 Asian Cats",
     "collections": [
@@ -214,6 +224,76 @@
       }
     ]
   },
+  "ace combat 04: shattered skies": {
+    "display_title": "Ace Combat 04: Shattered Skies",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat 10: skies of deception": {
+    "display_title": "Ace Combat X: Skies of Deception",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat 11: skies of incursion": {
+    "display_title": "Ace Combat Xi: Skies of Incursion",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat 2": {
+    "display_title": "Ace Combat 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat 3: electrosphere": {
+    "display_title": "Ace Combat 3: Electrosphere",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat 5: the unsung war": {
+    "display_title": "Ace Combat 5: The Unsung War",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat 6: fires of liberation": {
+    "display_title": "Ace Combat 6: Fires of Liberation",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
   "ace combat 7: skies unknown": {
     "display_title": "Ace Combat 7: Skies Unknown",
     "collections": [
@@ -231,6 +311,21 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 64,
         "prev_rank": 64
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "ace combat: assault horizon legacy": {
+    "display_title": "Ace Combat: Assault Horizon Legacy",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
       }
     ]
   },
@@ -251,6 +346,16 @@
         "source": "steamdb_peak_players",
         "curr_rank": 181,
         "prev_rank": 170
+      }
+    ]
+  },
+  "age of empires": {
+    "display_title": "Age of Empires",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 90,
+        "prev_rank": 90
       }
     ]
   },
@@ -311,6 +416,11 @@
         "source": "steam_custom_popular",
         "curr_rank": -1,
         "prev_rank": -1
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 90,
+        "prev_rank": 90
       }
     ]
   },
@@ -321,6 +431,21 @@
         "source": "gamalytic_revenue",
         "curr_rank": 168,
         "prev_rank": 168
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 90,
+        "prev_rank": 90
+      }
+    ]
+  },
+  "age of mythology": {
+    "display_title": "Age of Mythology",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 90,
+        "prev_rank": 90
       }
     ]
   },
@@ -351,6 +476,36 @@
         "source": "steam_custom_popular",
         "curr_rank": 4,
         "prev_rank": 2
+      }
+    ]
+  },
+  "air combat": {
+    "display_title": "Air Combat",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 111,
+        "prev_rank": 111
+      }
+    ]
+  },
+  "akumajō dracula": {
+    "display_title": "Akumajō Dracula",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 100,
+        "prev_rank": 100
+      }
+    ]
+  },
+  "akumajō dracula 10: chi no rondo": {
+    "display_title": "Akumajō Dracula X: Chi no Rondo",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 100,
+        "prev_rank": 100
       }
     ]
   },
@@ -489,6 +644,26 @@
       }
     ]
   },
+  "animal crossing": {
+    "display_title": "Animal Crossing",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 34,
+        "prev_rank": 34
+      }
+    ]
+  },
+  "animal crossing: city folk": {
+    "display_title": "Animal Crossing: City Folk",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 34,
+        "prev_rank": 34
+      }
+    ]
+  },
   "animal crossing: new horizons": {
     "display_title": "Animal Crossing: New Horizons",
     "collections": [
@@ -502,6 +677,26 @@
         "curr_rank": 13,
         "prev_rank": 14
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 34,
+        "prev_rank": 34
+      }
+    ]
+  },
+  "animal crossing: new leaf": {
+    "display_title": "Animal Crossing: New Leaf",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 34,
+        "prev_rank": 34
+      }
+    ]
+  },
+  "animal crossing: wild world": {
+    "display_title": "Animal Crossing: Wild World",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 34,
@@ -711,6 +906,11 @@
         "source": "hltb_num_reviews",
         "curr_rank": 24,
         "prev_rank": 20
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 11,
+        "prev_rank": 11
       }
     ]
   },
@@ -751,6 +951,11 @@
         "source": "hltb_num_reviews",
         "curr_rank": -1,
         "prev_rank": 47
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 11,
+        "prev_rank": 11
       }
     ]
   },
@@ -1339,6 +1544,36 @@
       }
     ]
   },
+  "battlefield 1942": {
+    "display_title": "Battlefield 1942",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield 1943": {
+    "display_title": "Battlefield 1943",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield 2": {
+    "display_title": "Battlefield 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
   "battlefield 2042": {
     "display_title": "Battlefield 2042",
     "collections": [
@@ -1364,6 +1599,36 @@
       }
     ]
   },
+  "battlefield 2142": {
+    "display_title": "Battlefield 2142",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield 2: modern combat": {
+    "display_title": "Battlefield 2: Modern Combat",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield 3": {
+    "display_title": "Battlefield 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
   "battlefield 4": {
     "display_title": "Battlefield 4",
     "collections": [
@@ -1371,6 +1636,11 @@
         "source": "backloggd_num_plays",
         "curr_rank": 199,
         "prev_rank": 199
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
       }
     ]
   },
@@ -1417,6 +1687,56 @@
         "curr_rank": 61,
         "prev_rank": 69
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield hardline": {
+    "display_title": "Battlefield Hardline",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield heroes": {
+    "display_title": "Battlefield Heroes",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield vietnam": {
+    "display_title": "Battlefield Vietnam",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield: bad company": {
+    "display_title": "Battlefield: Bad Company",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 27,
+        "prev_rank": 27
+      }
+    ]
+  },
+  "battlefield: bad company 2": {
+    "display_title": "Battlefield: Bad Company 2",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 27,
@@ -2269,6 +2589,26 @@
       }
     ]
   },
+  "call of duty 2": {
+    "display_title": "Call of Duty 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty 3": {
+    "display_title": "Call of Duty 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
   "call of duty 4: modern warfare": {
     "display_title": "Call of Duty 4: Modern Warfare",
     "collections": [
@@ -2277,6 +2617,16 @@
         "curr_rank": 105,
         "prev_rank": 110
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: advanced warfare": {
+    "display_title": "Call of Duty: Advanced Warfare",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 3,
@@ -2316,6 +2666,11 @@
         "source": "gamalytic_revenue",
         "curr_rank": 192,
         "prev_rank": 191
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
       }
     ]
   },
@@ -2346,6 +2701,21 @@
         "source": "wikipedia_copies_sold",
         "curr_rank": 19,
         "prev_rank": 17
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: black ops 4": {
+    "display_title": "Call of Duty: Black Ops 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
       }
     ]
   },
@@ -2364,6 +2734,16 @@
       }
     ]
   },
+  "call of duty: black ops 7": {
+    "display_title": "Call of Duty: Black Ops 7",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
   "call of duty: black ops cold war": {
     "display_title": "Call of Duty: Black Ops Cold War",
     "collections": [
@@ -2372,6 +2752,26 @@
         "curr_rank": 37,
         "prev_rank": 34
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: ghosts": {
+    "display_title": "Call of Duty: Ghosts",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: infinite warfare": {
+    "display_title": "Call of Duty: Infinite Warfare",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 3,
@@ -2409,6 +2809,16 @@
       }
     ]
   },
+  "call of duty: modern warfare 2 2022": {
+    "display_title": "Call of Duty: Modern Warfare II (2022)",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
   "call of duty: modern warfare 3": {
     "display_title": "Call of Duty: Modern Warfare 3",
     "collections": [
@@ -2422,6 +2832,36 @@
         "curr_rank": 46,
         "prev_rank": 45
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: modern warfare 3 2023": {
+    "display_title": "Call of Duty: Modern Warfare III (2023)",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: modern warfare 4": {
+    "display_title": "Call of Duty: Modern Warfare 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 3,
+        "prev_rank": 3
+      }
+    ]
+  },
+  "call of duty: vanguard": {
+    "display_title": "Call of Duty: Vanguard",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 3,
@@ -2444,7 +2884,7 @@
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": -1,
+        "curr_rank": 3,
         "prev_rank": -1
       }
     ]
@@ -2571,6 +3011,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 162,
         "prev_rank": 165
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 100,
+        "prev_rank": 100
       }
     ]
   },
@@ -2879,6 +3324,36 @@
       }
     ]
   },
+  "command & conquer red alert 2 and yuri's revenge": {
+    "display_title": "Command & Conquer Red Alert 2 and Yuri's Revenge",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer remastered collection": {
+    "display_title": "Command & Conquer Remastered Collection",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
+  "command & conquer: generals": {
+    "display_title": "Command & Conquer: Generals",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 79,
+        "prev_rank": 79
+      }
+    ]
+  },
   "command & conquer: red alert 2": {
     "display_title": "Command & Conquer: Red Alert 2",
     "collections": [
@@ -3154,6 +3629,26 @@
       }
     ]
   },
+  "crash bandicoot": {
+    "display_title": "Crash Bandicoot",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 39,
+        "prev_rank": 39
+      }
+    ]
+  },
+  "crash bandicoot 2: cortex strikes back": {
+    "display_title": "Crash Bandicoot 2: Cortex Strikes Back",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 39,
+        "prev_rank": 39
+      }
+    ]
+  },
   "crash bandicoot 4: it's about time": {
     "display_title": "Crash Bandicoot 4: It's About Time",
     "collections": [
@@ -3166,6 +3661,16 @@
   },
   "crash bandicoot n. sane trilogy": {
     "display_title": "Crash Bandicoot N. Sane Trilogy",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 39,
+        "prev_rank": 39
+      }
+    ]
+  },
+  "crash bandicoot: warped": {
+    "display_title": "Crash Bandicoot: Warped",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -3481,6 +3986,11 @@
         "source": "steam250_num_reviews",
         "curr_rank": 160,
         "prev_rank": 165
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 62,
+        "prev_rank": 62
       }
     ]
   },
@@ -3979,6 +4489,16 @@
       }
     ]
   },
+  "devil may cry": {
+    "display_title": "Devil May Cry",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 72,
+        "prev_rank": 72
+      }
+    ]
+  },
   "devil may cry 3": {
     "display_title": "Devil May Cry 3",
     "collections": [
@@ -3992,6 +4512,16 @@
         "curr_rank": 169,
         "prev_rank": 172
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 72,
+        "prev_rank": 72
+      }
+    ]
+  },
+  "devil may cry 4": {
+    "display_title": "Devil May Cry 4",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 72,
@@ -4064,6 +4594,16 @@
       }
     ]
   },
+  "diablo": {
+    "display_title": "Diablo",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 51,
+        "prev_rank": 51
+      }
+    ]
+  },
   "diablo 2": {
     "display_title": "Diablo II",
     "collections": [
@@ -4081,6 +4621,36 @@
         "source": "wikipedia_franchise_sales",
         "curr_rank": 51,
         "prev_rank": 51
+      }
+    ]
+  },
+  "diablo 3": {
+    "display_title": "Diablo III",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 51,
+        "prev_rank": 51
+      }
+    ]
+  },
+  "diablo immortal": {
+    "display_title": "Diablo Immortal",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 51,
+        "prev_rank": 51
+      }
+    ]
+  },
+  "diddy kong racing": {
+    "display_title": "Diddy Kong Racing",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
       }
     ]
   },
@@ -4384,6 +4954,26 @@
       }
     ]
   },
+  "donkey kong 3": {
+    "display_title": "Donkey Kong 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "donkey kong 64": {
+    "display_title": "Donkey Kong 64",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "donkey kong bananza": {
     "display_title": "Donkey Kong Bananza",
     "collections": [
@@ -4391,6 +4981,11 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 91,
         "prev_rank": 54
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
       }
     ]
   },
@@ -4589,6 +5184,16 @@
       }
     ]
   },
+  "dr. mario": {
+    "display_title": "Dr. Mario",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "dragon age: origins": {
     "display_title": "Dragon Age: Origins",
     "collections": [
@@ -4639,6 +5244,16 @@
       }
     ]
   },
+  "dragon quest": {
+    "display_title": "Dragon Quest",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
   "dragon quest 11: echoes of an elusive age": {
     "display_title": "Dragon Quest XI: Echoes of an Elusive Age",
     "collections": [
@@ -4654,6 +5269,66 @@
       }
     ]
   },
+  "dragon quest 2: luminaries of the legendary line": {
+    "display_title": "Dragon Quest II: Luminaries of the Legendary Line",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
+  "dragon quest 3: the seeds of salvation": {
+    "display_title": "Dragon Quest III: The Seeds of Salvation",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
+  "dragon quest 4: chapters of the chosen": {
+    "display_title": "Dragon Quest IV: Chapters of the Chosen",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
+  "dragon quest 5: hand of the heavenly bride": {
+    "display_title": "Dragon Quest V: Hand of the Heavenly Bride",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
+  "dragon quest 6: realms of revelation": {
+    "display_title": "Dragon Quest VI: Realms of Revelation",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
+  "dragon quest 7: fragments of the forgotten past": {
+    "display_title": "Dragon Quest VII: Fragments of the Forgotten Past",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
   "dragon quest 8: journey of the cursed king": {
     "display_title": "Dragon Quest VIII: Journey of the Cursed King",
     "collections": [
@@ -4662,6 +5337,16 @@
         "curr_rank": 108,
         "prev_rank": 114
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 28,
+        "prev_rank": 28
+      }
+    ]
+  },
+  "dragon quest 9: sentinels of the starry skies": {
+    "display_title": "Dragon Quest IX: Sentinels of the Starry Skies",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 28,
@@ -4867,6 +5552,16 @@
         "curr_rank": 134,
         "prev_rank": 134
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 7,
+        "prev_rank": 7
+      }
+    ]
+  },
+  "ea sports fc 26": {
+    "display_title": "EA SPORTS FC 26",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 7,
@@ -5289,6 +5984,16 @@
       }
     ]
   },
+  "fallout": {
+    "display_title": "Fallout",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 61,
+        "prev_rank": 61
+      }
+    ]
+  },
   "fallout 2": {
     "display_title": "Fallout 2",
     "collections": [
@@ -5387,6 +6092,16 @@
         "curr_rank": 49,
         "prev_rank": 46
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 61,
+        "prev_rank": 61
+      }
+    ]
+  },
+  "fallout tactics": {
+    "display_title": "Fallout Tactics",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 61,
@@ -5609,6 +6324,16 @@
       }
     ]
   },
+  "final fantasy": {
+    "display_title": "Final Fantasy",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
   "final fantasy 10": {
     "display_title": "Final Fantasy X",
     "collections": [
@@ -5629,6 +6354,16 @@
       }
     ]
   },
+  "final fantasy 10-2": {
+    "display_title": "Final Fantasy X-2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
   "final fantasy 10/10-2 hd remaster": {
     "display_title": "Final Fantasy X/X-2 HD Remaster",
     "collections": [
@@ -5636,6 +6371,46 @@
         "source": "grouvee_custom_top",
         "curr_rank": -1,
         "prev_rank": 120
+      }
+    ]
+  },
+  "final fantasy 11": {
+    "display_title": "FINAL FANTASY XI",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
+  "final fantasy 12": {
+    "display_title": "Final Fantasy XII",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
+  "final fantasy 13": {
+    "display_title": "Final Fantasy XIII",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
+  "final fantasy 13-2": {
+    "display_title": "Final Fantasy XIII-2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
       }
     ]
   },
@@ -5669,6 +6444,16 @@
       }
     ]
   },
+  "final fantasy 2": {
+    "display_title": "Final Fantasy II",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
   "final fantasy 3": {
     "display_title": "Final Fantasy III",
     "collections": [
@@ -5682,6 +6467,36 @@
         "curr_rank": 22,
         "prev_rank": 19
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
+  "final fantasy 4": {
+    "display_title": "Final Fantasy IV",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
+  "final fantasy 5": {
+    "display_title": "Final Fantasy V",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
+  "final fantasy 6": {
+    "display_title": "Final Fantasy VI",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 12,
@@ -5731,6 +6546,16 @@
         "source": "hltb_num_reviews",
         "curr_rank": 20,
         "prev_rank": 22
+      }
+    ]
+  },
+  "final fantasy 8": {
+    "display_title": "Final Fantasy VIII",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
       }
     ]
   },
@@ -5806,6 +6631,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 134,
         "prev_rank": 137
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 112,
+        "prev_rank": 112
       }
     ]
   },
@@ -5821,6 +6651,21 @@
         "source": "grouvee_custom_top",
         "curr_rank": 189,
         "prev_rank": 199
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 112,
+        "prev_rank": 112
+      }
+    ]
+  },
+  "fire emblem: radiant dawn": {
+    "display_title": "Fire Emblem: Radiant Dawn",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 112,
+        "prev_rank": 112
       }
     ]
   },
@@ -6106,6 +6951,26 @@
   },
   "gears of war": {
     "display_title": "Gears of War",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 59,
+        "prev_rank": 59
+      }
+    ]
+  },
+  "gears of war 2": {
+    "display_title": "Gears of War 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 59,
+        "prev_rank": 59
+      }
+    ]
+  },
+  "gears of war 3": {
+    "display_title": "Gears of War 3",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -6424,6 +7289,16 @@
       }
     ]
   },
+  "god of war: ascension": {
+    "display_title": "God of War: Ascension",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 41,
+        "prev_rank": 41
+      }
+    ]
+  },
   "golden sun: the lost age": {
     "display_title": "Golden Sun: The Lost Age",
     "collections": [
@@ -6501,6 +7376,36 @@
         "source": "wikipedia_franchise_sales",
         "curr_rank": 26,
         "prev_rank": 26
+      }
+    ]
+  },
+  "grand theft auto": {
+    "display_title": "Grand Theft Auto",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 5,
+        "prev_rank": 5
+      }
+    ]
+  },
+  "grand theft auto 2": {
+    "display_title": "Grand Theft Auto 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 5,
+        "prev_rank": 5
+      }
+    ]
+  },
+  "grand theft auto 3": {
+    "display_title": "Grand Theft Auto III",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 5,
+        "prev_rank": 5
       }
     ]
   },
@@ -6721,6 +7626,16 @@
         "source": "wikipedia_franchise_sales",
         "curr_rank": 58,
         "prev_rank": 58
+      }
+    ]
+  },
+  "gundam breaker 3": {
+    "display_title": "Gundam Breaker 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 74,
+        "prev_rank": 74
       }
     ]
   },
@@ -7026,6 +7941,11 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 198,
         "prev_rank": 198
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -7041,6 +7961,41 @@
         "source": "backloggd_num_plays",
         "curr_rank": 152,
         "prev_rank": 147
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
+      }
+    ]
+  },
+  "halo 3: odst": {
+    "display_title": "Halo 3: ODST",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
+      }
+    ]
+  },
+  "halo 4": {
+    "display_title": "Halo 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
+      }
+    ]
+  },
+  "halo 5: guardians": {
+    "display_title": "Halo 5: Guardians",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -7076,6 +8031,11 @@
         "source": "backloggd_num_plays",
         "curr_rank": 173,
         "prev_rank": 173
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -7091,6 +8051,11 @@
         "source": "backloggd_num_plays",
         "curr_rank": 161,
         "prev_rank": 165
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -7419,6 +8384,16 @@
       }
     ]
   },
+  "horizon forbidden west": {
+    "display_title": "Horizon Forbidden West",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 71,
+        "prev_rank": 71
+      }
+    ]
+  },
   "horizon zero dawn": {
     "display_title": "Horizon Zero Dawn",
     "collections": [
@@ -7437,6 +8412,16 @@
         "curr_rank": -1,
         "prev_rank": 196
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 71,
+        "prev_rank": 71
+      }
+    ]
+  },
+  "horizon zero dawn remastered": {
+    "display_title": "Horizon Zero Dawn Remastered",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 71,
@@ -7894,6 +8879,16 @@
       }
     ]
   },
+  "just dance 2014": {
+    "display_title": "Just Dance 2014",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 33,
+        "prev_rank": 33
+      }
+    ]
+  },
   "just dance 2024": {
     "display_title": "Just Dance 2024",
     "collections": [
@@ -8179,6 +9174,26 @@
       }
     ]
   },
+  "kingdom hearts 3d: dream drop distance": {
+    "display_title": "Kingdom Hearts 3D: Dream Drop Distance",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 64,
+        "prev_rank": 64
+      }
+    ]
+  },
+  "kingdom hearts final mix": {
+    "display_title": "Kingdom Hearts Final Mix",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 64,
+        "prev_rank": 64
+      }
+    ]
+  },
   "kingdom hearts hd 1.5 + 2.5 remix": {
     "display_title": "Kingdom Hearts HD 1.5 + 2.5 Remix",
     "collections": [
@@ -8209,6 +9224,36 @@
       }
     ]
   },
+  "kingdom hearts: 358-2 days": {
+    "display_title": "Kingdom Hearts: 358-2 Days",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 64,
+        "prev_rank": 64
+      }
+    ]
+  },
+  "kingdom hearts: birth by sleep": {
+    "display_title": "Kingdom Hearts: Birth by Sleep",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 64,
+        "prev_rank": 64
+      }
+    ]
+  },
+  "kingdom hearts: chain of memories": {
+    "display_title": "Kingdom Hearts: Chain of Memories",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 64,
+        "prev_rank": 64
+      }
+    ]
+  },
   "kingdom rush - tower defense": {
     "display_title": "Kingdom Rush - Tower Defense",
     "collections": [
@@ -8232,6 +9277,26 @@
         "curr_rank": -1,
         "prev_rank": 121
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 53,
+        "prev_rank": 53
+      }
+    ]
+  },
+  "kirby and the forgotten land": {
+    "display_title": "Kirby and the Forgotten Land",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 53,
+        "prev_rank": 53
+      }
+    ]
+  },
+  "kirby super star ultra": {
+    "display_title": "Kirby Super Star Ultra",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 53,
@@ -8391,6 +9456,11 @@
         "source": "steamdb_peak_players",
         "curr_rank": 109,
         "prev_rank": 109
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 9,
+        "prev_rank": 9
       }
     ]
   },
@@ -8584,6 +9654,16 @@
       }
     ]
   },
+  "lightning returns: final fantasy 13": {
+    "display_title": "Lightning Returns: Final Fantasy XIII",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 12,
+        "prev_rank": 12
+      }
+    ]
+  },
   "like a dragon gaiden: the man who erased his name": {
     "display_title": "Like a Dragon Gaiden: The Man Who Erased His Name",
     "collections": [
@@ -8601,6 +9681,11 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 125,
         "prev_rank": 88
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
       }
     ]
   },
@@ -8899,6 +9984,46 @@
       }
     ]
   },
+  "mario & sonic at the olympic games": {
+    "display_title": "Mario & Sonic at the Olympic Games",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario & sonic at the olympic winter games": {
+    "display_title": "Mario & Sonic at the Olympic Winter Games",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario bros.": {
+    "display_title": "Mario Bros.",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario kart 64": {
+    "display_title": "Mario Kart 64",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "mario kart 7": {
     "display_title": "Mario Kart 7",
     "collections": [
@@ -8934,6 +10059,16 @@
       }
     ]
   },
+  "mario kart 8 deluxe": {
+    "display_title": "Mario Kart 8 Deluxe",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "mario kart ds": {
     "display_title": "Mario Kart DS",
     "collections": [
@@ -8962,6 +10097,196 @@
         "curr_rank": 26,
         "prev_rank": 23
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario kart world": {
+    "display_title": "Mario Kart World",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario kart: double dash!!": {
+    "display_title": "Mario Kart: Double Dash!!",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario kart: super circuit": {
+    "display_title": "Mario Kart: Super Circuit",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party": {
+    "display_title": "Mario Party",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 10": {
+    "display_title": "Mario Party 10",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 2": {
+    "display_title": "Mario Party 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 3": {
+    "display_title": "Mario Party 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 4": {
+    "display_title": "Mario Party 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 5": {
+    "display_title": "Mario Party 5",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 6": {
+    "display_title": "Mario Party 6",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 7": {
+    "display_title": "Mario Party 7",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 8": {
+    "display_title": "Mario Party 8",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party 9": {
+    "display_title": "Mario Party 9",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party advance": {
+    "display_title": "Mario Party Advance",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party ds": {
+    "display_title": "Mario Party DS",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party superstars": {
+    "display_title": "Mario Party Superstars",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party: star rush": {
+    "display_title": "Mario Party: Star Rush",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario party: the top 100": {
+    "display_title": "Mario Party: The Top 100",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "mario tennis aces": {
+    "display_title": "Mario Tennis Aces",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 1,
@@ -9146,6 +10471,11 @@
         "source": "hltb_num_reviews",
         "curr_rank": 42,
         "prev_rank": 39
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 108,
+        "prev_rank": 108
       }
     ]
   },
@@ -9161,6 +10491,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 12,
         "prev_rank": 13
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 108,
+        "prev_rank": 108
       }
     ]
   },
@@ -9224,6 +10559,16 @@
       }
     ]
   },
+  "mega man": {
+    "display_title": "Mega Man",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
   "mega man 10": {
     "display_title": "Mega Man X",
     "collections": [
@@ -9254,6 +10599,36 @@
       }
     ]
   },
+  "mega man 2": {
+    "display_title": "Mega Man 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
+  "mega man x2": {
+    "display_title": "Mega Man X2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
+  "mega man x3": {
+    "display_title": "Mega Man X3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
   "mega man x4": {
     "display_title": "Mega Man X4",
     "collections": [
@@ -9269,6 +10644,26 @@
       }
     ]
   },
+  "mega man zero": {
+    "display_title": "Mega Man Zero",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
+  "mega man zero 2": {
+    "display_title": "Mega Man Zero 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
   "mega man zero 3": {
     "display_title": "Mega Man Zero 3",
     "collections": [
@@ -9277,6 +10672,16 @@
         "curr_rank": 71,
         "prev_rank": 70
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 57,
+        "prev_rank": 57
+      }
+    ]
+  },
+  "mega man zero 4": {
+    "display_title": "Mega Man Zero 4",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 57,
@@ -9301,6 +10706,16 @@
         "source": "steamdb_peak_players",
         "curr_rank": 37,
         "prev_rank": 30
+      }
+    ]
+  },
+  "metal gear": {
+    "display_title": "Metal Gear",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 44,
+        "prev_rank": 44
       }
     ]
   },
@@ -9404,6 +10819,26 @@
       }
     ]
   },
+  "metal gear solid 4: guns of the patriots": {
+    "display_title": "Metal Gear Solid 4: Guns of the Patriots",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 44,
+        "prev_rank": 44
+      }
+    ]
+  },
+  "metal gear solid 5: ground zeroes": {
+    "display_title": "Metal Gear Solid V: Ground Zeroes",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 44,
+        "prev_rank": 44
+      }
+    ]
+  },
   "metal gear solid 5: the phantom pain": {
     "display_title": "Metal Gear Solid V: The Phantom Pain",
     "collections": [
@@ -9474,6 +10909,26 @@
       }
     ]
   },
+  "metroid": {
+    "display_title": "Metroid",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
+      }
+    ]
+  },
+  "metroid 2: return of samus": {
+    "display_title": "Metroid II: Return of Samus",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
+      }
+    ]
+  },
   "metroid dread": {
     "display_title": "Metroid Dread",
     "collections": [
@@ -9501,6 +10956,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 179,
         "prev_rank": 180
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
       }
     ]
   },
@@ -9516,6 +10976,41 @@
         "source": "grouvee_custom_top",
         "curr_rank": 100,
         "prev_rank": 98
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
+      }
+    ]
+  },
+  "metroid prime 2: echoes": {
+    "display_title": "Metroid Prime 2: Echoes",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
+      }
+    ]
+  },
+  "metroid prime 3: corruption": {
+    "display_title": "Metroid Prime 3: Corruption",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
+      }
+    ]
+  },
+  "metroid prime 4: beyond": {
+    "display_title": "Metroid Prime 4: Beyond",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
       }
     ]
   },
@@ -9526,6 +11021,26 @@
         "source": "hltb_avg_rating",
         "curr_rank": 33,
         "prev_rank": 33
+      }
+    ]
+  },
+  "metroid ravenous": {
+    "display_title": "Metroid Ravenous",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
+      }
+    ]
+  },
+  "metroid: other m": {
+    "display_title": "Metroid: Other M",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
       }
     ]
   },
@@ -9724,6 +11239,76 @@
       }
     ]
   },
+  "monster hunter 2": {
+    "display_title": "Monster Hunter 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
+  "monster hunter 3 ultimate": {
+    "display_title": "Monster Hunter 3 Ultimate",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
+  "monster hunter 4 ultimate": {
+    "display_title": "Monster Hunter 4 Ultimate",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
+  "monster hunter freedom": {
+    "display_title": "Monster Hunter Freedom",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
+  "monster hunter freedom unite": {
+    "display_title": "Monster Hunter Freedom Unite",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
+  "monster hunter generations": {
+    "display_title": "Monster Hunter Generations",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
+  "monster hunter portable 3rd": {
+    "display_title": "Monster Hunter Portable 3rd",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 20,
+        "prev_rank": 20
+      }
+    ]
+  },
   "monster hunter rise": {
     "display_title": "MONSTER HUNTER RISE",
     "collections": [
@@ -9814,6 +11399,36 @@
       }
     ]
   },
+  "mortal kombat": {
+    "display_title": "Mortal Kombat",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat 1": {
+    "display_title": "Mortal Kombat 1",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat 10": {
+    "display_title": "Mortal Kombat X",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
   "mortal kombat 11": {
     "display_title": "Mortal Kombat 11",
     "collections": [
@@ -9827,6 +11442,86 @@
         "curr_rank": 180,
         "prev_rank": 180
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat 2": {
+    "display_title": "Mortal Kombat II",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat 3": {
+    "display_title": "Mortal Kombat 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat 4": {
+    "display_title": "Mortal Kombat 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat vs. dc universe": {
+    "display_title": "Mortal Kombat vs. DC Universe",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat: armageddon": {
+    "display_title": "Mortal Kombat: Armageddon",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat: deadly alliance": {
+    "display_title": "Mortal Kombat: Deadly Alliance",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat: deception": {
+    "display_title": "Mortal Kombat: Deception",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 30,
+        "prev_rank": 30
+      }
+    ]
+  },
+  "mortal kombat: komplete edition": {
+    "display_title": "Mortal Kombat: Komplete Edition",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 30,
@@ -9916,6 +11611,16 @@
         "source": "steamdb_avg_rating",
         "curr_rank": 118,
         "prev_rank": 118
+      }
+    ]
+  },
+  "ms. pac-man": {
+    "display_title": "Ms. Pac-Man",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 43,
+        "prev_rank": 43
       }
     ]
   },
@@ -10209,6 +11914,26 @@
       }
     ]
   },
+  "new super mario bros. 2": {
+    "display_title": "New Super Mario Bros. 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "new super mario bros. u + new super luigi u": {
+    "display_title": "New Super Mario Bros. U + New Super Luigi U",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "new super mario bros. wii": {
     "display_title": "New Super Mario Bros. Wii",
     "collections": [
@@ -10311,6 +12036,16 @@
   },
   "nintendogs + cats": {
     "display_title": "Nintendogs + Cats",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 82,
+        "prev_rank": 82
+      }
+    ]
+  },
+  "nintendogs: best friends": {
+    "display_title": "Nintendogs: Best Friends",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -11169,6 +12904,16 @@
       }
     ]
   },
+  "persona 2: innocent sin": {
+    "display_title": "Persona 2: Innocent Sin",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 56,
+        "prev_rank": 56
+      }
+    ]
+  },
   "persona 3": {
     "display_title": "Persona 3",
     "collections": [
@@ -11784,6 +13529,16 @@
       }
     ]
   },
+  "pokémon legends: z-a": {
+    "display_title": "Pokémon Legends: Z-A",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 4,
+        "prev_rank": 4
+      }
+    ]
+  },
   "pokémon mystery dungeon: explorers of sky": {
     "display_title": "Pokémon Mystery Dungeon: Explorers of Sky",
     "collections": [
@@ -11806,6 +13561,11 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 77,
         "prev_rank": 77
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 4,
+        "prev_rank": 4
       }
     ]
   },
@@ -12124,6 +13884,16 @@
       }
     ]
   },
+  "prince of persia: the lost crown": {
+    "display_title": "Prince of Persia: The Lost Crown",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 99,
+        "prev_rank": 99
+      }
+    ]
+  },
   "prince of persia: the sands of time": {
     "display_title": "Prince of Persia: The Sands of Time",
     "collections": [
@@ -12364,6 +14134,56 @@
       }
     ]
   },
+  "ratchet & clank": {
+    "display_title": "Ratchet & Clank",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 85,
+        "prev_rank": 85
+      }
+    ]
+  },
+  "ratchet & clank future: a crack in time": {
+    "display_title": "Ratchet & Clank Future: A Crack in Time",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 85,
+        "prev_rank": 85
+      }
+    ]
+  },
+  "ratchet & clank future: tools of destruction": {
+    "display_title": "Ratchet & Clank Future: Tools of Destruction",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 85,
+        "prev_rank": 85
+      }
+    ]
+  },
+  "ratchet & clank: going commando": {
+    "display_title": "Ratchet & Clank: Going Commando",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 85,
+        "prev_rank": 85
+      }
+    ]
+  },
+  "ratchet & clank: into the nexus": {
+    "display_title": "Ratchet & Clank: Into the Nexus",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 85,
+        "prev_rank": 85
+      }
+    ]
+  },
   "ratchet & clank: rift apart": {
     "display_title": "Ratchet & Clank: Rift Apart",
     "collections": [
@@ -12389,6 +14209,16 @@
       }
     ]
   },
+  "ratchet: deadlocked": {
+    "display_title": "Ratchet: Deadlocked",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 85,
+        "prev_rank": 85
+      }
+    ]
+  },
   "ravenfield": {
     "display_title": "Ravenfield",
     "collections": [
@@ -12406,6 +14236,36 @@
         "source": "steamdb_num_reviews",
         "curr_rank": 139,
         "prev_rank": 143
+      }
+    ]
+  },
+  "rayman": {
+    "display_title": "Rayman",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 86,
+        "prev_rank": 86
+      }
+    ]
+  },
+  "rayman 2: the great escape": {
+    "display_title": "Rayman 2: The Great Escape",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 86,
+        "prev_rank": 86
+      }
+    ]
+  },
+  "rayman 3: hoodlum havoc": {
+    "display_title": "Rayman 3: Hoodlum Havoc",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 86,
+        "prev_rank": 86
       }
     ]
   },
@@ -12649,6 +14509,16 @@
       }
     ]
   },
+  "resident evil 3: nemesis": {
+    "display_title": "Resident Evil 3: Nemesis",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 14,
+        "prev_rank": 14
+      }
+    ]
+  },
   "resident evil 4": {
     "display_title": "Resident Evil 4",
     "collections": [
@@ -12731,6 +14601,11 @@
         "source": "backloggd_num_plays",
         "curr_rank": 191,
         "prev_rank": 191
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 14,
+        "prev_rank": 14
       }
     ]
   },
@@ -12762,6 +14637,16 @@
         "curr_rank": 138,
         "prev_rank": 127
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 14,
+        "prev_rank": 14
+      }
+    ]
+  },
+  "resident evil code: veronica": {
+    "display_title": "Resident Evil Code: Veronica",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 14,
@@ -12811,6 +14696,11 @@
         "source": "steamdb_peak_players",
         "curr_rank": 10,
         "prev_rank": 10
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 14,
+        "prev_rank": 14
       }
     ]
   },
@@ -12842,6 +14732,16 @@
         "curr_rank": 41,
         "prev_rank": 35
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 14,
+        "prev_rank": 14
+      }
+    ]
+  },
+  "resident evil zero": {
+    "display_title": "Resident Evil Zero",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 14,
@@ -12886,6 +14786,16 @@
         "source": "steamdb_avg_rating",
         "curr_rank": 198,
         "prev_rank": 182
+      }
+    ]
+  },
+  "revelations: persona": {
+    "display_title": "Revelations: Persona",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 56,
+        "prev_rank": 56
       }
     ]
   },
@@ -13524,6 +15434,16 @@
       }
     ]
   },
+  "shadow the hedgehog": {
+    "display_title": "Shadow the Hedgehog",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "shapez 2": {
     "display_title": "shapez 2",
     "collections": [
@@ -13572,6 +15492,16 @@
         "curr_rank": 162,
         "prev_rank": 166
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 56,
+        "prev_rank": 56
+      }
+    ]
+  },
+  "shin megami tensei: digital devil saga": {
+    "display_title": "Shin Megami Tensei: Digital Devil Saga",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 56,
@@ -13994,6 +15924,156 @@
       }
     ]
   },
+  "sonic & all-stars racing transformed": {
+    "display_title": "Sonic & All-Stars Racing Transformed",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic & sega all-stars racing": {
+    "display_title": "Sonic & SEGA All-Stars Racing",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic 10 shadow generations": {
+    "display_title": "Sonic X Shadow Generations",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic advance": {
+    "display_title": "Sonic Advance",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic advance 2": {
+    "display_title": "Sonic Advance 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic advance 3": {
+    "display_title": "Sonic Advance 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic adventure": {
+    "display_title": "Sonic Adventure",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic adventure 2": {
+    "display_title": "Sonic Adventure 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic blast": {
+    "display_title": "Sonic Blast",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic cd": {
+    "display_title": "Sonic CD",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic chaos": {
+    "display_title": "Sonic Chaos",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic colors": {
+    "display_title": "Sonic Colors",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic frontiers": {
+    "display_title": "Sonic Frontiers",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic generations": {
+    "display_title": "Sonic Generations",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic heroes": {
+    "display_title": "Sonic Heroes",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic mania": {
     "display_title": "Sonic Mania",
     "collections": [
@@ -14002,6 +16082,26 @@
         "curr_rank": -1,
         "prev_rank": 200
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic rush": {
+    "display_title": "Sonic Rush",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic rush adventure": {
+    "display_title": "Sonic Rush Adventure",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 15,
@@ -14024,8 +16124,38 @@
       }
     ]
   },
+  "sonic the hedgehog 2": {
+    "display_title": "Sonic the Hedgehog 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "sonic the hedgehog 3": {
     "display_title": "Sonic the Hedgehog 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic the hedgehog 3 & knuckles": {
+    "display_title": "Sonic the Hedgehog 3 & Knuckles",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
+  "sonic triple trouble": {
+    "display_title": "Sonic Triple Trouble",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -14164,6 +16294,26 @@
       }
     ]
   },
+  "splatoon": {
+    "display_title": "Splatoon",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 75,
+        "prev_rank": 75
+      }
+    ]
+  },
+  "splatoon 2": {
+    "display_title": "Splatoon 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 75,
+        "prev_rank": 75
+      }
+    ]
+  },
   "splatoon 3": {
     "display_title": "Splatoon 3",
     "collections": [
@@ -14229,6 +16379,16 @@
       }
     ]
   },
+  "spongebob squarepants: battle for bikini bottom": {
+    "display_title": "SpongeBob SquarePants: Battle for Bikini Bottom",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 106,
+        "prev_rank": 106
+      }
+    ]
+  },
   "spongebob squarepants: battle for bikini bottom - rehydrated": {
     "display_title": "SpongeBob SquarePants: Battle for Bikini Bottom - Rehydrated",
     "collections": [
@@ -14239,8 +16399,38 @@
       }
     ]
   },
+  "spyro 2: ripto's rage!": {
+    "display_title": "Spyro 2: Ripto's Rage!",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 107,
+        "prev_rank": 107
+      }
+    ]
+  },
   "spyro reignited trilogy": {
     "display_title": "Spyro Reignited Trilogy",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 107,
+        "prev_rank": 107
+      }
+    ]
+  },
+  "spyro the dragon": {
+    "display_title": "Spyro the Dragon",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 107,
+        "prev_rank": 107
+      }
+    ]
+  },
+  "spyro: year of the dragon": {
+    "display_title": "Spyro: Year of the Dragon",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -14301,6 +16491,26 @@
         "source": "steam_custom_popular",
         "curr_rank": 65,
         "prev_rank": 62
+      }
+    ]
+  },
+  "star wars": {
+    "display_title": "Star Wars",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 18,
+        "prev_rank": 18
+      }
+    ]
+  },
+  "star wars battlefront": {
+    "display_title": "STAR WARS Battlefront",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 18,
+        "prev_rank": 18
       }
     ]
   },
@@ -14394,7 +16604,7 @@
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": 18,
+        "curr_rank": -1,
         "prev_rank": 18
       }
     ]
@@ -14404,7 +16614,7 @@
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": 18,
+        "curr_rank": -1,
         "prev_rank": 18
       }
     ]
@@ -14421,6 +16631,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 50,
         "prev_rank": 53
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 18,
+        "prev_rank": 18
       }
     ]
   },
@@ -14436,6 +16651,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 138,
         "prev_rank": 150
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 18,
+        "prev_rank": 18
       }
     ]
   },
@@ -14679,6 +16899,36 @@
       }
     ]
   },
+  "street fighter": {
+    "display_title": "Street Fighter",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
+  "street fighter 3: 3rd strike": {
+    "display_title": "Street Fighter III: 3rd Strike",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
+  "street fighter 5": {
+    "display_title": "Street Fighter V",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
   "street fighter 6": {
     "display_title": "Street Fighter 6",
     "collections": [
@@ -14687,6 +16937,36 @@
         "curr_rank": 100,
         "prev_rank": 103
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
+  "street fighter alpha": {
+    "display_title": "Street Fighter Alpha",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
+  "street fighter alpha 2": {
+    "display_title": "Street Fighter Alpha 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
+  "street fighter alpha 3": {
+    "display_title": "Street Fighter Alpha 3",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 48,
@@ -14849,6 +17129,16 @@
       }
     ]
   },
+  "super mario 3d world": {
+    "display_title": "Super Mario 3D World",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "super mario 3d world + bowser's fury": {
     "display_title": "Super Mario 3D World + Bowser's Fury",
     "collections": [
@@ -14924,6 +17214,16 @@
       }
     ]
   },
+  "super mario bros. 2": {
+    "display_title": "Super Mario Bros. 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "super mario bros. 3": {
     "display_title": "Super Mario Bros. 3",
     "collections": [
@@ -14957,6 +17257,16 @@
         "curr_rank": 150,
         "prev_rank": 148
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "super mario bros.: the lost levels": {
+    "display_title": "Super Mario Bros.: The Lost Levels",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 1,
@@ -15014,12 +17324,52 @@
       }
     ]
   },
+  "super mario kart": {
+    "display_title": "Super Mario Kart",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "super mario land": {
+    "display_title": "Super Mario Land",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "super mario land 2: 6 golden coins": {
+    "display_title": "Super Mario Land 2: 6 Golden Coins",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "super mario maker": {
+    "display_title": "Super Mario Maker",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "super mario maker 2": {
     "display_title": "Super Mario Maker 2",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": -1,
+        "curr_rank": 1,
         "prev_rank": -1
       }
     ]
@@ -15057,6 +17407,26 @@
         "curr_rank": 30,
         "prev_rank": 30
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "super mario party": {
+    "display_title": "Super Mario Party",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
+  "super mario party jamboree": {
+    "display_title": "Super Mario Party Jamboree",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 1,
@@ -15156,6 +17526,11 @@
         "source": "grouvee_custom_top",
         "curr_rank": 43,
         "prev_rank": 44
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 94,
+        "prev_rank": 94
       }
     ]
   },
@@ -15169,6 +17544,26 @@
       }
     ]
   },
+  "super robot wars 5": {
+    "display_title": "Super Robot Wars V",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 98,
+        "prev_rank": 98
+      }
+    ]
+  },
+  "super smash bros.": {
+    "display_title": "Super Smash Bros.",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 35,
+        "prev_rank": 35
+      }
+    ]
+  },
   "super smash bros. brawl": {
     "display_title": "Super Smash Bros. Brawl",
     "collections": [
@@ -15177,6 +17572,26 @@
         "curr_rank": 81,
         "prev_rank": 67
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 35,
+        "prev_rank": 35
+      }
+    ]
+  },
+  "super smash bros. for nintendo 3ds": {
+    "display_title": "Super Smash Bros. for Nintendo 3DS",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 35,
+        "prev_rank": 35
+      }
+    ]
+  },
+  "super smash bros. for wii u": {
+    "display_title": "Super Smash Bros. for Wii U",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 35,
@@ -15226,6 +17641,16 @@
         "source": "wikipedia_franchise_sales",
         "curr_rank": 35,
         "prev_rank": 35
+      }
+    ]
+  },
+  "super street fighter 2 turbo": {
+    "display_title": "Super Street Fighter II Turbo",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
       }
     ]
   },
@@ -15319,6 +17744,16 @@
       }
     ]
   },
+  "tails adventure": {
+    "display_title": "Tails Adventure",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 15,
+        "prev_rank": 15
+      }
+    ]
+  },
   "tales of the abyss": {
     "display_title": "Tales of the Abyss",
     "collections": [
@@ -15326,6 +17761,11 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 176,
         "prev_rank": 157
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 76,
+        "prev_rank": 76
       }
     ]
   },
@@ -15431,6 +17871,86 @@
         "source": "steamdb_peak_players",
         "curr_rank": 166,
         "prev_rank": 166
+      }
+    ]
+  },
+  "tekken": {
+    "display_title": "Tekken",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 2": {
+    "display_title": "Tekken 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 3": {
+    "display_title": "Tekken 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 4": {
+    "display_title": "Tekken 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 5": {
+    "display_title": "Tekken 5",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 5: dark resurrection": {
+    "display_title": "Tekken 5: Dark Resurrection",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 6": {
+    "display_title": "Tekken 6",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
+      }
+    ]
+  },
+  "tekken 7": {
+    "display_title": "Tekken 7",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 47,
+        "prev_rank": 47
       }
     ]
   },
@@ -15604,6 +18124,16 @@
       }
     ]
   },
+  "the elder scrolls 2: daggerfall": {
+    "display_title": "The Elder Scrolls II: Daggerfall",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 45,
+        "prev_rank": 45
+      }
+    ]
+  },
   "the elder scrolls 3: morrowind": {
     "display_title": "The Elder Scrolls III: Morrowind",
     "collections": [
@@ -15717,6 +18247,16 @@
         "curr_rank": 157,
         "prev_rank": 148
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 45,
+        "prev_rank": 45
+      }
+    ]
+  },
+  "the elder scrolls: arena": {
+    "display_title": "The Elder Scrolls: Arena",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 45,
@@ -16024,6 +18564,16 @@
       }
     ]
   },
+  "the legend of zelda": {
+    "display_title": "The Legend of Zelda",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
   "the legend of zelda: a link between worlds": {
     "display_title": "The Legend of Zelda: A Link Between Worlds",
     "collections": [
@@ -16115,6 +18665,26 @@
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": -1,
+        "prev_rank": -1
+      }
+    ]
+  },
+  "the legend of zelda: four swords": {
+    "display_title": "The Legend of Zelda: Four Swords",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "the legend of zelda: four swords adventures": {
+    "display_title": "The Legend of Zelda: Four Swords Adventures",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
         "prev_rank": 13
       }
     ]
@@ -16199,6 +18769,56 @@
       }
     ]
   },
+  "the legend of zelda: oracle of ages": {
+    "display_title": "The Legend of Zelda: Oracle of Ages",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "the legend of zelda: oracle of seasons": {
+    "display_title": "The Legend of Zelda: Oracle of Seasons",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "the legend of zelda: phantom hourglass": {
+    "display_title": "The Legend of Zelda: Phantom Hourglass",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "the legend of zelda: skyward sword": {
+    "display_title": "The Legend of Zelda: Skyward Sword",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "the legend of zelda: spirit tracks": {
+    "display_title": "The Legend of Zelda: Spirit Tracks",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
   "the legend of zelda: tears of the kingdom": {
     "display_title": "The Legend of Zelda: Tears of the Kingdom",
     "collections": [
@@ -16229,6 +18849,16 @@
       }
     ]
   },
+  "the legend of zelda: the minish cap": {
+    "display_title": "The Legend of Zelda: The Minish Cap",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
   "the legend of zelda: the wind waker": {
     "display_title": "The Legend of Zelda: The Wind Waker",
     "collections": [
@@ -16247,6 +18877,16 @@
         "curr_rank": 35,
         "prev_rank": 32
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "the legend of zelda: tri force heroes": {
+    "display_title": "The Legend of Zelda: Tri Force Heroes",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 13,
@@ -16427,6 +19067,26 @@
         "curr_rank": 14,
         "prev_rank": 12
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 10,
+        "prev_rank": 10
+      }
+    ]
+  },
+  "the sims 2": {
+    "display_title": "The Sims 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 10,
+        "prev_rank": 10
+      }
+    ]
+  },
+  "the sims 3": {
+    "display_title": "The Sims 3",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 10,
@@ -16921,6 +19581,11 @@
         "source": "gamalytic_revenue",
         "curr_rank": 132,
         "prev_rank": 132
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -16954,8 +19619,8 @@
       },
       {
         "source": "wikipedia_franchise_sales",
-        "curr_rank": 31,
-        "prev_rank": 31
+        "curr_rank": 32,
+        "prev_rank": -1
       }
     ]
   },
@@ -16966,6 +19631,11 @@
         "source": "backloggd_avg_rating",
         "curr_rank": 177,
         "prev_rank": 181
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -16976,6 +19646,11 @@
         "source": "gamalytic_revenue",
         "curr_rank": 155,
         "prev_rank": 153
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 32,
+        "prev_rank": 32
       }
     ]
   },
@@ -17034,8 +19709,168 @@
       }
     ]
   },
+  "tomb raider 1996": {
+    "display_title": "Tomb Raider (1996)",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider 2": {
+    "display_title": "Tomb Raider II",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider 3": {
+    "display_title": "Tomb Raider III",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider: anniversary": {
+    "display_title": "Tomb Raider: Anniversary",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider: chronicles": {
+    "display_title": "Tomb Raider: Chronicles",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider: legend": {
+    "display_title": "Tomb Raider: Legend",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider: the angel of darkness": {
+    "display_title": "Tomb Raider: The Angel of Darkness",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider: the last revelation": {
+    "display_title": "Tomb Raider: The Last Revelation",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tomb raider: underworld": {
+    "display_title": "Tomb Raider: Underworld",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 22,
+        "prev_rank": 22
+      }
+    ]
+  },
+  "tony hawk's american wasteland": {
+    "display_title": "Tony Hawk's American Wasteland",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
+  "tony hawk's pro skater": {
+    "display_title": "Tony Hawk's Pro Skater",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
   "tony hawk's pro skater 1 + 2": {
     "display_title": "Tony Hawk's Pro Skater 1 + 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
+  "tony hawk's pro skater 2": {
+    "display_title": "Tony Hawk's Pro Skater 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
+  "tony hawk's pro skater 3": {
+    "display_title": "Tony Hawk's Pro Skater 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
+  "tony hawk's pro skater 4": {
+    "display_title": "Tony Hawk's Pro Skater 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
+  "tony hawk's underground": {
+    "display_title": "Tony Hawk's Underground",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 78,
+        "prev_rank": 78
+      }
+    ]
+  },
+  "tony hawk's underground 2": {
+    "display_title": "Tony Hawk's Underground 2",
     "collections": [
       {
         "source": "wikipedia_franchise_sales",
@@ -17324,6 +20159,16 @@
       }
     ]
   },
+  "ultra street fighter 4": {
+    "display_title": "Ultra Street Fighter IV",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 48,
+        "prev_rank": 48
+      }
+    ]
+  },
   "ultrakill": {
     "display_title": "Ultrakill",
     "collections": [
@@ -17411,6 +20256,11 @@
         "source": "hltb_num_reviews",
         "curr_rank": 50,
         "prev_rank": 43
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 54,
+        "prev_rank": 54
       }
     ]
   },
@@ -17421,6 +20271,11 @@
         "source": "backloggd_num_plays",
         "curr_rank": 148,
         "prev_rank": 141
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 54,
+        "prev_rank": 54
       }
     ]
   },
@@ -17471,6 +20326,21 @@
         "source": "hltb_num_reviews",
         "curr_rank": 41,
         "prev_rank": 38
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 54,
+        "prev_rank": 54
+      }
+    ]
+  },
+  "uncharted: legacy of thieves collection": {
+    "display_title": "Uncharted: Legacy of Thieves Collection",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 54,
+        "prev_rank": 54
       }
     ]
   },
@@ -17954,6 +20824,16 @@
       }
     ]
   },
+  "wario land: super mario land 3": {
+    "display_title": "Wario Land: Super Mario Land 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 1,
+        "prev_rank": 1
+      }
+    ]
+  },
   "watch dogs": {
     "display_title": "Watch Dogs",
     "collections": [
@@ -18147,6 +21027,16 @@
         "curr_rank": 5,
         "prev_rank": 3
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 8,
+        "prev_rank": 8
+      }
+    ]
+  },
+  "wii sports + wii sports resort": {
+    "display_title": "Wii Sports + Wii Sports Resort",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 8,
@@ -18364,6 +21254,16 @@
       }
     ]
   },
+  "wwe 2k26": {
+    "display_title": "WWE 2K26",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 23,
+        "prev_rank": 23
+      }
+    ]
+  },
   "xcom 2": {
     "display_title": "XCOM 2",
     "collections": [
@@ -18424,6 +21324,16 @@
       }
     ]
   },
+  "yakuza": {
+    "display_title": "Yakuza",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
+      }
+    ]
+  },
   "yakuza 0": {
     "display_title": "Yakuza 0",
     "collections": [
@@ -18459,6 +21369,56 @@
       }
     ]
   },
+  "yakuza 2": {
+    "display_title": "Yakuza 2",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
+      }
+    ]
+  },
+  "yakuza 3": {
+    "display_title": "Yakuza 3",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
+      }
+    ]
+  },
+  "yakuza 4": {
+    "display_title": "Yakuza 4",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
+      }
+    ]
+  },
+  "yakuza 5": {
+    "display_title": "Yakuza 5",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
+      }
+    ]
+  },
+  "yakuza 6: the song of life": {
+    "display_title": "Yakuza 6: The Song of Life",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
+      }
+    ]
+  },
   "yakuza: like a dragon": {
     "display_title": "Yakuza: Like a Dragon",
     "collections": [
@@ -18476,6 +21436,11 @@
         "source": "steamdb_peak_players",
         "curr_rank": -1,
         "prev_rank": 199
+      },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 83,
+        "prev_rank": 83
       }
     ]
   },
@@ -18581,6 +21546,16 @@
         "source": "gamalytic_copies_sold",
         "curr_rank": 51,
         "prev_rank": 46
+      }
+    ]
+  },
+  "zelda 2: the adventure of link": {
+    "display_title": "Zelda II: The Adventure of Link",
+    "collections": [
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 13,
+        "prev_rank": 13
       }
     ]
   },
