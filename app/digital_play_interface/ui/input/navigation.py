@@ -3,14 +3,19 @@
 import logging
 from enum import Enum, auto
 
-from PyQt6.QtCore import Qt, QEvent, QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
 
-from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
+from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
 
 log = logging.getLogger("ui.input.navigation")
 
-SCROLL_SETTLE_MS = 500
+# The game page loads when the held direction is released. This is only a fallback
+# in case a release never arrives (e.g. the window lost focus mid-hold); it must be
+# longer than any key repeat delay, or the page would load mid-hold.
+SCROLL_SETTLE_MS = 1500
+TO_TOP_MS = 1000         # Left in the game list: scroll back to the top in this time
+TO_TOP_FRAME_MS = 16
 
 
 class FocusPanel(Enum):
@@ -70,9 +75,12 @@ class NavigationManager(QObject):
         self._settle_timer.timeout.connect(self._on_scroll_settled)
         self._settle_callback = None  # set by caller
 
-        # Left in the game list: auto-repeat Up until the top (see _jump_to_top)
+        # Left in the game list: scroll to the top (see _jump_to_top)
         self._to_top_timer = QTimer(self)
+        self._to_top_timer.setInterval(TO_TOP_FRAME_MS)
         self._to_top_timer.timeout.connect(self._scroll_to_top_step)
+        self._to_top_clock = QElapsedTimer()
+        self._to_top_from = 0
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
@@ -385,28 +393,30 @@ class NavigationManager(QObject):
             self._jump_to_top()
 
     def _jump_to_top(self):
-        """Left in the game list: scroll back up to the first game exactly as if Up
-        were held on the d-pad (one row now, then after the repeat delay one row per
-        repeat interval), highlighting every game on the way."""
+        """Left in the game list: scroll back up to the first game in TO_TOP_MS,
+        however far down we are, highlighting the games on the way (like holding Up,
+        just faster the further it has to go). The page loads once at the top."""
         lst = self._sidebar_list
         if not lst or lst.count() == 0 or lst.currentRow() == 0:
             return
         if self._to_top_timer.isActive():
             return  # Already on its way up
-        self._scroll_to_top_step()
-        self._to_top_timer.start(REPEAT_DELAY_INITIAL)
+        self._to_top_from = lst.currentRow()
+        self._to_top_clock.start()
+        self._to_top_timer.start()
 
     def _scroll_to_top_step(self):
         lst = self._sidebar_list
-        if not lst or lst.currentRow() <= 0:
+        if not lst:
+            self._stop_scroll_to_top()
+            return
+        done = min(1.0, self._to_top_clock.elapsed() / TO_TOP_MS)
+        target = round(self._to_top_from * (1.0 - done))
+        if target < lst.currentRow():
+            self._scroll_sidebar(target - lst.currentRow(), auto=True)
+        if done >= 1.0 or lst.currentRow() <= 0:
             self._stop_scroll_to_top()
             self._on_direction_released()  # Arrived: like letting go of Up
-            return
-        self._scroll_sidebar(-1, auto=True)
-        self._to_top_timer.setInterval(REPEAT_DELAY)
-        if lst.currentRow() <= 0:
-            self._stop_scroll_to_top()
-            self._on_direction_released()
 
     def _stop_scroll_to_top(self):
         self._to_top_timer.stop()

@@ -108,13 +108,15 @@ def test_left_in_list_jumps_to_top(ui):
         pytest.skip("platform can't activate windows")
     sidebar.game_list.setFocus()
     sidebar.game_list.setCurrentRow(2)
+    loads = []
+    nav.set_scroll_settle_callback(lambda: loads.append(sidebar.game_list.currentRow()))
     _key(win, Qt.Key.Key_Left)
-    assert sidebar.game_list.currentRow() == 1  # First step right away, like pressing Up
-    QTest.qWait(300)
-    assert sidebar.game_list.currentRow() == 1  # Repeat delay, like holding Up
-    QTest.qWait(250)
-    assert sidebar.game_list.currentRow() == 0
+    QTest.qWait(550)
+    assert sidebar.game_list.currentRow() == 1  # Halfway after half the time
+    QTest.qWait(600)
+    assert sidebar.game_list.currentRow() == 0  # At the top after 1 s
     assert not nav._to_top_timer.isActive()
+    assert loads == [0]  # Page loaded once, at the top
     assert nav.current_focus == FocusPanel.SIDEBAR
 
 
@@ -128,3 +130,19 @@ def test_scroll_to_top_stops_on_other_input(ui):
     _key(win, Qt.Key.Key_Down)
     assert not nav._to_top_timer.isActive()
     assert sidebar.game_list.currentRow() == 2
+
+
+def test_holding_a_direction_keeps_the_page_until_release(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    loads = []
+    nav.set_scroll_settle_callback(lambda: loads.append(sidebar.game_list.currentRow()))
+    lst = sidebar.game_list
+    lst.setFocus()
+    lst.setCurrentRow(0)
+    QTest.keyPress(lst, Qt.Key.Key_Down)  # Held: the key repeat hasn't kicked in yet
+    QTest.qWait(700)
+    assert lst.currentRow() == 1 and loads == []  # Selection moved, page didn't
+    QTest.keyRelease(lst, Qt.Key.Key_Down)
+    assert loads == [1]
