@@ -100,3 +100,14 @@ def test_right_works_while_empty_search_box_has_focus(ui):
     sidebar.search_box.setFocus()
     _key(win, Qt.Key.Key_Right)
     assert nav.current_focus == FocusPanel.DETAIL
+
+
+def test_left_in_list_jumps_to_top(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.game_list.setFocus()
+    sidebar.game_list.setCurrentRow(2)
+    _key(win, Qt.Key.Key_Left)
+    assert sidebar.game_list.currentRow() == 0
+    assert nav.current_focus == FocusPanel.SIDEBAR

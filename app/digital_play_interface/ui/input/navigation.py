@@ -29,7 +29,7 @@ class NavigationManager(QObject):
     """Two-panel focus model driven by gamepad input (or the keyboard: arrows,
     Enter = A, Escape = B).
 
-    SIDEBAR: d-pad up/down scrolls the game list.  At the top of the list,
+    SIDEBAR: d-pad up/down scrolls the game list, left jumps to its top.  At the top of the list,
              up moves focus to Sync, then Filter dropdown.  A on Filter
              opens the popup; up/down scrolls it; A selects; B cancels.
              Right enters DETAIL.
@@ -368,6 +368,19 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.DETAIL:
             if self._detail and not self._detail.focus_prev_button():
                 self.set_focus(FocusPanel.SIDEBAR)
+        elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
+            self._jump_to_top()
+
+    def _jump_to_top(self):
+        """Left in the game list: back to the first game."""
+        lst = self._sidebar_list
+        if not lst or lst.count() == 0 or lst.currentRow() == 0:
+            return
+        self._settle_timer.stop()
+        self._scrolling = False  # One jump, not a scroll: load the detail right away
+        lst.setCurrentRow(0)
+        lst.scrollToTop()
+        lst.itemClicked.emit(lst.item(0))
 
     def _nav_right(self):
         if self._panel == FocusPanel.SIDEBAR:
