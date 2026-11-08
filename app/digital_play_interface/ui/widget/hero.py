@@ -4,7 +4,7 @@ Handles HiDPI displays by scaling to physical pixel size and setting
 devicePixelRatio on pixmaps for sharp rendering.
 """
 
-from PyQt6.QtCore import Qt, QRect, QRectF, QPoint
+from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, pyqtSignal
 from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush
 from PyQt6.QtWidgets import QWidget
 
@@ -13,6 +13,8 @@ from ..theme import BACKGROUND
 HERO_HEIGHT = 350
 HERO_CLEAR_HEIGHT = 250  # Height before gradient starts
 HERO_FADE_FRACTION = 0.45  # Bottom part of the full-width hero that fades out
+HERO_CONTENT_FROM_BOTTOM = HERO_HEIGHT - HERO_CLEAR_HEIGHT  # Content starts this far above the hero's bottom
+_DEFAULT_HERO_ASPECT = 620 / 1920  # SteamGridDB hero size, used until an image is loaded
 
 
 class HeroWidget(QWidget):
@@ -107,10 +109,16 @@ class HeroBackdrop(QWidget):
 
     Sits behind both the sidebar and the detail panel (which are transparent).
     The hero scrolls up with the detail panel via set_scroll_offset().
+    Emits hero_height_changed so the detail panel can place its content
+    near the bottom of the hero.
     """
+
+    hero_height_changed = pyqtSignal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._aspect = _DEFAULT_HERO_ASPECT  # height / width of the last loaded hero
+        self._emitted_height = 0
         self._hero_pixmap: QPixmap | None = None
         self._scaled_hero: QPixmap | None = None
         self._last_width = 0
@@ -122,10 +130,28 @@ class HeroBackdrop(QWidget):
         self._hero_pixmap = pixmap
         self._scaled_hero = None
         self._last_width = 0
+        # Keep the last aspect when cleared so content doesn't jump while the next hero loads
+        if pixmap and not pixmap.isNull() and pixmap.width() > 0:
+            self._aspect = pixmap.height() / pixmap.width()
+            self._emit_height()
         self.update()
 
     def clear(self):
         self.set_hero(None)
+
+    def hero_height(self) -> int:
+        """Logical height of the hero when drawn at the full window width."""
+        return int(self.width() * self._aspect)
+
+    def _emit_height(self):
+        h = self.hero_height()
+        if h != self._emitted_height:
+            self._emitted_height = h
+            self.hero_height_changed.emit(h)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._emit_height()
 
     def set_scroll_offset(self, offset: int):
         if offset != self._scroll_offset:
@@ -187,6 +213,11 @@ class HeroBackgroundWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._logo_pixmap: QPixmap | None = None
+        self._hero_height = HERO_HEIGHT
+
+    def set_hero_height(self, height: int):
+        self._hero_height = height
+        self.update()
 
     def set_logo(self, pixmap: QPixmap | None):
         self._logo_pixmap = pixmap
@@ -216,7 +247,7 @@ class HeroBackgroundWidget(QWidget):
         logical_logo_w = scaled_logo.width() / dpr
         logical_logo_h = scaled_logo.height() / dpr
         logo_x = (width - logical_logo_w) / 2
-        logo_y = (HERO_HEIGHT - logical_logo_h) / 2
+        logo_y = (self._hero_height - logical_logo_h) / 2
         painter.drawPixmap(QRectF(logo_x, logo_y, logical_logo_w, logical_logo_h),
                            scaled_logo, QRectF(scaled_logo.rect()))
         painter.end()

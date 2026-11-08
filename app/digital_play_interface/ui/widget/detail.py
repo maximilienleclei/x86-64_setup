@@ -7,7 +7,7 @@ from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QScrollArea, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QToolTip,
+    QToolTip, QSpacerItem, QSizePolicy,
 )
 
 from library import Game
@@ -15,7 +15,10 @@ from ..theme import (
     TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
     PLAY_BTN_STYLE_FOCUSED, SECONDARY_BTN_STYLE_FOCUSED,
 )
-from .hero import HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, HERO_CLEAR_HEIGHT
+from .hero import (
+    HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget,
+    HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
+)
 from .rank_table import RankingsTable
 from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
 
@@ -114,8 +117,10 @@ class GameDetail(QScrollArea):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # Space for hero
-        main_layout.addSpacing(HERO_CLEAR_HEIGHT)
+        # Space for hero (resized to keep content near the hero's bottom)
+        self._hero_spacer = QSpacerItem(0, HERO_CLEAR_HEIGHT, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        main_layout.addSpacerItem(self._hero_spacer)
+        self._main_layout = main_layout
 
         # Content overlay
         self.content_overlay = ContentOverlayWidget()
@@ -182,6 +187,16 @@ class GameDetail(QScrollArea):
         """Hero is drawn by a window-wide backdrop behind this panel."""
         self._backdrop = backdrop
         backdrop.set_scroll_offset(self.verticalScrollBar().value())
+        backdrop.hero_height_changed.connect(self._on_hero_height_changed)
+        self._on_hero_height_changed(backdrop.hero_height())
+
+    def _on_hero_height_changed(self, hero_height: int):
+        """Place backup status, buttons and table at the bottom of the hero."""
+        clear = max(HERO_CLEAR_HEIGHT, hero_height - HERO_CONTENT_FROM_BOTTOM)
+        self._hero_spacer.changeSize(0, clear, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self._main_layout.invalidate()
+        self.ludusavi_indicator.move(12, clear - 36)
+        self.container.set_hero_height(hero_height)
 
     def _on_scrolled(self, value: int):
         if self._backdrop:
