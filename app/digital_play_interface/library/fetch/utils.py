@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import re
 import socket
 import subprocess
 import time
@@ -98,6 +99,11 @@ def wait_for_cloudflare(page, timeout: int = 300):
     time.sleep(2)
 
 
+def title_key(title: str) -> str:
+    """Case/trademark-insensitive key so "Life is Strange" == "Life Is Strange" == "Life is Strange™"."""
+    return re.sub(r"[™®©]", "", title).replace("\u2019", "'").casefold().strip()
+
+
 def save_games(
     games: list[dict],
     output_file: Path,
@@ -118,7 +124,10 @@ def save_games(
     if output_file.exists():
         with open(output_file) as f:
             for game in json.load(f):
-                existing[game["title"]] = game
+                key = title_key(game["title"])
+                # On collisions (case-variant duplicates) prefer the entry that is currently ranked
+                if key not in existing or game.get("curr_rank", -1) > 0:
+                    existing[key] = game
 
     # Safety checks
     if len(games) < min_games:
@@ -128,20 +137,20 @@ def save_games(
         print(f"SKIPPED SAVE: {len(games)} games is less than {min_ratio*100:.0f}% of existing {len(existing)}")
         return
 
-    new_titles = {g["title"] for g in games}
+    new_keys = {title_key(g["title"]) for g in games}
     result = []
 
     # Games that fell off
-    for title, game in existing.items():
-        if title not in new_titles:
+    for key, game in existing.items():
+        if key not in new_keys:
             prev_rank = game.get("curr_rank", -1)
-            result.append({"title": title, "curr_rank": -1, "prev_rank": prev_rank})
+            result.append({"title": game["title"], "curr_rank": -1, "prev_rank": prev_rank})
 
     # Current games
     for game in games:
         title = game["title"]
         curr_rank = game["rank"]
-        prev_rank = existing.get(title, {}).get("curr_rank", curr_rank)
+        prev_rank = existing.get(title_key(title), {}).get("curr_rank", curr_rank)
         result.append({"title": title, "curr_rank": curr_rank, "prev_rank": prev_rank})
 
     with open(output_file, "w") as f:

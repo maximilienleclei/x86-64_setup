@@ -5,8 +5,8 @@
     "prev_rank": -1
   },
   {
-    "title": "Life is Strange",
-    "curr_rank": -1,
+    "title": "Life Is Strange",
+    "curr_rank": 67,
     "prev_rank": 59
   },
   {
@@ -385,11 +385,6 @@
     "prev_rank": 85
   },
   {
-    "title": "Life Is Strange",
-    "curr_rank": 67,
-    "prev_rank": 67
-  },
-  {
     "title": "BioShock",
     "curr_rank": 68,
     "prev_rank": 56
@@ -473,11 +468,6 @@
     "title": "Assassin's Creed",
     "curr_rank": 84,
     "prev_rank": 87
-  },
-  {
-    "title": "Overwatch",
-    "curr_rank": 85,
-    "prev_rank": 80
   },
   {
     "title": "Genshin Impact",

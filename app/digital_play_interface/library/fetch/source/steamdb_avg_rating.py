@@ -46,7 +46,11 @@ def scrape(page) -> list[dict]:
                     continue
 
                 name = cells[2].inner_text().strip()
-                name = re.sub(r'\n(Application|Demo|Soundtrack)$', '', name)
+                # Name cell is "<name>\n<type>" (Application, Demo, Soundtrack, Config...)
+                kind = name.split('\n')[1].strip() if '\n' in name else ''
+                if kind == 'Config':
+                    continue  # not a game (e.g. "Friend's Pass")
+                name = name.split('\n')[0].strip()
 
                 if name in seen:
                     continue
