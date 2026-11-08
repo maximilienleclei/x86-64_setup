@@ -36,8 +36,9 @@ def detail(app):
     return d
 
 
-def _start(d, game):
+def _start(d, game, playable=True):
     d.set_game(game)
+    d.set_game_playable(playable)
     d.reset_button_focus()
 
 
@@ -85,15 +86,30 @@ def test_left_edges_return_false_for_game_list(detail):
     d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is False
 
 
-def test_no_series_down_goes_to_backup_and_back(detail):
-    from ui.widget.detail import DetailZone
+def test_no_series_down_does_nothing(detail):
     d = detail
     _start(d, _games()[3])
     d._set_focus_button(d.setup_btn)
-    d.focus_down()
-    assert d._detail_zone == DetailZone.LUDUSAVI
+    assert d.focus_down() is False
+    assert d._focused_btn is d.setup_btn
+
+
+def test_greyed_out_play_is_skipped(detail):
+    d = detail
+    _start(d, _games()[1], playable=False)
+    assert d._focused_btn is d.setup_btn  # Entering the panel lands on Setup
+    assert d.focus_prev_button() is False  # Left from Setup -> game list
+    d._set_focus_button(d.prev_title_btn)
     d.focus_up()
-    assert d._detail_zone == DetailZone.BUTTONS and d._focused_btn is d.setup_btn
+    assert d._focused_btn is d.setup_btn  # Up from Previous Title skips Play
+
+
+def test_focus_leaves_play_when_it_greys_out(detail):
+    d = detail
+    _start(d, _games()[1])
+    assert d._focused_btn is d.play_btn
+    d.set_game_playable(False)
+    assert d._focused_btn is d.setup_btn
 
 
 def test_focus_leaves_greyed_series_button_after_jump(detail):

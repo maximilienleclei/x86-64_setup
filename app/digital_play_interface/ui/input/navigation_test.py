@@ -36,6 +36,7 @@ def ui(app):
     win.setCentralWidget(central)
     sidebar.set_games(games)
     detail.set_game(games[1])
+    detail.set_game_playable(True)
 
     nav = NavigationManager(win)
     nav._gamepad = None  # Keyboard only

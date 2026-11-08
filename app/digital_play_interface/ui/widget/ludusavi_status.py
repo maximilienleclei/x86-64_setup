@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import Enum, auto
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QHeaderView, QLabel, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -42,12 +42,10 @@ class BackupSection(QWidget):
     """Save backup section styled like the rank table.
 
     Header shows the current status; rows below list recent status
-    history (newest first). Activating it retries a failed backup or
-    opens conflict resolution.
+    history (newest first). Information only, like the rank table: a failed
+    backup is retried with the sidebar's Sync button, a conflict is resolved
+    when pressing Play.
     """
-
-    retry_requested = pyqtSignal()
-    conflict_clicked = pyqtSignal()
 
     WIDTH = 200
     _ROW_HEIGHT = 30
@@ -64,13 +62,13 @@ class BackupSection(QWidget):
         super().__init__(parent)
         self._status = LudusaviStatus.NO_BACKUP
         self._history: list[tuple[str, str]] = []
-        self._focused = False
-
         self.setObjectName("BackupSection")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(
+            "#BackupSection { background: transparent; border: 1px solid transparent; border-radius: 2px; }"
+        )
         self.setFixedWidth(self.WIDTH)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(1, 1, 1, 1)
@@ -100,7 +98,6 @@ class BackupSection(QWidget):
         self._table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._table.setStyleSheet(self._TABLE_STYLE)
-        # Clicks anywhere on the section activate it
         self._table.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self._table)
 
@@ -124,11 +121,6 @@ class BackupSection(QWidget):
         self._update_display()
         return added
 
-    def set_focused(self, focused: bool):
-        """Gamepad focus highlight."""
-        self._focused = focused
-        self._update_frame()
-
     def _format_timestamp(self, iso_ts: str) -> str:
         try:
             dt = datetime.fromisoformat(iso_ts)
@@ -136,19 +128,9 @@ class BackupSection(QWidget):
         except (ValueError, TypeError):
             return iso_ts
 
-    def _update_frame(self):
-        border = TEXT if self._focused else "transparent"
-        self.setStyleSheet(
-            f"#BackupSection {{ background: transparent; border: 1px solid {border}; border-radius: 2px; }}"
-        )
-
     def _update_display(self):
         color, text = STATUS_STYLES[self._status]
-        hint = {LudusaviStatus.FAILED: "  (retry)", LudusaviStatus.CONFLICT: "  (resolve)"}.get(self._status, "")
-        self._header.setText(
-            f"Backup&nbsp;&nbsp;<span style='color:{color}'>● {text}</span>"
-            f"<span style='color:{TEXT_SECONDARY}; font-weight:normal'>{hint}</span>"
-        )
+        self._header.setText(f"Backup&nbsp;&nbsp;<span style='color:{color}'>● {text}</span>")
 
         rows = list(reversed(self._history))
         self._table.setRowCount(len(rows))
@@ -162,16 +144,4 @@ class BackupSection(QWidget):
             self._table.setItem(row, 1, item)
         self._table.setFixedHeight(self._ROW_HEIGHT * len(rows))
         self._table.setVisible(bool(rows))
-        self._update_frame()
         self.adjustSize()
-
-    def activate(self):
-        """Trigger the status action (retry or conflict resolution)."""
-        if self._status == LudusaviStatus.FAILED:
-            self.retry_requested.emit()
-        elif self._status == LudusaviStatus.CONFLICT:
-            self.conflict_clicked.emit()
-
-    def mousePressEvent(self, event):
-        self.activate()
-        super().mousePressEvent(event)

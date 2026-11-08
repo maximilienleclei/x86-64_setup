@@ -203,8 +203,6 @@ class MainWindow(QMainWindow):
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
         self.game_detail.go_to_game_requested.connect(self._go_to_game)
-        self.game_detail.backup_section.retry_requested.connect(self._on_retry_backup)
-        self.game_detail.backup_section.conflict_clicked.connect(self._on_conflict_clicked)
 
         # Art service
         self.art_service.hero_loaded.connect(self._on_hero_loaded)
@@ -368,6 +366,11 @@ class MainWindow(QMainWindow):
             # Installed but no launch config yet: set it up first
             self._on_setup(game)
             return
+        if self._conflict_info and self._selected_game and self._selected_game.normalized_title == game.normalized_title:
+            # Local and backed-up saves both changed: pick one before playing. Resolving
+            # starts a restore/backup, so Play is pressed again once it's done.
+            self._resolve_conflict()
+            return
         # Mark dirty + write marker so post-game backup triggers on restart
         self.saves_service.mark_needs_backup(game.title)
         try:
@@ -410,12 +413,7 @@ class MainWindow(QMainWindow):
             self.saves_service.backup_game_async(self._selected_game.title)
         self.sidebar.set_last_synced(datetime.now().strftime("%H:%M"))
 
-    def _on_retry_backup(self):
-        if self._selected_game and self.saves_service.is_available:
-            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, self._selected_game.title)
-            self.saves_service.backup_game_async(self._selected_game.title)
-
-    def _on_conflict_clicked(self):
+    def _resolve_conflict(self):
         if not self._selected_game or not self._conflict_info:
             return
         dialog = ConflictDialog(self._selected_game.title, self._conflict_info, self)
