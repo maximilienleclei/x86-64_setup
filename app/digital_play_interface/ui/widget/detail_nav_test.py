@@ -227,14 +227,17 @@ def test_no_rankings_skips_rank_table(detail):
 def test_tables_light_up_when_focused_or_hovered(detail):
     from PyQt6.QtCore import QEvent, QPointF
     from PyQt6.QtGui import QEnterEvent
+    from ui.widget.info_table import LIT
     d = detail
     _with_tables(d)
     t = d.rankings_table
-    assert not t.lit and t.graphicsEffect() is None
+    tinted = lambda: LIT[0] in t.styleSheet()
+    assert not t.lit and not tinted()
     pos = QPointF(5, 5)
     QApplication.sendEvent(t, QEnterEvent(pos, pos, pos))
-    assert t.lit and t.graphicsEffect() is not None  # Glow on hover
+    assert t.lit and tinted()  # Blue tint on hover
     QApplication.sendEvent(t, QEvent(QEvent.Type.Leave))
-    assert not t.lit and t.graphicsEffect() is None
+    assert not t.lit and not tinted()
     d._set_focus_button(t)
-    assert t.lit and t.graphicsEffect() is not None  # And on controller/keyboard focus
+    assert t.lit and tinted()  # And on controller/keyboard focus
+    assert t.graphicsEffect() is None  # No glow
