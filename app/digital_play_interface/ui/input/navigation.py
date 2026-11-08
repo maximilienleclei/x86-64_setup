@@ -3,14 +3,16 @@
 import logging
 from enum import Enum, auto
 
-from PyQt6.QtCore import Qt, QEvent, QObject, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
+from PyQt6.QtCore import Qt, QEasingCurve, QEvent, QObject, QPropertyAnimation, QTimer, pyqtSignal
+from PyQt6.QtWidgets import QAbstractItemView, QAbstractSpinBox, QApplication, QLineEdit, QListWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
 
 log = logging.getLogger("ui.input.navigation")
 
 SCROLL_SETTLE_MS = 500
+TOP_SCROLL_MIN_MS = 200  # Left in the game list: animated scroll to the top
+TOP_SCROLL_MAX_MS = 700
 
 
 class FocusPanel(Enum):
@@ -69,6 +71,10 @@ class NavigationManager(QObject):
         self._settle_timer.setInterval(SCROLL_SETTLE_MS)
         self._settle_timer.timeout.connect(self._on_scroll_settled)
         self._settle_callback = None  # set by caller
+
+        # Animated scroll back to the top of the list (Left)
+        self._scroll_anim: QPropertyAnimation | None = None
+        self._saved_scroll_mode = None
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
@@ -260,6 +266,7 @@ class NavigationManager(QObject):
         lst = self._sidebar_list
         if not lst or lst.count() == 0:
             return
+        self._stop_scroll_animation()  # Up/Down during the scroll to the top takes over
 
         row = max(0, min(lst.count() - 1, lst.currentRow() + delta))
         if row == lst.currentRow():
@@ -372,12 +379,46 @@ class NavigationManager(QObject):
             self._jump_to_top()
 
     def _jump_to_top(self):
-        """Left in the game list: back to the first game."""
+        """Left in the game list: scroll back up to the first game (animated)."""
         lst = self._sidebar_list
         if not lst or lst.count() == 0 or lst.currentRow() == 0:
             return
         self._settle_timer.stop()
-        self._scrolling = False  # One jump, not a scroll: load the detail right away
+        self._stop_scroll_animation()
+
+        # Animate in pixels for a smooth motion (the list normally scrolls per item)
+        self._saved_scroll_mode = lst.verticalScrollMode()
+        lst.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        bar = lst.verticalScrollBar()
+        distance = bar.value()
+        anim = QPropertyAnimation(bar, b"value", self)
+        anim.setStartValue(distance)
+        anim.setEndValue(0)
+        anim.setDuration(int(min(TOP_SCROLL_MAX_MS, max(TOP_SCROLL_MIN_MS, 150 + distance * 0.15))))
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.finished.connect(self._on_top_scroll_finished)
+        self._scroll_anim = anim
+        anim.start()
+
+    def _stop_scroll_animation(self):
+        anim, self._scroll_anim = self._scroll_anim, None
+        if anim is not None:
+            anim.finished.disconnect(self._on_top_scroll_finished)
+            anim.stop()
+            self._restore_scroll_mode()
+
+    def _restore_scroll_mode(self):
+        if self._sidebar_list and self._saved_scroll_mode is not None:
+            self._sidebar_list.setVerticalScrollMode(self._saved_scroll_mode)
+        self._saved_scroll_mode = None
+
+    def _on_top_scroll_finished(self):
+        self._scroll_anim = None
+        self._restore_scroll_mode()
+        lst = self._sidebar_list
+        if not lst or lst.count() == 0:
+            return
+        self._scrolling = False  # Arrived: load the first game's detail right away
         lst.setCurrentRow(0)
         lst.scrollToTop()
         lst.itemClicked.emit(lst.item(0))
