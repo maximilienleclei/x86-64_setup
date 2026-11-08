@@ -18,10 +18,17 @@ _STYLE = """
         background-color: {base};
     }}
     QTableWidget {{ border: 1px solid transparent; border-radius: 3px; }}
+    QScrollBar:vertical {{ background: transparent; width: 12px; border: none; }}
+    QScrollBar::handle:vertical {{
+        background-color: {handle}; border-radius: 4px; min-height: 30px; margin: 2px 3px;
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 """
-# (header, alternate rows, rows): normal, and lit (focused or hovered: cool blue tint)
-NORMAL = ("rgba(45, 45, 45, 200)", "rgba(45, 45, 45, 170)", "rgba(26, 26, 26, 140)")
-LIT = ("rgba(70, 82, 100, 225)", "rgba(58, 70, 92, 190)", "rgba(38, 48, 66, 175)")
+# (header, alternate rows, rows, scrollbar handle): normal, and lit (focused or
+# hovered: cool blue tint, light blue scrollbar)
+NORMAL = ("rgba(45, 45, 45, 200)", "rgba(45, 45, 45, 170)", "rgba(26, 26, 26, 140)", "rgba(150, 150, 150, 140)")
+LIT = ("rgba(70, 82, 100, 225)", "rgba(58, 70, 92, 190)", "rgba(38, 48, 66, 175)", "rgba(175, 205, 250, 220)")
 
 
 class InfoTable(QTableWidget):
@@ -91,8 +98,8 @@ class InfoTable(QTableWidget):
         self._apply_style()
 
     def _apply_style(self):
-        header, alternate, base = LIT if self.lit else NORMAL
-        self.setStyleSheet(_STYLE.format(header=header, alternate=alternate, base=base))
+        header, alternate, base, handle = LIT if self.lit else NORMAL
+        self.setStyleSheet(_STYLE.format(header=header, alternate=alternate, base=base, handle=handle))
 
     def scroll_rows(self, delta: int):
         """Scroll by whole rows (Up/Down while focused)."""
