@@ -103,3 +103,14 @@ def test_same_name_twice_steam_id_of_launch_config_decides():
     old, new = build_games(rows, merged, {}, steam_ids={"doom": 379720})
     assert (new.normalized_title, new.source_count) == ("doom", 1)
     assert (old.normalized_title, old.source_count) == ("doom 1993", 0)
+
+
+def test_collection_ranks_go_to_members_better_rank_wins():
+    from library.registry import apply_collections
+    merged = {"halo: mcc": {"display_title": "Halo: MCC", "collections": [
+        {"source": "a", "curr_rank": 10, "prev_rank": 12}, {"source": "b", "curr_rank": 50, "prev_rank": 50}]},
+        "halo 3": _entry("Halo 3", rank=20, source="b")}
+    halo3, reach = build_games([_row("Halo 3"), _row("Halo: Reach")], merged, {})
+    apply_collections([halo3, reach], merged, {"halo: mcc": ["Halo 3", "Halo: Reach", "Halo 4"]})
+    assert {r.source: r.curr_rank for r in halo3.rankings} == {"a": 10, "b": 20}
+    assert {r.source: r.curr_rank for r in reach.rankings} == {"a": 10, "b": 50}

@@ -5629,6 +5629,16 @@
       }
     ]
   },
+  "final fantasy 10/10-2 hd remaster": {
+    "display_title": "Final Fantasy X/X-2 HD Remaster",
+    "collections": [
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": -1,
+        "prev_rank": 120
+      }
+    ]
+  },
   "final fantasy 14 online": {
     "display_title": "FINAL FANTASY XIV Online",
     "collections": [
@@ -9414,6 +9424,21 @@
       }
     ]
   },
+  "metal gear solid hd collection": {
+    "display_title": "Metal Gear Solid HD Collection",
+    "collections": [
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": -1,
+        "prev_rank": 35
+      },
+      {
+        "source": "hltb_avg_rating",
+        "curr_rank": 21,
+        "prev_rank": 22
+      }
+    ]
+  },
   "metaphor: refantazio": {
     "display_title": "Metaphor: ReFantazio",
     "collections": [
@@ -9491,7 +9516,12 @@
         "source": "grouvee_custom_top",
         "curr_rank": 100,
         "prev_rank": 98
-      },
+      }
+    ]
+  },
+  "metroid prime: trilogy": {
+    "display_title": "Metroid Prime: Trilogy",
+    "collections": [
       {
         "source": "hltb_avg_rating",
         "curr_rank": 33,

@@ -109,14 +109,51 @@ def _read_merged() -> dict:
         return json.load(f)
 
 
-def _read_merges() -> dict[str, str]:
-    from .merge.run import FIX_FILE, normalize_title
+def _read_fix() -> dict:
+    from .merge.run import FIX_FILE
     try:
         with open(FIX_FILE, "r", encoding="utf-8") as f:
-            fix = json.load(f)
+            return json.load(f)
     except (OSError, json.JSONDecodeError):
         return {}
+
+
+def _read_merges(fix: dict) -> dict[str, str]:
+    from .merge.run import normalize_title
     return {normalize_title(k): normalize_title(v) for k, v in fix.get("merges", {}).items()}
+
+
+def _read_collections(fix: dict) -> dict[str, list[str]]:
+    from .merge.run import normalize_title
+    return {normalize_title(k): v for k, v in fix.get("collections", {}).items()}
+
+
+def apply_collections(games: list[Game], merged: dict, collections: dict[str, list[str]]) -> None:
+    """Give each member game the ranks of collections it's part of (e.g. Halo 3 gets the
+    Master Chief Collection's). Per source the better rank wins (member's own or collection's)."""
+    from .merge.run import normalize_title, loose_key, rank_key
+
+    by_key: dict[str, Game] = {}
+    for g in games:
+        by_key.setdefault(loose_key(g.normalized_title), g)
+    for g in games:
+        for t in (g.name, g.title):
+            by_key.setdefault(loose_key(normalize_title(t)), g)
+
+    for collection, members in collections.items():
+        entry = merged.get(collection)
+        if not entry:
+            continue
+        ranks = _rankings(entry)
+        for member in members:
+            game = by_key.get(loose_key(normalize_title(member)))
+            if game is None or game.normalized_title == collection:
+                continue
+            own = {r.source: r for r in game.rankings}
+            for r in ranks:
+                if r.source not in own or rank_key(r.curr_rank) < rank_key(own[r.source].curr_rank):
+                    own[r.source] = Ranking(r.source, r.curr_rank, r.prev_rank)
+            game.rankings = list(own.values())
 
 
 def _read_steam_ids() -> dict[str, int]:
@@ -258,7 +295,9 @@ def _load() -> tuple[list[Game], dict[str, Game]]:
         if _games is not None:
             return _games, _games_by_title
 
-        games = build_games(_read_games_tsv(), _read_merged(), _read_merges(), _read_steam_ids())
+        fix, merged = _read_fix(), _read_merged()
+        games = build_games(_read_games_tsv(), merged, _read_merges(fix), _read_steam_ids())
+        apply_collections(games, merged, _read_collections(fix))
         _games = games
         _games_by_title = {g.normalized_title: g for g in games}
         return _games, _games_by_title

@@ -40,7 +40,6 @@
     "human: fall flat": "human fall flat",
     "life is strange - episode 1": "life is strange",
     "marvel’s spider-man remastered": "marvel's spider-man",
-    "metroid prime: trilogy": "metroid prime",
     "minecraft: java edition": "minecraft",
     "nine hours, nine persons, nine doors": "999: 9 hours, 9 persons, 9 doors",
     "nier:automata": "nier: automata",
@@ -121,7 +120,6 @@
     "dark souls: prepare to die edition",
     "diablo 2: lord of destruction",
     "final fantasy tactics: the war of the lions",
-    "final fantasy 10/10-2 hd remaster",
     "final fantasy 14: endwalker",
     "final fantasy 14: heavensward",
     "final fantasy 14: shadowbringers",
@@ -130,7 +128,6 @@
     "it takes two friend's pass config",
     "metal gear solid 2: substance",
     "metal gear solid 3: subsistence",
-    "metal gear solid hd collection",
     "most reviewed 250",
     "schedule i: free sample",
     "starcraft: brood war",
@@ -199,5 +196,79 @@
     "xenoblade chronicles": "Xenoblade Chronicles",
     "god of war 2018": "God of War (2018)",
     "god of war 2005": "God of War (2005)"
+  },
+  "collections": {
+    "halo: the master chief collection": [
+      "Halo: Combat Evolved",
+      "Halo 2",
+      "Halo 3",
+      "Halo 3: ODST",
+      "Halo: Reach",
+      "Halo 4"
+    ],
+    "mass effect legendary edition": [
+      "Mass Effect",
+      "Mass Effect 2",
+      "Mass Effect 3"
+    ],
+    "uncharted: the nathan drake collection": [
+      "Uncharted: Drake's Fortune",
+      "Uncharted 2: Among Thieves",
+      "Uncharted 3: Drake's Deception"
+    ],
+    "phoenix wright: ace attorney trilogy": [
+      "Phoenix Wright: Ace Attorney",
+      "Phoenix Wright: Ace Attorney - Justice for All",
+      "Phoenix Wright: Ace Attorney - Trials and Tribulations"
+    ],
+    "bioshock: the collection": [
+      "BioShock",
+      "BioShock 2",
+      "BioShock Infinite"
+    ],
+    "crash bandicoot n. sane trilogy": [
+      "Crash Bandicoot",
+      "Crash Bandicoot 2: Cortex Strikes Back",
+      "Crash Bandicoot: Warped"
+    ],
+    "spyro reignited trilogy": [
+      "Spyro the Dragon",
+      "Spyro 2: Ripto's Rage!",
+      "Spyro: Year of the Dragon"
+    ],
+    "tony hawk's pro skater 1 + 2": [
+      "Tony Hawk's Pro Skater",
+      "Tony Hawk's Pro Skater 2"
+    ],
+    "kingdom hearts hd 1.5 remix": [
+      "Kingdom Hearts Final Mix",
+      "Kingdom Hearts: Chain of Memories",
+      "Kingdom Hearts: 358-2 Days"
+    ],
+    "kingdom hearts hd 2.5 remix": [
+      "Kingdom Hearts II",
+      "Kingdom Hearts: Birth by Sleep"
+    ],
+    "kingdom hearts hd 1.5 + 2.5 remix": [
+      "Kingdom Hearts Final Mix",
+      "Kingdom Hearts: Chain of Memories",
+      "Kingdom Hearts: 358-2 Days",
+      "Kingdom Hearts II",
+      "Kingdom Hearts: Birth by Sleep"
+    ],
+    "metroid prime: trilogy": [
+      "Metroid Prime",
+      "Metroid Prime 2: Echoes",
+      "Metroid Prime 3: Corruption"
+    ],
+    "metal gear solid hd collection": [
+      "Metal Gear Solid 2: Sons of Liberty",
+      "Metal Gear Solid 3: Snake Eater",
+      "Metal Gear Solid: Peace Walker"
+    ],
+    "final fantasy 10/10-2 hd remaster": [
+      "Final Fantasy X",
+      "Final Fantasy X-2"
+    ]
   }
 }
