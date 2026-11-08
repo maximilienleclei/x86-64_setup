@@ -12,7 +12,7 @@ from art.util import get_logo_position, set_logo_position
 from library import Game
 from ..theme import (
     TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
-    PLAY_BTN_STYLE_FOCUSED, SECONDARY_BTN_STYLE_FOCUSED,
+    SECONDARY_BTN_STYLE_FOCUSED,
 )
 from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget,
@@ -20,6 +20,7 @@ from .hero import (
 )
 from .rank_table import RankingsTable
 from .ludusavi_status import BackupSection, LudusaviStatus
+from .play_glow import PlayButtonGlow
 
 
 # Spacing between action buttons, and between the button group / backup / rank table
@@ -164,6 +165,7 @@ class GameDetail(QScrollArea):
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet(get_play_button_style(False))
         self.play_btn.hide()
+        self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused
         btn_row.addWidget(self.play_btn)
 
         self.setup_btn = QPushButton("  Setup")
@@ -363,7 +365,8 @@ class GameDetail(QScrollArea):
         """Play is only enabled for installed games."""
         self._game_playable = playable
         self.play_btn.setEnabled(playable)
-        self.play_btn.setStyleSheet(get_play_button_style(playable))
+        if not self._play_glow.active:
+            self.play_btn.setStyleSheet(get_play_button_style(playable))
         self._ensure_focus_valid()
         self._update_button_highlight()
 
@@ -454,8 +457,11 @@ class GameDetail(QScrollArea):
                 style, focused_style = self._extra_button_styles[btn]
                 btn.setStyleSheet(focused_style if focused else style)
             elif btn is self.play_btn:
-                btn.setStyleSheet(PLAY_BTN_STYLE_FOCUSED if focused and self._game_playable
-                                  else get_play_button_style(self._game_playable))
+                if focused and self._game_playable:
+                    self._play_glow.start()  # Animates the button's style itself
+                else:
+                    self._play_glow.stop()
+                    btn.setStyleSheet(get_play_button_style(self._game_playable))
             else:
                 btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
 
