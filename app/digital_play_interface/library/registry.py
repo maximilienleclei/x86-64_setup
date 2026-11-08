@@ -51,6 +51,10 @@ class Game:
     name: str = ""
     system: str = ""        # games.tsv System column (emulator/platform)
     release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
+    follows: str = ""       # games.tsv Follows column: name of the previous title in the series
+    # Series links resolved from `follows` (see link_series)
+    previous: "Game | None" = field(default=None, repr=False, compare=False)
+    next_titles: list["Game"] = field(default_factory=list, repr=False, compare=False)
 
     def __post_init__(self):
         if not self.name:
@@ -280,8 +284,33 @@ def build_games(
             name=name,
             system=(row.get("System") or "").strip(),
             release_date=(row.get("Date") or "").strip(),
+            follows=(row.get("Follows") or "").strip(),
         ))
     return games
+
+
+def link_series(games: list[Game]) -> None:
+    """Resolve each game's Follows name to the previous Game, and fill next_titles.
+
+    Follows names a games.tsv Game; when several rows share that name (DOOM 1993
+    and 2016), the latest one released on or before this game is meant (DOOM II
+    follows DOOM 1993, DOOM Eternal follows DOOM 2016).
+    """
+    by_name: dict[str, list[Game]] = {}
+    for g in games:
+        by_name.setdefault(g.name, []).append(g)
+    for g in games:
+        g.previous, g.next_titles = None, []
+    for g in games:
+        candidates = [c for c in by_name.get(g.follows, []) if c is not g]
+        if not candidates:
+            continue
+        earlier = [c for c in candidates if c.release_date <= g.release_date]
+        prev = max(earlier, key=lambda c: c.release_date) if earlier else min(candidates, key=lambda c: c.release_date)
+        g.previous = prev
+        prev.next_titles.append(g)
+    for g in games:
+        g.next_titles.sort(key=lambda c: c.release_date)
 
 
 def _load() -> tuple[list[Game], dict[str, Game]]:
@@ -298,6 +327,7 @@ def _load() -> tuple[list[Game], dict[str, Game]]:
         fix, merged = _read_fix(), _read_merged()
         games = build_games(_read_games_tsv(), merged, _read_merges(fix), _read_steam_ids())
         apply_collections(games, merged, _read_collections(fix))
+        link_series(games)
         _games = games
         _games_by_title = {g.normalized_title: g for g in games}
         return _games, _games_by_title

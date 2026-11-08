@@ -202,6 +202,7 @@ class MainWindow(QMainWindow):
         self.game_detail.play_requested.connect(self._on_play)
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
+        self.game_detail.go_to_game_requested.connect(self._go_to_game)
         self.game_detail.backup_section.retry_requested.connect(self._on_retry_backup)
         self.game_detail.backup_section.conflict_clicked.connect(self._on_conflict_clicked)
 
@@ -271,6 +272,12 @@ class MainWindow(QMainWindow):
         self._selected_game = game
         if not self.navigation.is_scrolling:
             self._load_game_detail(game)
+
+    def _go_to_game(self, game: Game):
+        """Jump to another game's page (Previous/Next Title)."""
+        self.sidebar.reveal_game(game)
+        self._selected_game = game
+        self._load_game_detail(game)
 
     def _on_scroll_settled(self):
         if self._selected_game:

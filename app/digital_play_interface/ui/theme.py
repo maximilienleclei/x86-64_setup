@@ -74,6 +74,10 @@ SECONDARY_BTN_STYLE = f"""
     QPushButton:hover {{
         background-color: rgba(64, 64, 64, 0.9);
     }}
+    QPushButton:disabled {{
+        background-color: rgba(45, 45, 45, 0.5);
+        color: #606060;
+    }}
 """
 
 
@@ -90,6 +94,10 @@ SECONDARY_BTN_STYLE_FOCUSED = f"""
         background-color: rgba(64, 64, 64, 0.9);
         color: {TEXT}; border: none; border-radius: 4px;
         padding: 6px 12px; font-size: 12px;
+    }}
+    QPushButton:disabled {{
+        background-color: rgba(64, 64, 64, 0.6);
+        color: #707070;
     }}
 """
 

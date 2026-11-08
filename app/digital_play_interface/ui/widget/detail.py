@@ -66,6 +66,21 @@ _SVG_PAINTBRUSH = (
 )
 
 
+_SVG_CHEVRON_LEFT = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="none" stroke="{c}" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="m15 18-6-6 6-6"/></svg>'
+)
+
+_SVG_CHEVRON_RIGHT = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="none" stroke="{c}" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="m9 18 6-6-6-6"/></svg>'
+)
+
+
 def _svg_to_icon(svg_template: str) -> QIcon:
     """Render an SVG template string to a QIcon at _ICON_PX resolution."""
     svg_bytes = svg_template.format(c=_ICON_COLOR).encode()
@@ -86,6 +101,7 @@ class GameDetail(QScrollArea):
     """Right panel showing game details."""
 
     change_cover_requested = pyqtSignal(Game)
+    go_to_game_requested = pyqtSignal(Game)  # Previous/Next Title (games.tsv Follows)
     play_requested = pyqtSignal(Game)
     setup_requested = pyqtSignal(Game)
 
@@ -176,8 +192,30 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
 
+        # Series navigation (games.tsv Follows column)
+        self.prev_title_btn = QPushButton("  Previous Title")
+        self.prev_title_btn.setFixedWidth(130)
+        self.prev_title_btn.setIconSize(QSize(16, 16))
+        self.prev_title_btn.setIcon(_svg_to_icon(_SVG_CHEVRON_LEFT))
+        self.prev_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.prev_title_btn.clicked.connect(self._on_prev_title_clicked)
+        self.prev_title_btn.hide()
+        btn_row.addWidget(self.prev_title_btn)
 
-        self._action_buttons = [self.play_btn, self.setup_btn, self.change_cover_btn]
+        self.next_title_btn = QPushButton("  Next Title")
+        self.next_title_btn.setFixedWidth(115)
+        self.next_title_btn.setIconSize(QSize(16, 16))
+        self.next_title_btn.setIcon(_svg_to_icon(_SVG_CHEVRON_RIGHT))
+        self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
+        self.next_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.next_title_btn.clicked.connect(self._on_next_title_clicked)
+        self.next_title_btn.hide()
+        btn_row.addWidget(self.next_title_btn)
+
+
+        self._action_buttons = [
+            self.play_btn, self.setup_btn, self.change_cover_btn, self.prev_title_btn, self.next_title_btn,
+        ]
         # Buttons living outside this panel that join the d-pad row: btn -> (style, focused_style)
         self._extra_button_styles: dict[QPushButton, tuple[str, str]] = {}
         self._focus_index = 0
@@ -215,7 +253,7 @@ class GameDetail(QScrollArea):
     def _wide_row_width(self) -> int:
         """Width the single-row layout needs (all buttons, backup and table)."""
         margins = self.content_overlay.layout().contentsMargins()
-        own = (self.play_btn, self.setup_btn, self.change_cover_btn)
+        own = (self.play_btn, self.setup_btn, self.change_cover_btn, self.prev_title_btn, self.next_title_btn)
         buttons = sum(b.maximumWidth() for b in own) + BUTTON_SPACING * (len(own) - 1)
         info = self._table_row.sizeHint().width()
         return margins.left() + margins.right() + buttons + ROW_SPACING + info
@@ -289,6 +327,8 @@ class GameDetail(QScrollArea):
             self.play_btn.hide()
             self.setup_btn.hide()
             self.change_cover_btn.hide()
+            self.prev_title_btn.hide()
+            self.next_title_btn.hide()
             return
 
         # Store title for fallback (shown if no logo loads)
@@ -306,6 +346,15 @@ class GameDetail(QScrollArea):
         self.play_btn.show()
         self.setup_btn.show()
         self.change_cover_btn.show()
+        self._update_series_buttons(game)
+
+    def _update_series_buttons(self, game: Game):
+        prev_game = game.previous
+        next_game = game.next_titles[0] if game.next_titles else None
+        for btn, target in ((self.prev_title_btn, prev_game), (self.next_title_btn, next_game)):
+            btn.setEnabled(target is not None)
+            btn.setToolTip(target.name if target else "")
+            btn.show()
 
     def set_game_playable(self, playable: bool):
         """Play is only enabled for installed games."""
@@ -339,6 +388,15 @@ class GameDetail(QScrollArea):
     def _on_change_cover_clicked(self):
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
+
+    def _on_prev_title_clicked(self):
+        if self.current_game and self.current_game.previous:
+            self.go_to_game_requested.emit(self.current_game.previous)
+
+    def _on_next_title_clicked(self):
+        # Series that branch (several games follow this one): the earliest released
+        if self.current_game and self.current_game.next_titles:
+            self.go_to_game_requested.emit(self.current_game.next_titles[0])
 
     # --- controller button focus ---
 
@@ -374,6 +432,8 @@ class GameDetail(QScrollArea):
         self.play_btn.setStyleSheet(get_play_button_style(self._game_playable))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.prev_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.next_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         for btn, (style, _) in self._extra_button_styles.items():
             btn.setStyleSheet(style)
 

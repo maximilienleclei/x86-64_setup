@@ -114,3 +114,14 @@ def test_collection_ranks_go_to_members_better_rank_wins():
     apply_collections([halo3, reach], merged, {"halo: mcc": ["Halo 3", "Halo: Reach", "Halo 4"]})
     assert {r.source: r.curr_rank for r in halo3.rankings} == {"a": 10, "b": 20}
     assert {r.source: r.curr_rank for r in reach.rankings} == {"a": 10, "b": 50}
+
+
+def test_series_links_follow_latest_same_named_game_before_it():
+    from library.registry import link_series
+    rows = [_row("DOOM", "1993-12-10"), dict(_row("DOOM II", "1994-10-10"), Follows="DOOM"),
+            _row("DOOM", "2016-05-13"), dict(_row("DOOM Eternal", "2020-03-20"), Follows="DOOM")]
+    doom, doom2, doom16, eternal = build_games(rows, {}, {})
+    link_series([doom, doom2, doom16, eternal])
+    assert doom2.previous is doom and doom.next_titles == [doom2]
+    assert eternal.previous is doom16 and doom16.next_titles == [eternal]
+    assert doom.previous is None and eternal.next_titles == []

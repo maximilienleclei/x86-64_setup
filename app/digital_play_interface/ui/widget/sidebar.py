@@ -380,6 +380,19 @@ class Sidebar(QFrame):
         if game_id in self._game_items:
             self._game_items[game_id].setIcon(icon)
 
+    def reveal_game(self, game: Game):
+        """Select a game, clearing the search/filter first if they hide it."""
+        if game.id not in self._game_items:
+            self.search_box.blockSignals(True)
+            self.search_box.clear()
+            self.search_box.blockSignals(False)
+            if self.source_filter.currentIndex() != 0:
+                self.source_filter.setCurrentIndex(0)  # Rebuilds via _on_filter_changed
+            if game.id not in self._game_items:
+                self._current_source_filter = self.source_filter.currentData()
+                self._rebuild_list()
+        self.select_game(game)
+
     def select_game(self, game: Game | None):
         if game and game.id in self._game_items:
             item = self._game_items[game.id]
