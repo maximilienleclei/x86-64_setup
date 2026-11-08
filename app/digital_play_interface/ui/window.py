@@ -106,9 +106,29 @@ class MainWindow(QMainWindow):
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
-            self.showNormal()
+            self._exit_fullscreen()
         else:
+            # Remember the pre-fullscreen state so we can restore it exactly
+            self._pre_fullscreen_maximized = self.isMaximized()
+            self._pre_fullscreen_size = self.size()
             self.showFullScreen()
+
+    def _exit_fullscreen(self):
+        """Leave fullscreen, keeping the window clear of panels/taskbars."""
+        screen = self.screen()
+        avail = screen.availableGeometry() if screen else None
+        size = getattr(self, "_pre_fullscreen_size", None)
+        # Restore maximized if it was, or if there's no sane windowed size to go back to
+        # (e.g. started fullscreen, or the old size wouldn't fit beside the taskbar)
+        if (
+            getattr(self, "_pre_fullscreen_maximized", False)
+            or size is None
+            or (avail is not None and (size.width() >= avail.width() or size.height() >= avail.height()))
+        ):
+            self.showMaximized()
+            return
+        self.showNormal()
+        self.resize(size)
 
     def _setup_ui(self):
         # Hero is painted across the full window width, behind sidebar and detail
