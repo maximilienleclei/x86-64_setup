@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, QEvent, QThread, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox, QPushButton
 
@@ -16,6 +16,7 @@ from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, launch_game
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
+from .widget.frame_pacer import FramePacer
 from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
@@ -146,6 +147,10 @@ class MainWindow(QMainWindow):
         )
         self.fullscreen_button.clicked.connect(self._toggle_fullscreen)
         self.fullscreen_button.raise_()
+
+        # Fixed framerate while fullscreen (avoids VRR brightness flicker)
+        self.frame_pacer = FramePacer(central)
+        self._update_frame_pacer()
         self.hero_backdrop.set_scrim_widget(self.sidebar)
 
     def _load_games(self):
@@ -437,6 +442,17 @@ class MainWindow(QMainWindow):
             combo.setCurrentIndex(idx)
 
     # --- Cleanup ---
+
+    def _update_frame_pacer(self):
+        if self.isFullScreen() and not self.isMinimized():
+            self.frame_pacer.start()
+        else:
+            self.frame_pacer.stop()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "frame_pacer"):
+            self._update_frame_pacer()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

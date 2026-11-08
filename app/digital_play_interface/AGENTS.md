@@ -57,6 +57,7 @@ video_game_interface/
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup section: save sync status + history (next to rank table)
 │   │   ├── dropbox_status.py            # Dropbox sync status
+│   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   └── legend.py                    # Info legend (rankings explanation)
 │   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine)
