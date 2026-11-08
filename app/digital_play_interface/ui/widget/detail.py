@@ -27,7 +27,7 @@ from save.dropbox import SyncStatus
 
 # Spacing between action buttons, and between the button group / backup / rank table
 BUTTON_SPACING = 6
-ROW_SPACING = 16
+BLOCK_SPACING = 6  # Between the buttons, the backup table and the rank table
 
 _ICON_PX = 64
 _ICON_COLOR = "#e0e0e0"
@@ -176,7 +176,7 @@ class GameDetail(QScrollArea):
         btn_row.setSpacing(BUTTON_SPACING)
 
         self.play_btn = QPushButton("  Play")
-        self.play_btn.setFixedWidth(100)
+        self.play_btn.setFixedWidth(84)
         self.play_btn.setIconSize(QSize(16, 16))
         self.play_btn.setIcon(_svg_to_icon(_SVG_PLAY))
         self.play_btn.clicked.connect(self._on_play_clicked)
@@ -190,7 +190,7 @@ class GameDetail(QScrollArea):
         btn_row.addWidget(self.play_btn)
 
         self.setup_btn = QPushButton("  Setup")
-        self.setup_btn.setFixedWidth(90)
+        self.setup_btn.setFixedWidth(84)
         self.setup_btn.setIconSize(QSize(16, 16))
         self.setup_btn.setIcon(_svg_to_icon(_SVG_SETTINGS))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -199,7 +199,7 @@ class GameDetail(QScrollArea):
         btn_row.addWidget(self.setup_btn)
 
         self.change_cover_btn = QPushButton("  Change Art")
-        self.change_cover_btn.setFixedWidth(120)
+        self.change_cover_btn.setFixedWidth(114)
         self.change_cover_btn.setIconSize(QSize(16, 16))
         self.change_cover_btn.setIcon(_svg_to_icon(_SVG_PAINTBRUSH))
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -244,12 +244,10 @@ class GameDetail(QScrollArea):
 
         # Rankings
         self.rankings_table = RankingsTable()
-        # One grid, always this layout (sized to fit a 1280px-wide window next to the
-        # sidebar):
-        #   Play Setup Change Art            | rank table (far right)
-        #   Previous Next   backup table      |
-        # The backup table is level with Previous/Next Title and centered between
-        # them and the rank table; it may sit under Change Art (the row above).
+        # One row, always this layout (sized to fit a 1280px-wide window next to the
+        # sidebar): buttons on the left, the backup table centered, the rank table
+        # far right, all three tops level with Play/Setup/Change Art.
+        # Previous/Next Title sit under the buttons.
         # A gutter right of each table is given up to its scrollbar when the
         # table scrolls, so its columns never move.
         # The Dropbox sync status is in the backup table's header.
@@ -275,11 +273,11 @@ class GameDetail(QScrollArea):
         top = Qt.AlignmentFlag.AlignTop
         left = Qt.AlignmentFlag.AlignLeft
         grid = QGridLayout()
-        grid.setHorizontalSpacing(ROW_SPACING)
+        grid.setHorizontalSpacing(BLOCK_SPACING)
         grid.setVerticalSpacing(BUTTON_SPACING)
-        grid.addLayout(btn_row, 0, 0, 1, 2, top | left)
+        grid.addLayout(btn_row, 0, 0, top | left)
         grid.addLayout(series_row, 1, 0, top | left)
-        grid.addLayout(self._table_boxes[self.backup_section], 1, 1, top | Qt.AlignmentFlag.AlignHCenter)
+        grid.addLayout(self._table_boxes[self.backup_section], 0, 1, 2, 1, top | Qt.AlignmentFlag.AlignHCenter)
         grid.addLayout(self._table_boxes[self.rankings_table], 0, 2, 2, 1, top | Qt.AlignmentFlag.AlignRight)
         grid.setColumnStretch(1, 1)  # The gap the backup table is centered in
         grid.setRowStretch(1, 1)     # Tables grow downwards

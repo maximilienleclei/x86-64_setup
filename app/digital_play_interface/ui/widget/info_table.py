@@ -18,7 +18,7 @@ _STYLE = """
         background-color: {base};
     }}
     QTableWidget {{ border: 1px solid transparent; border-radius: 3px; }}
-    QScrollBar:vertical {{ background: transparent; width: 12px; border: none; }}
+    QScrollBar:vertical {{ background: transparent; width: 10px; border: none; }}
     QScrollBar::handle:vertical {{
         background-color: {handle}; border-radius: 4px; min-height: 30px; margin: 2px 3px;
     }}

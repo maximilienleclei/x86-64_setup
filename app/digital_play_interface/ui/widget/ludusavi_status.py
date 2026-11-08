@@ -47,7 +47,7 @@ class BackupSection(InfoTable):
     """
 
     def __init__(self, parent=None):
-        super().__init__(["Date", "Backup"], [84, 100], parent)
+        super().__init__(["Date", "Backup"], [84, 101], parent)
         # Dropbox sync status: a dot at the very left of the header
         self.dropbox_header = DropboxHeader(self)
         self.setHorizontalHeader(self.dropbox_header)
