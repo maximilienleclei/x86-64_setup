@@ -7,7 +7,7 @@ from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QScrollArea, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QToolTip, QSpacerItem, QSizePolicy,
+    QToolTip, QSpacerItem, QSizePolicy, QGridLayout,
 )
 
 from art.util import get_logo_position, set_logo_position
@@ -23,6 +23,10 @@ from .hero import (
 from .rank_table import RankingsTable
 from .ludusavi_status import BackupSection, LudusaviStatus
 
+
+# Spacing between action buttons, and between the button group / backup / rank table
+BUTTON_SPACING = 6
+ROW_SPACING = 16
 
 _ICON_PX = 64
 _ICON_COLOR = "#e0e0e0"
@@ -142,6 +146,7 @@ class GameDetail(QScrollArea):
 
         # Buttons
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(BUTTON_SPACING)
 
         self.play_btn = QPushButton("  Play")
         self.play_btn.setFixedWidth(100)
@@ -179,27 +184,72 @@ class GameDetail(QScrollArea):
 
         # Rankings
         self.rankings_table = RankingsTable()
-        # One row 16px below the hero: buttons on the left; backup and rank
-        # table right-aligned. A gutter on its right is given up to the scrollbar
-        # when the table scrolls, so its columns never move.
-        table_row = QHBoxLayout()
-        table_row.setSpacing(16)
-        table_row.addLayout(btn_row)
-        table_row.setAlignment(btn_row, Qt.AlignmentFlag.AlignTop)
-        table_row.addStretch()
+        # Wide: one row 16px below the hero, buttons on the left and backup +
+        # rank table right-aligned. Narrow (small screens / high scaling): the
+        # backup + rank table drop to a second row under the buttons.
+        # A gutter right of the table is given up to the scrollbar when the
+        # table scrolls, so its columns never move.
+        info_row = QHBoxLayout()
+        info_row.setSpacing(ROW_SPACING)
         self.backup_section = BackupSection()
-        table_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
-        table_row.addWidget(self.rankings_table)
+        info_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
+        info_row.addWidget(self.rankings_table)
         self._table_gutter = QSpacerItem(
             self.rankings_table.scrollbar_width(), 0,
             QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum,
         )
-        table_row.addSpacerItem(self._table_gutter)
-        self._table_row = table_row
+        info_row.addSpacerItem(self._table_gutter)
+        self._table_row = info_row
+        self._btn_row = btn_row
         self.rankings_table.scrollbar_shown.connect(self._on_table_scrollbar_shown)
-        content_layout.addLayout(table_row, 1)
+
+        self._row_grid = QGridLayout()
+        self._row_grid.setHorizontalSpacing(ROW_SPACING)
+        self._row_grid.setVerticalSpacing(12)
+        self._narrow: bool | None = None
+        self._apply_row_layout(narrow=False)
+        content_layout.addLayout(self._row_grid, 1)
 
         content_layout.addStretch()
+
+    def _wide_row_width(self) -> int:
+        """Width the single-row layout needs (all buttons, backup and table)."""
+        margins = self.content_overlay.layout().contentsMargins()
+        own = (self.play_btn, self.setup_btn, self.change_cover_btn)
+        buttons = sum(b.maximumWidth() for b in own) + BUTTON_SPACING * (len(own) - 1)
+        info = self._table_row.sizeHint().width()
+        return margins.left() + margins.right() + buttons + ROW_SPACING + info
+
+    def _apply_row_layout(self, narrow: bool):
+        if narrow == self._narrow:
+            return
+        self._narrow = narrow
+        grid = self._row_grid
+        grid.removeItem(self._btn_row)
+        grid.removeItem(self._table_row)
+        top = Qt.AlignmentFlag.AlignTop
+        if narrow:
+            grid.addLayout(self._btn_row, 0, 0, top | Qt.AlignmentFlag.AlignLeft)
+            grid.addLayout(self._table_row, 1, 0, Qt.AlignmentFlag.AlignLeft)
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 0)
+            grid.setRowStretch(0, 0)
+            grid.setRowStretch(1, 1)
+        else:
+            grid.addLayout(self._btn_row, 0, 0, top | Qt.AlignmentFlag.AlignLeft)
+            grid.addLayout(self._table_row, 0, 1, Qt.AlignmentFlag.AlignRight)
+            grid.setColumnStretch(0, 1)
+            grid.setColumnStretch(1, 0)
+            grid.setRowStretch(0, 1)
+            grid.setRowStretch(1, 0)
+        grid.invalidate()
+
+    def _update_row_layout(self):
+        self._apply_row_layout(self.viewport().width() < self._wide_row_width())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_row_layout()
 
     def _on_table_scrollbar_shown(self, shown: bool):
         width = 0 if shown else self.rankings_table.scrollbar_width()

@@ -96,7 +96,7 @@ class MainWindow(QMainWindow):
 
     def _setup_window(self):
         self.setWindowTitle("Video Game Interface")
-        self.setMinimumSize(1200, 700)
+        self.setMinimumSize(720, 400)  # Fits a 3x-scaled MacBook (853x533 logical)
         # If running outside a desktop environment (e.g. gamescope), use fullscreen
         if os.environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
             self.showFullScreen()
