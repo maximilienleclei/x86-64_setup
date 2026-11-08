@@ -25,6 +25,8 @@ video_game_interface/
 ├── library/                             # Game database and ranking aggregation
 │   ├── fetch/
 │   │   ├── source/                      # One scraper (.py) + output (.json) per ranking source
+│   │   │                                # NOTE: gamalytic_revenue.json is FROZEN (Gamalytic paywalled revenue; scraper aborts)
+│   │   │                                # SteamDB/Grouvee need a Cloudflare challenge solved by hand (window opens)
 │   │   ├── run.py                       # Orchestrates all scrapers
 │   │   └── utils.py
 │   ├── merge/
