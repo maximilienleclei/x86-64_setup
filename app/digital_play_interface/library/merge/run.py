@@ -16,6 +16,7 @@ Output format:
 }
 """
 
+import csv
 import json
 import logging
 import re
@@ -30,6 +31,8 @@ INPUT_DIR = LIBRARY_DIR / "fetch" / "source"
 FIX_FILE = MERGE_DIR / "fix.json"
 OUTPUT_FILE = MERGE_DIR / "library.json"
 ADDITIONAL_FILE = MERGE_DIR / "extra.json"
+SELECTED_FILE = LIBRARY_DIR.parent / "games.tsv"
+SELECTED_TAG = "Selected"
 
 
 def normalize_title(title: str) -> str:
@@ -81,6 +84,53 @@ def normalize_title(title: str) -> str:
     title = re.sub(r"\s+", " ", title).strip()
 
     return title
+
+
+def loose_key(normalized: str) -> str:
+    """Punctuation-insensitive key, for matching hand-typed titles to scraped ones."""
+    return re.sub(r"[^\w]|_", "", normalized.replace("&", "and"))
+
+
+def clean_display_title(title: str) -> str:
+    title = title.replace("\u2019", "'").replace("\u2018", "'")
+    return re.sub(r"[™®©]", "", title)
+
+
+def add_selected(games: dict[str, dict], merges: dict[str, str], renames: dict[str, str]) -> None:
+    """Tag every game from games.tsv (personal play list) as Selected, adding missing ones."""
+    if not SELECTED_FILE.exists():
+        return
+    log.info("  selected (games.tsv)...")
+
+    by_loose = {}
+    for normalized in games:
+        by_loose.setdefault(loose_key(normalized), normalized)
+
+    matched = added = 0
+    with open(SELECTED_FILE, "r", encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            original_title = (row.get("Game") or "").strip()
+            if not original_title:
+                continue
+            normalized = normalize_title(original_title)
+            normalized = merges.get(normalized, normalized)
+
+            if normalized not in games:
+                existing = by_loose.get(loose_key(normalized))
+                if existing:
+                    normalized = existing
+                else:
+                    games[normalized] = {
+                        "display_title": clean_display_title(renames.get(normalized, original_title)),
+                        "collections": [],
+                    }
+                    by_loose.setdefault(loose_key(normalized), normalized)
+                    added += 1
+            if SELECTED_TAG not in games[normalized]["collections"]:
+                games[normalized]["collections"].append(SELECTED_TAG)
+                matched += 1
+
+    log.info(f"{matched} tagged ({added} new games)")
 
 
 def rank_key(rank: int) -> float:
@@ -208,6 +258,8 @@ def main() -> None:
                 added += 1
 
         log.info(f"{added} collection tags added")
+
+    add_selected(games, merges, renames)
 
     # Write output (sorted alphabetically)
     log.info(f"\nTotal games: {len(games)}")

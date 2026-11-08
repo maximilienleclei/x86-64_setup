@@ -31,7 +31,7 @@ video_game_interface/
 │   │   ├── run.py                       # Orchestrates all scrapers
 │   │   └── utils.py
 │   ├── merge/
-│   │   ├── run.py                       # Combines rankings and deduplicates games
+│   │   ├── run.py                       # Combines rankings and deduplicates games; tags games.tsv entries "Selected" (adds missing ones)
 │   │   ├── extra.json                   # Manual additions outside scrapers
 │   │   ├── fix.json                     # Title aliases and corrections
 │   │   └── library.json                 # Database
@@ -67,6 +67,7 @@ video_game_interface/
 │   ├── window.py                        # MainWindow coordinator
 │   └── theme.py                         # Stylesheet
 ├── venv/                                # gitignored
+├── games.tsv                            # Personal play list (Game column); merged in as "Selected" tag (green in sidebar). Rerun library/merge/run.py after editing
 ├── main.py
 └── run.sh                               # Launcher (exits/starts on game start/exit)
 ```
