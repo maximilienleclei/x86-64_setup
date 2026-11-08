@@ -1,6 +1,7 @@
 """Art picker dialog for selecting hero banners, icons, and logos."""
 
 import hashlib
+from enum import Enum, auto
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QPixmap
@@ -11,6 +12,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
+from ...input.gamepad import GamepadAction
 from ...interface.image import icon_pixel_size, load_pixmap_from_data
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
@@ -96,6 +98,7 @@ class ArtOption(QFrame):
         super().__init__(parent)
         self.url = url
         self._selected = False
+        self._nav_focused = False  # Controller/keyboard cursor is on it
 
         self.setFixedSize(width + 8, height + 8)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -116,7 +119,16 @@ class ArtOption(QFrame):
         layout.addWidget(self.thumb_label)
 
     def _update_style(self):
-        if self._selected:
+        if self._nav_focused:
+            background = BACKGROUND_SELECTED if self._selected else BACKGROUND_HOVER
+            self.setStyleSheet(f"""
+                ArtOption {{
+                    background-color: {background};
+                    border: 2px solid {TEXT};
+                    border-radius: 4px;
+                }}
+            """)
+        elif self._selected:
             self.setStyleSheet(f"""
                 ArtOption {{
                     background-color: {BACKGROUND_SELECTED};
@@ -145,11 +157,18 @@ class ArtOption(QFrame):
         self._selected = selected
         self._update_style()
 
+    def set_nav_focused(self, focused: bool):
+        if focused != self._nav_focused:
+            self._nav_focused = focused
+            self._update_style()
+
 
 class ArtTab(QWidget):
     """Tab for a single art type."""
 
     art_confirmed = pyqtSignal(QPixmap, str, str)  # pixmap, art_type, search_term
+    options_changed = pyqtSignal()
+    option_clicked = pyqtSignal()
 
     def __init__(self, game: Game, art_type: str, thumb_width: int, thumb_height: int, columns: int, parent=None):
         super().__init__(parent)
@@ -160,6 +179,7 @@ class ArtTab(QWidget):
         self.columns = columns
         self.selected_url: str | None = None
         self.options: list[ArtOption] = []
+        self.nav_index = 0  # Controller cursor in the grid
         self._fetch_thread: ArtFetchThread | None = None
         self._current_search_term: str = game.title
 
@@ -210,6 +230,7 @@ class ArtTab(QWidget):
             self.grid_layout.removeWidget(option)
             option.deleteLater()
         self.options.clear()
+        self.nav_index = 0
         self.selected_url = None
         self.confirm_btn.setEnabled(False)
         self.status_label.setText("Loading...")
@@ -234,6 +255,7 @@ class ArtTab(QWidget):
             row = i // self.columns
             col = i % self.columns
             self.grid_layout.addWidget(option, row, col)
+        self.options_changed.emit()
 
     def _on_error(self, error: str, art_type: str):
         if art_type != self.art_type:
@@ -242,10 +264,12 @@ class ArtTab(QWidget):
         self.status_label.setText(f"Error: {error}")
 
     def _on_option_clicked(self, url: str):
+        self.nav_index = next((i for i, o in enumerate(self.options) if o.url == url), self.nav_index)
         self.selected_url = url
         for option in self.options:
             option.set_selected(option.url == url)
         self.confirm_btn.setEnabled(True)
+        self.option_clicked.emit()
 
     def _on_confirm(self):
         if not self.selected_url:
@@ -270,6 +294,8 @@ class ArtTab(QWidget):
 
                 min_size = icon_pixel_size(self.devicePixelRatioF()) if self.art_type == "icons" else 0
                 pixmap = load_pixmap_from_data(response.content, min_size)
+                self.confirm_btn.setText("Use Selected")
+                self.confirm_btn.setEnabled(True)
                 self.art_confirmed.emit(pixmap, self.art_type, self._current_search_term)
             else:
                 self.status_label.setText(f"Download failed: {response.status_code}")
@@ -288,8 +314,25 @@ class ArtTab(QWidget):
                 self._fetch_thread.wait()
 
 
+class Nav(Enum):
+    """Where the controller/keyboard cursor is in the art picker, top to bottom."""
+    SEARCH_INPUT = auto()
+    SEARCH_BTN = auto()
+    TABS = auto()
+    GRID = auto()
+    CONFIRM = auto()
+    CLOSE = auto()
+
+
 class ArtPickerDialog(QDialog):
-    """Dialog for picking hero banner, icon, and logo."""
+    """Dialog for picking hero banner, icon, and logo.
+
+    Controller/keyboard (routed here by NavigationManager.handle_nav_action):
+    search row (input, Search) / tab bar (Left/Right switch tabs) / art grid /
+    Use Selected + Close. A on the search box starts typing (A/Enter searches,
+    B stops typing); A on art selects it and moves to Use Selected; shoulders
+    switch tabs; B closes.
+    """
 
     hero_selected = pyqtSignal(QPixmap)
     icon_selected = pyqtSignal(QPixmap)
@@ -298,8 +341,10 @@ class ArtPickerDialog(QDialog):
     def __init__(self, game: Game, parent=None):
         super().__init__(parent)
         self.game = game
+        self._nav = Nav.TABS
         self._setup_ui()
         self._start_fetch()
+        self._update_nav()
 
     def _setup_ui(self):
         self.setWindowTitle(f"Choose Art - {self.game.name}")
@@ -317,6 +362,17 @@ class ArtPickerDialog(QDialog):
             }}
             QTabBar::tab:selected {{
                 background-color: {BACKGROUND_HOVER};
+            }}
+            QTabBar[navFocus="true"]::tab:selected {{
+                background-color: {BACKGROUND_SELECTED};
+                border-bottom: 2px solid {ACCENT};
+            }}
+            QPushButton[navFocus="true"] {{
+                background-color: {BACKGROUND_SELECTED};
+                border: 2px solid {ACCENT};
+            }}
+            QLineEdit[navFocus="true"] {{
+                border-color: {ACCENT};
             }}
         """)
 
@@ -336,9 +392,10 @@ class ArtPickerDialog(QDialog):
         self.search_input.returnPressed.connect(self._on_search)
         search_row.addWidget(self.search_input, 1)
 
-        search_btn = QPushButton("Search")
-        search_btn.clicked.connect(self._on_search)
-        search_row.addWidget(search_btn)
+        self.search_btn = QPushButton("Search")
+        self.search_btn.setAutoDefault(False)
+        self.search_btn.clicked.connect(self._on_search)
+        search_row.addWidget(self.search_btn)
         layout.addLayout(search_row)
 
         # Tabs
@@ -357,11 +414,173 @@ class ArtPickerDialog(QDialog):
         self.tabs.addTab(self.logo_tab, "Logos")
 
         layout.addWidget(self.tabs)
+        for tab in self._tabs():
+            tab.confirm_btn.setAutoDefault(False)
+            tab.options_changed.connect(self._update_nav)
+            tab.option_clicked.connect(self._on_option_clicked)
+        self.tabs.currentChanged.connect(lambda _: self._update_nav())
 
-        close_btn = QPushButton("Close")
-        close_btn.setAutoDefault(False)
-        close_btn.clicked.connect(self.accept)
-        layout.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignRight)
+        self.close_btn = QPushButton("Close")
+        self.close_btn.setAutoDefault(False)
+        self.close_btn.clicked.connect(self.accept)
+        layout.addWidget(self.close_btn, alignment=Qt.AlignmentFlag.AlignRight)
+
+        # Keys go to navigation, not a text field, until the search box is chosen
+        for widget in (self.search_btn, self.tabs.tabBar(), self.close_btn,
+                       *(tab.confirm_btn for tab in self._tabs())):
+            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocus()
+
+    def _tabs(self) -> list[ArtTab]:
+        return [self.hero_tab, self.icon_tab, self.logo_tab]
+
+    # --- controller / keyboard navigation ---
+
+    def _current_tab(self) -> ArtTab:
+        return self.tabs.currentWidget()
+
+    def _typing(self) -> bool:
+        return self.search_input.hasFocus()
+
+    def handle_nav_action(self, action: GamepadAction):
+        """Called by NavigationManager for d-pad/arrows, A/Enter, B/Escape, shoulders."""
+        if self._typing():
+            if action == GamepadAction.SELECT:
+                self._stop_typing()
+                self._on_search()
+                self._set_nav(Nav.TABS)
+                return
+            if action == GamepadAction.BACK:
+                self._stop_typing()
+                return
+            if action in (GamepadAction.UP, GamepadAction.DOWN):
+                self._stop_typing()  # And move on below
+            elif action == GamepadAction.RIGHT:
+                self._stop_typing()
+            elif action == GamepadAction.LEFT:
+                return
+        handler = {
+            GamepadAction.UP: self._nav_up,
+            GamepadAction.DOWN: self._nav_down,
+            GamepadAction.LEFT: lambda: self._nav_horizontal(-1),
+            GamepadAction.RIGHT: lambda: self._nav_horizontal(1),
+            GamepadAction.SELECT: self._nav_select,
+            GamepadAction.BACK: self.reject,
+            GamepadAction.SHOULDER_L: lambda: self._switch_tab(-1),
+            GamepadAction.SHOULDER_R: lambda: self._switch_tab(1),
+        }.get(action)
+        if handler:
+            handler()
+
+    def _stop_typing(self):
+        self._nav = Nav.SEARCH_INPUT
+        self.setFocus()
+        self._update_nav()
+
+    def _set_nav(self, nav: Nav):
+        self._nav = nav
+        self._update_nav()
+
+    def _confirm_row_target(self) -> Nav:
+        return Nav.CONFIRM if self._current_tab().confirm_btn.isEnabled() else Nav.CLOSE
+
+    def _nav_up(self):
+        tab = self._current_tab()
+        if self._nav == Nav.TABS:
+            self._set_nav(Nav.SEARCH_INPUT)
+        elif self._nav == Nav.GRID:
+            if tab.nav_index - tab.columns >= 0:
+                tab.nav_index -= tab.columns
+                self._update_nav()
+            else:
+                self._set_nav(Nav.TABS)
+        elif self._nav in (Nav.CONFIRM, Nav.CLOSE):
+            self._set_nav(Nav.GRID if tab.options else Nav.TABS)
+
+    def _nav_down(self):
+        tab = self._current_tab()
+        if self._nav in (Nav.SEARCH_INPUT, Nav.SEARCH_BTN):
+            self._set_nav(Nav.TABS)
+        elif self._nav == Nav.TABS:
+            self._set_nav(Nav.GRID if tab.options else self._confirm_row_target())
+        elif self._nav == Nav.GRID:
+            last_row = (len(tab.options) - 1) // tab.columns
+            if tab.nav_index // tab.columns < last_row:
+                tab.nav_index = min(tab.nav_index + tab.columns, len(tab.options) - 1)
+                self._update_nav()
+            else:
+                self._set_nav(self._confirm_row_target())
+
+    def _nav_horizontal(self, step: int):
+        tab = self._current_tab()
+        if self._nav in (Nav.SEARCH_INPUT, Nav.SEARCH_BTN):
+            self._set_nav(Nav.SEARCH_BTN if step > 0 else Nav.SEARCH_INPUT)
+        elif self._nav == Nav.TABS:
+            self._switch_tab(step, wrap=False)
+        elif self._nav == Nav.GRID:
+            col = tab.nav_index % tab.columns
+            target = tab.nav_index + step
+            if 0 <= col + step < tab.columns and 0 <= target < len(tab.options):
+                tab.nav_index = target
+                self._update_nav()
+        elif self._nav in (Nav.CONFIRM, Nav.CLOSE):
+            if step > 0:
+                self._set_nav(Nav.CLOSE)
+            elif tab.confirm_btn.isEnabled():
+                self._set_nav(Nav.CONFIRM)
+
+    def _switch_tab(self, step: int, wrap: bool = True):
+        count = self.tabs.count()
+        index = self.tabs.currentIndex() + step
+        index = index % count if wrap else max(0, min(count - 1, index))
+        self.tabs.setCurrentIndex(index)
+
+    def _nav_select(self):
+        tab = self._current_tab()
+        if self._nav == Nav.SEARCH_INPUT:
+            self.search_input.setFocus()
+            self.search_input.selectAll()
+        elif self._nav == Nav.SEARCH_BTN:
+            self._on_search()
+        elif self._nav == Nav.GRID and tab.options:
+            tab._on_option_clicked(tab.options[tab.nav_index].url)
+            self._set_nav(Nav.CONFIRM)
+        elif self._nav == Nav.CONFIRM and tab.confirm_btn.isEnabled():
+            tab.confirm_btn.click()
+        elif self._nav == Nav.CLOSE:
+            self.close_btn.click()
+
+    def _on_option_clicked(self):
+        if self._nav != Nav.CONFIRM:
+            self._set_nav(Nav.GRID)
+
+    def _update_nav(self):
+        """Show the cursor; fix it up if its target went away (tab switch, new search)."""
+        tab = self._current_tab()
+        if self._nav == Nav.GRID and not tab.options:
+            self._nav = Nav.TABS
+        if self._nav == Nav.CONFIRM and not tab.confirm_btn.isEnabled():
+            self._nav = Nav.CLOSE
+        if tab.options:
+            tab.nav_index = max(0, min(tab.nav_index, len(tab.options) - 1))
+
+        def mark(widget, on: bool):
+            if widget.property("navFocus") != on:
+                widget.setProperty("navFocus", on)
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
+
+        mark(self.search_input, self._nav == Nav.SEARCH_INPUT)
+        mark(self.search_btn, self._nav == Nav.SEARCH_BTN)
+        mark(self.tabs.tabBar(), self._nav == Nav.TABS)
+        mark(self.close_btn, self._nav == Nav.CLOSE)
+        for t in self._tabs():
+            mark(t.confirm_btn, t is tab and self._nav == Nav.CONFIRM)
+            for i, option in enumerate(t.options):
+                option.set_nav_focused(t is tab and self._nav == Nav.GRID and i == t.nav_index)
+        if self._nav == Nav.GRID and tab.options:
+            tab.scroll_area.ensureWidgetVisible(tab.options[tab.nav_index])
 
     def _start_fetch(self):
         existing_alias = get_alias(self.game.normalized_title)
@@ -390,8 +609,13 @@ class ArtPickerDialog(QDialog):
         else:
             self.logo_selected.emit(pixmap)
 
+    def done(self, result):
+        # accept()/reject() (Close, B, Escape) don't go through closeEvent
+        for tab in self._tabs():
+            tab.stop()
+        super().done(result)
+
     def closeEvent(self, event):
-        self.hero_tab.stop()
-        self.icon_tab.stop()
-        self.logo_tab.stop()
+        for tab in self._tabs():
+            tab.stop()
         super().closeEvent(event)

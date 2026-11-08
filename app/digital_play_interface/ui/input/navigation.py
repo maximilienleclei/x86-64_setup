@@ -146,10 +146,20 @@ class NavigationManager(QObject):
     _TEXT_KEYS = {Qt.Key.Key_Left, Qt.Key.Key_Right}
     _DIRECTION_KEYS = {Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right}
 
+    @staticmethod
+    def _nav_dialog():
+        """The open modal dialog, if it takes navigation actions (handle_nav_action)."""
+        modal = QApplication.instance().activeModalWidget()
+        return modal if hasattr(modal, "handle_nav_action") else None
+
     def _keyboard_applies(self, key) -> bool:
         app = QApplication.instance()
         if self._filter_popup_open:
             return True  # Our own filter popup handling (same as with the d-pad)
+        if self._nav_dialog() is not None:
+            focus = app.focusWidget()
+            # Left/Right stay with a text field being typed in
+            return not (key in self._TEXT_KEYS and isinstance(focus, QLineEdit) and focus.text())
         if app.activeModalWidget() is not None or app.activePopupWidget() is not None:
             return False
         if app.activeWindow() is not self.parent():
@@ -243,6 +253,13 @@ class NavigationManager(QObject):
         log.debug("action: %s  panel=%s  zone=%s  scrolling=%s  popup=%s",
                   action.name, self._panel.name, self._sidebar_zone.name,
                   self._scrolling, self._filter_popup_open)
+
+        # A dialog taking navigation actions (e.g. Change Art) gets them all
+        dialog = self._nav_dialog()
+        if dialog is not None:
+            self._stop_scroll_to_top()
+            dialog.handle_nav_action(action)
+            return
 
         # Any other input stops the scroll back to the top (Left keeps it going)
         if action != GamepadAction.LEFT:

@@ -54,7 +54,7 @@ video_game_interface/
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
-│   │   ├── dialog/                      # art_picker, sync_conflict, launch_setting
+│   │   ├── dialog/                      # art_picker (d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable)
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
