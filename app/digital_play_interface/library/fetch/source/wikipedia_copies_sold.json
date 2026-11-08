@@ -1,18 +1,33 @@
 [
   {
-    "title": "Minecraft",
+    "title": "Tetris (Game Boy)",
+    "curr_rank": -1,
+    "prev_rank": 25
+  },
+  {
+    "title": "The Last of Us",
+    "curr_rank": -1,
+    "prev_rank": 44
+  },
+  {
+    "title": "Marvel's Spider-Man",
+    "curr_rank": -1,
+    "prev_rank": 47
+  },
+  {
+    "title": "Tetris",
     "curr_rank": 1,
     "prev_rank": 1
   },
   {
-    "title": "Grand Theft Auto V",
+    "title": "Minecraft",
     "curr_rank": 2,
-    "prev_rank": 2
+    "prev_rank": 1
   },
   {
-    "title": "Wii Sports",
+    "title": "Grand Theft Auto V",
     "curr_rank": 3,
-    "prev_rank": 3
+    "prev_rank": 2
   },
   {
     "title": "Red Dead Redemption\u00a02",
@@ -20,84 +35,84 @@
     "prev_rank": 4
   },
   {
-    "title": "Mario Kart 8",
+    "title": "Wii Sports",
     "curr_rank": 5,
+    "prev_rank": 3
+  },
+  {
+    "title": "Mario Kart 8",
+    "curr_rank": 6,
     "prev_rank": 5
   },
   {
     "title": "PUBG: Battlegrounds",
-    "curr_rank": 6,
+    "curr_rank": 7,
     "prev_rank": 6
   },
   {
     "title": "Terraria",
-    "curr_rank": 7,
+    "curr_rank": 8,
     "prev_rank": 7
   },
   {
+    "title": "The Elder Scrolls V: Skyrim",
+    "curr_rank": 9,
+    "prev_rank": 35
+  },
+  {
     "title": "The Witcher 3: Wild Hunt",
-    "curr_rank": 8,
+    "curr_rank": 10,
     "prev_rank": 8
   },
   {
     "title": "Super Mario Bros.",
-    "curr_rank": 9,
+    "curr_rank": 11,
     "prev_rank": 9
   },
   {
     "title": "Human: Fall Flat",
-    "curr_rank": 10,
+    "curr_rank": 12,
     "prev_rank": 10
   },
   {
-    "title": "Overwatch",
-    "curr_rank": 11,
-    "prev_rank": 11
+    "title": "Animal Crossing: New Horizons",
+    "curr_rank": 13,
+    "prev_rank": 14
   },
   {
     "title": "The Sims",
-    "curr_rank": 12,
+    "curr_rank": 14,
     "prev_rank": 12
   },
   {
     "title": "Stardew Valley",
-    "curr_rank": 13,
+    "curr_rank": 15,
     "prev_rank": 13
   },
   {
-    "title": "Animal Crossing: New Horizons",
-    "curr_rank": 14,
-    "prev_rank": 14
+    "title": "Overwatch",
+    "curr_rank": 16,
+    "prev_rank": 11
   },
   {
     "title": "Pok\u00e9mon Red / Blue / Yellow",
-    "curr_rank": 15,
+    "curr_rank": 17,
     "prev_rank": 15
   },
   {
     "title": "Wii Fit",
-    "curr_rank": 16,
+    "curr_rank": 18,
     "prev_rank": 16
   },
   {
     "title": "Call of Duty: Black Ops III",
-    "curr_rank": 17,
+    "curr_rank": 19,
     "prev_rank": 17
   },
   {
     "title": "Call of Duty: Modern Warfare",
-    "curr_rank": 18,
-    "prev_rank": 18
-  },
-  {
-    "title": "Hogwarts Legacy",
-    "curr_rank": 19,
-    "prev_rank": 19
-  },
-  {
-    "title": "Payday 2",
     "curr_rank": 20,
-    "prev_rank": 20
+    "prev_rank": 18
   },
   {
     "title": "Sonic the Hedgehog",
@@ -105,44 +120,44 @@
     "prev_rank": 21
   },
   {
-    "title": "Super Smash Bros. Ultimate",
+    "title": "Payday 2",
     "curr_rank": 22,
+    "prev_rank": 20
+  },
+  {
+    "title": "Cyberpunk 2077",
+    "curr_rank": 23,
+    "prev_rank": 26
+  },
+  {
+    "title": "Hogwarts Legacy",
+    "curr_rank": 24,
+    "prev_rank": 19
+  },
+  {
+    "title": "Super Smash Bros. Ultimate",
+    "curr_rank": 25,
     "prev_rank": 22
   },
   {
     "title": "Mario Kart Wii",
-    "curr_rank": 23,
+    "curr_rank": 26,
     "prev_rank": 23
   },
   {
     "title": "The Legend of Zelda: Breath of the Wild",
-    "curr_rank": 24,
+    "curr_rank": 27,
     "prev_rank": 24
   },
   {
-    "title": "Tetris (Game Boy)",
-    "curr_rank": 25,
-    "prev_rank": 25
-  },
-  {
-    "title": "Cyberpunk 2077",
-    "curr_rank": 26,
-    "prev_rank": 26
-  },
-  {
-    "title": "Wii Sports Resort",
-    "curr_rank": 27,
-    "prev_rank": 27
-  },
-  {
-    "title": "New Super Mario Bros.",
+    "title": "Fallout 4",
     "curr_rank": 28,
     "prev_rank": 28
   },
   {
-    "title": "New Super Mario Bros. Wii",
+    "title": "Wii Sports Resort",
     "curr_rank": 29,
-    "prev_rank": 29
+    "prev_rank": 27
   },
   {
     "title": "Super Mario Odyssey",
@@ -150,89 +165,89 @@
     "prev_rank": 30
   },
   {
-    "title": "Pok\u00e9mon Gold / Silver",
-    "curr_rank": 31,
-    "prev_rank": 31
-  },
-  {
-    "title": "Elden Ring",
-    "curr_rank": 32,
-    "prev_rank": 32
-  },
-  {
     "title": "Borderlands 2",
-    "curr_rank": 33,
+    "curr_rank": 31,
     "prev_rank": 33
   },
   {
-    "title": "Call of Duty: Black Ops Cold War",
-    "curr_rank": 34,
-    "prev_rank": 34
-  },
-  {
-    "title": "The Elder Scrolls V: Skyrim",
-    "curr_rank": 35,
-    "prev_rank": 35
+    "title": "New Super Mario Bros.",
+    "curr_rank": 32,
+    "prev_rank": 28
   },
   {
     "title": "Monster Hunter: World",
+    "curr_rank": 33,
+    "prev_rank": 36
+  },
+  {
+    "title": "New Super Mario Bros. Wii",
+    "curr_rank": 34,
+    "prev_rank": 29
+  },
+  {
+    "title": "Pok\u00e9mon Gold / Silver",
+    "curr_rank": 35,
+    "prev_rank": 31
+  },
+  {
+    "title": "Phasmophobia",
     "curr_rank": 36,
     "prev_rank": 36
   },
   {
-    "title": "Duck Hunt",
+    "title": "Call of Duty: Black Ops Cold War",
     "curr_rank": 37,
-    "prev_rank": 37
+    "prev_rank": 34
+  },
+  {
+    "title": "It Takes Two",
+    "curr_rank": 38,
+    "prev_rank": 43
+  },
+  {
+    "title": "Elden Ring",
+    "curr_rank": 39,
+    "prev_rank": 32
   },
   {
     "title": "Pok\u00e9mon Scarlet / Violet",
-    "curr_rank": 38,
+    "curr_rank": 40,
     "prev_rank": 38
   },
   {
+    "title": "Duck Hunt",
+    "curr_rank": 41,
+    "prev_rank": 37
+  },
+  {
     "title": "Wii Play",
-    "curr_rank": 39,
+    "curr_rank": 42,
     "prev_rank": 39
   },
   {
     "title": "Black Myth: Wukong",
-    "curr_rank": 40,
+    "curr_rank": 43,
     "prev_rank": 40
   },
   {
     "title": "Grand Theft Auto: San Andreas",
-    "curr_rank": 41,
+    "curr_rank": 44,
     "prev_rank": 41
   },
   {
     "title": "Pok\u00e9mon Sword / Shield",
-    "curr_rank": 42,
+    "curr_rank": 45,
     "prev_rank": 42
   },
   {
-    "title": "It Takes Two",
-    "curr_rank": 43,
-    "prev_rank": 43
-  },
-  {
-    "title": "The Last of Us",
-    "curr_rank": 44,
-    "prev_rank": 44
-  },
-  {
     "title": "Call of Duty: Modern Warfare 3",
-    "curr_rank": 45,
+    "curr_rank": 46,
     "prev_rank": 45
   },
   {
     "title": "Call of Duty: Black Ops",
-    "curr_rank": 46,
-    "prev_rank": 46
-  },
-  {
-    "title": "Marvel's Spider-Man",
     "curr_rank": 47,
-    "prev_rank": 47
+    "prev_rank": 46
   },
   {
     "title": "Pok\u00e9mon Sun / Moon",
@@ -248,5 +263,10 @@
     "title": "Pok\u00e9mon Diamond / Pearl",
     "curr_rank": 50,
     "prev_rank": 50
+  },
+  {
+    "title": "Grand Theft Auto IV",
+    "curr_rank": 51,
+    "prev_rank": 51
   }
 ]

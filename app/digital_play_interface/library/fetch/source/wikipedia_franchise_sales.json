@@ -2,12 +2,22 @@
   {
     "title": "Super Mario Maker 2",
     "curr_rank": -1,
-    "prev_rank": 1
+    "prev_rank": -1
   },
   {
     "title": "Call of Duty: World at War",
     "curr_rank": -1,
-    "prev_rank": 3
+    "prev_rank": -1
+  },
+  {
+    "title": "The Legend of Zelda: Echoes of Wisdom",
+    "curr_rank": -1,
+    "prev_rank": 13
+  },
+  {
+    "title": "Tom Clancy's Rainbow Six Siege",
+    "curr_rank": -1,
+    "prev_rank": 31
   },
   {
     "title": "Donkey Kong",
@@ -510,11 +520,6 @@
     "prev_rank": 13
   },
   {
-    "title": "The Legend of Zelda: Echoes of Wisdom",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
     "title": "Resident Evil",
     "curr_rank": 14,
     "prev_rank": 14
@@ -765,7 +770,7 @@
     "prev_rank": 30
   },
   {
-    "title": "Tom Clancy's Rainbow Six Siege",
+    "title": "Tom Clancy's Rainbow Six Siege X",
     "curr_rank": 31,
     "prev_rank": 31
   },

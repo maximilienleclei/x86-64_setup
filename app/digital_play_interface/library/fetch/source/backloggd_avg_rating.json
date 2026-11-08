@@ -1,18 +1,138 @@
 [
   {
+    "title": "Final Fantasy VII",
+    "curr_rank": -1,
+    "prev_rank": 74
+  },
+  {
+    "title": "Kirby Air Riders",
+    "curr_rank": -1,
+    "prev_rank": 121
+  },
+  {
+    "title": "Split Fiction",
+    "curr_rank": -1,
+    "prev_rank": 130
+  },
+  {
+    "title": "Dispatch",
+    "curr_rank": -1,
+    "prev_rank": 153
+  },
+  {
+    "title": "Cruelty Squad",
+    "curr_rank": -1,
+    "prev_rank": 161
+  },
+  {
+    "title": "Devil May Cry 5",
+    "curr_rank": -1,
+    "prev_rank": 163
+  },
+  {
+    "title": "The Hundred Line: Last Defense Academy",
+    "curr_rank": -1,
+    "prev_rank": 172
+  },
+  {
+    "title": "Inscryption",
+    "curr_rank": -1,
+    "prev_rank": 173
+  },
+  {
+    "title": "Stardew Valley",
+    "curr_rank": -1,
+    "prev_rank": 175
+  },
+  {
+    "title": "Donkey Kong Country: Tropical Freeze",
+    "curr_rank": -1,
+    "prev_rank": 176
+  },
+  {
+    "title": "AM2R: Return of Samus",
+    "curr_rank": -1,
+    "prev_rank": 179
+  },
+  {
+    "title": "Marvel vs. Capcom 2: New Age of Heroes",
+    "curr_rank": -1,
+    "prev_rank": 183
+  },
+  {
+    "title": "RollerCoaster Tycoon 2",
+    "curr_rank": -1,
+    "prev_rank": 184
+  },
+  {
+    "title": "Kirby: Planet Robobot",
+    "curr_rank": -1,
+    "prev_rank": 185
+  },
+  {
+    "title": "Shin Megami Tensei: Strange Journey",
+    "curr_rank": -1,
+    "prev_rank": 186
+  },
+  {
+    "title": "Chants of Sennaar",
+    "curr_rank": -1,
+    "prev_rank": 187
+  },
+  {
+    "title": "Super Mario 64",
+    "curr_rank": -1,
+    "prev_rank": 190
+  },
+  {
+    "title": "Persona 5",
+    "curr_rank": -1,
+    "prev_rank": 191
+  },
+  {
+    "title": "Portal",
+    "curr_rank": -1,
+    "prev_rank": 193
+  },
+  {
+    "title": "Katana Zero",
+    "curr_rank": -1,
+    "prev_rank": 194
+  },
+  {
+    "title": "Pok\u00e9mon Black Version",
+    "curr_rank": -1,
+    "prev_rank": 196
+  },
+  {
+    "title": "The Legend of Zelda: A Link Between Worlds",
+    "curr_rank": -1,
+    "prev_rank": 197
+  },
+  {
+    "title": "Burnout 3: Takedown",
+    "curr_rank": -1,
+    "prev_rank": 199
+  },
+  {
+    "title": "Klonoa 2: Lunatea's Veil",
+    "curr_rank": -1,
+    "prev_rank": 200
+  },
+  {
     "title": "Baldur's Gate III",
     "curr_rank": 1,
     "prev_rank": 1
   },
   {
-    "title": "Silent Hill 2",
+    "title": "Red Dead Redemption 2",
     "curr_rank": 2,
-    "prev_rank": 2
+    "prev_rank": 3
   },
   {
-    "title": "Red Dead Redemption 2",
+    "title": "Silent Hill 2",
     "curr_rank": 3,
-    "prev_rank": 3
+    "prev_rank": 2
   },
   {
     "title": "Metal Gear Solid 3: Snake Eater",
@@ -20,119 +140,119 @@
     "prev_rank": 4
   },
   {
-    "title": "Clair Obscur: Expedition 33",
-    "curr_rank": 5,
-    "prev_rank": 5
-  },
-  {
     "title": "Outer Wilds",
-    "curr_rank": 6,
+    "curr_rank": 5,
     "prev_rank": 6
   },
   {
-    "title": "Disco Elysium",
-    "curr_rank": 7,
-    "prev_rank": 7
-  },
-  {
     "title": "Mother 3",
-    "curr_rank": 8,
+    "curr_rank": 6,
     "prev_rank": 8
   },
   {
-    "title": "The Great Ace Attorney 2: Resolve",
+    "title": "Clair Obscur: Expedition 33",
+    "curr_rank": 7,
+    "prev_rank": 5
+  },
+  {
+    "title": "Disco Elysium",
+    "curr_rank": 8,
+    "prev_rank": 7
+  },
+  {
+    "title": "Kingdom Come: Deliverance II",
     "curr_rank": 9,
+    "prev_rank": 12
+  },
+  {
+    "title": "Elden Ring",
+    "curr_rank": 10,
+    "prev_rank": 15
+  },
+  {
+    "title": "The Great Ace Attorney 2: Resolve",
+    "curr_rank": 11,
     "prev_rank": 9
   },
   {
     "title": "Half-Life: Alyx",
-    "curr_rank": 10,
+    "curr_rank": 12,
     "prev_rank": 10
   },
   {
-    "title": "Deltarune",
-    "curr_rank": 11,
-    "prev_rank": 11
-  },
-  {
-    "title": "Kingdom Come: Deliverance II",
-    "curr_rank": 12,
-    "prev_rank": 12
-  },
-  {
-    "title": "Hollow Knight: Silksong",
-    "curr_rank": 13,
-    "prev_rank": 13
-  },
-  {
     "title": "Bloodborne",
-    "curr_rank": 14,
+    "curr_rank": 13,
     "prev_rank": 14
   },
   {
-    "title": "Elden Ring",
-    "curr_rank": 15,
-    "prev_rank": 15
-  },
-  {
     "title": "Chrono Trigger",
-    "curr_rank": 16,
+    "curr_rank": 14,
     "prev_rank": 16
   },
   {
-    "title": "Astro Bot",
-    "curr_rank": 17,
-    "prev_rank": 17
+    "title": "Hollow Knight: Silksong",
+    "curr_rank": 15,
+    "prev_rank": 13
+  },
+  {
+    "title": "Deltarune",
+    "curr_rank": 16,
+    "prev_rank": 11
   },
   {
     "title": "Metal Gear Solid 2: Sons of Liberty",
-    "curr_rank": 18,
+    "curr_rank": 17,
     "prev_rank": 18
   },
   {
     "title": "Sekiro: Shadows Die Twice",
-    "curr_rank": 19,
+    "curr_rank": 18,
     "prev_rank": 19
   },
   {
-    "title": "Portal 2",
-    "curr_rank": 20,
-    "prev_rank": 20
+    "title": "Astro Bot",
+    "curr_rank": 19,
+    "prev_rank": 17
   },
   {
     "title": "The Legend of Zelda: Majora's Mask",
-    "curr_rank": 21,
+    "curr_rank": 20,
     "prev_rank": 21
   },
   {
-    "title": "Alan Wake II",
+    "title": "Portal 2",
+    "curr_rank": 21,
+    "prev_rank": 20
+  },
+  {
+    "title": "The Legend of Zelda: Breath of the Wild",
     "curr_rank": 22,
-    "prev_rank": 22
+    "prev_rank": 27
+  },
+  {
+    "title": "The Legend of Zelda: Ocarina of Time",
+    "curr_rank": 23,
+    "prev_rank": 33
   },
   {
     "title": "Gyakuten Kenji 2",
-    "curr_rank": 23,
+    "curr_rank": 24,
     "prev_rank": 23
   },
   {
     "title": "Shadow of the Colossus",
-    "curr_rank": 24,
-    "prev_rank": 25
-  },
-  {
-    "title": "Death Stranding 2: On the Beach",
     "curr_rank": 25,
-    "prev_rank": 25
-  },
-  {
-    "title": "Ghost Trick: Phantom Detective",
-    "curr_rank": 26,
     "prev_rank": 24
   },
   {
-    "title": "The Legend of Zelda: Breath of the Wild",
+    "title": "Resident Evil 4",
+    "curr_rank": 26,
+    "prev_rank": 35
+  },
+  {
+    "title": "The Legend of Heroes: Trails in the Sky SC",
     "curr_rank": 27,
-    "prev_rank": 27
+    "prev_rank": 29
   },
   {
     "title": "Castlevania: Symphony of the Night",
@@ -140,89 +260,89 @@
     "prev_rank": 28
   },
   {
-    "title": "The Legend of Heroes: Trails in the Sky SC",
-    "curr_rank": 29,
-    "prev_rank": 30
-  },
-  {
-    "title": "Hollow Knight",
-    "curr_rank": 30,
-    "prev_rank": 29
-  },
-  {
-    "title": "The House in Fata Morgana",
-    "curr_rank": 31,
-    "prev_rank": 31
-  },
-  {
-    "title": "Yakuza 0",
-    "curr_rank": 32,
-    "prev_rank": 32
-  },
-  {
-    "title": "The Legend of Zelda: Ocarina of Time",
-    "curr_rank": 33,
-    "prev_rank": 33
-  },
-  {
-    "title": "Paper Mario: The Thousand-Year Door",
-    "curr_rank": 34,
-    "prev_rank": 34
-  },
-  {
-    "title": "Resident Evil 4",
-    "curr_rank": 35,
-    "prev_rank": 37
-  },
-  {
     "title": "Mass Effect 2",
-    "curr_rank": 36,
+    "curr_rank": 29,
     "prev_rank": 36
   },
   {
-    "title": "Library of Ruina",
-    "curr_rank": 37,
-    "prev_rank": 35
+    "title": "Kingdom Hearts II",
+    "curr_rank": 30,
+    "prev_rank": 41
+  },
+  {
+    "title": "Ghost Trick: Phantom Detective",
+    "curr_rank": 31,
+    "prev_rank": 26
+  },
+  {
+    "title": "Alan Wake II",
+    "curr_rank": 32,
+    "prev_rank": 22
+  },
+  {
+    "title": "Yakuza 0",
+    "curr_rank": 33,
+    "prev_rank": 32
+  },
+  {
+    "title": "The House in Fata Morgana",
+    "curr_rank": 34,
+    "prev_rank": 31
+  },
+  {
+    "title": "Paper Mario: The Thousand-Year Door",
+    "curr_rank": 35,
+    "prev_rank": 34
+  },
+  {
+    "title": "Hollow Knight",
+    "curr_rank": 36,
+    "prev_rank": 30
   },
   {
     "title": "Deus Ex",
-    "curr_rank": 38,
+    "curr_rank": 37,
     "prev_rank": 38
   },
   {
-    "title": "Super Mario Galaxy",
+    "title": "Death Stranding 2: On the Beach",
+    "curr_rank": 38,
+    "prev_rank": 25
+  },
+  {
+    "title": "Library of Ruina",
     "curr_rank": 39,
+    "prev_rank": 37
+  },
+  {
+    "title": "Super Mario Galaxy",
+    "curr_rank": 40,
     "prev_rank": 39
   },
   {
     "title": "Return of the Obra Dinn",
-    "curr_rank": 40,
+    "curr_rank": 41,
     "prev_rank": 40
   },
   {
-    "title": "Kingdom Hearts II",
-    "curr_rank": 41,
-    "prev_rank": 41
+    "title": "The Witcher 3: Wild Hunt",
+    "curr_rank": 42,
+    "prev_rank": 56
   },
   {
     "title": "Suikoden II",
-    "curr_rank": 42,
-    "prev_rank": 42
-  },
-  {
-    "title": "Until Then",
     "curr_rank": 43,
-    "prev_rank": 45
+    "prev_rank": 42
   },
   {
     "title": "Super Mario Galaxy 2",
     "curr_rank": 44,
-    "prev_rank": 43
+    "prev_rank": 44
   },
   {
-    "title": "Final Fantasy III",
+    "title": "The Last of Us",
     "curr_rank": 45,
-    "prev_rank": 44
+    "prev_rank": 48
   },
   {
     "title": "Rhythm Heaven Fever",
@@ -230,19 +350,19 @@
     "prev_rank": 46
   },
   {
-    "title": "Hades II",
+    "title": "Until Then",
     "curr_rank": 47,
+    "prev_rank": 43
+  },
+  {
+    "title": "Hades II",
+    "curr_rank": 48,
     "prev_rank": 47
   },
   {
-    "title": "The Last of Us",
-    "curr_rank": 48,
-    "prev_rank": 48
-  },
-  {
-    "title": "Fear & Hunger 2: Termina",
+    "title": "Final Fantasy III",
     "curr_rank": 49,
-    "prev_rank": 51
+    "prev_rank": 45
   },
   {
     "title": "Half-Life 2",
@@ -250,44 +370,44 @@
     "prev_rank": 50
   },
   {
-    "title": "Xenoblade Chronicles 3",
+    "title": "Final Fantasy IX",
     "curr_rank": 51,
-    "prev_rank": 52
+    "prev_rank": 55
   },
   {
     "title": "We Love Katamari",
     "curr_rank": 52,
-    "prev_rank": 53
+    "prev_rank": 52
   },
   {
     "title": "Planescape: Torment",
     "curr_rank": 53,
-    "prev_rank": 56
+    "prev_rank": 53
   },
   {
-    "title": "Donkey Kong Bananza",
+    "title": "Xenoblade Chronicles 3",
     "curr_rank": 54,
-    "prev_rank": 49
+    "prev_rank": 51
   },
   {
-    "title": "Final Fantasy IX",
+    "title": "Thief II: The Metal Age",
     "curr_rank": 55,
-    "prev_rank": 54
-  },
-  {
-    "title": "The Witcher 3: Wild Hunt",
-    "curr_rank": 56,
     "prev_rank": 55
   },
   {
-    "title": "Ultrakill",
-    "curr_rank": 57,
-    "prev_rank": 57
+    "title": "Minecraft: Java Edition",
+    "curr_rank": 56,
+    "prev_rank": 62
   },
   {
     "title": "Pok\u00e9mon White Version 2",
-    "curr_rank": 58,
+    "curr_rank": 57,
     "prev_rank": 58
+  },
+  {
+    "title": "Final Fantasy Tactics",
+    "curr_rank": 58,
+    "prev_rank": 61
   },
   {
     "title": "Fallout: New Vegas",
@@ -295,314 +415,314 @@
     "prev_rank": 59
   },
   {
-    "title": "Lost Judgment",
+    "title": "Fear & Hunger 2: Termina",
     "curr_rank": 60,
-    "prev_rank": 61
+    "prev_rank": 49
   },
   {
-    "title": "Final Fantasy Tactics",
+    "title": "Steins;Gate",
     "curr_rank": 61,
-    "prev_rank": 60
+    "prev_rank": 69
   },
   {
-    "title": "Minecraft: Java Edition",
+    "title": "Dark Souls III",
     "curr_rank": 62,
+    "prev_rank": 68
+  },
+  {
+    "title": "Resident Evil Requiem",
+    "curr_rank": 63,
     "prev_rank": 63
   },
   {
-    "title": "Dark Souls",
-    "curr_rank": 63,
-    "prev_rank": 62
-  },
-  {
-    "title": "Super Metroid",
+    "title": "Ace Combat Zero: The Belkan War",
     "curr_rank": 64,
-    "prev_rank": 66
+    "prev_rank": 64
   },
   {
-    "title": "The Legend of Zelda: Tears of the Kingdom",
+    "title": "Slay the Spire II",
     "curr_rank": 65,
     "prev_rank": 65
   },
   {
-    "title": "13 Sentinels: Aegis Rim",
+    "title": "Lost Judgment",
     "curr_rank": 66,
-    "prev_rank": 67
+    "prev_rank": 60
   },
   {
-    "title": "Shadow Generations",
+    "title": "Super Metroid",
     "curr_rank": 67,
     "prev_rank": 64
   },
   {
-    "title": "Dark Souls III",
+    "title": "Dark Souls",
     "curr_rank": 68,
+    "prev_rank": 63
+  },
+  {
+    "title": "Big Walk",
+    "curr_rank": 69,
     "prev_rank": 69
   },
   {
-    "title": "Steins;Gate",
-    "curr_rank": 69,
-    "prev_rank": 70
+    "title": "13 Sentinels: Aegis Rim",
+    "curr_rank": 70,
+    "prev_rank": 66
   },
   {
     "title": "Mega Man Zero 3",
-    "curr_rank": 70,
-    "prev_rank": 68
-  },
-  {
-    "title": "Professor Layton and the Unwound Future",
     "curr_rank": 71,
-    "prev_rank": 71
-  },
-  {
-    "title": "Undertale",
-    "curr_rank": 72,
-    "prev_rank": 72
-  },
-  {
-    "title": "Killer7",
-    "curr_rank": 73,
-    "prev_rank": 74
-  },
-  {
-    "title": "Final Fantasy VII",
-    "curr_rank": 74,
-    "prev_rank": 75
+    "prev_rank": 70
   },
   {
     "title": "Pok\u00e9mon Black Version 2",
-    "curr_rank": 75,
+    "curr_rank": 72,
+    "prev_rank": 75
+  },
+  {
+    "title": "Professor Layton and the Unwound Future",
+    "curr_rank": 73,
+    "prev_rank": 71
+  },
+  {
+    "title": "Killer7",
+    "curr_rank": 74,
     "prev_rank": 73
   },
   {
-    "title": "1000xResist",
-    "curr_rank": 76,
-    "prev_rank": 76
+    "title": "Devil May Cry 3: Dante's Awakening",
+    "curr_rank": 75,
+    "prev_rank": 77
   },
   {
-    "title": "Devil May Cry 3: Dante's Awakening",
+    "title": "Ultrakill",
+    "curr_rank": 76,
+    "prev_rank": 57
+  },
+  {
+    "title": "Pok\u00e9mon Pokopia",
     "curr_rank": 77,
-    "prev_rank": 78
+    "prev_rank": 77
   },
   {
     "title": "The Legend of Heroes: Trails into Reverie",
     "curr_rank": 78,
-    "prev_rank": 77
-  },
-  {
-    "title": "The Legend of Zelda: The Wind Waker",
-    "curr_rank": 79,
-    "prev_rank": 79
-  },
-  {
-    "title": "Pathologic 2",
-    "curr_rank": 80,
-    "prev_rank": 81
+    "prev_rank": 78
   },
   {
     "title": "Metal Gear Solid",
+    "curr_rank": 79,
+    "prev_rank": 81
+  },
+  {
+    "title": "Undertale",
+    "curr_rank": 80,
+    "prev_rank": 72
+  },
+  {
+    "title": "Look Outside",
     "curr_rank": 81,
-    "prev_rank": 80
+    "prev_rank": 81
   },
   {
-    "title": "EarthBound",
+    "title": "The Legend of Zelda: Tears of the Kingdom",
     "curr_rank": 82,
-    "prev_rank": 82
-  },
-  {
-    "title": "Xenogears",
-    "curr_rank": 83,
-    "prev_rank": 84
-  },
-  {
-    "title": "Metaphor: ReFantazio",
-    "curr_rank": 84,
-    "prev_rank": 83
+    "prev_rank": 65
   },
   {
     "title": "Silent Hill 3",
-    "curr_rank": 85,
-    "prev_rank": 86
-  },
-  {
-    "title": "System Shock 2",
-    "curr_rank": 86,
-    "prev_rank": 88
-  },
-  {
-    "title": "Pentiment",
-    "curr_rank": 87,
-    "prev_rank": 87
-  },
-  {
-    "title": "Like a Dragon: Infinite Wealth",
-    "curr_rank": 88,
+    "curr_rank": 83,
     "prev_rank": 85
   },
   {
+    "title": "The Legend of Zelda: The Wind Waker",
+    "curr_rank": 84,
+    "prev_rank": 79
+  },
+  {
+    "title": "EarthBound",
+    "curr_rank": 85,
+    "prev_rank": 82
+  },
+  {
+    "title": "Baldur's Gate II: Shadows of Amn",
+    "curr_rank": 86,
+    "prev_rank": 86
+  },
+  {
+    "title": "Xenogears",
+    "curr_rank": 87,
+    "prev_rank": 83
+  },
+  {
     "title": "The World Ends with You",
-    "curr_rank": 89,
+    "curr_rank": 88,
     "prev_rank": 89
   },
   {
-    "title": "Metroid Prime",
-    "curr_rank": 90,
-    "prev_rank": 90
-  },
-  {
-    "title": "Yakuza: Like a Dragon",
-    "curr_rank": 91,
-    "prev_rank": 91
-  },
-  {
-    "title": "Lisa: The Painful",
-    "curr_rank": 92,
-    "prev_rank": 92
+    "title": "System Shock 2",
+    "curr_rank": 89,
+    "prev_rank": 86
   },
   {
     "title": "Resident Evil 2",
-    "curr_rank": 93,
-    "prev_rank": 96
-  },
-  {
-    "title": "Donkey Kong Country 2: Diddy's Kong Quest",
-    "curr_rank": 94,
-    "prev_rank": 95
-  },
-  {
-    "title": "Castlevania: Aria of Sorrow",
-    "curr_rank": 95,
+    "curr_rank": 90,
     "prev_rank": 93
   },
   {
-    "title": "Celeste",
-    "curr_rank": 96,
-    "prev_rank": 94
-  },
-  {
-    "title": "Ori and the Will of the Wisps",
-    "curr_rank": 97,
-    "prev_rank": 97
-  },
-  {
-    "title": "Super Mario Odyssey",
-    "curr_rank": 98,
-    "prev_rank": 98
+    "title": "Donkey Kong Bananza",
+    "curr_rank": 91,
+    "prev_rank": 54
   },
   {
     "title": "NieR: Automata",
-    "curr_rank": 99,
+    "curr_rank": 92,
     "prev_rank": 99
   },
   {
-    "title": "Signalis",
-    "curr_rank": 100,
-    "prev_rank": 100
-  },
-  {
-    "title": "Katamari Damacy",
-    "curr_rank": 101,
-    "prev_rank": 103
-  },
-  {
-    "title": "Lorelei and the Laser Eyes",
-    "curr_rank": 102,
-    "prev_rank": 102
-  },
-  {
-    "title": "Star Wars: Knights of the Old Republic II - The Sith Lords",
-    "curr_rank": 103,
-    "prev_rank": 105
-  },
-  {
-    "title": "Shin Megami Tensei: Digital Devil Saga 2",
-    "curr_rank": 104,
-    "prev_rank": 101
-  },
-  {
-    "title": "Super Mario World",
-    "curr_rank": 105,
-    "prev_rank": 104
-  },
-  {
-    "title": "The Last of Us Part II",
-    "curr_rank": 106,
-    "prev_rank": 108
-  },
-  {
     "title": "Halo 3",
-    "curr_rank": 107,
+    "curr_rank": 93,
     "prev_rank": 107
   },
   {
-    "title": "Hades",
-    "curr_rank": 108,
-    "prev_rank": 106
+    "title": "Shin Megami Tensei: Digital Devil Saga 2",
+    "curr_rank": 94,
+    "prev_rank": 104
   },
   {
-    "title": "God of War",
-    "curr_rank": 109,
-    "prev_rank": 109
+    "title": "Pathologic 2",
+    "curr_rank": 95,
+    "prev_rank": 80
   },
   {
-    "title": "The Legend of Heroes: Trails in the Sky the 3rd",
-    "curr_rank": 110,
-    "prev_rank": 111
-  },
-  {
-    "title": "Balatro",
-    "curr_rank": 111,
-    "prev_rank": 110
+    "title": "Castlevania: Aria of Sorrow",
+    "curr_rank": 96,
+    "prev_rank": 95
   },
   {
     "title": "Uncharted 4: A Thief's End",
-    "curr_rank": 112,
-    "prev_rank": 113
-  },
-  {
-    "title": "God of War Ragnar\u00f6k",
-    "curr_rank": 113,
+    "curr_rank": 97,
     "prev_rank": 112
   },
   {
-    "title": "Dragon Quest VIII: Journey of the Cursed King",
-    "curr_rank": 114,
-    "prev_rank": 114
+    "title": "Lisa: The Painful",
+    "curr_rank": 98,
+    "prev_rank": 92
   },
   {
-    "title": "RimWorld",
-    "curr_rank": 115,
-    "prev_rank": 116
+    "title": "Metroid Prime",
+    "curr_rank": 99,
+    "prev_rank": 90
   },
   {
-    "title": "Grand Theft Auto: San Andreas",
-    "curr_rank": 116,
-    "prev_rank": 117
+    "title": "Pentiment",
+    "curr_rank": 100,
+    "prev_rank": 87
   },
   {
-    "title": "Pikmin 4",
-    "curr_rank": 117,
-    "prev_rank": 115
+    "title": "Super Mario Odyssey",
+    "curr_rank": 101,
+    "prev_rank": 98
   },
   {
-    "title": "Factorio",
-    "curr_rank": 118,
-    "prev_rank": 119
+    "title": "Metaphor: ReFantazio",
+    "curr_rank": 102,
+    "prev_rank": 84
+  },
+  {
+    "title": "Yakuza: Like a Dragon",
+    "curr_rank": 103,
+    "prev_rank": 91
+  },
+  {
+    "title": "Donkey Kong Country 2: Diddy's Kong Quest",
+    "curr_rank": 104,
+    "prev_rank": 94
   },
   {
     "title": "Final Fantasy X",
+    "curr_rank": 105,
+    "prev_rank": 119
+  },
+  {
+    "title": "Star Wars: Knights of the Old Republic II - The Sith Lords",
+    "curr_rank": 106,
+    "prev_rank": 103
+  },
+  {
+    "title": "Shadow Generations",
+    "curr_rank": 107,
+    "prev_rank": 67
+  },
+  {
+    "title": "Dragon Quest VIII: Journey of the Cursed King",
+    "curr_rank": 108,
+    "prev_rank": 114
+  },
+  {
+    "title": "1000xResist",
+    "curr_rank": 109,
+    "prev_rank": 76
+  },
+  {
+    "title": "Celeste",
+    "curr_rank": 110,
+    "prev_rank": 96
+  },
+  {
+    "title": "Signalis",
+    "curr_rank": 111,
+    "prev_rank": 100
+  },
+  {
+    "title": "God of War",
+    "curr_rank": 112,
+    "prev_rank": 109
+  },
+  {
+    "title": "Super Mario World",
+    "curr_rank": 113,
+    "prev_rank": 105
+  },
+  {
+    "title": "Katamari Damacy",
+    "curr_rank": 114,
+    "prev_rank": 101
+  },
+  {
+    "title": "Warcraft III: Reign of Chaos",
+    "curr_rank": 115,
+    "prev_rank": 126
+  },
+  {
+    "title": "Ori and the Will of the Wisps",
+    "curr_rank": 116,
+    "prev_rank": 97
+  },
+  {
+    "title": "Grand Theft Auto: San Andreas",
+    "curr_rank": 117,
+    "prev_rank": 116
+  },
+  {
+    "title": "Batman: Arkham City",
+    "curr_rank": 118,
+    "prev_rank": 127
+  },
+  {
+    "title": "In Stars and Time",
     "curr_rank": 119,
+    "prev_rank": 119
+  },
+  {
+    "title": "Denshattack!",
+    "curr_rank": 120,
     "prev_rank": 120
   },
   {
-    "title": "Red Dead Redemption",
-    "curr_rank": 120,
-    "prev_rank": 121
-  },
-  {
-    "title": "Kirby Air Riders",
+    "title": "Monkey Island 2: LeChuck's Revenge",
     "curr_rank": 121,
-    "prev_rank": 118
+    "prev_rank": 121
   },
   {
     "title": "Metroid Dread",
@@ -610,393 +730,393 @@
     "prev_rank": 122
   },
   {
-    "title": "Xenoblade Chronicles",
+    "title": "The Last of Us Part II",
     "curr_rank": 123,
-    "prev_rank": 123
+    "prev_rank": 106
   },
   {
-    "title": "Jet Set Radio Future",
+    "title": "The Legend of Heroes: Trails in the Sky the 3rd",
     "curr_rank": 124,
-    "prev_rank": 124
+    "prev_rank": 110
   },
   {
-    "title": "Vampire: The Masquerade - Bloodlines",
+    "title": "Like a Dragon: Infinite Wealth",
     "curr_rank": 125,
-    "prev_rank": 125
+    "prev_rank": 88
   },
   {
-    "title": "Warcraft III: Reign of Chaos",
+    "title": "God of War Ragnar\u00f6k",
     "curr_rank": 126,
-    "prev_rank": 126
+    "prev_rank": 113
   },
   {
-    "title": "Batman: Arkham City",
+    "title": "Lorelei and the Laser Eyes",
     "curr_rank": 127,
-    "prev_rank": 127
+    "prev_rank": 102
   },
   {
-    "title": "Star Wars: Knights of the Old Republic",
+    "title": "The Legend of Heroes: Trails Through Daybreak",
     "curr_rank": 128,
-    "prev_rank": 130
+    "prev_rank": 128
   },
   {
-    "title": "P.T.",
+    "title": "Control Resonant",
     "curr_rank": 129,
     "prev_rank": 129
   },
   {
-    "title": "Split Fiction",
+    "title": "RimWorld",
     "curr_rank": 130,
-    "prev_rank": 128
-  },
-  {
-    "title": "God Hand",
-    "curr_rank": 131,
-    "prev_rank": 133
+    "prev_rank": 115
   },
   {
     "title": "Armored Core VI: Fires of Rubicon",
-    "curr_rank": 132,
-    "prev_rank": 131
-  },
-  {
-    "title": "Psychonauts 2",
-    "curr_rank": 133,
+    "curr_rank": 131,
     "prev_rank": 132
   },
   {
-    "title": "Mega Man X4",
+    "title": "Factorio",
+    "curr_rank": 132,
+    "prev_rank": 118
+  },
+  {
+    "title": "Xenoblade Chronicles",
+    "curr_rank": 133,
+    "prev_rank": 123
+  },
+  {
+    "title": "The Walking Dead",
     "curr_rank": 134,
+    "prev_rank": 138
+  },
+  {
+    "title": "Star Wars: Knights of the Old Republic",
+    "curr_rank": 135,
+    "prev_rank": 128
+  },
+  {
+    "title": "Vampire: The Masquerade - Bloodlines",
+    "curr_rank": 136,
+    "prev_rank": 125
+  },
+  {
+    "title": "The Legend of Zelda: Twilight Princess",
+    "curr_rank": 137,
+    "prev_rank": 146
+  },
+  {
+    "title": "Hades",
+    "curr_rank": 138,
+    "prev_rank": 108
+  },
+  {
+    "title": "Mega Man X4",
+    "curr_rank": 139,
     "prev_rank": 134
   },
   {
+    "title": "Red Dead Redemption",
+    "curr_rank": 140,
+    "prev_rank": 120
+  },
+  {
+    "title": "God of War III",
+    "curr_rank": 141,
+    "prev_rank": 147
+  },
+  {
+    "title": "LittleBigPlanet 2",
+    "curr_rank": 142,
+    "prev_rank": 144
+  },
+  {
+    "title": "Jet Set Radio Future",
+    "curr_rank": 143,
+    "prev_rank": 124
+  },
+  {
+    "title": "P.T.",
+    "curr_rank": 144,
+    "prev_rank": 129
+  },
+  {
+    "title": "God Hand",
+    "curr_rank": 145,
+    "prev_rank": 131
+  },
+  {
+    "title": "Halo: Reach",
+    "curr_rank": 146,
+    "prev_rank": 182
+  },
+  {
+    "title": "Gitaroo Man",
+    "curr_rank": 147,
+    "prev_rank": 147
+  },
+  {
+    "title": "Balatro",
+    "curr_rank": 148,
+    "prev_rank": 111
+  },
+  {
     "title": "Mario & Luigi: Bowser's Inside Story",
-    "curr_rank": 135,
+    "curr_rank": 149,
     "prev_rank": 135
   },
   {
     "title": "Nine Hours, Nine Persons, Nine Doors",
-    "curr_rank": 136,
-    "prev_rank": 137
-  },
-  {
-    "title": "Ape Escape 3",
-    "curr_rank": 137,
+    "curr_rank": 150,
     "prev_rank": 136
   },
   {
-    "title": "The Walking Dead",
-    "curr_rank": 138,
-    "prev_rank": 138
-  },
-  {
-    "title": "R4: Ridge Racer Type 4",
-    "curr_rank": 139,
-    "prev_rank": 139
-  },
-  {
-    "title": "It Takes Two",
-    "curr_rank": 140,
-    "prev_rank": 140
-  },
-  {
-    "title": "Fatal Frame II: Crimson Butterfly",
-    "curr_rank": 141,
-    "prev_rank": 144
-  },
-  {
-    "title": "Your Turn to Die: Death Game by Majority",
-    "curr_rank": 142,
-    "prev_rank": 143
-  },
-  {
-    "title": "Nine Sols",
-    "curr_rank": 143,
-    "prev_rank": 142
-  },
-  {
-    "title": "LittleBigPlanet 2",
-    "curr_rank": 144,
-    "prev_rank": 145
-  },
-  {
-    "title": "F-Zero GX",
-    "curr_rank": 145,
-    "prev_rank": 141
-  },
-  {
-    "title": "The Legend of Zelda: Twilight Princess",
-    "curr_rank": 146,
-    "prev_rank": 147
-  },
-  {
-    "title": "God of War III",
-    "curr_rank": 147,
-    "prev_rank": 148
-  },
-  {
-    "title": "Fire Emblem: Path of Radiance",
-    "curr_rank": 148,
-    "prev_rank": 149
-  },
-  {
-    "title": "Octopath Traveler II",
-    "curr_rank": 149,
-    "prev_rank": 146
-  },
-  {
-    "title": "Doom Eternal",
-    "curr_rank": 150,
-    "prev_rank": 152
-  },
-  {
-    "title": "Pizza Tower",
+    "title": "Cyberpunk 2077",
     "curr_rank": 151,
     "prev_rank": 151
   },
   {
-    "title": "Cave Story",
+    "title": "R4: Ridge Racer Type 4",
     "curr_rank": 152,
-    "prev_rank": 153
+    "prev_rank": 139
   },
   {
-    "title": "Dispatch",
+    "title": "Ape Escape 3",
     "curr_rank": 153,
-    "prev_rank": 150
+    "prev_rank": 137
   },
   {
-    "title": "\u014ckami",
+    "title": "Cairn",
     "curr_rank": 154,
     "prev_rank": 154
   },
   {
-    "title": "Pok\u00e9mon White Version",
+    "title": "Onimusha: Way of the Sword",
     "curr_rank": 155,
     "prev_rank": 155
   },
   {
-    "title": "Divinity: Original Sin II",
+    "title": "Pikmin 4",
     "curr_rank": 156,
+    "prev_rank": 117
+  },
+  {
+    "title": "Mina the Hollower",
+    "curr_rank": 157,
     "prev_rank": 157
   },
   {
-    "title": "Tales of the Abyss",
-    "curr_rank": 157,
-    "prev_rank": 156
-  },
-  {
-    "title": "Kid Icarus: Uprising",
+    "title": "Nine Sols",
     "curr_rank": 158,
-    "prev_rank": 158
+    "prev_rank": 143
   },
   {
-    "title": "Touhou Eiyashou: Imperishable Night",
+    "title": "Fatal Frame II: Crimson Butterfly",
     "curr_rank": 159,
-    "prev_rank": 160
+    "prev_rank": 141
   },
   {
-    "title": "Diablo II",
+    "title": "Psychonauts 2",
     "curr_rank": 160,
-    "prev_rank": 159
-  },
-  {
-    "title": "Cruelty Squad",
-    "curr_rank": 161,
-    "prev_rank": 163
-  },
-  {
-    "title": "Sly 2: Band of Thieves",
-    "curr_rank": 162,
-    "prev_rank": 162
-  },
-  {
-    "title": "Devil May Cry 5",
-    "curr_rank": 163,
-    "prev_rank": 164
-  },
-  {
-    "title": "Before Your Eyes",
-    "curr_rank": 164,
-    "prev_rank": 161
-  },
-  {
-    "title": "The Curse of Monkey Island",
-    "curr_rank": 165,
-    "prev_rank": 165
-  },
-  {
-    "title": "Shin Megami Tensei IV",
-    "curr_rank": 166,
-    "prev_rank": 166
-  },
-  {
-    "title": "The Secret of Monkey Island",
-    "curr_rank": 167,
-    "prev_rank": 168
-  },
-  {
-    "title": "Ys VIII: Lacrimosa of Dana",
-    "curr_rank": 168,
-    "prev_rank": 167
-  },
-  {
-    "title": "Persona 2: Eternal Punishment",
-    "curr_rank": 169,
-    "prev_rank": 169
+    "prev_rank": 133
   },
   {
     "title": "God of War II",
-    "curr_rank": 170,
-    "prev_rank": 171
-  },
-  {
-    "title": "Mega Man X",
-    "curr_rank": 171,
+    "curr_rank": 161,
     "prev_rank": 170
   },
   {
-    "title": "The Hundred Line: Last Defense Academy",
+    "title": "Shin Megami Tensei IV",
+    "curr_rank": 162,
+    "prev_rank": 166
+  },
+  {
+    "title": "Pok\u00e9mon White Version",
+    "curr_rank": 163,
+    "prev_rank": 155
+  },
+  {
+    "title": "Fire Emblem: Path of Radiance",
+    "curr_rank": 164,
+    "prev_rank": 148
+  },
+  {
+    "title": "Your Turn to Die: Death Game by Majority",
+    "curr_rank": 165,
+    "prev_rank": 142
+  },
+  {
+    "title": "\u014ckami",
+    "curr_rank": 166,
+    "prev_rank": 154
+  },
+  {
+    "title": "Touhou Eiyashou: Imperishable Night",
+    "curr_rank": 167,
+    "prev_rank": 159
+  },
+  {
+    "title": "Sly 2: Band of Thieves",
+    "curr_rank": 168,
+    "prev_rank": 162
+  },
+  {
+    "title": "Cave Story",
+    "curr_rank": 169,
+    "prev_rank": 152
+  },
+  {
+    "title": "Diablo II",
+    "curr_rank": 170,
+    "prev_rank": 160
+  },
+  {
+    "title": "Theatrhythm Final Bar Line",
+    "curr_rank": 171,
+    "prev_rank": 171
+  },
+  {
+    "title": "Doom Eternal",
     "curr_rank": 172,
-    "prev_rank": 172
+    "prev_rank": 150
   },
   {
-    "title": "Inscryption",
+    "title": "The Curse of Monkey Island",
     "curr_rank": 173,
-    "prev_rank": 173
+    "prev_rank": 165
   },
   {
-    "title": "VA-11 Hall-A: Cyberpunk Bartender Action",
+    "title": "F-Zero GX",
     "curr_rank": 174,
-    "prev_rank": 174
+    "prev_rank": 145
   },
   {
-    "title": "Stardew Valley",
+    "title": "Kid Icarus: Uprising",
     "curr_rank": 175,
-    "prev_rank": 175
+    "prev_rank": 158
   },
   {
-    "title": "Donkey Kong Country: Tropical Freeze",
+    "title": "Tales of the Abyss",
     "curr_rank": 176,
-    "prev_rank": 176
-  },
-  {
-    "title": "Command & Conquer: Red Alert 2",
-    "curr_rank": 177,
-    "prev_rank": 177
-  },
-  {
-    "title": "Capcom vs. SNK 2: Mark of the Millennium 2001",
-    "curr_rank": 178,
-    "prev_rank": 179
-  },
-  {
-    "title": "AM2R: Return of Samus",
-    "curr_rank": 179,
-    "prev_rank": 178
-  },
-  {
-    "title": "Dragon Ball Z: Budokai Tenkaichi 3",
-    "curr_rank": 180,
-    "prev_rank": 180
+    "prev_rank": 157
   },
   {
     "title": "Tom Clancy's Splinter Cell: Chaos Theory",
+    "curr_rank": 177,
+    "prev_rank": 181
+  },
+  {
+    "title": "Before Your Eyes",
+    "curr_rank": 178,
+    "prev_rank": 164
+  },
+  {
+    "title": "Dragon Ball Z: Budokai Tenkaichi 3",
+    "curr_rank": 179,
+    "prev_rank": 180
+  },
+  {
+    "title": "Octopath Traveler II",
+    "curr_rank": 180,
+    "prev_rank": 149
+  },
+  {
+    "title": "Splatoon Raiders",
     "curr_rank": 181,
     "prev_rank": 181
   },
   {
-    "title": "Halo: Reach",
+    "title": "The Secret of Monkey Island",
     "curr_rank": 182,
-    "prev_rank": 182
-  },
-  {
-    "title": "Marvel vs. Capcom 2: New Age of Heroes",
-    "curr_rank": 183,
-    "prev_rank": 184
-  },
-  {
-    "title": "RollerCoaster Tycoon 2",
-    "curr_rank": 184,
-    "prev_rank": 183
-  },
-  {
-    "title": "Kirby: Planet Robobot",
-    "curr_rank": 185,
-    "prev_rank": 186
-  },
-  {
-    "title": "Shin Megami Tensei: Strange Journey",
-    "curr_rank": 186,
-    "prev_rank": 187
-  },
-  {
-    "title": "Chants of Sennaar",
-    "curr_rank": 187,
-    "prev_rank": 185
+    "prev_rank": 167
   },
   {
     "title": "Golden Sun: The Lost Age",
-    "curr_rank": 188,
-    "prev_rank": 190
-  },
-  {
-    "title": "Inazuma Eleven 2: Blizzard",
-    "curr_rank": 189,
+    "curr_rank": 183,
     "prev_rank": 188
   },
   {
-    "title": "Super Mario 64",
-    "curr_rank": 190,
-    "prev_rank": 192
+    "title": "Divinity: Original Sin II",
+    "curr_rank": 184,
+    "prev_rank": 156
   },
   {
-    "title": "Persona 5",
-    "curr_rank": 191,
-    "prev_rank": 191
+    "title": "Mega Man X",
+    "curr_rank": 185,
+    "prev_rank": 171
   },
   {
-    "title": "Age of Empires II: The Age of Kings",
-    "curr_rank": 192,
-    "prev_rank": 189
-  },
-  {
-    "title": "Portal",
-    "curr_rank": 193,
-    "prev_rank": 194
-  },
-  {
-    "title": "Katana Zero",
-    "curr_rank": 194,
-    "prev_rank": 193
+    "title": "Blood",
+    "curr_rank": 186,
+    "prev_rank": 186
   },
   {
     "title": "Dead Space 2",
-    "curr_rank": 195,
+    "curr_rank": 187,
     "prev_rank": 195
   },
   {
-    "title": "Pok\u00e9mon Black Version",
-    "curr_rank": 196,
-    "prev_rank": 196
+    "title": "Void Stranger",
+    "curr_rank": 188,
+    "prev_rank": 188
   },
   {
-    "title": "The Legend of Zelda: A Link Between Worlds",
-    "curr_rank": 197,
-    "prev_rank": 197
+    "title": "Ys VIII: Lacrimosa of Dana",
+    "curr_rank": 189,
+    "prev_rank": 168
+  },
+  {
+    "title": "Persona 2: Eternal Punishment",
+    "curr_rank": 190,
+    "prev_rank": 169
+  },
+  {
+    "title": "Capcom vs. SNK 2: Mark of the Millennium 2001",
+    "curr_rank": 191,
+    "prev_rank": 178
+  },
+  {
+    "title": "Pizza Tower",
+    "curr_rank": 192,
+    "prev_rank": 151
   },
   {
     "title": "Titanfall 2",
+    "curr_rank": 193,
+    "prev_rank": 198
+  },
+  {
+    "title": "Inazuma Eleven 2: Blizzard",
+    "curr_rank": 194,
+    "prev_rank": 189
+  },
+  {
+    "title": "Age of Empires II: The Age of Kings",
+    "curr_rank": 195,
+    "prev_rank": 192
+  },
+  {
+    "title": "Command & Conquer: Red Alert 2",
+    "curr_rank": 196,
+    "prev_rank": 177
+  },
+  {
+    "title": "It Takes Two",
+    "curr_rank": 197,
+    "prev_rank": 140
+  },
+  {
+    "title": "Halo 2",
     "curr_rank": 198,
+    "prev_rank": 198
+  },
+  {
+    "title": "Ghost of Tsushima",
+    "curr_rank": 199,
     "prev_rank": 199
   },
   {
-    "title": "Burnout 3: Takedown",
-    "curr_rank": 199,
-    "prev_rank": 200
-  },
-  {
-    "title": "Klonoa 2: Lunatea's Veil",
+    "title": "VA-11 Hall-A: Cyberpunk Bartender Action",
     "curr_rank": 200,
-    "prev_rank": 198
+    "prev_rank": 174
   }
 ]
