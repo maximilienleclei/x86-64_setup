@@ -73,7 +73,7 @@ video_game_interface/
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization
 │   ├── window.py                        # MainWindow coordinator
-│   └── theme.py                         # Stylesheet
+│   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px)
 ├── venv/                                # gitignored
 ├── main.py
 └── run.sh                               # Launcher (exits/starts on game start/exit)

@@ -21,7 +21,7 @@ _STYLE = """
     QPushButton {{
         background-color: {bg};
         color: white; border: none; border-radius: 4px;
-        padding: 6px 12px; font-size: 12px; font-weight: bold;
+        padding: 6px 12px; font-size: 11px; font-weight: bold;
     }}
 """
 

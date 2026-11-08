@@ -175,8 +175,7 @@ class GameDetail(QScrollArea):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(BUTTON_SPACING)
 
-        self.play_btn = QPushButton("  Play")
-        self.play_btn.setFixedWidth(84)
+        self.play_btn = QPushButton("Play")
         self.play_btn.setIconSize(QSize(16, 16))
         self.play_btn.setIcon(_svg_to_icon(_SVG_PLAY))
         self.play_btn.clicked.connect(self._on_play_clicked)
@@ -189,8 +188,7 @@ class GameDetail(QScrollArea):
         self.play_btn.installEventFilter(self._play_hover_filter)
         btn_row.addWidget(self.play_btn)
 
-        self.setup_btn = QPushButton("  Setup")
-        self.setup_btn.setFixedWidth(82)
+        self.setup_btn = QPushButton("Setup")
         self.setup_btn.setIconSize(QSize(16, 16))
         self.setup_btn.setIcon(_svg_to_icon(_SVG_SETTINGS))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -198,8 +196,7 @@ class GameDetail(QScrollArea):
         self.setup_btn.hide()
         btn_row.addWidget(self.setup_btn)
 
-        self.change_cover_btn = QPushButton("  Change Art")
-        self.change_cover_btn.setFixedWidth(113)
+        self.change_cover_btn = QPushButton("Change Art")
         self.change_cover_btn.setIconSize(QSize(16, 16))
         self.change_cover_btn.setIcon(_svg_to_icon(_SVG_PAINTBRUSH))
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -211,8 +208,7 @@ class GameDetail(QScrollArea):
         # Series navigation (games.tsv Follows column), on a second row under the buttons
         series_row = QHBoxLayout()
         series_row.setSpacing(BUTTON_SPACING)
-        self.prev_title_btn = QPushButton("  Previous Title")
-        self.prev_title_btn.setFixedWidth(130)
+        self.prev_title_btn = QPushButton("Previous Title")
         self.prev_title_btn.setIconSize(QSize(16, 16))
         self.prev_title_btn.setIcon(_svg_to_icon(_SVG_CHEVRON_LEFT))
         self.prev_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -220,8 +216,7 @@ class GameDetail(QScrollArea):
         self.prev_title_btn.hide()
         series_row.addWidget(self.prev_title_btn)
 
-        self.next_title_btn = QPushButton("  Next Title")
-        self.next_title_btn.setFixedWidth(115)
+        self.next_title_btn = QPushButton("Next Title")
         self.next_title_btn.setIconSize(QSize(16, 16))
         self.next_title_btn.setIcon(_svg_to_icon(_SVG_CHEVRON_RIGHT))
         self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
@@ -230,6 +225,13 @@ class GameDetail(QScrollArea):
         self.next_title_btn.hide()
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
+
+        # Each button exactly as wide as its icon and text (no gaps to spare
+        # in a 1280px-wide window with the monospace font)
+        for btn in (self.play_btn, self.setup_btn, self.change_cover_btn,
+                    self.prev_title_btn, self.next_title_btn):
+            btn.ensurePolished()
+            btn.setFixedWidth(btn.sizeHint().width())
 
 
 

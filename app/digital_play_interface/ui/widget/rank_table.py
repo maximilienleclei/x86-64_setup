@@ -16,7 +16,7 @@ class RankingsTable(InfoTable):
     """
 
     def __init__(self, parent=None):
-        super().__init__(["Rank", "±", "Source"], [38, 34, 132], parent)
+        super().__init__(["Rank", "±", "Source"], [35, 30, 145], parent)
 
     def set_game(self, game: Game | None):
         self.setRowCount(0)

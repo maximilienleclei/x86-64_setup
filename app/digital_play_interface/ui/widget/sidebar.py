@@ -32,6 +32,7 @@ HIGHLIGHT_FADE_START = 0.25  # Row highlights fade out linearly from this fracti
 HIGHLIGHT_FADE_END = 0.75  # ...to nothing at this one (transparent beyond)
 NAME_GAP = 8  # Between the icon and the name
 NAME_END_PADDING = 8  # After the longest name
+SIDEBAR_MAX_WIDTH = 538  # Longer names are elided (leaves the detail panel room in a 1280px window)
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
 SCROLLBAR_HANDLE = "#6a6a6a"
@@ -160,6 +161,7 @@ class GameItemDelegate(QStyledItemDelegate):
         text = index.data(Qt.ItemDataRole.DisplayRole)
         text_x = icon_x + ICON_SIZE + NAME_GAP
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
+        text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, text_rect.width())
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
 
         painter.restore()
@@ -328,7 +330,8 @@ class Sidebar(QFrame):
         self._fit_width()
 
     def _fit_width(self):
-        """Fixed width: just wide enough for the longest game name (scrollbar included)."""
+        """Fixed width: just wide enough for the longest game name (scrollbar included),
+        at most SIDEBAR_MAX_WIDTH."""
         metrics = self.game_list.fontMetrics()
         longest = max((metrics.horizontalAdvance(g.name) for g in self.games), default=0)
         margins = self.layout().contentsMargins()
@@ -338,7 +341,7 @@ class Sidebar(QFrame):
             + self.list_scrollbar.sizeHint().width()
             + GameItemDelegate.name_offset(metrics) + longest + NAME_END_PADDING
         )
-        self.setFixedWidth(width)
+        self.setFixedWidth(min(width, SIDEBAR_MAX_WIDTH))
 
     def _update_filter_counts(self):
         """Update game counts in dropdown labels."""

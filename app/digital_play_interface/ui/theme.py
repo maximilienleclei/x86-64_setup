@@ -37,7 +37,7 @@ PLAY_BTN_STYLE = f"""
         border: none;
         border-radius: 4px;
         padding: 6px 12px;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: bold;
     }}
     QPushButton:hover {{
@@ -52,7 +52,7 @@ PLAY_BTN_STYLE_DISABLED = f"""
         border: none;
         border-radius: 4px;
         padding: 6px 12px;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: bold;
     }}
     QPushButton:disabled {{
@@ -69,7 +69,7 @@ SECONDARY_BTN_STYLE = f"""
         border: none;
         border-radius: 4px;
         padding: 6px 12px;
-        font-size: 12px;
+        font-size: 11px;
     }}
     QPushButton:hover {{
         background-color: rgba(64, 64, 64, 0.9);
@@ -85,7 +85,7 @@ PLAY_BTN_STYLE_FOCUSED = f"""
     QPushButton {{
         background-color: {PLAY_BUTTON_GREEN_HOVER};
         color: white; border: none; border-radius: 4px;
-        padding: 6px 12px; font-size: 12px; font-weight: bold;
+        padding: 6px 12px; font-size: 11px; font-weight: bold;
     }}
 """
 
@@ -93,7 +93,7 @@ SECONDARY_BTN_STYLE_FOCUSED = f"""
     QPushButton {{
         background-color: rgba(64, 64, 64, 0.9);
         color: {TEXT}; border: none; border-radius: 4px;
-        padding: 6px 12px; font-size: 12px;
+        padding: 6px 12px; font-size: 11px;
     }}
     QPushButton:disabled {{
         background-color: rgba(64, 64, 64, 0.6);
@@ -148,13 +148,17 @@ def get_source_name(source_id: str) -> str:
     return get_source(source_id).name
 
 
+# Same font as Konsole: its profile sets none, so it uses Plasma's default
+# fixed-width font, Hack
+FONT_FAMILY = "Hack"
+
 # Stylesheet (uses color constants above)
 DARK_THEME = f"""
 QWidget {{
     background-color: {BACKGROUND};
     color: {TEXT};
-    font-family: Arial, sans-serif;
-    font-size: 13px;
+    font-family: "{FONT_FAMILY}", monospace;
+    font-size: 11px;
 }}
 
 QMainWindow {{
@@ -227,7 +231,7 @@ QPushButton {{
     border: none;
     padding: 4px 8px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: 11px;
 }}
 
 QPushButton:hover {{
@@ -249,7 +253,7 @@ QLineEdit {{
     border: 1px solid {BORDER};
     border-radius: 4px;
     padding: 8px 12px;
-    font-size: 14px;
+    font-size: 12px;
 }}
 
 QLineEdit:focus {{
@@ -422,7 +426,12 @@ def _create_combo_arrow() -> str:
 
 def apply_theme(app):
     """Apply the dark theme to the application."""
-    from PyQt6.QtGui import QPalette, QColor
+    from PyQt6.QtGui import QPalette, QColor, QFont
+
+    # Also for text painted outside the stylesheet (e.g. custom-drawn rows)
+    font = app.font()
+    font.setFamily(FONT_FAMILY)
+    app.setFont(font)
 
     # Force a dark palette so widgets that fall through the stylesheet
     # (alternating row colors, icon themes, etc.) still render dark.
