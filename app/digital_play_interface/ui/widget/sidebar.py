@@ -24,6 +24,8 @@ DOT_SPACING = 1
 DOT_MARGIN = 4
 DOTS_PER_ROW = 4
 SCROLL_DEBOUNCE_MS = 150
+DATE_WIDTH_SAMPLE = "0000-00-00"  # Date column width (YYYY-MM-DD)
+DATE_GAP = 8  # Between the date and the icon (same as icon -> name)
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -61,7 +63,7 @@ class DropDownComboBox(QComboBox):
 
 
 class GameItemDelegate(QStyledItemDelegate):
-    """Custom delegate to draw source color dots."""
+    """Draws a game row: source color dots, release date, icon, name."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -110,17 +112,7 @@ class GameItemDelegate(QStyledItemDelegate):
 
         dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
 
-        # Draw icon
-        icon = index.data(Qt.ItemDataRole.DecorationRole)
-        icon_x = rect.left() + dots_width
-        icon_y = y_center - ICON_SIZE // 2
-        if icon and not icon.isNull():
-            icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
-
-        # Draw text
-        text = index.data(Qt.ItemDataRole.DisplayRole)
-        text_x = icon_x + ICON_SIZE + 8
-        text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
+        # Text color (date and name), by install/config state
         is_incompatible = index.data(INCOMPATIBLE_ROLE)
         is_installed = index.data(INSTALLED_ROLE)
         is_configured = index.data(CONFIGURED_ROLE)
@@ -133,6 +125,27 @@ class GameItemDelegate(QStyledItemDelegate):
         else:
             text_color = TEXT_SECONDARY
         painter.setPen(QColor(text_color))
+
+        # Draw release date (games.tsv Date) in a fixed-width column, so icons line up
+        date_x = rect.left() + dots_width
+        date_width = painter.fontMetrics().horizontalAdvance(DATE_WIDTH_SAMPLE)
+        if game.release_date:
+            painter.drawText(
+                QRect(date_x, rect.top(), date_width, rect.height()),
+                Qt.AlignmentFlag.AlignVCenter, game.release_date,
+            )
+
+        # Draw icon
+        icon = index.data(Qt.ItemDataRole.DecorationRole)
+        icon_x = date_x + date_width + DATE_GAP
+        icon_y = y_center - ICON_SIZE // 2
+        if icon and not icon.isNull():
+            icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
+
+        # Draw text
+        text = index.data(Qt.ItemDataRole.DisplayRole)
+        text_x = icon_x + ICON_SIZE + 8
+        text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
 
         painter.restore()
