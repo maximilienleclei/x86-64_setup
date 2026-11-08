@@ -248,32 +248,35 @@ class GameDetail(QScrollArea):
 
         # Rankings
         self.rankings_table = RankingsTable()
-        # Wide: one row 16px below the hero, buttons on the left and backup +
-        # rank table right-aligned. Narrow (small screens / high scaling): the
-        # backup + rank table drop to a second row under the buttons.
-        # A gutter right of the table is given up to the scrollbar when the
+        # Wide: buttons on the left; the rank table all the way right, level with
+        # Play/Setup/Change Art; the backup table centered between them, level with
+        # Previous/Next Title. Narrow (small screens / high scaling): backup + rank
+        # table side by side on a second row under the buttons.
+        # A gutter right of each table is given up to its scrollbar when the
         # table scrolls, so its columns never move.
-        # Backup and rank tables side by side, same format, level with the buttons.
         # The Dropbox sync status is in the backup table's header.
-        info_row = QHBoxLayout()
-        info_row.setSpacing(ROW_SPACING)
         self.backup_section = BackupSection()
-        backup_column = QVBoxLayout()
-        backup_column.addWidget(self.backup_section, 1)
-        rank_column = QVBoxLayout()
-        rank_column.addWidget(self.rankings_table, 1)
-        for column in (backup_column, rank_column):
-            column.addStretch()  # Spare height below a short table, not around it
         self._gutters: dict[InfoTable, QSpacerItem] = {}
-        for column, table in ((backup_column, self.backup_section), (rank_column, self.rankings_table)):
+        self._table_boxes: dict[InfoTable, QHBoxLayout] = {}
+        # Pushes the backup table down to the series row (wide layout only)
+        self._backup_top = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        for table in (self.backup_section, self.rankings_table):
+            column = QVBoxLayout()
+            column.setSpacing(0)
+            if table is self.backup_section:
+                column.addSpacerItem(self._backup_top)
+            column.addWidget(table, 1)
+            column.addStretch()  # Spare height below a short table, not around it
             gutter = QSpacerItem(table.scrollbar_width(), 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
             self._gutters[table] = gutter
-            info_row.addLayout(column)
-            info_row.addSpacerItem(gutter)
+            box = QHBoxLayout()
+            box.setSpacing(0)
+            box.addLayout(column)
+            box.addSpacerItem(gutter)
+            self._table_boxes[table] = box
             table.scrollbar_shown.connect(
                 lambda shown, t=table: self._on_table_scrollbar_shown(t, shown)
             )
-        self._table_row = info_row
         self._btn_row = btn_block
 
         self._row_grid = QGridLayout()
@@ -286,35 +289,43 @@ class GameDetail(QScrollArea):
         content_layout.addStretch()
 
     def _wide_row_width(self) -> int:
-        """Width the single-row layout needs (button block, backup and table)."""
+        """Width the single-row layout needs (button block, backup and rank table)."""
         margins = self.content_overlay.layout().contentsMargins()
         rows = ((self.play_btn, self.setup_btn, self.change_cover_btn), (self.prev_title_btn, self.next_title_btn))
         buttons = max(sum(b.maximumWidth() for b in row) + BUTTON_SPACING * (len(row) - 1) for row in rows)
-        info = self._table_row.sizeHint().width()
-        return margins.left() + margins.right() + buttons + ROW_SPACING + info
+        tables = sum(box.sizeHint().width() for box in self._table_boxes.values())
+        return margins.left() + margins.right() + buttons + 2 * ROW_SPACING + tables
 
     def _apply_row_layout(self, narrow: bool):
         if narrow == self._narrow:
             return
         self._narrow = narrow
         grid = self._row_grid
-        grid.removeItem(self._btn_row)
-        grid.removeItem(self._table_row)
+        backup_box = self._table_boxes[self.backup_section]
+        rank_box = self._table_boxes[self.rankings_table]
+        for item in (self._btn_row, backup_box, rank_box):
+            grid.removeItem(item)
         top = Qt.AlignmentFlag.AlignTop
+        left = Qt.AlignmentFlag.AlignLeft
         if narrow:
-            grid.addLayout(self._btn_row, 0, 0, top | Qt.AlignmentFlag.AlignLeft)
-            grid.addLayout(self._table_row, 1, 0, Qt.AlignmentFlag.AlignLeft)
-            grid.setColumnStretch(0, 1)
-            grid.setColumnStretch(1, 0)
-            grid.setRowStretch(0, 0)
-            grid.setRowStretch(1, 1)
+            self._backup_top.changeSize(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            grid.addLayout(self._btn_row, 0, 0, 1, 3, top | left)
+            grid.addLayout(backup_box, 1, 0, left)
+            grid.addLayout(rank_box, 1, 1, left)
+            stretches, row_stretches = (0, 1, 0), (0, 1)
         else:
-            grid.addLayout(self._btn_row, 0, 0, top | Qt.AlignmentFlag.AlignLeft)
-            grid.addLayout(self._table_row, 0, 1, Qt.AlignmentFlag.AlignRight)
-            grid.setColumnStretch(0, 1)
-            grid.setColumnStretch(1, 0)
-            grid.setRowStretch(0, 1)
-            grid.setRowStretch(1, 0)
+            # Down by the main button row (+ spacing): level with Previous/Next Title
+            offset = self.play_btn.sizeHint().height() + BUTTON_SPACING
+            self._backup_top.changeSize(0, offset, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            grid.addLayout(self._btn_row, 0, 0, top | left)
+            grid.addLayout(backup_box, 0, 1, top | Qt.AlignmentFlag.AlignHCenter)
+            grid.addLayout(rank_box, 0, 2, top | Qt.AlignmentFlag.AlignRight)
+            stretches, row_stretches = (0, 1, 0), (1, 0)
+        for col, stretch in enumerate(stretches):
+            grid.setColumnStretch(col, stretch)
+        for row, stretch in enumerate(row_stretches):
+            grid.setRowStretch(row, stretch)
+        backup_box.invalidate()
         grid.invalidate()
 
     def _update_row_layout(self):
@@ -328,7 +339,7 @@ class GameDetail(QScrollArea):
         """A table's scrollbar takes its gutter's place, so nothing else moves."""
         width = 0 if shown else table.scrollbar_width()
         self._gutters[table].changeSize(width, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        self._table_row.invalidate()
+        self._table_boxes[table].invalidate()
 
     def set_backdrop(self, backdrop: HeroBackdrop):
         """Hero is drawn by a window-wide backdrop behind this panel."""
