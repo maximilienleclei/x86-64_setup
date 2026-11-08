@@ -132,10 +132,13 @@ class MainWindow(QMainWindow):
         self.game_detail = GameDetail()
         self.splitter.addWidget(self.game_detail)
 
-        self.splitter.setSizes([250, 950])
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setCollapsible(0, False)
+        # The sidebar has a fixed width (fits the longest game name): the divider can't be dragged
+        handle = self.splitter.handle(1)
+        handle.setEnabled(False)
+        handle.setCursor(Qt.CursorShape.ArrowCursor)
 
         self.game_detail.set_backdrop(self.hero_backdrop)
 

@@ -27,6 +27,8 @@ SCROLL_DEBOUNCE_MS = 150
 DATE_WIDTH_SAMPLE = "0000-00-00"  # Date column width (YYYY-MM-DD)
 DATE_GAP = 8  # Between the date and the icon (same as icon -> name)
 DOTS_DATE_GAP = 6  # Between the rank dots and the date
+NAME_GAP = 8  # Between the icon and the name
+NAME_END_PADDING = 8  # After the longest name
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -146,11 +148,18 @@ class GameItemDelegate(QStyledItemDelegate):
 
         # Draw text
         text = index.data(Qt.ItemDataRole.DisplayRole)
-        text_x = icon_x + ICON_SIZE + 8
+        text_x = icon_x + ICON_SIZE + NAME_GAP
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
 
         painter.restore()
+
+    @staticmethod
+    def name_offset(metrics) -> int:
+        """x of the game name in a row (dots, date and icon come before it)."""
+        dots_width = DOTS_PER_ROW * (DOT_SIZE + DOT_SPACING) + DOT_MARGIN
+        date_width = metrics.horizontalAdvance(DATE_WIDTH_SAMPLE)
+        return dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE + NAME_GAP
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
         return QSize(option.rect.width(), ICON_SIZE + 8)
@@ -185,8 +194,7 @@ class Sidebar(QFrame):
         self._scroll_timer: QTimer | None = None  # Debounce scroll events
         self._pending_visible_emit = False  # Prevent multiple queued emits
 
-        self.setMinimumWidth(250)
-        self.setMaximumWidth(800)  # Drag the splitter to fit long names
+        self.setFixedWidth(250)  # Until set_games fits it to the longest name
 
         # Transparent so the window-wide hero shows through (dimmed by the backdrop)
         self.setObjectName("sidebar")
@@ -246,6 +254,20 @@ class Sidebar(QFrame):
 
         self._rebuild_list()
         self._update_filter_counts()
+        self._fit_width()
+
+    def _fit_width(self):
+        """Fixed width: just wide enough for the longest game name (scrollbar included)."""
+        metrics = self.game_list.fontMetrics()
+        longest = max((metrics.horizontalAdvance(g.name) for g in self.games), default=0)
+        margins = self.layout().contentsMargins()
+        width = (
+            margins.left() + margins.right()
+            + 2 * self.game_list.frameWidth()
+            + self.game_list.verticalScrollBar().sizeHint().width()
+            + GameItemDelegate.name_offset(metrics) + longest + NAME_END_PADDING
+        )
+        self.setFixedWidth(width)
 
     def _update_filter_counts(self):
         """Update game counts in dropdown labels."""
