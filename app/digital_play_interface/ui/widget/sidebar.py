@@ -7,6 +7,7 @@ from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
+    QHBoxLayout, QScrollBar,
 )
 
 from library import Game
@@ -227,7 +228,36 @@ class Sidebar(QFrame):
         self.game_list.viewport().setAutoFillBackground(False)
         self.game_list.itemClicked.connect(self._on_item_clicked)
         self.game_list.verticalScrollBar().valueChanged.connect(self._on_scroll)
-        layout.addWidget(self.game_list)
+
+        # Scrollbar on the left: the list's own (right-hand) one is hidden and this
+        # one mirrors it
+        self.game_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list_scrollbar = QScrollBar(Qt.Orientation.Vertical)
+        inner = self.game_list.verticalScrollBar()
+        inner.rangeChanged.connect(self._sync_scrollbar_range)
+        inner.valueChanged.connect(self.list_scrollbar.setValue)
+        self.list_scrollbar.valueChanged.connect(inner.setValue)
+        self._sync_scrollbar_range(inner.minimum(), inner.maximum())
+
+        list_row = QHBoxLayout()
+        list_row.setContentsMargins(0, 0, 0, 0)
+        list_row.setSpacing(0)
+        list_row.addWidget(self.list_scrollbar)
+        list_row.addWidget(self.game_list, 1)
+        layout.addLayout(list_row)
+
+    def _sync_scrollbar_range(self, minimum: int, maximum: int):
+        inner = self.game_list.verticalScrollBar()
+        bar = self.list_scrollbar
+        bar.setRange(minimum, maximum)
+        bar.setPageStep(inner.pageStep())
+        bar.setSingleStep(inner.singleStep())
+        bar.setValue(inner.value())
+        # Like ScrollBarAsNeeded, but keep its space so the width stays fixed
+        size_policy = bar.sizePolicy()
+        size_policy.setRetainSizeWhenHidden(True)
+        bar.setSizePolicy(size_policy)
+        bar.setVisible(maximum > minimum)
 
     def _populate_filter_dropdown(self):
         """Populate the filter dropdown with fixed filters and sources."""
@@ -264,7 +294,7 @@ class Sidebar(QFrame):
         width = (
             margins.left() + margins.right()
             + 2 * self.game_list.frameWidth()
-            + self.game_list.verticalScrollBar().sizeHint().width()
+            + self.list_scrollbar.sizeHint().width()
             + GameItemDelegate.name_offset(metrics) + longest + NAME_END_PADDING
         )
         self.setFixedWidth(width)
