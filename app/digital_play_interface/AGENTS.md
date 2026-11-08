@@ -42,8 +42,9 @@ video_game_interface/
 │   ├── launch.py                        # Subprocess execution
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
 │   ├── list_steam_games.py              # Lists installed Steam games
-│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json)
+│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
+│   ├── scan_test.py
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync

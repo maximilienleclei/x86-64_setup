@@ -45,6 +45,35 @@ _PLATFORM_RE = re.compile(r"(?:^|#)(\d{8} [^#]+)$")
 _CONTENT_MARKER = "consume#play#digital#content"
 _SKIP = {"lost+found"}
 
+# games.tsv System (emulator) -> platform folder names (without date) it plays
+SYSTEM_PLATFORMS = {
+    "Windows": {"Windows"},
+    "MAME": {"Arcade"},
+    "Mesen": {"Family Computer"},
+    "Gearsystem": {"Sega Mark III", "Sega Game Gear"},
+    "Genesis Plus GX": {"Mega Drive"},
+    "Gambatte": {"Game Boy", "Game Boy Color"},
+    "SameBoy": {"Game Boy", "Game Boy Color"},
+    "bsnes": {"Super Famicom"},
+    "Geargrafx": {"PC Engine Super CD-ROM²"},
+    "Beetle PSX HW": {"PlayStation"},
+    "Mupen64Plus-Next": {"Nintendo 64"},
+    "Flycast": {"Sega Dreamcast"},
+    "PCSX2": {"PlayStation 2"},
+    "mGBA": {"Game Boy Advance"},
+    "Dolphin": {"Nintendo GameCube", "Nintendo Wii"},
+    "xemu": {"Xbox"},
+    "melonDS": {"Nintendo DS"},
+    "PPSSPP": {"PlayStation Portable"},
+    "Xenia": {"Xbox 360"},
+    "RPCS3": {"PlayStation 3"},
+    "Azahar": {"Nintendo 3DS"},
+    "Cemu": {"Nintendo Wii U"},
+    "Ryujinx": {"Nintendo Switch"},
+    "ShadPS4": {"PlayStation 4"},
+    "shadPS4": {"PlayStation 4"},
+}
+
 # A found game: (platform, path)
 Location = tuple[str, str]
 
@@ -142,20 +171,41 @@ class Matcher:
             self._merges = {}
         self._mame = _load_mame_names()
 
-        self._index: dict[str, str] = {}
+        # key -> candidate games as (normalized_title, platforms); same-named games
+        # (Sonic on Mega Drive/Mark III, God of War PS2/PC) are told apart by platform
+        self._index: dict[str, list[tuple[str, set[str]]]] = {}
+        self._year = {g.normalized_title: int(g.release_date[:4]) for g in games if g.release_date[:4].isdigit()}
+
+        def add(key: str, g):
+            candidates = self._index.setdefault(key, [])
+            if all(t != g.normalized_title for t, _ in candidates):
+                candidates.append((g.normalized_title, SYSTEM_PLATFORMS.get(g.system, set())))
+
+        for g in games:  # A game's own key ranks before another game's name
+            add(loose_key(g.normalized_title), g)
         for g in games:
             for title in (g.name, g.title):
-                self._index.setdefault(loose_key(normalize_title(title)), g.normalized_title)
-        for g in games:  # A game's own key wins over another game's name
-            self._index[loose_key(g.normalized_title)] = g.normalized_title
+                add(loose_key(normalize_title(title)), g)
 
-    def match(self, platform: str, name: str) -> str | None:
+    def _pick(self, key: str, platform: str, near_year: float | None = None) -> str | None:
+        """Prefer the game whose games.tsv System plays this platform folder
+        (then, if given, the one released closest to near_year)."""
+        candidates = self._index.get(key)
+        if not candidates:
+            return None
+        platform_name = platform.split(" ", 1)[-1]  # "19941203 PlayStation" -> "PlayStation"
+        on_platform = [t for t, platforms in candidates if platform_name in platforms] or [candidates[0][0]]
+        if near_year is not None and len(on_platform) > 1:
+            return min(on_platform, key=lambda t: abs(self._year.get(t, 9999) - near_year))
+        return on_platform[0]
+
+    def match(self, platform: str, name: str, near_year: float | None = None) -> str | None:
         if platform.endswith(" Arcade"):
             name = self._mame.get(name.lower(), name)
         normalized = self._normalize(name)
-        title = self._index.get(self._loose(normalized))
+        title = self._pick(self._loose(normalized), platform, near_year)
         if title is None and normalized in self._merges:
-            title = self._index.get(self._loose(self._merges[normalized]))
+            title = self._pick(self._loose(self._merges[normalized]), platform, near_year)
         return title
 
     def match_many(self, platform: str, name: str) -> list[str]:
@@ -163,8 +213,17 @@ class Matcher:
         title = self.match(platform, name)
         if title:
             return [title]
-        parts = [self.match(platform, part) for part in name.split(", ")]
-        return parts if len(parts) > 1 and all(parts) else []
+        names = name.split(", ")
+        parts = [self.match(platform, part) for part in names]
+        if len(parts) < 2 or not all(parts):
+            return []
+        # Bundled games are of the same era: re-pick same-named ones (DOOM 1993 vs 2016)
+        # by closeness to the other games' release years
+        years = [self._year[t] for t in parts if t in self._year]
+        if years:
+            era = sorted(years)[len(years) // 2]
+            parts = [self.match(platform, part, era) for part in names]
+        return parts
 
     def match_all(self, scanned: list[tuple[str, str, str]]) -> dict[str, list[Location]]:
         installed: dict[str, list[Location]] = {}

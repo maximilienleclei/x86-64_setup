@@ -7019,6 +7019,21 @@
       }
     ]
   },
+  "halo 3": {
+    "display_title": "Halo 3",
+    "collections": [
+      {
+        "source": "backloggd_avg_rating",
+        "curr_rank": 93,
+        "prev_rank": 107
+      },
+      {
+        "source": "backloggd_num_plays",
+        "curr_rank": 152,
+        "prev_rank": 147
+      }
+    ]
+  },
   "halo infinite": {
     "display_title": "Halo Infinite",
     "collections": [
@@ -7044,19 +7059,34 @@
       }
     ]
   },
-  "halo: the master chief collection": {
-    "display_title": "Halo: The Master Chief Collection",
+  "halo: combat evolved": {
+    "display_title": "Halo: Combat Evolved",
+    "collections": [
+      {
+        "source": "backloggd_num_plays",
+        "curr_rank": 173,
+        "prev_rank": 173
+      }
+    ]
+  },
+  "halo: reach": {
+    "display_title": "Halo: Reach",
     "collections": [
       {
         "source": "backloggd_avg_rating",
-        "curr_rank": 93,
-        "prev_rank": 107
+        "curr_rank": 146,
+        "prev_rank": 182
       },
       {
         "source": "backloggd_num_plays",
-        "curr_rank": 152,
-        "prev_rank": 147
-      },
+        "curr_rank": 161,
+        "prev_rank": 165
+      }
+    ]
+  },
+  "halo: the master chief collection": {
+    "display_title": "Halo: The Master Chief Collection",
+    "collections": [
       {
         "source": "gamalytic_copies_sold",
         "curr_rank": 135,
@@ -9084,14 +9114,9 @@
       }
     ]
   },
-  "mass effect legendary edition": {
-    "display_title": "Mass Effect Legendary Edition",
+  "mass effect": {
+    "display_title": "Mass Effect",
     "collections": [
-      {
-        "source": "backloggd_avg_rating",
-        "curr_rank": 29,
-        "prev_rank": 36
-      },
       {
         "source": "backloggd_num_plays",
         "curr_rank": -1,
@@ -9099,13 +9124,8 @@
       },
       {
         "source": "grouvee_custom_top",
-        "curr_rank": 12,
-        "prev_rank": 13
-      },
-      {
-        "source": "hltb_avg_rating",
-        "curr_rank": 29,
-        "prev_rank": 25
+        "curr_rank": 185,
+        "prev_rank": 192
       },
       {
         "source": "hltb_num_completions",
@@ -9116,6 +9136,36 @@
         "source": "hltb_num_reviews",
         "curr_rank": 42,
         "prev_rank": 39
+      }
+    ]
+  },
+  "mass effect 2": {
+    "display_title": "Mass Effect 2",
+    "collections": [
+      {
+        "source": "backloggd_avg_rating",
+        "curr_rank": 29,
+        "prev_rank": 36
+      },
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": 12,
+        "prev_rank": 13
+      }
+    ]
+  },
+  "mass effect legendary edition": {
+    "display_title": "Mass Effect Legendary Edition",
+    "collections": [
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": -1,
+        "prev_rank": 21
+      },
+      {
+        "source": "hltb_avg_rating",
+        "curr_rank": 29,
+        "prev_rank": 25
       },
       {
         "source": "wikipedia_franchise_sales",
@@ -11319,13 +11369,33 @@
       }
     ]
   },
-  "phoenix wright: ace attorney trilogy": {
-    "display_title": "Phoenix Wright: Ace Attorney Trilogy",
+  "phoenix wright: ace attorney": {
+    "display_title": "Phoenix Wright: Ace Attorney",
+    "collections": [
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": 105,
+        "prev_rank": 106
+      }
+    ]
+  },
+  "phoenix wright: ace attorney - trials and tribulations": {
+    "display_title": "Phoenix Wright: Ace Attorney - Trials and Tribulations",
     "collections": [
       {
         "source": "grouvee_custom_top",
         "curr_rank": 44,
         "prev_rank": 45
+      }
+    ]
+  },
+  "phoenix wright: ace attorney trilogy": {
+    "display_title": "Phoenix Wright: Ace Attorney Trilogy",
+    "collections": [
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": -1,
+        "prev_rank": 77
       },
       {
         "source": "steam250_custom_top",
@@ -14252,6 +14322,16 @@
         "curr_rank": 178,
         "prev_rank": 176
       },
+      {
+        "source": "wikipedia_franchise_sales",
+        "curr_rank": 18,
+        "prev_rank": 18
+      }
+    ]
+  },
+  "star wars: battlefront 2 2005": {
+    "display_title": "Star Wars: Battlefront II (2005)",
+    "collections": [
       {
         "source": "wikipedia_franchise_sales",
         "curr_rank": 18,
@@ -17284,6 +17364,36 @@
       }
     ]
   },
+  "uncharted 2: among thieves": {
+    "display_title": "Uncharted 2: Among Thieves",
+    "collections": [
+      {
+        "source": "backloggd_num_plays",
+        "curr_rank": 127,
+        "prev_rank": 119
+      },
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": 101,
+        "prev_rank": 101
+      },
+      {
+        "source": "hltb_num_reviews",
+        "curr_rank": 50,
+        "prev_rank": 43
+      }
+    ]
+  },
+  "uncharted 3: drake's deception": {
+    "display_title": "Uncharted 3: Drake's Deception",
+    "collections": [
+      {
+        "source": "backloggd_num_plays",
+        "curr_rank": 148,
+        "prev_rank": 141
+      }
+    ]
+  },
   "uncharted 4: a thief's end": {
     "display_title": "Uncharted 4: A Thief's End",
     "collections": [
@@ -17319,23 +17429,28 @@
       }
     ]
   },
-  "uncharted: the nathan drake collection": {
-    "display_title": "Uncharted: The Nathan Drake Collection",
+  "uncharted: drake's fortune": {
+    "display_title": "Uncharted: Drake's Fortune",
     "collections": [
       {
         "source": "backloggd_num_plays",
-        "curr_rank": 127,
-        "prev_rank": 119
-      },
-      {
-        "source": "grouvee_custom_top",
-        "curr_rank": 101,
-        "prev_rank": 101
+        "curr_rank": 139,
+        "prev_rank": 126
       },
       {
         "source": "hltb_num_reviews",
         "curr_rank": 41,
         "prev_rank": 38
+      }
+    ]
+  },
+  "uncharted: the nathan drake collection": {
+    "display_title": "Uncharted: The Nathan Drake Collection",
+    "collections": [
+      {
+        "source": "grouvee_custom_top",
+        "curr_rank": -1,
+        "prev_rank": 100
       },
       {
         "source": "wikipedia_franchise_sales",

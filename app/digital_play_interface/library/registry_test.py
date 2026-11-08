@@ -85,3 +85,21 @@ def test_same_name_twice_without_year_hint_first_gets_ranks():
     first, second = build_games([_row("DOOM", "1993-12-10"), _row("DOOM", "2016-05-13")], merged, {})
     assert (first.normalized_title, first.source_count) == ("doom", 1)
     assert (second.normalized_title, second.title, second.source_count) == ("doom 2016", "DOOM (2016)", 0)
+
+
+def test_year_suffixed_entry_matches_row_of_that_year():
+    merged = {"star wars: battlefront 2": _entry("Star Wars: Battlefront II (2017)"),
+              "star wars: battlefront 2 2005": _entry("Star Wars: Battlefront II (2005)")}
+    old, new = build_games([_row("STAR WARS Battlefront II", "2005-11-01"),
+                            _row("STAR WARS Battlefront II", "2017-11-17")], merged, {})
+    assert old.normalized_title == "star wars: battlefront 2 2005"
+    assert new.normalized_title == "star wars: battlefront 2"
+
+
+def test_same_name_twice_steam_id_of_launch_config_decides():
+    merged = {"doom": _entry("Doom")}
+    rows = [dict(_row("DOOM", "1993-12-10"), Source="Steam (2280)"),
+            dict(_row("DOOM", "2016-05-13"), Source="Steam (379720)")]
+    old, new = build_games(rows, merged, {}, steam_ids={"doom": 379720})
+    assert (new.normalized_title, new.source_count) == ("doom", 1)
+    assert (old.normalized_title, old.source_count) == ("doom 1993", 0)

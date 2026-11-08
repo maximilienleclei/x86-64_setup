@@ -119,6 +119,17 @@ def _read_merges() -> dict[str, str]:
     return {normalize_title(k): normalize_title(v) for k, v in fix.get("merges", {}).items()}
 
 
+def _read_steam_ids() -> dict[str, int]:
+    """normalized_title -> Steam app id from play/launch.json (to tell same-named games apart)."""
+    launch_file = Path(__file__).parent.parent / "play" / "launch.json"
+    try:
+        with open(launch_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {k: v["steam_app_id"] for k, v in data.items() if isinstance(v, dict) and v.get("steam_app_id")}
+
+
 def _rankings(entry: dict) -> list[Ranking]:
     return [
         Ranking(source=c["source"], curr_rank=c["curr_rank"], prev_rank=c.get("prev_rank"))
@@ -134,7 +145,15 @@ def _names_year(entry: dict, key: str, row: dict) -> bool:
     return bool(year) and re.search(rf"\b{year}\b", text) is not None
 
 
-def build_games(rows: list[dict], merged: dict, merges: dict[str, str]) -> list[Game]:
+def _steam_id(row: dict) -> int | None:
+    """games.tsv Source "Steam (2280)" -> 2280."""
+    m = re.fullmatch(r"Steam \((\d+)\)", (row.get("Source") or "").strip())
+    return int(m.group(1)) if m else None
+
+
+def build_games(
+    rows: list[dict], merged: dict, merges: dict[str, str], steam_ids: dict[str, int] | None = None
+) -> list[Game]:
     """One Game per games.tsv row, with ranks looked up in merge.json.
 
     Matching: exact normalized title, then punctuation-insensitive, then fix.json
@@ -142,9 +161,16 @@ def build_games(rows: list[dict], merged: dict, merges: dict[str, str]) -> list[
     makes it a collection (e.g. Halo 3 / Halo: Reach -> Master Chief Collection)
     that none of them should inherit.
 
-    The same title listed twice (e.g. God of War 2005 and 2018): the first row gets
-    the plain key (and the merge.json ranks), later rows get the year appended.
+    A merge.json key "<title> <year>" matching the row's release year is tried
+    first (e.g. "star wars: battlefront 2 2005").
+
+    The same title listed twice (e.g. DOOM 1993 and 2016): one row gets the entry
+    (its ranks, and its key so launch config/art stay linked); the others get the
+    year appended. The entry goes to, in order: the row whose year the entry names
+    ("God of War (2018)"), the row whose Steam app id (Source column) is the one in
+    the key's launch config (steam_ids), else the first row.
     """
+    steam_ids = steam_ids or {}
     from .merge.run import normalize_title, loose_key
 
     by_loose: dict[str, str] = {}
@@ -166,21 +192,29 @@ def build_games(rows: list[dict], merged: dict, merges: dict[str, str]) -> list[
 
     # Candidate merge.json entry per row
     candidates: list[str | None] = []
-    for title in titles:
+    for row, title in zip(rows, titles):
         normalized = normalize_title(title)
-        key = lookup(normalized)
+        year = (row.get("Date") or "")[:4]
+        key = lookup(f"{normalized} {year}") if year else None
+        if key is None:
+            key = lookup(normalized)
         if key is None and merges.get(normalized) not in (None, *collections):
             key = lookup(merges[normalized])
         candidates.append(key)
 
-    # Each entry goes to one row: the row whose year is in the key ("god of war 2018"), else the first
+    # Each entry goes to one row (see docstring)
+    def priority(i: int, key: str) -> tuple[bool, bool]:
+        steam_id = _steam_id(rows[i])
+        return (
+            _names_year(merged[key], key, rows[i]),
+            steam_id is not None and steam_ids.get(key) == steam_id,
+        )
+
     owner: dict[str, int] = {}
     for i, key in enumerate(candidates):
         if key is None:
             continue
-        if key not in owner or (
-            _names_year(merged[key], key, rows[i]) and not _names_year(merged[key], key, rows[owner[key]])
-        ):
+        if key not in owner or priority(i, key) > priority(owner[key], key):
             owner[key] = i
     used: set[str] = set(owner)
 
@@ -224,7 +258,7 @@ def _load() -> tuple[list[Game], dict[str, Game]]:
         if _games is not None:
             return _games, _games_by_title
 
-        games = build_games(_read_games_tsv(), _read_merged(), _read_merges())
+        games = build_games(_read_games_tsv(), _read_merged(), _read_merges(), _read_steam_ids())
         _games = games
         _games_by_title = {g.normalized_title: g for g in games}
         return _games, _games_by_title
