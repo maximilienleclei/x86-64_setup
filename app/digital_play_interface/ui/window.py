@@ -85,6 +85,13 @@ class MainWindow(QMainWindow):
             self.resize(1400, 900)
         # Theme is applied at app level in apply_theme()
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.close)
+        QShortcut(QKeySequence("F11"), self, activated=self._toggle_fullscreen)
+
+    def _toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
 
     def _setup_ui(self):
         # Hero is painted across the full window width, behind sidebar and detail
@@ -101,6 +108,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.splitter)
 
         self.sidebar = Sidebar()
+        self.sidebar.fullscreen_requested.connect(self._toggle_fullscreen)
         self.splitter.addWidget(self.sidebar)
 
         self.game_detail = GameDetail()
