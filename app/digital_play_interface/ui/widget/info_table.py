@@ -4,7 +4,7 @@ Grows up to the height of its content and scrolls internally when there isn't
 enough room, so the detail panel never scrolls. Widens to the right by the
 scrollbar's width only while it scrolls (paired with a gutter in the detail
 panel), so the columns never move. Can take controller/keyboard focus (Up/Down
-scroll it a row at a time). Focused or hovered, it lights up with a cool blue tint.
+scroll it a row at a time). Focused or hovered, it lights up: header like a focused button, rows lighter.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -26,9 +26,11 @@ _STYLE = """
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 """
 # (header, alternate rows, rows, scrollbar handle): normal, and lit (focused or
-# hovered: cool blue tint, light blue scrollbar)
+# hovered). Lit: the header takes a focused/hovered secondary button's colour
+# (theme.SECONDARY_BTN_STYLE_FOCUSED, rgba(64, 64, 64, 0.9)); rows and scrollbar
+# lighten in proportion (brightness x64/45, opacity x1.15).
 NORMAL = ("rgba(45, 45, 45, 200)", "rgba(45, 45, 45, 170)", "rgba(26, 26, 26, 140)", "rgba(150, 150, 150, 140)")
-LIT = ("rgba(70, 82, 100, 225)", "rgba(58, 70, 92, 190)", "rgba(38, 48, 66, 175)", "rgba(175, 205, 250, 220)")
+LIT = ("rgba(64, 64, 64, 230)", "rgba(64, 64, 64, 196)", "rgba(37, 37, 37, 161)", "rgba(213, 213, 213, 161)")
 
 
 class InfoTable(QTableWidget):
