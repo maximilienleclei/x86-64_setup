@@ -1,6 +1,6 @@
 """Game detail panel with hero, rankings, and action buttons."""
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject, QTimer
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
@@ -190,7 +190,7 @@ class GameDetail(QScrollArea):
         btn_row.addWidget(self.play_btn)
 
         self.setup_btn = QPushButton("  Setup")
-        self.setup_btn.setFixedWidth(84)
+        self.setup_btn.setFixedWidth(82)
         self.setup_btn.setIconSize(QSize(16, 16))
         self.setup_btn.setIcon(_svg_to_icon(_SVG_SETTINGS))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -199,7 +199,7 @@ class GameDetail(QScrollArea):
         btn_row.addWidget(self.setup_btn)
 
         self.change_cover_btn = QPushButton("  Change Art")
-        self.change_cover_btn.setFixedWidth(114)
+        self.change_cover_btn.setFixedWidth(113)
         self.change_cover_btn.setIconSize(QSize(16, 16))
         self.change_cover_btn.setIcon(_svg_to_icon(_SVG_PAINTBRUSH))
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
@@ -277,14 +277,50 @@ class GameDetail(QScrollArea):
         grid.setVerticalSpacing(BUTTON_SPACING)
         grid.addLayout(btn_row, 0, 0, top | left)
         grid.addLayout(series_row, 1, 0, top | left)
-        grid.addLayout(self._table_boxes[self.backup_section], 0, 1, 2, 1, top | Qt.AlignmentFlag.AlignHCenter)
+        # Backup table: placed by a leading spacer (see _balance_gaps) so the
+        # visible gaps Change Art -> backup table -> rank table are equal (its
+        # gutter, on its right, counts as gap)
+        # Preferred: may shrink, so it never adds to the panel's minimum width
+        self._backup_lead = QSpacerItem(0, 0, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        backup_cell = QHBoxLayout()
+        backup_cell.setSpacing(0)
+        backup_cell.addSpacerItem(self._backup_lead)
+        backup_cell.addLayout(self._table_boxes[self.backup_section])
+        backup_cell.addStretch()
+        self._backup_cell = backup_cell
+        self._btn_row = btn_row
+        self._content_layout = content_layout
+        grid.addLayout(backup_cell, 0, 1, 2, 1, top)
         grid.addLayout(self._table_boxes[self.rankings_table], 0, 2, 2, 1, top | Qt.AlignmentFlag.AlignRight)
-        grid.setColumnStretch(1, 1)  # The gap the backup table is centered in
+        grid.setColumnStretch(1, 1)  # The space between the buttons and the rank table
         grid.setRowStretch(1, 1)     # Tables grow downwards
         self._row_grid = grid
         content_layout.addLayout(grid, 1)
 
         content_layout.addStretch()
+
+    def _balance_gaps(self):
+        """Equal visible gaps Change Art -> backup table -> rank table (the backup
+        table's gutter or scrollbar, on its right, counts as gap). Measured from
+        the laid-out widgets."""
+        overlay = self.content_overlay
+        change_art_right = self.change_cover_btn.geometry().right()
+        change_art_right = self.change_cover_btn.parentWidget().mapTo(
+            overlay, QPoint(change_art_right, 0)).x() + 1
+        rank_left = self.rankings_table.parentWidget().mapTo(
+            overlay, self.rankings_table.geometry().topLeft()).x()
+        cell_left = self._backup_cell.geometry().x()
+        table = self.backup_section.base_width()  # Without its scrollbar
+        free = rank_left - change_art_right - table
+        lead = max(0, change_art_right + round(free / 2) - cell_left)
+        if lead != self._backup_lead.sizeHint().width():
+            self._backup_lead.changeSize(lead, 0, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+            self._backup_cell.invalidate()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._balance_gaps()
+        QTimer.singleShot(0, self._balance_gaps)  # Again once the layout has settled
 
     def _on_table_scrollbar_shown(self, table: InfoTable, shown: bool):
         """A table's scrollbar takes its gutter's place, so nothing else moves."""

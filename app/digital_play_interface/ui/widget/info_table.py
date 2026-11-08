@@ -127,6 +127,10 @@ class InfoTable(QTableWidget):
         self._update_width()
         self.verticalScrollBar().setValue(0)
 
+    def base_width(self) -> int:
+        """Width without the scrollbar."""
+        return self._base_width
+
     def scrollbar_width(self) -> int:
         return self.verticalScrollBar().sizeHint().width()
 
