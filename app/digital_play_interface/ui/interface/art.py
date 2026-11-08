@@ -5,9 +5,10 @@ caching for heroes/logos (only current game is kept in memory).
 """
 
 import logging
-from PyQt6.QtCore import QObject, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
+from .background import BackgroundWorker
 from .image import icon_pixel_size, load_pixmap, load_pixmap_from_data
 from art.util import fetch_hero, fetch_icon, fetch_logo, get_art_path
 
@@ -79,8 +80,8 @@ class _SingleItemCache:
         self._pixmap = None
 
 
-class _FetchWorker(QThread):
-    """Background worker for fetching art."""
+class _FetchWorker(BackgroundWorker):
+    """Background worker for fetching art (abandoned, not waited for, on quit)."""
 
     finished = pyqtSignal(int, str, bytes)  # game_id, art_type, data
 
@@ -184,10 +185,9 @@ class ArtService(QObject):
             self._workers.remove(worker)
 
     def cancel_all(self):
-        """Cancel all pending loads."""
+        """Cancel all pending loads: their results are dropped (see BackgroundWorker)."""
         for worker in self._workers:
-            worker.terminate()
-            worker.wait(1000)
+            worker.abandon()
         self._workers.clear()
 
     def _min_size(self, art_type: str) -> int:

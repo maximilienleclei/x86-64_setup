@@ -3,7 +3,7 @@
 import hashlib
 from enum import Enum, auto
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 
 from library import Game
 from ...input.gamepad import GamepadAction
+from ...interface.background import BackgroundWorker
 from ...interface.image import icon_pixel_size, load_pixmap_from_data
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
@@ -21,8 +22,8 @@ from ...theme import (
 )
 
 
-class ArtFetchThread(QThread):
-    """Thread to fetch art options from SteamGridDB."""
+class ArtFetchThread(BackgroundWorker):
+    """Fetches art options from SteamGridDB in the background."""
 
     art_ready = pyqtSignal(list, int, str)  # list of (url, thumb_bytes), game_id, art_type
     error = pyqtSignal(str, str)  # error message, art_type
@@ -307,11 +308,8 @@ class ArtTab(QWidget):
             self.confirm_btn.setEnabled(True)
 
     def stop(self):
-        if self._fetch_thread and self._fetch_thread.isRunning():
-            self._fetch_thread.requestInterruption()
-            if not self._fetch_thread.wait(2000):
-                self._fetch_thread.terminate()
-                self._fetch_thread.wait()
+        if self._fetch_thread:
+            self._fetch_thread.abandon()  # Its results are dropped; never waited for
 
 
 class Nav(Enum):

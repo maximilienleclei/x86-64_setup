@@ -181,8 +181,10 @@ class SavesService(QObject):
             self._workers.remove(worker)
 
     def cancel_all(self):
-        """Cancel all pending operations."""
+        """On quit: let running backups/restores finish (never killed half-way,
+        which could leave a broken backup or save)."""
         for worker in self._workers:
-            worker.terminate()
-            worker.wait(1000)
+            if worker.isRunning():
+                log.info("Waiting for a save backup/restore to finish before quitting")
+            worker.wait()
         self._workers.clear()
