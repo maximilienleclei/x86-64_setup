@@ -4,7 +4,7 @@ Handles HiDPI displays by scaling to physical pixel size and setting
 devicePixelRatio on pixmaps for sharp rendering.
 """
 
-from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, pyqtSignal
+from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, QPointF, QTimer, pyqtSignal
 from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush
 from PyQt6.QtWidgets import QWidget
 
@@ -208,12 +208,38 @@ class HeroBackdrop(QWidget):
 
 
 class HeroBackgroundWidget(QWidget):
-    """Detail-panel container: transparent, draws only the logo over the hero."""
+    """Detail-panel container: transparent, draws only the logo over the hero.
+
+    The logo can be dragged with the mouse (within the hero area of this
+    panel) and resized with the scroll wheel. Its placement is stored as
+    fractions of the hero image, so it stays on the same spot of the art at
+    any window size or aspect ratio. Emits logo_position_changed after edits.
+    """
+
+    logo_position_changed = pyqtSignal(dict)
+
+    _MIN_LOGO_HEIGHT = 20
+    _WHEEL_STEP = 1.1
+    _SAVE_DELAY_MS = 600
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._logo_pixmap: QPixmap | None = None
         self._hero_height = HERO_HEIGHT
+        self._backdrop: QWidget | None = None
+        self._position: dict | None = None  # {"x", "y", "h"} fractions of the hero
+        self._drag_offset: QPointF | None = None  # cursor - logo centre while dragging
+        self._scaled_cache: tuple | None = None  # (key, pixmap)
+        self.setMouseTracking(True)
+
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(self._SAVE_DELAY_MS)
+        self._save_timer.timeout.connect(self._emit_position)
+
+    def set_backdrop(self, backdrop: QWidget):
+        """The hero is drawn by this window-wide widget; positions are relative to it."""
+        self._backdrop = backdrop
 
     def set_hero_height(self, height: int):
         self._hero_height = height
@@ -221,35 +247,152 @@ class HeroBackgroundWidget(QWidget):
 
     def set_logo(self, pixmap: QPixmap | None):
         self._logo_pixmap = pixmap
+        self._scaled_cache = None
+        self.update()
+
+    def set_logo_position(self, position: dict | None):
+        self.flush_pending_save()
+        self._position = dict(position) if position else None
         self.update()
 
     def clear(self):
         self._logo_pixmap = None
+        self._scaled_cache = None
+        self._drag_offset = None
         self.update()
 
-    def paintEvent(self, event):
+    # --- Geometry ---
+
+    def _hero_frame(self) -> tuple[float, float, float]:
+        """(x offset of this widget inside the hero, hero width, hero height)."""
+        if self._backdrop is not None:
+            ox = self.mapTo(self._backdrop.window(), QPoint(0, 0)).x() - \
+                self._backdrop.mapTo(self._backdrop.window(), QPoint(0, 0)).x()
+            return ox, max(1, self._backdrop.width()), max(1, self._hero_height)
+        return 0, max(1, self.width()), max(1, self._hero_height)
+
+    def _logo_aspect(self) -> float:
+        return self._logo_pixmap.width() / max(1, self._logo_pixmap.height())
+
+    def _default_rect(self) -> QRectF:
+        width = self.width()
+        box_w, box_h = min(400, int(width * 0.6)), 100
+        aspect = self._logo_aspect()
+        w, h = (box_w, box_w / aspect) if box_w / aspect <= box_h else (box_h * aspect, box_h)
+        return QRectF((width - w) / 2, (self._hero_height - h) / 2, w, h)
+
+    def _clamped(self, cx: float, cy: float, h: float) -> QRectF:
+        """Logo rect centred at (cx, cy) with height h, kept inside the hero area."""
+        aspect = self._logo_aspect()
+        max_h = min(self._hero_height, self.width() / aspect)
+        h = max(min(self._MIN_LOGO_HEIGHT, max_h), min(h, max_h))
+        w = h * aspect
+        x = min(max(cx - w / 2, 0), self.width() - w)
+        y = min(max(cy - h / 2, 0), self._hero_height - h)
+        return QRectF(x, y, w, h)
+
+    def _logo_rect(self) -> QRectF | None:
         if not self._logo_pixmap or self._logo_pixmap.isNull():
+            return None
+        if not self._position:
+            return self._default_rect()
+        ox, hero_w, hero_h = self._hero_frame()
+        p = self._position
+        return self._clamped(p["x"] * hero_w - ox, p["y"] * hero_h, p["h"] * hero_h)
+
+    def _set_rect(self, rect: QRectF):
+        """Store a rect (in widget coords) as hero fractions and schedule a save."""
+        ox, hero_w, hero_h = self._hero_frame()
+        c = rect.center()
+        self._position = {"x": (c.x() + ox) / hero_w, "y": c.y() / hero_h, "h": rect.height() / hero_h}
+        self._save_timer.start()
+        self.update()
+
+    def _emit_position(self):
+        if self._position:
+            self.logo_position_changed.emit(dict(self._position))
+
+    def flush_pending_save(self):
+        if self._save_timer.isActive():
+            self._save_timer.stop()
+            self._emit_position()
+
+    # --- Mouse editing ---
+
+    def _over_logo(self, pos: QPointF) -> bool:
+        rect = self._logo_rect()
+        return rect is not None and rect.contains(pos)
+
+    def mousePressEvent(self, event):
+        pos = event.position()
+        if event.button() == Qt.MouseButton.LeftButton and self._over_logo(pos):
+            self._drag_offset = pos - self._logo_rect().center()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        pos = event.position()
+        if self._drag_offset is not None:
+            rect = self._logo_rect()
+            c = pos - self._drag_offset
+            self._set_rect(self._clamped(c.x(), c.y(), rect.height()))
+            event.accept()
+            return
+        if self._over_logo(pos):
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            self.unsetCursor()
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._drag_offset is not None and event.button() == Qt.MouseButton.LeftButton:
+            self._drag_offset = None
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            self.flush_pending_save()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event):
+        pos = event.position()
+        if not self._over_logo(pos):
+            super().wheelEvent(event)
+            return
+        steps = event.angleDelta().y() / 120
+        if steps:
+            rect = self._logo_rect()
+            c = rect.center()
+            self._set_rect(self._clamped(c.x(), c.y(), rect.height() * self._WHEEL_STEP ** steps))
+        event.accept()
+
+    def leaveEvent(self, event):
+        if self._drag_offset is None:
+            self.unsetCursor()
+        super().leaveEvent(event)
+
+    # --- Painting ---
+
+    def paintEvent(self, event):
+        rect = self._logo_rect()
+        if rect is None:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         dpr = self.devicePixelRatioF()
-        width = self.width()
 
-        logo_max_width = min(400, int(width * 0.6))
-        logo_max_height = 100
-        scaled_logo = self._logo_pixmap.scaled(
-            int(logo_max_width * dpr), int(logo_max_height * dpr),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation
-        )
-        scaled_logo.setDevicePixelRatio(dpr)
-
-        logical_logo_w = scaled_logo.width() / dpr
-        logical_logo_h = scaled_logo.height() / dpr
-        logo_x = (width - logical_logo_w) / 2
-        logo_y = (self._hero_height - logical_logo_h) / 2
-        painter.drawPixmap(QRectF(logo_x, logo_y, logical_logo_w, logical_logo_h),
-                           scaled_logo, QRectF(scaled_logo.rect()))
+        key = (int(rect.width() * dpr), int(rect.height() * dpr))
+        if self._scaled_cache is None or self._scaled_cache[0] != key:
+            scaled = self._logo_pixmap.scaled(
+                key[0], key[1],
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+            scaled.setDevicePixelRatio(dpr)
+            self._scaled_cache = (key, scaled)
+        scaled = self._scaled_cache[1]
+        painter.drawPixmap(rect, scaled, QRectF(scaled.rect()))
         painter.end()
 
 

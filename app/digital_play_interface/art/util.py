@@ -19,6 +19,7 @@ COVERS_DIR = DATA_DIR / "cover"
 ICONS_DIR = DATA_DIR / "icon"
 LOGOS_DIR = DATA_DIR / "logo"
 ALIASES_FILE = Path(__file__).parent / "alias.json"
+LOGO_POSITIONS_FILE = Path(__file__).parent / "logo_position.json"
 
 
 def _get_hash_name(normalized_title: str) -> str:
@@ -51,6 +52,26 @@ def set_alias(normalized_title: str, search_title: str):
     aliases = _load_aliases()
     aliases[normalized_title] = search_title
     _save_aliases(aliases)
+
+
+def get_logo_position(normalized_title: str) -> dict | None:
+    """User-chosen logo placement, as fractions of the hero image:
+    x/y = logo centre (x of hero width, y of hero height), h = logo height
+    (of hero height). None means the default centred placement."""
+    try:
+        positions = json.loads(LOGO_POSITIONS_FILE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+    return positions.get(normalized_title)
+
+
+def set_logo_position(normalized_title: str, position: dict):
+    try:
+        positions = json.loads(LOGO_POSITIONS_FILE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        positions = {}
+    positions[normalized_title] = {k: round(v, 4) for k, v in position.items()}
+    atomic_write(LOGO_POSITIONS_FILE, json.dumps(positions, indent=2, sort_keys=True))
 
 
 def _get_search_title(title: str, normalized_title: str) -> str:

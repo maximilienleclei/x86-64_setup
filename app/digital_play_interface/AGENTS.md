@@ -21,6 +21,7 @@ video_game_interface/
 ├── art/
 │   ├── data/                            # Cached artwork files (hashed filenames, gitignored)
 │   ├── alias.json                       # Title aliases for art lookup
+│   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
 │   └── util.py                          # Fetches and caches artwork from SteamGridDB
 ├── library/                             # Game database and ranking aggregation
 │   ├── fetch/
