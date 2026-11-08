@@ -39,7 +39,7 @@ STATUS_STYLES = {
 class BackupSection(InfoTable):
     """Save backup table, same format as the rank table (header, rows, scrolling).
 
-    Header: "Date" | "Backup ● Dropbox" (Dropbox sync status, see dropbox_status.py).
+    Header: "● Date" | "Backup", the dot showing Dropbox's sync status (dropbox_status.py).
     Rows: the full status history, newest first. The current status is the top
     row ("Now") when it isn't already the latest history entry (e.g. No backup).
     Information only: a save conflict is resolved when pressing Play; a failed
@@ -47,9 +47,9 @@ class BackupSection(InfoTable):
     """
 
     def __init__(self, parent=None):
-        super().__init__(["Date", ""], [92, 123], parent)
-        # Status column header: "Backup ● Dropbox", the dot showing Dropbox's sync status
-        self.dropbox_header = DropboxHeader(1, "Backup", self)
+        super().__init__(["Date", "Backup"], [100, 115], parent)
+        # Dropbox sync status: a dot at the very left of the header
+        self.dropbox_header = DropboxHeader(self)
         self.setHorizontalHeader(self.dropbox_header)
         self._setup_header()
         self._status = LudusaviStatus.NO_BACKUP

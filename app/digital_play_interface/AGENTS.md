@@ -63,7 +63,7 @@ video_game_interface/
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (grow to content, scroll, focus outline)
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
-│   │   ├── dropbox_status.py            # Dropbox sync status, drawn in the backup table's header ("Backup ● Dropbox")
+│   │   ├── dropbox_status.py            # Dropbox sync status dot, drawn at the very left of the backup table's header
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)

@@ -1,12 +1,11 @@
-"""Dropbox sync status, shown in the backup table's header ("Backup ● Dropbox").
+"""Dropbox sync status: a dot at the very left of the backup table's header.
 
-The saves backed up in that table live in Dropbox, so the header names where
-they're synced and whether that's working: the dot is coloured by the Dropbox
-status and pulses while syncing; hovering it shows the status as text.
+The saves backed up in that table live in Dropbox; the dot is coloured by the
+Dropbox status and pulses while syncing; hovering the header shows it as text.
 """
 
 from PyQt6.QtCore import QRect, Qt
-from PyQt6.QtGui import QBrush, QColor, QFontMetrics, QPainter
+from PyQt6.QtGui import QBrush, QColor, QPainter
 from PyQt6.QtWidgets import QHeaderView
 
 from save.dropbox import SyncStatus
@@ -34,12 +33,12 @@ PULSE_INTERVAL_MS = 50
 
 
 class DropboxHeader(QHeaderView):
-    """Horizontal header whose `section` is drawn as "<label> ● Dropbox"."""
+    """Horizontal header with the Dropbox status dot at the very left of the first section."""
 
-    def __init__(self, section: int, label: str, parent=None):
+    DOT_MARGIN = 6
+
+    def __init__(self, parent=None):
         super().__init__(Qt.Orientation.Horizontal, parent)
-        self._section = section
-        self._label = label
         self._status = SyncStatus.OFFLINE
         self._pulse_opacity = 1.0
         self._pulse_direction = -1
@@ -75,33 +74,15 @@ class DropboxHeader(QHeaderView):
         self.viewport().update()
 
     def paintSection(self, painter: QPainter, rect: QRect, index: int):
-        super().paintSection(painter, rect, index)  # Background (this section's text is empty)
-        if index != self._section:
+        super().paintSection(painter, rect, index)
+        if index != 0:
             return
         painter.save()
-        font = painter.font()
-        font.setBold(True)
-        painter.setFont(font)
-        metrics = QFontMetrics(font)
-        label, dropbox, gap = f"{self._label} ", " Dropbox", 4
-        width = metrics.horizontalAdvance(label) + DOT_SIZE + gap + metrics.horizontalAdvance(dropbox)
-        x = rect.left() + max(0, (rect.width() - width) // 2)
-
-        painter.setPen(self.palette().color(self.foregroundRole()))
-        painter.drawText(QRect(x, rect.top(), rect.width(), rect.height()),
-                         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
-        x += metrics.horizontalAdvance(label)
-
         color = QColor(STATUS_COLORS.get(self._status, "#9E9E9E"))
         if self._status == SyncStatus.SYNC:
             color.setAlphaF(self._pulse_opacity)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(color))
-        painter.drawEllipse(x, rect.center().y() - DOT_SIZE // 2 + 1, DOT_SIZE, DOT_SIZE)
-        x += DOT_SIZE + gap
-
-        painter.setPen(self.palette().color(self.foregroundRole()))
-        painter.drawText(QRect(x, rect.top(), rect.right() - x, rect.height()),
-                         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, dropbox.strip())
+        painter.drawEllipse(rect.left() + self.DOT_MARGIN, rect.center().y() - DOT_SIZE // 2 + 1, DOT_SIZE, DOT_SIZE)
         painter.restore()
