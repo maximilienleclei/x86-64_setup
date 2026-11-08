@@ -4,7 +4,7 @@ import logging
 from enum import Enum, auto
 
 from PyQt6.QtCore import Qt, QEvent, QObject, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QListWidget
+from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
 
@@ -26,7 +26,8 @@ class SidebarZone(Enum):
 
 
 class NavigationManager(QObject):
-    """Two-panel focus model driven by gamepad input.
+    """Two-panel focus model driven by gamepad input (or the keyboard: arrows,
+    Enter = A, Escape = B).
 
     SIDEBAR: d-pad up/down scrolls the game list.  At the top of the list,
              up moves focus to Sync, then Filter dropdown.  A on Filter
@@ -78,7 +79,6 @@ class NavigationManager(QObject):
 
     def set_sidebar_list(self, list_widget: QListWidget):
         self._sidebar_list = list_widget
-        list_widget.installEventFilter(self)
 
     def set_sidebar(self, sidebar):
         self._sidebar = sidebar
@@ -91,53 +91,64 @@ class NavigationManager(QObject):
         self._settle_callback = callback
 
     def start(self):
+        QApplication.instance().installEventFilter(self)
         if self._gamepad:
             self._gamepad.start()
 
     def stop(self):
+        app = QApplication.instance()
+        if app:
+            app.removeEventFilter(self)
         self._settle_timer.stop()
         if self._gamepad:
             self._gamepad.stop()
 
-    # --- keyboard event filter ---
+    # --- keyboard ---
+    # Arrow keys, Enter and Escape drive the same navigation as the d-pad, A and B.
+    # Filtered app-wide while the main window is active; left alone while a dialog
+    # or another popup is open, and Left/Right/Enter stay with a focused text field
+    # (the search box) so typing works.
 
-    _KEY_DELTAS = {
-        Qt.Key.Key_Up: -1,
-        Qt.Key.Key_Down: 1,
+    _KEY_ACTIONS = {
+        Qt.Key.Key_Up: GamepadAction.UP,
+        Qt.Key.Key_Down: GamepadAction.DOWN,
+        Qt.Key.Key_Left: GamepadAction.LEFT,
+        Qt.Key.Key_Right: GamepadAction.RIGHT,
+        Qt.Key.Key_Return: GamepadAction.SELECT,
+        Qt.Key.Key_Enter: GamepadAction.SELECT,
+        Qt.Key.Key_Escape: GamepadAction.BACK,
     }
+    _TEXT_KEYS = {Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Return, Qt.Key.Key_Enter}
+    _DIRECTION_KEYS = {Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right}
+
+    def _keyboard_applies(self, key) -> bool:
+        app = QApplication.instance()
+        if self._filter_popup_open:
+            return True  # Our own filter popup handling (same as with the d-pad)
+        if app.activeModalWidget() is not None or app.activePopupWidget() is not None:
+            return False
+        if app.activeWindow() is not self.parent():
+            return False
+        focus = app.focusWidget()
+        if isinstance(focus, (QLineEdit, QAbstractSpinBox)) and key in self._TEXT_KEYS:
+            return False
+        return True
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
-        if obj is not self._sidebar_list:
+        etype = event.type()
+        if etype not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return super().eventFilter(obj, event)
-        if event.type() == QEvent.Type.KeyPress:
-            delta = self._KEY_DELTAS.get(event.key())
-            if delta is not None:
-                self._keyboard_scroll(delta)
-                return True
-        elif event.type() == QEvent.Type.KeyRelease:
-            if event.key() in self._KEY_DELTAS and not event.isAutoRepeat():
-                self._on_keyboard_released()
-                return True
-        return super().eventFilter(obj, event)
-
-    def _keyboard_scroll(self, delta: int):
-        """Move sidebar selection without starting the settle timer."""
-        lst = self._sidebar_list
-        if not lst or lst.count() == 0:
-            return
-        row = max(0, min(lst.count() - 1, lst.currentRow() + delta))
-        if row == lst.currentRow():
-            return
-        self._scrolling = True
-        lst.setCurrentRow(row)
-        lst.scrollToItem(lst.item(row))
-        item = lst.item(row)
-        if item:
-            lst.itemClicked.emit(item)
-
-    def _on_keyboard_released(self):
-        if self._scrolling:
-            self._on_scroll_settled()
+        key = event.key()
+        action = self._KEY_ACTIONS.get(key)
+        if action is None or event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+            return super().eventFilter(obj, event)
+        if not self._keyboard_applies(key):
+            return super().eventFilter(obj, event)
+        if etype == QEvent.Type.KeyPress:
+            self._on_action(action)  # Auto-repeat keeps scrolling, like holding the d-pad
+        elif key in self._DIRECTION_KEYS and not event.isAutoRepeat():
+            self._on_direction_released()
+        return True
 
     # --- properties ---
 

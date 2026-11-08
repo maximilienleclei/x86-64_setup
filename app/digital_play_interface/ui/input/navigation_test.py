@@ -1,0 +1,90 @@
+"""Keyboard drives the same navigation as the controller."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QWidget
+
+from library.registry import Game, link_series
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def ui(app):
+    from ui.input.navigation import NavigationManager, FocusPanel
+    from ui.widget.detail import GameDetail
+    from ui.widget.sidebar import Sidebar
+
+    games = [Game(id=i, title=t, normalized_title=t.lower(), release_date=f"200{i}", follows=f)
+             for i, (t, f) in enumerate([("A", ""), ("B", "A"), ("C", "")])]
+    link_series(games)
+
+    win = QMainWindow()
+    central = QWidget()
+    layout = QHBoxLayout(central)
+    sidebar, detail = Sidebar(), GameDetail()
+    layout.addWidget(sidebar)
+    layout.addWidget(detail)
+    win.setCentralWidget(central)
+    sidebar.set_games(games)
+    detail.set_game(games[1])
+
+    nav = NavigationManager(win)
+    nav._gamepad = None  # Keyboard only
+    nav.set_sidebar_list(sidebar.game_list)
+    nav.set_sidebar(sidebar)
+    nav.set_detail_panel(detail)
+    nav.start()
+    win.resize(1400, 700)
+    win.show()
+    win.activateWindow()
+    QApplication.setActiveWindow(win) if hasattr(QApplication, "setActiveWindow") else None
+    sidebar.game_list.setFocus()
+    app.processEvents()
+    yield win, nav, sidebar, detail, FocusPanel
+    nav.stop()
+    win.close()
+
+
+def _key(win, key):
+    QTest.keyClick(QApplication.focusWidget() or win, key)
+    QApplication.processEvents()
+
+
+def test_arrows_move_list_and_into_detail_rows(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.game_list.setCurrentRow(0)
+    _key(win, Qt.Key.Key_Down)
+    assert sidebar.game_list.currentRow() == 1
+    _key(win, Qt.Key.Key_Right)
+    assert nav.current_focus == FocusPanel.DETAIL and detail._focused_btn is detail.play_btn
+    _key(win, Qt.Key.Key_Right)
+    assert detail._focused_btn is detail.setup_btn
+    _key(win, Qt.Key.Key_Down)
+    assert detail._focused_btn is detail.prev_title_btn  # B: only Previous enabled
+    _key(win, Qt.Key.Key_Left)
+    assert nav.current_focus == FocusPanel.SIDEBAR
+    _key(win, Qt.Key.Key_Right)
+    _key(win, Qt.Key.Key_Escape)
+    assert nav.current_focus == FocusPanel.SIDEBAR
+
+
+def test_search_box_keeps_left_right(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.search_box.setFocus()
+    QTest.keyClicks(sidebar.search_box, "ab")
+    _key(win, Qt.Key.Key_Left)
+    assert sidebar.search_box.cursorPosition() == 1
+    assert nav.current_focus == FocusPanel.SIDEBAR
