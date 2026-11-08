@@ -191,8 +191,11 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
         self.change_cover_btn.hide()
         btn_row.addWidget(self.change_cover_btn)
+        btn_row.addStretch()
 
-        # Series navigation (games.tsv Follows column)
+        # Series navigation (games.tsv Follows column), on a second row under the buttons
+        series_row = QHBoxLayout()
+        series_row.setSpacing(BUTTON_SPACING)
         self.prev_title_btn = QPushButton("  Previous Title")
         self.prev_title_btn.setFixedWidth(130)
         self.prev_title_btn.setIconSize(QSize(16, 16))
@@ -200,7 +203,7 @@ class GameDetail(QScrollArea):
         self.prev_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.prev_title_btn.clicked.connect(self._on_prev_title_clicked)
         self.prev_title_btn.hide()
-        btn_row.addWidget(self.prev_title_btn)
+        series_row.addWidget(self.prev_title_btn)
 
         self.next_title_btn = QPushButton("  Next Title")
         self.next_title_btn.setFixedWidth(115)
@@ -210,7 +213,13 @@ class GameDetail(QScrollArea):
         self.next_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.next_title_btn.clicked.connect(self._on_next_title_clicked)
         self.next_title_btn.hide()
-        btn_row.addWidget(self.next_title_btn)
+        series_row.addWidget(self.next_title_btn)
+        series_row.addStretch()
+
+        btn_block = QVBoxLayout()
+        btn_block.setSpacing(BUTTON_SPACING)
+        btn_block.addLayout(btn_row)
+        btn_block.addLayout(series_row)
 
 
         self._action_buttons = [
@@ -238,7 +247,7 @@ class GameDetail(QScrollArea):
         )
         info_row.addSpacerItem(self._table_gutter)
         self._table_row = info_row
-        self._btn_row = btn_row
+        self._btn_row = btn_block
         self.rankings_table.scrollbar_shown.connect(self._on_table_scrollbar_shown)
 
         self._row_grid = QGridLayout()
@@ -251,10 +260,10 @@ class GameDetail(QScrollArea):
         content_layout.addStretch()
 
     def _wide_row_width(self) -> int:
-        """Width the single-row layout needs (all buttons, backup and table)."""
+        """Width the single-row layout needs (button block, backup and table)."""
         margins = self.content_overlay.layout().contentsMargins()
-        own = (self.play_btn, self.setup_btn, self.change_cover_btn, self.prev_title_btn, self.next_title_btn)
-        buttons = sum(b.maximumWidth() for b in own) + BUTTON_SPACING * (len(own) - 1)
+        rows = ((self.play_btn, self.setup_btn, self.change_cover_btn), (self.prev_title_btn, self.next_title_btn))
+        buttons = max(sum(b.maximumWidth() for b in row) + BUTTON_SPACING * (len(row) - 1) for row in rows)
         info = self._table_row.sizeHint().width()
         return margins.left() + margins.right() + buttons + ROW_SPACING + info
 
