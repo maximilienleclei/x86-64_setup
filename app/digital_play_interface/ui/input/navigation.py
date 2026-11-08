@@ -3,16 +3,14 @@
 import logging
 from enum import Enum, auto
 
-from PyQt6.QtCore import Qt, QEasingCurve, QEvent, QObject, QPropertyAnimation, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QAbstractItemView, QAbstractSpinBox, QApplication, QLineEdit, QListWidget
+from PyQt6.QtCore import Qt, QEvent, QObject, QTimer, pyqtSignal
+from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
 
-from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE
+from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
 
 log = logging.getLogger("ui.input.navigation")
 
 SCROLL_SETTLE_MS = 500
-TOP_SCROLL_MIN_MS = 200  # Left in the game list: animated scroll to the top
-TOP_SCROLL_MAX_MS = 700
 
 
 class FocusPanel(Enum):
@@ -72,9 +70,9 @@ class NavigationManager(QObject):
         self._settle_timer.timeout.connect(self._on_scroll_settled)
         self._settle_callback = None  # set by caller
 
-        # Animated scroll back to the top of the list (Left)
-        self._scroll_anim: QPropertyAnimation | None = None
-        self._saved_scroll_mode = None
+        # Left in the game list: auto-repeat Up until the top (see _jump_to_top)
+        self._to_top_timer = QTimer(self)
+        self._to_top_timer.timeout.connect(self._scroll_to_top_step)
 
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
@@ -102,6 +100,7 @@ class NavigationManager(QObject):
             self._gamepad.start()
 
     def stop(self):
+        self._stop_scroll_to_top()
         app = QApplication.instance()
         if app:
             app.removeEventFilter(self)
@@ -204,6 +203,10 @@ class NavigationManager(QObject):
                   action.name, self._panel.name, self._sidebar_zone.name,
                   self._scrolling, self._filter_popup_open)
 
+        # Any other input stops the scroll back to the top (Left keeps it going)
+        if action != GamepadAction.LEFT:
+            self._stop_scroll_to_top()
+
         # If filter popup is open, intercept navigation
         if self._filter_popup_open:
             self._handle_filter_popup(action)
@@ -262,11 +265,12 @@ class NavigationManager(QObject):
         else:
             self._scroll_sidebar(1)
 
-    def _scroll_sidebar(self, delta: int):
+    def _scroll_sidebar(self, delta: int, auto: bool = False):
         lst = self._sidebar_list
         if not lst or lst.count() == 0:
             return
-        self._stop_scroll_animation()  # Up/Down during the scroll to the top takes over
+        if not auto:
+            self._stop_scroll_to_top()  # Up/Down during the scroll to the top takes over
 
         row = max(0, min(lst.count() - 1, lst.currentRow() + delta))
         if row == lst.currentRow():
@@ -285,6 +289,8 @@ class NavigationManager(QObject):
 
     def _on_direction_released(self):
         log.debug("direction_released  scrolling=%s", self._scrolling)
+        if self._to_top_timer.isActive():
+            return  # Letting go of Left: the scroll to the top keeps going
         if self._scrolling:
             self._settle_timer.stop()
             self._on_scroll_settled()
@@ -379,49 +385,31 @@ class NavigationManager(QObject):
             self._jump_to_top()
 
     def _jump_to_top(self):
-        """Left in the game list: scroll back up to the first game (animated)."""
+        """Left in the game list: scroll back up to the first game exactly as if Up
+        were held on the d-pad (one row now, then after the repeat delay one row per
+        repeat interval), highlighting every game on the way."""
         lst = self._sidebar_list
         if not lst or lst.count() == 0 or lst.currentRow() == 0:
             return
-        self._settle_timer.stop()
-        self._stop_scroll_animation()
+        if self._to_top_timer.isActive():
+            return  # Already on its way up
+        self._scroll_to_top_step()
+        self._to_top_timer.start(REPEAT_DELAY_INITIAL)
 
-        # Animate in pixels for a smooth motion (the list normally scrolls per item)
-        self._saved_scroll_mode = lst.verticalScrollMode()
-        lst.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        bar = lst.verticalScrollBar()
-        distance = bar.value()
-        anim = QPropertyAnimation(bar, b"value", self)
-        anim.setStartValue(distance)
-        anim.setEndValue(0)
-        anim.setDuration(int(min(TOP_SCROLL_MAX_MS, max(TOP_SCROLL_MIN_MS, 150 + distance * 0.15))))
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        anim.finished.connect(self._on_top_scroll_finished)
-        self._scroll_anim = anim
-        anim.start()
-
-    def _stop_scroll_animation(self):
-        anim, self._scroll_anim = self._scroll_anim, None
-        if anim is not None:
-            anim.finished.disconnect(self._on_top_scroll_finished)
-            anim.stop()
-            self._restore_scroll_mode()
-
-    def _restore_scroll_mode(self):
-        if self._sidebar_list and self._saved_scroll_mode is not None:
-            self._sidebar_list.setVerticalScrollMode(self._saved_scroll_mode)
-        self._saved_scroll_mode = None
-
-    def _on_top_scroll_finished(self):
-        self._scroll_anim = None
-        self._restore_scroll_mode()
+    def _scroll_to_top_step(self):
         lst = self._sidebar_list
-        if not lst or lst.count() == 0:
+        if not lst or lst.currentRow() <= 0:
+            self._stop_scroll_to_top()
+            self._on_direction_released()  # Arrived: like letting go of Up
             return
-        self._scrolling = False  # Arrived: load the first game's detail right away
-        lst.setCurrentRow(0)
-        lst.scrollToTop()
-        lst.itemClicked.emit(lst.item(0))
+        self._scroll_sidebar(-1, auto=True)
+        self._to_top_timer.setInterval(REPEAT_DELAY)
+        if lst.currentRow() <= 0:
+            self._stop_scroll_to_top()
+            self._on_direction_released()
+
+    def _stop_scroll_to_top(self):
+        self._to_top_timer.stop()
 
     def _nav_right(self):
         if self._panel == FocusPanel.SIDEBAR:

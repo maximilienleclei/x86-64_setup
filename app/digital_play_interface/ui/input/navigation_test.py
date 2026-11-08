@@ -109,8 +109,22 @@ def test_left_in_list_jumps_to_top(ui):
     sidebar.game_list.setFocus()
     sidebar.game_list.setCurrentRow(2)
     _key(win, Qt.Key.Key_Left)
-    assert nav._scroll_anim is not None  # Scrolling up, not jumping
-    QTest.qWait(800)
+    assert sidebar.game_list.currentRow() == 1  # First step right away, like pressing Up
+    QTest.qWait(300)
+    assert sidebar.game_list.currentRow() == 1  # Repeat delay, like holding Up
+    QTest.qWait(250)
     assert sidebar.game_list.currentRow() == 0
-    assert sidebar.game_list.verticalScrollBar().value() == 0
+    assert not nav._to_top_timer.isActive()
     assert nav.current_focus == FocusPanel.SIDEBAR
+
+
+def test_scroll_to_top_stops_on_other_input(ui):
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    sidebar.game_list.setFocus()
+    sidebar.game_list.setCurrentRow(2)
+    _key(win, Qt.Key.Key_Left)
+    _key(win, Qt.Key.Key_Down)
+    assert not nav._to_top_timer.isActive()
+    assert sidebar.game_list.currentRow() == 2
