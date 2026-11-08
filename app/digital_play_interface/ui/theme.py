@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+SIDEBAR_ICON_SIZE = 24  # Logical px of game icons in the sidebar
+
 # Color palette (grey theme)
 BACKGROUND = "#1a1a1a"
 BACKGROUND_LIGHT = "#2d2d2d"

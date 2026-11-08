@@ -59,7 +59,7 @@ video_game_interface/
 │   │   ├── dropbox_status.py            # Dropbox sync status
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   └── legend.py                    # Info legend (rankings explanation)
-│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py; image.py (largest-frame loader for multi-size .ico icons)
+│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py; image.py (picks/downscales icon frames to sidebar resolution)
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine)
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization

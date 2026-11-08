@@ -8,10 +8,15 @@ import logging
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
-from .image import load_pixmap, load_pixmap_from_data
+from .image import icon_pixel_size, load_pixmap, load_pixmap_from_data
 from art.util import fetch_hero, fetch_icon, fetch_logo, get_art_path
 
 log = logging.getLogger("ui.interface.art")
+
+
+def _min_size(art_type: str) -> int:
+    """Icons only need sidebar resolution; other art uses its largest frame."""
+    return icon_pixel_size() if art_type == "icon" else 0
 
 
 class _IconCache:
@@ -146,7 +151,7 @@ class ArtService(QObject):
 
         path = get_art_path(art_type, normalized_title)
         if path:
-            pixmap = load_pixmap(str(path))
+            pixmap = load_pixmap(str(path), _min_size(art_type))
             if not pixmap.isNull():
                 cache.put(game_id, pixmap)
                 signal.emit(game_id, pixmap)
@@ -171,7 +176,7 @@ class ArtService(QObject):
         worker.start()
 
     def _on_worker_finished(self, game_id: int, art_type: str, data: bytes):
-        pixmap = load_pixmap_from_data(data)
+        pixmap = load_pixmap_from_data(data, _min_size(art_type))
         if pixmap.isNull():
             log.warning(f"Failed to decode {art_type} pixmap for game {game_id}")
             return

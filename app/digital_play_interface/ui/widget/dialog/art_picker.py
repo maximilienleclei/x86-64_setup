@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from ...interface.image import load_pixmap_from_data
+from ...interface.image import icon_pixel_size, load_pixmap_from_data
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
@@ -268,7 +268,8 @@ class ArtTab(QWidget):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(response.content)
 
-                pixmap = load_pixmap_from_data(response.content)
+                min_size = icon_pixel_size() if self.art_type == "icons" else 0
+                pixmap = load_pixmap_from_data(response.content, min_size)
                 self.art_confirmed.emit(pixmap, self.art_type, self._current_search_term)
             else:
                 self.status_label.setText(f"Download failed: {response.status_code}")
