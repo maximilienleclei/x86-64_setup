@@ -38,18 +38,28 @@ class Game:
     tags: list[str] = field(default_factory=list)
 
     @property
+    def live_rankings(self) -> list[Ranking]:
+        """Rankings the game is still on (excludes sources it dropped out of, curr_rank == -1).
+
+        `rankings` keeps the dropped ones so the rank table can still show them,
+        but they don't count as a source for dots, sorting or filtering.
+        """
+        return [r for r in self.rankings if r.curr_rank > 0]
+
+    @property
     def source_ids(self) -> set[str]:
-        return {r.source for r in self.rankings}
+        return {r.source for r in self.live_rankings}
 
     @property
     def source_count(self) -> int:
-        return len(self.rankings)
+        return len(self.live_rankings)
 
     @property
     def best_rank(self) -> int:
-        if not self.rankings:
+        live = self.live_rankings
+        if not live:
             return 9999
-        return min(r.curr_rank for r in self.rankings)
+        return min(r.curr_rank for r in live)
 
     def get_ranking(self, source_id: str) -> Ranking | None:
         for r in self.rankings:

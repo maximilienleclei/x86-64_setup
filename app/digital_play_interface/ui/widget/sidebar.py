@@ -320,7 +320,7 @@ class Sidebar(QFrame):
             tag = filter_data[len(FILTER_TAG_PREFIX):]
             return [g for g in self.games if tag in g.tags]
         if filter_data in SOURCES:
-            return [g for g in self.games if any(r.source == filter_data for r in g.rankings)]
+            return [g for g in self.games if filter_data in g.source_ids]
         return []
 
     def _count_games_for_filter(self, filter_data: str | None) -> int:
