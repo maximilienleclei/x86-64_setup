@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QWidget
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QWidget
 
 from library.registry import Game, link_series
 
@@ -193,3 +193,24 @@ def test_down_and_escape_leave_the_search_box(ui):
     _key(win, Qt.Key.Key_Return)
     _key(win, Qt.Key.Key_Escape)
     assert nav._sidebar_zone == SidebarZone.LIST and sidebar.game_list.hasFocus()
+
+
+def test_right_from_search_or_filter_to_window_buttons_and_back(ui):
+    from ui.input.navigation import SidebarZone
+    win, nav, sidebar, detail, FocusPanel = ui
+    if QApplication.activeWindow() is not win:
+        pytest.skip("platform can't activate windows")
+    window_btns = [QPushButton(t, detail) for t in ("min", "max", "close")]
+    for b in window_btns:
+        detail.add_nav_button(b, "", "")
+        b.show()
+    sidebar.search_box.clear()
+    for zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
+        nav.set_focus(FocusPanel.SIDEBAR)
+        nav._set_sidebar_zone(zone)
+        _key(win, Qt.Key.Key_Right)
+        assert nav.current_focus == FocusPanel.DETAIL
+        assert detail._focused_btn is window_btns[0]
+    _key(win, Qt.Key.Key_Left)  # From Minimize
+    assert nav.current_focus == FocusPanel.SIDEBAR
+    assert nav._sidebar_zone == SidebarZone.SEARCH

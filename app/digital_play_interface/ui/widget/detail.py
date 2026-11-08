@@ -457,7 +457,8 @@ class GameDetail(QScrollArea):
     # Down from Play -> Previous Title (else Next Title); from Setup/Change Art ->
     # Next Title (else Previous Title); greyed-out titles are skipped.
     # Up from Previous Title -> Play, from Next Title -> Setup.
-    # Left from the leftmost button of any row (incl. Minimize) -> back to the game list.
+    # Left from the leftmost button of any row -> back to the game list (from Minimize:
+    # to its search box; Right from the search box / filter comes back to Minimize).
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
     # with Play greyed out, Setup takes its place.
     # Right from the last main/series button -> backup table -> rank table; Up/Down
@@ -486,6 +487,17 @@ class GameDetail(QScrollArea):
             self.play_btn, self.setup_btn, self.change_cover_btn,
             self.prev_title_btn, self.next_title_btn, *self._window_buttons,
         ]
+
+    def window_row_focused(self) -> bool:
+        return self._focused_btn in self._window_buttons
+
+    def focus_window_row(self) -> bool:
+        """Focus Minimize (from the sidebar's search box / filter)."""
+        window, _, _ = self._rows()
+        if not window:
+            return False
+        self._set_focus_button(window[0])
+        return True
 
     def _tables(self) -> list[InfoTable]:
         """Focusable tables, left to right (an empty rank table is hidden)."""

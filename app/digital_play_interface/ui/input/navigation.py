@@ -36,7 +36,8 @@ class NavigationManager(QObject):
 
     SIDEBAR: d-pad up/down scrolls the game list, left scrolls back to its top.
              At the top of the list, up moves focus to the Filter dropdown, then
-             the search box (A starts typing; Enter/Down/B leave it).  A on Filter
+             the search box (A starts typing; Enter/Down/B leave it).  Right from
+             search/filter goes to the window buttons (Left from Minimize comes back).  A on Filter
              opens the popup; up/down scrolls it; A selects; B cancels.
              Right enters DETAIL.
     DETAIL:  left/right cycles action buttons, left past the first button
@@ -423,8 +424,14 @@ class NavigationManager(QObject):
 
     def _nav_left(self):
         if self._panel == FocusPanel.DETAIL:
-            if self._detail and not self._detail.focus_prev_button():
+            if not self._detail:
+                return
+            from_window = self._detail.window_row_focused()
+            if not self._detail.focus_prev_button():
                 self.set_focus(FocusPanel.SIDEBAR)
+                if from_window:
+                    # Window buttons sit level with the search box: Left from Minimize goes there
+                    self._set_sidebar_zone(SidebarZone.SEARCH)
         elif self._panel == FocusPanel.SIDEBAR and self._sidebar_zone == SidebarZone.LIST:
             self._jump_to_top()
 
@@ -461,6 +468,11 @@ class NavigationManager(QObject):
         if self._panel == FocusPanel.SIDEBAR:
             if self._sidebar_zone == SidebarZone.LIST:
                 self.set_focus(FocusPanel.DETAIL)
+            elif self._sidebar_zone in (SidebarZone.SEARCH, SidebarZone.FILTER):
+                # Top of the sidebar -> window buttons in the top-right corner
+                self.set_focus(FocusPanel.DETAIL)
+                if self._detail:
+                    self._detail.focus_window_row()
         elif self._panel == FocusPanel.DETAIL and self._detail:
             self._detail.focus_next_button()
 
