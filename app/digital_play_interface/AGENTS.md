@@ -55,7 +55,7 @@ video_game_interface/
 │   │   ├── detail.py                    # Game detail and launch panel
 │   │   ├── hero.py                      # Large game artwork display
 │   │   ├── rank_table.py                # Ranking table display
-│   │   ├── ludusavi_status.py           # Save sync status indicator
+│   │   ├── ludusavi_status.py           # Backup section: save sync status + history (next to rank table)
 │   │   ├── dropbox_status.py            # Dropbox sync status
 │   │   └── legend.py                    # Info legend (rankings explanation)
 │   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py

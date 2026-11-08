@@ -1,6 +1,6 @@
 """UI widgets package."""
 
-from .ludusavi_status import LudusaviStatus, LudusaviStatusIndicator
+from .ludusavi_status import LudusaviStatus, BackupSection
 from .dropbox_status import DropboxStatusIndicator
 from .rank_table import RankingsTable
 from .hero import HeroWidget, HeroBackdrop
@@ -10,7 +10,7 @@ from .legend import SourceLegend
 
 __all__ = [
     "LudusaviStatus",
-    "LudusaviStatusIndicator",
+    "BackupSection",
     "DropboxStatusIndicator",
     "RankingsTable",
     "HeroWidget",

@@ -21,7 +21,7 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .rank_table import RankingsTable
-from .ludusavi_status import LudusaviStatusIndicator, LudusaviStatus
+from .ludusavi_status import BackupSection, LudusaviStatus
 
 
 _ICON_PX = 64
@@ -109,11 +109,6 @@ class GameDetail(QScrollArea):
         self.viewport().setAutoFillBackground(False)
         self.verticalScrollBar().valueChanged.connect(self._on_scrolled)
 
-        # Ludusavi indicator overlay
-        self.ludusavi_indicator = LudusaviStatusIndicator(self.container)
-        self.ludusavi_indicator.move(12, HERO_CLEAR_HEIGHT - 36)
-        self.ludusavi_indicator.raise_()
-
         self._setup_layout()
 
     def _on_logo_position_changed(self, position: dict):
@@ -183,14 +178,17 @@ class GameDetail(QScrollArea):
         self._focus_index = 0
 
         # Gap between buttons and info section
-        content_layout.addSpacing(59)  # Table starts 16px below the hero's bottom edge (same as the bottom margin)
+        content_layout.addSpacing(4)  # Table and backup start 16px below the hero's bottom edge (same as the bottom margin)
 
         # Rankings
         self.rankings_table = RankingsTable()
         # Right-aligned; a gutter on its right is given up to the scrollbar
         # when the table scrolls, so its columns never move.
         table_row = QHBoxLayout()
+        table_row.setSpacing(16)
         table_row.addStretch()
+        self.backup_section = BackupSection()
+        table_row.addWidget(self.backup_section, 0, Qt.AlignmentFlag.AlignTop)
         table_row.addWidget(self.rankings_table)
         self._table_gutter = QSpacerItem(
             self.rankings_table.scrollbar_width(), 0,
@@ -221,7 +219,6 @@ class GameDetail(QScrollArea):
         clear = max(HERO_CLEAR_HEIGHT, hero_height - HERO_CONTENT_FROM_BOTTOM)
         self._hero_spacer.changeSize(0, clear, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self._main_layout.invalidate()
-        self.ludusavi_indicator.move(12, clear - 36)
         self.container.set_hero_height(hero_height)
 
     def _on_scrolled(self, value: int):
@@ -278,7 +275,7 @@ class GameDetail(QScrollArea):
             self.title_label.show()
 
     def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:
-        return self.ludusavi_indicator.set_status(status)
+        return self.backup_section.set_status(status)
 
     def _on_play_clicked(self):
         if self.current_game:
@@ -359,8 +356,8 @@ class GameDetail(QScrollArea):
 
     # --- detail zone navigation (UP/DOWN) ---
 
-    def focus_up(self) -> bool:
-        """Move focus up within detail. Returns False if already at top."""
+    def focus_down(self) -> bool:
+        """Move focus down within detail (buttons -> backup section)."""
         if self._detail_zone == DetailZone.BUTTONS:
             self._detail_zone = DetailZone.LUDUSAVI
             self._clear_button_highlight()
@@ -368,8 +365,8 @@ class GameDetail(QScrollArea):
             return True
         return False
 
-    def focus_down(self) -> bool:
-        """Move focus down within detail. Returns False if already at bottom."""
+    def focus_up(self) -> bool:
+        """Move focus up within detail (backup section -> buttons)."""
         if self._detail_zone == DetailZone.LUDUSAVI:
             self._detail_zone = DetailZone.BUTTONS
             self._highlight_ludusavi(False)
@@ -380,14 +377,9 @@ class GameDetail(QScrollArea):
     def activate_focused(self):
         """Activate whatever is currently focused."""
         if self._detail_zone == DetailZone.LUDUSAVI:
-            self.ludusavi_indicator.activate()
+            self.backup_section.activate()
         else:
             self.activate_focused_button()
 
     def _highlight_ludusavi(self, highlighted: bool):
-        if highlighted:
-            # Show tooltip at the indicator's position
-            pos = self.ludusavi_indicator.mapToGlobal(QPoint(0, -10))
-            QToolTip.showText(pos, self.ludusavi_indicator.toolTip(), self.ludusavi_indicator)
-        else:
-            QToolTip.hideText()
+        self.backup_section.set_focused(highlighted)

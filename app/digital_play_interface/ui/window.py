@@ -157,8 +157,8 @@ class MainWindow(QMainWindow):
         self.game_detail.play_requested.connect(self._on_play)
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
-        self.game_detail.ludusavi_indicator.retry_requested.connect(self._on_retry_backup)
-        self.game_detail.ludusavi_indicator.conflict_clicked.connect(self._on_conflict_clicked)
+        self.game_detail.backup_section.retry_requested.connect(self._on_retry_backup)
+        self.game_detail.backup_section.conflict_clicked.connect(self._on_conflict_clicked)
 
         # Art service
         self.art_service.hero_loaded.connect(self._on_hero_loaded)
@@ -244,9 +244,9 @@ class MainWindow(QMainWindow):
         self._conflict_info = None
         if self.saves_service.is_available:
             history = self.saves_service.load_status_history(game.title)
-            self.game_detail.ludusavi_indicator.set_history(history)
+            self.game_detail.backup_section.set_history(history)
         else:
-            self.game_detail.ludusavi_indicator.set_history([])
+            self.game_detail.backup_section.set_history([])
 
         if self.saves_service.is_available:
             sync_state, conflict_info = self.saves_service.get_sync_state(game.title)

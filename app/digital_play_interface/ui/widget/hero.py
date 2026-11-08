@@ -13,7 +13,7 @@ from ..theme import BACKGROUND
 HERO_HEIGHT = 350
 HERO_CLEAR_HEIGHT = 250  # Height before gradient starts
 HERO_FADE_FRACTION = 0.45  # Bottom part of the full-width hero that fades out
-HERO_CONTENT_FROM_BOTTOM = HERO_HEIGHT - HERO_CLEAR_HEIGHT  # Content starts this far above the hero's bottom
+HERO_CONTENT_FROM_BOTTOM = 45  # Content starts this far above the hero's bottom (16px margin + button height: buttons sit on the hero's bottom edge)
 _DEFAULT_HERO_ASPECT = 620 / 1920  # SteamGridDB hero size, used until an image is loaded
 
 
