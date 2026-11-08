@@ -459,6 +459,22 @@ class MainWindow(QMainWindow):
         else:
             self.frame_pacer.stop()
 
+    def _sync_icon_dpr(self):
+        """Match icon resolution to the live scaling of the screen we're on."""
+        if self.art_service.set_icon_dpr(self.devicePixelRatioF()):
+            self.sidebar.reload_visible_icons()
+
+    def event(self, event):
+        # Fires when the window moves to a screen with a different scale, or the
+        # scale of the current screen changes
+        if event.type() == QEvent.Type.DevicePixelRatioChange and hasattr(self, "sidebar"):
+            self._sync_icon_dpr()
+        return super().event(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._sync_icon_dpr()
+
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "frame_pacer"):

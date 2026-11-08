@@ -268,7 +268,7 @@ class ArtTab(QWidget):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(response.content)
 
-                min_size = icon_pixel_size() if self.art_type == "icons" else 0
+                min_size = icon_pixel_size(self.devicePixelRatioF()) if self.art_type == "icons" else 0
                 pixmap = load_pixmap_from_data(response.content, min_size)
                 self.art_confirmed.emit(pixmap, self.art_type, self._current_search_term)
             else:

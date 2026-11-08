@@ -1,11 +1,13 @@
 """Sidebar with search, source filter, and game list."""
 
+import math
+
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QPoint
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
     QLabel, QStyledItemDelegate, QStyleOptionViewItem, QStyle, QComboBox,
-    QApplication, QPushButton,
+    QPushButton,
 )
 
 from library import Game
@@ -385,8 +387,8 @@ class Sidebar(QFrame):
         self.last_synced_label.setText(f"Last: {time_str}" if time_str else "")
 
     def set_game_icon(self, game_id: int, pixmap: QPixmap):
-        dpr = QApplication.primaryScreen().devicePixelRatio() if QApplication.primaryScreen() else 1.0
-        physical_size = int(ICON_SIZE * dpr)
+        dpr = self.game_list.viewport().devicePixelRatioF()
+        physical_size = math.ceil(ICON_SIZE * dpr)
         scaled = pixmap.scaled(
             physical_size, physical_size,
             Qt.AspectRatioMode.KeepAspectRatio,
@@ -475,6 +477,10 @@ class Sidebar(QFrame):
         self._scroll_timer.setSingleShot(True)
         self._scroll_timer.timeout.connect(self._emit_visible_games)
         self._scroll_timer.start(SCROLL_DEBOUNCE_MS)
+
+    def reload_visible_icons(self):
+        """Re-request icons for visible rows (e.g. after a screen/scale change)."""
+        self._emit_visible_games()
 
     def _emit_visible_games(self):
         """Emit visible games for icon loading. Debounced to prevent crashes."""

@@ -14,11 +14,6 @@ from art.util import fetch_hero, fetch_icon, fetch_logo, get_art_path
 log = logging.getLogger("ui.interface.art")
 
 
-def _min_size(art_type: str) -> int:
-    """Icons only need sidebar resolution; other art uses its largest frame."""
-    return icon_pixel_size() if art_type == "icon" else 0
-
-
 class _IconCache:
     """LRU cache for icon pixmaps."""
 
@@ -124,6 +119,7 @@ class ArtService(QObject):
 
         # Memory caches
         self._icon_cache = _IconCache(max_items=50)
+        self._icon_dpr = 1.0  # Device pixel ratio of the screen showing the sidebar
         self._hero_cache = _SingleItemCache()
         self._logo_cache = _SingleItemCache()
 
@@ -151,7 +147,7 @@ class ArtService(QObject):
 
         path = get_art_path(art_type, normalized_title)
         if path:
-            pixmap = load_pixmap(str(path), _min_size(art_type))
+            pixmap = load_pixmap(str(path), self._min_size(art_type))
             if not pixmap.isNull():
                 cache.put(game_id, pixmap)
                 signal.emit(game_id, pixmap)
@@ -176,7 +172,7 @@ class ArtService(QObject):
         worker.start()
 
     def _on_worker_finished(self, game_id: int, art_type: str, data: bytes):
-        pixmap = load_pixmap_from_data(data, _min_size(art_type))
+        pixmap = load_pixmap_from_data(data, self._min_size(art_type))
         if pixmap.isNull():
             log.warning(f"Failed to decode {art_type} pixmap for game {game_id}")
             return
@@ -193,6 +189,20 @@ class ArtService(QObject):
             worker.terminate()
             worker.wait(1000)
         self._workers.clear()
+
+    def _min_size(self, art_type: str) -> int:
+        """Icons are loaded at the sidebar's current resolution; other art at full size."""
+        return icon_pixel_size(self._icon_dpr) if art_type == "icon" else 0
+
+    def set_icon_dpr(self, dpr: float) -> bool:
+        """Set the live device pixel ratio for icons. Returns True if it changed
+        (cached icons are dropped so they reload at the new resolution)."""
+        if dpr == self._icon_dpr:
+            return False
+        log.info(f"Icon DPR {self._icon_dpr} -> {dpr} ({icon_pixel_size(dpr)}px icons)")
+        self._icon_dpr = dpr
+        self._icon_cache.clear()
+        return True
 
     def clear_caches(self):
         """Clear all memory caches."""

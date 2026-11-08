@@ -5,17 +5,17 @@ bundle several sizes. QPixmap only reads the first frame, often 16x16, which
 looks blurry once scaled up — so read every frame and pick a suitable one.
 """
 
+import math
+
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
-from PyQt6.QtGui import QGuiApplication, QImage, QImageReader, QPixmap
+from PyQt6.QtGui import QImage, QImageReader, QPixmap
 
 from ..theme import SIDEBAR_ICON_SIZE
 
 
-def icon_pixel_size() -> int:
-    """Physical pixels a sidebar icon needs on the highest-DPI screen."""
-    screens = QGuiApplication.screens()
-    dpr = max((s.devicePixelRatio() for s in screens), default=1.0)
-    return int(SIDEBAR_ICON_SIZE * dpr)
+def icon_pixel_size(dpr: float) -> int:
+    """Physical pixels a sidebar icon needs at the given device pixel ratio."""
+    return math.ceil(SIDEBAR_ICON_SIZE * dpr)
 
 
 def _pick_frame(reader: QImageReader, min_size: int) -> QImage:
