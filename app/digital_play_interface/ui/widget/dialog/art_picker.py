@@ -17,7 +17,7 @@ from ...interface.image import icon_pixel_size, load_pixmap_from_data
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
-    BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT,
+    BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT, BORDER,
 )
 
 
@@ -347,11 +347,11 @@ class ArtPickerDialog(QDialog):
         self._update_nav()
 
     def _setup_ui(self):
-        self.setWindowTitle(f"Choose Art - {self.game.name}")
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setMinimumSize(720, 550)
         self.resize(750, 600)
         self.setStyleSheet(f"""
-            QDialog {{ background-color: {BACKGROUND}; }}
+            QDialog {{ background-color: {BACKGROUND}; border: 1px solid {BORDER}; }}
             QLabel {{ color: {TEXT}; }}
             QTabWidget::pane {{ border: none; }}
             QTabBar::tab {{
@@ -365,7 +365,10 @@ class ArtPickerDialog(QDialog):
             }}
             QTabBar[navFocus="true"]::tab:selected {{
                 background-color: {BACKGROUND_SELECTED};
-                border-bottom: 2px solid {ACCENT};
+                color: white;
+            }}
+            QPushButton {{
+                border: 2px solid transparent;  /* Room for the focus border: no size change */
             }}
             QPushButton[navFocus="true"] {{
                 background-color: {BACKGROUND_SELECTED};
@@ -403,7 +406,7 @@ class ArtPickerDialog(QDialog):
 
         self.hero_tab = ArtTab(self.game, "heroes", 300, 95, 2)
         self.hero_tab.art_confirmed.connect(self._on_art_confirmed)
-        self.tabs.addTab(self.hero_tab, "Heroes (Banners)")
+        self.tabs.addTab(self.hero_tab, "Heroes")
 
         self.icon_tab = ArtTab(self.game, "icons", 128, 128, 4)
         self.icon_tab.art_confirmed.connect(self._on_art_confirmed)

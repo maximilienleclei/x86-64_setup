@@ -17,6 +17,7 @@ from save.session import SyncState, ConflictInfo
 from .interface import ArtService, SavesService, launch_game
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.frame_pacer import FramePacer
+from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
 from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
@@ -337,7 +338,11 @@ class MainWindow(QMainWindow):
         dialog.hero_selected.connect(lambda p: self._on_hero_changed(game.id, p))
         dialog.icon_selected.connect(lambda p: self._on_icon_changed(game.id, p))
         dialog.logo_selected.connect(lambda p: self._on_logo_changed(game.id, p))
-        dialog.exec()
+        overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
+        try:
+            dialog.exec()
+        finally:
+            overlay.remove()
 
     def _on_hero_changed(self, game_id: int, pixmap: QPixmap):
         self.art_service.update_hero(game_id, pixmap)

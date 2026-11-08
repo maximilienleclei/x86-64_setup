@@ -54,7 +54,7 @@ video_game_interface/
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
-│   │   ├── dialog/                      # art_picker (d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
+│   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable)
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
@@ -64,6 +64,7 @@ video_game_interface/
 │   │   ├── rank_table.py                # Ranking table display
 │   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
 │   │   ├── dropbox_status.py            # Dropbox sync status dot, drawn at the very left of the backup table's header
+│   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art dialog is open
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)
