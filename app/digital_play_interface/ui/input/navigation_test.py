@@ -143,8 +143,10 @@ def test_holding_a_direction_keeps_the_page_until_release(ui):
     lst.setCurrentRow(0)
     QTest.keyPress(lst, Qt.Key.Key_Down)  # Held
     assert lst.currentRow() == 1
-    QTest.qWait(150)
-    assert lst.currentRow() == 2  # Keeps going after one repeat interval, no long pause
+    QTest.qWait(120)
+    assert lst.currentRow() == 1  # A tap this long still moves one step
+    QTest.qWait(80)
+    assert lst.currentRow() == 2  # Keeps going after the short first repeat, no long pause
     QTest.qWait(600)
     assert loads == []  # Page stays on the starting game while held
     QTest.keyRelease(lst, Qt.Key.Key_Down)
