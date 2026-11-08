@@ -37,9 +37,9 @@ LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px marg
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
 SCROLLBAR_HANDLE = "#6a6a6a"
 SCROLLBAR_HANDLE_HOVER = "#8a8a8a"
-FIELD_BACKGROUND = "rgba(45, 45, 45, 55)"  # Search box and filter (theme: opaque #2d2d2d)
-FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 110)"  # Controller-highlighted (theme: opaque #383838)
-FIELD_BORDER = "rgba(56, 56, 56, 90)"
+FIELD_BACKGROUND = "rgba(45, 45, 45, 80)"  # Search box and filter (theme: opaque #2d2d2d)
+FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 140)"  # Controller-highlighted (theme: opaque #383838)
+FIELD_BORDER = "transparent"  # No visible border (kept transparent, so sizes don't change)
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
