@@ -26,6 +26,7 @@ DOTS_PER_ROW = 4
 SCROLL_DEBOUNCE_MS = 150
 DATE_WIDTH_SAMPLE = "0000-00-00"  # Date column width (YYYY-MM-DD)
 DATE_GAP = 8  # Between the date and the icon (same as icon -> name)
+DOTS_DATE_GAP = 6  # Between the rank dots and the date
 
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -37,6 +38,7 @@ FILTER_TOP_5_10 = "__top_5_10__"
 FILTER_TOP_10_25 = "__top_10_25__"
 FILTER_TOP_25_50 = "__top_25_50__"
 FILTER_ALPHABETICAL = "__alphabetical__"
+FILTER_DATE = "__date__"
 FILTER_SEPARATOR_PREFIX = "__separator"
 
 # Maps rank filter keys to (min_rank, max_rank) ranges
@@ -127,7 +129,7 @@ class GameItemDelegate(QStyledItemDelegate):
         painter.setPen(QColor(text_color))
 
         # Draw release date (games.tsv Date) in a fixed-width column, so icons line up
-        date_x = rect.left() + dots_width
+        date_x = rect.left() + dots_width + DOTS_DATE_GAP
         date_width = painter.fontMetrics().horizontalAdvance(DATE_WIDTH_SAMPLE)
         if game.release_date:
             painter.drawText(
@@ -168,6 +170,7 @@ class Sidebar(QFrame):
         ("Top 10-25", FILTER_TOP_10_25),
         ("Top 25-50", FILTER_TOP_25_50),
         ("A-Z", FILTER_ALPHABETICAL),
+        ("Release Date", FILTER_DATE),
     ]
 
     def __init__(self, parent=None):
@@ -183,7 +186,7 @@ class Sidebar(QFrame):
         self._pending_visible_emit = False  # Prevent multiple queued emits
 
         self.setMinimumWidth(250)
-        self.setMaximumWidth(400)
+        self.setMaximumWidth(800)  # Drag the splitter to fit long names
 
         # Transparent so the window-wide hero shows through (dimmed by the backdrop)
         self.setObjectName("sidebar")
@@ -267,7 +270,7 @@ class Sidebar(QFrame):
 
     def _filter_games(self, filter_data: str | None) -> list[Game]:
         """Return games matching a filter (unsorted)."""
-        if filter_data is None or filter_data == FILTER_ALPHABETICAL:
+        if filter_data in (None, FILTER_ALPHABETICAL, FILTER_DATE):
             return list(self.games)
         if filter_data in _RANK_FILTERS:
             lo, hi = _RANK_FILTERS[filter_data]
@@ -368,6 +371,9 @@ class Sidebar(QFrame):
         # Filter and sort
         if source_filter == FILTER_ALPHABETICAL:
             games = sorted(self.games, key=lambda g: g.name.lower())
+        elif source_filter == FILTER_DATE:
+            # Oldest first (games.tsv order); undated games last
+            games = sorted(self.games, key=lambda g: (not g.release_date, g.release_date, g.name.lower()))
         elif source_filter in _RANK_FILTERS:
             games = sorted(self._filter_games(source_filter), key=lambda g: g.best_rank)
         elif source_filter:
