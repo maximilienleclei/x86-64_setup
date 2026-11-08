@@ -119,3 +119,20 @@ def test_focus_leaves_greyed_series_button_after_jump(detail):
     d._set_focus_button(d.next_title_btn)
     d.set_game(last)  # Next Title now greyed
     assert d._focused_btn is d.prev_title_btn
+
+
+def test_hovering_play_animates_like_focus(detail):
+    from PyQt6.QtCore import QEvent, QPointF
+    from PyQt6.QtGui import QEnterEvent
+    d = detail
+    d.set_game(_games()[1])
+    d.set_game_playable(True)
+    d.clear_button_focus()  # Controller/keyboard not on the panel
+    pos = QPointF(5, 5)
+    QApplication.sendEvent(d.play_btn, QEnterEvent(pos, pos, pos))
+    assert d._play_glow.active
+    QApplication.sendEvent(d.play_btn, QEvent(QEvent.Type.Leave))
+    assert not d._play_glow.active
+    d.set_game_playable(False)
+    QApplication.sendEvent(d.play_btn, QEnterEvent(pos, pos, pos))
+    assert not d._play_glow.active  # Greyed out: no animation

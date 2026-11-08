@@ -1,6 +1,6 @@
 """Game detail panel with hero, rankings, and action buttons."""
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
@@ -93,6 +93,22 @@ def _svg_to_icon(svg_template: str) -> QIcon:
     return QIcon(pixmap)
 
 
+class _HoverFilter(QObject):
+    """Calls back with True/False when the mouse enters/leaves the watched widget.
+    (GameDetail is a QScrollArea, whose own eventFilter Qt uses internally.)"""
+
+    def __init__(self, callback, parent=None):
+        super().__init__(parent)
+        self._callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Enter:
+            self._callback(True)
+        elif event.type() == QEvent.Type.Leave:
+            self._callback(False)
+        return False
+
+
 class GameDetail(QScrollArea):
     """Right panel showing game details."""
 
@@ -167,7 +183,10 @@ class GameDetail(QScrollArea):
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet(get_play_button_style(False))
         self.play_btn.hide()
-        self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused
+        self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused or hovered
+        self._play_hovered = False
+        self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
+        self.play_btn.installEventFilter(self._play_hover_filter)
         btn_row.addWidget(self.play_btn)
 
         self.setup_btn = QPushButton("  Setup")
@@ -391,6 +410,11 @@ class GameDetail(QScrollArea):
             self.title_label.setText(self.current_game.name)
             self.title_label.show()
 
+    def _on_play_hover(self, hovered: bool):
+        # Mouse over Play: same animated highlight as controller/keyboard focus
+        self._play_hovered = hovered
+        self._update_button_highlight()
+
     def set_dropbox_status(self, status: SyncStatus):
         self.dropbox_indicator.set_status(status)
 
@@ -469,7 +493,7 @@ class GameDetail(QScrollArea):
                 style, focused_style = self._extra_button_styles[btn]
                 btn.setStyleSheet(focused_style if focused else style)
             elif btn is self.play_btn:
-                if focused and self._game_playable:
+                if (focused or self._play_hovered) and self._game_playable:
                     self._play_glow.start()  # Animates the button's style itself
                 else:
                     self._play_glow.stop()
