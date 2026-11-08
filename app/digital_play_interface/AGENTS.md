@@ -58,6 +58,7 @@ video_game_interface/
 │   │   ├── ludusavi_status.py           # Backup section: save sync status + history (next to rank table)
 │   │   ├── dropbox_status.py            # Dropbox sync status
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
+│   │   ├── window_controls.py           # Frameless window chrome: fullscreen/min/max/close buttons + edge resize (drag hero to move)
 │   │   └── legend.py                    # Info legend (rankings explanation)
 │   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py; image.py (picks/downscales icon frames to the live screen scale)
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine)

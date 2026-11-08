@@ -9,6 +9,7 @@ from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush
 from PyQt6.QtWidgets import QWidget
 
 from ..theme import BACKGROUND
+from .window_controls import start_window_move, toggle_maximized
 
 HERO_HEIGHT = 350
 HERO_CLEAR_HEIGHT = 250  # Height before gradient starts
@@ -323,6 +324,9 @@ class HeroBackgroundWidget(QWidget):
         rect = self._logo_rect()
         return rect is not None and rect.contains(pos)
 
+    def _over_hero(self, pos: QPointF) -> bool:
+        return 0 <= pos.y() < self._hero_height
+
     def mousePressEvent(self, event):
         pos = event.position()
         if event.button() == Qt.MouseButton.LeftButton and self._over_logo(pos):
@@ -330,7 +334,21 @@ class HeroBackgroundWidget(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             event.accept()
             return
+        # Empty hero space acts as the title bar: drag to move the window
+        if event.button() == Qt.MouseButton.LeftButton and self._over_hero(pos):
+            if start_window_move(self):
+                event.accept()
+                return
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        pos = event.position()
+        if event.button() == Qt.MouseButton.LeftButton and self._over_hero(pos) \
+                and not self._over_logo(pos):
+            toggle_maximized(self)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event):
         pos = event.position()

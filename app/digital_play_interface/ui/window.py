@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QEvent, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
-from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox, QPushButton
+from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QSplitter, QMessageBox
 
 from library import Game, get_all_games
 from play.config import has_config, is_installed, get_incompatible_games
@@ -17,6 +17,7 @@ from save.session import SyncState, ConflictInfo
 from .interface import ArtService, SavesService, launch_game
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.frame_pacer import FramePacer
+from .widget.window_controls import WindowControls, EdgeResizer
 from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
@@ -34,23 +35,6 @@ SYNC_STATE_TO_STATUS = {
 }
 
 FULLSCREEN_EXIT_MAXIMIZE_DELAY_MS = 50
-
-_FULLSCREEN_BTN_BASE = """
-    QPushButton {{
-        background-color: {bg};
-        color: white;
-        border: {border};
-        border-radius: 3px;
-        font-size: 16px;
-    }}
-    QPushButton:hover {{ background-color: rgba(255, 255, 255, 45); }}
-    QPushButton:pressed {{ background-color: rgba(255, 255, 255, 70); }}
-"""
-FULLSCREEN_BTN_STYLE = _FULLSCREEN_BTN_BASE.format(bg="rgba(0, 0, 0, 90)", border="none")
-FULLSCREEN_BTN_STYLE_FOCUSED = _FULLSCREEN_BTN_BASE.format(
-    bg="rgba(64, 64, 64, 0.9)", border="2px solid white"
-)
-
 
 class _InstalledScanWorker(QThread):
     """Scan is_installed() for all games off the main thread."""
@@ -96,6 +80,9 @@ class MainWindow(QMainWindow):
 
     def _setup_window(self):
         self.setWindowTitle("Video Game Interface")
+        # No system title bar: window buttons, moving and resizing are built in
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self._edge_resizer = EdgeResizer(self)
         self.setMinimumSize(720, 400)  # Fits a 3x-scaled MacBook (853x533 logical)
         # If running outside a desktop environment (e.g. gamescope), use fullscreen
         if os.environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
@@ -115,6 +102,14 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(FULLSCREEN_EXIT_MAXIMIZE_DELAY_MS, self._maximize_after_fullscreen)
         else:
             self.setWindowState(Qt.WindowState.WindowFullScreen)
+
+    def _toggle_maximized(self):
+        if self.isFullScreen():
+            self._toggle_fullscreen()  # Leaves fullscreen into maximized
+        elif self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
 
     def _maximize_after_fullscreen(self):
         if not self.isFullScreen():
@@ -147,16 +142,17 @@ class MainWindow(QMainWindow):
 
         self.game_detail.set_backdrop(self.hero_backdrop)
 
-        # Fullscreen toggle, floating in the top-right corner
-        self.fullscreen_button = QPushButton("⛶", central)
-        self.fullscreen_button.setToolTip("Toggle fullscreen (F11)")
-        self.fullscreen_button.setFixedSize(28, 28)
-        self.fullscreen_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.game_detail.add_nav_button(
-            self.fullscreen_button, FULLSCREEN_BTN_STYLE, FULLSCREEN_BTN_STYLE_FOCUSED
-        )
-        self.fullscreen_button.clicked.connect(self._toggle_fullscreen)
-        self.fullscreen_button.raise_()
+        # Window buttons (fullscreen, minimize, maximize, close) in the top-right
+        # corner; also reachable with the d-pad after the detail panel's buttons
+        self.window_controls = WindowControls(central)
+        self.window_controls.fullscreen_requested.connect(self._toggle_fullscreen)
+        self.window_controls.minimize_requested.connect(self.showMinimized)
+        self.window_controls.maximize_requested.connect(self._toggle_maximized)
+        self.window_controls.close_requested.connect(self.close)
+        for btn in self.window_controls.buttons():
+            self.game_detail.add_nav_button(btn, *self.window_controls.styles_for(btn))
+        self.window_controls.update_state(self.isMaximized(), self.isFullScreen())
+        self.window_controls.place()
 
         # Fixed framerate while fullscreen (avoids VRR brightness flicker)
         self.frame_pacer = FramePacer(central)
@@ -479,13 +475,11 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "frame_pacer"):
             self._update_frame_pacer()
+            self.window_controls.update_state(self.isMaximized(), self.isFullScreen())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        margin = 8
-        btn = self.fullscreen_button
-        btn.move(self.centralWidget().width() - btn.width() - margin, margin)
-        btn.raise_()
+        self.window_controls.place()
 
     def closeEvent(self, event):
         # Save last focused game
