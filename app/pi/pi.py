@@ -259,6 +259,14 @@ def sandbox_command(workspace, arguments, readonly=False, model=None, token=None
         '--setenv','PI_RUNTIME_DIR',str(ROOT),
         '--setenv','TERM',os.environ.get('TERM','xterm-256color'),'--setenv','LANG','C.UTF-8',
         '/bin/bash',str(ROOT/'inside.sh')]
+    # Clipboard helpers need the graphical session even inside the sandbox.
+    position=command.index('/bin/bash')
+    desktop_env=[]
+    for name in ('WAYLAND_DISPLAY','DISPLAY','XDG_RUNTIME_DIR','XAUTHORITY',
+                 'DBUS_SESSION_BUS_ADDRESS','SSH_CONNECTION','SSH_CLIENT',
+                 'MOSH_CONNECTION','PI_CLIPBOARD_OSC52'):
+        if name in os.environ:desktop_env += ['--setenv',name,os.environ[name]]
+    command[position:position]=desktop_env
     if token:
         position = command.index('/bin/bash')
         command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,

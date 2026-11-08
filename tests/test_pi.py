@@ -104,6 +104,19 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn('PI_RUNTIME_DIR',cmd)
         self.assertNotIn('/workspace',cmd)
 
+    def test_sandbox_passes_clipboard_session_settings_without_other_environment(self):
+        import os
+        session={'WAYLAND_DISPLAY':'wayland-1','DISPLAY':':1','XDG_RUNTIME_DIR':'/run/user/1000',
+                 'XAUTHORITY':'/run/user/1000/xauth','DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus',
+                 'PI_CLIPBOARD_OSC52':'1','SSH_CONNECTION':'fixture','PRIVATE_TEST_VALUE':'not-forwarded'}
+        with patch.dict(os.environ,session,clear=True):
+            cmd=pi.sandbox_command(Path('/home/max'),[])
+        variables={cmd[i+1]:cmd[i+2] for i,arg in enumerate(cmd) if arg=='--setenv'}
+        for key,value in session.items():
+            if key!='PRIVATE_TEST_VALUE':self.assertEqual(variables[key],value)
+        self.assertNotIn('PRIVATE_TEST_VALUE',variables)
+        self.assertIn('--unshare-all',cmd);self.assertNotIn('--share-net',cmd)
+
     def test_sandbox_hides_gateway_keys_and_other_session_capabilities(self):
         import shutil,subprocess
         if not shutil.which('bwrap'):

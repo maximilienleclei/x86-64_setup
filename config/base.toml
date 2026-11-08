@@ -99,6 +99,8 @@ extra = [
     "vscodium-bin",
     "wechat-bin", # Tencent WeChat official Linux binary (AUR)
     "xdg-utils", # Dropbox links and file-manager integration
+    "wl-clipboard", # Pi clipboard access on Wayland (wl-copy / wl-paste)
+    "xclip", # Pi clipboard access on X11
     "xdg-dbus-proxy", # Without: sandboxed/Flatpak apps may fail to launch or lose functionality
 ]
 
