@@ -25,37 +25,112 @@ def parse_review_count(text: str) -> int:
         return 0
 
 
+APP_ID_RE = re.compile(r"/app/(\d+)")
+GRID_JS = """() => [...document.querySelectorAll('[class*="ImpressionTrackedElement"] a[href*="/app/"]')]
+    .map(a => a.getAttribute('href'))"""
+
+
+SEARCH_URL = "https://store.steampowered.com/search/results/"
+SEARCH_PAGE_SIZE = 100
+SEARCH_MAX_PAGES = 30  # top 3000 F2P games by sales is plenty for >=10k reviews
+SEARCH_ROW_RE = re.compile(
+    r'data-ds-appid="(\d+)".*?<span class="title">(.*?)</span>(.*?)(?=data-ds-appid=|$)', re.DOTALL
+)
+SEARCH_REVIEWS_RE = re.compile(r"of the ([\d,]+) user reviews")
+
+
+def fetch_review_index() -> dict[str, tuple[str, int]]:
+    """Map app id -> (title, English review count) for popular Free to Play games.
+
+    Steam removed the old /appreviews endpoint and the content hub page only
+    shows review counts for a handful of games, so use the store search
+    (tag 113 = Free to Play, language forced to English) instead.
+    """
+    import html
+    import requests
+
+    index: dict[str, tuple[str, int]] = {}
+    for page_no in range(SEARCH_MAX_PAGES):
+        try:
+            r = requests.get(
+                SEARCH_URL,
+                params={
+                    "query": "", "start": page_no * SEARCH_PAGE_SIZE, "count": SEARCH_PAGE_SIZE,
+                    "tags": 113, "filter": "globaltopsellers", "infinite": 1, "cc": "us", "l": "english",
+                },
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=30,
+            )
+            results = r.json().get("results_html", "")
+        except (requests.RequestException, ValueError):
+            break
+        rows = SEARCH_ROW_RE.findall(results)
+        if not rows:
+            break
+        for app_id, title, rest in rows:
+            m = SEARCH_REVIEWS_RE.search(html.unescape(rest))
+            reviews = int(m.group(1).replace(",", "")) if m else 0
+            index[app_id] = (html.unescape(title).strip(), reviews)
+        time.sleep(0.5)
+    print(f"Indexed {len(index)} Free to Play games from store search", flush=True)
+    return index
+
+
+def fetch_app_fallback(app_id: str) -> tuple[str | None, int]:
+    """Title + all-language review total for apps missing from the search index.
+
+    The search omits some huge games (e.g. Counter-Strike 2, PUBG). The total
+    includes non-English reviews, but those games clear the threshold anyway.
+    """
+    import requests
+
+    try:
+        r = requests.get(
+            "https://store.steampowered.com/api/appdetails",
+            params={"appids": app_id, "filters": "basic,recommendations", "l": "english", "cc": "us"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=20,
+        )
+        entry = r.json().get(app_id, {})
+        if not entry.get("success"):
+            return None, 0
+        data = entry["data"]
+        return data.get("name"), int(data.get("recommendations", {}).get("total", 0))
+    except (requests.RequestException, ValueError, KeyError):
+        return None, 0
+
+
 def scrape(page) -> list[dict]:
-    """Scrape F2P top sellers from Steam, filtering by review count."""
+    """Scrape F2P popular games from Steam in page order, filtering by English review count.
+
+    The page only lists app links (review counts are missing for most games), so
+    the order comes from the DOM and titles/reviews come from the store search.
+    """
     print("Loading Steam F2P page...", flush=True)
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     time.sleep(5)  # Wait for JS to load
 
+    review_index = fetch_review_index()
     games = []
     seen = set()
 
-    # Keep clicking "Show more" until no more or we hit max
     while len(games) < MAX_GAMES:
-        # Find all game widgets
-        widgets = page.query_selector_all('[class*="StoreSaleWidget"]')
-
-        for widget in widgets:
-            title_el = widget.query_selector('[class*="StoreSaleWidgetTitle"]')
-            if not title_el:
+        # App IDs in on-page order (deduplicated)
+        for href in page.evaluate(GRID_JS):
+            m = APP_ID_RE.search(href)
+            if not m or m.group(1) in seen:
                 continue
+            app_id = m.group(1)
+            seen.add(app_id)
 
-            title = title_el.inner_text().strip()
-            if not title or title in seen:
-                continue
-
-            # Find review count from text like "(2,476,948 English Reviews)"
-            reviews = 0
-            widget_text = widget.inner_text()
-            match = re.search(r'\(([\d,]+)\s*English Reviews\)', widget_text, re.IGNORECASE)
-            if match:
-                reviews = parse_review_count(match.group(1))
-
-            seen.add(title)
+            if app_id in review_index:
+                title, reviews = review_index[app_id]
+            else:
+                title, reviews = fetch_app_fallback(app_id)
+                time.sleep(0.3)
+                if not title:
+                    print(f"  SKIP: app {app_id} (no store data)", flush=True)
+                    continue
 
             if reviews >= MIN_REVIEWS:
                 games.append({"title": title, "rank": len(games) + 1})
@@ -65,11 +140,11 @@ def scrape(page) -> list[dict]:
             else:
                 print(f"  SKIP: {title} ({reviews:,} reviews)", flush=True)
 
+        if len(games) >= MAX_GAMES:
+            break
+
         # Try to click "Show more" button
         show_more = page.query_selector('button:has-text("Show more")')
-        if not show_more:
-            show_more = page.query_selector('[class*="ShowMore"]')
-
         if show_more and show_more.is_visible():
             print("  Clicking 'Show more'...", flush=True)
             show_more.click()
