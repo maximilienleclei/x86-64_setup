@@ -32,6 +32,22 @@ SYNC_STATE_TO_STATUS = {
     SyncState.CONFLICT: LudusaviStatus.CONFLICT,
 }
 
+_FULLSCREEN_BTN_BASE = """
+    QPushButton {{
+        background-color: {bg};
+        color: white;
+        border: {border};
+        border-radius: 3px;
+        font-size: 16px;
+    }}
+    QPushButton:hover {{ background-color: rgba(255, 255, 255, 45); }}
+    QPushButton:pressed {{ background-color: rgba(255, 255, 255, 70); }}
+"""
+FULLSCREEN_BTN_STYLE = _FULLSCREEN_BTN_BASE.format(bg="rgba(0, 0, 0, 90)", border="none")
+FULLSCREEN_BTN_STYLE_FOCUSED = _FULLSCREEN_BTN_BASE.format(
+    bg="rgba(64, 64, 64, 0.9)", border="2px solid white"
+)
+
 
 class _InstalledScanWorker(QThread):
     """Scan is_installed() for all games off the main thread."""
@@ -125,17 +141,9 @@ class MainWindow(QMainWindow):
         self.fullscreen_button.setToolTip("Toggle fullscreen (F11)")
         self.fullscreen_button.setFixedSize(28, 28)
         self.fullscreen_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.fullscreen_button.setStyleSheet("""
-            QPushButton {
-                background-color: rgba(0, 0, 0, 90);
-                color: white;
-                border: none;
-                border-radius: 3px;
-                font-size: 16px;
-            }
-            QPushButton:hover { background-color: rgba(255, 255, 255, 45); }
-            QPushButton:pressed { background-color: rgba(255, 255, 255, 70); }
-        """)
+        self.game_detail.add_nav_button(
+            self.fullscreen_button, FULLSCREEN_BTN_STYLE, FULLSCREEN_BTN_STYLE_FOCUSED
+        )
         self.fullscreen_button.clicked.connect(self._toggle_fullscreen)
         self.fullscreen_button.raise_()
         self.hero_backdrop.set_scrim_widget(self.sidebar)

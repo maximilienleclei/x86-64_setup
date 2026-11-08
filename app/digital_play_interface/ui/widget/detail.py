@@ -173,6 +173,8 @@ class GameDetail(QScrollArea):
 
 
         self._action_buttons = [self.play_btn, self.setup_btn, self.change_cover_btn]
+        # Buttons living outside this panel that join the d-pad row: btn -> (style, focused_style)
+        self._extra_button_styles: dict[QPushButton, tuple[str, str]] = {}
         self._focus_index = 0
 
         # Rankings
@@ -289,13 +291,22 @@ class GameDetail(QScrollArea):
 
     # --- controller button focus ---
 
+    def add_nav_button(self, btn: QPushButton, style: str, focused_style: str):
+        """Append an external button to the end of the d-pad button row."""
+        self._extra_button_styles[btn] = (style, focused_style)
+        self._action_buttons.append(btn)
+        btn.setStyleSheet(style)
+
     def _visible_buttons(self) -> list[QPushButton]:
         return [b for b in self._action_buttons if b.isVisible()]
 
     def _update_button_highlight(self):
         buttons = self._visible_buttons()
         for i, btn in enumerate(buttons):
-            if i == self._focus_index:
+            if btn in self._extra_button_styles:
+                style, focused_style = self._extra_button_styles[btn]
+                btn.setStyleSheet(focused_style if i == self._focus_index else style)
+            elif i == self._focus_index:
                 if btn is self.play_btn and self._game_configured:
                     btn.setStyleSheet(PLAY_BTN_STYLE_FOCUSED)
                 elif btn is self.play_btn:
@@ -312,6 +323,8 @@ class GameDetail(QScrollArea):
         self.play_btn.setStyleSheet(get_play_button_style(self._game_configured))
         self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
         self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        for btn, (style, _) in self._extra_button_styles.items():
+            btn.setStyleSheet(style)
 
     def reset_button_focus(self):
         self._detail_zone = DetailZone.BUTTONS
