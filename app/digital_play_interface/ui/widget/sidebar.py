@@ -2,7 +2,7 @@
 
 import math
 
-from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QTimer, QElapsedTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QSize, QRect, QRectF, QTimer, QElapsedTimer
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor, QBrush, QLinearGradient
 from PyQt6.QtWidgets import (
     QFrame, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
@@ -39,7 +39,7 @@ NAME_MAX_WIDTH = 260  # Name column width cap; longer names are elided, and scro
 MARQUEE_SPEED = 40  # px/s
 MARQUEE_START_PAUSE_MS = 300  # Still once selected, then loops without stopping
 MARQUEE_GAP = 40  # px between the end of the name and its next copy
-MARQUEE_FRAME_MS = 16
+MARQUEE_DEFAULT_HZ = 60.0  # If the screen's refresh rate is unknown
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
 FIELD_WIDTH_SHARE = 0.575  # Search box and filter width, fraction of their row (half, +15%)
 FIELD_INDENT = 5  # Search box and filter: extra indent, so they keep their 8px from the edge
@@ -96,7 +96,7 @@ class GameItemDelegate(QStyledItemDelegate):
         self._sidebar_focused = True
         # Selected row whose name scrolls (marquee): game id and current scroll offset
         self.marquee_game_id: int | None = None
-        self.marquee_offset = 0
+        self.marquee_offset = 0.0  # Fractional px: text is drawn at sub-pixel positions
 
     def set_sidebar_focused(self, focused: bool):
         self._sidebar_focused = focused
@@ -189,7 +189,7 @@ class GameItemDelegate(QStyledItemDelegate):
             painter.setClipRect(text_rect)
             for x in (text_x - self.marquee_offset, text_x - self.marquee_offset + text_width + MARQUEE_GAP):
                 painter.drawText(
-                    QRect(x, rect.top(), text_width + 1, rect.height()),
+                    QRectF(x, rect.top(), text_width + 1, rect.height()),
                     Qt.AlignmentFlag.AlignVCenter, text,
                 )
         else:
@@ -298,7 +298,7 @@ class Sidebar(QFrame):
 
         # Selected row's name scrolls if it's too long for the name column
         self._marquee_timer = QTimer(self)
-        self._marquee_timer.setInterval(MARQUEE_FRAME_MS)
+        self._marquee_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._marquee_timer.timeout.connect(self._step_marquee)
         self._marquee_clock = QElapsedTimer()
         self._marquee_period = 0  # px scrolled per loop (name + gap)
@@ -557,7 +557,7 @@ class Sidebar(QFrame):
 
     def _start_marquee(self, item: QListWidgetItem | None, _previous=None):
         delegate = self._delegate()
-        delegate.marquee_offset = 0
+        delegate.marquee_offset = 0.0
         delegate.marquee_game_id = None
         self._marquee_timer.stop()
         game = item.data(Qt.ItemDataRole.UserRole) if item else None
@@ -569,14 +569,19 @@ class Sidebar(QFrame):
             self._marquee_period = name_width + MARQUEE_GAP
             if name_width > column:
                 delegate.marquee_game_id = game.id
+                # One step per screen refresh (like frame_pacer)
+                screen = self.screen()
+                hz = screen.refreshRate() if screen else 0
+                self._marquee_timer.setInterval(max(1, int(1000 / (hz if hz >= 1 else MARQUEE_DEFAULT_HZ))))
                 self._marquee_clock.start()
                 self._marquee_timer.start()
         self.game_list.viewport().update()
 
     def _step_marquee(self):
-        """Short pause, then scroll left forever (the name's copy follows it in)."""
-        t = max(self._marquee_clock.elapsed() - MARQUEE_START_PAUSE_MS, 0)
-        offset = round(t * MARQUEE_SPEED / 1000) % self._marquee_period
+        """Short pause, then scroll left forever (the name's copy follows it in).
+        Position comes from the elapsed time, so a late tick doesn't slow it down."""
+        t = max(self._marquee_clock.nsecsElapsed() / 1e6 - MARQUEE_START_PAUSE_MS, 0)
+        offset = (t * MARQUEE_SPEED / 1000) % self._marquee_period
         delegate = self._delegate()
         if offset != delegate.marquee_offset:
             delegate.marquee_offset = offset
