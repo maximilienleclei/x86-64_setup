@@ -39,10 +39,10 @@ video_game_interface/
 │   └── registry_test.py
 ├── play/                                # Game launching and process management
 │   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass); is_installed(), install_storages()
-│   ├── launch.py                        # Subprocess execution
+│   ├── launch.py                        # Starts a game's shell command as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
 │   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via arch_setup's arch-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py
-│   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
+│   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
 │   ├── list_steam_games.py              # Lists installed Steam games
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
@@ -59,7 +59,7 @@ video_game_interface/
 │   ├── widget/                          # UI components
 │   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting (Setup; frameless, window blurred behind it like art_picker); art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name, names capped at NAME_MAX_WIDTH (not resizable; longer names are elided, and the selected one scrolls horizontally in an endless loop, marquee-style, at the screen refresh rate with sub-pixel positions); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
-│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; Play/Setup/Change Art equally wide, Previous/Next Title split their span; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title; Up: Previous Title -> Play, Next Title -> Change Art; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table (Up from its top -> Close)
+│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art (Play: blue "Playing" while its game runs, other games' Play greyed out), with Previous Title/Next Title on a row below; Play/Setup/Change Art equally wide, Previous/Next Title split their span; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title; Up: Previous Title -> Play, Next Title -> Change Art; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table (Up from its top -> Close)
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
@@ -71,15 +71,15 @@ video_game_interface/
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)
-│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py, save.py; background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
-│   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine; keyboard arrows/Enter/Escape = d-pad/A/B; sidebar zones search / filter / list; an open modal dialog with handle_nav_action() gets all actions), navigation_test.py
+│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
+│   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine; controller ignored while a game runs; keyboard arrows/Enter/Escape = d-pad/A/B; sidebar zones search / filter / list; an open modal dialog with handle_nav_action() gets all actions), navigation_test.py
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization
 │   ├── window.py                        # MainWindow coordinator
 │   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px)
 ├── venv/                                # gitignored
-├── main.py                              # Started directly, execs run.sh (its loop brings the interface back after a game)
-└── run.sh                               # Launcher loop (exits/starts on game start/exit); sets VIDEO_GAME_INTERFACE_LOOP=1
+├── main.py
+└── run.sh                               # Starts the interface with its venv (it stays open while games run)
 ```
 
 ---
