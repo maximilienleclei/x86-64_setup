@@ -78,8 +78,8 @@ video_game_interface/
 │   ├── window.py                        # MainWindow coordinator
 │   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px)
 ├── venv/                                # gitignored
-├── main.py
-└── run.sh                               # Launcher (exits/starts on game start/exit)
+├── main.py                              # Started directly, execs run.sh (its loop brings the interface back after a game)
+└── run.sh                               # Launcher loop (exits/starts on game start/exit); sets VIDEO_GAME_INTERFACE_LOOP=1
 ```
 
 ---

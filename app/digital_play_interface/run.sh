@@ -15,6 +15,9 @@ cd "$(dirname "$0")"
 
 MARKER="/tmp/game_launcher_restart"
 
+# Tells main.py it runs inside this loop (started directly, it execs this script)
+export VIDEO_GAME_INTERFACE_LOOP=1
+
 # Activate venv if it exists
 if [ -f venv/bin/activate ]; then
     # Cloud sync doesn't preserve symlinks — recreate python symlinks if missing
