@@ -136,6 +136,14 @@ class AppSetupPathTests(unittest.TestCase):
             content = path.read_text()
             self.assertNotIn("video_game", content)
 
+    def test_emulators_see_the_rom_folders_read_only(self) -> None:
+        for name in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
+            content = (self.project_root / f"app/{name}.sh").read_text()
+            self.assertIn('"/home/max/mnt/SD_512GB"', content)
+            self.assertIn('"/home/max/cloud/Dropbox/consume/play/digital/content"', content)
+            self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', content)
+            self.assertIn('"${content_binds[@]}"', content)
+
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
         source = (self.project_root / "step/ne_setup_app_data.py").read_text()
 
