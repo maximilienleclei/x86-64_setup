@@ -18,9 +18,6 @@ DATA_DIR = Path(__file__).parent / "data"
 COVERS_DIR = DATA_DIR / "cover"
 ICONS_DIR = DATA_DIR / "icon"
 LOGOS_DIR = DATA_DIR / "logo"
-GRIDS_DIR = DATA_DIR / "grid"
-# Extra SteamGridDB query parameters per API art type
-ART_PARAMS = {"grids": {"dimensions": "600x900"}}  # Vertical (2:3) box art
 ALIASES_FILE = Path(__file__).parent / "alias.json"
 LOGO_POSITIONS_FILE = Path(__file__).parent / "logo_position.json"
 
@@ -113,7 +110,7 @@ def _fetch_art_url(sgdb_game_id: int, art_type: str) -> str | None:
         resp = requests.get(
             f"{STEAMGRIDDB_API}/{art_type}/game/{sgdb_game_id}",
             headers=headers,
-            params={"types": "static", **ART_PARAMS.get(art_type, {})},
+            params={"types": "static"},
             timeout=10,
         )
         if resp.status_code != 200:
@@ -130,7 +127,6 @@ _ART_CONFIG = {
     "hero":  ("heroes", COVERS_DIR, ".jpg"),
     "icon":  ("icons",  ICONS_DIR,  ".png"),
     "logo":  ("logos",  LOGOS_DIR,  ".png"),
-    "grid":  ("grids",  GRIDS_DIR,  ".png"),
 }
 
 
@@ -171,10 +167,6 @@ def fetch_icon(title: str, normalized_title: str) -> bytes | None:
 
 def fetch_logo(title: str, normalized_title: str) -> bytes | None:
     return _fetch_art("logo", title, normalized_title)
-
-
-def fetch_grid(title: str, normalized_title: str) -> bytes | None:
-    return _fetch_art("grid", title, normalized_title)
 
 
 def get_art_path(art_type: str, normalized_title: str) -> Path | None:

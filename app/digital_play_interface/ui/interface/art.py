@@ -1,7 +1,7 @@
 """Qt wrapper for artwork loading - fetches in background, emits QPixmap.
 
 Includes LRU memory caching for icons (max 50 items) and single-item
-caching for heroes/logos/grids (only current game is kept in memory).
+caching for heroes/logos (only current game is kept in memory).
 """
 
 import logging
@@ -10,7 +10,7 @@ from PyQt6.QtGui import QPixmap
 
 from .background import BackgroundWorker
 from .image import icon_pixel_size, load_pixmap, load_pixmap_from_data
-from art.util import fetch_hero, fetch_icon, fetch_logo, fetch_grid, get_art_path
+from art.util import fetch_hero, fetch_icon, fetch_logo, get_art_path
 
 log = logging.getLogger("ui.interface.art")
 
@@ -92,7 +92,7 @@ class _FetchWorker(BackgroundWorker):
         self.normalized_title = normalized_title
         self.art_type = art_type
 
-    _FETCH_FN = {"hero": fetch_hero, "icon": fetch_icon, "logo": fetch_logo, "grid": fetch_grid}
+    _FETCH_FN = {"hero": fetch_hero, "icon": fetch_icon, "logo": fetch_logo}
 
     def run(self):
         fetch_fn = self._FETCH_FN.get(self.art_type)
@@ -113,7 +113,6 @@ class ArtService(QObject):
     hero_loaded = pyqtSignal(int, QPixmap)  # game_id, pixmap
     icon_loaded = pyqtSignal(int, QPixmap)
     logo_loaded = pyqtSignal(int, QPixmap)
-    grid_loaded = pyqtSignal(int, QPixmap)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -124,20 +123,17 @@ class ArtService(QObject):
         self._icon_dpr = 1.0  # Device pixel ratio of the screen showing the sidebar
         self._hero_cache = _SingleItemCache()
         self._logo_cache = _SingleItemCache()
-        self._grid_cache = _SingleItemCache()
 
         # Dispatch tables for art types
         self._caches = {
             "hero": self._hero_cache,
             "icon": self._icon_cache,
             "logo": self._logo_cache,
-            "grid": self._grid_cache,
         }
         self._signals = {
             "hero": self.hero_loaded,
             "icon": self.icon_loaded,
             "logo": self.logo_loaded,
-            "grid": self.grid_loaded,
         }
 
     def _load_art(self, art_type: str, game_id: int, title: str, normalized_title: str):
@@ -168,9 +164,6 @@ class ArtService(QObject):
 
     def load_logo(self, game_id: int, title: str, normalized_title: str):
         self._load_art("logo", game_id, title, normalized_title)
-
-    def load_grid(self, game_id: int, title: str, normalized_title: str):
-        self._load_art("grid", game_id, title, normalized_title)
 
     def _start_worker(self, game_id: int, title: str, normalized_title: str, art_type: str):
         worker = _FetchWorker(game_id, title, normalized_title, art_type)
@@ -216,7 +209,6 @@ class ArtService(QObject):
         self._icon_cache.clear()
         self._hero_cache.clear()
         self._logo_cache.clear()
-        self._grid_cache.clear()
 
     def update_art(self, art_type: str, game_id: int, pixmap: QPixmap):
         """Update art cache with a new pixmap (e.g., after user picks new art)."""
@@ -230,6 +222,3 @@ class ArtService(QObject):
 
     def update_logo(self, game_id: int, pixmap: QPixmap):
         self.update_art("logo", game_id, pixmap)
-
-    def update_grid(self, game_id: int, pixmap: QPixmap):
-        self.update_art("grid", game_id, pixmap)

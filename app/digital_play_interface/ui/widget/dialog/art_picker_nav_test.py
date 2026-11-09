@@ -86,8 +86,6 @@ def test_tabs_and_search_row(dialog):
     assert d.tabs.currentIndex() == 1
     d.handle_nav_action(A.SHOULDER_R)
     d.handle_nav_action(A.SHOULDER_R)
-    assert d.tabs.currentIndex() == 3  # Grids
-    d.handle_nav_action(A.SHOULDER_R)  # Wraps around
     assert d.tabs.currentIndex() == 0
     d.handle_nav_action(A.UP)
     assert d._nav == Nav.SEARCH_INPUT

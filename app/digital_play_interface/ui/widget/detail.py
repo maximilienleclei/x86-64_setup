@@ -21,7 +21,6 @@ from .hero import (
 from .rank_table import RankingsTable
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
-from .grid_art import GridArt, GRID_ASPECT
 from .info_table import InfoTable
 from save.dropbox import SyncStatus
 
@@ -245,11 +244,6 @@ class GameDetail(QScrollArea):
         self.prev_title_btn.setFixedWidth(series_width)
         # Odd span: Next Title takes the extra pixel, so both rows end level
         self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - series_width, series_width))
-        self._button_span = span
-
-        # Grid (vertical box art) behind the buttons, as wide as their rows
-        self.grid_art = GridArt(self.container)
-        self.grid_art.lower()
 
 
 
@@ -345,19 +339,6 @@ class GameDetail(QScrollArea):
         self._balance_gaps()
         QTimer.singleShot(0, self._balance_gaps)  # Again once the layout has settled
         self._place_logo_layer()
-        self._place_grid()
-        QTimer.singleShot(0, self._place_grid)
-
-    def _place_grid(self):
-        """Under the button rows' left edge, as wide as them, its bottom level with
-        the content's bottom margin; taller than the space below the hero, so it
-        reaches up over the hero (the buttons are drawn over it)."""
-        overlay = self.content_overlay
-        margins = overlay.layout().contentsMargins()
-        width = self._button_span
-        height = round(width * GRID_ASPECT)
-        bottom = overlay.geometry().bottom() + 1 - margins.bottom()
-        self.grid_art.setGeometry(overlay.x() + margins.left(), bottom - height, width, height)
 
     def moveEvent(self, event):
         super().moveEvent(event)
@@ -392,7 +373,6 @@ class GameDetail(QScrollArea):
         self._main_layout.invalidate()
         self.container.set_hero_height(hero_height)
         self._place_logo_layer()
-        QTimer.singleShot(0, self._place_grid)
 
     def _on_scrolled(self, value: int):
         if self._backdrop:
@@ -411,7 +391,6 @@ class GameDetail(QScrollArea):
             if self._backdrop:
                 self._backdrop.clear()
             self.rankings_table.set_game(None)
-            self.grid_art.set_pixmap(None)
             self.play_btn.hide()
             self.setup_btn.hide()
             self.change_cover_btn.hide()
@@ -429,7 +408,6 @@ class GameDetail(QScrollArea):
             self.logo_layer.set_logo_position(get_logo_position(game.normalized_title))
         if self._backdrop:
             self._backdrop.clear()
-        self.grid_art.set_pixmap(None)
 
         self.rankings_table.set_game(game)
 
@@ -459,10 +437,6 @@ class GameDetail(QScrollArea):
     def set_hero(self, pixmap: QPixmap):
         if self._backdrop:
             self._backdrop.set_hero(pixmap)
-
-    def set_grid(self, pixmap: QPixmap):
-        self.grid_art.set_pixmap(pixmap)
-        self._place_grid()
 
     def set_logo(self, pixmap: QPixmap):
         if self.logo_layer:

@@ -22,7 +22,7 @@ video_game_interface/
 │   ├── data/                            # Cached artwork files (hashed filenames, gitignored)
 │   ├── alias.json                       # Title aliases for art lookup
 │   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
-│   └── util.py                          # Fetches and caches artwork from SteamGridDB (heroes, icons, logos, grids: vertical 600x900 box art)
+│   └── util.py                          # Fetches and caches artwork from SteamGridDB
 ├── library/                             # Game list (games.tsv) and ranking aggregation (merge.json)
 │   ├── games.tsv                        # THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date)
 │   ├── fetch/
@@ -54,11 +54,10 @@ video_game_interface/
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
-│   │   ├── dialog/                      # art_picker (frameless; tabs Heroes/Icons/Logos/Grids; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
+│   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name, names capped at NAME_MAX_WIDTH (not resizable; longer names are elided, and the selected one scrolls horizontally in an endless loop, marquee-style, at the screen refresh rate with sub-pixel positions); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; Play/Setup/Change Art equally wide, Previous/Next Title split their span; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
-│   │   ├── grid_art.py                  # Game's grid (vertical box art) behind the detail buttons: as wide as their rows, bottom-aligned with the content, reaching up over the hero; ignores the mouse
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (headers as tall as the buttons, top corners rounded like them; grow to content, scroll, lit like a focused button when focused or hovered)
