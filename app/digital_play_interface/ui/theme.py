@@ -17,6 +17,15 @@ TEXT_INCOMPATIBLE = "#c05050"
 ACCENT = "#a0a0a0"
 BORDER = "#383838"
 
+# Install storage squares in the sidebar (play.scan.STORAGES labels)
+STORAGE_COLORS = {
+    "main": "#8b1a1a",  # Dark red
+    "nvme": "#1e6b1e",  # Dark green
+    "hdd": "#5e2a84",   # Dark purple
+    "ehdd": "#1f3a8a",  # Dark blue
+    "sd": "#b35900",    # Dark orange
+}
+
 # Card/grid dimensions
 COVER_WIDTH = 150
 COVER_HEIGHT = 225

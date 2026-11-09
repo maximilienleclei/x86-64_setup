@@ -257,21 +257,27 @@ def has_config(normalized_title: str) -> bool:
 
 # --- Installation detection ---
 
-_installed_appids: set[int] | None = None
+# Installed Steam app ID -> its library's steamapps folder
+_installed_appids: dict[int, str] | None = None
 
 
-def _is_steam_game_installed(app_id: int | None) -> bool:
+def _steam_library(app_id: int | None) -> str | None:
+    """steamapps folder holding an installed Steam game (None if not installed)."""
     global _installed_appids
     if app_id is None:
-        return False
+        return None
     if _installed_appids is None:
         from play.list_steam_games import scan_steam_manifests
         _installed_appids = {
-            int(data["appid"])
+            int(data["appid"]): data["library"]
             for data in scan_steam_manifests().values()
             if data["installed"]
         }
-    return app_id in _installed_appids
+    return _installed_appids.get(app_id)
+
+
+def _is_steam_game_installed(app_id: int | None) -> bool:
+    return _steam_library(app_id) is not None
 
 
 # normalized_title -> [(platform, path)] from play.scan (game content folders on all drives)
@@ -299,6 +305,22 @@ def is_installed(normalized_title: str) -> bool:
     if config.launch_type == LaunchType.STEAM:
         return _is_steam_game_installed(config.steam_app_id)
     return False
+
+
+def install_storages(normalized_title: str) -> list[str]:
+    """Storage labels (play.scan.STORAGES, in that order) of every place a game is installed."""
+    from play.scan import STORAGES, storage_of
+    paths = [path for _, path in _scanned.get(normalized_title, [])]
+    config = get_config(normalized_title)
+    if config and config.launch_type == LaunchType.EXECUTABLE and config.executable_path:
+        if Path(config.executable_path).exists():
+            paths.append(config.executable_path)
+    elif config and config.launch_type == LaunchType.STEAM:
+        library = _steam_library(config.steam_app_id)
+        if library:
+            paths.append(library)
+    found = {storage_of(p) for p in paths}
+    return [label for label in STORAGES if label in found]
 
 
 # --- Linux incompatibility ---

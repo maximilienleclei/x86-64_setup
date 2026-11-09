@@ -38,11 +38,11 @@ video_game_interface/
 │   ├── registry.py                      # Builds games from games.tsv, ranks looked up in merge.json (Game.name = games.tsv name, Game.title/normalized_title = merge.json identity for saves/prefixes/launch config; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
 │   └── registry_test.py
 ├── play/                                # Game launching and process management
-│   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass)
+│   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass); is_installed(), install_storages()
 │   ├── launch.py                        # Subprocess execution
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
 │   ├── list_steam_games.py              # Lists installed Steam games
-│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS)
+│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── scan_test.py
 │   ├── launch.json                      # All launch configs (single file)
@@ -55,7 +55,7 @@ video_game_interface/
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
 │   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
-│   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, name; fixed width fitted to the longest name (not resizable); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
+│   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name (not resizable); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered

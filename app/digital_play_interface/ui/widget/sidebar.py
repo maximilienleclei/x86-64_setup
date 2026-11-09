@@ -16,7 +16,7 @@ from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
     ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
-    SIDEBAR_ICON_SIZE,
+    SIDEBAR_ICON_SIZE, STORAGE_COLORS,
 )
 
 ICON_SIZE = SIDEBAR_ICON_SIZE
@@ -31,6 +31,9 @@ DOTS_DATE_GAP = 6  # Between the rank dots and the date
 HIGHLIGHT_FADE_START = 0.25  # Row highlights fade out linearly from this fraction of the row...
 HIGHLIGHT_FADE_END = 0.75  # ...to nothing at this one (transparent beyond)
 NAME_GAP = 8  # Between the icon and the name
+STORAGE_SQUARE = 4  # Install storage squares, stacked in a column right of the icon...
+STORAGE_SPACING = 1  # ...one fixed slot per storage, so 5 squares span the icon's height
+STORAGE_GAP = 3  # Between the icon and the squares
 NAME_END_PADDING = 8  # After the longest name
 SIDEBAR_MAX_WIDTH = 538  # Longer names are elided (leaves the detail panel room in a 1280px window)
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
@@ -45,6 +48,7 @@ FIELD_BORDER = "transparent"  # No visible border (kept transparent, so sizes do
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
 INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
+STORAGES_ROLE = Qt.ItemDataRole.UserRole + 4  # Storage labels the game is installed on
 
 # Filter key constants
 FILTER_TOP_5 = "__top_5__"
@@ -158,9 +162,18 @@ class GameItemDelegate(QStyledItemDelegate):
         if icon and not icon.isNull():
             icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
 
+        # Install storage squares: one fixed slot per storage, top to bottom
+        storages = index.data(STORAGES_ROLE) or ()
+        squares_x = icon_x + ICON_SIZE + STORAGE_GAP
+        cell = STORAGE_SQUARE + STORAGE_SPACING
+        squares_top = y_center - (len(STORAGE_COLORS) * cell - STORAGE_SPACING) // 2
+        for i, (label, color) in enumerate(STORAGE_COLORS.items()):
+            if label in storages:
+                painter.fillRect(squares_x, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, QColor(color))
+
         # Draw text
         text = index.data(Qt.ItemDataRole.DisplayRole)
-        text_x = icon_x + ICON_SIZE + NAME_GAP
+        text_x = squares_x + STORAGE_SQUARE + NAME_GAP
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
         text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, text_rect.width())
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
@@ -185,7 +198,8 @@ class GameItemDelegate(QStyledItemDelegate):
         """x of the game name in a row (dots, date and icon come before it)."""
         dots_width = DOTS_PER_ROW * (DOT_SIZE + DOT_SPACING) + DOT_MARGIN
         date_width = metrics.horizontalAdvance(DATE_WIDTH_SAMPLE)
-        return dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE + NAME_GAP
+        return (dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE
+                + STORAGE_GAP + STORAGE_SQUARE + NAME_GAP)
 
     def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
         return QSize(option.rect.width(), ICON_SIZE + 8)
@@ -215,6 +229,7 @@ class Sidebar(QFrame):
         self._game_icons: dict[int, QIcon] = {}
         self._configured_games: set[str] = set()
         self._installed_games: set[str] = set()
+        self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels
         self._incompatible_games: set[str] = set()
         self._current_source_filter: str | None = None
         self._scroll_timer: QTimer | None = None  # Debounce scroll events
@@ -386,8 +401,10 @@ class Sidebar(QFrame):
         self._configured_games = configured
         self._refresh_item_roles()
 
-    def set_installed_games(self, installed: set[str]):
-        self._installed_games = installed
+    def set_installed_games(self, installed: dict[str, list[str]]):
+        """Installed games -> the storages they're on."""
+        self._installed_games = set(installed)
+        self._game_storages = dict(installed)
         self._refresh_item_roles()
 
     def set_incompatible_games(self, incompatible: set[str]):
@@ -401,11 +418,14 @@ class Sidebar(QFrame):
             self._configured_games.discard(normalized_title)
         self._refresh_item_roles()
 
-    def set_game_installed(self, normalized_title: str, installed: bool):
-        if installed:
+    def set_game_installed(self, normalized_title: str, storages: list[str] | None):
+        """storages: where it's installed, None if it isn't."""
+        if storages is not None:
             self._installed_games.add(normalized_title)
+            self._game_storages[normalized_title] = storages
         else:
             self._installed_games.discard(normalized_title)
+            self._game_storages.pop(normalized_title, None)
         self._refresh_item_roles()
 
     def _refresh_item_roles(self):
@@ -415,6 +435,7 @@ class Sidebar(QFrame):
                 title = game.normalized_title
                 item.setData(CONFIGURED_ROLE, title in self._configured_games)
                 item.setData(INSTALLED_ROLE, title in self._installed_games)
+                item.setData(STORAGES_ROLE, self._game_storages.get(title))
                 item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
         self.game_list.viewport().update()
 
@@ -493,6 +514,7 @@ class Sidebar(QFrame):
             title = game.normalized_title
             item.setData(CONFIGURED_ROLE, title in self._configured_games)
             item.setData(INSTALLED_ROLE, title in self._installed_games)
+            item.setData(STORAGES_ROLE, self._game_storages.get(title))
             item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
             if game.id in self._game_icons:
                 item.setIcon(self._game_icons[game.id])

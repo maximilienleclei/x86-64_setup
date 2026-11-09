@@ -38,6 +38,15 @@ ROOTS = [
     HOME / "cloud/Dropbox/consume/play/digital/content",  # All hosts
 ]
 
+# Storage label of each drive, shown as colored squares in the sidebar (in this order)
+STORAGES = {
+    "main": [ROOTS[0], ROOTS[-1]],            # Home + Dropbox content folders, all hosts
+    "nvme": [MNT / "NVMe_SSD_1000GB"],        # Desktop only
+    "hdd": [MNT / "SATA_HDD_8000GB"],         # Desktop only
+    "ehdd": [MNT / "USB_HDD_2000GB"],         # All hosts (external)
+    "sd": [MNT / "SD_512GB"],                 # All hosts
+}
+
 CACHE_FILE = HOME / ".cache/video_game_interface/installed.json"
 MAME_NAMES_FILE = Path(__file__).parent / "mame_names.json"
 
@@ -145,6 +154,15 @@ def scan(on_root_done: Callable[[list[tuple[str, str, str]]], None] | None = Non
             if on_root_done:
                 on_root_done(games)
     return found
+
+
+def storage_of(path: str | Path) -> str | None:
+    """Storage label of a path (None if it's in none of the STORAGES folders)."""
+    path = Path(path)
+    for label, roots in STORAGES.items():
+        if any(path.is_relative_to(root) for root in roots):
+            return label
+    return None
 
 
 # --- Matching scanned names to library games ---

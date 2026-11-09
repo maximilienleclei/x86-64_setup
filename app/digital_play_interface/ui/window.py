@@ -9,7 +9,7 @@ from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
-from play.config import has_config, is_installed, get_incompatible_games, set_scanned
+from play.config import has_config, is_installed, install_storages, get_incompatible_games, set_scanned
 from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
@@ -39,7 +39,7 @@ SYNC_STATE_TO_STATUS = {
 class _InstalledScanWorker(QThread):
     """Scan the game content folders on all drives, then is_installed() every game, off the main thread."""
 
-    finished = pyqtSignal(set)  # set of normalized_titles
+    finished = pyqtSignal(dict)  # installed normalized_title -> storage labels
 
     def __init__(self, games):
         super().__init__()
@@ -53,8 +53,15 @@ class _InstalledScanWorker(QThread):
             log.info(f"Install scan: {len(found)} games found on disk")
         except Exception as e:
             log.warning(f"Install scan failed, keeping cached result: {e}")
-        installed = {g.normalized_title for g in self._games if is_installed(g.normalized_title)}
-        self.finished.emit(installed)
+        self.finished.emit(_installed_storages(self._games))
+
+
+def _installed_storages(games) -> dict[str, list[str]]:
+    """Installed games -> the storages (play.scan.STORAGES) they're on."""
+    return {
+        g.normalized_title: install_storages(g.normalized_title)
+        for g in games if is_installed(g.normalized_title)
+    }
 
 
 class MainWindow(QMainWindow):
@@ -162,7 +169,7 @@ class MainWindow(QMainWindow):
         # (HDDs may need to spin up)
         cached = install_scan.load_cache()
         set_scanned(cached)
-        self._set_installed_games(set(cached))
+        self._set_installed_games({t: install_storages(t) for t in cached})
         self._installed_worker = _InstalledScanWorker(self.games)
         self._installed_worker.finished.connect(self._set_installed_games)
         self._installed_worker.start()
@@ -352,11 +359,11 @@ class MainWindow(QMainWindow):
 
     # --- Play ---
 
-    def _set_installed_games(self, installed: set[str]):
-        self._installed_games = installed
+    def _set_installed_games(self, installed: dict[str, list[str]]):
+        self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
         if self._selected_game:
-            self.game_detail.set_game_playable(self._selected_game.normalized_title in installed)
+            self.game_detail.set_game_playable(self._selected_game.normalized_title in self._installed_games)
 
     def _on_play(self, game: Game):
         """Launch game, writing markers for post-game backup."""
@@ -395,7 +402,7 @@ class MainWindow(QMainWindow):
         is_configured = config is not None
         self.sidebar.set_game_configured(normalized_title, is_configured)
         installed = is_installed(normalized_title)
-        self.sidebar.set_game_installed(normalized_title, installed)
+        self.sidebar.set_game_installed(normalized_title, install_storages(normalized_title) if installed else None)
         if installed:
             self._installed_games.add(normalized_title)
         else:

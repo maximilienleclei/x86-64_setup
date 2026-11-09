@@ -71,7 +71,8 @@ def scan_steam_manifests() -> dict[str, dict]:
                     games[name] = {
                         "appid": appid,
                         "installed": is_installed,
-                        "stateflags": stateflags
+                        "stateflags": stateflags,
+                        "library": str(steamapps),
                     }
             except Exception as e:
                 print(f"Warning: Error reading {filename}: {e}", file=sys.stderr)
