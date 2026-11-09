@@ -58,6 +58,7 @@ class NavigationManager(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._gamepad = GamepadManager(self) if SDL2_AVAILABLE else None
+        self._suspended = False  # set_suspended: controller ignored
         self._panel = FocusPanel.SIDEBAR
         self._sidebar_zone = SidebarZone.LIST
 
@@ -111,6 +112,11 @@ class NavigationManager(QObject):
     def set_scroll_settle_callback(self, callback):
         """Called when the user stops scrolling (direction released or timer)."""
         self._settle_callback = callback
+
+    def set_suspended(self, suspended: bool):
+        """Ignore the controller (e.g. while a game is being played: its input is
+        the game's). The keyboard only reaches the active window anyway."""
+        self._suspended = suspended
 
     def start(self):
         QApplication.instance().installEventFilter(self)
@@ -250,6 +256,8 @@ class NavigationManager(QObject):
     # --- input dispatch ---
 
     def _on_action(self, action: GamepadAction):
+        if self._suspended:
+            return
         log.debug("action: %s  panel=%s  zone=%s  scrolling=%s  popup=%s",
                   action.name, self._panel.name, self._sidebar_zone.name,
                   self._scrolling, self._filter_popup_open)

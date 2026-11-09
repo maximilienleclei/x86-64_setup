@@ -12,7 +12,7 @@ from art.util import get_logo_position, set_logo_position
 from library import Game
 from ..theme import (
     TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
-    SECONDARY_BTN_STYLE_FOCUSED,
+    SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING,
 )
 from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
@@ -123,6 +123,7 @@ class GameDetail(QScrollArea):
         self.current_game: Game | None = None
         self._backdrop: HeroBackdrop | None = None
         self._game_playable = False
+        self._game_running = False  # This game is being played (Play reads "Playing")
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -428,14 +429,20 @@ class GameDetail(QScrollArea):
             btn.show()
         self._ensure_focus_valid()
 
-    def set_game_playable(self, playable: bool):
-        """Play is only enabled for installed games."""
-        self._game_playable = playable
-        self.play_btn.setEnabled(playable)
+    def set_game_playable(self, playable: bool, running: bool = False):
+        """Play is only enabled for installed games (and not while a game runs).
+        running: this game is the one being played: Play turns into a blue Playing."""
+        self._game_playable = playable and not running
+        self._game_running = running
+        self.play_btn.setText("Playing" if running else "Play")
+        self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
-            self.play_btn.setStyleSheet(get_play_button_style(playable))
+            self.play_btn.setStyleSheet(self._play_style())
         self._ensure_focus_valid()
         self._update_button_highlight()
+
+    def _play_style(self) -> str:
+        return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable)
 
     def set_hero(self, pixmap: QPixmap):
         if self._backdrop:
@@ -561,7 +568,7 @@ class GameDetail(QScrollArea):
                     self._play_glow.start()  # Animates the button's style itself
                 else:
                     self._play_glow.stop()
-                    btn.setStyleSheet(get_play_button_style(self._game_playable))
+                    btn.setStyleSheet(self._play_style())
             else:
                 btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
 

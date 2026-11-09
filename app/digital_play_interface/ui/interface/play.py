@@ -1,24 +1,73 @@
-"""Game launching - exec's into the game, replacing the launcher process."""
+"""Running a game while the interface stays open.
 
-from play.config import get_config
-from play.launch import launch
+GameRunner starts one game at a time as a child process, watches for it to exit
+(polled, so the Qt event loop is never blocked), and while it runs listens for
+the controller kill combo (L3+R3+L2+R2), which stops it.
+"""
+
+import logging
+import subprocess
+
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+
+from play import launch
+from play.monitor import KillComboMonitor
+
+log = logging.getLogger("ui.interface.play")
+
+POLL_MS = 500
 
 
-def launch_game(normalized_title: str, command: str | None = None) -> str | None:
-    """Attempt to launch a game (by its launch config, or the given command, e.g.
-    an emulator's). Returns error message on failure, doesn't return on success."""
-    if command is not None:
-        launch(normalized_title, command)
-        return "Failed to exec into game"
+class GameRunner(QObject):
+    started = pyqtSignal(str)   # normalized_title
+    finished = pyqtSignal(str)  # normalized_title
+    _kill_combo = pyqtSignal()  # From the monitor's thread
 
-    config = get_config(normalized_title)
-    if not config:
-        return "Game not configured"
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._process: subprocess.Popen | None = None
+        self._title: str | None = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(POLL_MS)
+        self._timer.timeout.connect(self._poll)
+        self._monitor = KillComboMonitor(self._kill_combo.emit)
+        self._kill_combo.connect(self.stop)
 
-    try:
-        config.get_command()  # Validate before exec
-    except ValueError as e:
-        return str(e)
+    @property
+    def running_title(self) -> str | None:
+        """normalized_title of the game running now, if any."""
+        return self._title
 
-    launch(normalized_title)
-    return "Failed to exec into game"
+    def start(self, normalized_title: str, command: str | None = None) -> str | None:
+        """Start a game: its launch config's command, or the given one (e.g. an
+        emulator's). Returns an error message, or None once it's running."""
+        if self._process is not None:
+            return "Another game is already running"
+        try:
+            if command is None:
+                command = launch.game_command(normalized_title)
+            self._process = launch.start(command)
+        except (ValueError, OSError) as e:
+            return str(e)
+        self._title = normalized_title
+        self._timer.start()
+        self._monitor.start()
+        self.started.emit(normalized_title)
+        return None
+
+    def stop(self):
+        """Kill combo: stop the running game (finished follows once it's gone)."""
+        if self._process is not None:
+            log.info(f"Kill combo: stopping '{self._title}'")
+            launch.stop(self._process)
+
+    def _poll(self):
+        if self._process is None or self._process.poll() is None:
+            return
+        log.info(f"Game exited: '{self._title}' (code {self._process.returncode})")
+        title = self._title
+        self._process = None
+        self._title = None
+        self._timer.stop()
+        self._monitor.stop()
+        self.finished.emit(title)

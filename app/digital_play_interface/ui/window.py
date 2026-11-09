@@ -21,7 +21,7 @@ from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
-from .interface import ArtService, SavesService, launch_game
+from .interface import ArtService, SavesService, GameRunner
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.frame_pacer import FramePacer
 from .widget.blur_overlay import BlurOverlay
@@ -97,6 +97,8 @@ class MainWindow(QMainWindow):
         self.art_service = ArtService(self)
         self.saves_service = SavesService(self)
         self.navigation = NavigationManager(self)
+        # Games run as child processes; the interface stays open meanwhile
+        self.game_runner = GameRunner(self)
 
         # State
         self.games: list[Game] = []
@@ -230,6 +232,10 @@ class MainWindow(QMainWindow):
         self.art_service.icon_loaded.connect(self._on_icon_loaded)
         self.art_service.logo_loaded.connect(self._on_logo_loaded)
 
+        # Game runner
+        self.game_runner.started.connect(self._on_game_started)
+        self.game_runner.finished.connect(self._on_game_finished)
+
         # Saves service
         self.saves_service.backup_finished.connect(self._on_backup_finished)
         self.saves_service.restore_finished.connect(self._on_restore_finished)
@@ -262,20 +268,26 @@ class MainWindow(QMainWindow):
         # Startup save sync
         if self.saves_service.is_available:
             if LAST_PLAYED_MARKER.exists():
-                # Restarting after a game — backup that game's saves
-                try:
-                    last_title = LAST_PLAYED_MARKER.read_text().strip()
-                    LAST_PLAYED_MARKER.unlink()
-                    if last_title:
-                        log.info(f"Post-game backup for '{last_title}'")
-                        self._set_ludusavi_status(LudusaviStatus.BACKING_UP, last_title)
-                        self.saves_service.backup_game_async(last_title)
-                except OSError as e:
-                    log.warning(f"Failed to read last played marker: {e}")
+                # A game was still running when the interface last closed: back
+                # up its saves now
+                self._post_game_backup()
             else:
                 # Fresh open — restore all saves from backup
                 log.info("Fresh launch, restoring all saves")
                 self.saves_service.restore_all_async()
+
+    def _post_game_backup(self):
+        """Back up the saves of the game in LAST_PLAYED_MARKER (and clear it)."""
+        try:
+            last_title = LAST_PLAYED_MARKER.read_text().strip()
+            LAST_PLAYED_MARKER.unlink()
+        except OSError as e:
+            log.warning(f"Failed to read last played marker: {e}")
+            return
+        if last_title and self.saves_service.is_available:
+            log.info(f"Post-game backup for '{last_title}'")
+            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, last_title)
+            self.saves_service.backup_game_async(last_title)
 
     # --- Ludusavi Status ---
 
@@ -305,7 +317,7 @@ class MainWindow(QMainWindow):
     def _load_game_detail(self, game: Game):
         """Load art and save status for the selected game."""
         self.game_detail.set_game(game)
-        self.game_detail.set_game_playable(self._playable(game))
+        self._refresh_play_button()
 
         # Load art
         self.art_service.load_hero(game.id, game.title, game.normalized_title)
@@ -386,11 +398,22 @@ class MainWindow(QMainWindow):
     def _set_installed_games(self, installed: dict[str, list[str]]):
         self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
-        if self._selected_game:
-            self.game_detail.set_game_playable(self._playable(self._selected_game))
+        self._refresh_play_button()
 
     def _playable(self, game: Game) -> bool:
         return game.normalized_title in self._installed_games and _launchable(game)
+
+    def _refresh_play_button(self):
+        """Play: enabled for an installed, launchable game while no game runs;
+        a blue Playing for the game being played."""
+        game = self._selected_game
+        if not game:
+            return
+        running = self.game_runner.running_title
+        self.game_detail.set_game_playable(
+            self._playable(game) and running is None,
+            running=running == game.normalized_title,
+        )
 
     def _open_in_browser(self, game: Game):
         """Web Browser game: a Brave tab; the interface stays open."""
@@ -425,22 +448,32 @@ class MainWindow(QMainWindow):
             # starts a restore/backup, so Play is pressed again once it's done.
             self._resolve_conflict()
             return
-        # Mark dirty + write marker so post-game backup triggers on restart
+        # Mark dirty + write marker: its saves are backed up once it exits (or, if
+        # the interface is closed meanwhile, when it next starts)
         self.saves_service.mark_needs_backup(game.title)
         try:
             LAST_PLAYED_MARKER.write_text(game.title)
         except OSError as e:
             log.warning(f"Failed to write last played marker: {e}")
 
-        # Save focused game now — closeEvent won't fire since launch() exec's
-        try:
-            LAST_FOCUSED_MARKER.write_text(game.normalized_title)
-        except OSError as e:
-            log.warning(f"Failed to write last focused marker: {e}")
-
-        error = launch_game(game.normalized_title, command)
+        error = self.game_runner.start(game.normalized_title, command)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
+
+    def _on_game_started(self, normalized_title: str):
+        # The controller is the game's now; nothing to repaint under it
+        self.navigation.set_suspended(True)
+        self._update_frame_pacer()
+        self._refresh_play_button()
+
+    def _on_game_finished(self, normalized_title: str):
+        self.navigation.set_suspended(False)
+        self._update_frame_pacer()
+        self._refresh_play_button()
+        self._post_game_backup()
+        # Back to the interface (the compositor may not let it take focus)
+        self.raise_()
+        self.activateWindow()
 
     def _on_setup(self, game: Game):
         dialog = SetupDialog(game, self)
@@ -457,7 +490,7 @@ class MainWindow(QMainWindow):
         else:
             self._installed_games.discard(normalized_title)
         if self._selected_game and self._selected_game.normalized_title == normalized_title:
-            self.game_detail.set_game_playable(self._playable(self._selected_game))
+            self._refresh_play_button()
 
     # --- Saves ---
 
@@ -518,7 +551,8 @@ class MainWindow(QMainWindow):
     # --- Cleanup ---
 
     def _update_frame_pacer(self):
-        if self.isFullScreen() and not self.isMinimized():
+        playing = hasattr(self, "game_runner") and self.game_runner.running_title is not None
+        if self.isFullScreen() and not self.isMinimized() and not playing:
             self.frame_pacer.start()
         else:
             self.frame_pacer.stop()

@@ -10,13 +10,13 @@ from PyQt6.QtGui import QColor, QPainter, QPainterPath
 from PyQt6.QtWidgets import QHeaderView
 
 from save.dropbox import SyncStatus
-from ..theme import TEXT
+from ..theme import SYNC_BLUE, TEXT
 from .info_table import CORNER_RADIUS, LIT, NORMAL
 
 # Deep enough for the white header text; None: the header's normal grey
 STATUS_COLORS = {
     SyncStatus.OK: "#2e7d32",       # Green - synced (the Play button's green)
-    SyncStatus.SYNC: "#1e64b4",     # Blue - syncing
+    SyncStatus.SYNC: SYNC_BLUE,     # Blue - syncing
     SyncStatus.PAUSED: "#a8860b",   # Yellow - paused
     SyncStatus.ERROR: "#b03a2e",    # Red - error
     SyncStatus.OFFLINE: None,       # Grey - Dropbox not running

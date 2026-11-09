@@ -111,6 +111,23 @@ SECONDARY_BTN_STYLE_FOCUSED = f"""
 """
 
 
+# The blue of a syncing Dropbox (backup table header) and of the Playing button
+SYNC_BLUE = "#1e64b4"
+
+# Play while its game is running (disabled: it can't be started twice)
+PLAY_BTN_STYLE_RUNNING = f"""
+    QPushButton, QPushButton:disabled {{
+        background-color: {SYNC_BLUE};
+        color: white;
+        border: none;
+        border-radius: 4px;
+        padding: 6px 12px;
+        font-size: 11px;
+        font-weight: bold;
+    }}
+"""
+
+
 def get_play_button_style(configured: bool) -> str:
     return PLAY_BTN_STYLE if configured else PLAY_BTN_STYLE_DISABLED
 
