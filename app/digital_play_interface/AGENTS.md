@@ -40,6 +40,8 @@ video_game_interface/
 ├── play/                                # Game launching and process management
 │   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass); is_installed(), install_storages()
 │   ├── launch.py                        # Subprocess execution
+│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via arch_setup's arch-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
+│   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
 │   ├── list_steam_games.py              # Lists installed Steam games
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / hdd / ehdd / sd, storage_of(path)
@@ -93,6 +95,11 @@ video_game_interface/
 - A game is installed if a folder/ROM named after it is in a game content folder (see `ROOTS` in `play/scan.py`), or its Steam/executable launch config is installed
 - Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders
 - Play is only enabled for installed games; Play on an installed game without launch config opens Setup
+
+### Emulated and Web Browser games (play/emulator.py)
+- games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
+- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones arch_setup installs (config/emulator.toml); launched through its sandboxed `arch-setup-*` wrappers, which expose the ROM folders (Dropbox content, SD_512GB) read-only
+- Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
 
 ### Launch config location
 - All configs in `play/launch.json` (single file)

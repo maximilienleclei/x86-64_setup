@@ -23,7 +23,7 @@ def ui(app):
     from ui.widget.detail import GameDetail
     from ui.widget.sidebar import Sidebar
 
-    games = [Game(id=i, title=t, normalized_title=t.lower(), release_date=f"200{i}", follows=f)
+    games = [Game(id=i, title=t, normalized_title=t.lower(), release_date=f"200{i}", follows=f, system="Windows")
              for i, (t, f) in enumerate([("A", ""), ("B", "A"), ("C", "")])]
     link_series(games)
 

@@ -23,6 +23,7 @@ from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
 from .info_table import InfoTable
 from save.dropbox import SyncStatus
+from play.emulator import uses_setup
 
 
 # Spacing between action buttons, and between the button group / backup / rank table
@@ -413,6 +414,8 @@ class GameDetail(QScrollArea):
 
         self.play_btn.show()
         self.setup_btn.show()
+        # Only Windows games are set up by hand; emulated ones Play straight away
+        self.setup_btn.setEnabled(uses_setup(game.system))
         self.change_cover_btn.show()
         self._update_series_buttons(game)
 
@@ -494,7 +497,8 @@ class GameDetail(QScrollArea):
     # Left from the leftmost button of any row -> back to the game list (from Minimize:
     # to its search box; Right from the search box / filter comes back to Minimize).
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
-    # with Play greyed out, Setup takes its place.
+    # with Play greyed out, Setup takes its place (Change Art when Setup is greyed
+    # out too: emulated games have no Setup).
     # Right from the last main/series button -> backup table -> rank table; Up/Down
     # scroll the focused table; Left goes back (rank -> backup -> that button).
 
@@ -567,8 +571,11 @@ class GameDetail(QScrollArea):
         self._buttons_active = saved
 
     def _first_main_button(self) -> QPushButton:
-        """Play, or Setup when Play is greyed out."""
-        return self.play_btn if self.play_btn.isEnabled() else self.setup_btn
+        """The first of Play / Setup / Change Art that isn't greyed out."""
+        for btn in (self.play_btn, self.setup_btn):
+            if btn.isEnabled():
+                return btn
+        return self.change_cover_btn
 
     def reset_button_focus(self):
         self._buttons_active = True
@@ -592,8 +599,8 @@ class GameDetail(QScrollArea):
             _, _, series = self._rows()
             last_main = self._last_main_btn if self._last_main_btn.isEnabled() else self._first_main_button()
             self._set_focus_button(series[0] if series else last_main)
-        elif btn is self.play_btn and not btn.isEnabled():
-            self._set_focus_button(self.setup_btn)
+        elif btn in (self.play_btn, self.setup_btn) and not btn.isEnabled():
+            self._set_focus_button(self._first_main_button())
 
     def focus_next_button(self) -> bool:
         """Move focus right. Returns False if already at the end."""

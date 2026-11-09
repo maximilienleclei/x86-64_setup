@@ -2,6 +2,7 @@
 
 import logging
 import os
+import subprocess
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QEvent, QThread, QTimer, pyqtSignal
@@ -9,7 +10,13 @@ from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
-from play.config import has_config, is_installed, install_storages, get_incompatible_games, set_scanned
+from play.config import (
+    has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
+    get_install_locations,
+)
+from play.emulator import (
+    is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
+)
 from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
@@ -56,12 +63,25 @@ class _InstalledScanWorker(QThread):
         self.finished.emit(_installed_storages(self._games))
 
 
-def _installed_storages(games) -> dict[str, list[str]]:
-    """Installed games -> the storages (play.scan.STORAGES) they're on."""
-    return {
+def _installed_storages(games, titles=None) -> dict[str, list[str]]:
+    """Installed games -> the storages (play.scan.STORAGES) they're on. Web Browser
+    games are always there (no storage). titles: only check these (else all)."""
+    installed = {
         g.normalized_title: install_storages(g.normalized_title)
-        for g in games if is_installed(g.normalized_title)
+        for g in games
+        if (titles is None or g.normalized_title in titles) and is_installed(g.normalized_title)
     }
+    installed.update({g.normalized_title: [] for g in games if is_web_game(g)})
+    return installed
+
+
+def _launchable(game) -> bool:
+    """The emulator (or browser) to play it is there; Windows games always are."""
+    if is_web_game(game):
+        return browser_command(game.source) is not None
+    if is_emulated(game.system):
+        return unavailable_reason(game.system) is None
+    return True
 
 
 class MainWindow(QMainWindow):
@@ -169,7 +189,7 @@ class MainWindow(QMainWindow):
         # (HDDs may need to spin up)
         cached = install_scan.load_cache()
         set_scanned(cached)
-        self._set_installed_games({t: install_storages(t) for t in cached})
+        self._set_installed_games(_installed_storages(self.games, titles=set(cached)))
         self._installed_worker = _InstalledScanWorker(self.games)
         self._installed_worker.finished.connect(self._set_installed_games)
         self._installed_worker.start()
@@ -285,7 +305,7 @@ class MainWindow(QMainWindow):
     def _load_game_detail(self, game: Game):
         """Load art and save status for the selected game."""
         self.game_detail.set_game(game)
-        self.game_detail.set_game_playable(game.normalized_title in self._installed_games)
+        self.game_detail.set_game_playable(self._playable(game))
 
         # Load art
         self.art_service.load_hero(game.id, game.title, game.normalized_title)
@@ -367,11 +387,36 @@ class MainWindow(QMainWindow):
         self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
         if self._selected_game:
-            self.game_detail.set_game_playable(self._selected_game.normalized_title in self._installed_games)
+            self.game_detail.set_game_playable(self._playable(self._selected_game))
+
+    def _playable(self, game: Game) -> bool:
+        return game.normalized_title in self._installed_games and _launchable(game)
+
+    def _open_in_browser(self, game: Game):
+        """Web Browser game: a Brave tab; the interface stays open."""
+        command = browser_command(game.source)
+        if command is None:
+            QMessageBox.warning(self, "Launch Error", f"Failed to open '{game.name}':\n\nBrave is not installed")
+            return
+        try:
+            subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            QMessageBox.warning(self, "Launch Error", f"Failed to open '{game.name}':\n\n{e}")
 
     def _on_play(self, game: Game):
         """Launch game, writing markers for post-game backup."""
-        if not has_config(game.normalized_title):
+        if is_web_game(game):
+            self._open_in_browser(game)
+            return
+        command = None
+        if is_emulated(game.system):
+            # games.tsv System picks the emulator; it plays the scanned content
+            command, reason = emulator_command(game.system, get_install_locations(game.normalized_title))
+            if command is None:
+                QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{reason}")
+                return
+        elif not has_config(game.normalized_title):
             # Installed but no launch config yet: set it up first
             self._on_setup(game)
             return
@@ -393,7 +438,7 @@ class MainWindow(QMainWindow):
         except OSError as e:
             log.warning(f"Failed to write last focused marker: {e}")
 
-        error = launch_game(game.normalized_title)
+        error = launch_game(game.normalized_title, command)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
 
@@ -412,7 +457,7 @@ class MainWindow(QMainWindow):
         else:
             self._installed_games.discard(normalized_title)
         if self._selected_game and self._selected_game.normalized_title == normalized_title:
-            self.game_detail.set_game_playable(installed)
+            self.game_detail.set_game_playable(self._playable(self._selected_game))
 
     # --- Saves ---
 

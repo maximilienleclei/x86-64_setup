@@ -16,10 +16,10 @@ def app():
 
 
 def _games():
-    first = Game(id=1, title="A", normalized_title="a", release_date="2000")
-    middle = Game(id=2, title="B", normalized_title="b", release_date="2001", follows="A")
-    last = Game(id=3, title="C", normalized_title="c", release_date="2002", follows="B")
-    alone = Game(id=4, title="D", normalized_title="d", release_date="2003")
+    first = Game(id=1, title="A", normalized_title="a", release_date="2000", system="Windows")
+    middle = Game(id=2, title="B", normalized_title="b", release_date="2001", system="Windows", follows="A")
+    last = Game(id=3, title="C", normalized_title="c", release_date="2002", system="Windows", follows="B")
+    alone = Game(id=4, title="D", normalized_title="d", release_date="2003", system="Windows")
     link_series([first, middle, last, alone])
     return first, middle, last, alone
 
@@ -167,7 +167,7 @@ def test_hovering_play_animates_like_focus(detail):
 
 def _with_tables(d, history_rows=30, ranked=True):
     from library.registry import Ranking
-    game = Game(id=9, title="R", normalized_title="r", release_date="2000",
+    game = Game(id=9, title="R", normalized_title="r", release_date="2000", system="Windows",
                 rankings=[Ranking(f"s{i}", i + 1) for i in range(25)] if ranked else [])
     d.set_game(game)
     d.set_game_playable(True)
@@ -204,6 +204,21 @@ def test_right_from_series_row_end_and_back(detail):
     assert d._focused_btn is d.backup_section
     d.focus_prev_button()
     assert d._focused_btn is d.next_title_btn
+
+
+def test_emulated_game_has_no_setup(detail):
+    """Setup greyed out (emulated games Play straight away); focus skips it."""
+    d = detail
+    game = Game(id=5, title="E", normalized_title="e", release_date="1986", system="Mesen")
+    d.set_game(game)
+    d.set_game_playable(True)
+    d.reset_button_focus()
+    assert not d.setup_btn.isEnabled() and d._focused_btn is d.play_btn
+    assert d.focus_next_button() is True and d._focused_btn is d.change_cover_btn
+    d.set_game_playable(False)  # Not installed: neither Play nor Setup
+    assert d._focused_btn is d.change_cover_btn
+    d.reset_button_focus()
+    assert d._focused_btn is d.change_cover_btn
 
 
 def test_empty_tables_are_skipped(detail):

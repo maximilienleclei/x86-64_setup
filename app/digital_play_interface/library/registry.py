@@ -52,6 +52,7 @@ class Game:
     system: str = ""        # games.tsv System column (emulator/platform)
     release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
     follows: str = ""       # games.tsv Follows column: name of the previous title in the series
+    source: str = ""        # games.tsv Source column (a Web Browser game's URL)
     # Series links resolved from `follows` (see link_series)
     previous: "Game | None" = field(default=None, repr=False, compare=False)
     next_titles: list["Game"] = field(default_factory=list, repr=False, compare=False)
@@ -285,6 +286,7 @@ def build_games(
             system=(row.get("System") or "").strip(),
             release_date=(row.get("Date") or "").strip(),
             follows=(row.get("Follows") or "").strip(),
+            source=(row.get("Source") or "").strip(),
         ))
     return games
 

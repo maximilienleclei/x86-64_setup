@@ -4,8 +4,13 @@ from play.config import get_config
 from play.launch import launch
 
 
-def launch_game(normalized_title: str) -> str | None:
-    """Attempt to launch a game. Returns error message on failure, doesn't return on success."""
+def launch_game(normalized_title: str, command: str | None = None) -> str | None:
+    """Attempt to launch a game (by its launch config, or the given command, e.g.
+    an emulator's). Returns error message on failure, doesn't return on success."""
+    if command is not None:
+        launch(normalized_title, command)
+        return "Failed to exec into game"
+
     config = get_config(normalized_title)
     if not config:
         return "Game not configured"

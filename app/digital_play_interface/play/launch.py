@@ -48,13 +48,14 @@ def _start_kill_combo_watcher(game_pid: int):
     os._exit(0)
 
 
-def launch(normalized_title: str) -> bool:
-    """Launch a game by exec'ing into it. Does not return on success."""
-    config = get_config(normalized_title)
-    if not config:
-        return False
-
-    command = config.get_command()
+def launch(normalized_title: str, command: str | None = None) -> bool:
+    """Launch a game by exec'ing into it (its launch config's command, or the
+    given one, e.g. an emulator's). Does not return on success."""
+    if command is None:
+        config = get_config(normalized_title)
+        if not config:
+            return False
+        command = config.get_command()
 
     # Write marker so run.sh restarts the launcher after the game exits
     RESTART_MARKER.touch()
