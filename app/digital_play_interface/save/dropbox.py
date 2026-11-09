@@ -44,7 +44,7 @@ def _parse_status(text: str) -> SyncStatus:
         return SyncStatus.UNKNOWN
     if text.startswith("up to date"):
         return SyncStatus.OK
-    if text.startswith("paused"):
+    if "paused" in text:  # "Paused", "Syncing paused" (checked before the "sync" keywords)
         return SyncStatus.PAUSED
     if "isn't running" in text or "not running" in text:
         return SyncStatus.OFFLINE

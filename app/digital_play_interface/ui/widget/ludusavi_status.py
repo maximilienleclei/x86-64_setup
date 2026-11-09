@@ -39,7 +39,7 @@ STATUS_STYLES = {
 class BackupSection(InfoTable):
     """Save backup table, same format as the rank table (header, rows, scrolling).
 
-    Header: "● Date" | "Backup", the dot showing Dropbox's sync status (dropbox_status.py).
+    Header: "Date" | "Backup", the whole row coloured by Dropbox's sync status (dropbox_status.py).
     Rows: the full status history, newest first. The current status is the top
     row ("Now") when it isn't already the latest history entry; "No backup" is
     never a row (no backup: just the header).
@@ -49,7 +49,7 @@ class BackupSection(InfoTable):
 
     def __init__(self, parent=None):
         super().__init__(["Date", "Backup"], [86, 106], parent)
-        # Dropbox sync status: a dot at the very left of the header
+        # Dropbox sync status: the colour of the whole header row
         self.dropbox_header = DropboxHeader(self)
         self.setHorizontalHeader(self.dropbox_header)
         self._setup_header()

@@ -1,22 +1,26 @@
-"""Dropbox sync status: a dot at the very left of the backup table's header.
+"""Dropbox sync status: the backup table's whole header row is coloured by it.
 
-The saves backed up in that table live in Dropbox; the dot is coloured by the
-Dropbox status and pulses while syncing; hovering the header shows it as text.
+The saves backed up in that table live in Dropbox. Green: synced, blue (pulsing):
+syncing, yellow: paused, red: error, the header's normal grey: Dropbox not
+running (or unknown). Hovering the header shows the status as text.
 """
 
-from PyQt6.QtCore import QRect, Qt
-from PyQt6.QtGui import QBrush, QColor, QPainter
+from PyQt6.QtCore import QRect, QRectF, Qt
+from PyQt6.QtGui import QColor, QPainter, QPainterPath
 from PyQt6.QtWidgets import QHeaderView
 
 from save.dropbox import SyncStatus
+from ..theme import TEXT
+from .info_table import CORNER_RADIUS, LIT, NORMAL
 
+# Deep enough for the white header text; None: the header's normal grey
 STATUS_COLORS = {
-    SyncStatus.OK: "#4CAF50",       # Green - synced
-    SyncStatus.SYNC: "#2196F3",     # Blue - syncing
-    SyncStatus.PAUSED: "#FF9800",   # Orange - paused
-    SyncStatus.ERROR: "#F44336",    # Red - error
-    SyncStatus.OFFLINE: "#9E9E9E",  # Grey - offline
-    SyncStatus.UNKNOWN: "#9E9E9E",  # Grey - unknown
+    SyncStatus.OK: "#2e7d32",       # Green - synced (the Play button's green)
+    SyncStatus.SYNC: "#1e64b4",     # Blue - syncing
+    SyncStatus.PAUSED: "#a8860b",   # Yellow - paused
+    SyncStatus.ERROR: "#b03a2e",    # Red - error
+    SyncStatus.OFFLINE: None,       # Grey - Dropbox not running
+    SyncStatus.UNKNOWN: None,       # Grey - unknown
 }
 
 STATUS_TOOLTIPS = {
@@ -24,18 +28,22 @@ STATUS_TOOLTIPS = {
     SyncStatus.SYNC: "Dropbox: Syncing...",
     SyncStatus.PAUSED: "Dropbox: Paused",
     SyncStatus.ERROR: "Dropbox: Sync Error",
-    SyncStatus.OFFLINE: "Dropbox: Offline",
+    SyncStatus.OFFLINE: "Dropbox: Not running",
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
-DOT_SIZE = 8
 PULSE_INTERVAL_MS = 50
+PULSE_MIN = 0.35  # Opacity of the colour (over the normal grey) at the bottom of a pulse
+
+
+def _rgba(css: str) -> QColor:
+    """'rgba(64, 64, 64, 230)' -> QColor."""
+    r, g, b, a = (int(v) for v in css[css.index("(") + 1:css.index(")")].split(","))
+    return QColor(r, g, b, a)
 
 
 class DropboxHeader(QHeaderView):
-    """Horizontal header with the Dropbox status dot at the very left of the first section."""
-
-    DOT_MARGIN = 6
+    """Horizontal header whose whole row takes the Dropbox status colour."""
 
     def __init__(self, parent=None):
         super().__init__(Qt.Orientation.Horizontal, parent)
@@ -65,24 +73,41 @@ class DropboxHeader(QHeaderView):
     def timerEvent(self, event):
         if event.timerId() != self._pulse_timer_id:
             return super().timerEvent(event)
-        # Pulse between 0.3 and 1.0 opacity while syncing
+        # Pulse between PULSE_MIN and full colour while syncing
         self._pulse_opacity += self._pulse_direction * 0.05
-        if self._pulse_opacity <= 0.3:
-            self._pulse_opacity, self._pulse_direction = 0.3, 1
+        if self._pulse_opacity <= PULSE_MIN:
+            self._pulse_opacity, self._pulse_direction = PULSE_MIN, 1
         elif self._pulse_opacity >= 1.0:
             self._pulse_opacity, self._pulse_direction = 1.0, -1
         self.viewport().update()
 
     def paintSection(self, painter: QPainter, rect: QRect, index: int):
-        super().paintSection(painter, rect, index)
-        if index != 0:
-            return
+        """The normal header background, the status colour over it, then the title.
+        The row's top corners are rounded like the buttons (as in info_table)."""
+        table = self.parentWidget()
+        lit = getattr(table, "lit", False)
         painter.save()
-        color = QColor(STATUS_COLORS.get(self._status, "#9E9E9E"))
-        if self._status == SyncStatus.SYNC:
-            color.setAlphaF(self._pulse_opacity)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(color))
-        painter.drawEllipse(rect.left() + self.DOT_MARGIN, rect.center().y() - DOT_SIZE // 2 + 1, DOT_SIZE, DOT_SIZE)
+
+        row = QRectF(self.viewport().rect())
+        path = QPainterPath()
+        path.addRoundedRect(row.adjusted(0, 0, 0, CORNER_RADIUS), CORNER_RADIUS, CORNER_RADIUS)
+        painter.setClipPath(path)
+        painter.setClipRect(rect, Qt.ClipOperation.IntersectClip)
+
+        painter.fillRect(rect, _rgba((LIT if lit else NORMAL)[0]))
+        css = STATUS_COLORS.get(self._status)
+        if css:
+            color = QColor(css)
+            if lit:
+                color = color.lighter(120)
+            color.setAlphaF(self._pulse_opacity if self._status == SyncStatus.SYNC else 1.0)
+            painter.fillRect(rect, color)
+
+        font = self.font()
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor(TEXT))
+        text = self.model().headerData(index, self.orientation(), Qt.ItemDataRole.DisplayRole)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(text or ""))
         painter.restore()

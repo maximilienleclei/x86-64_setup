@@ -50,6 +50,7 @@ video_game_interface/
 ├── save/                                # Save backup/restore and cross-machine sync
 │   ├── ludusavi.py                      # Ludusavi CLI wrapper
 │   ├── dropbox.py                       # Dropbox sync status (daemon command socket)
+│   ├── dropbox_test.py
 │   ├── session.py                       # Save conflict detection
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
@@ -62,8 +63,8 @@ video_game_interface/
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (headers as tall as the buttons, top corners rounded like them; grow to content, scroll, lit like a focused button when focused or hovered)
 │   │   ├── rank_table.py                # Ranking table display (always shown; no rankings: header only)
-│   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (no backup: header only, no "No backup" row) (Dropbox status in its header; a save conflict is resolved on Play)
-│   │   ├── dropbox_status.py            # Dropbox sync status dot, drawn at the very left of the backup table's header
+│   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (no backup: header only, no "No backup" row) (Dropbox status = its header row's colour; a save conflict is resolved on Play)
+│   │   ├── dropbox_status.py            # Dropbox sync status: colours the backup table's whole header row (green synced, pulsing blue syncing, yellow paused, red error, normal grey not running)
 │   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art dialog is open
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
