@@ -37,8 +37,8 @@ STORAGE_GAP = 3  # Between the icon and the squares
 NAME_END_PADDING = 8  # After the longest name
 NAME_MAX_WIDTH = 260  # Name column width cap; longer names are elided, and scroll when selected
 MARQUEE_SPEED = 40  # px/s
-MARQUEE_START_PAUSE_MS = 300  # Still before each scroll starts...
-MARQUEE_END_PAUSE_MS = 1200  # ...and once it reaches the end
+MARQUEE_START_PAUSE_MS = 300  # Still once selected, then loops without stopping
+MARQUEE_GAP = 40  # px between the end of the name and its next copy
 MARQUEE_FRAME_MS = 16
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
 FIELD_WIDTH_SHARE = 0.575  # Search box and filter width, fraction of their row (half, +15%)
@@ -184,12 +184,14 @@ class GameItemDelegate(QStyledItemDelegate):
         text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
         text_width = painter.fontMetrics().horizontalAdvance(text)
         if game.id == self.marquee_game_id and text_width > text_rect.width():
-            # Scrolling name: full text, shifted left and clipped to the name column
+            # Scrolling name: full text shifted left, followed by a copy of itself
+            # (seamless loop), clipped to the name column
             painter.setClipRect(text_rect)
-            painter.drawText(
-                QRect(text_x - self.marquee_offset, rect.top(), text_width + 1, rect.height()),
-                Qt.AlignmentFlag.AlignVCenter, text,
-            )
+            for x in (text_x - self.marquee_offset, text_x - self.marquee_offset + text_width + MARQUEE_GAP):
+                painter.drawText(
+                    QRect(x, rect.top(), text_width + 1, rect.height()),
+                    Qt.AlignmentFlag.AlignVCenter, text,
+                )
         else:
             text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, text_rect.width())
             painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
@@ -299,7 +301,7 @@ class Sidebar(QFrame):
         self._marquee_timer.setInterval(MARQUEE_FRAME_MS)
         self._marquee_timer.timeout.connect(self._step_marquee)
         self._marquee_clock = QElapsedTimer()
-        self._marquee_overflow = 0  # px the selected name is wider than its column
+        self._marquee_period = 0  # px scrolled per loop (name + gap)
 
         # Scrollbar on the left: the list's own (right-hand) one is hidden and this
         # one mirrors it
@@ -563,19 +565,18 @@ class Sidebar(QFrame):
             metrics = self.game_list.fontMetrics()
             # Same name column width as GameItemDelegate.paint (rect.right() - text_x)
             column = self.game_list.viewport().width() - 1 - GameItemDelegate.name_offset(metrics)
-            self._marquee_overflow = metrics.horizontalAdvance(game.name) - column
-            if self._marquee_overflow > 0:
+            name_width = metrics.horizontalAdvance(game.name)
+            self._marquee_period = name_width + MARQUEE_GAP
+            if name_width > column:
                 delegate.marquee_game_id = game.id
                 self._marquee_clock.start()
                 self._marquee_timer.start()
         self.game_list.viewport().update()
 
     def _step_marquee(self):
-        """Pause at the start, scroll to the end, pause, jump back; repeat."""
-        travel_ms = self._marquee_overflow * 1000 / MARQUEE_SPEED
-        cycle_ms = MARQUEE_START_PAUSE_MS + travel_ms + MARQUEE_END_PAUSE_MS
-        t = self._marquee_clock.elapsed() % cycle_ms - MARQUEE_START_PAUSE_MS
-        offset = round(min(max(t, 0), travel_ms) * MARQUEE_SPEED / 1000)
+        """Short pause, then scroll left forever (the name's copy follows it in)."""
+        t = max(self._marquee_clock.elapsed() - MARQUEE_START_PAUSE_MS, 0)
+        offset = round(t * MARQUEE_SPEED / 1000) % self._marquee_period
         delegate = self._delegate()
         if offset != delegate.marquee_offset:
             delegate.marquee_offset = offset
