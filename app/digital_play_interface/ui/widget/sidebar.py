@@ -37,7 +37,8 @@ STORAGE_GAP = 3  # Between the icon and the squares
 NAME_END_PADDING = 8  # After the longest name
 NAME_MAX_WIDTH = 260  # Name column width cap; longer names are elided, and scroll when selected
 MARQUEE_SPEED = 40  # px/s
-MARQUEE_PAUSE_MS = 1200  # Still at the start and at the end of each scroll
+MARQUEE_START_PAUSE_MS = 300  # Still before each scroll starts...
+MARQUEE_END_PAUSE_MS = 1200  # ...and once it reaches the end
 MARQUEE_FRAME_MS = 16
 LIST_LEFT_MARGIN = 3  # Window edge -> list scrollbar (its handle has a 2px margin of its own)
 FIELD_WIDTH_SHARE = 0.575  # Search box and filter width, fraction of their row (half, +15%)
@@ -572,8 +573,8 @@ class Sidebar(QFrame):
     def _step_marquee(self):
         """Pause at the start, scroll to the end, pause, jump back; repeat."""
         travel_ms = self._marquee_overflow * 1000 / MARQUEE_SPEED
-        cycle_ms = 2 * MARQUEE_PAUSE_MS + travel_ms
-        t = self._marquee_clock.elapsed() % cycle_ms - MARQUEE_PAUSE_MS
+        cycle_ms = MARQUEE_START_PAUSE_MS + travel_ms + MARQUEE_END_PAUSE_MS
+        t = self._marquee_clock.elapsed() % cycle_ms - MARQUEE_START_PAUSE_MS
         offset = round(min(max(t, 0), travel_ms) * MARQUEE_SPEED / 1000)
         delegate = self._delegate()
         if offset != delegate.marquee_offset:
