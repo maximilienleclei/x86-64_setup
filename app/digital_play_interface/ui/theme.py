@@ -19,11 +19,11 @@ BORDER = "#383838"
 
 # Install storage squares in the sidebar (play.scan.STORAGES labels)
 STORAGE_COLORS = {
-    "main": "#8b1a1a",  # Dark red
-    "nvme": "#1e6b1e",  # Dark green
-    "hdd": "#5e2a84",   # Dark purple
-    "ehdd": "#1f3a8a",  # Dark blue
-    "sd": "#b35900",    # Dark orange
+    "main": "#c83232",  # Red
+    "nvme": "#34a534",  # Green
+    "hdd": "#9b5ad2",   # Purple
+    "ehdd": "#4a78e8",  # Blue
+    "sd": "#e8821a",    # Orange
 }
 
 # Card/grid dimensions
