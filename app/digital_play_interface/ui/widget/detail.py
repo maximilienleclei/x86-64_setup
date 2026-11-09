@@ -226,15 +226,24 @@ class GameDetail(QScrollArea):
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
 
-        # Each row's buttons equally wide: as wide as its widest icon and text
-        # (no gaps to spare in a 1280px-wide window with the monospace font)
-        for row in ((self.play_btn, self.setup_btn, self.change_cover_btn),
-                    (self.prev_title_btn, self.next_title_btn)):
-            for btn in row:
-                btn.ensurePolished()
-            width = max(btn.sizeHint().width() for btn in row)
-            for btn in row:
-                btn.setFixedWidth(width)
+        # Play/Setup/Change Art equally wide, as wide as the widest icon and text
+        # (no gaps to spare in a 1280px-wide window with the monospace font);
+        # Previous/Next Title split that row's span between them
+        main_row = (self.play_btn, self.setup_btn, self.change_cover_btn)
+        series = (self.prev_title_btn, self.next_title_btn)
+        for btn in main_row + series:
+            btn.ensurePolished()
+        width = max(btn.sizeHint().width() for btn in main_row)
+        for btn in main_row:
+            btn.setFixedWidth(width)
+        span = len(main_row) * width + (len(main_row) - 1) * BUTTON_SPACING
+        series_width = max(
+            (span - BUTTON_SPACING) // 2,
+            max(btn.sizeHint().width() for btn in series),
+        )
+        self.prev_title_btn.setFixedWidth(series_width)
+        # Odd span: Next Title takes the extra pixel, so both rows end level
+        self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - series_width, series_width))
 
 
 
