@@ -136,6 +136,21 @@ class SetupDialog(QDialog):
         self.save_btn.clicked.connect(self._on_save)
         btn_layout.addWidget(self.save_btn)
 
+        # Cancel the same size as Save (same padding and bold text, then equal widths)
+        self.cancel_btn.setStyleSheet("""
+            QPushButton {
+                border: none;
+                border-radius: 4px;
+                padding: 10px 20px;
+                font-weight: bold;
+            }
+        """)
+        for btn in (self.cancel_btn, self.save_btn):
+            btn.ensurePolished()
+        width = max(self.cancel_btn.sizeHint().width(), self.save_btn.sizeHint().width())
+        for btn in (self.cancel_btn, self.save_btn):
+            btn.setFixedWidth(width)
+
         layout.addLayout(btn_layout)
         self._on_type_changed(0)
 
