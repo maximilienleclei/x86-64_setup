@@ -226,12 +226,15 @@ class GameDetail(QScrollArea):
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
 
-        # Each button exactly as wide as its icon and text (no gaps to spare
-        # in a 1280px-wide window with the monospace font)
-        for btn in (self.play_btn, self.setup_btn, self.change_cover_btn,
-                    self.prev_title_btn, self.next_title_btn):
-            btn.ensurePolished()
-            btn.setFixedWidth(btn.sizeHint().width())
+        # Each row's buttons equally wide: as wide as its widest icon and text
+        # (no gaps to spare in a 1280px-wide window with the monospace font)
+        for row in ((self.play_btn, self.setup_btn, self.change_cover_btn),
+                    (self.prev_title_btn, self.next_title_btn)):
+            for btn in row:
+                btn.ensurePolished()
+            width = max(btn.sizeHint().width() for btn in row)
+            for btn in row:
+                btn.setFixedWidth(width)
 
 
 
