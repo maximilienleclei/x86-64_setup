@@ -104,6 +104,7 @@ def test_left_edges_return_false_for_game_list(detail):
     d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
     assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is False  # -> game list
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")])
     d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is True
     assert d._focused_btn is d.backup_section  # Right from the row's end -> backup table
 
@@ -193,12 +194,23 @@ def test_right_from_series_row_end_and_back(detail):
     d = detail
     first, middle, last, _ = _games()
     _start(d, middle)
-    d.backup_section.set_history([])
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")])
     d._set_focus_button(d.next_title_btn)
     d.focus_next_button()
     assert d._focused_btn is d.backup_section
     d.focus_prev_button()
     assert d._focused_btn is d.next_title_btn
+
+
+def test_empty_tables_are_skipped(detail):
+    """No backup and no rankings: both tables show just their header and can't be focused."""
+    d = detail
+    _start(d, _games()[3])
+    d.backup_section.set_history([])
+    assert d.backup_section.rowCount() == 0 and d.rankings_table.rowCount() == 0
+    assert d.backup_section.isVisible() and d.rankings_table.isVisible()
+    d._set_focus_button(d.change_cover_btn)
+    assert d.focus_next_button() is False
 
 
 def test_up_down_scroll_the_focused_table(detail):
