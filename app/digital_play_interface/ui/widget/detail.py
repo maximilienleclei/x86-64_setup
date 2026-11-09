@@ -487,9 +487,10 @@ class GameDetail(QScrollArea):
     #   series:  Previous Title  Next Title
     # Up from main -> Minimize; down from the window row -> rank table (backup if no
     # rankings; Change Art if neither); Up at the top of a table -> Minimize.
-    # Down from Play -> Previous Title (else Next Title); from Setup/Change Art ->
+    # Down from Play/Setup -> Previous Title (else Next Title); from Change Art ->
     # Next Title (else Previous Title); greyed-out titles are skipped.
-    # Up from Previous Title -> Play, from Next Title -> Setup.
+    # Up from Previous Title -> Play, from Next Title -> Change Art.
+    # Up from the top of the rank table -> Close (the backup table -> Minimize).
     # Left from the leftmost button of any row -> back to the game list (from Minimize:
     # to its search box; Right from the search box / filter comes back to Minimize).
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
@@ -672,7 +673,7 @@ class GameDetail(QScrollArea):
             return True
         if btn in main:
             # No previous/next title (both greyed out): nothing below
-            target = self._series_target(prefer_next=btn is not self.play_btn)
+            target = self._series_target(prefer_next=btn is self.change_cover_btn)
             if target is not None:
                 self._set_focus_button(target)
                 return True
@@ -686,13 +687,15 @@ class GameDetail(QScrollArea):
             if table.verticalScrollBar().value() > 0:
                 table.scroll_rows(-1)
             elif window:
-                self._set_focus_button(window[0])  # Already at the top: up to the window buttons
+                # Already at the top: up to the window buttons (the rank table is
+                # under Close, at the far right)
+                self._set_focus_button(window[-1] if table is self.rankings_table else window[0])
             return True
         btn = self._focused_btn
         if btn is self.prev_title_btn:
             self._set_focus_button(self._first_main_button())
         elif btn is self.next_title_btn:
-            self._set_focus_button(self.setup_btn)
+            self._set_focus_button(self.change_cover_btn)
         elif btn in main and window:
             self._set_focus_button(window[0])
         else:

@@ -73,6 +73,9 @@ def test_up_at_top_of_table_goes_to_window_buttons(detail):
     d.focus_up()  # Scrolls back to the top first
     assert d._focused_btn is d.rankings_table
     d.focus_up()
+    assert d._focused_btn is d.window_btns[-1]  # Close: the rank table is under it
+    d._set_focus_button(d.backup_section)
+    d.focus_up()
     assert d._focused_btn is d.window_btns[0]
 
 
@@ -81,19 +84,20 @@ def test_down_into_series_row_prefers_and_skips_greyed(detail):
     first, middle, last, alone = _games()
     _start(d, middle)  # both enabled
     d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
-    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
     _start(d, first)  # only next
     d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
     _start(d, last)  # only previous
-    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
 
 
 def test_up_from_series_row(detail):
     d = detail
     _start(d, _games()[1])
     d._set_focus_button(d.prev_title_btn); d.focus_up(); assert d._focused_btn is d.play_btn
-    d._set_focus_button(d.next_title_btn); d.focus_up(); assert d._focused_btn is d.setup_btn
+    d._set_focus_button(d.next_title_btn); d.focus_up(); assert d._focused_btn is d.change_cover_btn
 
 
 def test_left_edges_return_false_for_game_list(detail):
