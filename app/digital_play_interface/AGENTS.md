@@ -61,8 +61,8 @@ video_game_interface/
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (headers as tall as the buttons, top corners rounded like them; grow to content, scroll, lit like a focused button when focused or hovered)
-│   │   ├── rank_table.py                # Ranking table display
-│   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
+│   │   ├── rank_table.py                # Ranking table display (always shown; no rankings: header only)
+│   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (no backup: header only, no "No backup" row) (Dropbox status in its header; a save conflict is resolved on Play)
 │   │   ├── dropbox_status.py            # Dropbox sync status dot, drawn at the very left of the backup table's header
 │   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art dialog is open
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)

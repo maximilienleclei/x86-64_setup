@@ -12,7 +12,8 @@ from .info_table import InfoTable
 class RankingsTable(InfoTable):
     """Table displaying game rankings across all sources.
 
-    Columns: Rank, Change, Source (in that order).
+    Columns: Rank, Change, Source (in that order). A game without rankings
+    gets just the header.
     """
 
     def __init__(self, parent=None):
@@ -22,8 +23,7 @@ class RankingsTable(InfoTable):
         self.setRowCount(0)
 
         if not game or not game.rankings:
-            self.setMinimumHeight(0)
-            self.setMaximumHeight(0)
+            self._update_height()  # Header only
             return
 
         # Sort by rank, putting fallen-off games (-1) at the bottom

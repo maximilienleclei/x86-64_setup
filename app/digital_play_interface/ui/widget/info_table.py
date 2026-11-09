@@ -121,13 +121,14 @@ class InfoTable(QTableWidget):
     # --- size ---
 
     def _update_height(self):
-        """Allow growing up to the full content height; scroll below that."""
+        """Allow growing up to the full content height; scroll below that.
+        Without rows, just the header is shown."""
+        header_height = self.horizontalHeader().height()
         if self.rowCount() == 0:
-            self.setMinimumHeight(0)
-            self.setMaximumHeight(0)
+            self.setFixedHeight(header_height)
+            self._update_width()
             return
 
-        header_height = self.horizontalHeader().height()
         row_height = self.rowHeight(0)
         rows = self.rowCount()
         self.setMaximumHeight(header_height + row_height * rows)

@@ -533,7 +533,7 @@ class GameDetail(QScrollArea):
         return True
 
     def _tables(self) -> list[InfoTable]:
-        """Focusable tables, left to right (an empty rank table is hidden)."""
+        """Focusable tables, left to right (an empty one, just its header, is skipped)."""
         return [t for t in (self.backup_section, self.rankings_table) if t.rowCount() > 0]
 
     def _set_focus_button(self, btn):

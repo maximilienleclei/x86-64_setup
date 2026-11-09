@@ -41,7 +41,8 @@ class BackupSection(InfoTable):
 
     Header: "● Date" | "Backup", the dot showing Dropbox's sync status (dropbox_status.py).
     Rows: the full status history, newest first. The current status is the top
-    row ("Now") when it isn't already the latest history entry (e.g. No backup).
+    row ("Now") when it isn't already the latest history entry; "No backup" is
+    never a row (no backup: just the header).
     Information only: a save conflict is resolved when pressing Play; a failed
     backup is retried after the game is next played.
     """
@@ -83,7 +84,7 @@ class BackupSection(InfoTable):
     def _update_display(self):
         _, current = STATUS_STYLES[self._status]
         rows = [(self._format_timestamp(ts), text) for ts, text in reversed(self._history)]
-        if not rows or rows[0][1] != current:
+        if self._status != LudusaviStatus.NO_BACKUP and (not rows or rows[0][1] != current):
             rows.insert(0, ("Now", current))
 
         status_colors = {t: c for c, t in STATUS_STYLES.values()}
