@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QComboBox, QPushButton, QFileDialog, QFormLayout,
@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 
 from library import Game
 from play.config import LaunchConfig, LaunchType, get_config, set_config, remove_config
-from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT
+from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT, BORDER
 
 
 def find_available_proton_versions() -> list[str]:
@@ -63,6 +63,8 @@ class SetupDialog(QDialog):
         self._existing_config = get_config(game.normalized_title)
 
         self.setWindowTitle(f"Setup: {game.name}")
+        # No title bar, like Change Art (the window behind is blurred while it's open)
+        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setMinimumWidth(500)
         self.setModal(True)
 
@@ -219,6 +221,7 @@ class SetupDialog(QDialog):
             QDialog {{
                 background-color: {BACKGROUND};
                 color: {TEXT};
+                border: 1px solid {BORDER};
             }}
             QGroupBox {{
                 background-color: {BACKGROUND_LIGHT};

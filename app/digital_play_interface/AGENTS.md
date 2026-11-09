@@ -55,7 +55,7 @@ video_game_interface/
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
-│   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting; art_picker_nav_test.py
+│   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting (Setup; frameless, window blurred behind it like art_picker); art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name, names capped at NAME_MAX_WIDTH (not resizable; longer names are elided, and the selected one scrolls horizontally in an endless loop, marquee-style, at the screen refresh rate with sub-pixel positions); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art, with Previous Title/Next Title on a row below; Play/Setup/Change Art equally wide, Previous/Next Title split their span; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title; Up: Previous Title -> Play, Next Title -> Change Art; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table (Up from its top -> Close)
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
@@ -65,7 +65,7 @@ video_game_interface/
 │   │   ├── rank_table.py                # Ranking table display (always shown; no rankings: header only)
 │   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (no backup: header only, no "No backup" row) (Dropbox status = its header row's colour; a save conflict is resolved on Play)
 │   │   ├── dropbox_status.py            # Dropbox sync status: colours the backup table's whole header row (green synced, pulsing blue syncing, yellow paused, red error, normal grey not running)
-│   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art dialog is open
+│   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art or Setup dialog is open
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)

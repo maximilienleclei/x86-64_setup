@@ -337,6 +337,10 @@ class MainWindow(QMainWindow):
         dialog.hero_selected.connect(lambda p: self._on_hero_changed(game.id, p))
         dialog.icon_selected.connect(lambda p: self._on_icon_changed(game.id, p))
         dialog.logo_selected.connect(lambda p: self._on_logo_changed(game.id, p))
+        self._exec_blurred(dialog)
+
+    def _exec_blurred(self, dialog):
+        """Run a (frameless) dialog over a blurred snapshot of the window."""
         overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
         try:
             dialog.exec()
@@ -396,7 +400,7 @@ class MainWindow(QMainWindow):
     def _on_setup(self, game: Game):
         dialog = SetupDialog(game, self)
         dialog.config_saved.connect(self._on_config_saved)
-        dialog.exec()
+        self._exec_blurred(dialog)
 
     def _on_config_saved(self, normalized_title: str, config):
         is_configured = config is not None
