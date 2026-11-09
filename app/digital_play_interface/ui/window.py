@@ -209,6 +209,7 @@ class MainWindow(QMainWindow):
         self.art_service.hero_loaded.connect(self._on_hero_loaded)
         self.art_service.icon_loaded.connect(self._on_icon_loaded)
         self.art_service.logo_loaded.connect(self._on_logo_loaded)
+        self.art_service.grid_loaded.connect(self._on_grid_loaded)
 
         # Saves service
         self.saves_service.backup_finished.connect(self._on_backup_finished)
@@ -290,6 +291,7 @@ class MainWindow(QMainWindow):
         # Load art
         self.art_service.load_hero(game.id, game.title, game.normalized_title)
         self.art_service.load_logo(game.id, game.title, game.normalized_title)
+        self.art_service.load_grid(game.id, game.title, game.normalized_title)
 
         # Check save status (instant — uses session system, no subprocess)
         self._conflict_info = None
@@ -328,6 +330,10 @@ class MainWindow(QMainWindow):
         if self._selected_game and self._selected_game.id == game_id:
             self.game_detail.set_logo(pixmap)
 
+    def _on_grid_loaded(self, game_id: int, pixmap: QPixmap):
+        if self._selected_game and self._selected_game.id == game_id:
+            self.game_detail.set_grid(pixmap)
+
     def _on_visible_games(self, games: list[Game]):
         for game in games:
             self.art_service.load_icon(game.id, game.title, game.normalized_title)
@@ -337,6 +343,7 @@ class MainWindow(QMainWindow):
         dialog.hero_selected.connect(lambda p: self._on_hero_changed(game.id, p))
         dialog.icon_selected.connect(lambda p: self._on_icon_changed(game.id, p))
         dialog.logo_selected.connect(lambda p: self._on_logo_changed(game.id, p))
+        dialog.grid_selected.connect(lambda p: self._on_grid_changed(game.id, p))
         overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
         try:
             dialog.exec()
@@ -351,6 +358,11 @@ class MainWindow(QMainWindow):
     def _on_icon_changed(self, game_id: int, pixmap: QPixmap):
         self.art_service.update_icon(game_id, pixmap)
         self.sidebar.set_game_icon(game_id, pixmap)
+
+    def _on_grid_changed(self, game_id: int, pixmap: QPixmap):
+        self.art_service.update_grid(game_id, pixmap)
+        if self._selected_game and self._selected_game.id == game_id:
+            self.game_detail.set_grid(pixmap)
 
     def _on_logo_changed(self, game_id: int, pixmap: QPixmap):
         self.art_service.update_logo(game_id, pixmap)

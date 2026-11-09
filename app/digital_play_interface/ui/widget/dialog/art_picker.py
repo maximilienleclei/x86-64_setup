@@ -1,4 +1,4 @@
-"""Art picker dialog for selecting hero banners, icons, and logos."""
+"""Art picker dialog for selecting hero banners, icons, logos, and grids (vertical box art)."""
 
 import hashlib
 from enum import Enum, auto
@@ -15,7 +15,7 @@ from library import Game
 from ...input.gamepad import GamepadAction
 from ...interface.background import BackgroundWorker
 from ...interface.image import icon_pixel_size, load_pixmap_from_data
-from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
+from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, GRIDS_DIR, ART_PARAMS, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT, BORDER,
@@ -31,7 +31,7 @@ class ArtFetchThread(BackgroundWorker):
     def __init__(self, game_title: str, art_type: str, parent=None):
         super().__init__(parent)
         self.game_title = game_title
-        self.art_type = art_type  # "heroes", "icons", or "logos"
+        self.art_type = art_type  # "heroes", "icons", "logos", or "grids"
 
     def run(self):
         import requests
@@ -56,7 +56,7 @@ class ArtFetchThread(BackgroundWorker):
 
             # Get art
             art_url = f"https://www.steamgriddb.com/api/v2/{self.art_type}/game/{sgdb_game_id}"
-            params = {"types": "static,animated"}
+            params = {"types": "static,animated", **ART_PARAMS.get(self.art_type, {})}
             response = requests.get(art_url, headers=headers, params=params, timeout=10)
 
             if response.status_code != 200:
@@ -288,6 +288,8 @@ class ArtTab(QWidget):
                     path = COVERS_DIR / f"{hash_name}.jpg"
                 elif self.art_type == "icons":
                     path = ICONS_DIR / f"{hash_name}.png"
+                elif self.art_type == "grids":
+                    path = GRIDS_DIR / f"{hash_name}.png"
                 else:
                     path = LOGOS_DIR / f"{hash_name}.png"
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -335,6 +337,7 @@ class ArtPickerDialog(QDialog):
     hero_selected = pyqtSignal(QPixmap)
     icon_selected = pyqtSignal(QPixmap)
     logo_selected = pyqtSignal(QPixmap)
+    grid_selected = pyqtSignal(QPixmap)
 
     def __init__(self, game: Game, parent=None):
         super().__init__(parent)
@@ -414,6 +417,10 @@ class ArtPickerDialog(QDialog):
         self.logo_tab.art_confirmed.connect(self._on_art_confirmed)
         self.tabs.addTab(self.logo_tab, "Logos")
 
+        self.grid_tab = ArtTab(self.game, "grids", 120, 180, 4)
+        self.grid_tab.art_confirmed.connect(self._on_art_confirmed)
+        self.tabs.addTab(self.grid_tab, "Grids")
+
         layout.addWidget(self.tabs)
         for tab in self._tabs():
             tab.confirm_btn.setAutoDefault(False)
@@ -434,7 +441,7 @@ class ArtPickerDialog(QDialog):
         self.setFocus()
 
     def _tabs(self) -> list[ArtTab]:
-        return [self.hero_tab, self.icon_tab, self.logo_tab]
+        return [self.hero_tab, self.icon_tab, self.logo_tab, self.grid_tab]
 
     # --- controller / keyboard navigation ---
 
@@ -586,17 +593,15 @@ class ArtPickerDialog(QDialog):
     def _start_fetch(self):
         existing_alias = get_alias(self.game.normalized_title)
         search_term = existing_alias if existing_alias else None
-        self.hero_tab.start_fetch(search_term)
-        self.icon_tab.start_fetch(search_term)
-        self.logo_tab.start_fetch(search_term)
+        for tab in self._tabs():
+            tab.start_fetch(search_term)
 
     def _on_search(self):
         search_term = self.search_input.text().strip()
         if not search_term:
             return
-        self.hero_tab.search_with_title(search_term)
-        self.icon_tab.search_with_title(search_term)
-        self.logo_tab.search_with_title(search_term)
+        for tab in self._tabs():
+            tab.search_with_title(search_term)
 
     def _on_art_confirmed(self, pixmap: QPixmap, art_type: str, search_term: str):
         # Save alias if search term differs from game title
@@ -607,6 +612,8 @@ class ArtPickerDialog(QDialog):
             self.hero_selected.emit(pixmap)
         elif art_type == "icons":
             self.icon_selected.emit(pixmap)
+        elif art_type == "grids":
+            self.grid_selected.emit(pixmap)
         else:
             self.logo_selected.emit(pixmap)
 
