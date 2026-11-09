@@ -57,16 +57,19 @@ class AppSetupWrapperTests(unittest.TestCase):
             'retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"',
             wrapper,
         )
-        self.assertIn(
-            'content_path="/home/max/cloud/Dropbox/consume/play/digital/content"',
-            wrapper,
-        )
+        self.assertIn('"/home/max/cloud/Dropbox/consume/play/digital/content"', wrapper)
+        self.assertIn('"/home/max/mnt/SD_512GB"', wrapper)
         self.assertIn(
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
             wrapper,
         )
-        self.assertIn('if [ ! -d "$retroarch_data" ]; then', wrapper)
-        self.assertIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
+        self.assertIn('for shared_dir in saves states; do', wrapper)
+        self.assertIn(
+            'data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")',
+            wrapper,
+        )
+        self.assertNotIn('--bind "$retroarch_data" "$retroarch_data"', wrapper)
+        self.assertIn('"${data_binds[@]}"', wrapper)
         self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', wrapper)
         self.assertIn('"${content_binds[@]}"', wrapper)
         self.assertIn('WAYLAND_DISPLAY "__retroarch_x11_only__"', wrapper)

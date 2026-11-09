@@ -152,45 +152,90 @@ class AppSetupPathTests(unittest.TestCase):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
 
-    def test_retroarch_data_is_linked_to_shared_dropbox_directory(self) -> None:
+    def test_retroarch_links_only_saves_and_states_to_dropbox(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
 
-            with patch.object(app_data, "user_home", return_value=home):
+            with patch.object(app_data, "user_home", return_value=home), \
+                    patch.object(app_data, "chroot") as chroot:
                 app_data._setup_retroarch("max")
 
-            app_data_path = home / "app/RetroArch/.config/retroarch"
-            expected_target = Path(
-                "/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
-            )
-            self.assertTrue(app_data_path.is_symlink())
-            self.assertEqual(app_data_path.readlink(), expected_target)
-            self.assertTrue(
-                (home / "cloud/Dropbox/consume/play/digital/self/RetroArch").is_dir()
+            local = home / "app/RetroArch/.config/retroarch"
+            target = Path("/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch")
+            self.assertTrue(local.is_dir())
+            self.assertFalse(local.is_symlink())
+            for name in ("saves", "states"):
+                self.assertEqual((local / name).readlink(), target / name)
+                self.assertTrue((home / app_data._RETROARCH_DATA_RELATIVE_PATH / name).is_dir())
+            self.assertEqual(sorted(p.name for p in local.iterdir()), ["saves", "states"])
+            chroot.assert_called_once_with(
+                "chown -R max:max /home/max/app/RetroArch/.config/retroarch"
             )
 
-    def test_retroarch_migration_preserves_conflicts_and_local_backup(self) -> None:
+    def test_retroarch_migrates_whole_dir_symlink_to_local_config(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            local = home / "app/RetroArch/.config/retroarch"
+            shared = home / app_data._RETROARCH_DATA_RELATIVE_PATH
+            (shared / "saves").mkdir(parents=True)
+            (shared / "playlists").mkdir()
+            (shared / "retroarch.cfg").write_text("shared settings")
+            (shared / "playlists/a.lpl").write_text("playlist")
+            (shared / "saves/game.srm").write_text("save")
+            local.parent.mkdir(parents=True)
+            local.symlink_to(
+                Path("/home/max") / app_data._RETROARCH_DATA_RELATIVE_PATH,
+                target_is_directory=True,
+            )
+
+            with patch.object(app_data, "user_home", return_value=home), \
+                    patch.object(app_data, "chroot"):
+                app_data._setup_retroarch("max")
+                app_data._setup_retroarch("max")
+
+            self.assertFalse(local.is_symlink())
+            self.assertEqual((local / "retroarch.cfg").read_text(), "shared settings")
+            self.assertEqual((local / "playlists/a.lpl").read_text(), "playlist")
+            self.assertTrue((local / "saves").is_symlink())
+            self.assertTrue((local / "states").is_symlink())
+            self.assertEqual((shared / "saves/game.srm").read_text(), "save")
+
+    def test_retroarch_rejects_unexpected_config_symlink(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home/max"
+            local = home / "app/RetroArch/.config/retroarch"
+            local.parent.mkdir(parents=True)
+            local.symlink_to("/elsewhere", target_is_directory=True)
+            with patch.object(app_data, "user_home", return_value=home), \
+                    patch.object(app_data, "chroot"):
+                with self.assertRaises(RuntimeError):
+                    app_data._setup_retroarch("max")
+
+    def test_retroarch_merges_local_saves_and_keeps_backup(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             local = home / "app/RetroArch/.config/retroarch"
             shared = home / app_data._RETROARCH_DATA_RELATIVE_PATH
             (local / "saves").mkdir(parents=True)
             (shared / "saves").mkdir(parents=True)
-            (local / "retroarch.cfg").write_text("old settings")
-            (shared / "retroarch.cfg").write_text("shared settings")
+            (local / "retroarch.cfg").write_text("local settings")
             (local / "saves/game.srm").write_text("local save")
             (local / "saves/conflict.srm").write_text("old save")
             (shared / "saves/conflict.srm").write_text("shared save")
-            with patch.object(app_data, "user_home", return_value=home):
+
+            with patch.object(app_data, "user_home", return_value=home), \
+                    patch.object(app_data, "chroot"):
                 app_data._setup_retroarch("max")
                 app_data._setup_retroarch("max")
-            self.assertTrue(local.is_symlink())
-            self.assertEqual((shared / "retroarch.cfg").read_text(), "shared settings")
+
+            self.assertFalse(local.is_symlink())
+            self.assertEqual((local / "retroarch.cfg").read_text(), "local settings")
+            self.assertFalse((shared / "retroarch.cfg").exists())
+            self.assertTrue((local / "saves").is_symlink())
             self.assertEqual((shared / "saves/game.srm").read_text(), "local save")
             self.assertEqual((shared / "saves/conflict.srm").read_text(), "shared save")
-            backup = local.with_name("retroarch.local-backup")
-            self.assertEqual((backup / "retroarch.cfg").read_text(), "old settings")
-            self.assertEqual((backup / "saves/conflict.srm").read_text(), "old save")
+            backup = local / "saves.local-backup"
+            self.assertEqual((backup / "conflict.srm").read_text(), "old save")
 
     def test_apollo_state_is_migrated_into_its_persistent_app_home(self) -> None:
         with TemporaryDirectory() as temporary:

@@ -4,19 +4,31 @@ set -euo pipefail
 
 app_home="/home/max/app/RetroArch"
 retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
-content_path="/home/max/cloud/Dropbox/consume/play/digital/content"
+content_paths=(
+  "/home/max/cloud/Dropbox/consume/play/digital/content"
+  "/home/max/mnt/SD_512GB"
+)
 retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
 
-if [ ! -d "$retroarch_data" ]; then
-  echo "RetroArch shared data is unavailable: $retroarch_data" >&2
-  exit 1
-fi
+# Only saves and states are shared through Dropbox; the rest of the
+# RetroArch config stays in the local app home.
+data_binds=()
+for shared_dir in saves states; do
+  if [ ! -d "$retroarch_data/$shared_dir" ]; then
+    echo "RetroArch shared data is unavailable: $retroarch_data/$shared_dir" >&2
+    exit 1
+  fi
+  data_binds+=(--bind "$retroarch_data/$shared_dir" "$retroarch_data/$shared_dir")
+done
 
+# ROM folders are exposed read-only.
 content_binds=()
-if [ -d "$content_path" ]; then
-  content_binds+=(--ro-bind "$content_path" "$content_path")
-fi
+for content_path in "${content_paths[@]}"; do
+  if [ -d "$content_path" ]; then
+    content_binds+=(--ro-bind "$content_path" "$content_path")
+  fi
+done
 
 display_binds=()
 # RetroArch 1.22 currently multiplies the physical Wayland output size by
@@ -52,6 +64,7 @@ fi
 
 retroarch_args=()
 if [ -f "$retroarch_launch_config" ]; then
+  data_binds+=(--ro-bind "$retroarch_launch_config" "$retroarch_launch_config")
   retroarch_args+=(--appendconfig="$retroarch_launch_config")
 fi
 
@@ -59,7 +72,7 @@ exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
   --bind "$app_home" /home/max \
-  --bind "$retroarch_data" "$retroarch_data" \
+  "${data_binds[@]}" \
   "${content_binds[@]}" \
   --dev /dev \
   "${device_binds[@]}" \

@@ -46,56 +46,95 @@ def _create_app_directories(username: str) -> None:
         app_home.mkdir(parents=True, exist_ok=True)
 
 
+_RETROARCH_SHARED_DIRS = ("saves", "states")
+
+
+def _merge_into_shared(local: Path, shared: Path) -> None:
+    """Copy local entries into shared; entries already in shared win conflicts."""
+
+    def keep_shared(source, names):
+        destination = shared / Path(source).relative_to(local)
+        return [
+            name for name in names
+            if ((destination / name).exists() or (destination / name).is_symlink())
+            and not (
+                (Path(source) / name).is_dir()
+                and not (Path(source) / name).is_symlink()
+                and (destination / name).is_dir()
+                and not (destination / name).is_symlink()
+            )
+        ]
+
+    shutil.copytree(
+        local, shared, dirs_exist_ok=True, symlinks=True, ignore=keep_shared,
+    )
+
+
 def _setup_retroarch(username: str) -> None:
-    """Link RetroArch's persistent data directory into the Dropbox tree."""
+    """Keep RetroArch config local; link only saves and states into Dropbox."""
     home = user_home(username)
     app_data = home / "app/RetroArch/.config/retroarch"
     shared_data = home / _RETROARCH_DATA_RELATIVE_PATH
-    expected_target = Path(f"/home/{username}/{_RETROARCH_DATA_RELATIVE_PATH}")
+    shared_target = Path(f"/home/{username}/{_RETROARCH_DATA_RELATIVE_PATH}")
 
     shared_data.mkdir(parents=True, exist_ok=True)
 
+    # Migrate the previous layout, where the whole config dir was a symlink
+    # into Dropbox: seed a local config from the shared copy.
     if app_data.is_symlink():
-        if app_data.readlink() != expected_target:
+        if app_data.readlink() != shared_target:
             raise RuntimeError(
-                f"Cannot use RetroArch data link: {app_data} points to "
+                f"Cannot use RetroArch data path: {app_data} points to "
                 f"{app_data.readlink()}"
             )
-        return
+        app_data.unlink()
+        shutil.copytree(
+            shared_data, app_data, symlinks=True,
+            ignore=lambda source, names: (
+                list(_RETROARCH_SHARED_DIRS)
+                if Path(source) == shared_data else []
+            ),
+        )
+    elif app_data.exists() and not app_data.is_dir():
+        raise RuntimeError(f"Cannot use RetroArch data path: {app_data}")
 
-    if app_data.exists():
-        if not app_data.is_dir():
-            raise RuntimeError(f"Cannot use RetroArch data path: {app_data}")
-        if any(app_data.iterdir()):
-            backup = app_data.with_name("retroarch.local-backup")
-            if backup.exists() or backup.is_symlink():
-                raise RuntimeError(f"RetroArch migration backup already exists: {backup}")
+    app_data.mkdir(parents=True, exist_ok=True)
 
-            def keep_shared_settings(source, names):
-                relative = Path(source).relative_to(app_data)
-                destination = shared_data / relative
-                return [
-                    name for name in names
-                    if ((destination / name).exists() or (destination / name).is_symlink())
-                    and not (
-                        (Path(source) / name).is_dir()
-                        and not (Path(source) / name).is_symlink()
-                        and (destination / name).is_dir()
-                        and not (destination / name).is_symlink()
+    for name in _RETROARCH_SHARED_DIRS:
+        local = app_data / name
+        shared = shared_data / name
+        target = shared_target / name
+        shared.mkdir(parents=True, exist_ok=True)
+
+        if local.is_symlink():
+            if local.readlink() != target:
+                raise RuntimeError(
+                    f"Cannot use RetroArch {name} link: {local} points to "
+                    f"{local.readlink()}"
+                )
+            continue
+        if local.exists():
+            if not local.is_dir():
+                raise RuntimeError(f"Cannot use RetroArch {name} path: {local}")
+            if any(local.iterdir()):
+                backup = local.with_name(f"{name}.local-backup")
+                if backup.exists() or backup.is_symlink():
+                    raise RuntimeError(
+                        f"RetroArch migration backup already exists: {backup}"
                     )
-                ]
+                # Shared data wins conflicts; retain all original local state.
+                _merge_into_shared(local, shared)
+                local.rename(backup)
+            else:
+                local.rmdir()
+        local.symlink_to(target, target_is_directory=True)
 
-            # Shared settings win conflicts; retain all original local state.
-            shutil.copytree(
-                app_data, shared_data, dirs_exist_ok=True,
-                symlinks=True, ignore=keep_shared_settings,
-            )
-            app_data.rename(backup)
-        else:
-            app_data.rmdir()
-
-    app_data.parent.mkdir(parents=True, exist_ok=True)
-    app_data.symlink_to(expected_target, target_is_directory=True)
+    # ``app_data`` is a host-side build path, while ``chroot`` resolves
+    # absolute paths from the target root.
+    chroot(
+        f"chown -R {username}:{username} "
+        f"/home/{username}/app/RetroArch/.config/retroarch"
+    )
 
 
 def _install_vscodium_extensions(username: str) -> None:
