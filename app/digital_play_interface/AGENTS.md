@@ -42,6 +42,8 @@ video_game_interface/
 │   ├── launch.py                        # Subprocess execution
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2)
 │   ├── list_steam_games.py              # Lists installed Steam games
+│   ├── system_stats.py                  # Live CPU/GPU/VRAM/RAM load, temperature, clock, power from /proc and sysfs (no root; CPU power only if RAPL is readable)
+│   ├── system_stats_test.py
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── scan_test.py
@@ -62,6 +64,7 @@ video_game_interface/
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
 │   │   ├── info_table.py                # Shared format of the rank and backup tables (headers as tall as the buttons, top corners rounded like them; grow to content, scroll, lit like a focused button when focused or hovered)
 │   │   ├── rank_table.py                # Ranking table display
+│   │   ├── system_table.py              # Live compute resource table (CPU/GPU/VRAM/RAM, overlay-style), under Previous/Next Title, as wide as the buttons; refreshed every second while shown
 │   │   ├── ludusavi_status.py           # Backup table: full save status history, same format as the rank table (Dropbox status in its header; a save conflict is resolved on Play)
 │   │   ├── dropbox_status.py            # Dropbox sync status dot, drawn at the very left of the backup table's header
 │   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art dialog is open

@@ -19,6 +19,7 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .rank_table import RankingsTable
+from .system_table import SystemTable
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
 from .info_table import InfoTable
@@ -244,6 +245,7 @@ class GameDetail(QScrollArea):
         self.prev_title_btn.setFixedWidth(series_width)
         # Odd span: Next Title takes the extra pixel, so both rows end level
         self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - series_width, series_width))
+        self._button_span = span
 
 
 
@@ -266,8 +268,10 @@ class GameDetail(QScrollArea):
         # table scrolls, so its columns never move.
         # The Dropbox sync status is in the backup table's header.
         self.backup_section = BackupSection()
+        # Live CPU/GPU/VRAM/RAM use under Previous/Next Title, as wide as the buttons
+        self.system_table = SystemTable(self._button_span)
         # Table titles as tall as the buttons beside them
-        for table in (self.backup_section, self.rankings_table):
+        for table in (self.backup_section, self.rankings_table, self.system_table):
             table.set_header_height(self.setup_btn.sizeHint().height())
         self._gutters: dict[InfoTable, QSpacerItem] = {}
         self._table_boxes: dict[InfoTable, QHBoxLayout] = {}
@@ -294,6 +298,11 @@ class GameDetail(QScrollArea):
         grid.setVerticalSpacing(BUTTON_SPACING)
         grid.addLayout(btn_row, 0, 0, top | left)
         grid.addLayout(series_row, 1, 0, top | left)
+        system_column = QVBoxLayout()
+        system_column.setSpacing(0)
+        system_column.addWidget(self.system_table, 1)
+        system_column.addStretch()  # Spare height below it, like the other tables
+        grid.addLayout(system_column, 2, 0, top | left)
         # Backup table: placed by a leading spacer (see _balance_gaps) so the
         # visible gaps Change Art -> backup table -> rank table are equal (its
         # gutter, on its right, counts as gap)
@@ -307,10 +316,10 @@ class GameDetail(QScrollArea):
         self._backup_cell = backup_cell
         self._btn_row = btn_row
         self._content_layout = content_layout
-        grid.addLayout(backup_cell, 0, 1, 2, 1, top)
-        grid.addLayout(self._table_boxes[self.rankings_table], 0, 2, 2, 1, top | Qt.AlignmentFlag.AlignRight)
+        grid.addLayout(backup_cell, 0, 1, 3, 1, top)
+        grid.addLayout(self._table_boxes[self.rankings_table], 0, 2, 3, 1, top | Qt.AlignmentFlag.AlignRight)
         grid.setColumnStretch(1, 1)  # The space between the buttons and the rank table
-        grid.setRowStretch(1, 1)     # Tables grow downwards
+        grid.setRowStretch(2, 1)     # Tables grow downwards
         self._row_grid = grid
         content_layout.addLayout(grid, 1)
 
