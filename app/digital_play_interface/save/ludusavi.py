@@ -32,18 +32,25 @@ def is_available() -> bool:
     return shutil.which("ludusavi") is not None
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess | None:
+def _run(args: list[str]) -> subprocess.CompletedProcess:
+    """Run ludusavi. Always returns a result: if it timed out or couldn't be
+    started at all, a failed one (returncode 1, the reason in stderr), so callers
+    report a failure instead of crashing their worker thread."""
+    command = ["ludusavi"] + args
     try:
         return subprocess.run(
-            ["ludusavi"] + args,
+            command,
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
             timeout=60,
         )
     except subprocess.TimeoutExpired:
-        log.warning("Ludusavi command timed out: ludusavi %s", " ".join(args))
-        return None
+        log.warning("Ludusavi command timed out: %s", " ".join(command))
+        return subprocess.CompletedProcess(command, 1, "", "Ludusavi timed out")
+    except OSError as e:
+        log.warning("Ludusavi couldn't be run: %s", e)
+        return subprocess.CompletedProcess(command, 1, "", f"Ludusavi couldn't be run: {e}")
 
 
 def _parse_response(output: str) -> dict | None:
