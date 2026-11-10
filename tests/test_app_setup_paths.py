@@ -28,11 +28,11 @@ class AppSetupPathTests(unittest.TestCase):
             "kdeconnect-app": "app/KDEConnect.sh",
             "arch-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
             "arch-setup-steam": "app/Steam.sh",
-            "arch-setup-cemu": "app/Cemu.sh",
-            "arch-setup-rpcs3": "app/RPCS3.sh",
+            "arch-setup-cemu": "app/Emulator.sh",
+            "arch-setup-rpcs3": "app/Emulator.sh",
             "arch-setup-retroarch": "app/RetroArch.sh",
-            "arch-setup-ryujinx": "app/Ryujinx.sh",
-            "arch-setup-shadps4": "app/ShadPS4.sh",
+            "arch-setup-ryujinx": "app/Emulator.sh",
+            "arch-setup-shadps4": "app/Emulator.sh",
             "arch-setup-qbittorrent": "app/qBittorrent.sh",
             "arch-setup-jellyfin": "app/Jellyfin.sh",
             "arch-setup-apollo": "app/Apollo.sh",
@@ -50,10 +50,11 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertTrue((self.project_root / source).is_file())
 
     def test_cemu_bin_uses_its_installed_binary_name(self) -> None:
-        wrapper = (self.project_root / "app/Cemu.sh").read_text()
+        wrapper = (self.project_root / "app/Emulator.sh").read_text()
 
         self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP["Cemu"], "cemu-bin")
-        self.assertIn("-- /usr/bin/cemu", wrapper)
+        self.assertIn('emulator="/usr/bin/cemu"', wrapper)
+        self.assertIn('-- "$emulator" "$@"', wrapper)
         self.assertNotIn("/usr/bin/Cemu", wrapper)
 
     def test_nextcloud_installs_the_shared_portal_url_wrapper_for_apollo(self) -> None:
@@ -123,11 +124,8 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_emulator_homes_do_not_use_the_dropbox_game_tree(self) -> None:
         files = [
-            self.project_root / "app/Cemu.sh",
-            self.project_root / "app/RPCS3.sh",
+            self.project_root / "app/Emulator.sh",
             self.project_root / "app/RetroArch.sh",
-            self.project_root / "app/Ryujinx.sh",
-            self.project_root / "app/ShadPS4.sh",
             self.project_root / "step/n_setup_apps.py",
             self.project_root / "step/o_configure_session.py",
         ]
@@ -137,7 +135,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertNotIn("video_game", content)
 
     def test_emulators_see_the_rom_folders_read_only(self) -> None:
-        for name in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
+        for name in ("Emulator", "RetroArch"):
             content = (self.project_root / f"app/{name}.sh").read_text()
             self.assertIn('"/home/max/mnt/SD_512GB"', content)
             self.assertIn('"/home/max/cloud/Dropbox/consume/play/digital/content"', content)
@@ -148,13 +146,7 @@ class AppSetupPathTests(unittest.TestCase):
         for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
             self.assertIn(emulator, app_home_names())
 
-        for name in (
-            "Cemu.sh",
-            "RPCS3.sh",
-            "RetroArch.sh",
-            "Ryujinx.sh",
-            "ShadPS4.sh",
-        ):
+        for name in ("Emulator.sh", "RetroArch.sh"):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
 

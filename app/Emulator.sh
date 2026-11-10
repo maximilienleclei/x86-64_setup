@@ -2,7 +2,23 @@
 
 set -euo pipefail
 
-app_home="/home/max/app/Ryujinx"
+# One sandbox for the standalone emulators. This file is installed under
+# several command names (config/apps.py); the name it is started as selects
+# the emulator. To add one: add a line here and a registry entry.
+case "$(basename "$0")" in
+  arch-setup-cemu)    app_name="Cemu";    emulator="/usr/bin/cemu" ;;
+  arch-setup-rpcs3)   app_name="RPCS3";   emulator="/usr/bin/rpcs3" ;;
+  arch-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx" ;;
+  arch-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher" ;;
+  *)
+    echo "Emulator.sh must be started through one of its installed names," >&2
+    echo "for example /usr/local/bin/arch-setup-cemu." >&2
+    exit 1
+    ;;
+esac
+
+# The emulator sees this directory as its home directory.
+app_home="/home/max/app/$app_name"
 mkdir -p "$app_home"
 
 display_binds=()
@@ -54,4 +70,4 @@ exec bwrap \
   --new-session \
   "${display_binds[@]}" \
   --die-with-parent \
-  -- /usr/bin/ryujinx "$@"
+  -- "$emulator" "$@"

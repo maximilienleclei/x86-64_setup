@@ -32,11 +32,9 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_offline_emulator_wrappers_make_the_system_readonly(self) -> None:
         wrappers = {
-            "Cemu": 'app_home="/home/max/app/Cemu"',
-            "RPCS3": 'app_home="/home/max/app/RPCS3"',
+            # Cemu, RPCS3, Ryujinx and ShadPS4 share app/Emulator.sh.
+            "Emulator": 'app_home="/home/max/app/$app_name"',
             "RetroArch": 'app_home="/home/max/app/RetroArch"',
-            "Ryujinx": 'app_home="/home/max/app/Ryujinx"',
-            "ShadPS4": 'app_home="/home/max/app/ShadPS4"',
         }
 
         for name, home_declaration in wrappers.items():

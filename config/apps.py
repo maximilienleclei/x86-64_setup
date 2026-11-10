@@ -77,7 +77,7 @@ APPS: tuple[App, ...] = (
     App(
         "Cemu",
         package="cemu-bin",
-        wrappers={"arch-setup-cemu": "app/Cemu.sh"},
+        wrappers={"arch-setup-cemu": "app/Emulator.sh"},
         launcher="Cemu",
         vendor_desktop_files=("Cemu.desktop", "info.cemu.Cemu.desktop"),
     ),
@@ -183,21 +183,21 @@ APPS: tuple[App, ...] = (
     App(
         "RPCS3",
         package="rpcs3-bin",
-        wrappers={"arch-setup-rpcs3": "app/RPCS3.sh"},
+        wrappers={"arch-setup-rpcs3": "app/Emulator.sh"},
         launcher="RPCS3",
         vendor_desktop_files=("rpcs3.desktop",),
     ),
     App(
         "Ryujinx",
         package="ryujinx",
-        wrappers={"arch-setup-ryujinx": "app/Ryujinx.sh"},
+        wrappers={"arch-setup-ryujinx": "app/Emulator.sh"},
         launcher="Ryujinx",
         vendor_desktop_files=("ryujinx.desktop",),
     ),
     App(
         "ShadPS4",
         package="shadps4-qtlauncher-pre-release-bin",
-        wrappers={"arch-setup-shadps4": "app/ShadPS4.sh"},
+        wrappers={"arch-setup-shadps4": "app/Emulator.sh"},
         launcher="ShadPS4",
         vendor_desktop_files=("shadps4-qtlauncher.desktop",),
     ),
