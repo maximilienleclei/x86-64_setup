@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from pathlib import Path
 from PyQt6.QtWidgets import QApplication
 
 from library.registry import Game
@@ -21,6 +22,7 @@ def dialog(app, monkeypatch):
     from ui.widget.dialog import art_picker
     monkeypatch.setattr(art_picker.ArtTab, "start_fetch", lambda self, title=None: None)
     monkeypatch.setattr(art_picker, "get_alias", lambda _: None)
+    monkeypatch.setattr(art_picker, "DOWNLOADS_DIR", Path("/nonexistent-downloads"))
     game = Game(id=1, title="Game", normalized_title="game", release_date="2000")
     d = art_picker.ArtPickerDialog(game)
     d.show()
@@ -97,3 +99,40 @@ def test_tabs_and_search_row(dialog):
     assert d._nav == Nav.SEARCH_BTN
     d.handle_nav_action(A.BACK)
     assert not d.isVisible()
+
+
+def test_downloads_images_come_first_and_get_copied(app, monkeypatch, tmp_path):
+    from PyQt6.QtGui import QImage, QPixmap
+    from ui.widget.dialog import art_picker
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    image = QImage(40, 20, QImage.Format.Format_RGB32)
+    image.fill(0xFF3366)
+    image.save(str(downloads / "my_logo.png"))
+    (downloads / "notes.txt").write_text("not an image")
+    monkeypatch.setattr(art_picker, "DOWNLOADS_DIR", downloads)
+    monkeypatch.setattr(art_picker, "LOGOS_DIR", tmp_path / "logo")
+    monkeypatch.setattr(art_picker.ArtTab, "start_fetch", lambda self, title=None: None)
+    monkeypatch.setattr(art_picker, "get_alias", lambda _: None)
+    aliases = []
+    monkeypatch.setattr(art_picker, "set_alias", lambda *a: aliases.append(a))
+    assert art_picker.downloads_images() == [downloads / "my_logo.png"]
+
+    d = art_picker.ArtPickerDialog(Game(id=1, title="Game", normalized_title="game", release_date="2000"))
+    worker = art_picker.DownloadsScanThread()
+    got = []
+    worker.ready.connect(got.append)
+    worker.run()  # Synchronously
+    d._on_downloads_ready(got[0])
+    tab = d.logo_tab
+    _fill(tab, 2)  # SteamGridDB results come after
+    assert len(tab.options) == 3 and tab.options[0].url.startswith(art_picker.LOCAL_PREFIX)
+    picked = []
+    d.logo_selected.connect(picked.append)
+    tab._on_option_clicked(tab.options[0].url)
+    tab._on_confirm()
+    copies = list((tmp_path / "logo").iterdir())
+    assert len(copies) == 1 and copies[0].read_bytes() == (downloads / "my_logo.png").read_bytes()
+    assert picked and isinstance(picked[0], QPixmap) and picked[0].width() == 40
+    assert aliases == []  # A Downloads pick isn't a search term
+    d.close()

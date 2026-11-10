@@ -1,10 +1,16 @@
-"""Art picker dialog for selecting hero banners, icons, and logos."""
+"""Art picker dialog for selecting hero banners, icons, and logos.
+
+Each tab offers the images in ~/Downloads first (newest first, marked
+"Downloads"), then SteamGridDB's. Using one from Downloads copies the file into
+the art folder (art/data), where SteamGridDB picks are saved too.
+"""
 
 import hashlib
 from enum import Enum, auto
+from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt, QSize, pyqtSignal
+from PyQt6.QtGui import QImage, QImageReader, QPixmap
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QWidget, QGridLayout, QFrame, QProgressBar, QTabWidget,
@@ -20,6 +26,43 @@ from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT, BORDER,
 )
+
+
+DOWNLOADS_DIR = Path.home() / "Downloads"
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico", ".avif"}
+MAX_DOWNLOADS = 24        # Newest images shown
+THUMB_BOX = QSize(300, 128)  # Downloads thumbnails decoded at most this big (fits every tab)
+LOCAL_PREFIX = "file://"  # ArtOption.url of a Downloads image
+
+
+def downloads_images() -> list[Path]:
+    """Image files directly in ~/Downloads, newest first."""
+    try:
+        files = [p for p in DOWNLOADS_DIR.iterdir()
+                 if p.suffix.lower() in IMAGE_SUFFIXES and p.is_file()]
+    except OSError:
+        return []
+    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return files[:MAX_DOWNLOADS]
+
+
+class DownloadsScanThread(BackgroundWorker):
+    """Lists ~/Downloads' images and decodes small thumbnails of them."""
+
+    ready = pyqtSignal(list)  # [(path, QImage)]
+
+    def run(self):
+        items = []
+        for path in downloads_images():
+            reader = QImageReader(str(path))
+            reader.setDecideFormatFromContent(True)
+            size = reader.size()
+            if size.isValid() and (size.width() > THUMB_BOX.width() or size.height() > THUMB_BOX.height()):
+                reader.setScaledSize(size.scaled(THUMB_BOX, Qt.AspectRatioMode.KeepAspectRatio))
+            image = reader.read()
+            if not image.isNull():
+                items.append((path, image))
+        self.ready.emit(items)
 
 
 class ArtFetchThread(BackgroundWorker):
@@ -95,7 +138,7 @@ class ArtOption(QFrame):
 
     clicked = pyqtSignal(str)
 
-    def __init__(self, url: str, thumb_data: bytes, width: int, height: int, parent=None):
+    def __init__(self, url: str, thumb_data: bytes | QImage, width: int, height: int, parent=None):
         super().__init__(parent)
         self.url = url
         self._selected = False
@@ -110,7 +153,10 @@ class ArtOption(QFrame):
 
         self.thumb_label = QLabel()
         self.thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pixmap = load_pixmap_from_data(thumb_data)
+        if isinstance(thumb_data, QImage):
+            pixmap = QPixmap.fromImage(thumb_data)
+        else:
+            pixmap = load_pixmap_from_data(thumb_data)
         scaled = pixmap.scaled(
             width, height,
             Qt.AspectRatioMode.KeepAspectRatio,
@@ -118,6 +164,17 @@ class ArtOption(QFrame):
         )
         self.thumb_label.setPixmap(scaled)
         layout.addWidget(self.thumb_label)
+
+        if url.startswith(LOCAL_PREFIX):  # From ~/Downloads: badge, file name as tooltip
+            name = url[len(LOCAL_PREFIX):].rsplit("/", 1)[-1]
+            self.setToolTip(name)
+            badge = QLabel("Downloads", self)
+            badge.setStyleSheet(
+                "background-color: rgba(0, 0, 0, 170); color: white; font-size: 9px;"
+                "padding: 1px 4px; border-radius: 3px;")
+            badge.adjustSize()
+            badge.move(6, 6)
+            badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
     def _update_style(self):
         if self._nav_focused:
@@ -179,7 +236,10 @@ class ArtTab(QWidget):
         self.thumb_height = thumb_height
         self.columns = columns
         self.selected_url: str | None = None
-        self.options: list[ArtOption] = []
+        self.options: list[ArtOption] = []  # Downloads ones first, then SteamGridDB's
+        self._downloads: list[tuple[Path, QImage]] = []
+        self._remote: list[tuple[str, bytes]] = []
+        self._remote_status = "Loading..."
         self.nav_index = 0  # Controller cursor in the grid
         self._fetch_thread: ArtFetchThread | None = None
         self._current_search_term: str = game.title
@@ -227,42 +287,56 @@ class ArtTab(QWidget):
 
     def search_with_title(self, title: str):
         self.stop()
+        self._remote = []
+        self._remote_status = "Loading..."
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.show()
+        self._current_search_term = title
+        self._rebuild_grid()
+        self.start_fetch(title)
+
+    def set_downloads(self, items: list):
+        """~/Downloads' images [(path, thumbnail QImage)], shown first."""
+        self._downloads = list(items)
+        self._rebuild_grid()
+
+    def _rebuild_grid(self):
+        """Downloads images, then SteamGridDB's; keeps the selection if it's still there."""
         for option in self.options:
             self.grid_layout.removeWidget(option)
             option.deleteLater()
         self.options.clear()
-        self.nav_index = 0
-        self.selected_url = None
-        self.confirm_btn.setEnabled(False)
-        self.status_label.setText("Loading...")
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.show()
-        self.scroll_area.hide()
-        self._current_search_term = title
-        self.start_fetch(title)
+        entries = [(LOCAL_PREFIX + str(path), image) for path, image in self._downloads] + self._remote
+        for i, (url, thumb) in enumerate(entries):
+            option = ArtOption(url, thumb, self.thumb_width, self.thumb_height)
+            option.clicked.connect(self._on_option_clicked)
+            option.set_selected(url == self.selected_url)
+            self.options.append(option)
+            self.grid_layout.addWidget(option, i // self.columns, i % self.columns)
+        if self.selected_url not in {o.url for o in self.options}:
+            self.selected_url = None
+            self.confirm_btn.setEnabled(False)
+        status = self._remote_status
+        if self._downloads:
+            status = f"{len(self._downloads)} from Downloads, SteamGridDB: {status}"
+        self.status_label.setText(status)
+        self.scroll_area.setVisible(bool(self.options))
+        self.options_changed.emit()
 
     def _on_art_ready(self, items: list, game_id: int, art_type: str):
         if art_type != self.art_type:
             return
-
         self.progress_bar.hide()
-        self.status_label.setText(f"Found {len(items)} options")
-        self.scroll_area.show()
-
-        for i, (url, thumb_data) in enumerate(items):
-            option = ArtOption(url, thumb_data, self.thumb_width, self.thumb_height)
-            option.clicked.connect(self._on_option_clicked)
-            self.options.append(option)
-            row = i // self.columns
-            col = i % self.columns
-            self.grid_layout.addWidget(option, row, col)
-        self.options_changed.emit()
+        self._remote = list(items)
+        self._remote_status = f"Found {len(items)} options"
+        self._rebuild_grid()
 
     def _on_error(self, error: str, art_type: str):
         if art_type != self.art_type:
             return
         self.progress_bar.hide()
-        self.status_label.setText(f"Error: {error}")
+        self._remote_status = f"Error: {error}"
+        self._rebuild_grid()
 
     def _on_option_clicked(self, url: str):
         self.nav_index = next((i for i, o in enumerate(self.options) if o.url == url), self.nav_index)
@@ -277,11 +351,15 @@ class ArtTab(QWidget):
             return
 
         self.confirm_btn.setEnabled(False)
-        self.confirm_btn.setText("Downloading...")
+        local = self.selected_url.startswith(LOCAL_PREFIX)
+        self.confirm_btn.setText("Copying..." if local else "Downloading...")
 
         import requests
         try:
-            response = requests.get(self.selected_url, timeout=15)
+            if local:  # A copy of the ~/Downloads file
+                response = _LocalFile(Path(self.selected_url[len(LOCAL_PREFIX):]))
+            else:
+                response = requests.get(self.selected_url, timeout=15)
             if response.status_code == 200:
                 hash_name = hashlib.md5(self.game.normalized_title.encode()).hexdigest()
                 if self.art_type == "heroes":
@@ -297,7 +375,11 @@ class ArtTab(QWidget):
                 pixmap = load_pixmap_from_data(response.content, min_size)
                 self.confirm_btn.setText("Use Selected")
                 self.confirm_btn.setEnabled(True)
-                self.art_confirmed.emit(pixmap, self.art_type, self._current_search_term)
+                if pixmap.isNull():
+                    self.status_label.setText("Not an image Qt can read")
+                    return
+                # A Downloads file isn't a search result: no alias from it
+                self.art_confirmed.emit(pixmap, self.art_type, "" if local else self._current_search_term)
             else:
                 self.status_label.setText(f"Download failed: {response.status_code}")
                 self.confirm_btn.setText("Use Selected")
@@ -310,6 +392,14 @@ class ArtTab(QWidget):
     def stop(self):
         if self._fetch_thread:
             self._fetch_thread.abandon()  # Its results are dropped; never waited for
+
+
+class _LocalFile:
+    """A ~/Downloads file read like a requests response."""
+
+    def __init__(self, path: Path):
+        self.content = path.read_bytes()  # OSError: reported like a failed download
+        self.status_code = 200
 
 
 class Nav(Enum):
@@ -342,7 +432,14 @@ class ArtPickerDialog(QDialog):
         self._nav = Nav.TABS
         self._setup_ui()
         self._start_fetch()
+        self._downloads_thread = DownloadsScanThread()
+        self._downloads_thread.ready.connect(self._on_downloads_ready)
+        self._downloads_thread.start()
         self._update_nav()
+
+    def _on_downloads_ready(self, items: list):
+        for tab in self._tabs():
+            tab.set_downloads(items)
 
     def _setup_ui(self):
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
@@ -599,8 +696,8 @@ class ArtPickerDialog(QDialog):
         self.logo_tab.search_with_title(search_term)
 
     def _on_art_confirmed(self, pixmap: QPixmap, art_type: str, search_term: str):
-        # Save alias if search term differs from game title
-        if search_term.lower() != self.game.title.lower():
+        # Save alias if search term differs from game title (none: from Downloads)
+        if search_term and search_term.lower() != self.game.title.lower():
             set_alias(self.game.normalized_title, search_term)
 
         if art_type == "heroes":
@@ -614,6 +711,7 @@ class ArtPickerDialog(QDialog):
         # accept()/reject() (Close, B, Escape) don't go through closeEvent
         for tab in self._tabs():
             tab.stop()
+        self._downloads_thread.abandon()
         super().done(result)
 
     def closeEvent(self, event):
