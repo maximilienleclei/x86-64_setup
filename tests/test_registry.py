@@ -88,6 +88,19 @@ class AppRegistryTests(unittest.TestCase):
                 )
 
 
+class HardCodedUserTests(unittest.TestCase):
+    def test_configured_user_matches_the_hard_coded_home(self) -> None:
+        """app/*.sh and several home_file/ entries contain /home/max."""
+        with fake_build():
+            username = load_config(HOSTS[0]).username
+        self.assertEqual(
+            username,
+            "max",
+            "Changing the user name also requires replacing /home/max in "
+            "app/, home_file/ and config/ (rg -n '/home/max').",
+        )
+
+
 class HostRegistryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

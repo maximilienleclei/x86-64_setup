@@ -6,6 +6,7 @@ from util.testing import fake_build
 
 
 dropbox = importlib.import_module("step.nd_setup_dropbox")
+wrappers = importlib.import_module("step.na_setup_app_wrappers")
 
 
 class DropboxSetupPathTests(unittest.TestCase):
@@ -27,8 +28,7 @@ class DropboxSetupPathTests(unittest.TestCase):
             user_wants_path.parent.mkdir(parents=True)
             user_wants_path.symlink_to("/usr/lib/systemd/user/dropbox.service")
 
-            dropbox._install_dropbox_wrapper("max")
-            dropbox._install_dropbox_browser_wrapper("max")
+            wrappers._install_app_wrappers()
             dropbox._setup_dropbox_autostart("max")
 
             wrapper = (root / "usr/local/bin/dropbox").read_text()
