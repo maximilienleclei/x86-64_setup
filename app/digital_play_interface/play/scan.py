@@ -42,6 +42,8 @@ ROOTS = [
 STORAGES = {
     "main": [ROOTS[0], ROOTS[-1]],            # Home + Dropbox content folders, all hosts
     "nvme": [MNT / "NVMe_SSD_1000GB"],        # Desktop only
+    "ssd240": [MNT / "SATA_SSD_240GB"],       # Desktop only
+    "ssd480": [MNT / "SATA_SSD_480GB"],       # Desktop only
     "hdd": [MNT / "SATA_HDD_8000GB"],         # Desktop only
     "ehdd": [MNT / "USB_HDD_2000GB"],         # All hosts (external)
     "sd": [MNT / "SD_512GB"],                 # All hosts

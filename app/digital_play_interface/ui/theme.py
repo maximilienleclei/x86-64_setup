@@ -21,6 +21,8 @@ BORDER = "#383838"
 STORAGE_COLORS = {
     "main": "#c83232",  # Red
     "nvme": "#34a534",  # Green
+    "ssd240": "#2bb5b5",  # Teal
+    "ssd480": "#d4c227",  # Yellow
     "hdd": "#9b5ad2",   # Purple
     "ehdd": "#4a78e8",  # Blue
     "sd": "#e8821a",    # Orange

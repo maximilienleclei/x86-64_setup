@@ -1,0 +1,374 @@
+"""Where Windows games live: install (steamcmd), copy, move and delete them, free space.
+
+Locations are the Windows platform folders of play.scan.ROOTS (one per drive /
+content folder). A game is a folder named after its games.tsv Game inside one of
+them, which is what play.scan looks for.
+
+All long operations run as subprocesses (steamcmd, rsync) and take:
+  on_progress(fraction 0..1 or None, text)   called from the worker thread
+  cancel: threading.Event                     set to stop (the subprocess is killed)
+and raise JobError on failure. A cancelled/failed copy or install removes what it
+wrote; a move only deletes the original once the copy is verified (same size and
+file count).
+"""
+
+import json
+import logging
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import subprocess
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from play import scan
+
+log = logging.getLogger("play.storage")
+
+ACCOUNTS_FILE = Path(__file__).parent / "steamcmd.json"  # {"accounts": ["user", ...]}, first = default
+
+Progress = Callable[[float | None, str], None]
+
+
+class JobError(Exception):
+    pass
+
+
+class Cancelled(JobError):
+    def __init__(self):
+        super().__init__("Cancelled")
+
+
+# --- Locations ---
+
+@dataclass(frozen=True)
+class Location:
+    name: str      # Shown in the UI: drive name, "Home" or "Dropbox"
+    storage: str   # play.scan.STORAGES label (colour)
+    path: Path     # The Windows platform folder (may not exist yet: created on first use)
+    root: Path     # play.scan root it belongs to
+
+    @property
+    def available(self) -> bool:
+        """Plugged in (drive mounted / folder there)."""
+        return self.path.is_dir() or (self.path != self.root and self.root.is_dir() and _has_marker(self.root))
+
+
+def _has_marker(root: Path) -> bool:
+    try:
+        return any(n.startswith(scan._CONTENT_MARKER) for n in os.listdir(root))
+    except OSError:
+        return False
+
+
+def _windows_folder(root: Path) -> Path | None:
+    """The Windows platform folder of a scan root (None: it holds no Windows games)."""
+    platform = scan._platform_of(root.name)
+    if platform:
+        return root if platform == scan.WINDOWS else None
+    entries = scan._list(root)
+    for e in entries:  # Drive root that is itself a platform folder (marker file)
+        if e.name.startswith(scan._CONTENT_MARKER + "#"):
+            return root if scan._platform_of(e.name) == scan.WINDOWS else None
+    for e in entries:  # Folder of platform folders
+        if scan._platform_of(e.name) == scan.WINDOWS and e.is_dir():
+            return Path(e.path)
+    if any(e.name == scan._CONTENT_MARKER for e in entries) or root.name == "content":
+        return root / scan.WINDOWS  # Holds platform folders: a Windows one can be made
+    return None
+
+
+def _location_name(root: Path) -> str:
+    if root.is_relative_to(scan.MNT):
+        return root.relative_to(scan.MNT).parts[0]
+    if "Dropbox" in root.parts:
+        return "Dropbox"
+    return "Home"
+
+
+def locations() -> list[Location]:
+    """Every Windows game folder, in play.scan.ROOTS order (unplugged drives included)."""
+    result = []
+    for root in scan.ROOTS:
+        folder = _windows_folder(root)
+        if folder is None and root.is_relative_to(scan.MNT) and not root.is_dir():
+            folder = root  # Unplugged drive: still listed (greyed out)
+        if folder is None:
+            continue
+        result.append(Location(_location_name(root), scan.storage_of(root) or "", folder, root))
+    return result
+
+
+def location_of(path: str | Path) -> Location | None:
+    path = Path(path)
+    for loc in locations():
+        if path.parent == loc.path:
+            return loc
+    return None
+
+
+@dataclass(frozen=True)
+class Space:
+    total: int
+    free: int
+
+    @property
+    def used(self) -> int:
+        return self.total - self.free
+
+
+def space(loc: Location) -> Space | None:
+    """Disk space of a location's drive (None if unplugged)."""
+    if not loc.available:
+        return None
+    try:
+        usage = shutil.disk_usage(loc.path if loc.path.is_dir() else loc.root)
+    except OSError:
+        return None
+    return Space(usage.total, usage.free)
+
+
+def format_size(n: int | float | None) -> str:
+    if n is None:
+        return "?"
+    for unit in ("B", "KB", "MB", "GB"):
+        if abs(n) < 1000:
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1000
+    return f"{n:.2f} TB"
+
+
+def tree_stats(path: str | Path) -> tuple[int, int]:
+    """(total bytes, file count) of a folder (symlinks counted, not followed)."""
+    total = count = 0
+    for dirpath, dirnames, filenames in os.walk(path):
+        for name in filenames + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]:
+            try:
+                total += os.lstat(os.path.join(dirpath, name)).st_size
+                count += 1
+            except OSError:
+                pass
+    return total, count
+
+
+def folder_size(path: str | Path) -> int:
+    return tree_stats(path)[0]
+
+
+# --- Subprocess plumbing ---
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _run(cmd: list[str], on_line: Callable[[str], None], cancel: threading.Event, use_pty: bool = False) -> int:
+    """Run cmd, feeding each output line (\\n or \\r separated) to on_line.
+    use_pty: through a pseudo-terminal (steamcmd only prints progress unbuffered to one)."""
+    if use_pty:
+        master, slave = pty.openpty()
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
+                                start_new_session=True, close_fds=True)
+        os.close(slave)
+        fd = master
+    else:
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        fd = proc.stdout.fileno()
+    buf = b""
+    try:
+        while True:
+            if cancel.is_set():
+                _kill(proc)
+                raise Cancelled()
+            ready, _, _ = select.select([fd], [], [], 0.2)
+            if not ready:
+                continue
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:  # pty closed (EIO) once the process is gone
+                chunk = b""
+            if not chunk:
+                break
+            buf += chunk
+            *lines, buf = re.split(rb"[\r\n]", buf)
+            for line in lines:
+                text = _ANSI.sub("", line.decode("utf-8", "replace")).strip()
+                if text:
+                    on_line(text)
+        if buf.strip():
+            on_line(_ANSI.sub("", buf.decode("utf-8", "replace")).strip())
+        return proc.wait()
+    finally:
+        if proc.poll() is None:
+            _kill(proc)
+        if use_pty:
+            os.close(master)
+        elif proc.stdout:
+            proc.stdout.close()
+
+
+def _kill(proc: subprocess.Popen):
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(5)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+    except ProcessLookupError:
+        pass
+
+
+# --- Steam (steamcmd) ---
+
+def steam_accounts() -> list[str]:
+    try:
+        accounts = json.loads(ACCOUNTS_FILE.read_text(encoding="utf-8")).get("accounts", [])
+        return [a for a in accounts if isinstance(a, str) and a]
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return []
+
+
+def steamcmd() -> str | None:
+    return shutil.which("steamcmd")
+
+
+def login_command(account: str) -> list[str]:
+    """A terminal running an interactive steamcmd login (password + Steam Guard, once):
+    afterwards steamcmd logs in with cached credentials."""
+    inner = f"steamcmd +login {account} +quit; echo; read -p 'Press Enter to close'"
+    return ["konsole", "-e", "bash", "-c", inner]
+
+
+_STEAM_PROGRESS = re.compile(r"Update state \(0x[0-9a-fA-F]+\) ([^,]+), progress: ([\d.]+) \((\d+) / (\d+)\)")
+_STEAM_FAIL = re.compile(r"^(ERROR!.*|FAILED.*|.*Invalid Password.*|Login Failure.*)$")
+
+
+def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, cancel: threading.Event):
+    """Download a Steam game (Windows build) into dest with steamcmd."""
+    exe = steamcmd()
+    if not exe:
+        raise JobError("steamcmd is not installed")
+    created = not dest.exists()
+    dest.mkdir(parents=True, exist_ok=True)
+    state = {"error": None, "success": False, "login": False}
+
+    def on_line(line: str):
+        log.debug(f"steamcmd: {line}")
+        m = _STEAM_PROGRESS.search(line)
+        if m:
+            what, pct, done, total = m.group(1), float(m.group(2)), int(m.group(3)), int(m.group(4))
+            text = f"{what.capitalize()}: {format_size(done)} / {format_size(total)}" if total else what.capitalize()
+            on_progress(pct / 100, text)
+        elif "Cached credentials not found" in line or "password:" in line.lower():
+            state["login"] = True
+        elif line.startswith("Success!"):
+            state["success"] = True
+        elif _STEAM_FAIL.match(line) and not state["error"]:
+            state["error"] = line
+        elif line.startswith(("Logging in", "Waiting for", "Update state", "Checking for")):
+            on_progress(None, line)
+
+    cmd = [
+        exe, "+@sSteamCmdForcePlatformType", "windows", "+force_install_dir", str(dest),
+        "+login", account, "+app_update", str(app_id), "validate", "+quit",
+    ]
+    try:
+        on_progress(None, f"Logging in as {account}...")
+        _run(cmd, on_line, cancel, use_pty=True)
+        if state["login"]:
+            raise JobError(f"Steam account {account} isn't logged in: press Log In first")
+        if not state["success"]:
+            raise JobError(state["error"] or "steamcmd stopped without installing the game")
+    except JobError:
+        if created:
+            shutil.rmtree(dest, ignore_errors=True)
+        raise
+
+
+# --- Copy / move / delete ---
+
+_RSYNC_PROGRESS = re.compile(r"^([\d,]+)\s+(\d+)%\s+(\S+/s)")
+
+
+def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:
+    on_progress(None, "Measuring...")
+    size = folder_size(src)
+    free = shutil.disk_usage(dest_parent).free
+    if size > free:
+        raise JobError(f"Not enough space: needs {format_size(size)}, {format_size(free)} free")
+    return size
+
+
+def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
+    """Copy a game folder into another location; returns the new folder."""
+    dest = dest_loc.path / src.name
+    if dest.exists():
+        raise JobError(f"Already there: {dest}")
+    dest_loc.path.mkdir(parents=True, exist_ok=True)
+    size = _check_space(src, dest_loc.path, on_progress)
+
+    def on_line(line: str):
+        m = _RSYNC_PROGRESS.match(line)
+        if m:
+            done = int(m.group(1).replace(",", ""))
+            on_progress(done / size if size else None, f"Copying: {format_size(done)} / {format_size(size)} ({m.group(3)})")
+
+    try:
+        code = _run(["rsync", "-a", "--no-inc-recursive", "--info=progress2", f"{src}/", f"{dest}/"], on_line, cancel)
+        if code != 0:
+            raise JobError(f"rsync failed (exit code {code})")
+        on_progress(None, "Verifying...")
+        if tree_stats(src) != tree_stats(dest):
+            raise JobError("The copy differs from the original (size or file count)")
+    except JobError:
+        on_progress(None, "Removing the partial copy...")
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+    return dest
+
+
+def move(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
+    """Copy, verify, then delete the original (a plain rename on the same drive)."""
+    dest = dest_loc.path / src.name
+    if dest.exists():
+        raise JobError(f"Already there: {dest}")
+    dest_loc.path.mkdir(parents=True, exist_ok=True)
+    if os.stat(src).st_dev == os.stat(dest_loc.path).st_dev:
+        on_progress(None, "Moving...")
+        os.rename(src, dest)
+        return dest
+    dest = copy(src, dest_loc, on_progress, cancel)
+    delete(src, on_progress)
+    return dest
+
+
+def delete(path: Path, on_progress: Progress):
+    on_progress(None, f"Deleting {path.name}...")
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        raise JobError(f"Delete failed: {e}")
+
+
+# --- Launch configs that point into a moved/deleted folder ---
+
+def relocate_configs(old: Path, new: Path | None) -> int:
+    """Rewrite launch.json executable paths under old to under new (None: leave them).
+    Returns how many configs changed."""
+    from play import config
+    if new is None:
+        return 0
+    config._load()
+    changed = 0
+    for title, cfg in list(config._configs.items()):
+        if cfg.executable_path and Path(cfg.executable_path).is_relative_to(old):
+            cfg.executable_path = str(new / Path(cfg.executable_path).relative_to(old))
+            changed += 1
+    if changed:
+        config._save()
+    return changed
+
