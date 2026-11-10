@@ -5,6 +5,44 @@ Other agents may be working on the same branch as you, be careful not to mix git
 Use a separate Git worktree for each concurrent agent; never share this working directory.
 Make sure to merge your changes into main at the end.
 
+## Working on this codebase (read this first)
+
+Run everything from the repo folder with the venv's Python (`venv/bin/python`, or `source venv/bin/activate`). In a git worktree there is no venv: use the main checkout's (`/path/to/main/venv/bin/python`).
+
+**Before committing a change, run these three** (all offscreen: no window opens, no game is launched, no save or game folder is touched):
+
+| What | Command | Expect |
+|---|---|---|
+| Tests | `QT_QPA_PLATFORM=offscreen python -m pytest -q` | all pass (a few seconds) |
+| Looks | `python dev/snapshot.py /tmp/after`, then `python dev/snapshot.py --compare /tmp/before /tmp/after` | `Identical`, unless you meant to change how something looks (then look at the pictures that differ) |
+| Speed | `python dev/timing.py` | nothing slower than before your change |
+
+`/tmp/before` is the same snapshot command run on the code before your change: from a worktree of the previous commit, `cd` there and run `python /path/to/this/repo/dev/snapshot.py /tmp/before` (the dev tools run the code of the folder they're started from).
+
+### Rules that keep the interface snappy and correct
+
+1. **Never make the UI thread wait.** Everything in `ui/` runs on the UI thread unless it's inside a `BackgroundWorker.run()` or a `threading.Thread`. On the UI thread: no subprocess, no network, no decoding of big images, no walking of folders, nothing on a drive that may be asleep. Do those in a `BackgroundWorker` (`ui/interface/background.py`) and send the result back with a signal. `dev/timing.py` shows how long the UI thread is busy for each user action: keep each at a few ms (old hardware is several times slower).
+2. **Images:** get a `QImageReader` only through `ui/interface/image.py` (`read_image()`, `open_reader()`): never `QImageReader(...)` directly, never from a `QBuffer`. Reading images from several threads otherwise deadlocks sooner or later (explained at the top of that file). `QPixmap` only on the UI thread; threads pass `QImage`.
+3. **Styles:** to (re)apply a style sheet on an event (focus, hover, new game), use `theme.set_style(widget, style)`, not `widget.setStyleSheet(style)`: Qt redoes the widget's whole look on every `setStyleSheet`, even with the same text.
+4. **Layout:** the whole interface is laid out at 1280x720 and drawn stretched to the window (`ui/widget/scaled_host.py`). Sizes in the code are for that 1280x720 layout. Nothing may scroll or need more room than that. Graphics effects (`QGraphics*Effect`) don't work inside it: paint instead (see `play_glow.py`).
+5. **Identity of a game:** `Game.name` is what's shown (the games.tsv spelling). `Game.normalized_title` is the key for launch.json, art files, logo positions and the installed state. `Game.title` is the key for save backups and Proton prefixes. Don't mix them up.
+6. **One place for each thing:** folders outside the repo: `paths.py`. Colours, button styles, ranking sources: `ui/theme.py`. Button icons: `ui/widget/icon.py`. Table look: `ui/widget/info_table.py`.
+7. **`ui/window.py` only wires** widgets and services together. Logic goes in the widget (how it looks and is navigated), in `ui/interface/` (Qt services, threads) or in `play/`, `save/`, `library/`, `art/` (plain Python without Qt, unit-tested).
+8. **Tests** live next to the code as `*_test.py`. Add some for new logic. Widget tests create the widget offscreen (`ui/widget/detail_nav_test.py` shows how).
+9. **Scripts that drive the interface** (like `dev/snapshot.py`) must start it through `dev/harness.py`, which turns off Play, Setup, Change Art, storage jobs, saves and the network. Without it, pressing buttons from a script launches games, opens dialogs that block forever, or deletes game folders.
+
+### Recipes
+
+- **A new button on the detail page:** `ui/widget/detail.py`: create it with `_make_button()` in `_setup_layout` and add it to a row; add it to `_all_buttons()` and to its row in `_rows()` so the controller reaches it; give it a signal, connected in `ui/window.py` `_connect_signals`. Add a case to `ui/widget/detail_nav_test.py`.
+- **A new table on the detail page:** subclass `InfoTable` (`ui/widget/info_table.py`; `rank_table.py` is the shortest example): fill the rows, then call `rows_changed()`.
+- **A new ranking source:** scraper + output in `library/fetch/source/`, listed in `SCRAPERS` in `library/fetch/run.py`; its name and colour in `SOURCES` in `ui/theme.py` (the sidebar's dots and filter and the rank table follow from that); run `library/merge/run.py`.
+- **A new drive:** `play/scan.py`: `ROOTS` and `STORAGES`; its colour in `ui/theme.py` `STORAGE_COLORS`.
+- **A new emulated system:** `play/emulator.py` (`RETROARCH_CORES` or `STANDALONE`) and `play/scan.py` `SYSTEM_PLATFORMS` (games.tsv System -> platform folder names).
+- **A new sidebar filter:** `ui/widget/sidebar.py`: `_FIXED_FILTERS`, `_filter_games()` (which games) and `_rebuild_list()` (their order).
+- **A new kind of art:** `art/util.py` `_ART_CONFIG`, then `ui/interface/art.py`.
+- **Something that takes time** (network, subprocess, big files): a `BackgroundWorker` subclass with a signal; keep a reference to it while it runs; `abandon()` it on quit. `ui/interface/art.py` is the model.
+- **Something feels slow:** `python dev/timing.py --calls` lists where the time of showing a game's page goes (`--calls tottime`: by the functions' own time).
+
 ## Maintaining This Documentation
 
 IMPORTANT! Update this file whenever:
@@ -20,11 +58,16 @@ IMPORTANT! Update this file whenever:
 ../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 video_game_interface/
+├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton prefixes, drives' mount point, cache)
+├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
+│   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
+│   ├── snapshot.py                      # Pictures of the interface in ~200 states, and --compare of two runs: proves a change didn't alter how anything looks
+│   └── timing.py                        # How long the UI thread is busy for each user action (startup, showing a game, scrolling, searching...); --calls: where the time goes
 ├── art/
 │   ├── data/                            # Cached artwork files (hashed filenames, gitignored)
 │   ├── alias.json                       # Title aliases for art lookup
 │   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
-│   └── util.py                          # Fetches and caches artwork from SteamGridDB
+│   └── util.py                          # Fetches and caches artwork from SteamGridDB (art types "hero" / "icon" / "logo": fetch_art, get_art_path); search aliases; logo positions
 ├── library/                             # Game loading (registry.py) and ranking aggregation (merge.json)
 │   ├── fetch/
 │   │   ├── source/                      # One scraper (.py) + output (.json) per ranking source
@@ -62,27 +105,27 @@ video_game_interface/
 │   ├── widget/                          # UI components
 │   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action; each tab shows ~/Downloads' images first (newest 24, "Downloads" badge), then SteamGridDB's; using a Downloads one copies the file into art/data), sync_conflict, launch_setting (Setup; frameless, window blurred behind it like art_picker); art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name, names capped at NAME_MAX_WIDTH (not resizable; longer names are elided, and the selected one scrolls horizontally in an endless loop, marquee-style, at the screen refresh rate with sub-pixel positions); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
-│   │   ├── detail.py                    # Game detail and launch panel (buttons and tables start at the hero's bottom, higher when a tall hero or a wide window would push them out of view (CONTENT_HEIGHT), so it never scrolls; Play/Setup/Change Art (Play: blue "Playing" while its game runs, other games' Play greyed out), with Previous Title/Next Title on a row below, and the storage panel (every game but Web Browser ones) under those, its bottom level with the tables'; Play/Setup/Change Art equally wide, Previous/Next Title and the storage panel span them; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title, series row (or main row without series) -> storage panel; Up from its top row -> series row; B inside it backs out (buttons -> rows, stop picking a destination); Up: Previous Title -> Play, Next Title -> Change Art; window buttons Down -> Change Art; the backup and rank tables are never focused nor lit (information only)
+│   │   ├── icon.py                      # Button icons: Lucide SVGs (SVG_*) and svg_icon()
+│   │   ├── detail.py                    # Game detail and launch panel (buttons and tables start at the hero's bottom, higher when a tall hero or a wide window would push them out of view (CONTENT_HEIGHT), so it never scrolls; Play/Setup/Change Art (Play: blue "Playing" while its game runs, other games' Play greyed out), with Previous Title/Next Title on a row below, and the storage panel (every game but Web Browser ones) under those, its bottom level with the tables'; Play/Setup/Change Art equally wide, Previous/Next Title and the storage panel span them; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title, series row (or main row without series) -> storage panel; Up from its top row -> series row; B inside it backs out (buttons -> rows, stop picking a destination); Up: Previous Title -> Play, Next Title -> Change Art; window buttons Down -> Change Art; the backup and rank tables are never focused nor lit (information only); a page's hero and logo arrive together (set_page_art), the previous game's staying up until then
 │   │   ├── storage_panel.py             # Storage panel (detail page, under Previous/Next Title, bottom-aligned with the tables, every game with a platform folder; locations of the game's platform folder): table like the rank table but without a title row, one row per location (name, space bar in the storage's colour (no square), free space, this game's size there); one row of buttons for the selected row, always shown: Copy To... / Move To... (then pick a destination row: A or Copy Here / Move Here) / Delete (press twice), or Install / Log In: <the game's account> while the game is nowhere; a running job (progress bar + Cancel Job), then for a few seconds its result, takes the buttons' place, so the panel never grows: all 8 locations + buttons fit under the series row at 1280x720 (20px rows, closer together in a shorter window, never scrolling)
 │   │   ├── storage_panel_test.py
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered; the glow is a painted halo widget behind it (graphics effects break inside ScaledHost)
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
-│   │   ├── info_table.py                # Shared format of the rank and backup tables (optional title row (TITLE_ROW; the rank, backup and storage tables have none), as tall as the buttons, top corners rounded like them; grow to content, scroll, lit like a focused button when focused or hovered); COMPRESS tables (rank, storage) never scroll: short of room, rows get closer together (min 10px) and their text smaller
+│   │   ├── info_table.py                # InfoTable: shared format of the rank, backup and storage tables (no title row, fixed width, never scrolls: short of room, rows get closer together (min 10px) and their text smaller); FILL tables (rank, backup) share all their height among their rows; HIGHLIGHT tables (storage) light up when focused or hovered; subclasses fill their rows, then call rows_changed()
 │   │   ├── rank_table.py                # Ranking table display (no title row; always shown, never focusable/highlighted, always reaching down to the bottom: its rows share the whole height (1 ranking: one row all the way down), no rankings: one blank row like that; all sources fit, rows closer together when there are many)
 │   │   ├── ludusavi_status.py           # Backup table: save status history (latest 15), same format as the rank table (no title row): reaches the bottom, rows share the height, never scrolls, never focused nor lit (no backup: one blank row) (Dropbox status = its border colour; a save conflict is resolved on Play)
 │   │   ├── dropbox_status.py            # Dropbox sync status: DropboxBorder, a rounded border around the backup table (green synced, pulsing blue syncing, yellow paused, red error, none when not running); tooltip on its header
 │   │   ├── blur_overlay.py              # Blurred snapshot laid over the main window while the Change Art or Setup dialog is open
 │   │   ├── scaled_host.py               # ScaledHost: the whole interface is always laid out at 1280x720 and drawn stretched to the window, across and down separately (QGraphicsView + proxy widget), so everything keeps its place relative to the window whatever its shape, and nothing scrolls; host_window() (real window from inside it), focus_widget() (focus inside it); scale_dialog(): dialogs (Change Art, Setup, save conflict) stretched the same way; scaled_host_test.py
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
-│   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize; dragging it while fullscreen leaves fullscreen and moves the window, as when maximized)
-│   │   └── legend.py                    # Info legend (rankings explanation)
-│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; install_watch.py (InstallWatcher: inotify on every scan root + its platform folders, and /proc/self/mountinfo for drives plugged in/out; a change rescans just that root (debounced 500ms), so games copied/deleted by hand show up straight away; no polling; install_watch_test.py); storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
+│   │   └── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize; dragging it while fullscreen leaves fullscreen and moves the window, as when maximized)
+│   ├── interface/                       # Qt service layer (signals/slots): art.py (ArtService: a page's hero + logo decoded in background threads and announced together (page_art_loaded), recently seen pages kept in memory; icons a screenful per thread; missing art downloaded; art_test.py), play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; install_watch.py (InstallWatcher: inotify on every scan root + its platform folders, and /proc/self/mountinfo for drives plugged in/out; a change rescans just that root (debounced 500ms), so games copied/deleted by hand show up straight away; no polling; install_watch_test.py); storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (ALL image decoding goes through it: read_image / open_reader, safe from any thread; picks/downscales icon frames to the live screen scale)
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine; controller ignored while a game runs; keyboard arrows/Enter/Escape = d-pad/A/B; sidebar zones search / filter / list; an open modal dialog with handle_nav_action() gets all actions), navigation_test.py
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization
-│   ├── window.py                        # MainWindow coordinator (its central widget: ScaledHost around the HeroBackdrop)
-│   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px)
+│   ├── window.py                        # MainWindow coordinator (its central widget: ScaledHost around the HeroBackdrop); only wires widgets and services together
+│   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px), colours, button styles, ranking SOURCES (name + colour), set_style()
 ├── venv/                                # gitignored
 ├── main.py
 └── run.sh                               # Starts the interface with its venv (it stays open while games run)
