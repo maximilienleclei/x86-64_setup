@@ -2,9 +2,8 @@ import importlib
 import os
 import subprocess
 import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
+
+from util.testing import fake_build
 
 
 plasma_panel = importlib.import_module("step.oc_configure_plasma_panel")
@@ -12,20 +11,15 @@ plasma_panel = importlib.import_module("step.oc_configure_plasma_panel")
 
 class PlasmaPanelRepairTests(unittest.TestCase):
     def test_installs_idempotent_plasma_panel_repair(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
+        with fake_build() as build:
+            build_root = build.root
             legacy_wants_dir = (
                 build_root / "etc/systemd/user/default.target.wants"
             )
             legacy_wants_dir.mkdir(parents=True)
             legacy_link = legacy_wants_dir / "arch-setup-plasma-panel.service"
             legacy_link.symlink_to("../arch-setup-plasma-panel.service")
-            with patch.object(
-                plasma_panel,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                plasma_panel._setup_plasma_panel_repair("desktop")
+            plasma_panel._setup_plasma_panel_repair("desktop")
 
             display_ready_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-display-ready"
@@ -95,14 +89,9 @@ class PlasmaPanelRepairTests(unittest.TestCase):
         )
 
     def test_installs_plasma_panel_repair_for_deck(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                plasma_panel,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                plasma_panel._setup_plasma_panel_repair("deck")
+        with fake_build() as build:
+            build_root = build.root
+            plasma_panel._setup_plasma_panel_repair("deck")
 
             display_ready_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-display-ready"

@@ -1,14 +1,10 @@
+from config.hosts import PLASMA_PANEL_OUTPUT
 from util.shell import HostName, build_path, write_file
 
 
-def _setup_plasma_display_order(
-    hostname: HostName,
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _setup_plasma_display_order(hostname: HostName) -> None:
     """Install the display-readiness gate used before Plasma starts."""
-    target_output = "DP-1" if hostname == "desktop" else ""
+    target_output = PLASMA_PANEL_OUTPUT.get(hostname, "")
     display_ready_script = r'''#!/bin/bash
 set -u
 
@@ -112,8 +108,8 @@ done
 echo "Plasma display topology did not settle before shell startup; continuing" >&2
 exit 0
 '''.replace("@TARGET_OUTPUT@", target_output)
-    write_file_fn(
-        build_path_fn("/usr/local/bin/arch-setup-plasma-display-ready"),
+    write_file(
+        build_path("/usr/local/bin/arch-setup-plasma-display-ready"),
         display_ready_script,
         mode=0o755,
     )
@@ -121,8 +117,8 @@ exit 0
     kscreen_dropin = """[Unit]
 After=plasma-kwin_wayland.service
 """
-    write_file_fn(
-        build_path_fn(
+    write_file(
+        build_path(
             "/etc/systemd/user/plasma-kscreen.service.d/"
             "arch-setup-display-order.conf"
         ),
@@ -136,8 +132,8 @@ Wants=plasma-kwin_wayland.service plasma-kscreen.service
 [Service]
 ExecStartPre=/usr/local/bin/arch-setup-plasma-display-ready
 """
-    write_file_fn(
-        build_path_fn(
+    write_file(
+        build_path(
             "/etc/systemd/user/plasma-plasmashell.service.d/"
             "arch-setup-display-order.conf"
         ),

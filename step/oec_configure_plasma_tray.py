@@ -1,16 +1,10 @@
-from util.shell import build_path, write_file
+from util.plasma import plasma_updates_dir
+from util.shell import write_file
 
 
-def _setup_core_tray_visibility(
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _setup_core_tray_visibility() -> None:
     """Keep core battery, network, notification, and power icons visible."""
-    updates_dir = build_path_fn(
-        "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates"
-    )
-    updates_dir.mkdir(parents=True, exist_ok=True)
+    updates_dir = plasma_updates_dir()
 
     hide_devicenotifier_script = """\
 var allPanels = panels();
@@ -54,7 +48,7 @@ for (var i = 0; i < allPanels.length; i++) {
     }
 }
 """
-    write_file_fn(updates_dir / "hide_devicenotifier.js", hide_devicenotifier_script)
+    write_file(updates_dir / "hide_devicenotifier.js", hide_devicenotifier_script)
 
     # Keep the notification icon in the main tray even when its queue is empty.
     # Otherwise Plasma treats it as passive and moves it behind the overflow
@@ -103,7 +97,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(
+    write_file(
         updates_dir / "keep_notifications_visible.js",
         keep_notifications_visible_script,
     )
@@ -158,7 +152,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(
+    write_file(
         updates_dir / "keep_power_management_visible.js",
         keep_power_management_visible_script,
     )

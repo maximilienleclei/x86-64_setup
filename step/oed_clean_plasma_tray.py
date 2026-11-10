@@ -1,17 +1,10 @@
-from util.shell import HostName, build_path, write_file
+from util.plasma import plasma_updates_dir
+from util.shell import HostName, write_file
 
 
-def _setup_tray_cleanup(
-    hostname: HostName,
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _setup_tray_cleanup(hostname: HostName) -> None:
     """Remove unwanted tray entries and the desktop power applet."""
-    updates_dir = build_path_fn(
-        "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates"
-    )
-    updates_dir.mkdir(parents=True, exist_ok=True)
+    updates_dir = plasma_updates_dir()
 
     if hostname == "desktop":
         # Hide the Power Management applet on the desktop. Removing it from
@@ -45,7 +38,7 @@ for (const panel of panels()) {
     }
 }
 """
-        write_file_fn(
+        write_file(
             updates_dir / "hide_power_management.js",
             hide_power_management_script,
         )
@@ -101,7 +94,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(
+    write_file(
         updates_dir / "remove_unused_tray_items.js",
         remove_unused_tray_items_script,
     )
@@ -135,7 +128,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(
+    write_file(
         updates_dir / "hide_media_controller.js",
         hide_media_controller_script,
     )

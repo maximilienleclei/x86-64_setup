@@ -1,16 +1,10 @@
-from util.shell import build_path, write_file
+from util.plasma import plasma_updates_dir
+from util.shell import write_file
 
 
-def _setup_kdeconnect_tray_visibility(
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _setup_kdeconnect_tray_visibility() -> None:
     """Keep KDE Connect in the main tray instead of its overflow."""
-    updates_dir = build_path_fn(
-        "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates"
-    )
-    updates_dir.mkdir(parents=True, exist_ok=True)
+    updates_dir = plasma_updates_dir()
     keep_kdeconnect_visible_script = """\
 const kdeConnectWidget = "org.kde.kdeconnect";
 
@@ -55,7 +49,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(
+    write_file(
         updates_dir / "keep_kdeconnect_visible.js",
         keep_kdeconnect_visible_script,
     )

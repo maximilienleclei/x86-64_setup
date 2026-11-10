@@ -5,6 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from util.testing import fake_build
+
 
 plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
 plasma_basics = importlib.import_module("step.oea_configure_plasma_basics")
@@ -13,25 +15,18 @@ sddm = importlib.import_module("step.oa_configure_sddm")
 
 class SessionSystemConfigurationTests(unittest.TestCase):
     def test_dolphin_capacity_bars_keep_the_normal_palette_behavior(self) -> None:
-        commands: list[str] = []
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            plasma_basics._setup_plasma_basics(
-                "max",
-                "desktop",
-                chroot_fn=commands.append,
-                build_path_fn=lambda path: build_root / path.lstrip("/"),
-                write_file_fn=lambda path, content: path.write_text(content),
-            )
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "desktop")
+        commands = build.chroot_commands
 
         self.assertNotIn("ForegroundNegative", "\n".join(commands))
 
     def test_disables_idle_screen_locking(self) -> None:
-        with patch.object(plasma_settings, "chroot") as chroot:
+        with fake_build() as build:
             plasma_settings._disable_idle_screen_lock("max")
 
         self.assertEqual(
-            [call.args[0] for call in chroot.call_args_list],
+            build.chroot_commands,
             [
                 "sudo -u max kwriteconfig6 --file kscreenlockerrc "
                 "--group Daemon --key Autolock false",
@@ -41,16 +36,9 @@ class SessionSystemConfigurationTests(unittest.TestCase):
         )
 
     def test_macbook_power_events_shutdown_in_every_power_profile(self) -> None:
-        commands: list[str] = []
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            plasma_basics._setup_plasma_basics(
-                "max",
-                "macbook",
-                chroot_fn=commands.append,
-                build_path_fn=lambda path: build_root / path.lstrip("/"),
-                write_file_fn=lambda path, content: path.write_text(content),
-            )
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "macbook")
+        commands = build.chroot_commands
 
         power_commands = "\n".join(
             command for command in commands if "--file powerdevilrc" in command
@@ -74,16 +62,9 @@ class SessionSystemConfigurationTests(unittest.TestCase):
             "macbook": 8,
         }
         for hostname, action in expected_actions.items():
-            commands: list[str] = []
-            with TemporaryDirectory() as temporary:
-                build_root = Path(temporary)
-                plasma_basics._setup_plasma_basics(
-                    "max",
-                    hostname,
-                    chroot_fn=commands.append,
-                    build_path_fn=lambda path: build_root / path.lstrip("/"),
-                    write_file_fn=lambda path, content: path.write_text(content),
-                )
+            with fake_build() as build:
+                plasma_basics._setup_plasma_basics("max", hostname)
+            commands = build.chroot_commands
 
             self.assertTrue(
                 any(
@@ -110,16 +91,9 @@ class SessionSystemConfigurationTests(unittest.TestCase):
                 self.assertFalse(profile_sleep_modes)
 
     def test_desktop_does_not_configure_critical_battery_action(self) -> None:
-        commands: list[str] = []
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            plasma_basics._setup_plasma_basics(
-                "max",
-                "desktop",
-                chroot_fn=commands.append,
-                build_path_fn=lambda path: build_root / path.lstrip("/"),
-                write_file_fn=lambda path, content: path.write_text(content),
-            )
+        with fake_build() as build:
+            plasma_basics._setup_plasma_basics("max", "desktop")
+        commands = build.chroot_commands
 
         self.assertFalse(
             any("--group BatteryManagement" in command for command in commands)

@@ -1,16 +1,10 @@
-from util.shell import build_path, write_file
+from util.plasma import plasma_updates_dir
+from util.shell import write_file
 
 
-def _setup_plasma_launchers(
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _setup_plasma_launchers() -> None:
     """Remove default taskbar pins and replace Kickoff with the flat variant."""
-    updates_dir = build_path_fn(
-        "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates"
-    )
-    updates_dir.mkdir(parents=True, exist_ok=True)
+    updates_dir = plasma_updates_dir()
 
     # Remove default pinned taskbar launchers (Dolphin, Discover, Settings).
     # Defaults are hardcoded in the taskmanager .so; override via desktop script.
@@ -27,7 +21,7 @@ for (var i = 0; i < allPanels.length; i++) {
     }
 }
 """
-    write_file_fn(updates_dir / "clear_taskbar_launchers.js", clear_launchers_script)
+    write_file(updates_dir / "clear_taskbar_launchers.js", clear_launchers_script)
 
     # Use the custom Kickoff variant that keeps application categories in the
     # source model but hides them from the launcher's sidebar. Replacing the
@@ -92,7 +86,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(
+    write_file(
         updates_dir / "use_flat_application_launcher_replace.js",
         flat_launcher_script,
     )

@@ -1,22 +1,19 @@
-import step.oca_configure_plasma_display as display
-import step.ocd_install_plasma_panel_service as service
-import step.occ_install_plasma_panel_repair as repair
-from util.shell import HostName, build_path, write_file
+"""Plasma panel: keep the taskbar on the right screen and repair it if lost.
+
+* ``oca`` waits for the display layout to settle before plasmashell starts
+* ``ocb`` JavaScript that creates / health-checks the panel
+* ``occ`` the runtime repair command ``arch-setup-plasma-panel``
+* ``ocd`` the user service that runs the repair at login
+"""
+
+from step.oca_configure_plasma_display import _setup_plasma_display_order
+from step.occ_install_plasma_panel_repair import _install_plasma_panel_repair
+from step.ocd_install_plasma_panel_service import _install_plasma_panel_service
+from util.shell import HostName
 
 
 def _setup_plasma_panel_repair(hostname: HostName) -> None:
     """Configure Plasma display ordering and idempotent panel repair."""
-    display._setup_plasma_display_order(
-        hostname,
-        build_path_fn=build_path,
-        write_file_fn=write_file,
-    )
-    repair._install_plasma_panel_repair(
-        hostname,
-        build_path_fn=build_path,
-        write_file_fn=write_file,
-    )
-    service._install_plasma_panel_service(
-        build_path_fn=build_path,
-        write_file_fn=write_file,
-    )
+    _setup_plasma_display_order(hostname)
+    _install_plasma_panel_repair(hostname)
+    _install_plasma_panel_service()

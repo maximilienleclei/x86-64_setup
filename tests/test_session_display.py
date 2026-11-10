@@ -6,6 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from util.testing import fake_build
+
 
 display = importlib.import_module("step.ob_configure_display")
 plasma_settings = importlib.import_module("step.oe_configure_plasma_settings")
@@ -69,23 +71,10 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             )
 
     def test_configures_toronto_weather_widget(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with (
-                patch.object(
-                    plasma_weather,
-                    "build_path",
-                    side_effect=lambda path: build_root / path.lstrip("/"),
-                ),
-                patch.object(
-                    plasma_settings,
-                    "build_path",
-                    side_effect=lambda path: build_root / path.lstrip("/"),
-                ),
-                patch.object(plasma_settings, "chroot"),
-            ):
-                plasma_weather._setup_weather_widget_repair("desktop")
-                plasma_settings._setup_kde_settings("max", "desktop")
+        with fake_build() as build:
+            build_root = build.root
+            plasma_weather._setup_weather_widget_repair("desktop")
+            plasma_settings._setup_kde_settings("max", "desktop")
 
             weather_script = (
                 build_root

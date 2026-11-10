@@ -2,17 +2,13 @@ from step.ocb_generate_plasma_panel_scripts import (
     PANEL_HEALTH_SCRIPT,
     PANEL_SETUP_SCRIPT,
 )
+from config.hosts import PLASMA_PANEL_OUTPUT
 from util.shell import HostName, build_path, write_file
 
 
-def _install_plasma_panel_repair(
-    hostname: HostName,
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _install_plasma_panel_repair(hostname: HostName) -> None:
     """Install the runtime script that repairs the Plasma taskbar panel."""
-    target_output = "DP-1" if hostname == "desktop" else ""
+    target_output = PLASMA_PANEL_OUTPUT.get(hostname, "")
     repair_script = r'''#!/bin/bash
 set -u
 
@@ -161,8 +157,8 @@ exit 1
 '''.replace("@TARGET_OUTPUT@", target_output)
     repair_script = repair_script.replace("@PANEL_SETUP_SCRIPT@", PANEL_SETUP_SCRIPT)
     repair_script = repair_script.replace("@PANEL_HEALTH_SCRIPT@", PANEL_HEALTH_SCRIPT)
-    write_file_fn(
-        build_path_fn("/usr/local/bin/arch-setup-plasma-panel"),
+    write_file(
+        build_path("/usr/local/bin/arch-setup-plasma-panel"),
         repair_script,
         mode=0o755,
     )

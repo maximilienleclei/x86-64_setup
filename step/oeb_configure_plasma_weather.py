@@ -1,16 +1,10 @@
-from util.shell import build_path, write_file
+from util.plasma import plasma_updates_dir
+from util.shell import write_file
 
 
-def _setup_plasma_weather(
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _setup_plasma_weather() -> None:
     """Install first-login Plasma weather configuration migrations."""
-    updates_dir = build_path_fn(
-        "/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates"
-    )
-    updates_dir.mkdir(parents=True, exist_ok=True)
+    updates_dir = plasma_updates_dir()
 
     # Add Weather Report to the system tray and configure Environment Canada's
     # Toronto station. Both compact-mode and badge display are enabled so the
@@ -75,7 +69,7 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(updates_dir / "setup_weather_widget.js", weather_script)
+    write_file(updates_dir / "setup_weather_widget.js", weather_script)
 
     # The first weather migration can finish before Plasma has materialized
     # the system-tray child applet's configuration. A versioned follow-up
@@ -169,12 +163,12 @@ for (const panel of panels()) {
     }
 }
 """
-    write_file_fn(updates_dir / "setup_weather_widget_v2.js", weather_followup_script)
+    write_file(updates_dir / "setup_weather_widget_v2.js", weather_followup_script)
 
     # A new migration is needed for profiles that have already recorded the
     # earlier weather migrations as complete.
-    write_file_fn(updates_dir / "setup_weather_widget_v3.js", weather_followup_script)
+    write_file(updates_dir / "setup_weather_widget_v3.js", weather_followup_script)
 
     # Existing profiles may already have recorded v3, so provide one more
     # migration to ensure they use the selected Environment Canada provider.
-    write_file_fn(updates_dir / "setup_weather_widget_v4.js", weather_followup_script)
+    write_file(updates_dir / "setup_weather_widget_v4.js", weather_followup_script)
