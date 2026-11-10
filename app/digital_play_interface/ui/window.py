@@ -117,9 +117,6 @@ class MainWindow(QMainWindow):
         # Hero is painted across the full window width, behind sidebar and detail
         central = HeroBackdrop()
         self.hero_backdrop = central
-        # Everything scales with the window (laid out for 1280x720, drawn scaled)
-        self.scaled_host = ScaledHost(central)
-        self.setCentralWidget(self.scaled_host)
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -149,6 +146,11 @@ class MainWindow(QMainWindow):
         self.frame_pacer = FramePacer(central)
         self._update_frame_pacer()
         self.hero_backdrop.set_scrim_widget(self.sidebar)
+
+        # Everything scales with the window (laid out for 1280x720, drawn scaled).
+        # Last: children added after the content went into the scene wouldn't show
+        self.scaled_host = ScaledHost(central)
+        self.setCentralWidget(self.scaled_host)
 
     def _load_games(self):
         self.games = get_all_games()

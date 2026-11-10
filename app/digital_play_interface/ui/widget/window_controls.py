@@ -101,6 +101,7 @@ class WindowControls(QWidget):
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
+        parent.installEventFilter(self)  # Follow its top-right corner
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(BUTTON_SPACING)
@@ -138,6 +139,11 @@ class WindowControls(QWidget):
         btn = self.fullscreen_button
         btn.setIcon(self._icon_exit if fullscreen else self._icon_enter)
         btn.setToolTip("Exit fullscreen (F11)" if fullscreen else "Fullscreen (F11)")
+
+    def eventFilter(self, obj, event):
+        if obj is self.parentWidget() and event.type() == QEvent.Type.Resize:
+            self.place()  # The parent is resized by the ScaledHost, not with the window
+        return False
 
     def place(self):
         """Pin to the parent's top-right corner."""

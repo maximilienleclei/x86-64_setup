@@ -1,9 +1,13 @@
 """Animated highlight for the Play button while it has controller/keyboard focus:
-a pulsing green glow around it and a light sheen sweeping across it."""
+a pulsing green glow around it and a light sheen sweeping across it.
 
-from PyQt6.QtCore import QEasingCurve, QObject, QVariantAnimation
-from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QGraphicsDropShadowEffect, QPushButton
+The glow is painted by a widget behind the button (_Halo), not a
+QGraphicsDropShadowEffect: graphics effects break inside the scaled interface
+(ScaledHost's graphics scene)."""
+
+from PyQt6.QtCore import QEasingCurve, QEvent, QObject, QRectF, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import QPushButton, QWidget
 
 from ..theme import PLAY_BUTTON_GREEN_HOVER
 
@@ -46,11 +50,60 @@ def sheen_style(pos: float) -> str:
     return _STYLE.format(bg=f"qlineargradient(x1:0, y1:0, x2:1, y2:0, {grad})")
 
 
+class _Halo(QWidget):
+    """Soft glow around a button: rings fading outwards, painted just behind it."""
+
+    MARGIN = GLOW_BLUR[1]
+
+    def __init__(self, button: QPushButton):
+        super().__init__(button.parentWidget())
+        self._button = button
+        self._radius = float(GLOW_BLUR[0])
+        self._color = QColor(*GLOW_COLOR, GLOW_ALPHA[0])
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        button.installEventFilter(self)
+        self._follow()
+        self.show()
+
+    def set_glow(self, radius: float, color: QColor):
+        self._radius, self._color = radius, color
+        self.update()
+
+    def _follow(self):
+        m = self.MARGIN
+        self.setGeometry(self._button.geometry().adjusted(-m, -m, m, m))
+        self.stackUnder(self._button)
+
+    def eventFilter(self, obj, event):
+        if obj is self._button and event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+            self._follow()
+        elif obj is self._button and event.type() == QEvent.Type.Hide:
+            self.hide()
+        elif obj is self._button and event.type() == QEvent.Type.Show:
+            self.show()
+            self._follow()
+        return False
+
+    def paintEvent(self, event):
+        steps = max(1, int(self._radius))
+        button = QRectF(self.MARGIN, self.MARGIN, self._button.width(), self._button.height())
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for i in range(steps, 0, -1):  # Outer (faint) to inner (strong) rings
+                d = i * self._radius / steps
+                fade = (1.0 - (i - 0.5) / steps) ** 2
+                color = QColor(self._color)
+                color.setAlphaF(self._color.alphaF() * fade)
+                p.setPen(QPen(color, self._radius / steps + 0.5))
+                p.drawRoundedRect(button.adjusted(-d, -d, d, d), 4 + d, 4 + d)
+
+
 class PlayButtonGlow(QObject):
     def __init__(self, button: QPushButton):
         super().__init__(button)
         self._button = button
-        self._effect: QGraphicsDropShadowEffect | None = None
+        self._effect: _Halo | None = None
 
         self._pulse = QVariantAnimation(self)
         self._pulse.setDuration(GLOW_PULSE_MS)
@@ -77,9 +130,7 @@ class PlayButtonGlow(QObject):
     def start(self):
         if self.active:
             return
-        self._effect = QGraphicsDropShadowEffect(self._button)
-        self._effect.setOffset(0, 0)
-        self._button.setGraphicsEffect(self._effect)
+        self._effect = _Halo(self._button)
         self._on_pulse(0.0)
         self._button.setStyleSheet(sheen_style(-1.0))
         self._pulse.start()
@@ -91,16 +142,19 @@ class PlayButtonGlow(QObject):
             return
         self._pulse.stop()
         self._sheen.stop()
-        self._button.setGraphicsEffect(None)  # Deletes the effect
+        self._button.removeEventFilter(self._effect)
+        self._effect.hide()
+        self._effect.deleteLater()
         self._effect = None
 
     def _on_pulse(self, t):
         if self._effect is None:
             return
         t = float(t)
-        self._effect.setBlurRadius(GLOW_BLUR[0] + (GLOW_BLUR[1] - GLOW_BLUR[0]) * t)
         alpha = int(GLOW_ALPHA[0] + (GLOW_ALPHA[1] - GLOW_ALPHA[0]) * t)
-        self._effect.setColor(QColor(*GLOW_COLOR, alpha))
+        # A drop shadow's blur radius spreads about half as far visibly
+        radius = (GLOW_BLUR[0] + (GLOW_BLUR[1] - GLOW_BLUR[0]) * t) / 2
+        self._effect.set_glow(radius, QColor(*GLOW_COLOR, alpha))
 
     def _on_sheen(self, pos):
         if self._effect is not None:
