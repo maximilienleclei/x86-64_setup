@@ -1,10 +1,10 @@
 from util.shell import build_path, write_file
 
 
-def _setup_tlp(*, build_path_fn=build_path, write_file_fn=write_file) -> None:
+def _setup_tlp() -> None:
     """Configure TLP power management for the MacBook."""
-    tlp_path = build_path_fn("/etc/tlp.d/01-battery-sag-prevention.conf")
-    write_file_fn(tlp_path, """# TLP Battery Sag Prevention Configuration
+    tlp_path = build_path("/etc/tlp.d/01-battery-sag-prevention.conf")
+    write_file(tlp_path, """# TLP Battery Sag Prevention Configuration
 # Prevents high power draw that causes voltage sag on aging batteries
 
 # CPU Settings - Aggressive power limiting on battery

@@ -6,6 +6,10 @@ from util.shell import (
     build_path,
     user_home,
     BUILD_ROOT,
+    PROJECT_ROOT,
+    remove_path,
+    copy_project_file,
+    enable_unit,
     CommandInfo,
     HostName,
 )
@@ -20,6 +24,10 @@ __all__ = [
     "build_path",
     "user_home",
     "BUILD_ROOT",
+    "PROJECT_ROOT",
+    "remove_path",
+    "copy_project_file",
+    "enable_unit",
     "CommandInfo",
     "HostName",
     # Misc helpers

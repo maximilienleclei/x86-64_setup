@@ -3,13 +3,19 @@ import sys
 import inspect
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
+from config.hosts import HostName
 from util.build_logging import redact_command, run_logged_command
 
 logger = logging.getLogger(__name__)
 
-# Build root path constant
+# Root of this repository checkout (the directory containing build.py).
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+# Where the new system is assembled. Everything a step writes goes below this
+# directory; ``build_path()``, ``user_home()``, ``chroot()`` and
+# ``chroot_user()`` all read it at call time, so tests redirect a whole build
+# by replacing this one value (see ``util/testing.py``).
 BUILD_ROOT = Path("/mnt/build")
 
 
@@ -59,12 +65,12 @@ def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandIn
 
 def chroot(command: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
     """Execute a command inside the chroot environment."""
-    return run_cmd(f"arch-chroot /mnt/build {command}", exit_on_non_zero_returncode)
+    return run_cmd(f"arch-chroot {BUILD_ROOT} {command}", exit_on_non_zero_returncode)
 
 
 def chroot_user(command: str, username: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
     """Execute a command as a specific user inside the chroot environment."""
-    return run_cmd(f"arch-chroot /mnt/build su - {username} -c '{command}'", exit_on_non_zero_returncode)
+    return run_cmd(f"arch-chroot {BUILD_ROOT} su - {username} -c '{command}'", exit_on_non_zero_returncode)
 
 
 def write_file(path: Path | str, content: str, mode: int | None = None) -> None:
@@ -97,4 +103,46 @@ def user_home(username: str) -> Path:
     return BUILD_ROOT / "home" / username
 
 
-HostName = Literal["desktop", "macbook", "deck", "legion"]
+def remove_path(*paths: Path) -> None:
+    """Delete each file or symlink (including a dangling symlink) if present.
+
+    Directories are not removed. Use this instead of spelling out
+    ``if path.exists() or path.is_symlink(): path.unlink()``.
+    """
+    for path in paths:
+        if path.is_symlink() or path.exists():
+            path.unlink()
+
+
+def copy_project_file(
+    source: str,
+    destination: Path | str,
+    mode: int | None = None,
+) -> None:
+    """Copy a text file from this repository to ``destination``.
+
+    Args:
+        source: Path relative to the repository root, e.g. "app/Steam.sh".
+        destination: Absolute host-side path, normally ``build_path("/...")``.
+        mode: Optional file mode (0o755 for anything that must be executable).
+    """
+    write_file(destination, (PROJECT_ROOT / source).read_text(), mode=mode)
+
+
+def enable_unit(unit_dir: Path, target: str, unit: str) -> None:
+    """Enable a systemd unit by creating its ``.wants`` link.
+
+    ``systemctl --user enable`` cannot run inside the build chroot, so user
+    units are enabled by writing the link ``systemctl`` would create:
+    ``<unit_dir>/<target>.wants/<unit> -> ../<unit>``.
+
+    Args:
+        unit_dir: Directory holding the unit file, e.g.
+            ``build_path("/etc/systemd/user")``.
+        target: The unit's ``WantedBy=`` target, e.g. "graphical-session.target".
+        unit: Unit file name, e.g. "dropbox.service".
+    """
+    link = unit_dir / f"{target}.wants" / unit
+    link.parent.mkdir(parents=True, exist_ok=True)
+    remove_path(link)
+    link.symlink_to(f"../{unit}")

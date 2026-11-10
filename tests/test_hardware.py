@@ -3,9 +3,13 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import patch
+
+from util.testing import fake_build
 
 hardware = importlib.import_module("step.la_configure_battery")
+apple_metadata = importlib.import_module("step.lac_read_apple_metadata")
+apple_battery = importlib.import_module("step.lad_setup_apple_battery")
 apple_btf = importlib.import_module("step.lae_patch_apple_btf")
 desktop_io = importlib.import_module("step.lb_configure_desktop_io")
 logind = importlib.import_module("step.ld_configure_logind")
@@ -79,31 +83,29 @@ class HardwareTests(unittest.TestCase):
         def which(executable: str) -> str | None:
             return "/usr/bin/objcopy" if executable == "objcopy" else None
 
-        with patch.object(hardware.shutil, "which", side_effect=which):
-            self.assertEqual(hardware._find_objcopy(), "/usr/bin/objcopy")
+        with patch.object(apple_btf.shutil, "which", side_effect=which):
+            self.assertEqual(apple_btf._find_objcopy(), "/usr/bin/objcopy")
 
     def test_objcopy_requires_a_supported_tool(self) -> None:
-        with patch.object(hardware.shutil, "which", return_value=None):
+        with patch.object(apple_btf.shutil, "which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "Neither llvm-objcopy"):
-                hardware._find_objcopy()
+                apple_btf._find_objcopy()
 
-    def test_btf_strip_resolves_injected_objcopy_function(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            module_path = root / "usr/lib/modules/6.1/updates/dkms/applesmc.ko"
+    def test_btf_strip_runs_the_resolved_objcopy_on_each_module(self) -> None:
+        with fake_build() as build:
+            module_path = build.path(
+                "/usr/lib/modules/6.1/updates/dkms/applesmc.ko"
+            )
             module_path.parent.mkdir(parents=True)
             module_path.write_bytes(b"module")
-            commands: list[str] = []
 
-            apple_btf._strip_apple_dkms_btf(
-                build_path_fn=lambda path: root / path.lstrip("/"),
-                run_cmd_fn=commands.append,
-                find_modules_fn=lambda *_: [module_path],
-                find_objcopy_fn=lambda: "/usr/bin/objcopy",
-            )
+            with patch.object(
+                apple_btf, "_find_objcopy", return_value="/usr/bin/objcopy"
+            ):
+                apple_btf._strip_apple_dkms_btf()
 
         self.assertEqual(
-            commands,
+            build.commands,
             [
                 f"/usr/bin/objcopy --remove-section=.BTF "
                 f"--remove-section=.BTF.base --remove-section=.BTF.ext {module_path}"
@@ -127,16 +129,15 @@ class HardwareTests(unittest.TestCase):
             dkms_applesmc.write_bytes(b"built")
 
             self.assertEqual(
-                hardware._find_apple_dkms_modules(installed, dkms),
+                apple_btf._find_apple_dkms_modules(installed, dkms),
                 sorted([installed_sbs, dkms_applesmc]),
             )
 
     def test_kernel_and_headers_must_be_the_same_package_build(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+        with fake_build() as build:
 
             def write_desc(package: str, build_date: str) -> None:
-                desc = root / "var/lib/pacman/local" / f"{package}-6.1-1" / "desc"
+                desc = build.path(f"/var/lib/pacman/local/{package}-6.1-1/desc")
                 desc.parent.mkdir(parents=True, exist_ok=True)
                 desc.write_text(
                     f"%NAME%\n{package}\n\n"
@@ -147,75 +148,53 @@ class HardwareTests(unittest.TestCase):
             write_desc("linux-cachyos-lts", "100")
             write_desc("linux-cachyos-lts-headers", "100")
 
-            with patch.object(
-                hardware,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                hardware._verify_kernel_package_pair("linux-cachyos-lts")
+            apple_metadata._verify_kernel_package_pair("linux-cachyos-lts")
 
-                write_desc("linux-cachyos-lts-headers", "101")
-                with self.assertRaisesRegex(RuntimeError, "BUILDDATE"):
-                    hardware._verify_kernel_package_pair("linux-cachyos-lts")
+            write_desc("linux-cachyos-lts-headers", "101")
+            with self.assertRaisesRegex(RuntimeError, "BUILDDATE"):
+                apple_metadata._verify_kernel_package_pair("linux-cachyos-lts")
 
     def test_apple_battery_depmod_targets_installed_kernel(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "usr/lib/modules/6.18.42-1-cachyos-lts").mkdir(parents=True)
+        with fake_build() as build:
+            build.path("/usr/lib/modules/6.18.42-1-cachyos-lts").mkdir(parents=True)
             # The live USB kernel must not be selected just because it is the
             # kernel visible through uname inside arch-chroot.
-            (root / "usr/lib/modules/7.1.11-arch1-1").mkdir()
+            build.path("/usr/lib/modules/7.1.11-arch1-1").mkdir()
 
             with patch.object(
-                hardware,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ), patch.object(hardware, "_verify_kernel_package_pair"), patch.object(
-                hardware, "_strip_apple_dkms_btf"
-            ), patch.object(hardware, "chroot") as chroot:
+                apple_battery, "_verify_kernel_package_pair"
+            ), patch.object(apple_battery, "_strip_apple_dkms_btf"):
                 hardware._setup_apple_battery("linux-cachyos-lts")
 
             self.assertEqual(
-                chroot.call_args_list,
-                [
-                    call("depmod -a 6.18.42-1-cachyos-lts"),
-                    call("mkinitcpio -P"),
-                ],
+                build.chroot_commands,
+                ["depmod -a 6.18.42-1-cachyos-lts", "mkinitcpio -P"],
             )
 
     def test_deck_battery_limit_uses_stable_hwmon_name(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                hardware,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ), patch.object(hardware, "chroot") as chroot:
-                hardware._setup_battery_charge_limit("deck")
+        with fake_build() as build:
+            hardware._setup_battery_charge_limit("deck")
 
-            helper = root / "usr/local/libexec/arch-setup-battery-limit"
-            service = root / "etc/systemd/system/arch-setup-battery-limit.service"
+            helper = build.path("/usr/local/libexec/arch-setup-battery-limit")
+            service = build.path(
+                "/etc/systemd/system/arch-setup-battery-limit.service"
+            )
             self.assertIn("steamdeck_hwmon", helper.read_text())
             self.assertIn("max_battery_charge_level", helper.read_text())
             self.assertIn("80% battery charge limit", service.read_text())
             self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
-            chroot.assert_called_once_with(
-                "systemctl enable arch-setup-battery-limit.service"
+            self.assertEqual(
+                build.chroot_commands,
+                ["systemctl enable arch-setup-battery-limit.service"],
             )
 
     def test_legion_battery_limit_prefers_standard_abi_and_has_ideapad_fallback(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                hardware,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ), patch.object(hardware, "chroot"):
-                hardware._setup_battery_charge_limit("legion")
+        with fake_build() as build:
+            hardware._setup_battery_charge_limit("legion")
 
-            helper = (root / "usr/local/libexec/arch-setup-battery-limit").read_text()
+            helper = build.read("/usr/local/libexec/arch-setup-battery-limit")
             self.assertIn("charge_control_end_threshold", helper)
             self.assertIn("charge_types", helper)
             self.assertIn("charge_type", helper)

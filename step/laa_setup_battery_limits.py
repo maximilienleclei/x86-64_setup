@@ -97,13 +97,7 @@ exit 1
 """
 
 
-def _setup_battery_charge_limit(
-    hostname: HostName,
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-    chroot_fn=chroot,
-) -> None:
+def _setup_battery_charge_limit(hostname: HostName) -> None:
     """Install a boot-time charge limit using each host's native interface."""
     if hostname == "deck":
         script = _DECK_BATTERY_LIMIT_SCRIPT
@@ -112,11 +106,11 @@ def _setup_battery_charge_limit(
     else:
         return
 
-    helper_path = build_path_fn("/usr/local/libexec/arch-setup-battery-limit")
-    write_file_fn(helper_path, script, mode=0o755)
+    helper_path = build_path("/usr/local/libexec/arch-setup-battery-limit")
+    write_file(helper_path, script, mode=0o755)
 
-    service_path = build_path_fn(f"/etc/systemd/system/{_BATTERY_LIMIT_SERVICE}")
-    write_file_fn(
+    service_path = build_path(f"/etc/systemd/system/{_BATTERY_LIMIT_SERVICE}")
+    write_file(
         service_path,
         f"""[Unit]
 Description=Apply the host-native 80% battery charge limit
@@ -132,4 +126,4 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 """,
     )
-    chroot_fn(f"systemctl enable {_BATTERY_LIMIT_SERVICE}")
+    chroot(f"systemctl enable {_BATTERY_LIMIT_SERVICE}")

@@ -1,8 +1,8 @@
 import importlib
-import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+
+from util.testing import fake_build
 
 
 hardware = importlib.import_module("step.la_configure_battery")
@@ -34,16 +34,10 @@ class BatteryChargeLauncherTests(unittest.TestCase):
         self.assertFalse((applications_dir / "100-percent-charge.desktop").exists())
 
     def test_launcher_installs_with_root_permissions(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                hardware,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                hardware._install_battery_charge_launcher()
+        with fake_build() as build:
+            hardware._install_battery_charge_launcher()
 
-            launcher = root / "usr/local/bin/arch-setup-battery-charge"
+            launcher = build.path("/usr/local/bin/arch-setup-battery-charge")
             self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
             content = launcher.read_text()
             for required in (

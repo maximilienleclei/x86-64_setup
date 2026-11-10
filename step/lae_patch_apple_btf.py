@@ -1,7 +1,6 @@
 import logging
 import shlex
 import shutil
-from collections.abc import Callable
 from pathlib import Path
 
 from util.shell import build_path, run_cmd
@@ -9,9 +8,9 @@ from util.shell import build_path, run_cmd
 log = logging.getLogger(__name__)
 
 
-def _patch_tlp_macbook_plugin(*, build_path_fn=build_path) -> None:
+def _patch_tlp_macbook_plugin() -> None:
     """Avoid a duplicate readonly declaration in TLP's MacBook plugin."""
-    plugin_path = build_path_fn("/usr/share/tlp/bat.d/60-macbook")
+    plugin_path = build_path("/usr/share/tlp/bat.d/60-macbook")
     if not plugin_path.is_file():
         log.warning("TLP MacBook battery plugin is missing: %s", plugin_path)
         return
@@ -53,26 +52,17 @@ def _find_apple_dkms_modules(modules_root: Path, dkms_root: Path) -> list[Path]:
     return sorted(module_paths)
 
 
-def _strip_apple_dkms_btf(
-    *,
-    build_path_fn=build_path,
-    run_cmd_fn=run_cmd,
-    find_modules_fn=_find_apple_dkms_modules,
-    find_objcopy_fn: Callable[[], str] | None = None,
-) -> None:
+def _strip_apple_dkms_btf() -> None:
     """Remove incompatible BTF sections from applesmc-next DKMS modules."""
-    dkms_modules = find_modules_fn(
-        build_path_fn("/usr/lib/modules"),
-        build_path_fn("/var/lib/dkms"),
+    dkms_modules = _find_apple_dkms_modules(
+        build_path("/usr/lib/modules"),
+        build_path("/var/lib/dkms"),
     )
 
     if not dkms_modules:
         raise RuntimeError("MacBook battery DKMS modules were not found")
 
-    # The facade injects the resolver so tests and the build-host lookup use
-    # the same path. Resolve it before interpolating the command; passing the
-    # callable itself would produce a shell command containing its repr.
-    objcopy = find_objcopy_fn() if find_objcopy_fn else _find_objcopy()
+    objcopy = _find_objcopy()
     for module_path in dkms_modules:
         quoted_module = shlex.quote(str(module_path))
         if module_path.suffix == ".zst":
@@ -81,17 +71,17 @@ def _strip_apple_dkms_btf(
             # zstd only after the replacement succeeds.
             temp_path = module_path.parent / f".{module_path.stem}.btf-strip.ko"
             quoted_temp = shlex.quote(str(temp_path))
-            run_cmd_fn(f"zstd --quiet --decompress --stdout {quoted_module} > {quoted_temp}")
-            run_cmd_fn(
+            run_cmd(f"zstd --quiet --decompress --stdout {quoted_module} > {quoted_temp}")
+            run_cmd(
                 f"{objcopy} --remove-section=.BTF "
                 "--remove-section=.BTF.base "
                 f"--remove-section=.BTF.ext {quoted_temp}"
             )
-            run_cmd_fn(
+            run_cmd(
                 f"zstd --quiet --force --rm {quoted_temp} -o {quoted_module}"
             )
         else:
-            run_cmd_fn(
+            run_cmd(
                 f"{objcopy} --remove-section=.BTF "
                 "--remove-section=.BTF.base "
                 f"--remove-section=.BTF.ext {quoted_module}"
@@ -100,10 +90,10 @@ def _strip_apple_dkms_btf(
         log.info("Removed incompatible BTF metadata from %s", module_path)
 
 
-def _find_objcopy(*, which_fn=shutil.which) -> str:
+def _find_objcopy() -> str:
     """Return an available ELF section-editing tool for the build host."""
     for executable in ("llvm-objcopy", "objcopy"):
-        path = which_fn(executable)
+        path = shutil.which(executable)
         if path:
             return shlex.quote(path)
     raise RuntimeError("Neither llvm-objcopy nor objcopy is available on the build host")

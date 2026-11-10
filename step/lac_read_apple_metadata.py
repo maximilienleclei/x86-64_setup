@@ -19,17 +19,12 @@ def _read_pacman_desc(path: Path) -> dict[str, str]:
     return values
 
 
-def _installed_package_metadata(
-    package_name: str,
-    *,
-    build_path_fn=build_path,
-    read_desc_fn=_read_pacman_desc,
-) -> dict[str, str]:
+def _installed_package_metadata(package_name: str) -> dict[str, str]:
     """Return the unique installed pacman record for a package."""
-    local_db = build_path_fn("/var/lib/pacman/local")
+    local_db = build_path("/var/lib/pacman/local")
     matches = []
     for desc in local_db.glob(f"{package_name}-*/desc"):
-        metadata = read_desc_fn(desc)
+        metadata = _read_pacman_desc(desc)
         if metadata.get("NAME") == package_name:
             matches.append(metadata)
     if len(matches) != 1:
@@ -39,14 +34,10 @@ def _installed_package_metadata(
     return matches[0]
 
 
-def _verify_kernel_package_pair(
-    kernel: str,
-    *,
-    installed_package_metadata_fn=_installed_package_metadata,
-) -> None:
+def _verify_kernel_package_pair(kernel: str) -> None:
     """Reject kernel/header rebuilds that only share a version string."""
-    kernel_metadata = installed_package_metadata_fn(kernel)
-    headers_metadata = installed_package_metadata_fn(f"{kernel}-headers")
+    kernel_metadata = _installed_package_metadata(kernel)
+    headers_metadata = _installed_package_metadata(f"{kernel}-headers")
     for field in ("VERSION", "BUILDDATE"):
         if kernel_metadata.get(field) != headers_metadata.get(field):
             raise RuntimeError(
@@ -62,13 +53,9 @@ def _verify_kernel_package_pair(
     )
 
 
-def _installed_kernel_releases(
-    kernel: str,
-    *,
-    build_path_fn=build_path,
-) -> list[str]:
+def _installed_kernel_releases(kernel: str) -> list[str]:
     """Return module releases for the configured target kernel package."""
-    modules_root = build_path_fn("/usr/lib/modules")
+    modules_root = build_path("/usr/lib/modules")
     kernel_suffix = kernel.removeprefix("linux")
     releases = sorted(
         path.name
