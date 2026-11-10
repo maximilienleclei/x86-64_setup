@@ -167,3 +167,19 @@ def test_platform_folder_and_rom_files(tmp_path):
     assert copy == dest_dir / "Game.chd" and storage.tree_stats(copy) == (3000, 1)
     storage.delete(copy, progress)
     assert not copy.exists()
+
+
+def test_every_drive_listed_for_an_emulated_platform(tmp_path, monkeypatch):
+    ps = "19941203 PlayStation"
+    holder = tmp_path / "sd"
+    (holder / ps).mkdir(parents=True)
+    (holder / "consume#play#digital#content").touch()
+    windows_drive = tmp_path / "drive"
+    windows_drive.mkdir()
+    (windows_drive / f"consume#play#digital#content#{scan.WINDOWS}").touch()
+    monkeypatch.setattr(scan, "ROOTS", [windows_drive, holder])
+    locs = storage.locations(ps)
+    assert [l.path for l in locs] == [windows_drive, holder / ps]
+    assert [l.holds for l in locs] == [False, True]
+    assert locs[0].available and not locs[0].usable and locs[1].usable
+    assert storage.space(locs[0]) is not None  # Its space is still shown

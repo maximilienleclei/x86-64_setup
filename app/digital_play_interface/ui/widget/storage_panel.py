@@ -2,8 +2,9 @@
 tables'): where a game is, free space everywhere, install / copy / move / delete.
 
 A table like the rank and backup tables (without a title row), one row per location
-of the game's platform folder (play.storage.locations(platform): Windows, or e.g.
-PlayStation for an emulated game; play.storage.game_platform()): its name, a bar of how full its drive is (in the storage's colour,
+for the game's platform folder (play.storage.locations(platform): Windows, or e.g.
+PlayStation for an emulated game; play.storage.game_platform()) - every drive, those
+that can't hold the platform greyed out (space shown, never a destination): its name, a bar of how full its drive is (in the storage's colour,
 as the sidebar's squares), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
@@ -312,7 +313,7 @@ class StoragePanel(QWidget):
         self._nav = _Nav.ROWS
         self.refresh()
         # Start on a row holding the game (else the first plugged-in one)
-        rows = list(self._copies) or [i for i, loc in enumerate(self._locations) if loc.available] or [0]
+        rows = list(self._copies) or [i for i, loc in enumerate(self._locations) if loc.usable] or [0]
         self._select(rows[0])
         self.table.verticalScrollBar().setValue(0)
 
@@ -342,7 +343,7 @@ class StoragePanel(QWidget):
         copies = [Path(p) for _, p in get_install_locations(self.game.normalized_title)]
         self._copies = {}
         for row, loc in enumerate(self._locations):
-            copy = next((c for c in copies if c.parent == loc.path), None)
+            copy = next((c for c in copies if loc.holds and c.parent == loc.path), None)
             if copy is not None:
                 self._copies[row] = copy
             space = storage.space(loc)
@@ -356,7 +357,8 @@ class StoragePanel(QWidget):
                 free.setText(storage.format_size(space.free))
                 free.setForeground(QColor(TEXT))
             name = self.table.item(row, StorageTable.NAME)
-            name.setForeground(QColor(TEXT if loc.available else TEXT_SECONDARY))
+            # Greyed out: unplugged, or (space shown only) can't hold this platform
+            name.setForeground(QColor(TEXT if loc.usable else TEXT_SECONDARY))
             size = self.table.item(row, StorageTable.SIZE)
             size.setText(self._size_text(copy) if copy is not None else "")
         self._measure([c for c in self._copies.values() if c not in self._sizes])
@@ -392,12 +394,12 @@ class StoragePanel(QWidget):
         specs: list[tuple[str, callable, bool]] = []
         if self._pick:
             op, src = self._pick
-            valid = loc is not None and loc.available and copy is None
+            valid = loc is not None and loc.usable and copy is None
             specs = [("Copy Here" if op == "copy" else "Move Here", self._run_pick, valid),
                      ("Cancel", self._end_pick, True)]
         elif self._installable() and not self._copies:
             # With the game's own account (games.tsv); Log In: once per account
-            specs = [("Install", self._install, bool(loc and loc.available)),
+            specs = [("Install", self._install, bool(loc and loc.usable)),
                      (f"Log In: {self.game.steam_account}", self._log_in, True)]  # Fits half the row
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
@@ -456,7 +458,7 @@ class StoragePanel(QWidget):
         self._nav = _Nav.ROWS
         # Start on the first place it could go
         for row, loc in enumerate(self._locations):
-            if loc.available and row not in self._copies:
+            if loc.usable and row not in self._copies:
                 self._select(row)
                 break
         self._rebuild_actions()
@@ -475,7 +477,7 @@ class StoragePanel(QWidget):
     def _run_pick(self):
         row = self.selected_row()
         loc = self._locations[row]
-        if not self._pick or not loc.available or row in self._copies or self.service is None:
+        if not self._pick or not loc.usable or row in self._copies or self.service is None:
             return
         op, src = self._pick
         self._pick = None

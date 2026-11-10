@@ -50,12 +50,20 @@ class Location:
     storage: str   # play.scan.STORAGES label (colour)
     path: Path     # The platform folder (may not exist yet: created on first use)
     root: Path     # play.scan root it belongs to
+    holds: bool = True  # Can hold the platform's games (else listed for its space only; path = root)
 
     @property
     def available(self) -> bool:
         """Plugged in (drive mounted / folder there)."""
+        if not self.holds:
+            return self.root.is_dir()
         return self.path.is_dir() or (self.path != self.root and self.root.is_dir()
                                       and (_has_marker(self.root) or self.root.name == "content"))
+
+    @property
+    def usable(self) -> bool:
+        """A game can be put here (plugged in, holds the platform)."""
+        return self.holds and self.available
 
 
 def _has_marker(root: Path) -> bool:
@@ -124,22 +132,24 @@ def _location_name(root: Path) -> str:
 
 
 def locations(platform: str = scan.WINDOWS) -> list[Location]:
-    """Every folder of a platform, in play.scan.ROOTS order (unplugged drives included)."""
+    """Every scan root, in play.scan.ROOTS order, as a place for a platform's games:
+    its folder of that platform, or (holds False) the root itself, listed for its
+    disk space only, when it can't hold that platform (e.g. a Windows-only drive
+    for an emulated game). Unplugged drives included (greyed out)."""
     result = []
     for root in scan.ROOTS:
         folder = _platform_folder(root, platform)
+        holds = folder is not None
         if folder is None and root.is_relative_to(scan.MNT) and not root.is_dir():
-            folder = root  # Unplugged drive: still listed (greyed out)
-        if folder is None:
-            continue
-        result.append(Location(_location_name(root), scan.storage_of(root) or "", folder, root))
+            holds = True  # Unplugged drive: can't tell
+        result.append(Location(_location_name(root), scan.storage_of(root) or "", folder or root, root, holds))
     return result
 
 
 def location_of(path: str | Path) -> Location | None:
     path = Path(path)
     for loc in locations(scan._platform_of(path.parent.name) or scan.WINDOWS):
-        if path.parent == loc.path:
+        if loc.holds and path.parent == loc.path:
             return loc
     return None
 

@@ -111,7 +111,7 @@ video_game_interface/
 ### Storage (play/storage.py, storage panel under Previous/Next Title)
 - Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in arch_setup's base packages); a cancelled/failed install removes the folder it created
 - Each Steam game's account is in games.tsv: Source `Steam (APPID, account)` (from each account's `steamcmd +licenses_print`: account_a for the games only it owns, else account_b, which also gets the family-shared ones); steamcmd needs one interactive login per account (Log In: ... opens a terminal), then uses its cached credentials
-- Every game but Web Browser ones has the panel; Install / Log In only for Steam Windows games
+- Every game but Web Browser ones has the panel, listing every drive (its space); drives that can't hold the game's platform are greyed out and never a destination; Install / Log In only for Steam Windows games
 - Copy/move use rsync; a move only deletes the original after the copy has the same size and file count
 
 ### Launch config location
