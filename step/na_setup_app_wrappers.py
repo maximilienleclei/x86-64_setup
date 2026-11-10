@@ -7,7 +7,6 @@ from util.shell import PROJECT_ROOT, build_path, write_file
 logger = logging.getLogger(__name__)
 
 
-
 def _make_app_scripts_executable() -> None:
     """Restore executable bits when the payload allows source-file changes.
 
