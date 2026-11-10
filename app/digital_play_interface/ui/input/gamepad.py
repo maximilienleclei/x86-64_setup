@@ -10,7 +10,6 @@ log = logging.getLogger("ui.input.gamepad")
 
 try:
     import sdl2
-    import sdl2.ext
     SDL2_AVAILABLE = True
 except ImportError:
     SDL2_AVAILABLE = False

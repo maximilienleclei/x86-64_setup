@@ -18,6 +18,7 @@ Output format:
 }
 """
 
+import functools
 import json
 import logging
 import re
@@ -33,6 +34,7 @@ FIX_FILE = MERGE_DIR / "fix.json"
 OUTPUT_FILE = MERGE_DIR / "merge.json"
 
 
+@functools.lru_cache(maxsize=None)  # The same titles are normalized many times at startup
 def normalize_title(title: str) -> str:
     """Normalize game title for matching across sources."""
     # Normalize apostrophe variants (handle curly quotes, smart quotes)
@@ -84,6 +86,7 @@ def normalize_title(title: str) -> str:
     return title
 
 
+@functools.lru_cache(maxsize=None)
 def loose_key(normalized: str) -> str:
     """Punctuation-insensitive key, for matching hand-typed titles to scraped ones."""
     return re.sub(r"[^\w]|_", "", normalized.replace("&", "and"))

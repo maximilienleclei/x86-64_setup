@@ -23,27 +23,13 @@ class OperationResult:
     processed_games: list[str] | None = None
 
 
-_available = False  # Once ludusavi was seen working, it isn't asked again
-
-
 def is_available() -> bool:
-    """Check if ludusavi is installed.
+    """Check if ludusavi is installed (on the PATH).
 
-    Called for every game shown, from the UI thread: `ludusavi --version` (~20 ms)
-    is only run until it worked once; while ludusavi isn't even on the PATH,
-    nothing is run at all.
+    Called for every game shown, from the UI thread: nothing is run (running
+    `ludusavi --version` takes 20 ms or more each time).
     """
-    global _available
-    if _available:
-        return True
-    if shutil.which("ludusavi") is None:
-        return False
-    try:
-        result = subprocess.run(["ludusavi", "--version"], capture_output=True)
-        _available = result.returncode == 0
-    except OSError:
-        pass
-    return _available
+    return shutil.which("ludusavi") is not None
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess | None:

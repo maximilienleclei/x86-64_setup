@@ -159,10 +159,14 @@ def scan(on_root_done: Callable[[list[tuple[str, str, str]]], None] | None = Non
 
 
 def storage_of(path: str | Path) -> str | None:
-    """Storage label of a path (None if it's in none of the STORAGES folders)."""
-    path = Path(path)
+    """Storage label of a path (None if it's in none of the STORAGES folders).
+
+    Plain string prefixes: this is asked for every installed game at startup,
+    and pathlib's is_relative_to is slow.
+    """
+    path = f"{Path(path)}/"
     for label, roots in STORAGES.items():
-        if any(path.is_relative_to(root) for root in roots):
+        if any(path.startswith(f"{root}/") for root in roots):
             return label
     return None
 

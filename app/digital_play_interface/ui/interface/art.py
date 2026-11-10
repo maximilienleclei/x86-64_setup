@@ -16,6 +16,7 @@ Threads only ever handle QImages; they become QPixmaps in the UI thread.
 
 import logging
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 from PyQt6.QtCore import QObject, QSize, pyqtSignal
 from PyQt6.QtGui import QImage, QPixmap
@@ -136,9 +137,11 @@ class ArtService(QObject):
                 request.waiting.add(art_type)
             else:
                 download.append(art_type)  # Arrives later (art_loaded), if ever
-        # Hero and logo each in their own thread: decoded at the same time
-        for art_type in sorted(request.waiting):
-            self._load([(game, art_type)], wait)
+        if wait:
+            self._load([(game, art_type) for art_type in sorted(request.waiting)], wait=True)
+        else:  # Hero and logo each in their own thread: decoded at the same time
+            for art_type in sorted(request.waiting):
+                self._load([(game, art_type)])
         self._load([(game, art_type) for art_type in download])
         self._finish_page(request)
 
@@ -192,9 +195,11 @@ class ArtService(QObject):
             return
         self._loading.update((game.id, art_type) for game, art_type in wanted)
         icon_size = icon_pixel_size(self._icon_dpr)
-        if wait:
-            for game, art_type in wanted:
-                self._on_loaded(game, art_type, _read_art(game, art_type, icon_size))
+        if wait:  # All at the same time (decoding runs on several cores)
+            with ThreadPoolExecutor(max_workers=min(8, len(wanted))) as pool:
+                images = list(pool.map(lambda piece: _read_art(*piece, icon_size), wanted))
+            for (game, art_type), image in zip(wanted, images):
+                self._on_loaded(game, art_type, image)
             return
         job = _ArtJob(wanted, icon_size)
         job.loaded.connect(self._on_loaded)
