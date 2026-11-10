@@ -2,18 +2,13 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+source /usr/local/lib/arch-setup/sandbox.sh
+
 kdeconnect_home="/home/max/app/KDEConnect"
 sandbox_home="/home/max"
 
-if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    echo "KDE Connect requires an active desktop session." >&2
-    exit 1
-fi
-
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    echo "KDE Connect requires the user's session D-Bus." >&2
-    exit 1
-fi
+sandbox_require_session "KDE Connect"
 
 mkdir -p \
     "$kdeconnect_home/.config/kdeconnect" \
@@ -47,76 +42,25 @@ else
     exit 1
 fi
 
-gpu_binds=()
-[ -d /sys/dev ] && gpu_binds+=(--ro-bind /sys/dev /sys/dev)
-[ -d /sys/class/drm ] && gpu_binds+=(--ro-bind /sys/class/drm /sys/class/drm)
-[ -d /sys/bus/pci ] && gpu_binds+=(--ro-bind /sys/bus/pci /sys/bus/pci)
-for card in /sys/class/drm/card[0-9]*; do
-    [ -e "$card" ] || continue
-    dev_path=$(readlink -f "$card/device")
-    [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
-done
+sandbox_gpu_binds
 
-hide_binds=()
-for dir in \
-    /usr/lib/ryujinx /usr/lib/pcsx2 /usr/lib/wine /usr/lib/steam \
-    /usr/lib/jellyfin /usr/lib/jellyfin-ffmpeg \
-    /usr/lib/librewolf /usr/lib/mozilla \
-    /usr/lib/emacs /usr/lib/git-core /usr/lib/node_modules \
-    /usr/lib/podman /usr/lib/samba /usr/lib/cups \
-    /usr/lib/freerdp /usr/lib/openvpn /usr/lib/criu /usr/lib/compel \
-    /usr/lib/clang /usr/lib/gcc /usr/lib/cmake /usr/lib/ldscripts \
-    /usr/lib/perl5 /usr/lib/lua /usr/lib/guile /usr/lib/tcl8.6 \
-    /usr/lib/dracut /usr/lib/initcpio /usr/lib/firmware /usr/lib/modules \
-    /usr/lib/systemd /usr/lib/udev /usr/lib/sddm /usr/lib/polkit-1 \
-    /usr/lib/firewalld /usr/lib/NetworkManager /usr/lib/ModemManager \
-    /usr/lib/bluetooth /usr/lib/pppd /usr/lib/cryptsetup \
-    /usr/lib/ntfs-3g /usr/lib/e2fsprogs /usr/lib/ostree /usr/lib/libostree \
-    /usr/lib/ssh /usr/lib/sudo /usr/lib/pcsc \
-    /usr/lib/xorg /usr/lib/plasma-discover \
-; do
-    [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
-done
+sandbox_hide_binds
 
-command_binds=()
-for command in \
+sandbox_command_binds \
     basename bash dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed tail tr xdg-mime xdg-open \
-; do
-    command_path="/usr/bin/$command"
-    [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")
-done
+    readlink realpath sed tail tr xdg-mime xdg-open
 
-share_binds=()
-for dir in \
+sandbox_share_binds \
     /usr/share/applications /usr/share/fonts /usr/share/icons \
     /usr/share/pixmaps /usr/share/mime /usr/share/glib-2.0 \
     /usr/share/gtk-3.0 /usr/share/themes /usr/share/fontconfig \
     /usr/share/X11/xkb /usr/share/zoneinfo /usr/share/dbus-1 \
     /usr/share/kf6 /usr/share/kservices6 /usr/share/qt6 \
-    /usr/share/kdeconnect \
-; do
-    [ -e "$dir" ] && share_binds+=(--ro-bind "$dir" "$dir")
-done
+    /usr/share/kdeconnect
 
-audio_binds=()
-if [ -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
-    audio_binds+=(
-        --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0"
-        --setenv PIPEWIRE_REMOTE pipewire-0
-    )
-fi
-if [ -d "$XDG_RUNTIME_DIR/pulse" ]; then
-    audio_binds+=(
-        --ro-bind "$XDG_RUNTIME_DIR/pulse" "$XDG_RUNTIME_DIR/pulse"
-        --setenv PULSE_SERVER "unix:$XDG_RUNTIME_DIR/pulse/native"
-    )
-fi
+sandbox_audio_binds
 
-system_bus_binds=()
-if [ -S /run/dbus/system_bus_socket ]; then
-    system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
-fi
+sandbox_system_bus_binds
 
 home_binds=(
     --tmpfs /home

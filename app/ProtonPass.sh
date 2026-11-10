@@ -2,18 +2,13 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+source /usr/local/lib/arch-setup/sandbox.sh
+
 proton_pass_home="/home/max/app/ProtonPass"
 sandbox_home="/home/max"
 
-if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    echo "Proton Pass requires an active desktop session." >&2
-    exit 1
-fi
-
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    echo "Proton Pass requires the user's session D-Bus." >&2
-    exit 1
-fi
+sandbox_require_session "Proton Pass"
 
 mkdir -p "$proton_pass_home"
 
@@ -48,61 +43,25 @@ fi
 
 # Electron loads the GPU stack dynamically. Expose only the DRM paths needed
 # to enumerate the graphics device rather than the host's complete sysfs tree.
-gpu_binds=()
-[ -d /sys/dev ] && gpu_binds+=(--ro-bind /sys/dev /sys/dev)
-[ -d /sys/class/drm ] && gpu_binds+=(--ro-bind /sys/class/drm /sys/class/drm)
-[ -d /sys/bus/pci ] && gpu_binds+=(--ro-bind /sys/bus/pci /sys/bus/pci)
-for card in /sys/class/drm/card[0-9]*; do
-    [ -e "$card" ] || continue
-    dev_path=$(readlink -f "$card/device")
-    [ -d "$dev_path" ] && gpu_binds+=(--ro-bind "$dev_path" "$dev_path")
-done
+sandbox_gpu_binds
 
 # Keep unrelated host libraries and application runtimes out of the package's
 # read-only /usr/lib view. Proton Pass uses its bundled Electron resources and
 # the normal system graphics, font, and network libraries.
-hide_binds=()
-for dir in \
-    /usr/lib/ryujinx /usr/lib/pcsx2 /usr/lib/wine /usr/lib/steam \
-    /usr/lib/jellyfin /usr/lib/jellyfin-ffmpeg \
-    /usr/lib/librewolf /usr/lib/mozilla \
-    /usr/lib/emacs /usr/lib/git-core /usr/lib/node_modules \
-    /usr/lib/podman /usr/lib/samba /usr/lib/cups \
-    /usr/lib/freerdp /usr/lib/openvpn /usr/lib/criu /usr/lib/compel \
-    /usr/lib/clang /usr/lib/gcc /usr/lib/cmake /usr/lib/ldscripts \
-    /usr/lib/perl5 /usr/lib/lua /usr/lib/guile /usr/lib/tcl8.6 \
-    /usr/lib/dracut /usr/lib/initcpio /usr/lib/firmware /usr/lib/modules \
-    /usr/lib/systemd /usr/lib/udev /usr/lib/sddm /usr/lib/polkit-1 \
-    /usr/lib/firewalld /usr/lib/NetworkManager /usr/lib/ModemManager \
-    /usr/lib/bluetooth /usr/lib/pppd /usr/lib/cryptsetup \
-    /usr/lib/ntfs-3g /usr/lib/e2fsprogs /usr/lib/ostree /usr/lib/libostree \
-    /usr/lib/ssh /usr/lib/sudo /usr/lib/pcsc \
-    /usr/lib/xorg /usr/lib/plasma-discover \
-; do
-    [ -d "$dir" ] && hide_binds+=(--tmpfs "$dir")
-done
+sandbox_hide_binds
 
 # Proton Pass can open login URLs and import/export files through the desktop.
 # Keep the helper command surface explicit; the application itself still sees
 # only its private home instead of the real user home.
-command_binds=()
-for command in \
+sandbox_command_binds \
     basename bash cut dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed tail tr xdg-open \
-; do
-    command_path="/usr/bin/$command"
-    [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")
-done
+    readlink realpath sed tail tr xdg-open
 
-share_binds=()
-for dir in \
+sandbox_share_binds \
     /usr/share/fonts /usr/share/icons /usr/share/pixmaps /usr/share/mime \
     /usr/share/glib-2.0 /usr/share/gtk-3.0 /usr/share/themes \
     /usr/share/fontconfig /usr/share/X11/xkb /usr/share/zoneinfo \
-    /usr/share/dbus-1 /usr/share/kf6 /usr/share/kservices6 \
-; do
-    [ -e "$dir" ] && share_binds+=(--ro-bind "$dir" "$dir")
-done
+    /usr/share/dbus-1 /usr/share/kf6 /usr/share/kservices6
 
 home_binds=(--bind "$proton_pass_home" "$sandbox_home")
 if [ -d /home/max/Downloads ]; then

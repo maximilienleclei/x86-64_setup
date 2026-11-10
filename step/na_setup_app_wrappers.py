@@ -6,6 +6,11 @@ from util.shell import PROJECT_ROOT, build_path, write_file
 
 logger = logging.getLogger(__name__)
 
+# Shell functions shared by several launchers. Launchers load the installed
+# copy with `source /usr/local/lib/arch-setup/sandbox.sh`.
+_SANDBOX_LIBRARY_SOURCE = "app/lib/sandbox.sh"
+_SANDBOX_LIBRARY_TARGET = "/usr/local/lib/arch-setup/sandbox.sh"
+
 
 def _make_app_scripts_executable() -> None:
     """Restore executable bits when the payload allows source-file changes.
@@ -37,6 +42,11 @@ def _install_app_wrappers() -> None:
     The installed copies live in /usr/local/bin so that launchers never
     depend on the source checkout.
     """
+    write_file(
+        build_path(_SANDBOX_LIBRARY_TARGET),
+        (PROJECT_ROOT / _SANDBOX_LIBRARY_SOURCE).read_text(),
+        mode=0o644,
+    )
     for command, relative_source in app_wrappers().items():
         write_file(
             build_path(f"/usr/local/bin/{command}"),

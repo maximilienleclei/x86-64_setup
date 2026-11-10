@@ -132,6 +132,26 @@ class BuildSmokeTests(unittest.TestCase):
                 self.assertTrue(build.path("/etc/hostname").is_file())
                 self.assertTrue(build.path("/usr/local/bin/brave").is_file())
 
+    def test_files_sourced_by_installed_commands_are_installed(self) -> None:
+        """A launcher that loads a shared shell library must find it."""
+        for host in HOSTS:
+            with self.subTest(host=host), _built_host(host) as (build, config):
+                for command in build.path("/usr/local/bin").iterdir():
+                    if not command.is_file():
+                        continue
+                    try:
+                        text = command.read_text()
+                    except UnicodeDecodeError:
+                        continue
+                    for sourced in re.findall(
+                        r"^(?:source|\.)\s+(/\S+)", text, re.MULTILINE
+                    ):
+                        self.assertTrue(
+                            build.path(sourced).is_file(),
+                            f"{command.name} sources {sourced}, "
+                            f"which no step installs on {host}",
+                        )
+
     def test_every_launcher_command_is_installed(self) -> None:
         """Each Exec=/usr/local/bin/<command> must exist after the build."""
         optional = launcher_packages()
