@@ -12,7 +12,6 @@ wrote; a move only deletes the original once the copy is verified (same size and
 file count).
 """
 
-import json
 import logging
 import os
 import pty
@@ -30,7 +29,6 @@ from play import scan
 
 log = logging.getLogger("play.storage")
 
-ACCOUNTS_FILE = Path(__file__).parent / "steamcmd.json"  # {"accounts": ["user", ...]}, first = default
 
 Progress = Callable[[float | None, str], None]
 
@@ -223,14 +221,6 @@ def _kill(proc: subprocess.Popen):
 
 
 # --- Steam (steamcmd) ---
-
-def steam_accounts() -> list[str]:
-    try:
-        accounts = json.loads(ACCOUNTS_FILE.read_text(encoding="utf-8")).get("accounts", [])
-        return [a for a in accounts if isinstance(a, str) and a]
-    except (OSError, json.JSONDecodeError, AttributeError):
-        return []
-
 
 def steamcmd() -> str | None:
     return shutil.which("steamcmd")

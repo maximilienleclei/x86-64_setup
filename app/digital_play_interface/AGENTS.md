@@ -17,7 +17,7 @@ IMPORTANT! Update this file whenever:
 ## Codebase Tree
 
 ```
-../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID)" = installable with steamcmd, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
+../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 video_game_interface/
 ├── art/
@@ -50,7 +50,6 @@ video_game_interface/
 │   ├── scan_test.py
 │   ├── storage.py                       # Windows game locations (the Windows platform folder of each scan root; unplugged drives listed greyed out), free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; relocate_configs() rewrites launch.json paths after a move
 │   ├── storage_test.py
-│   ├── steamcmd.json                    # Steam accounts steamcmd installs with (first = default); each needs one interactive login (storage panel: Log In...)
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync
@@ -64,7 +63,7 @@ video_game_interface/
 │   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting (Setup; frameless, window blurred behind it like art_picker); art_picker_nav_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name, names capped at NAME_MAX_WIDTH (not resizable; longer names are elided, and the selected one scrolls horizontally in an endless loop, marquee-style, at the screen refresh rate with sub-pixel positions); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
 │   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art (Play: blue "Playing" while its game runs, other games' Play greyed out), with Previous Title/Next Title on a row below, and the storage panel (Windows games) under those; Play/Setup/Change Art equally wide, Previous/Next Title and the storage panel span them; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title, series row (or main row without series) -> storage panel; Up from its top row -> series row; B inside it backs out (buttons -> rows, stop picking a destination); Up: Previous Title -> Play, Next Title -> Change Art; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table (Up from its top -> Close)
-│   │   ├── storage_panel.py             # Storage panel (detail page, under Previous/Next Title, Windows games): table like the rank table but without a title row, one row per location (colour square, name, space bar in the square's colour, free space, this game's size there); one row of buttons for the selected row, always shown: Copy To... / Move To... (then pick a destination row: A or Copy Here / Move Here) / Delete (press twice), or Install / Steam account / Log In... while the game is nowhere; a running job (progress bar + Cancel Job), then for a few seconds its result, takes the buttons' place, so the panel never grows: all 8 locations + buttons fit under the series row at 1280x720 (20px rows)
+│   │   ├── storage_panel.py             # Storage panel (detail page, under Previous/Next Title, Windows games): table like the rank table but without a title row, one row per location (colour square, name, space bar in the square's colour, free space, this game's size there); one row of buttons for the selected row, always shown: Copy To... / Move To... (then pick a destination row: A or Copy Here / Move Here) / Delete (press twice), or Install / Log In: <the game's account> while the game is nowhere; a running job (progress bar + Cancel Job), then for a few seconds its result, takes the buttons' place, so the panel never grows: all 8 locations + buttons fit under the series row at 1280x720 (20px rows)
 │   │   ├── storage_panel_test.py
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
@@ -110,7 +109,7 @@ video_game_interface/
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)
 - Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in arch_setup's base packages); a cancelled/failed install removes the folder it created
-- Accounts in `play/steamcmd.json`; steamcmd needs one interactive login per account (Log In... opens a terminal), then uses its cached credentials
+- Each Steam game's account is in games.tsv: Source `Steam (APPID, account)` (from each account's `steamcmd +licenses_print`: account_a for the games only it owns, else account_b, which also gets the family-shared ones); steamcmd needs one interactive login per account (Log In: ... opens a terminal), then uses its cached credentials
 - Copy/move use rsync; a move only deletes the original after the copy has the same size and file count
 
 ### Launch config location

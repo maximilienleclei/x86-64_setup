@@ -129,7 +129,7 @@ def test_series_links_follow_latest_same_named_game_before_it():
 
 def test_steam_source():
     from library.registry import Game
-    steam = Game(id=1, title="DOOM", normalized_title="doom", source="Steam (2280)")
+    steam = Game(id=1, title="DOOM", normalized_title="doom", source="Steam (2280, account_b)")
     windows = Game(id=2, title="Rust", normalized_title="rust", source="Windows Steam (252490)")
-    assert steam.steam_app_id == 2280 and not steam.windows_only
-    assert windows.steam_app_id is None and windows.windows_only
+    assert steam.steam_app_id == 2280 and steam.steam_account == "account_b" and not steam.windows_only
+    assert windows.steam_app_id is None and windows.steam_account is None and windows.windows_only

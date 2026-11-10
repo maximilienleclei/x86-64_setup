@@ -42,7 +42,7 @@ def setup(app, tmp_path, monkeypatch):
     panel = StoragePanel(345)
     panel.set_service(service)
     panel.show()
-    game = Game(id=1, title="Game", normalized_title="game", system="Windows", source="Steam (10)")
+    game = Game(id=1, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
     panel.set_game(game)
     return panel, service, a, b
 

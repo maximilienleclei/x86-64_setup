@@ -63,8 +63,15 @@ class Game:
 
     @property
     def steam_app_id(self) -> int | None:
-        """games.tsv Source "Steam (APPID)": installable with steamcmd."""
+        """games.tsv Source "Steam (APPID, account)": installable with steamcmd."""
         return _steam_id({"Source": self.source})
+
+    @property
+    def steam_account(self) -> str | None:
+        """The Steam account steamcmd installs it with (games.tsv Source
+        "Steam (APPID, account)"; family-shared games: the account they're shared to)."""
+        m = _STEAM_SOURCE.fullmatch(self.source.strip())
+        return m.group(2) if m else None
 
     @property
     def windows_only(self) -> bool:
@@ -200,9 +207,13 @@ def _names_year(entry: dict, key: str, row: dict) -> bool:
     return bool(year) and re.search(rf"\b{year}\b", text) is not None
 
 
+# games.tsv Source of a Steam game: "Steam (2280, account_b)" (app id, account)
+_STEAM_SOURCE = re.compile(r"Steam \((\d+)(?:,\s*([^)\s]+))?\)")
+
+
 def _steam_id(row: dict) -> int | None:
-    """games.tsv Source "Steam (2280)" -> 2280."""
-    m = re.fullmatch(r"Steam \((\d+)\)", (row.get("Source") or "").strip())
+    """games.tsv Source "Steam (2280, account_b)" -> 2280."""
+    m = _STEAM_SOURCE.fullmatch((row.get("Source") or "").strip())
     return int(m.group(1)) if m else None
 
 

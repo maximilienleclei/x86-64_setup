@@ -51,8 +51,10 @@ class StorageService(QObject):
 
     # --- jobs ---
 
-    def install(self, game: Game, loc: storage.Location, account: str) -> bool:
+    def install(self, game: Game, loc: storage.Location) -> bool:
+        """With the game's Steam account (games.tsv)."""
         dest = loc.path / _folder_name(game)
+        account = game.steam_account
         return self._start(game, f"Installing to {loc.name}",
                            lambda p, c: storage.steam_install(game.steam_app_id, dest, account, p, c) or dest,
                            done=f"Installed to {loc.name}")

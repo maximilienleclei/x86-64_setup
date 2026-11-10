@@ -6,7 +6,8 @@ locations()): its colour square, name, a bar of how full its drive is (in the
 square's colour), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
-  game nowhere:   Install  <Steam account>  Log In...   (games.tsv "Steam (APPID)")
+  game nowhere:   Install  Log In: <account>   (games.tsv "Steam (APPID, account)":
+                  steamcmd uses the game's own account; Log In once per account)
 Copy To... / Move To... then asks for the destination: pick a row (A/Enter or
 Copy Here / Move Here); B/Escape or Cancel goes back. A running job takes the
 buttons' place (progress bar with what's going on written on it, Cancel Job), then
@@ -195,8 +196,6 @@ class StoragePanel(QWidget):
         self.service: StorageService | None = None
         self._locations = storage.locations()
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
-        self._accounts = storage.steam_accounts()
-        self._account = 0
         self._pick: tuple[str, Path] | None = None  # ("copy"/"move", source): choosing a destination
         self._confirm_delete: QPushButton | None = None
         self._buttons: list[QPushButton] = []
@@ -310,7 +309,9 @@ class StoragePanel(QWidget):
         self.table.verticalScrollBar().setValue(0)
 
     def _installable(self) -> bool:
-        return bool(self.game and self.game.steam_app_id is not None and self.game.system == "Windows")
+        """games.tsv "Steam (APPID, account)" Windows games."""
+        return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
+                    and self.game.system == "Windows")
 
     def selected_row(self) -> int:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
@@ -387,10 +388,9 @@ class StoragePanel(QWidget):
             specs = [("Copy Here" if op == "copy" else "Move Here", self._run_pick, valid),
                      ("Cancel", self._end_pick, True)]
         elif self._installable() and not self._copies:
-            account = self._accounts[self._account] if self._accounts else "no account"
-            specs = [("Install", self._install, bool(loc and loc.available and self._accounts)),
-                     (account, self._next_account, len(self._accounts) > 1),
-                     ("Log In...", self._log_in, bool(self._accounts))]
+            # With the game's own account (games.tsv); Log In: once per account
+            specs = [("Install", self._install, bool(loc and loc.available)),
+                     (f"Log In: {self.game.steam_account}", self._log_in, True)  # Fits half the row]
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
             there = copy is not None
@@ -430,16 +430,9 @@ class StoragePanel(QWidget):
 
     # --- actions ---
 
-    def _next_account(self):
-        if self._accounts:
-            self._account = (self._account + 1) % len(self._accounts)
-            self._rebuild_actions()
-
     def _log_in(self):
-        if not self._accounts:
-            return
         try:
-            subprocess.Popen(storage.login_command(self._accounts[self._account]), start_new_session=True,
+            subprocess.Popen(storage.login_command(self.game.steam_account), start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as e:
             self._message = (f"Couldn't open a terminal: {e}", False)
@@ -447,8 +440,8 @@ class StoragePanel(QWidget):
 
     def _install(self):
         row = self.selected_row()
-        if self.service and self._accounts:
-            self.service.install(self.game, self._locations[row], self._accounts[self._account])
+        if self.service:
+            self.service.install(self.game, self._locations[row])
 
     def _start_pick(self, op: str):
         self._pick = (op, self._copies[self.selected_row()])
