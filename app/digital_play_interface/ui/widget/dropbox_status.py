@@ -32,7 +32,7 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
-BORDER_WIDTH = 2
+BORDER_WIDTH = 1
 PULSE_INTERVAL_MS = 50
 PULSE_MIN = 0.35  # Opacity of the colour at the bottom of a pulse
 
