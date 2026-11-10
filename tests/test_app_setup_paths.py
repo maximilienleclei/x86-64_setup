@@ -4,9 +4,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from config.apps import app_home_names, app_wrappers
 from util.testing import fake_build
 
-app_wrappers = importlib.import_module("step.na_setup_app_wrappers")
+wrapper_step = importlib.import_module("step.na_setup_app_wrappers")
 app_data = importlib.import_module("step.ne_setup_app_data")
 dropbox = importlib.import_module("step.nd_setup_dropbox")
 cleanup = importlib.import_module("step.nf_cleanup_app_files")
@@ -40,9 +41,12 @@ class AppSetupPathTests(unittest.TestCase):
             "arch-setup-ludusavi": "app/Ludusavi.sh",
         }
 
-        self.assertEqual(set(app_wrappers._SANDBOXED_APP_WRAPPERS), set(expected))
+        # Desktop entries, autostart files and other scripts call these
+        # command names, so they must not be renamed by accident. New apps
+        # do not need to be added here; tests/test_registry.py checks them.
+        registered = app_wrappers()
         for command, source in expected.items():
-            self.assertEqual(app_wrappers._SANDBOXED_APP_WRAPPERS[command], source)
+            self.assertEqual(registered[command], source)
             self.assertTrue((self.project_root / source).is_file())
 
     def test_cemu_bin_uses_its_installed_binary_name(self) -> None:
@@ -53,14 +57,9 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertNotIn("/usr/bin/Cemu", wrapper)
 
     def test_nextcloud_installs_the_shared_portal_url_wrapper_for_apollo(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                app_wrappers,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                app_wrappers._install_nextcloud_wrapper()
+        with fake_build() as build:
+            root = build.root
+            wrapper_step._install_app_wrappers()
 
             expected = (
                 self.project_root / "app/NextcloudOpenURL.sh"
@@ -146,10 +145,8 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn('"${content_binds[@]}"', content)
 
     def test_emulator_homes_are_persistent_app_directories(self) -> None:
-        source = (self.project_root / "step/ne_setup_app_data.py").read_text()
-
         for emulator in ("Cemu", "RPCS3", "RetroArch", "Ryujinx", "ShadPS4"):
-            self.assertIn(f'"{emulator}"', source)
+            self.assertIn(emulator, app_home_names())
 
         for name in (
             "Cemu.sh",

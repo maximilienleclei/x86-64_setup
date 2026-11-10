@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from config.apps import vendor_desktop_files
+
 
 enable_services = importlib.import_module("step.i_enable_services")
 app_data = importlib.import_module("step.ne_setup_app_data")
@@ -132,15 +134,15 @@ class CommunicationServiceTests(unittest.TestCase):
             self.assertIn(f"Icon={icon}", desktop)
 
     def test_vendor_desktop_cleanup_leaves_kde_connect_daemon_autostart(self) -> None:
-        source = (self.project_root / "step/nf_cleanup_app_files.py").read_text()
+        removed = vendor_desktop_files()
 
         for filename in (
             "signal.desktop",
             "wechat.desktop",
             "org.kde.kdeconnect.app.desktop",
         ):
-            self.assertIn(f'"{filename}"', source)
-        self.assertNotIn('"org.kde.kdeconnect.daemon.desktop"', source)
+            self.assertIn(filename, removed)
+        self.assertNotIn("org.kde.kdeconnect.daemon.desktop", removed)
 
     def test_kde_connect_daemon_launchers_override_package_defaults(self) -> None:
         autostart = (

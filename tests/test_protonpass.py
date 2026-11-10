@@ -2,6 +2,9 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from config.apps import app_home_names, vendor_desktop_files
+
+
 class ProtonPassTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
 
@@ -29,13 +32,12 @@ class ProtonPassTests(unittest.TestCase):
         self.assertNotIn('--ro-bind /home/max /home/max', wrapper)
 
     def test_vendor_desktop_entry_is_replaced_by_managed_wrapper(self) -> None:
-        source = (self.project_root / "step/nf_cleanup_app_files.py").read_text()
         desktop = (
             self.project_root
             / "home_file/all/.local/share/applications/ProtonPass.desktop"
         ).read_text()
 
-        self.assertIn('"proton-pass.desktop"', source)
+        self.assertIn("proton-pass.desktop", vendor_desktop_files())
         self.assertIn("Exec=/usr/local/bin/arch-setup-proton-pass %U", desktop)
         self.assertIn("Icon=proton-pass", desktop)
 
@@ -49,9 +51,7 @@ class ProtonPassTests(unittest.TestCase):
         self.assertIn("X-KDE-autostart-phase=2", autostart)
 
     def test_proton_pass_home_is_created_with_other_persistent_app_homes(self) -> None:
-        source = (self.project_root / "step/ne_setup_app_data.py").read_text()
-
-        self.assertIn('"ProtonPass"', source)
+        self.assertIn("ProtonPass", app_home_names())
 
 
 if __name__ == "__main__":

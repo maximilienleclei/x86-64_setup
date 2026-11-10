@@ -3,6 +3,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
 from util.shell import chroot, chroot_user, write_file, build_path, user_home
 
@@ -17,31 +18,12 @@ _RETROARCH_DATA_RELATIVE_PATH = (
 if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
 
+
 def _create_app_directories(username: str) -> None:
-    """Create app directories that sandboxed applications expect."""
+    """Create the persistent homes of the apps registered in config/apps.py."""
     home = user_home(username)
 
-    # Create persistent homes for sandboxed applications.
-    for app in [
-        "Brave",
-        "Apollo",
-        "Cemu",
-        "Dropbox",
-        "FortiClientVPN",
-        "KDEConnect",
-        "Ludusavi",
-        "Moonlight",
-        "Nextcloud",
-        "ProtonPass",
-        "ProtonVPN",
-        "RPCS3",
-        "RetroArch",
-        "Ryujinx",
-        "Signal",
-        "ShadPS4",
-        "Steam",
-        "WeChat",
-    ]:
+    for app in app_home_names():
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
 
@@ -354,7 +336,10 @@ def _remove_codex_installer_path(username: str) -> None:
 
 
 def _setup_sandboxed_qt_dark_theme(username: str) -> None:
-    """Install BreezeDark kdeglobals into sandboxed Qt app homes."""
+    """Install BreezeDark kdeglobals into sandboxed Qt app homes.
+
+    The apps are those with ``qt_dark_theme=True`` in config/apps.py.
+    """
     home = user_home(username)
     color_scheme = build_path("/usr/share/color-schemes/BreezeDark.colors")
     kde_settings = """
@@ -367,26 +352,12 @@ LookAndFeelPackage=org.kde.breezedark.desktop
 """
     content = color_scheme.read_text() + kde_settings
 
-    for app in [
-        "KDEConnect",
-        "Nextcloud",
-        "qBittorrent",
-        "Signal",
-        "Steam",
-        "WeChat",
-    ]:
+    apps = qt_dark_theme_app_names()
+    for app in apps:
         write_file(home / f"app/{app}/.config/kdeglobals", content)
 
     config_files = [
-        f"/home/{username}/app/{app}/.config/kdeglobals"
-        for app in [
-            "KDEConnect",
-            "Nextcloud",
-            "qBittorrent",
-            "Signal",
-            "Steam",
-            "WeChat",
-        ]
+        f"/home/{username}/app/{app}/.config/kdeglobals" for app in apps
     ]
     chroot(f"chown {username}:{username} " + " ".join(config_files))
 

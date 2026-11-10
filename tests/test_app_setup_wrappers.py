@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from config.apps import app_wrappers as registered_wrappers
+
 
 app_data = importlib.import_module("step.ne_setup_app_data")
 app_services = importlib.import_module("step.nb_setup_app_services")
@@ -178,7 +180,9 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("General\\\\StartMinimized=true", source)
         self.assertIn("WebUI\\\\Enabled=false", source)
         self.assertNotIn("_setup_qbittorrent_service", source)
-        self.assertIn("app/qBittorrent.sh", source)
+        self.assertEqual(
+            registered_wrappers()["arch-setup-qbittorrent"], "app/qBittorrent.sh"
+        )
 
         wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
         self.assertIn("    bwrap \\", wrapper)

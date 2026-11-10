@@ -20,22 +20,16 @@ from util.brave_web_apps import (
     wayland_desktop_filename,
     web_app_icon_url,
 )
-from util.shell import chroot, chroot_user, write_file, build_path, user_home, HostName
+from util.shell import PROJECT_ROOT, chroot_user, write_file, build_path, user_home, HostName
 
 logger = logging.getLogger(__name__)
 
 _KDE_SERVICE_CACHE_LOCALE = "en_CA.UTF-8"
-def _install_brave_wrapper() -> None:
-    """Install Brave wrapper to /usr/local/bin/brave."""
-    project_root = Path(__file__).parent.parent
-    wrapper_src = project_root / "app/Brave.sh"
-    write_file(build_path("/usr/local/bin/brave"), wrapper_src.read_text(), mode=0o755)
 
 
 def _install_brave_policies() -> None:
     """Install the managed Brave policies used by the sandboxed browser."""
-    project_root = Path(__file__).parent.parent
-    policy_src = project_root / "config/brave_policies.json"
+    policy_src = PROJECT_ROOT / "config/brave_policies.json"
     policies = json.loads(policy_src.read_text())
     policy_content = json.dumps(policies, indent=2) + "\n"
     policy_path = build_path("/etc/brave/policies/managed/20-personal-defaults.json")
@@ -44,8 +38,7 @@ def _install_brave_policies() -> None:
 
 def _install_brave_profile_preferences(username: str) -> None:
     """Seed the user's Brave profile with the requested UI defaults."""
-    project_root = Path(__file__).parent.parent
-    defaults_src = project_root / "config/brave_preferences.json"
+    defaults_src = PROJECT_ROOT / "config/brave_preferences.json"
     defaults = json.loads(defaults_src.read_text())
     if not isinstance(defaults, dict):
         raise ValueError(f"Brave preferences must be a JSON object: {defaults_src}")
