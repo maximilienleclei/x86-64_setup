@@ -390,7 +390,7 @@ class StoragePanel(QWidget):
         elif self._installable() and not self._copies:
             # With the game's own account (games.tsv); Log In: once per account
             specs = [("Install", self._install, bool(loc and loc.available)),
-                     (f"Log In: {self.game.steam_account}", self._log_in, True)  # Fits half the row]
+                     (f"Log In: {self.game.steam_account}", self._log_in, True)]  # Fits half the row
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
             there = copy is not None
