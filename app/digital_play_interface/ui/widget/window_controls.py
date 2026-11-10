@@ -13,6 +13,7 @@ Moving the window is handled by the hero area (see HeroBackgroundWidget),
 which calls start_window_move() on empty-space drags.
 """
 
+from .scaled_host import host_window
 from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
@@ -74,7 +75,7 @@ def _svg_icon(svg: str) -> QIcon:
 
 def start_window_move(widget: QWidget) -> bool:
     """Begin a compositor-driven move of widget's window. Returns True if started."""
-    window = widget.window()
+    window = host_window(widget)
     if window.isFullScreen():
         return False
     handle = window.windowHandle()
@@ -82,7 +83,7 @@ def start_window_move(widget: QWidget) -> bool:
 
 
 def toggle_maximized(widget: QWidget):
-    window = widget.window()
+    window = host_window(widget)
     if window.isFullScreen():
         return
     if window.isMaximized():

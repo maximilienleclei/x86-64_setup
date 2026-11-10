@@ -94,6 +94,11 @@ def _svg_to_icon(svg_template: str) -> QIcon:
     return QIcon(pixmap)
 
 
+
+# Height the buttons and tables need below the hero: what they get in the
+# 1280x720 reference layout (ScaledHost) under a standard 1920x620 hero
+CONTENT_HEIGHT = 720 - round(1280 * 620 / 1920)
+
 class _HoverFilter(QObject):
     """Calls back with True/False when the mouse enters/leaves the watched widget.
     (GameDetail is a QScrollArea, whose own eventFilter Qt uses internally.)"""
@@ -344,6 +349,8 @@ class GameDetail(QScrollArea):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if event.oldSize().height() != event.size().height() and hasattr(self, "_hero_height"):
+            self._on_hero_height_changed(self._hero_height)  # Room below the hero changed
         self._balance_gaps()
         QTimer.singleShot(0, self._balance_gaps)  # Again once the layout has settled
         self._place_logo_layer()
@@ -375,8 +382,12 @@ class GameDetail(QScrollArea):
         self._on_hero_height_changed(backdrop.hero_height())
 
     def _on_hero_height_changed(self, hero_height: int):
-        """Place backup status, buttons and table at the bottom of the hero."""
+        """Place backup status, buttons and table at the bottom of the hero, as
+        long as they still fit below (a tall hero, a wide window: they rise over
+        its bottom part, so the panel never scrolls)."""
+        self._hero_height = hero_height
         clear = max(HERO_CLEAR_HEIGHT, hero_height - HERO_CONTENT_FROM_BOTTOM)
+        clear = max(0, min(clear, self.viewport().height() - CONTENT_HEIGHT))
         self._hero_spacer.changeSize(0, clear, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
         self._main_layout.invalidate()
         self.container.set_hero_height(hero_height)

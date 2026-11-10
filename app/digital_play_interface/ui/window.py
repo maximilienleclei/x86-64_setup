@@ -25,6 +25,7 @@ from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.frame_pacer import FramePacer
+from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
 from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
@@ -91,7 +92,7 @@ class MainWindow(QMainWindow):
         # No system title bar: window buttons, moving and resizing are built in
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self._edge_resizer = EdgeResizer(self)
-        self.setMinimumSize(720, 400)  # Fits a 3x-scaled MacBook (853x533 logical)
+        self.setMinimumSize(427, 240)  # A third of the 1280x720 layout (everything scales: ScaledHost)
         # If running outside a desktop environment (e.g. gamescope), use fullscreen
         if os.environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
             self.showFullScreen()
@@ -116,7 +117,9 @@ class MainWindow(QMainWindow):
         # Hero is painted across the full window width, behind sidebar and detail
         central = HeroBackdrop()
         self.hero_backdrop = central
-        self.setCentralWidget(central)
+        # Everything scales with the window (laid out for 1280x720, drawn scaled)
+        self.scaled_host = ScaledHost(central)
+        self.setCentralWidget(self.scaled_host)
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -186,6 +189,8 @@ class MainWindow(QMainWindow):
             self._on_game_selected(initial_game)
 
         # Keyboard focus on the game list, not the search box Qt would pick first
+        # (the scaled host holds the window's focus; the list, the focus inside it)
+        self.scaled_host.setFocus()
         self.sidebar.game_list.setFocus()
 
         log.info(f"Loaded {len(self.games)} games")
@@ -353,6 +358,7 @@ class MainWindow(QMainWindow):
     def _exec_blurred(self, dialog):
         """Run a (frameless) dialog over a blurred snapshot of the window."""
         overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
+        scale_dialog(dialog, self.scaled_host.scale_factor)  # As big as the rest of the interface
         try:
             dialog.exec()
         finally:
@@ -486,6 +492,7 @@ class MainWindow(QMainWindow):
         if not self._selected_game or not self._conflict_info:
             return
         dialog = ConflictDialog(self._selected_game.title, self._conflict_info, self)
+        scale_dialog(dialog, self.scaled_host.scale_factor)
         dialog.conflict_resolved.connect(self._on_conflict_resolved)
         dialog.exec()
 

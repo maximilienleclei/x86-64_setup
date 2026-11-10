@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QListWidget
 
 from .gamepad import GamepadAction, GamepadManager, SDL2_AVAILABLE, REPEAT_DELAY, REPEAT_DELAY_INITIAL
+from ..widget.scaled_host import focus_widget
 
 log = logging.getLogger("ui.input.navigation")
 
@@ -163,14 +164,14 @@ class NavigationManager(QObject):
         if self._filter_popup_open:
             return True  # Our own filter popup handling (same as with the d-pad)
         if self._nav_dialog() is not None:
-            focus = app.focusWidget()
+            focus = focus_widget()
             # Left/Right stay with a text field being typed in
             return not (key in self._TEXT_KEYS and isinstance(focus, QLineEdit) and focus.text())
         if app.activeModalWidget() is not None or app.activePopupWidget() is not None:
             return False
         if app.activeWindow() is not self.parent():
             return False
-        focus = app.focusWidget()
+        focus = focus_widget()
         if key in self._TEXT_KEYS and (
             (isinstance(focus, QLineEdit) and focus.text()) or isinstance(focus, QAbstractSpinBox)
         ):

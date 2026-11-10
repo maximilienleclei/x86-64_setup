@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 
 from library import Game
 from ...input.gamepad import GamepadAction
+from ..scaled_host import take_keys, focus_in_dialog
 from ...interface.background import BackgroundWorker
 from ...interface.image import icon_pixel_size, load_pixmap_from_data
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
@@ -573,7 +574,7 @@ class ArtPickerDialog(QDialog):
 
     def _stop_typing(self):
         self._nav = Nav.SEARCH_INPUT
-        self.setFocus()
+        take_keys(self)
         self._update_nav()
 
     def _set_nav(self, nav: Nav):
@@ -637,7 +638,7 @@ class ArtPickerDialog(QDialog):
     def _nav_select(self):
         tab = self._current_tab()
         if self._nav == Nav.SEARCH_INPUT:
-            self.search_input.setFocus()
+            focus_in_dialog(self, self.search_input)
             self.search_input.selectAll()
         elif self._nav == Nav.SEARCH_BTN:
             self._on_search()
