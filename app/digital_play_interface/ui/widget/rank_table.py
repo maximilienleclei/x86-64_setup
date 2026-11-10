@@ -13,9 +13,10 @@ class RankingsTable(InfoTable):
     HIGHLIGHT = False  # Information only: never focused (controller) nor lit (hover)
     COMPRESS = True  # Fits all its sources (up to 15) under the hero
     FILL = True      # Always reaches down as far: its rows share all its height
+    TITLE_ROW = False  # No column titles: the rows speak for themselves
     """Table displaying game rankings across all sources.
 
-    Columns: Rank, Change, Source (in that order). The rows share the table's
+    Columns (no title row): Rank, Change, Source (in that order). The rows share the table's
     whole height, down to the bottom (a game without rankings: one blank row).
     """
 

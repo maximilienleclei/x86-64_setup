@@ -276,7 +276,7 @@ class GameDetail(QScrollArea):
         # Previous/Next Title sit under the buttons.
         # A gutter right of each table is given up to its scrollbar when the
         # table scrolls, so its columns never move.
-        # The Dropbox sync status is in the backup table's header.
+        # The Dropbox sync status is the backup table's border colour.
         self.backup_section = BackupSection()
         # Table titles as tall as the buttons beside them
         for table in (self.backup_section, self.rankings_table, self.storage_panel):

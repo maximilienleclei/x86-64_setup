@@ -220,7 +220,7 @@ def test_dropbox_status_is_the_backup_table_border(detail):
     assert border.color() is None  # Not running: no border
     d.set_dropbox_status(SyncStatus.OK)
     assert border.color().name() == "#2e7d32"
-    assert d.backup_section.horizontalHeader().toolTip() == "Dropbox: Synced"
+    assert d.backup_section.viewport().toolTip() == "Dropbox: Synced"
     assert border.geometry() == d.backup_section.rect()
 
 

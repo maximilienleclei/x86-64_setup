@@ -63,6 +63,8 @@ class InfoTable(QTableWidget):
     COMPRESS = False  # Rows get closer together instead of scrolling
     FILL = False      # COMPRESS: as tall as there's room for, the rows sharing all of it
 
+    TITLE_ROW = True  # Column titles shown above the rows
+
     def __init__(self, headers: list[str], widths: list[int], parent=None):
         super().__init__(parent)
         self._row_height = 0      # COMPRESS: rows' natural height (0: Qt's default)
@@ -81,6 +83,7 @@ class InfoTable(QTableWidget):
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
 
         self._setup_header()
+        self.horizontalHeader().setVisible(self.TITLE_ROW)
         self.verticalHeader().setVisible(False)
 
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -146,7 +149,7 @@ class InfoTable(QTableWidget):
     def _update_height(self):
         """Allow growing up to the full content height; scroll below that.
         Without rows, just the header is shown."""
-        header_height = self.horizontalHeader().height()
+        header_height = self._header_space()
         if self.rowCount() == 0:
             self.setFixedHeight(header_height)
             self._update_width()
@@ -219,6 +222,7 @@ class InfoTable(QTableWidget):
             size = height + (1 if row < extra else 0)
             if self.rowHeight(row) != size:
                 self.setRowHeight(row, size)
+        self.updateGeometries()  # Scroll range for the new heights now, not on the next event loop pass
         font_px = max(MIN_FONT_PX, min(FONT_PX, height - FONT_MARGIN))  # Never bigger than normal
         if font_px != self._font_px:
             self._font_px = font_px

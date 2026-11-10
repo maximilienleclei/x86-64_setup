@@ -41,7 +41,7 @@ class BackupSection(InfoTable):
     bottom, its rows sharing the whole height (closer together when many), never
     scrolling, never focused nor lit (information only).
 
-    Header: "Date" | "Backup". Border: Dropbox's sync status colour (dropbox_status.py).
+    Columns (no title row): date | backup status. Border: Dropbox's sync status colour (dropbox_status.py).
     Rows: the status history, newest first (the MAX_ROWS latest). The current
     status is the top row ("Now") when it isn't already the latest history entry;
     "No backup" is never a row (no backup: one blank row).
@@ -52,12 +52,13 @@ class BackupSection(InfoTable):
     HIGHLIGHT = False
     COMPRESS = True
     FILL = True
+    TITLE_ROW = False
     MAX_ROWS = 15  # As many as the rank table can have: fit at 720p
 
     def __init__(self, parent=None):
         super().__init__(["Date", "Backup"], [86, 106], parent)
         self.dropbox_border = DropboxBorder(self)  # Dropbox sync status
-        self.horizontalHeader().setToolTip(self.dropbox_border.tooltip())
+        self.viewport().setToolTip(self.dropbox_border.tooltip())
         self._status = LudusaviStatus.NO_BACKUP
         self._history: list[tuple[str, str]] = []
         self._update_display()
@@ -112,7 +113,7 @@ class BackupSection(InfoTable):
 
     def set_dropbox_status(self, status):
         self.dropbox_border.set_status(status)
-        self.horizontalHeader().setToolTip(self.dropbox_border.tooltip())
+        self.viewport().setToolTip(self.dropbox_border.tooltip())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
