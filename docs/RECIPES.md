@@ -10,11 +10,11 @@ python run_tests.py        # must pass
 git add -A && git commit   # one commit per feature or fix
 ```
 
-Then tell the user how to apply it (see [Apply a change](#apply-a-change)).
-Do not run `build.py` yourself.
+Then apply or validate it as described in [Apply a change](#apply-a-change).
 
 Contents:
 [Apply a change](#apply-a-change) ·
+[Check a rebuild](#check-a-rebuild-without-rebooting) ·
 [Package](#add-or-remove-a-package) ·
 [Sandboxed app](#add-a-sandboxed-app) ·
 [Remove an app](#remove-an-app) ·
@@ -35,13 +35,43 @@ Contents:
 
 ## Apply a change
 
-| What changed | Command (run by the user) | Takes effect |
+| What changed | Command | Takes effect |
 | --- | --- | --- |
 | Only files under `home_file/` | `sudo python sync_home_files.py` | Immediately (apps may need a restart) |
 | Anything else | `sudo python build.py update` | After the next reboot |
 
-`build.py update` takes a long time and needs network access. The currently
-running system is not modified by it.
+`build.py update` needs network access and takes about ten minutes when the
+package caches are warm (much longer when AUR packages must be recompiled).
+The currently running system is not modified by it. Never run
+`build.py install`.
+
+## Check a rebuild without rebooting
+
+Run the build from a clean, committed checkout and keep the log:
+
+```
+sudo python build.py update > /tmp/arch-setup-update.log 2>&1
+grep -n "build complete\|✗" /tmp/arch-setup-update.log
+```
+
+"Arch update build complete" means every step succeeded and the image was
+promoted. Two `✗` lines are normal: the `qca-qt6` version probe and
+`fuser -km /mnt/build`. Any other `✗` is the command that stopped the build;
+a failed build leaves the previous image and boot files in place.
+
+Then look inside the new image, which is the `@clean` subvolume:
+
+```
+sudo mkdir -p /mnt/clean-inspect
+sudo mount -o ro,subvol=@clean /dev/mapper/root /mnt/clean-inspect
+ls /mnt/clean-inspect/usr/local/bin            # installed launcher commands
+cat /mnt/clean-inspect/etc/...                 # the file your change writes
+pacman --root /mnt/clean-inspect --dbpath /mnt/clean-inspect/var/lib/pacman -Q <package>
+sudo umount /mnt/clean-inspect && sudo rmdir /mnt/clean-inspect
+```
+
+Always mount it read-only and always unmount it again. Persisted directories
+(`~/app`, `~/cloud`, ...) appear empty there: they live in `@persist`.
 
 To try something on the running system first, the user (or you, when asked)
 may edit the live file with sudo, for example

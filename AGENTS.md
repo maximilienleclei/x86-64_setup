@@ -38,10 +38,12 @@ Read these two files before changing anything non-trivial:
 
 ## Rules
 
-1. **Do not run `build.py` or `sync_home_files.py` unless the user asks you
-   to.** `build.py install` erases a disk and `build.py update` replaces the
-   system image. Make the change, run the tests, commit, and tell the user
-   which command applies it (see "Apply a change" in `docs/RECIPES.md`).
+1. **Never run `build.py install`:** it erases a disk. `sudo python build.py
+   update` may be run to validate a change: it builds a new system image
+   without touching the running system. Do not reboot and do not ask the user
+   to; inspect the new image instead ("Check a rebuild without rebooting" in
+   `docs/RECIPES.md`). Run it from a committed, clean worktree and never run
+   two builds at once.
 2. **Run `python run_tests.py` before every commit.** It needs no root and
    changes nothing on the machine. All tests must pass.
 3. **Do not edit files outside this repository to change the system** (for
