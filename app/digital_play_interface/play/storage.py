@@ -186,20 +186,33 @@ def format_size(n: int | float | None) -> str:
 
 
 def tree_stats(path: str | Path) -> tuple[int, int]:
-    """(total bytes, file count) of a folder or file (symlinks counted, not followed)."""
+    """(total bytes, file count) of a folder or file (symlinks counted, not followed).
+
+    os.scandir, not os.walk + os.lstat: several times less Python work per file.
+    This runs in a worker thread while the UI thread wants the interpreter too,
+    on folders of up to hundreds of thousands of files.
+    """
     if not os.path.isdir(path) or os.path.islink(path):
         try:
             return os.lstat(path).st_size, 1
         except OSError:
             return 0, 0
     total = count = 0
-    for dirpath, dirnames, filenames in os.walk(path):
-        for name in filenames + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]:
-            try:
-                total += os.lstat(os.path.join(dirpath, name)).st_size
-                count += 1
-            except OSError:
-                pass
+    folders = [path]
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            folders.append(entry.path)
+                        else:
+                            total += entry.stat(follow_symlinks=False).st_size
+                            count += 1
+                    except OSError:
+                        pass
+        except OSError:
+            pass
     return total, count
 
 

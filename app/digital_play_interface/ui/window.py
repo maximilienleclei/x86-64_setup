@@ -76,6 +76,7 @@ class MainWindow(QMainWindow):
         self.games: list[Game] = []
         self._selected_game: Game | None = None
         self._installed_games: set[str] = set()
+        self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
         self._dropbox_poller: DropboxPoller | None = None
         self._conflict_info: ConflictInfo | None = None
 
@@ -189,6 +190,7 @@ class MainWindow(QMainWindow):
                     pass
             self.sidebar.select_game(initial_game)
             self._on_game_selected(initial_game)
+            self.art_service.wait_for_page_art()  # The window opens with its art
 
         # Keyboard focus on the game list, not the search box Qt would pick first
         # (the scaled host holds the window's focus; the list, the focus inside it)
@@ -210,9 +212,8 @@ class MainWindow(QMainWindow):
         self.game_detail.go_to_game_requested.connect(self._go_to_game)
 
         # Art service
-        self.art_service.hero_loaded.connect(self._on_hero_loaded)
-        self.art_service.icon_loaded.connect(self._on_icon_loaded)
-        self.art_service.logo_loaded.connect(self._on_logo_loaded)
+        self.art_service.page_art_loaded.connect(self._on_page_art_loaded)
+        self.art_service.art_loaded.connect(self._on_art_loaded)
 
         # Game runner
         self.game_runner.started.connect(self._on_game_started)
@@ -247,9 +248,9 @@ class MainWindow(QMainWindow):
         self._dropbox_poller = DropboxPoller(self._dropbox_status_changed.emit)
         self._dropbox_poller.start()
 
-        # Load initial icons
-        for game in self.games[:30]:
-            self.art_service.load_icon(game.id, game.title, game.normalized_title)
+        # Load initial icons (at the screen's resolution: not loaded again once shown)
+        self.art_service.set_icon_dpr(self.devicePixelRatioF())
+        self._on_visible_games(self.games[:30])
 
         # Startup save sync
         if self.saves_service.is_available:
@@ -305,9 +306,9 @@ class MainWindow(QMainWindow):
         self.game_detail.set_game(game)
         self._refresh_play_button()
 
-        # Load art
-        self.art_service.load_hero(game.id, game.title, game.normalized_title)
-        self.art_service.load_logo(game.id, game.title, game.normalized_title)
+        # Hero and logo: decoded in the background (-> _on_page_art_loaded); the
+        # previous game's stay up meanwhile
+        self.art_service.load_page_art(game)
 
         # Check save status (instant — uses session system, no subprocess)
         self._conflict_info = None
@@ -335,26 +336,35 @@ class MainWindow(QMainWindow):
 
     # --- Art ---
 
-    def _on_hero_loaded(self, game_id: int, pixmap: QPixmap):
-        if self._selected_game and self._selected_game.id == game_id:
-            self.game_detail.set_hero(pixmap)
+    def _is_selected(self, game_id: int) -> bool:
+        return self._selected_game is not None and self._selected_game.id == game_id
 
-    def _on_icon_loaded(self, game_id: int, pixmap: QPixmap):
-        self.sidebar.set_game_icon(game_id, pixmap)
+    def _on_page_art_loaded(self, game_id: int, hero: QPixmap | None, logo: QPixmap | None):
+        if self._is_selected(game_id):
+            self.game_detail.set_page_art(self._selected_game, hero, logo)
 
-    def _on_logo_loaded(self, game_id: int, pixmap: QPixmap):
-        if self._selected_game and self._selected_game.id == game_id:
-            self.game_detail.set_logo(pixmap)
+    def _on_art_loaded(self, art_type: str, game_id: int, pixmap: QPixmap):
+        """One piece of art: an icon, or art just downloaded / picked by the user."""
+        if art_type == "icon":
+            self._icons_loaded.add(game_id)
+            self.sidebar.set_game_icon(game_id, pixmap)
+        elif self._is_selected(game_id):
+            if art_type == "hero":
+                self.game_detail.set_hero(pixmap)
+            else:
+                self.game_detail.set_logo(pixmap)
 
     def _on_visible_games(self, games: list[Game]):
+        """Load the icons of the games on screen (those not loaded yet)."""
         for game in games:
-            self.art_service.load_icon(game.id, game.title, game.normalized_title)
+            if game.id not in self._icons_loaded:
+                self.art_service.load_icon(game)
 
     def _on_change_cover(self, game: Game):
         dialog = ArtPickerDialog(game, self)
-        dialog.hero_selected.connect(lambda p: self._on_hero_changed(game.id, p))
-        dialog.icon_selected.connect(lambda p: self._on_icon_changed(game.id, p))
-        dialog.logo_selected.connect(lambda p: self._on_logo_changed(game.id, p))
+        dialog.hero_selected.connect(lambda pixmap: self.art_service.set_art("hero", game, pixmap))
+        dialog.icon_selected.connect(lambda pixmap: self.art_service.set_art("icon", game, pixmap))
+        dialog.logo_selected.connect(lambda pixmap: self.art_service.set_art("logo", game, pixmap))
         self._exec_blurred(dialog)
 
     def _exec_blurred(self, dialog):
@@ -365,20 +375,6 @@ class MainWindow(QMainWindow):
             dialog.exec()
         finally:
             overlay.remove()
-
-    def _on_hero_changed(self, game_id: int, pixmap: QPixmap):
-        self.art_service.update_hero(game_id, pixmap)
-        if self._selected_game and self._selected_game.id == game_id:
-            self.game_detail.set_hero(pixmap)
-
-    def _on_icon_changed(self, game_id: int, pixmap: QPixmap):
-        self.art_service.update_icon(game_id, pixmap)
-        self.sidebar.set_game_icon(game_id, pixmap)
-
-    def _on_logo_changed(self, game_id: int, pixmap: QPixmap):
-        self.art_service.update_logo(game_id, pixmap)
-        if self._selected_game and self._selected_game.id == game_id:
-            self.game_detail.set_logo(pixmap)
 
     # --- Play ---
 
@@ -557,6 +553,7 @@ class MainWindow(QMainWindow):
     def _sync_icon_dpr(self):
         """Match icon resolution to the live scaling of the screen we're on."""
         if self.art_service.set_icon_dpr(self.devicePixelRatioF()):
+            self._icons_loaded.clear()  # All again, at the new resolution
             self.sidebar.reload_visible_icons()
 
     def event(self, event):

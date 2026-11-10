@@ -41,6 +41,12 @@ class BackgroundWorker(QObject):
     def isRunning(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
+    def join(self):
+        """Block until run() is over. Its signals are still only delivered by the
+        event loop (or QCoreApplication.sendPostedEvents)."""
+        if self._thread is not None:
+            self._thread.join()
+
     def abandon(self):
         """Drop the result: no more signals (the thread runs out on its own)."""
         self.blockSignals(True)

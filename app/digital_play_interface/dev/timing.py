@@ -46,7 +46,14 @@ def main():
         games.verticalScrollBar().setValue((i + 1) * 900)
         sidebar._emit_visible_games()
 
+    def show_game_and_art(i):
+        show_game(i + 200)
+        while window.art_service.busy:
+            harness.pump(app, 1)
+
     timed("show a game's page", show_game, 60)
+    harness.settle(window, app)
+    timed("  ... until its art is there too", show_game_and_art, 60)
     timed("show a game's page (seen before)", show_game, 60)
     timed("list: one step while holding Down", lambda i: nav._scroll_sidebar(1), 100)
     nav._on_direction_released()

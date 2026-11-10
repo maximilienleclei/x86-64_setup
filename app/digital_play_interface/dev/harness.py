@@ -32,8 +32,8 @@ TMP = Path(tempfile.mkdtemp(prefix="vgi-dev-"))
 
 
 def _stub_side_effects():
+    import art.util
     import ui.window as window
-    from ui.interface.art import ArtService
     from ui.interface.save import SavesService
     from ui.interface.storage import StorageService
     from ui.widget.storage_panel import StoragePanel
@@ -47,7 +47,7 @@ def _stub_side_effects():
     for name in ("restore_all_async", "backup_game_async", "restore_and_update_session",
                  "append_status_history", "mark_needs_backup", "resolve_conflict"):
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
-    ArtService._start_worker = lambda self, *args, **kwargs: None  # No network
+    art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
     scan.save_cache = lambda *args, **kwargs: None
     window.LAST_PLAYED_MARKER = TMP / "last_played"
     window.LAST_FOCUSED_MARKER = TMP / "last_focused"

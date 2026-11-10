@@ -1,13 +1,25 @@
-"""Image loading that picks the right frame from multi-image files.
+"""Image decoding that picks the right frame from multi-image files.
 
 Many SteamGridDB "icons" are really Windows .ico files (saved as .png) that
 bundle several sizes. QPixmap only reads the first frame, often 16x16, which
-looks blurry once scaled up — so read every frame and pick a suitable one.
+looks blurry once scaled up - so read every frame and pick a suitable one.
+
+read_image() may be called from any thread (QImage); the load_pixmap*()
+functions only from the UI thread (QPixmap).
+
+THREADS - why images are only ever read from a file path here, never from a
+QBuffer / QIODevice made in Python: Qt calls such a device back (seek, read...)
+while it holds its image plugin lock, and each call back needs Python's
+interpreter lock (GIL). Another thread that holds the GIL and waits for Qt's
+lock (QImageReader.size(), .imageCount()... don't let go of the GIL) then
+deadlocks with it: the interface hangs for good. A reader on a file path is
+all C++ and never needs the GIL. Image bytes go through a temporary file.
 """
 
 import math
+import tempfile
 
-from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QImage, QImageReader, QPixmap
 
 from ..theme import SIDEBAR_ICON_SIZE
@@ -47,17 +59,33 @@ def _pick_frame(reader: QImageReader, min_size: int) -> QImage:
     return frames[-1]
 
 
+def read_image(source: str | bytes, min_size: int = 0, max_size: QSize | None = None) -> QImage:
+    """Decode an image file (path) or image bytes (see _pick_frame). Null image
+    on failure. Any thread.
+
+    max_size: a (single-frame) image bigger than this is scaled down to fit in it
+    while it's decoded.
+    """
+    if isinstance(source, bytes):
+        # Through a file (see THREADS in the module docstring)
+        with tempfile.NamedTemporaryFile(prefix="video_game_interface-") as file:
+            file.write(source)
+            file.flush()
+            return read_image(file.name, min_size, max_size)
+    reader = QImageReader(source)
+    reader.setDecideFormatFromContent(True)  # .ico files saved as .png
+    if max_size is not None and reader.imageCount() <= 1:
+        size = reader.size()
+        if size.isValid() and (size.width() > max_size.width() or size.height() > max_size.height()):
+            reader.setScaledSize(size.scaled(max_size, Qt.AspectRatioMode.KeepAspectRatio))
+    return _pick_frame(reader, min_size)
+
+
 def load_pixmap(path: str, min_size: int = 0) -> QPixmap:
     """Load an image file (see _pick_frame). Null pixmap on failure."""
-    reader = QImageReader(path)
-    reader.setDecideFormatFromContent(True)
-    return QPixmap.fromImage(_pick_frame(reader, min_size))
+    return QPixmap.fromImage(read_image(path, min_size))
 
 
 def load_pixmap_from_data(data: bytes, min_size: int = 0) -> QPixmap:
     """Load image bytes (see _pick_frame). Null pixmap on failure."""
-    buffer = QBuffer()
-    buffer.setData(QByteArray(data))
-    buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-    reader = QImageReader(buffer)
-    return QPixmap.fromImage(_pick_frame(reader, min_size))
+    return QPixmap.fromImage(read_image(bytes(data), min_size))

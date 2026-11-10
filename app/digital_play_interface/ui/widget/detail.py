@@ -126,6 +126,9 @@ class GameDetail(QScrollArea):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current_game: Game | None = None
+        # The game whose hero and logo are shown: the previous one's stay up until
+        # the new page's are decoded (see set_page_art)
+        self._art_game: Game | None = None
         self._backdrop: HeroBackdrop | None = None
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
@@ -150,8 +153,8 @@ class GameDetail(QScrollArea):
         self._setup_layout()
 
     def _on_logo_position_changed(self, position: dict):
-        if self.current_game:
-            set_logo_position(self.current_game.normalized_title, position)
+        if self._art_game:
+            set_logo_position(self._art_game.normalized_title, position)
 
     def _setup_layout(self):
         main_layout = QVBoxLayout(self.container)
@@ -170,13 +173,6 @@ class GameDetail(QScrollArea):
         content_layout = QVBoxLayout(self.content_overlay)
         content_layout.setContentsMargins(16, 16, 4, 16)  # Right: table gutter adds 12
         content_layout.setSpacing(12)
-
-        # Title label (fallback when no logo available)
-        self.title_label = QLabel()
-        self.title_label.setStyleSheet(f"color: {TEXT}; font-size: 24px; font-weight: bold;")
-        self.title_label.setWordWrap(True)
-        self.title_label.hide()  # Hidden by default - logo shown in hero instead
-        content_layout.addWidget(self.title_label)
 
         # Buttons
         btn_row = QHBoxLayout()
@@ -399,17 +395,12 @@ class GameDetail(QScrollArea):
             self._backdrop.set_scroll_offset(value)
 
     def set_game(self, game: Game | None):
-        if self.logo_layer:
-            self.logo_layer.flush_pending_save()  # Save edits under the previous game
+        """Show a game's page. Its hero and logo come separately (set_page_art):
+        until then the previous game's stay up."""
         self.current_game = game
 
         if not game:
-            self.title_label.clear()
-            self.title_label.hide()
-            if self.logo_layer:
-                self.logo_layer.clear()
-            if self._backdrop:
-                self._backdrop.clear()
+            self.set_page_art(None, None, None)
             self.rankings_table.set_game(None)
             self.play_btn.hide()
             self.setup_btn.hide()
@@ -418,17 +409,6 @@ class GameDetail(QScrollArea):
             self.prev_title_btn.hide()
             self.next_title_btn.hide()
             return
-
-        # Store title for fallback (shown if no logo loads)
-        self.title_label.setText(game.name)
-        self.title_label.hide()  # Will show as fallback if no logo
-
-        # Clear previous art
-        if self.logo_layer:
-            self.logo_layer.clear()
-            self.logo_layer.set_logo_position(get_logo_position(game.normalized_title))
-        if self._backdrop:
-            self._backdrop.clear()
 
         self.rankings_table.set_game(game)
 
@@ -468,18 +448,24 @@ class GameDetail(QScrollArea):
     def _play_style(self) -> str:
         return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable)
 
-    def set_hero(self, pixmap: QPixmap):
+    def set_page_art(self, game: Game | None, hero: QPixmap | None, logo: QPixmap | None):
+        """The hero and logo of a game's page, both at once (None: it has none)."""
+        if self.logo_layer:
+            self.logo_layer.flush_pending_save()  # Save edits under the game they were made on
+        self._art_game = game
+        if self.logo_layer:
+            self.logo_layer.clear()
+            self.logo_layer.set_logo_position(get_logo_position(game.normalized_title) if game else None)
+        self.set_hero(hero)
+        self.set_logo(logo)
+
+    def set_hero(self, pixmap: QPixmap | None):
         if self._backdrop:
             self._backdrop.set_hero(pixmap)
 
-    def set_logo(self, pixmap: QPixmap):
+    def set_logo(self, pixmap: QPixmap | None):
         if self.logo_layer:
             self.logo_layer.set_logo(pixmap)
-        if pixmap and not pixmap.isNull():
-            self.title_label.hide()
-        elif self.current_game:
-            self.title_label.setText(self.current_game.name)
-            self.title_label.show()
 
     def _on_play_hover(self, hovered: bool):
         # Mouse over Play: same animated highlight as controller/keyboard focus

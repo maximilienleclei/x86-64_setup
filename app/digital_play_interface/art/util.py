@@ -1,11 +1,16 @@
-"""SteamGridDB artwork fetching and caching."""
+"""SteamGridDB artwork fetching and caching.
+
+Art types: "hero" (wide banner), "icon", "logo" (see _ART_CONFIG). Each game's
+art is cached in art/data/<cover|icon|logo>/<md5 of its normalized title>.<ext>.
+
+`requests` is imported where it's used: importing it takes a noticeable part
+of the interface's startup, and it's only needed for art that isn't cached.
+"""
 
 import hashlib
 import json
 import logging
 from pathlib import Path
-
-import requests
 
 from save.session import atomic_write
 
@@ -87,6 +92,7 @@ def _ensure_dirs():
 
 def search_game(title: str) -> int | None:
     """Search for a game on SteamGridDB. Returns SGDB game ID or None."""
+    import requests
     headers = {"Authorization": f"Bearer {API_KEY}"}
     try:
         resp = requests.get(
@@ -105,6 +111,7 @@ def search_game(title: str) -> int | None:
 
 
 def _fetch_art_url(sgdb_game_id: int, art_type: str) -> str | None:
+    import requests
     headers = {"Authorization": f"Bearer {API_KEY}"}
     try:
         resp = requests.get(
@@ -123,21 +130,37 @@ def _fetch_art_url(sgdb_game_id: int, art_type: str) -> str | None:
     return None
 
 
+# art type -> (SteamGridDB API name, cache folder, cache file extension)
 _ART_CONFIG = {
     "hero":  ("heroes", COVERS_DIR, ".jpg"),
     "icon":  ("icons",  ICONS_DIR,  ".png"),
     "logo":  ("logos",  LOGOS_DIR,  ".png"),
 }
+ART_TYPES = tuple(_ART_CONFIG)
 
 
-def _fetch_art(art_type: str, title: str, normalized_title: str) -> bytes | None:
-    """Fetch art of the given type. Returns bytes or None. Caches to disk."""
-    api_type, cache_dir, ext = _ART_CONFIG[art_type]
+def _cache_path(art_type: str, normalized_title: str) -> Path:
+    _, cache_dir, ext = _ART_CONFIG[art_type]
+    return cache_dir / f"{_get_hash_name(normalized_title)}{ext}"
+
+
+def get_art_path(art_type: str, normalized_title: str) -> Path | None:
+    """Get path to cached art if it exists."""
+    path = _cache_path(art_type, normalized_title)
+    return path if path.exists() else None
+
+
+def fetch_art(art_type: str, title: str, normalized_title: str) -> Path | None:
+    """The file of a game's art: the cached one, else downloaded from SteamGridDB
+    (and cached). None if there is none. Slow: not for the UI thread."""
+    api_type = _ART_CONFIG[art_type][0]
     _ensure_dirs()
-    cache_path = cache_dir / f"{_get_hash_name(normalized_title)}{ext}"
+    cache_path = _cache_path(art_type, normalized_title)
 
     if cache_path.exists():
-        return cache_path.read_bytes()
+        return cache_path
+
+    import requests
 
     sgdb_id = search_game(_get_search_title(title, normalized_title))
     if not sgdb_id:
@@ -151,38 +174,7 @@ def _fetch_art(art_type: str, title: str, normalized_title: str) -> bytes | None
         resp = requests.get(url, timeout=15)
         if resp.status_code == 200:
             atomic_write(cache_path, resp.content)
-            return resp.content
+            return cache_path
     except requests.RequestException as e:
         log.warning(f"SteamGridDB art download failed for {art_type}: {e}")
     return None
-
-
-def fetch_hero(title: str, normalized_title: str) -> bytes | None:
-    return _fetch_art("hero", title, normalized_title)
-
-
-def fetch_icon(title: str, normalized_title: str) -> bytes | None:
-    return _fetch_art("icon", title, normalized_title)
-
-
-def fetch_logo(title: str, normalized_title: str) -> bytes | None:
-    return _fetch_art("logo", title, normalized_title)
-
-
-def get_art_path(art_type: str, normalized_title: str) -> Path | None:
-    """Get path to cached art if it exists."""
-    _, cache_dir, ext = _ART_CONFIG[art_type]
-    path = cache_dir / f"{_get_hash_name(normalized_title)}{ext}"
-    return path if path.exists() else None
-
-
-def get_hero_path(normalized_title: str) -> Path | None:
-    return get_art_path("hero", normalized_title)
-
-
-def get_icon_path(normalized_title: str) -> Path | None:
-    return get_art_path("icon", normalized_title)
-
-
-def get_logo_path(normalized_title: str) -> Path | None:
-    return get_art_path("logo", normalized_title)
