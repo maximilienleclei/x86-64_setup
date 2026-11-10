@@ -310,6 +310,7 @@ class Sidebar(QFrame):
         self.game_list = QListWidget()
         self.game_list.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         self.game_list.setItemDelegate(GameItemDelegate(self.game_list))
+        self.game_list.setUniformItemSizes(True)  # Rows are all as tall: Qt measures one, not all 1200
         self.game_list.setMouseTracking(True)
         self.game_list.viewport().setAutoFillBackground(False)
         self.game_list.itemClicked.connect(self._on_item_clicked)

@@ -75,7 +75,7 @@ def main():
             show_game(i + 100)
             app.processEvents()
         profiler.disable()
-        pstats.Stats(profiler).sort_stats("cumulative").print_stats(40)
+        pstats.Stats(profiler).sort_stats(sys.argv[sys.argv.index("--calls") + 1] if sys.argv[-1] != "--calls" else "cumulative").print_stats(40)
 
     harness.finish(window)
 
