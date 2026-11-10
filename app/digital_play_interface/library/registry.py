@@ -116,7 +116,6 @@ GAMES_FILE = Path.home() / "cloud/Dropbox/consume/play/digital/games.tsv"
 MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 
 _games: list[Game] | None = None
-_games_by_title: dict[str, Game] | None = None
 _load_lock = threading.Lock()
 
 
@@ -339,38 +338,14 @@ def link_series(games: list[Game]) -> None:
         g.next_titles.sort(key=lambda c: c.release_date)
 
 
-def _load() -> tuple[list[Game], dict[str, Game]]:
-    global _games, _games_by_title
-
-    if _games is not None:
-        return _games, _games_by_title
-
-    with _load_lock:
-        # Double-check after acquiring lock
-        if _games is not None:
-            return _games, _games_by_title
-
-        fix, merged = _read_fix(), _read_merged()
-        games = build_games(_read_games_tsv(), merged, _read_merges(fix), _read_steam_ids())
-        apply_collections(games, merged, _read_collections(fix))
-        link_series(games)
-        _games = games
-        _games_by_title = {g.normalized_title: g for g in games}
-        return _games, _games_by_title
-
-
 def get_all_games() -> list[Game]:
-    games, _ = _load()
-    return list(games)
-
-
-def get_game_by_title(normalized_title: str) -> Game | None:
-    _, games_by_title = _load()
-    return games_by_title.get(normalized_title)
-
-
-def reload():
-    global _games, _games_by_title
+    """Every game of games.tsv (read once, then kept)."""
+    global _games
     with _load_lock:
-        _games = None
-        _games_by_title = None
+        if _games is None:
+            fix, merged = _read_fix(), _read_merged()
+            games = build_games(_read_games_tsv(), merged, _read_merges(fix), _read_steam_ids())
+            apply_collections(games, merged, _read_collections(fix))
+            link_series(games)
+            _games = games
+        return list(_games)

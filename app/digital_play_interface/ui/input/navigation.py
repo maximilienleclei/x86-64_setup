@@ -54,7 +54,6 @@ class NavigationManager(QObject):
     shoulder_prev = pyqtSignal()
     shoulder_next = pyqtSignal()
     quit_requested = pyqtSignal()
-    controller_status = pyqtSignal(bool, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -97,7 +96,6 @@ class NavigationManager(QObject):
         if self._gamepad:
             self._gamepad.action_triggered.connect(self._on_action)
             self._gamepad.direction_released.connect(self._on_direction_released)
-            self._gamepad.controller_status_changed.connect(self.controller_status)
 
     # --- public setup ---
 
@@ -218,10 +216,6 @@ class NavigationManager(QObject):
     @property
     def current_focus(self) -> FocusPanel:
         return self._panel
-
-    @property
-    def has_controller(self) -> bool:
-        return self._gamepad is not None and self._gamepad.is_enabled
 
     # --- focus management ---
 

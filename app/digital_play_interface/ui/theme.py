@@ -28,12 +28,6 @@ STORAGE_COLORS = {
     "sd": "#e8821a",    # Orange
 }
 
-# Card/grid dimensions
-COVER_WIDTH = 150
-COVER_HEIGHT = 225
-CARD_DOT_SIZE = 10
-CARD_DOT_SPACING = 4
-
 # Button colors (matching old detail_buttons.py)
 PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"
@@ -91,14 +85,6 @@ SECONDARY_BTN_STYLE = f"""
     }}
 """
 
-
-PLAY_BTN_STYLE_FOCUSED = f"""
-    QPushButton {{
-        background-color: {PLAY_BUTTON_GREEN_HOVER};
-        color: white; border: none; border-radius: 4px;
-        padding: 6px 12px; font-size: 11px; font-weight: bold;
-    }}
-"""
 
 SECONDARY_BTN_STYLE_FOCUSED = f"""
     QPushButton {{

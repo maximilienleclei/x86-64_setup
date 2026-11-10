@@ -8,18 +8,17 @@ Layout conventions (see AGENTS.md):
 - A folder holding a marker "consume#play#digital#content" (or Dropbox's content/ dir)
   holds platform folders.
 
-Only directory listings are read (no recursion, no stat calls), roots are scanned in
-parallel so a spinning-up HDD doesn't hold up the others, and absent/unplugged drives
-just list as empty. The last result is cached so the UI starts with it immediately.
+Only directory listings are read (no recursion, no stat calls), and absent/unplugged
+drives just list as empty. ui/interface/install_watch.py runs scan_root() for every
+root in parallel (so a spinning-up HDD doesn't hold up the others) and again when a
+folder changes. The last result is cached so the UI starts with it immediately.
 """
 
 import json
 import logging
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Callable
 
 log = logging.getLogger("play.scan")
 
@@ -138,24 +137,6 @@ def scan_root(root: Path) -> list[tuple[str, str, str]]:
         if sub_platform and e.is_dir():
             games.extend(_game_entries(sub_platform, _list(Path(e.path))))
     return games
-
-
-def scan(on_root_done: Callable[[list[tuple[str, str, str]]], None] | None = None) -> list[tuple[str, str, str]]:
-    """Scan all roots in parallel; on_root_done gets each root's games as soon as it's listed."""
-    found = []
-    with ThreadPoolExecutor(max_workers=len(ROOTS)) as pool:
-        futures = {pool.submit(scan_root, root): root for root in ROOTS}
-        for future in as_completed(futures):
-            try:
-                games = future.result()
-            except Exception as e:  # Never let one bad drive kill the scan
-                log.warning(f"Scan of {futures[future]} failed: {e}")
-                continue
-            log.debug(f"{futures[future]}: {len(games)} games")
-            found.extend(games)
-            if on_root_done:
-                on_root_done(games)
-    return found
 
 
 def storage_of(path: str | Path) -> str | None:
