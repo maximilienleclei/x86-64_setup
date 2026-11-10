@@ -23,7 +23,7 @@ from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
-from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
+from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
 from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
@@ -527,17 +527,7 @@ class MainWindow(QMainWindow):
         self.sidebar.set_sidebar_focused(panel == FocusPanel.SIDEBAR)
 
     def _cycle_filter(self, delta: int):
-        combo = self.sidebar.source_filter
-        idx = combo.currentIndex() + delta
-        # Skip separator items
-        while 0 <= idx < combo.count():
-            data = combo.itemData(idx)
-            if isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX):
-                idx += delta
-            else:
-                break
-        if 0 <= idx < combo.count():
-            combo.setCurrentIndex(idx)
+        self.sidebar.cycle_filter(delta)
 
     # --- Cleanup ---
 

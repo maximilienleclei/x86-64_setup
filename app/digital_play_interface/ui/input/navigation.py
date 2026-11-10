@@ -412,29 +412,12 @@ class NavigationManager(QObject):
             return
         combo = self._sidebar.source_filter
 
-        if action == GamepadAction.UP:
-            idx = self._filter_popup_index - 1
-            while idx >= 0:
-                data = combo.itemData(idx)
-                if isinstance(data, str) and data.startswith("__separator"):
-                    idx -= 1
-                else:
-                    break
-            if idx >= 0:
-                self._filter_popup_index = idx
-                combo.view().setCurrentIndex(combo.model().index(idx, 0))
-
-        elif action == GamepadAction.DOWN:
-            idx = self._filter_popup_index + 1
-            while idx < combo.count():
-                data = combo.itemData(idx)
-                if isinstance(data, str) and data.startswith("__separator"):
-                    idx += 1
-                else:
-                    break
-            if idx < combo.count():
-                self._filter_popup_index = idx
-                combo.view().setCurrentIndex(combo.model().index(idx, 0))
+        if action in (GamepadAction.UP, GamepadAction.DOWN):
+            delta = -1 if action == GamepadAction.UP else 1
+            index = self._sidebar.filter_index_after(self._filter_popup_index, delta)
+            if index is not None:
+                self._filter_popup_index = index
+                combo.view().setCurrentIndex(combo.model().index(index, 0))
 
         elif action == GamepadAction.SELECT:
             self._close_filter_popup(apply=True)

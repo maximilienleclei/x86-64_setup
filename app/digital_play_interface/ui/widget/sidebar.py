@@ -16,7 +16,7 @@ from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
     ACCENT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
-    SIDEBAR_ICON_SIZE, STORAGE_COLORS,
+    SIDEBAR_ICON_SIZE, STORAGE_COLORS, set_style,
 )
 
 ICON_SIZE = SIDEBAR_ICON_SIZE
@@ -49,6 +49,21 @@ FIELD_BACKGROUND = "rgba(45, 45, 45, 80)"  # Search box and filter (theme: opaqu
 FIELD_BACKGROUND_LIT = "rgba(56, 56, 56, 140)"  # Controller-highlighted (theme: opaque #383838)
 FIELD_BORDER = "transparent"  # No visible border (kept transparent, so sizes don't change)
 
+# Search box / filter while they have the controller's focus
+_SEARCH_LIT_STYLE = f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; border: 1px solid {ACCENT}; }}"
+_FILTER_LIT_STYLE = f"""
+                QComboBox {{
+                    combobox-popup: 0;
+                    background-color: {FIELD_BACKGROUND_LIT};
+                    color: {TEXT};
+                    border: 1px solid {ACCENT};
+                    padding: 8px;
+                    border-radius: 4px;
+                }}
+                QComboBox::drop-down {{ border: none; width: 24px; }}
+                QComboBox::down-arrow {{ margin-right: 8px; }}
+            """
+
 CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
 INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
 INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
@@ -61,7 +76,7 @@ FILTER_TOP_10_25 = "__top_10_25__"
 FILTER_TOP_25_50 = "__top_25_50__"
 FILTER_ALPHABETICAL = "__alphabetical__"
 FILTER_DATE = "__date__"
-FILTER_SEPARATOR_PREFIX = "__separator"
+FILTER_SEPARATOR_PREFIX = "__separator"  # Item data of the filter's separator rows (not selectable)
 
 # Maps rank filter keys to (min_rank, max_rank) ranges
 _RANK_FILTERS = {
@@ -93,6 +108,9 @@ class GameItemDelegate(QStyledItemDelegate):
         super().__init__(parent)
         self._source_order = list(SOURCES.keys())
         self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
+        # Made once: paint() runs for every row on screen, on every repaint
+        self._source_brushes = {s: QBrush(QColor(get_source_color(s))) for s in self._source_order}
+        self._storage_colors = [(label, QColor(color)) for label, color in STORAGE_COLORS.items()]
         self._sidebar_focused = True
         # Selected row whose name scrolls (marquee): game id and current scroll offset
         self.marquee_game_id: int | None = None
@@ -132,8 +150,7 @@ class GameItemDelegate(QStyledItemDelegate):
             dot_y = grid_top + row * cell_size
 
             if source_id in source_ids:
-                color = QColor(get_source_color(source_id))
-                painter.setBrush(QBrush(color))
+                painter.setBrush(self._source_brushes[source_id])
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.drawEllipse(dot_x, int(dot_y), DOT_SIZE, DOT_SIZE)
 
@@ -173,10 +190,10 @@ class GameItemDelegate(QStyledItemDelegate):
         storages = index.data(STORAGES_ROLE) or ()
         squares_x = icon_x + ICON_SIZE + STORAGE_GAP
         cell = STORAGE_SQUARE + STORAGE_SPACING
-        squares_top = y_center - (len(STORAGE_COLORS) * cell - STORAGE_SPACING) // 2
-        for i, (label, color) in enumerate(STORAGE_COLORS.items()):
+        squares_top = y_center - (len(self._storage_colors) * cell - STORAGE_SPACING) // 2
+        for i, (label, color) in enumerate(self._storage_colors):
             if label in storages:
-                painter.fillRect(squares_x, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, QColor(color))
+                painter.fillRect(squares_x, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, color)
 
         # Draw text
         text = index.data(Qt.ItemDataRole.DisplayRole)
@@ -250,8 +267,11 @@ class Sidebar(QFrame):
         self._game_storages: dict[str, list[str]] = {}  # normalized_title -> storage labels
         self._incompatible_games: set[str] = set()
         self._current_source_filter: str | None = None
-        self._scroll_timer: QTimer | None = None  # Debounce scroll events
-        self._pending_visible_emit = False  # Prevent multiple queued emits
+        # Icons of the rows on screen are asked for once scrolling has stopped this long
+        self._scroll_timer = QTimer(self)
+        self._scroll_timer.setSingleShot(True)
+        self._scroll_timer.setInterval(SCROLL_DEBOUNCE_MS)
+        self._scroll_timer.timeout.connect(self._emit_visible_games)
 
         self.setFixedWidth(250)  # Until set_games fits it to the longest name
 
@@ -355,7 +375,7 @@ class Sidebar(QFrame):
             self.source_filter.addItem(label, value)
 
         # Separator-like item (disabled)
-        self.source_filter.addItem("── Sources ──", "__separator_sources__")
+        self.source_filter.addItem("── Sources ──", f"{FILTER_SEPARATOR_PREFIX}_sources__")
         idx = self.source_filter.count() - 1
         self.source_filter.model().item(idx).setEnabled(False)
 
@@ -392,8 +412,7 @@ class Sidebar(QFrame):
         """Update game counts in dropdown labels."""
         for i in range(self.source_filter.count()):
             data = self.source_filter.itemData(i)
-            # Skip separator items
-            if isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX):
+            if self._is_separator(i):
                 continue
 
             # Count games for this filter
@@ -455,15 +474,19 @@ class Sidebar(QFrame):
             self._game_storages.pop(normalized_title, None)
         self._refresh_item_roles()
 
+    def _set_item_roles(self, item: QListWidgetItem, game: Game):
+        """What the row's colour and storage squares are drawn from (GameItemDelegate)."""
+        title = game.normalized_title
+        item.setData(CONFIGURED_ROLE, title in self._configured_games)
+        item.setData(INSTALLED_ROLE, title in self._installed_games)
+        item.setData(STORAGES_ROLE, self._game_storages.get(title))
+        item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
+
     def _refresh_item_roles(self):
         for item in self._game_items.values():
             game = item.data(Qt.ItemDataRole.UserRole)
             if game:
-                title = game.normalized_title
-                item.setData(CONFIGURED_ROLE, title in self._configured_games)
-                item.setData(INSTALLED_ROLE, title in self._installed_games)
-                item.setData(STORAGES_ROLE, self._game_storages.get(title))
-                item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
+                self._set_item_roles(item, game)
         self.game_list.viewport().update()
 
     def set_sidebar_focused(self, focused: bool):
@@ -538,11 +561,7 @@ class Sidebar(QFrame):
 
             item = QListWidgetItem(game.name)
             item.setData(Qt.ItemDataRole.UserRole, game)
-            title = game.normalized_title
-            item.setData(CONFIGURED_ROLE, title in self._configured_games)
-            item.setData(INSTALLED_ROLE, title in self._installed_games)
-            item.setData(STORAGES_ROLE, self._game_storages.get(title))
-            item.setData(INCOMPATIBLE_ROLE, title in self._incompatible_games)
+            self._set_item_roles(item, game)
             if game.id in self._game_icons:
                 item.setIcon(self._game_icons[game.id])
             self._game_items[game.id] = item
@@ -589,11 +608,30 @@ class Sidebar(QFrame):
             if item:
                 self.game_list.viewport().update(self.game_list.visualItemRect(item))
 
+    # --- filter ---
+
+    def _is_separator(self, index: int) -> bool:
+        data = self.source_filter.itemData(index)
+        return isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX)
+
+    def filter_index_after(self, index: int, delta: int) -> int | None:
+        """The filter delta (+1 / -1) steps from index, skipping separators.
+        None: there's none that way."""
+        index += delta
+        while 0 <= index < self.source_filter.count() and self._is_separator(index):
+            index += delta
+        return index if 0 <= index < self.source_filter.count() else None
+
+    def cycle_filter(self, delta: int):
+        """Switch to the next (+1) / previous (-1) filter, if there's one."""
+        index = self.filter_index_after(self.source_filter.currentIndex(), delta)
+        if index is not None:
+            self.source_filter.setCurrentIndex(index)
+
     def _on_filter_changed(self, index: int):
-        data = self.source_filter.currentData()
-        # Skip separator items
-        if isinstance(data, str) and data.startswith(FILTER_SEPARATOR_PREFIX):
+        if self._is_separator(index):
             return
+        data = self.source_filter.currentData()
         self._current_source_filter = data
         self._rebuild_list()
 
@@ -603,72 +641,34 @@ class Sidebar(QFrame):
             self.game_selected.emit(game)
 
     def _on_scroll(self):
-        """Handle scroll with debouncing to prevent overwhelming icon loading."""
-        # Cancel any pending timer
-        if self._scroll_timer is not None:
-            self._scroll_timer.stop()
-            self._scroll_timer.deleteLater()
-
-        # Set up new timer - only emit after scrolling stops for 150ms
-        self._scroll_timer = QTimer()
-        self._scroll_timer.setSingleShot(True)
-        self._scroll_timer.timeout.connect(self._emit_visible_games)
-        self._scroll_timer.start(SCROLL_DEBOUNCE_MS)
+        """Scrolled: (re)start the wait before loading the icons now on screen."""
+        self._scroll_timer.start()
 
     def reload_visible_icons(self):
         """Re-request icons for visible rows (e.g. after a screen/scale change)."""
         self._emit_visible_games()
 
     def _emit_visible_games(self):
-        """Emit visible games for icon loading. Debounced to prevent crashes."""
-        # Prevent re-entry
-        if self._pending_visible_emit:
+        """Emit the games on screen (visible_games_changed), for icon loading."""
+        games = self.game_list
+        if not games.count():
             return
-        self._pending_visible_emit = True
-
-        try:
-            visible = []
-            viewport = self.game_list.viewport()
-            if not viewport:
-                return
-
-            visible_rect = viewport.rect()
-            for i in range(self.game_list.count()):
-                item = self.game_list.item(i)
-                if item and self.game_list.visualItemRect(item).intersects(visible_rect):
-                    game = item.data(Qt.ItemDataRole.UserRole)
-                    if game:
-                        visible.append(game)
-
-            if visible:
-                self.visible_games_changed.emit(visible)
-        finally:
-            self._pending_visible_emit = False
+        viewport = games.viewport().rect()
+        # Rows have one height: from the row at the top edge to the one at the bottom edge
+        first = games.indexAt(viewport.topLeft())
+        last = games.indexAt(viewport.bottomLeft())
+        first_row = first.row() if first.isValid() else 0
+        last_row = last.row() if last.isValid() else games.count() - 1
+        visible = [games.item(row).data(Qt.ItemDataRole.UserRole) for row in range(first_row, last_row + 1)]
+        visible = [game for game in visible if game]
+        if visible:
+            self.visible_games_changed.emit(visible)
 
     # --- controller highlight ---
 
     def set_search_highlighted(self, highlighted: bool):
         """Controller/keyboard focus on the search box (A/Enter to type)."""
-        if highlighted:
-            self.search_box.setStyleSheet(
-                f"QLineEdit {{ background-color: {FIELD_BACKGROUND_LIT}; border: 1px solid {ACCENT}; }}"
-            )
-        else:
-            self.search_box.setStyleSheet("")
+        set_style(self.search_box, _SEARCH_LIT_STYLE if highlighted else "")
 
     def set_filter_highlighted(self, highlighted: bool):
-        if highlighted:
-            self.source_filter.setStyleSheet(f"""
-                QComboBox {{
-                    combobox-popup: 0;
-                    background-color: {FIELD_BACKGROUND_LIT};
-                    color: {TEXT};
-                    border: 1px solid {ACCENT};
-                    padding: 8px;
-                    border-radius: 4px;
-                }}
-                QComboBox::drop-down {{ border: none; width: 24px; }}
-                QComboBox::down-arrow {{ margin-right: 8px; }}
-            """)
-        else:
-            self.source_filter.setStyleSheet("")
+        set_style(self.source_filter, _FILTER_LIT_STYLE if highlighted else "")
