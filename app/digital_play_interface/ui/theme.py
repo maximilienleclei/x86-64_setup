@@ -433,6 +433,8 @@ def _create_combo_arrow() -> str:
     from PyQt6.QtCore import QPointF, Qt
 
     path = Path(__file__).parent / "asset" / "combo_arrow.png"
+    if path.exists():
+        return str(path)  # Not written again on every start (it's in Dropbox and in git)
     path.parent.mkdir(exist_ok=True)
     pixmap = QPixmap(8, 5)
     pixmap.fill(QColor(0, 0, 0, 0))

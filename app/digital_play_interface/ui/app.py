@@ -16,6 +16,11 @@ _ICON_PATH = Path(__file__).resolve().parent.parent / "icon.webp"
 _REFERENCE_HEIGHT = 720
 
 
+def in_desktop_session() -> bool:
+    """Running in the (KDE) desktop; else on its own, e.g. under gamescope."""
+    return os.environ.get("XDG_CURRENT_DESKTOP", "").upper() == "KDE"
+
+
 def _ensure_scale_factor():
     """Set QT_SCALE_FACTOR in gamescope so the UI matches KDE's 200% scaling.
 
@@ -25,7 +30,7 @@ def _ensure_scale_factor():
     if os.environ.get("QT_SCALE_FACTOR") or os.environ.get("QT_AUTO_SCREEN_SCALE_FACTOR"):
         return
     # KDE handles its own scaling; only intervene outside a desktop environment
-    if os.environ.get("XDG_CURRENT_DESKTOP", "").upper() == "KDE":
+    if in_desktop_session():
         return
     try:
         out = subprocess.check_output(["xdpyinfo"], text=True, timeout=2, stderr=subprocess.DEVNULL)

@@ -1,7 +1,15 @@
-"""Main application window."""
+"""Main application window: creates the widgets and services and passes events
+between them. It holds no logic of its own beyond "when X happens, tell Y".
+
+    Sidebar (game list)  --game_selected-->  _load_game_detail  --> GameDetail, ArtService, SavesService
+    GameDetail buttons   --play/setup/change art-->  GameRunner / SetupDialog / ArtPickerDialog
+    InstallWatcher       --updated-->  which games are installed (sidebar colours, Play enabled)
+    NavigationManager    controller / keyboard -> focus in the sidebar and the detail panel
+
+Sections below: setup, game selection, art, play, saves, navigation, window events.
+"""
 
 import logging
-import os
 import subprocess
 from pathlib import Path
 
@@ -21,6 +29,7 @@ from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
+from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
@@ -95,7 +104,7 @@ class MainWindow(QMainWindow):
         self._edge_resizer = EdgeResizer(self)
         self.setMinimumSize(427, 240)  # A third of the 1280x720 layout (everything scales: ScaledHost)
         # If running outside a desktop environment (e.g. gamescope), use fullscreen
-        if os.environ.get("XDG_CURRENT_DESKTOP", "").upper() != "KDE":
+        if not in_desktop_session():
             self.showFullScreen()
         else:
             self.resize(1400, 900)
@@ -177,17 +186,7 @@ class MainWindow(QMainWindow):
         self.install_watcher.start()
 
         if self.games:
-            # Restore last focused game, or fall back to first game
-            initial_game = self.games[0]
-            if LAST_FOCUSED_MARKER.exists():
-                try:
-                    last_title = LAST_FOCUSED_MARKER.read_text().strip()
-                    for game in self.games:
-                        if game.normalized_title == last_title:
-                            initial_game = game
-                            break
-                except OSError:
-                    pass
+            initial_game = self._last_focused_game() or self.games[0]
             self.sidebar.select_game(initial_game)
             self._selected_game = initial_game
             self._load_game_detail(initial_game, wait_for_art=True)  # The window opens with its art
@@ -198,6 +197,14 @@ class MainWindow(QMainWindow):
         self.sidebar.game_list.setFocus()
 
         log.info(f"Loaded {len(self.games)} games")
+
+    def _last_focused_game(self) -> Game | None:
+        """The game shown when the interface was last closed (LAST_FOCUSED_MARKER)."""
+        try:
+            last_title = LAST_FOCUSED_MARKER.read_text().strip()
+        except OSError:
+            return None
+        return next((g for g in self.games if g.normalized_title == last_title), None)
 
     def _connect_signals(self):
         # Sidebar
@@ -220,12 +227,14 @@ class MainWindow(QMainWindow):
         self.game_runner.finished.connect(self._on_game_finished)
 
         # Storage jobs
-        self.storage_service.started.connect(lambda job: self._refresh_play_button())
-        self.storage_service.finished.connect(self._on_storage_job_finished)
+        # (Play is greyed out for the game being installed / moved / deleted. Once
+        # done, the drives were rescanned: InstallWatcher.updated shows the rest)
+        self.storage_service.started.connect(lambda *_: self._refresh_play_button())
+        self.storage_service.finished.connect(lambda *_: self._refresh_play_button())
 
         # Saves service
-        self.saves_service.backup_finished.connect(self._on_backup_finished)
-        self.saves_service.restore_finished.connect(self._on_restore_finished)
+        self.saves_service.backup_finished.connect(self._on_save_job_finished)
+        self.saves_service.restore_finished.connect(self._on_save_job_finished)
 
         # Navigation
         self.navigation.focus_changed.connect(self._on_focus_changed)
@@ -310,29 +319,27 @@ class MainWindow(QMainWindow):
         # previous game's stay up meanwhile
         self.art_service.load_page_art(game, wait=wait_for_art)
 
-        # Check save status (instant — uses session system, no subprocess)
+        self._load_save_status(game)
+
+    def _load_save_status(self, game: Game):
+        """Backup table: history and current state of the game's saves (instant:
+        from the session files, no subprocess). A backup newer than the local
+        saves is restored right away."""
         self._conflict_info = None
-        if self.saves_service.is_available:
-            history = self.saves_service.load_status_history(game.title)
-            self.game_detail.backup_section.set_history(history)
-        else:
+        if not self.saves_service.is_available:
             self.game_detail.backup_section.set_history([])
+            self._set_ludusavi_status(LudusaviStatus.NO_BACKUP, game.title)
+            return
 
-        if self.saves_service.is_available:
-            sync_state, conflict_info = self.saves_service.get_sync_state(game.title)
-            self._conflict_info = conflict_info
-            status = SYNC_STATE_TO_STATUS[sync_state]
-
-            if sync_state == SyncState.BACKUP_AHEAD:
-                session_id = self.saves_service.get_backup_session_id(game.title)
-                if session_id:
-                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
-                    self.saves_service.restore_and_update_session(game.title, session_id)
-                    return
-        else:
-            status = LudusaviStatus.NO_BACKUP
-
-        self._set_ludusavi_status(status, game.title)
+        self.game_detail.backup_section.set_history(self.saves_service.load_status_history(game.title))
+        sync_state, self._conflict_info = self.saves_service.get_sync_state(game.title)
+        if sync_state == SyncState.BACKUP_AHEAD:
+            session_id = self.saves_service.get_backup_session_id(game.title)
+            if session_id:
+                self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
+                self.saves_service.restore_and_update_session(game.title, session_id)
+                return
+        self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.title)
 
     # --- Art ---
 
@@ -466,10 +473,6 @@ class MainWindow(QMainWindow):
         dialog.config_saved.connect(self._on_config_saved)
         self._exec_blurred(dialog)
 
-    def _on_storage_job_finished(self, job, ok: bool, message: str):
-        """The drives were rescanned (InstallWatcher.updated shows it too)."""
-        self._refresh_play_button()
-
     def _on_config_saved(self, normalized_title: str, config):
         is_configured = config is not None
         self.sidebar.set_game_configured(normalized_title, is_configured)
@@ -507,19 +510,11 @@ class MainWindow(QMainWindow):
 
         self._conflict_info = None
 
-    def _on_backup_finished(self, title: str, result):
+    def _on_save_job_finished(self, title: str, result):
+        """A backup or a restore is over."""
         if self._selected_game and self._selected_game.title == title:
-            if result.success:
-                self._set_ludusavi_status(LudusaviStatus.SYNCED, title)
-            else:
-                self._set_ludusavi_status(LudusaviStatus.FAILED, title)
-
-    def _on_restore_finished(self, title: str, result):
-        if self._selected_game and self._selected_game.title == title:
-            if result.success:
-                self._set_ludusavi_status(LudusaviStatus.SYNCED, title)
-            else:
-                self._set_ludusavi_status(LudusaviStatus.FAILED, title)
+            status = LudusaviStatus.SYNCED if result.success else LudusaviStatus.FAILED
+            self._set_ludusavi_status(status, title)
 
     # --- Navigation ---
 
@@ -532,7 +527,7 @@ class MainWindow(QMainWindow):
     # --- Cleanup ---
 
     def _update_frame_pacer(self):
-        playing = hasattr(self, "game_runner") and self.game_runner.running_title is not None
+        playing = self.game_runner.running_title is not None
         if self.isFullScreen() and not self.isMinimized() and not playing:
             self.frame_pacer.start()
         else:
