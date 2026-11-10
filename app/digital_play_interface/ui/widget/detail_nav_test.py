@@ -272,3 +272,35 @@ def test_tables_light_up_when_focused_or_hovered(detail):
     d._set_focus_button(t)
     assert t.lit and tinted()  # And on controller/keyboard focus
     assert t.graphicsEffect() is None  # No glow
+
+
+def test_storage_button_between_setup_and_change_art(detail):
+    d = detail
+    _, middle, _, _ = _games()
+    _start(d, middle)
+    assert d.storage_btn.isEnabled()
+    d._set_focus_button(d.setup_btn)
+    d.focus_next_button()
+    assert d._focused_btn is d.storage_btn
+    d.focus_next_button()
+    assert d._focused_btn is d.change_cover_btn
+    d._set_focus_button(d.storage_btn)
+    d.focus_down()
+    assert d._focused_btn is d.next_title_btn
+
+
+def test_windows_only_game_greys_out_play_and_setup(detail):
+    d = detail
+    game = Game(id=9, title="Rust", normalized_title="rust", system="Windows", source="Windows Steam (252490)")
+    d.set_game(game)
+    d.set_game_playable(False)
+    d.reset_button_focus()
+    assert not d.setup_btn.isEnabled() and not d.play_btn.isEnabled()
+    assert d._focused_btn is d.storage_btn
+
+
+def test_emulated_game_has_no_storage(detail):
+    d = detail
+    game = Game(id=10, title="Zelda", normalized_title="zelda", system="bsnes")
+    _start(d, game)
+    assert not d.storage_btn.isEnabled()

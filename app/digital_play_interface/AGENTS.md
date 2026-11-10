@@ -17,7 +17,7 @@ IMPORTANT! Update this file whenever:
 ## Codebase Tree
 
 ```
-../games.tsv                             # OUTSIDE the repo (consume/play/digital/games.tsv): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date)
+../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID)" = installable with steamcmd, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 video_game_interface/
 ├── art/
@@ -45,9 +45,12 @@ video_game_interface/
 │   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
 │   ├── list_steam_games.py              # Lists installed Steam games
-│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / hdd / ehdd / sd, storage_of(path)
+│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / ssd240 / ssd480 / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── scan_test.py
+│   ├── storage.py                       # Windows game locations (the Windows platform folder of each scan root; unplugged drives listed greyed out), free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; relocate_configs() rewrites launch.json paths after a move
+│   ├── storage_test.py
+│   ├── steamcmd.json                    # Steam accounts steamcmd installs with (first = default); each needs one interactive login (Storage dialog: Log In...)
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync
@@ -58,9 +61,9 @@ video_game_interface/
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
-│   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting (Setup; frameless, window blurred behind it like art_picker); art_picker_nav_test.py
+│   │   ├── dialog/                      # art_picker (frameless; d-pad/arrows: search row / tabs / art grid / Use Selected + Close; gets nav actions via handle_nav_action), sync_conflict, launch_setting (Setup; frameless, window blurred behind it like art_picker); storage (Storage: one row per location with its free-space bar; Install (Steam (APPID) games not installed anywhere) / Copy To... / Move To... (then Copy Here / Move Here on a destination row) / Delete (press twice); job progress + Cancel Job; d-pad: rows / buttons); art_picker_nav_test.py, storage_test.py
 │   │   ├── sidebar.py                   # Game list (searchable, filterable; search box and filter are FIELD_WIDTH_SHARE of the width, leaving room for the logo); rows: rank dots, games.tsv release date, icon, install storage squares (one fixed slot per storage, stacked vertically, colors in theme.STORAGE_COLORS), name; fixed width fitted to the longest name, names capped at NAME_MAX_WIDTH (not resizable; longer names are elided, and the selected one scrolls horizontally in an endless loop, marquee-style, at the screen refresh rate with sub-pixel positions); scrollbar on the left (mirrors the hidden list scrollbar); row highlights fade out linearly from their middle
-│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Change Art (Play: blue "Playing" while its game runs, other games' Play greyed out), with Previous Title/Next Title on a row below; Play/Setup/Change Art equally wide, Previous/Next Title split their span; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Change Art -> Next Title; Up: Previous Title -> Play, Next Title -> Change Art; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table (Up from its top -> Close)
+│   │   ├── detail.py                    # Game detail and launch panel (Play/Setup/Storage/Change Art (Play: blue "Playing" while its game runs, other games' Play greyed out; Storage: Windows games only), with Previous Title/Next Title on a row below; Play/Setup/Storage/Change Art each as wide as its text, Previous/Next Title split their span; buttons, backup table and rank table (far right) in one row, equal gaps between them, tops level with Play (one layout, no narrow fallback; sized to fit a 1280px-wide window); series from games.tsv Follows); d-pad/arrows move between rows: window buttons / main / series, greyed-out buttons skipped; Down: Play/Setup -> Previous Title, Storage/Change Art -> Next Title; Up: Previous Title -> Play, Next Title -> Change Art; Right -> backup table -> rank table, Up/Down scroll them; window buttons <-> rank table (Up from its top -> Close)
 │   │   ├── detail_nav_test.py           # Controller navigation between the detail button rows
 │   │   ├── play_glow.py                 # Animated Play button highlight (pulsing glow + sweeping sheen) while focused or hovered
 │   │   ├── hero.py                      # Large game artwork display; LogoLayer: draggable/scrollable logo over the hero, may reach 40% into the sidebar (LOGO_SIDEBAR_REACH) (window-wide backdrop; darkened behind the sidebar, fading out linearly from its middle to its right edge instead of a divider)
@@ -72,7 +75,7 @@ video_game_interface/
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)
-│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
+│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine; controller ignored while a game runs; keyboard arrows/Enter/Escape = d-pad/A/B; sidebar zones search / filter / list; an open modal dialog with handle_nav_action() gets all actions), navigation_test.py
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization
@@ -101,6 +104,11 @@ video_game_interface/
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
 - RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones arch_setup installs (config/emulator.toml); launched through its sandboxed `arch-setup-*` wrappers, which expose the ROM folders (Dropbox content, SD_512GB) read-only
 - Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
+
+### Storage (play/storage.py, Storage button)
+- Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in arch_setup's base packages); a cancelled/failed install removes the folder it created
+- Accounts in `play/steamcmd.json`; steamcmd needs one interactive login per account (Log In... opens a terminal), then uses its cached credentials
+- Copy/move use rsync; a move only deletes the original after the copy has the same size and file count
 
 ### Launch config location
 - All configs in `play/launch.json` (single file)

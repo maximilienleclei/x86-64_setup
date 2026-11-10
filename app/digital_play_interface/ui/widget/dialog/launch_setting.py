@@ -10,7 +10,9 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from play.config import LaunchConfig, LaunchType, get_config, set_config, remove_config
+from play.config import (
+    LaunchConfig, LaunchType, get_config, set_config, remove_config, get_install_locations,
+)
 from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT, BORDER
 
 
@@ -301,9 +303,10 @@ class SetupDialog(QDialog):
             self.steam_launch_opts.setText("")
 
     def _browse_executable(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Select Game Executable", str(Path.home() / "local" / "storage"), "All Files (*)"
-        )
+        # Start in the game's folder (e.g. just installed from Storage), if it has one
+        copies = get_install_locations(self.game.normalized_title)
+        start = copies[0][1] if copies else str(Path.home() / "local" / "storage")
+        path, _ = QFileDialog.getOpenFileName(self, "Select Game Executable", start, "All Files (*)")
         if path:
             self.exe_path.setText(path)
 

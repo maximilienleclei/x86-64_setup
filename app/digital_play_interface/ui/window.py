@@ -21,12 +21,12 @@ from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
-from .interface import ArtService, SavesService, GameRunner
+from .interface import ArtService, SavesService, GameRunner, StorageService
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.frame_pacer import FramePacer
 from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
-from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
+from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog, StorageDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
@@ -99,6 +99,8 @@ class MainWindow(QMainWindow):
         self.navigation = NavigationManager(self)
         # Games run as child processes; the interface stays open meanwhile
         self.game_runner = GameRunner(self)
+        # Install / copy / move / delete Windows games, one job at a time
+        self.storage_service = StorageService(self)
 
         # State
         self.games: list[Game] = []
@@ -180,6 +182,7 @@ class MainWindow(QMainWindow):
         self.games = get_all_games()
         self.games.sort(key=lambda g: (-g.source_count, g.name.lower()))
         self.sidebar.set_games(self.games)
+        self.storage_service.set_games(self.games)
 
         # Mark configured and incompatible games (instant)
         configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
@@ -225,6 +228,7 @@ class MainWindow(QMainWindow):
         # Detail panel
         self.game_detail.play_requested.connect(self._on_play)
         self.game_detail.setup_requested.connect(self._on_setup)
+        self.game_detail.storage_requested.connect(self._on_storage)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
         self.game_detail.go_to_game_requested.connect(self._go_to_game)
 
@@ -236,6 +240,10 @@ class MainWindow(QMainWindow):
         # Game runner
         self.game_runner.started.connect(self._on_game_started)
         self.game_runner.finished.connect(self._on_game_finished)
+
+        # Storage jobs
+        self.storage_service.started.connect(lambda job: self._refresh_play_button())
+        self.storage_service.finished.connect(self._on_storage_job_finished)
 
         # Saves service
         self.saves_service.backup_finished.connect(self._on_backup_finished)
@@ -412,8 +420,10 @@ class MainWindow(QMainWindow):
         if not game:
             return
         running = self.game_runner.running_title
+        # Not while it's being installed / moved / deleted
+        storage_busy = self.storage_service.busy_title == game.normalized_title
         self.game_detail.set_game_playable(
-            self._playable(game) and running is None,
+            self._playable(game) and running is None and not storage_busy,
             running=running == game.normalized_title,
         )
 
@@ -481,6 +491,14 @@ class MainWindow(QMainWindow):
         dialog = SetupDialog(game, self)
         dialog.config_saved.connect(self._on_config_saved)
         self._exec_blurred(dialog)
+
+    def _on_storage(self, game: Game):
+        dialog = StorageDialog(game, self.storage_service, self)
+        self._exec_blurred(dialog)
+
+    def _on_storage_job_finished(self, job, ok: bool, message: str):
+        """The service rescanned the drives: show where games are now."""
+        self._set_installed_games(_installed_storages(self.games))
 
     def _on_config_saved(self, normalized_title: str, config):
         is_configured = config is not None
@@ -586,6 +604,18 @@ class MainWindow(QMainWindow):
         self.window_controls.place()
 
     def closeEvent(self, event):
+        job = self.storage_service.job
+        if job is not None:
+            answer = QMessageBox.question(
+                self, "Storage job running",
+                f"{job.game.name}: {job.description} is not done.\n\n"
+                "Cancel it and quit? (A cancelled copy or install is removed; "
+                "a move keeps the original.)",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
+            self.storage_service.shutdown()
         # Save last focused game
         if self._selected_game:
             try:

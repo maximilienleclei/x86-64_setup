@@ -103,8 +103,9 @@ class Game:
         return None
 
 
-# Lives outside the repo, next to it: consume/play/digital/games.tsv
-GAMES_FILE = Path(__file__).resolve().parent.parent.parent / "games.tsv"
+# Lives outside the repo, next to it (same Dropbox path on every host, so a git
+# worktree elsewhere finds it too)
+GAMES_FILE = Path.home() / "cloud/Dropbox/consume/play/digital/games.tsv"
 MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 
 _games: list[Game] | None = None

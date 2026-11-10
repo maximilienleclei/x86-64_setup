@@ -67,6 +67,17 @@ _SVG_PAINTBRUSH = (
     '16.792 16 15"/></svg>'
 )
 
+_SVG_HARD_DRIVE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="none" stroke="{c}" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round">'
+    '<line x1="22" x2="2" y1="12" y2="12"/>'
+    '<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89'
+    'A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>'
+    '<line x1="6" x2="6.01" y1="16" y2="16"/>'
+    '<line x1="10" x2="10.01" y1="16" y2="16"/></svg>'
+)
+
 
 _SVG_CHEVRON_LEFT = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
@@ -117,6 +128,7 @@ class GameDetail(QScrollArea):
     go_to_game_requested = pyqtSignal(Game)  # Previous/Next Title (games.tsv Follows)
     play_requested = pyqtSignal(Game)
     setup_requested = pyqtSignal(Game)
+    storage_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -198,6 +210,14 @@ class GameDetail(QScrollArea):
         self.setup_btn.hide()
         btn_row.addWidget(self.setup_btn)
 
+        self.storage_btn = QPushButton("Storage")
+        self.storage_btn.setIconSize(QSize(16, 16))
+        self.storage_btn.setIcon(_svg_to_icon(_SVG_HARD_DRIVE))
+        self.storage_btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        self.storage_btn.clicked.connect(self._on_storage_clicked)
+        self.storage_btn.hide()
+        btn_row.addWidget(self.storage_btn)
+
         self.change_cover_btn = QPushButton("Change Art")
         self.change_cover_btn.setIconSize(QSize(16, 16))
         self.change_cover_btn.setIcon(_svg_to_icon(_SVG_PAINTBRUSH))
@@ -228,17 +248,16 @@ class GameDetail(QScrollArea):
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
 
-        # Play/Setup/Change Art equally wide, as wide as the widest icon and text
-        # (no gaps to spare in a 1280px-wide window with the monospace font);
+        # Play/Setup/Storage/Change Art each as wide as its icon and text (equally
+        # wide, four don't fit a 1280px-wide window with the monospace font);
         # Previous/Next Title split that row's span between them
-        main_row = (self.play_btn, self.setup_btn, self.change_cover_btn)
+        main_row = (self.play_btn, self.setup_btn, self.storage_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
         for btn in main_row + series:
             btn.ensurePolished()
-        width = max(btn.sizeHint().width() for btn in main_row)
         for btn in main_row:
-            btn.setFixedWidth(width)
-        span = len(main_row) * width + (len(main_row) - 1) * BUTTON_SPACING
+            btn.setFixedWidth(btn.sizeHint().width())
+        span = sum(btn.width() for btn in main_row) + (len(main_row) - 1) * BUTTON_SPACING
         series_width = max(
             (span - BUTTON_SPACING) // 2,
             max(btn.sizeHint().width() for btn in series),
@@ -262,7 +281,7 @@ class GameDetail(QScrollArea):
         self.rankings_table = RankingsTable()
         # One row, always this layout (sized to fit a 1280px-wide window next to the
         # sidebar): buttons on the left, the backup table centered, the rank table
-        # far right, all three tops level with Play/Setup/Change Art.
+        # far right, all three tops level with Play/Setup/Storage/Change Art.
         # Previous/Next Title sit under the buttons.
         # A gutter right of each table is given up to its scrollbar when the
         # table scrolls, so its columns never move.
@@ -395,6 +414,7 @@ class GameDetail(QScrollArea):
             self.rankings_table.set_game(None)
             self.play_btn.hide()
             self.setup_btn.hide()
+            self.storage_btn.hide()
             self.change_cover_btn.hide()
             self.prev_title_btn.hide()
             self.next_title_btn.hide()
@@ -418,6 +438,9 @@ class GameDetail(QScrollArea):
         # Only Windows games are set up by hand; emulated ones Play straight away.
         # games.tsv "Windows Steam" games don't run here: no Setup (nor Play)
         self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
+        # Install / copy / move: Windows games only (emulated ones are skipped)
+        self.storage_btn.show()
+        self.storage_btn.setEnabled(game.system == "Windows")
         self.change_cover_btn.show()
         self._update_series_buttons(game)
 
@@ -477,6 +500,10 @@ class GameDetail(QScrollArea):
         if self.current_game:
             self.setup_requested.emit(self.current_game)
 
+    def _on_storage_clicked(self):
+        if self.current_game:
+            self.storage_requested.emit(self.current_game)
+
     def _on_change_cover_clicked(self):
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
@@ -494,18 +521,18 @@ class GameDetail(QScrollArea):
     #
     # Three rows of buttons, then the backup and rank tables to their right:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
-    #   main:    Play  Setup  Change Art
+    #   main:    Play  Setup  Storage  Change Art
     #   series:  Previous Title  Next Title
     # Up from main -> Minimize; down from the window row -> rank table (backup if no
     # rankings; Change Art if neither); Up at the top of a table -> Minimize.
-    # Down from Play/Setup -> Previous Title (else Next Title); from Change Art ->
+    # Down from Play/Setup -> Previous Title (else Next Title); from Storage/Change Art ->
     # Next Title (else Previous Title); greyed-out titles are skipped.
     # Up from Previous Title -> Play, from Next Title -> Change Art.
     # Up from the top of the rank table -> Close (the backup table -> Minimize).
     # Left from the leftmost button of any row -> back to the game list (from Minimize:
     # to its search box; Right from the search box / filter comes back to Minimize).
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
-    # with Play greyed out, Setup takes its place (Change Art when Setup is greyed
+    # with Play greyed out, Setup takes its place (Storage, then Change Art when Setup is greyed
     # out too: emulated games have no Setup).
     # Right from the last main/series button -> backup table -> rank table; Up/Down
     # scroll the focused table; Left goes back (rank -> backup -> that button).
@@ -518,9 +545,12 @@ class GameDetail(QScrollArea):
 
     def _rows(self) -> tuple[list[QPushButton], list[QPushButton], list[QPushButton]]:
         window = [b for b in self._window_buttons if b.isVisible()]
-        main = [b for b in (self.play_btn, self.setup_btn, self.change_cover_btn) if b.isVisible() and b.isEnabled()]
+        main = [b for b in self._main_buttons() if b.isVisible() and b.isEnabled()]
         series = [b for b in (self.prev_title_btn, self.next_title_btn) if b.isVisible() and b.isEnabled()]
         return window, main, series
+
+    def _main_buttons(self) -> tuple[QPushButton, ...]:
+        return (self.play_btn, self.setup_btn, self.storage_btn, self.change_cover_btn)
 
     def _row_of(self, btn: QPushButton | None) -> list[QPushButton]:
         for row in self._rows():
@@ -530,7 +560,7 @@ class GameDetail(QScrollArea):
 
     def _all_buttons(self) -> list[QPushButton]:
         return [
-            self.play_btn, self.setup_btn, self.change_cover_btn,
+            *self._main_buttons(),
             self.prev_title_btn, self.next_title_btn, *self._window_buttons,
         ]
 
@@ -552,7 +582,7 @@ class GameDetail(QScrollArea):
     def _set_focus_button(self, btn):
         """Focus a button or a table."""
         self._focused_btn = btn
-        if btn in (self.play_btn, self.setup_btn, self.change_cover_btn):
+        if btn in self._main_buttons():
             self._last_main_btn = btn
         self._update_button_highlight()
 
@@ -579,8 +609,8 @@ class GameDetail(QScrollArea):
         self._buttons_active = saved
 
     def _first_main_button(self) -> QPushButton:
-        """The first of Play / Setup / Change Art that isn't greyed out."""
-        for btn in (self.play_btn, self.setup_btn):
+        """The first of Play / Setup / Storage / Change Art that isn't greyed out."""
+        for btn in (self.play_btn, self.setup_btn, self.storage_btn):
             if btn.isEnabled():
                 return btn
         return self.change_cover_btn
@@ -688,7 +718,7 @@ class GameDetail(QScrollArea):
             return True
         if btn in main:
             # No previous/next title (both greyed out): nothing below
-            target = self._series_target(prefer_next=btn is self.change_cover_btn)
+            target = self._series_target(prefer_next=btn in (self.storage_btn, self.change_cover_btn))
             if target is not None:
                 self._set_focus_button(target)
                 return True
