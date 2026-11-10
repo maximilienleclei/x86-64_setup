@@ -75,7 +75,7 @@ video_game_interface/
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   ├── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize)
 │   │   └── legend.py                    # Info legend (rankings explanation)
-│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
+│   ├── interface/                       # Qt service layer (signals/slots): art.py, play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; install_watch.py (InstallWatcher: inotify on every scan root + its platform folders, and /proc/self/mountinfo for drives plugged in/out; a change rescans just that root (debounced 500ms), so games copied/deleted by hand show up straight away; no polling; install_watch_test.py); storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (picks/downscales icon frames to the live screen scale)
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine; controller ignored while a game runs; keyboard arrows/Enter/Escape = d-pad/A/B; sidebar zones search / filter / list; an open modal dialog with handle_nav_action() gets all actions), navigation_test.py
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization
@@ -96,6 +96,7 @@ video_game_interface/
 - In launch config: `"skip_steam_wrapper": true` adds `UMU_ID=umu-APPID` (skips Proton's steam.exe wrapper)
 
 ### Install detection
+- Kept up to date live (ui/interface/install_watch.py): adding/removing/renaming a game folder by hand, or plugging a drive in/out, shows up within about a second
 - A game is installed if a folder/ROM named after it is in a game content folder (see `ROOTS` in `play/scan.py`), or its Steam/executable launch config is installed
 - Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders
 - Play is only enabled for installed games; Play on an installed game without launch config opens Setup

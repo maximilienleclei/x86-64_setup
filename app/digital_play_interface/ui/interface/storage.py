@@ -15,8 +15,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
 from play import storage
-from play import scan
-from play.config import get_install_locations, set_scanned
+from play.config import get_install_locations
 
 log = logging.getLogger("ui.interface.storage")
 
@@ -39,11 +38,12 @@ class StorageService(QObject):
         self.job: Job | None = None
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
-        self._games: list[Game] = []
+        self._rescan_drives = None
 
-    def set_games(self, games: list[Game]):
-        """The library, to rescan the drives with after each job."""
-        self._games = list(games)
+    def set_rescan(self, rescan):
+        """rescan(): where every game is now, blocking (called from the job thread
+        before `finished`, so the UI shows it straight away)."""
+        self._rescan_drives = rescan
 
     @property
     def busy_title(self) -> str | None:
@@ -122,13 +122,10 @@ class StorageService(QObject):
         return True
 
     def _rescan(self):
-        """Where every game is now (before finished: the UI shows it straight away)."""
-        if not self._games:
+        if self._rescan_drives is None:
             return
         try:
-            found = scan.Matcher(self._games).match_all(scan.scan())
-            set_scanned(found)
-            scan.save_cache(found)
+            self._rescan_drives()
         except Exception as e:
             log.warning(f"Rescan after storage job failed: {e}")
 

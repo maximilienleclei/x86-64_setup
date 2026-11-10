@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QEvent, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QEvent, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QMessageBox
 
@@ -22,6 +22,7 @@ from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
 from .interface import ArtService, SavesService, GameRunner, StorageService
+from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SEPARATOR_PREFIX
 from .widget.frame_pacer import FramePacer
 from .widget.blur_overlay import BlurOverlay
@@ -41,38 +42,6 @@ SYNC_STATE_TO_STATUS = {
     SyncState.BACKUP_AHEAD: LudusaviStatus.BACKUP_NEWER,
     SyncState.CONFLICT: LudusaviStatus.CONFLICT,
 }
-
-
-class _InstalledScanWorker(QThread):
-    """Scan the game content folders on all drives, then is_installed() every game, off the main thread."""
-
-    finished = pyqtSignal(dict)  # installed normalized_title -> storage labels
-
-    def __init__(self, games):
-        super().__init__()
-        self._games = games
-
-    def run(self):
-        try:
-            found = install_scan.Matcher(self._games).match_all(install_scan.scan())
-            set_scanned(found)
-            install_scan.save_cache(found)
-            log.info(f"Install scan: {len(found)} games found on disk")
-        except Exception as e:
-            log.warning(f"Install scan failed, keeping cached result: {e}")
-        self.finished.emit(_installed_storages(self._games))
-
-
-def _installed_storages(games, titles=None) -> dict[str, list[str]]:
-    """Installed games -> the storages (play.scan.STORAGES) they're on. Web Browser
-    games are always there (no storage). titles: only check these (else all)."""
-    installed = {
-        g.normalized_title: install_storages(g.normalized_title)
-        for g in games
-        if (titles is None or g.normalized_title in titles) and is_installed(g.normalized_title)
-    }
-    installed.update({g.normalized_title: [] for g in games if is_web_game(g)})
-    return installed
 
 
 def _launchable(game) -> bool:
@@ -182,7 +151,6 @@ class MainWindow(QMainWindow):
         self.games = get_all_games()
         self.games.sort(key=lambda g: (-g.source_count, g.name.lower()))
         self.sidebar.set_games(self.games)
-        self.storage_service.set_games(self.games)
 
         # Mark configured and incompatible games (instant)
         configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
@@ -196,9 +164,11 @@ class MainWindow(QMainWindow):
         cached = install_scan.load_cache()
         set_scanned(cached)
         self._set_installed_games(_installed_storages(self.games, titles=set(cached)))
-        self._installed_worker = _InstalledScanWorker(self.games)
-        self._installed_worker.finished.connect(self._set_installed_games)
-        self._installed_worker.start()
+        # Then keeps watching the game folders: changes show up straight away
+        self.install_watcher = InstallWatcher(self.games, self)
+        self.install_watcher.updated.connect(self._set_installed_games)
+        self.storage_service.set_rescan(lambda: self.install_watcher.rescan(wait=True))
+        self.install_watcher.start()
 
         if self.games:
             # Restore last focused game, or fall back to first game
@@ -497,8 +467,8 @@ class MainWindow(QMainWindow):
         self._exec_blurred(dialog)
 
     def _on_storage_job_finished(self, job, ok: bool, message: str):
-        """The service rescanned the drives: show where games are now."""
-        self._set_installed_games(_installed_storages(self.games))
+        """The drives were rescanned (InstallWatcher.updated shows it too)."""
+        self._refresh_play_button()
 
     def _on_config_saved(self, normalized_title: str, config):
         is_configured = config is not None
@@ -626,8 +596,8 @@ class MainWindow(QMainWindow):
         self.navigation.stop()
         if self._dropbox_poller:
             self._dropbox_poller.stop()
-        if hasattr(self, '_installed_worker') and self._installed_worker.isRunning():
-            self._installed_worker.wait(2000)
+        if hasattr(self, "install_watcher"):
+            self.install_watcher.stop()
         self.art_service.cancel_all()
         self.saves_service.cancel_all()
         super().closeEvent(event)
