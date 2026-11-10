@@ -17,14 +17,9 @@ logind = importlib.import_module("step.ld_configure_logind")
 
 class HardwareTests(unittest.TestCase):
     def test_laptop_logind_suspends_on_lid_close_and_power_button(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                logind,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                logind._setup_laptop_logind()
+        with fake_build() as build:
+            root = build.root
+            logind._setup_laptop_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/no-sleep.conf"
@@ -36,14 +31,9 @@ class HardwareTests(unittest.TestCase):
         self.assertIn("HandleLidSwitchDocked=suspend\n", config)
 
     def test_macbook_logind_shuts_down_on_lid_close_and_power_button(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                logind,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                logind._setup_macbook_logind()
+        with fake_build() as build:
+            root = build.root
+            logind._setup_macbook_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/no-sleep.conf"
@@ -56,14 +46,9 @@ class HardwareTests(unittest.TestCase):
         self.assertIn("HandleLidSwitchDocked=poweroff\n", config)
 
     def test_power_button_logind_suspends(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                logind,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                logind._setup_power_button_logind()
+        with fake_build() as build:
+            root = build.root
+            logind._setup_power_button_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/power-button.conf"
@@ -202,14 +187,9 @@ class HardwareTests(unittest.TestCase):
             self.assertIn("conservation_mode", helper)
 
     def test_external_wifi_rule_is_written_to_the_build_root(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                desktop_io,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                desktop_io._disable_external_wifi()
+        with fake_build() as build:
+            root = build.root
+            desktop_io._disable_external_wifi()
 
             config = (
                 root / "etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
@@ -221,14 +201,9 @@ class HardwareTests(unittest.TestCase):
             )
 
     def test_tailscale_proton_route_dispatcher_is_installed_executable(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                desktop_io,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                desktop_io._setup_tailscale_proton_route()
+        with fake_build() as build:
+            root = build.root
+            desktop_io._setup_tailscale_proton_route()
 
             script = (
                 root
@@ -240,14 +215,9 @@ class HardwareTests(unittest.TestCase):
             self.assertIn("apply_family -6", script.read_text())
 
     def test_ananicy_rule_keeps_qbittorrent_at_normal_io_priority(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                desktop_io,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                desktop_io._setup_ananicy_qbittorrent()
+        with fake_build() as build:
+            root = build.root
+            desktop_io._setup_ananicy_qbittorrent()
 
             rule = (
                 root / "etc/ananicy.d/99-arch-setup-qbittorrent.rules"
@@ -261,14 +231,9 @@ class HardwareTests(unittest.TestCase):
         self.assertIn('"name": "qbittorrent-nox"', rule)
 
     def test_external_autosuspend_rule_is_written_to_the_build_root(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                desktop_io,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                desktop_io._disable_external_autosuspend()
+        with fake_build() as build:
+            root = build.root
+            desktop_io._disable_external_autosuspend()
 
             rule = (
                 root / "etc/udev/rules.d/63-disable-edimax-autosuspend.rules"

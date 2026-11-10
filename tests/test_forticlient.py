@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import call, patch
 
+from util.testing import fake_build
+
 
 setup_apps = importlib.import_module("step.nb_setup_app_services")
 enable_services = importlib.import_module("step.i_enable_services")
@@ -99,14 +101,9 @@ class FortiClientTests(unittest.TestCase):
         )
 
     def test_supported_install_writes_pkexec_bridge(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            with patch.object(
-                setup_apps,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                setup_apps._install_forticlient_wrapper("desktop")
+        with fake_build() as build:
+            root = build.root
+            setup_apps._install_forticlient_wrapper("desktop")
 
             bridge_path = root / "usr/local/bin/arch-setup-forticlient-pkexec"
             self.assertEqual(
@@ -116,8 +113,8 @@ class FortiClientTests(unittest.TestCase):
             self.assertTrue(bridge_path.stat().st_mode & 0o111)
 
     def test_unsupported_install_removes_pkexec_bridge(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+        with fake_build() as build:
+            root = build.root
             bin_dir = root / "usr/local/bin"
             bin_dir.mkdir(parents=True)
             wrapper_path = bin_dir / "arch-setup-forticlient"
@@ -125,12 +122,7 @@ class FortiClientTests(unittest.TestCase):
             wrapper_path.write_text("old wrapper\n")
             bridge_path.write_text("old bridge\n")
 
-            with patch.object(
-                setup_apps,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                setup_apps._install_forticlient_wrapper("deck")
+            setup_apps._install_forticlient_wrapper("deck")
 
             self.assertFalse(wrapper_path.exists())
             self.assertFalse(bridge_path.exists())
@@ -145,8 +137,8 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("Icon=forticlient", desktop)
 
     def test_tray_autostart_removal_preserves_vendor_target(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+        with fake_build() as build:
+            root = build.root
             vendor_entry = root / "opt/forticlient/Fortitray.desktop"
             vendor_entry.parent.mkdir(parents=True)
             vendor_entry.write_text("vendor entry\n")
@@ -154,30 +146,20 @@ class FortiClientTests(unittest.TestCase):
             autostart_entry.parent.mkdir(parents=True)
             autostart_entry.symlink_to(vendor_entry)
 
-            with patch.object(
-                setup_apps,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                setup_apps._disable_forticlient_autostart("desktop")
+            setup_apps._disable_forticlient_autostart("desktop")
 
             self.assertFalse(autostart_entry.exists())
             self.assertFalse(autostart_entry.is_symlink())
             self.assertEqual(vendor_entry.read_text(), "vendor entry\n")
 
     def test_tray_autostart_is_untouched_on_unsupported_host(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+        with fake_build() as build:
+            root = build.root
             autostart_entry = root / "etc/xdg/autostart/Fortitray.desktop"
             autostart_entry.parent.mkdir(parents=True)
             autostart_entry.write_text("vendor entry\n")
 
-            with patch.object(
-                setup_apps,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                setup_apps._disable_forticlient_autostart("deck")
+            setup_apps._disable_forticlient_autostart("deck")
 
             self.assertEqual(autostart_entry.read_text(), "vendor entry\n")
 

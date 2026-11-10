@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from util.testing import fake_build
+
 from config.apps import vendor_desktop_files
 
 
@@ -86,8 +88,8 @@ class CommunicationServiceTests(unittest.TestCase):
         self.assertIn("QT_QPA_PLATFORM", content)
 
     def test_sddm_does_not_start_a_competing_gnome_keyring(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
+        with fake_build() as build:
+            build_root = build.root
             pam_dir = build_root / "etc/pam.d"
             pam_dir.mkdir(parents=True)
             for service in ("sddm", "sddm-autologin"):
@@ -100,12 +102,7 @@ class CommunicationServiceTests(unittest.TestCase):
                     "-session optional pam_kwallet5.so auto_start\n"
                 )
 
-            with patch.object(
-                enable_services,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                enable_services._disable_gnome_keyring_pam_hooks()
+            enable_services._disable_gnome_keyring_pam_hooks()
 
             for service in ("sddm", "sddm-autologin"):
                 pam_config = (pam_dir / service).read_text()

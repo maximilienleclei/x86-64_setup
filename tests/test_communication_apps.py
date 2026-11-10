@@ -5,6 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from util.testing import fake_build
+
 
 setup_apps = importlib.import_module("step.nb_setup_app_services")
 
@@ -150,8 +152,8 @@ class CommunicationAppTests(unittest.TestCase):
             self.assertNotIn("ExecStart=/usr/bin/tailscale systray", service)
 
     def test_tailscaled_wrapper_is_removed_from_unsupported_builds(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
+        with fake_build() as build:
+            root = build.root
             wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
             dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
             wrapper_path.parent.mkdir(parents=True)
@@ -159,12 +161,7 @@ class CommunicationAppTests(unittest.TestCase):
             wrapper_path.write_text("old wrapper\n")
             dropin_path.write_text("old dropin\n")
 
-            with patch.object(
-                setup_apps,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ):
-                setup_apps._install_tailscaled_wrapper("unsupported")
+            setup_apps._install_tailscaled_wrapper("unsupported")
 
             self.assertFalse(wrapper_path.exists())
             self.assertFalse(dropin_path.exists())

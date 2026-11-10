@@ -100,16 +100,11 @@ class SessionSystemConfigurationTests(unittest.TestCase):
         )
 
     def test_configures_sddm_autologin_with_session_filename(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                sddm,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                sddm._setup_sddm_autologin(
-                    "max", "/usr/share/wayland-sessions/plasma.desktop"
-                )
+        with fake_build() as build:
+            build_root = build.root
+            sddm._setup_sddm_autologin(
+                "max", "/usr/share/wayland-sessions/plasma.desktop"
+            )
 
             self.assertEqual(
                 (build_root / "etc/sddm.conf.d/autologin.conf").read_text(),

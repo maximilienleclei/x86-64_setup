@@ -2,9 +2,6 @@ import importlib
 import os
 import subprocess
 import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 from util.testing import fake_build
 
@@ -16,14 +13,9 @@ plasma_weather = importlib.import_module("step.od_configure_plasma_weather")
 
 class SessionDisplayConfigurationTests(unittest.TestCase):
     def test_installs_desktop_aoc_brightness_service(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                display,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                display._setup_aoc_brightness("desktop")
+        with fake_build() as build:
+            build_root = build.root
+            display._setup_aoc_brightness("desktop")
 
             script = (
                 build_root / "usr/local/bin/arch-setup-aoc-brightness"
@@ -57,14 +49,9 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         self.assertEqual(wants_target, "../arch-setup-aoc-brightness.service")
 
     def test_does_not_install_aoc_brightness_service_on_other_hosts(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                display,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                display._setup_aoc_brightness("macbook")
+        with fake_build() as build:
+            build_root = build.root
+            display._setup_aoc_brightness("macbook")
 
             self.assertFalse(
                 (build_root / "usr/local/bin/arch-setup-aoc-brightness").exists()
@@ -161,14 +148,9 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         )
 
     def test_installs_weather_repair_for_deck(self) -> None:
-        with TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with patch.object(
-                plasma_weather,
-                "build_path",
-                side_effect=lambda path: build_root / path.lstrip("/"),
-            ):
-                plasma_weather._setup_weather_widget_repair("deck")
+        with fake_build() as build:
+            build_root = build.root
+            plasma_weather._setup_weather_widget_repair("deck")
 
             weather_script = build_root / "usr/local/bin/arch-setup-weather-widget"
             weather_service = (
