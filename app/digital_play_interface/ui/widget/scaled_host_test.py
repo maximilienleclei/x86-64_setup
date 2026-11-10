@@ -16,14 +16,14 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-@pytest.mark.parametrize("size,scale,logical", [
-    (QSize(1280, 720), 1.0, QSize(1280, 720)),
-    (QSize(640, 360), 0.5, QSize(1280, 720)),
-    (QSize(1920, 1080), 1.5, QSize(1280, 720)),
-    (QSize(1920, 540), 0.75, QSize(2560, 720)),   # Wide: more room across
-    (QSize(640, 720), 0.5, QSize(1280, 1440)),    # Tall: more room down
+@pytest.mark.parametrize("size,scales", [
+    (QSize(1280, 720), (1.0, 1.0)),
+    (QSize(640, 360), (0.5, 0.5)),
+    (QSize(1920, 1080), (1.5, 1.5)),
+    (QSize(1920, 540), (1.5, 0.75)),   # Wide: stretched across
+    (QSize(640, 720), (0.5, 1.0)),     # Tall: stretched down
 ])
-def test_scale_keeps_the_reference_size_in_view(app, size, scale, logical):
+def test_content_is_stretched_to_the_window(app, size, scales):
     window = QMainWindow()
     content = QWidget()
     host = ScaledHost(content)
@@ -31,9 +31,8 @@ def test_scale_keeps_the_reference_size_in_view(app, size, scale, logical):
     window.resize(size)
     window.show()
     app.processEvents()
-    assert host.scale_factor == pytest.approx(scale)
-    assert content.size() == logical
-    assert content.width() >= REFERENCE.width() and content.height() >= REFERENCE.height()
+    assert host.scales == pytest.approx(scales)
+    assert content.size() == REFERENCE  # Always the same layout
     assert host_window(QLabel(parent=content)) is window  # Through the scene
     window.close()
 
@@ -45,6 +44,6 @@ def test_scaled_dialog_keeps_its_contents_and_style(app):
     field = QLineEdit("text")
     layout.addWidget(field)
     dialog.resize(400, 300)
-    host = scale_dialog(dialog, 0.5)
-    assert dialog.size() == QSize(200, 150)
+    host = scale_dialog(dialog, (0.5, 1.0))
+    assert dialog.size() == QSize(200, 300)
     assert field.window() is host.content and "#dialogContent" in host.content.styleSheet()

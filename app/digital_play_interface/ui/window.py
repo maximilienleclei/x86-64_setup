@@ -147,7 +147,7 @@ class MainWindow(QMainWindow):
         self._update_frame_pacer()
         self.hero_backdrop.set_scrim_widget(self.sidebar)
 
-        # Everything scales with the window (laid out for 1280x720, drawn scaled).
+        # Everything scales with the window (laid out at 1280x720, drawn stretched to it).
         # Last: children added after the content went into the scene wouldn't show
         self.scaled_host = ScaledHost(central)
         self.setCentralWidget(self.scaled_host)
@@ -360,7 +360,7 @@ class MainWindow(QMainWindow):
     def _exec_blurred(self, dialog):
         """Run a (frameless) dialog over a blurred snapshot of the window."""
         overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
-        scale_dialog(dialog, self.scaled_host.scale_factor)  # As big as the rest of the interface
+        scale_dialog(dialog, self.scaled_host.scales)  # As big as the rest of the interface
         try:
             dialog.exec()
         finally:
@@ -494,7 +494,7 @@ class MainWindow(QMainWindow):
         if not self._selected_game or not self._conflict_info:
             return
         dialog = ConflictDialog(self._selected_game.title, self._conflict_info, self)
-        scale_dialog(dialog, self.scaled_host.scale_factor)
+        scale_dialog(dialog, self.scaled_host.scales)
         dialog.conflict_resolved.connect(self._on_conflict_resolved)
         dialog.exec()
 

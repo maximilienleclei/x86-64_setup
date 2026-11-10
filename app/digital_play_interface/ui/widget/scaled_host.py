@@ -1,12 +1,11 @@
 """Scales the whole interface with the window.
 
-The interface is laid out for a reference size (REFERENCE, 1280x720 logical
-pixels: fullscreen on this setup's monitors) and drawn scaled to the window, so
-everything (text, buttons, tables, art, gaps) keeps its proportions instead of
-some parts moving and others not. The scale is the largest at which the
-reference size still fits; the layout gets the extra room along the other side
-(a wider or taller window than 16:9). Nothing ever needs scrolling, however
-small the window.
+The interface is always laid out at a reference size (REFERENCE, 1280x720
+logical pixels: fullscreen on this setup's monitors) and drawn stretched to the
+window, across and down separately: everything (text, buttons, tables, art,
+gaps) keeps its place relative to the window, whatever the window's shape (in a
+window that isn't 16:9, things get wider or taller than they are tall or wide).
+Nothing ever needs scrolling, however small the window.
 
 How: the content widget lives in a QGraphicsScene (QGraphicsProxyWidget) shown
 by this view with a scaling transform. Text and shapes are drawn as vectors at
@@ -27,7 +26,7 @@ class ScaledHost(QGraphicsView):
         super().__init__(parent)
         self.content = content
         self.reference = QSize(reference)
-        self._scale = 1.0
+        self._scales = (1.0, 1.0)
         self.setScene(QGraphicsScene(self))
         self.proxy = self.scene().addWidget(content)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -44,17 +43,13 @@ class ScaledHost(QGraphicsView):
         self.setMouseTracking(True)
 
     @property
-    def scale_factor(self) -> float:
-        return self._scale
+    def scales(self) -> tuple[float, float]:
+        """(across, down)."""
+        return self._scales
 
-    def content_size(self, size: QSize) -> QSize:
-        """Logical size of the content for a view of this size."""
-        scale = self.scale_for(size)
-        return QSize(max(1, round(size.width() / scale)), max(1, round(size.height() / scale)))
-
-    def scale_for(self, size: QSize) -> float:
+    def scales_for(self, size: QSize) -> tuple[float, float]:
         ref = self.reference
-        return max(0.05, min(size.width() / ref.width(), size.height() / ref.height()))
+        return max(0.05, size.width() / ref.width()), max(0.05, size.height() / ref.height())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -64,12 +59,12 @@ class ScaledHost(QGraphicsView):
         size = self.viewport().size()
         if size.isEmpty():
             return
-        self._scale = self.scale_for(size)
-        logical = self.content_size(size)
-        self.proxy.setGeometry(QRectF(0, 0, logical.width(), logical.height()))
+        self._scales = self.scales_for(size)
+        ref = self.reference
+        self.proxy.setGeometry(QRectF(0, 0, ref.width(), ref.height()))
         self.resetTransform()
-        self.scale(self._scale, self._scale)
-        self.setSceneRect(QRectF(0, 0, logical.width(), logical.height()))
+        self.scale(*self._scales)
+        self.setSceneRect(QRectF(0, 0, ref.width(), ref.height()))
 
     def scrollContentsBy(self, dx: int, dy: int):
         pass  # Never scrolls: the content always fits
@@ -95,10 +90,10 @@ def focus_widget() -> QWidget | None:
     return focus
 
 
-def scale_dialog(dialog: QWidget, scale: float) -> ScaledHost:
-    """Draw a dialog at the main window's scale: its contents move into a
+def scale_dialog(dialog: QWidget, scales: tuple[float, float]) -> ScaledHost:
+    """Draw a dialog stretched like the main window: its contents move into a
     ScaledHost, laid out at the dialog's own (unscaled) size, and the dialog
-    becomes that size times scale. Its style sheet moves along ("QDialog" rules
+    becomes that size times scales (across, down). Its style sheet moves along ("QDialog" rules
     now style the content). Keyboard focus: the host keeps it; take_keys()
     gives keys back to the dialog itself (no field focused)."""
     design = dialog.size().expandedTo(dialog.sizeHint()).expandedTo(dialog.minimumSize())
@@ -116,7 +111,7 @@ def scale_dialog(dialog: QWidget, scale: float) -> ScaledHost:
     layout.addWidget(host)
     dialog.setMinimumSize(0, 0)
     dialog._scaled_host = host
-    dialog._dialog_fitter = _DialogFitter(dialog, host, design, scale)
+    dialog._dialog_fitter = _DialogFitter(dialog, host, design, scales)
     take_keys(dialog)
     return host
 
@@ -125,9 +120,9 @@ class _DialogFitter(QObject):
     """Keeps a scaled dialog as big as its content needs (its own size at first;
     bigger when rows appear, as adjustSize() did), times the scale."""
 
-    def __init__(self, dialog: QWidget, host: ScaledHost, design: QSize, scale: float):
+    def __init__(self, dialog: QWidget, host: ScaledHost, design: QSize, scales: tuple[float, float]):
         super().__init__(dialog)
-        self._dialog, self._host, self._initial, self._scale = dialog, host, QSize(design), scale
+        self._dialog, self._host, self._initial, self._scales = dialog, host, QSize(design), scales
         host.content.installEventFilter(self)
         self.fit()
 
@@ -135,8 +130,8 @@ class _DialogFitter(QObject):
         content = self._host.content
         design = self._initial.expandedTo(content.layout().sizeHint() if content.layout() else QSize())
         self._host.reference = design
-        self._dialog.setFixedSize(max(1, round(design.width() * self._scale)),
-                                  max(1, round(design.height() * self._scale)))
+        sx, sy = self._scales
+        self._dialog.setFixedSize(max(1, round(design.width() * sx)), max(1, round(design.height() * sy)))
         self._host._fit()
 
     def eventFilter(self, obj, event):
