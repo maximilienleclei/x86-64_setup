@@ -231,7 +231,7 @@ def test_empty_tables_are_skipped(detail):
     d = detail
     _start(d, _games()[3])
     d.backup_section.set_history([])
-    assert d.backup_section.rowCount() == 0 and d.rankings_table.rowCount() == 0
+    assert d.backup_section.rowCount() == 0 and not d.rankings_table.has_content()
     assert d.backup_section.isVisible() and d.rankings_table.isVisible()
     d._set_focus_button(d.change_cover_btn)
     assert d.focus_next_button() is False

@@ -8,7 +8,8 @@ scroll it a row at a time). Focused or hovered, it lights up: header like a focu
 
 A COMPRESS table (rank, storage) never scrolls: short of room, its rows get
 closer together (down to MIN_ROW_HEIGHT), their text smaller once they're too
-tight for it.
+tight for it. A FILL table (rank) also reaches all the way down, however few its
+rows: an empty last row takes the room they leave.
 """
 
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
@@ -56,6 +57,7 @@ class InfoTable(QTableWidget):
 
     _MIN_ROWS = 3
     COMPRESS = False  # Rows get closer together instead of scrolling
+    FILL = False      # COMPRESS: as tall as there's room for, an empty last row filling it
 
     def __init__(self, headers: list[str], widths: list[int], parent=None):
         super().__init__(parent)
@@ -147,8 +149,11 @@ class InfoTable(QTableWidget):
 
         rows = self.rowCount()
         if self.COMPRESS:
-            self.setMaximumHeight(self._header_space() + self.natural_row_height() * rows)
-            self.setMinimumHeight(self._header_space() + MIN_ROW_HEIGHT * rows)
+            content = self._content_rows()
+            natural = self._header_space() + self.natural_row_height() * content
+            self.setMaximumHeight(16777215 if self.FILL else natural)  # QWIDGETSIZE_MAX
+            self._natural_height = natural
+            self.setMinimumHeight(self._header_space() + MIN_ROW_HEIGHT * content)
             self._fit_rows()
         else:
             row_height = self.rowHeight(0)
@@ -170,27 +175,39 @@ class InfoTable(QTableWidget):
         """COMPRESS: all rows at their natural height (the layout may give less)."""
         hint = super().sizeHint()
         if self.COMPRESS:
-            hint.setHeight(self.maximumHeight())
+            hint.setHeight(getattr(self, "_natural_height", self.minimumHeight()))
         return hint
+
+    def has_content(self) -> bool:
+        """Any rows but the FILL table's empty one (navigation skips empty tables)."""
+        return self._content_rows() > 0
+
+    def _content_rows(self) -> int:
+        """Rows but the FILL table's empty last one."""
+        return max(0, self.rowCount() - 1) if self.FILL else self.rowCount()
 
     def _fit_rows(self):
         """Share the height among the rows: natural height when there's room, else
         as much as each can get (the remainder going to the first ones, so the
         rows fill the table exactly); text smaller once a row is too tight for it."""
-        rows = self.rowCount()
-        if not rows:
+        rows = self._content_rows()
+        if not self.rowCount():
             return
         space = self.height() - self._header_space()
         natural = self.natural_row_height()
-        height = max(MIN_ROW_HEIGHT, min(natural, space // rows))
+        height = max(MIN_ROW_HEIGHT, min(natural, space // rows)) if rows else natural
         extra = space - height * rows if height < natural else 0
         header = self.verticalHeader()
-        header.setMinimumSectionSize(1)
+        header.setMinimumSectionSize(0)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         for row in range(rows):
             size = height + (1 if row < extra else 0)
             if self.rowHeight(row) != size:
                 self.setRowHeight(row, size)
+        if self.FILL:  # The empty last row: whatever room the others leave
+            filler = max(0, space - sum(self.rowHeight(r) for r in range(rows)))
+            if self.rowHeight(rows) != filler:
+                self.setRowHeight(rows, filler)
         font_px = max(MIN_FONT_PX, min(FONT_PX, height - FONT_MARGIN))
         if font_px != self._font_px:
             self._font_px = font_px

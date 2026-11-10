@@ -11,10 +11,11 @@ from .info_table import InfoTable
 
 class RankingsTable(InfoTable):
     COMPRESS = True  # Fits all its sources (up to 15) under the hero
+    FILL = True      # Always reaches down as far: an empty last row fills it
     """Table displaying game rankings across all sources.
 
-    Columns: Rank, Change, Source (in that order). A game without rankings
-    gets just the header.
+    Columns: Rank, Change, Source (in that order). Then an empty row filling the
+    rest of the table (a game without rankings: just that one).
     """
 
     def __init__(self, parent=None):
@@ -24,12 +25,13 @@ class RankingsTable(InfoTable):
         self.setRowCount(0)
 
         if not game or not game.rankings:
-            self._update_height()  # Header only
+            self.setRowCount(1)  # Just the empty row
+            self._update_height()
             return
 
         # Sort by rank, putting fallen-off games (-1) at the bottom
         rankings = sorted(game.rankings, key=lambda r: (r.curr_rank == -1, r.curr_rank if r.curr_rank != -1 else 0))
-        self.setRowCount(len(rankings))
+        self.setRowCount(len(rankings) + 1)  # + the empty row
 
         for row, ranking in enumerate(rankings):
             # Column 0: Rank
