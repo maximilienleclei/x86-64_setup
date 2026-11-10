@@ -1,8 +1,7 @@
 import logging
 import shutil
-from pathlib import Path
 
-from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT
+from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, PROJECT_ROOT
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 from step.hb_aur_cache import install_with_cache
@@ -33,19 +32,19 @@ _KEYSERVER_FAILURE_MARKERS = (
     "pgp signature",
     "unknown trust",
 )
-_QCA_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/qca-qt6"
+_QCA_PACKAGE_SOURCE = PROJECT_ROOT / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
-_PLASMA_NM_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/plasma-nm"
+_PLASMA_NM_PACKAGE_SOURCE = PROJECT_ROOT / "package/plasma-nm"
 _PLASMA_NM_ASSET_TARGET = "/usr/share/arch-setup/plasma-nm"
 _PLASMA_NM_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-plasma-nm"
 _PLASMA_NM_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-plasma-nm.hook"
-_KIO_PACKAGE_SOURCE = Path(__file__).resolve().parent.parent / "package/kio"
+_KIO_PACKAGE_SOURCE = PROJECT_ROOT / "package/kio"
 _KIO_ASSET_TARGET = "/usr/share/arch-setup/kio"
 _KIO_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-kio"
 _KIO_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-kio.hook"
 _KDEPLASMA_ADDONS_PACKAGE_SOURCE = (
-    Path(__file__).resolve().parent.parent / "package/kdeplasma-addons"
+    PROJECT_ROOT / "package/kdeplasma-addons"
 )
 _KDEPLASMA_ADDONS_ASSET_TARGET = "/usr/share/arch-setup/kdeplasma-addons"
 _KDEPLASMA_ADDONS_HELPER_TARGET = (
@@ -456,6 +455,6 @@ def _install_kdeplasma_addons_envcan_fix(username: str) -> None:
 
 def _install_patched_package_cache() -> None:
     """Share cache helpers; archives live under the persistent pacman cache."""
-    source = Path(__file__).resolve().parent.parent / "package/patched-cache.sh"
+    source = PROJECT_ROOT / "package/patched-cache.sh"
     chroot("pacman -S --needed --noconfirm pacman-contrib")
     write_file(build_path("/usr/share/arch-setup/patched-cache.sh"), source.read_text())

@@ -1,4 +1,4 @@
-from util.shell import write_file, build_path, HostName
+from util.shell import write_file, build_path, HostName, enable_unit
 
 def _setup_aoc_brightness(hostname: HostName) -> None:
     """Apply the AOC's 50 percent KDE brightness at every desktop login."""
@@ -82,9 +82,8 @@ WantedBy=default.target
     )
     write_file(service_path, service_content)
 
-    wants_dir = build_path("/etc/systemd/user/default.target.wants")
-    wants_dir.mkdir(parents=True, exist_ok=True)
-    symlink_path = wants_dir / "arch-setup-aoc-brightness.service"
-    if symlink_path.exists() or symlink_path.is_symlink():
-        symlink_path.unlink()
-    symlink_path.symlink_to("../arch-setup-aoc-brightness.service")
+    enable_unit(
+        build_path("/etc/systemd/user"),
+        "default.target",
+        "arch-setup-aoc-brightness.service",
+    )

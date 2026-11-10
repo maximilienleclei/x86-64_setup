@@ -1,4 +1,4 @@
-from util.shell import write_file, build_path, HostName
+from util.shell import write_file, build_path, HostName, enable_unit, remove_path
 
 def _setup_weather_widget_repair(hostname: HostName) -> None:
     """Configure the weather applet after Plasma has created its tray child."""
@@ -158,16 +158,15 @@ WantedBy=graphical-session.target
     )
     write_file(service_path, service_content)
 
-    wants_dir = build_path("/etc/systemd/user/graphical-session.target.wants")
-    wants_dir.mkdir(parents=True, exist_ok=True)
-    symlink_path = wants_dir / "arch-setup-weather-widget.service"
-    if symlink_path.exists() or symlink_path.is_symlink():
-        symlink_path.unlink()
-    symlink_path.symlink_to("../arch-setup-weather-widget.service")
+    enable_unit(
+        build_path("/etc/systemd/user"),
+        "graphical-session.target",
+        "arch-setup-weather-widget.service",
+    )
 
     # Remove a possible early-start link from an intermediate image version.
-    legacy_symlink_path = build_path(
-        "/etc/systemd/user/default.target.wants/arch-setup-weather-widget.service"
+    remove_path(
+        build_path(
+            "/etc/systemd/user/default.target.wants/arch-setup-weather-widget.service"
+        )
     )
-    if legacy_symlink_path.exists() or legacy_symlink_path.is_symlink():
-        legacy_symlink_path.unlink()

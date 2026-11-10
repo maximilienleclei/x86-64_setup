@@ -1,7 +1,6 @@
 import logging
-from pathlib import Path
 
-from util.shell import build_path, write_file
+from util.shell import build_path, write_file, PROJECT_ROOT
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +36,7 @@ def _setup_ananicy_qbittorrent() -> None:
     ananicy-cpp and qBittorrent upgrades.
     """
     source_path = (
-        Path(__file__).resolve().parents[1]
+        PROJECT_ROOT
         / "config/ananicy/99-arch-setup-qbittorrent.rules"
     )
     target_path = build_path(
@@ -72,7 +71,7 @@ def _disable_external_wifi() -> None:
     while the separate Bluetooth interfaces remain available and managed.
     """
     source_path = (
-        Path(__file__).resolve().parents[1]
+        PROJECT_ROOT
         / "config/desktop/NetworkManager/61-disable-edimax-wifi.conf"
     )
     config_path = build_path(
@@ -89,7 +88,7 @@ def _setup_tailscale_proton_route() -> None:
     dispatcher rule sends only that mark through Proton's active route table.
     """
     source_path = (
-        Path(__file__).resolve().parents[1]
+        PROJECT_ROOT
         / "config/NetworkManager/dispatcher.d/90-tailscale-proton-route"
     )
     target_path = build_path(
@@ -106,7 +105,7 @@ def _disable_external_autosuspend() -> None:
     other USB devices, including removable storage, keep their own policy.
     """
     source_path = (
-        Path(__file__).resolve().parents[1]
+        PROJECT_ROOT
         / "config/desktop/udev/63-disable-edimax-autosuspend.rules"
     )
     udev_path = build_path(

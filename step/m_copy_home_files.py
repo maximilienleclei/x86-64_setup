@@ -1,12 +1,11 @@
 import logging
 import shlex
 from pathlib import Path
-from util.shell import run_cmd, chroot, user_home, HostName
+from util.shell import PROJECT_ROOT, run_cmd, chroot, user_home, HostName
 from util.dot_desktop import remove_uninstalled_desktop_files
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).parent.parent
 _OBSOLETE_HOME_DESKTOP_FILES = (
     "ProtonVPN.desktop",
     "VideoGameInterface.desktop",

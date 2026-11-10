@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
-from util.shell import chroot, chroot_user, write_file, build_path, user_home
+from util.shell import chroot, chroot_user, write_file, build_path, remove_path, user_home
 
 
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
@@ -505,9 +505,7 @@ def _remove_legacy_qbittorrent_setup(home: Path) -> None:
         home / ".config/systemd/user/qbittorrent.service",
         home / ".config/systemd/user/default.target.wants/qbittorrent.service",
     )
-    for path in legacy_paths:
-        if path.exists() or path.is_symlink():
-            path.unlink()
+    remove_path(*legacy_paths)
 
 
 def _generate_qbittorrent_conf(username: str) -> str:

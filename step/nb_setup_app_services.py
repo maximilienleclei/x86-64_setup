@@ -1,12 +1,18 @@
 import logging
-from pathlib import Path
 
-from util.shell import chroot, write_file, build_path, user_home, HostName
+from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
+from util.shell import (
+    PROJECT_ROOT,
+    HostName,
+    build_path,
+    chroot,
+    enable_unit,
+    remove_path,
+    user_home,
+    write_file,
+)
 
 logger = logging.getLogger(__name__)
-
-_FORTICLIENT_HOSTS = {"desktop", "macbook", "legion"}
-_TAILSCALE_HOSTS = {"desktop", "macbook", "deck", "legion"}
 
 
 def _install_apollo_service(
@@ -17,11 +23,7 @@ def _install_apollo_service(
     dropin_path = build_path(
         "/etc/systemd/user/apollo.service.d/10-kms.conf"
     )
-    legacy_dropin_path = build_path(
-        "/etc/systemd/user/apollo.service.d/10-bwrap.conf"
-    )
-    if legacy_dropin_path.exists() or legacy_dropin_path.is_symlink():
-        legacy_dropin_path.unlink()
+    remove_path(build_path("/etc/systemd/user/apollo.service.d/10-bwrap.conf"))
 
     output_environment = (
         f"Environment=APOLLO_OUTPUT_NAME={output_name}\n"
@@ -41,8 +43,7 @@ ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
         "apollo.service"
     )
     wants_path.parent.mkdir(parents=True, exist_ok=True)
-    if wants_path.exists() or wants_path.is_symlink():
-        wants_path.unlink()
+    remove_path(wants_path)
     wants_path.symlink_to("/usr/lib/systemd/user/apollo.service")
 
 
@@ -53,13 +54,11 @@ def _disable_forticlient_autostart(hostname: HostName) -> None:
     symlink for its tray launcher. FortiClient should be entirely manual on
     these hosts, so remove both possible vendor entries after package setup.
     """
-    if hostname not in _FORTICLIENT_HOSTS:
+    if hostname not in FORTICLIENT_HOSTS:
         return
 
     for filename in ("Fortitray.desktop", "Fortivpn.desktop"):
-        autostart_path = build_path(f"/etc/xdg/autostart/{filename}")
-        if autostart_path.exists() or autostart_path.is_symlink():
-            autostart_path.unlink()
+        remove_path(build_path(f"/etc/xdg/autostart/{filename}"))
 
 
 def _install_forticlient_wrapper(hostname: HostName) -> None:
@@ -68,16 +67,13 @@ def _install_forticlient_wrapper(hostname: HostName) -> None:
     pkexec_bridge_path = build_path(
         "/usr/local/bin/arch-setup-forticlient-pkexec"
     )
-    if hostname not in _FORTICLIENT_HOSTS:
-        for path in (wrapper_path, pkexec_bridge_path):
-            if path.exists() or path.is_symlink():
-                path.unlink()
+    if hostname not in FORTICLIENT_HOSTS:
+        remove_path(wrapper_path, pkexec_bridge_path)
         return
 
-    project_root = Path(__file__).parent.parent
-    wrapper_src = project_root / "app/FortiClient.sh"
+    wrapper_src = PROJECT_ROOT / "app/FortiClient.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
-    pkexec_bridge_src = project_root / "app/FortiClientPkexec.sh"
+    pkexec_bridge_src = PROJECT_ROOT / "app/FortiClientPkexec.sh"
     write_file(pkexec_bridge_path, pkexec_bridge_src.read_text(), mode=0o755)
 
 
@@ -88,14 +84,11 @@ def _install_tailscaled_wrapper(hostname: HostName) -> None:
         "/etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
     )
 
-    if hostname not in _TAILSCALE_HOSTS:
-        for path in (wrapper_path, dropin_path):
-            if path.exists() or path.is_symlink():
-                path.unlink()
+    if hostname not in TAILSCALE_HOSTS:
+        remove_path(wrapper_path, dropin_path)
         return
 
-    project_root = Path(__file__).parent.parent
-    wrapper_src = project_root / "app/Tailscale.sh"
+    wrapper_src = PROJECT_ROOT / "app/Tailscale.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
 
     # tailscaled must retain the host network namespace and the two
@@ -143,32 +136,28 @@ def _install_tailscale_systray(username: str, hostname: HostName) -> None:
         legacy_autostart_path,
     )
 
-    if hostname not in _TAILSCALE_HOSTS:
-        for path in (wrapper_path, service_path, wants_path, *legacy_paths):
-            if path.exists() or path.is_symlink():
-                path.unlink()
+    if hostname not in TAILSCALE_HOSTS:
+        remove_path(wrapper_path, service_path, wants_path, *legacy_paths)
         return
 
-    project_root = Path(__file__).parent.parent
-    wrapper_src = project_root / "app/TailscaleSystray.sh"
+    wrapper_src = PROJECT_ROOT / "app/TailscaleSystray.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
-    service_src = project_root / (
+    service_src = PROJECT_ROOT / (
         "home_file/desktop/.config/systemd/user/tailscale-systray.service"
     )
     write_file(service_path, service_src.read_text())
 
-    wants_path.parent.mkdir(parents=True, exist_ok=True)
-    if wants_path.exists() or wants_path.is_symlink():
-        wants_path.unlink()
-    wants_path.symlink_to("../tailscale-systray.service")
+    enable_unit(
+        build_path("/etc/systemd/user"),
+        "graphical-session.target",
+        "tailscale-systray.service",
+    )
 
     # The user manager starts graphical-session.target after KDE imports the
     # display and session-D-Bus environment. Remove older early-start and XDG
     # autostart entries so the tray is not launched before that handoff or
     # launched twice.
-    for path in legacy_paths:
-        if path.exists() or path.is_symlink():
-            path.unlink()
+    remove_path(*legacy_paths)
 
 
 def _setup_jellyfin(username: str) -> None:
@@ -195,10 +184,6 @@ WantedBy=default.target
     service_path = home / ".config/systemd/user/jellyfin.service"
     write_file(service_path, service_content)
 
-    # Enable by creating symlink manually (systemctl --user enable doesn't work in chroot)
-    wants_dir = home / ".config/systemd/user/default.target.wants"
-    wants_dir.mkdir(parents=True, exist_ok=True)
-    symlink_path = wants_dir / "jellyfin.service"
-    symlink_path.symlink_to("../jellyfin.service")
+    enable_unit(home / ".config/systemd/user", "default.target", "jellyfin.service")
 
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")

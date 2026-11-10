@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 
 from util.misc import get_partition
-from util.shell import chroot, write_file, user_home, HostName
+from util.shell import chroot, write_file, user_home
 
 def _setup_dolphin_places(
     username: str,

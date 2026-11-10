@@ -1,4 +1,3 @@
-import os
 import signal
 from pathlib import Path
 from util.shell import run_cmd

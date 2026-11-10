@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from util.shell import chroot, write_file, build_path, HostName
+from util.shell import chroot, write_file, build_path
 
 def _setup_sddm_default_session(username: str, default_session: str) -> None:
     """Configure SDDM default session via state file.

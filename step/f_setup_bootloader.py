@@ -1,8 +1,6 @@
-from pathlib import Path
 from util.misc import get_partition
-from util.shell import run_cmd, chroot, write_file, build_path, BUILD_ROOT
+from util.shell import PROJECT_ROOT, run_cmd, chroot, write_file, build_path, BUILD_ROOT
 
-PROJECT_ROOT = Path(__file__).parent.parent
 INITCPIO_DIR = PROJECT_ROOT / "config/initcpio"
 
 
