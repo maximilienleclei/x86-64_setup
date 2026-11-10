@@ -3,7 +3,8 @@
 scrolling the list, searching, filtering, resizing.
 
     python dev/timing.py              # Timings
-    python dev/timing.py --calls      # + where the time of showing a game goes
+    python dev/timing.py --calls      # + where the time of showing a game goes (by cumulative time)
+    python dev/timing.py --calls tottime   # ... by each function's own time
 
 Everything here runs on the UI thread: while it runs, the interface is frozen.
 Keep each at a few ms (a frame at 60 Hz is 16 ms; old hardware is several times

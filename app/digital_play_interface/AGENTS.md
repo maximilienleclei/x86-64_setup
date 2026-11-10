@@ -7,7 +7,7 @@ Make sure to merge your changes into main at the end.
 
 ## Working on this codebase (read this first)
 
-Run everything from the repo folder with the venv's Python (`venv/bin/python`, or `source venv/bin/activate`). In a git worktree there is no venv: use the main checkout's (`/path/to/main/venv/bin/python`).
+Run everything from the repo folder with the venv's Python (`venv/bin/python`, or `source venv/bin/activate`). A git worktree has no venv and no art (both are gitignored): use the main checkout's Python (`/path/to/main/venv/bin/python`), and for snapshots with art in them, `ln -s /path/to/main/art/data art/data` and copy `art/logo_position.json` over.
 
 **Before committing a change, run these three** (all offscreen: no window opens, no game is launched, no save or game folder is touched):
 
