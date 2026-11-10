@@ -1,5 +1,6 @@
 import logging
 import shutil
+from dataclasses import dataclass
 
 from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, PROJECT_ROOT
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
@@ -35,23 +36,51 @@ _KEYSERVER_FAILURE_MARKERS = (
 _QCA_PACKAGE_SOURCE = PROJECT_ROOT / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
-_PLASMA_NM_PACKAGE_SOURCE = PROJECT_ROOT / "package/plasma-nm"
-_PLASMA_NM_ASSET_TARGET = "/usr/share/arch-setup/plasma-nm"
-_PLASMA_NM_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-plasma-nm"
-_PLASMA_NM_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-plasma-nm.hook"
-_KIO_PACKAGE_SOURCE = PROJECT_ROOT / "package/kio"
-_KIO_ASSET_TARGET = "/usr/share/arch-setup/kio"
-_KIO_HELPER_TARGET = "/usr/local/sbin/arch-setup-patch-kio"
-_KIO_HOOK_TARGET = "/etc/pacman.d/hooks/90-arch-setup-kio.hook"
-_KDEPLASMA_ADDONS_PACKAGE_SOURCE = (
-    PROJECT_ROOT / "package/kdeplasma-addons"
-)
-_KDEPLASMA_ADDONS_ASSET_TARGET = "/usr/share/arch-setup/kdeplasma-addons"
-_KDEPLASMA_ADDONS_HELPER_TARGET = (
-    "/usr/local/sbin/arch-setup-patch-kdeplasma-addons"
-)
-_KDEPLASMA_ADDONS_HOOK_TARGET = (
-    "/etc/pacman.d/hooks/90-arch-setup-kdeplasma-addons.hook"
+_PATCHED_PACKAGE_ROOT = PROJECT_ROOT / "package"
+
+
+@dataclass(frozen=True)
+class PatchedPackage:
+    """A repository package that is rebuilt locally with one source patch.
+
+    ``package/<name>/`` must contain ``PKGBUILD.in``, the patch,
+    ``arch-setup-patch-<name>`` (rebuilds and installs the package) and
+    ``90-arch-setup-<name>.hook`` (re-runs the helper after each upgrade).
+    """
+
+    name: str
+    patch: str
+    #: Installed now, because the pacman hook cannot install build
+    #: dependencies while pacman itself is running.
+    build_dependencies: tuple[str, ...]
+
+
+_PATCHED_PACKAGES = (
+    # Proton's standard Linux kill switch intentionally makes a dummy
+    # connection the NetworkManager primary connection. plasma-nm renders
+    # that device as disconnected even while Wi-Fi and the VPN are active.
+    PatchedPackage(
+        "plasma-nm",
+        "plasma-nm-ignore-dummy-killswitch.patch",
+        ("extra-cmake-modules",),
+    ),
+    # KIO switches Dolphin's capacity bars to a warning colour above 95%
+    # usage; the patch keeps the normal state-dependent palette. The helper
+    # restarts the KDE desktop portal so file choosers do not keep an old
+    # KIO library mapped in memory.
+    PatchedPackage(
+        "kio",
+        "kio-capacitybar-blue.patch",
+        ("doxygen", "extra-cmake-modules", "kdoctools", "qt6-tools"),
+    ),
+    # Guards Environment Canada's directory parsing, retries failed forecast
+    # and wallpaper downloads with bounded backoff, and retains the last
+    # successful data across network outages.
+    PatchedPackage(
+        "kdeplasma-addons",
+        "envcan-weather-crash-guard.patch",
+        ("corrosion", "extra-cmake-modules", "networkmanager-qt", "qt6-webengine"),
+    ),
 )
 
 
@@ -75,9 +104,7 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
         install_azahar(username, _paru_install)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
-    _install_plasma_nm_killswitch_fix(username)
-    _install_kio_capacity_bar_fix(username)
-    _install_kdeplasma_addons_envcan_fix(username)
+    _install_patched_packages(username)
 
 
 def _install_azahar_build_toolchain() -> None:
@@ -277,180 +304,59 @@ def _qca_compatibility_package_is_needed() -> bool:
     return result.returncode == 0
 
 
-def _install_plasma_nm_killswitch_fix(username: str) -> None:
-    """Install and build the plasma-nm fix for Proton's dummy kill switch.
+def _install_patched_packages(username: str) -> None:
+    """Install every locally patched package and its upgrade hook."""
+    for package in _PATCHED_PACKAGES:
+        _install_patched_package(package, username)
 
-    Proton's standard Linux kill switch intentionally makes a dummy
-    connection the NetworkManager primary connection. plasma-nm currently
-    renders that device as disconnected even while Wi-Fi and the VPN are
-    active. Keep the source patch and its upgrade hook in setup rather than
+
+def _install_patched_package(package: PatchedPackage, username: str) -> None:
+    """Install one package's patch assets, helper and hook, then build it.
+
+    The source patch and its upgrade hook are kept in setup rather than
     maintaining a permanently forked distribution package.
     """
+    name = package.name
+    source = _PATCHED_PACKAGE_ROOT / name
+    helper_name = f"arch-setup-patch-{name}"
+    hook_name = f"90-arch-setup-{name}.hook"
+    helper_target = f"/usr/local/sbin/{helper_name}"
+
     _install_patched_package_cache()
-    required_files = (
-        "PKGBUILD.in",
-        "arch-setup-patch-plasma-nm",
-        "plasma-nm-ignore-dummy-killswitch.patch",
-        "90-arch-setup-plasma-nm.hook",
-    )
-    if not _PLASMA_NM_PACKAGE_SOURCE.is_dir():
-        raise RuntimeError(
-            f"Missing local plasma-nm package source: {_PLASMA_NM_PACKAGE_SOURCE}"
-        )
+    if not source.is_dir():
+        raise RuntimeError(f"Missing local {name} package source: {source}")
     missing_files = [
-        name
-        for name in required_files
-        if not (_PLASMA_NM_PACKAGE_SOURCE / name).is_file()
+        file_name
+        for file_name in ("PKGBUILD.in", helper_name, package.patch, hook_name)
+        if not (source / file_name).is_file()
     ]
     if missing_files:
         raise RuntimeError(
-            "Missing plasma-nm patch assets: " + ", ".join(missing_files)
+            f"Missing {name} patch assets: " + ", ".join(missing_files)
         )
 
-    asset_target = build_path(_PLASMA_NM_ASSET_TARGET)
+    asset_target = build_path(f"/usr/share/arch-setup/{name}")
     asset_target.mkdir(parents=True, exist_ok=True)
-    for name in ("PKGBUILD.in", "plasma-nm-ignore-dummy-killswitch.patch"):
-        shutil.copy2(_PLASMA_NM_PACKAGE_SOURCE / name, asset_target / name)
+    for file_name in ("PKGBUILD.in", package.patch):
+        shutil.copy2(source / file_name, asset_target / file_name)
 
-    helper_target = build_path(_PLASMA_NM_HELPER_TARGET)
-    helper_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(
-        _PLASMA_NM_PACKAGE_SOURCE / "arch-setup-patch-plasma-nm",
-        helper_target,
-    )
-    helper_target.chmod(0o755)
+    helper_path = build_path(helper_target)
+    helper_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source / helper_name, helper_path)
+    helper_path.chmod(0o755)
 
-    hook_target = build_path(_PLASMA_NM_HOOK_TARGET)
-    hook_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(
-        _PLASMA_NM_PACKAGE_SOURCE / "90-arch-setup-plasma-nm.hook",
-        hook_target,
-    )
+    hook_path = build_path(f"/etc/pacman.d/hooks/{hook_name}")
+    hook_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source / hook_name, hook_path)
 
     write_file(
-        build_path("/etc/arch-setup/plasma-nm.conf"),
+        build_path(f"/etc/arch-setup/{name}.conf"),
         f"BUILD_USER={username}\n",
     )
-    # The hook cannot install build dependencies while pacman is running, so
-    # keep the one required build dependency installed explicitly now.
-    chroot("pacman -S --needed --noconfirm extra-cmake-modules")
-    chroot(f"{_PLASMA_NM_HELPER_TARGET} --initial")
-
-
-def _install_kio_capacity_bar_fix(username: str) -> None:
-    """Make Dolphin's capacity warning threshold follow normal bar behavior.
-
-    KIO normally switches capacity bars between the active selection palette
-    and the inactive-window palette, but changes to a warning color above 95%
-    usage. Keep the small source patch and its package upgrade hook in setup
-    so every capacity bar follows the normal state-dependent palette after
-    upgrades. Restart the active KDE desktop portal after rebuilding so file
-    chooser processes do not keep an old KIO library mapped in memory.
-    """
-    _install_patched_package_cache()
-    required_files = (
-        "PKGBUILD.in",
-        "arch-setup-patch-kio",
-        "kio-capacitybar-blue.patch",
-        "90-arch-setup-kio.hook",
-    )
-    if not _KIO_PACKAGE_SOURCE.is_dir():
-        raise RuntimeError(f"Missing local KIO package source: {_KIO_PACKAGE_SOURCE}")
-    missing_files = [
-        name
-        for name in required_files
-        if not (_KIO_PACKAGE_SOURCE / name).is_file()
-    ]
-    if missing_files:
-        raise RuntimeError("Missing KIO patch assets: " + ", ".join(missing_files))
-
-    asset_target = build_path(_KIO_ASSET_TARGET)
-    asset_target.mkdir(parents=True, exist_ok=True)
-    for name in ("PKGBUILD.in", "kio-capacitybar-blue.patch"):
-        shutil.copy2(_KIO_PACKAGE_SOURCE / name, asset_target / name)
-
-    helper_target = build_path(_KIO_HELPER_TARGET)
-    helper_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(_KIO_PACKAGE_SOURCE / "arch-setup-patch-kio", helper_target)
-    helper_target.chmod(0o755)
-
-    hook_target = build_path(_KIO_HOOK_TARGET)
-    hook_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(_KIO_PACKAGE_SOURCE / "90-arch-setup-kio.hook", hook_target)
-
-    write_file(
-        build_path("/etc/arch-setup/kio.conf"),
-        f"BUILD_USER={username}\n",
-    )
-    # The hook cannot install build dependencies while pacman is running, so
-    # keep the KIO build dependencies installed explicitly now.
     chroot(
-        "pacman -S --needed --noconfirm "
-        "doxygen extra-cmake-modules kdoctools qt6-tools"
+        "pacman -S --needed --noconfirm " + " ".join(package.build_dependencies)
     )
-    chroot(f"{_KIO_HELPER_TARGET} --initial")
-
-
-def _install_kdeplasma_addons_envcan_fix(username: str) -> None:
-    """Keep weather and wallpaper downloads resilient across network outages.
-
-    The patch guards Environment Canada's directory parsing, retries failed
-    forecast and wallpaper downloads with bounded backoff, and retains the
-    last successful data. The package hook reapplies it after upgrades.
-    """
-    _install_patched_package_cache()
-    required_files = (
-        "PKGBUILD.in",
-        "arch-setup-patch-kdeplasma-addons",
-        "envcan-weather-crash-guard.patch",
-        "90-arch-setup-kdeplasma-addons.hook",
-    )
-    if not _KDEPLASMA_ADDONS_PACKAGE_SOURCE.is_dir():
-        raise RuntimeError(
-            "Missing local kdeplasma-addons package source: "
-            f"{_KDEPLASMA_ADDONS_PACKAGE_SOURCE}"
-        )
-    missing_files = [
-        name
-        for name in required_files
-        if not (_KDEPLASMA_ADDONS_PACKAGE_SOURCE / name).is_file()
-    ]
-    if missing_files:
-        raise RuntimeError(
-            "Missing kdeplasma-addons patch assets: " + ", ".join(missing_files)
-        )
-
-    asset_target = build_path(_KDEPLASMA_ADDONS_ASSET_TARGET)
-    asset_target.mkdir(parents=True, exist_ok=True)
-    for name in ("PKGBUILD.in", "envcan-weather-crash-guard.patch"):
-        shutil.copy2(_KDEPLASMA_ADDONS_PACKAGE_SOURCE / name, asset_target / name)
-
-    helper_target = build_path(_KDEPLASMA_ADDONS_HELPER_TARGET)
-    helper_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(
-        _KDEPLASMA_ADDONS_PACKAGE_SOURCE / "arch-setup-patch-kdeplasma-addons",
-        helper_target,
-    )
-    helper_target.chmod(0o755)
-
-    hook_target = build_path(_KDEPLASMA_ADDONS_HOOK_TARGET)
-    hook_target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(
-        _KDEPLASMA_ADDONS_PACKAGE_SOURCE / "90-arch-setup-kdeplasma-addons.hook",
-        hook_target,
-    )
-
-    write_file(
-        build_path("/etc/arch-setup/kdeplasma-addons.conf"),
-        f"BUILD_USER={username}\n",
-    )
-    # The hook cannot install build dependencies while pacman is running, so
-    # keep the kdeplasma-addons build dependencies installed explicitly now.
-    chroot(
-        "pacman -S --needed --noconfirm "
-        "corrosion extra-cmake-modules networkmanager-qt qt6-webengine"
-    )
-    chroot(f"{_KDEPLASMA_ADDONS_HELPER_TARGET} --initial")
+    chroot(f"{helper_target} --initial")
 
 
 def _install_patched_package_cache() -> None:

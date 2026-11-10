@@ -9,6 +9,14 @@ from unittest.mock import call, patch
 h_install_packages = importlib.import_module("step.h_install_packages")
 
 
+def _patched_package(name: str):
+    return next(
+        package
+        for package in h_install_packages._PATCHED_PACKAGES
+        if package.name == name
+    )
+
+
 class PackageInstallTests(unittest.TestCase):
     def test_kio_disables_global_lto_for_jobserver_crash(self) -> None:
         import subprocess
@@ -28,12 +36,7 @@ class PackageInstallTests(unittest.TestCase):
             patch.object(h_install_packages, "install_azahar") as azahar,
             patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
             patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
-            patch.object(h_install_packages, "_install_plasma_nm_killswitch_fix"),
-            patch.object(h_install_packages, "_install_kio_capacity_bar_fix"),
-            patch.object(
-                h_install_packages,
-                "_install_kdeplasma_addons_envcan_fix",
-            ),
+            patch.object(h_install_packages, "_install_patched_packages"),
         ):
             packages = ["retroarch", "libretro-azahar-git", "azahar-git"]
             h_install_packages.h_install_packages(packages, "max")
@@ -126,18 +129,7 @@ class PackageInstallTests(unittest.TestCase):
                 h_install_packages,
                 "_install_qca_openssl_compatibility_package",
             ),
-            patch.object(
-                h_install_packages,
-                "_install_plasma_nm_killswitch_fix",
-            ),
-            patch.object(
-                h_install_packages,
-                "_install_kio_capacity_bar_fix",
-            ),
-            patch.object(
-                h_install_packages,
-                "_install_kdeplasma_addons_envcan_fix",
-            ),
+            patch.object(h_install_packages, "_install_patched_packages"),
         ):
             h_install_packages.h_install_packages([], "max")
 
@@ -229,7 +221,7 @@ class PackageInstallTests(unittest.TestCase):
     def test_plasma_nm_patch_install_copies_assets_and_builds_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "source"
+            source = root / "plasma-nm"
             source.mkdir()
             for name in (
                 "PKGBUILD.in",
@@ -241,11 +233,7 @@ class PackageInstallTests(unittest.TestCase):
             build_root = root / "build"
 
             with (
-                patch.object(
-                    h_install_packages,
-                    "_PLASMA_NM_PACKAGE_SOURCE",
-                    source,
-                ),
+                patch.object(h_install_packages, "_PATCHED_PACKAGE_ROOT", root),
                 patch.object(
                     h_install_packages,
                     "build_path",
@@ -253,7 +241,9 @@ class PackageInstallTests(unittest.TestCase):
                 ),
                 patch.object(h_install_packages, "chroot") as chroot,
             ):
-                h_install_packages._install_plasma_nm_killswitch_fix("max")
+                h_install_packages._install_patched_package(
+                    _patched_package("plasma-nm"), "max"
+                )
 
             self.assertEqual(
                 (build_root / "usr/share/arch-setup/plasma-nm/PKGBUILD.in").read_text(),
@@ -303,7 +293,7 @@ class PackageInstallTests(unittest.TestCase):
     def test_kio_capacity_bar_patch_install_copies_assets_and_builds_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "source"
+            source = root / "kio"
             source.mkdir()
             for name in (
                 "PKGBUILD.in",
@@ -315,7 +305,7 @@ class PackageInstallTests(unittest.TestCase):
             build_root = root / "build"
 
             with (
-                patch.object(h_install_packages, "_KIO_PACKAGE_SOURCE", source),
+                patch.object(h_install_packages, "_PATCHED_PACKAGE_ROOT", root),
                 patch.object(
                     h_install_packages,
                     "build_path",
@@ -323,7 +313,9 @@ class PackageInstallTests(unittest.TestCase):
                 ),
                 patch.object(h_install_packages, "chroot") as chroot,
             ):
-                h_install_packages._install_kio_capacity_bar_fix("max")
+                h_install_packages._install_patched_package(
+                    _patched_package("kio"), "max"
+                )
 
             self.assertEqual(
                 (build_root / "usr/share/arch-setup/kio/PKGBUILD.in").read_text(),
@@ -375,7 +367,7 @@ class PackageInstallTests(unittest.TestCase):
     def test_envcan_patch_install_copies_assets_and_builds_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "source"
+            source = root / "kdeplasma-addons"
             source.mkdir()
             for name in (
                 "PKGBUILD.in",
@@ -387,11 +379,7 @@ class PackageInstallTests(unittest.TestCase):
             build_root = root / "build"
 
             with (
-                patch.object(
-                    h_install_packages,
-                    "_KDEPLASMA_ADDONS_PACKAGE_SOURCE",
-                    source,
-                ),
+                patch.object(h_install_packages, "_PATCHED_PACKAGE_ROOT", root),
                 patch.object(
                     h_install_packages,
                     "build_path",
@@ -399,7 +387,9 @@ class PackageInstallTests(unittest.TestCase):
                 ),
                 patch.object(h_install_packages, "chroot") as chroot,
             ):
-                h_install_packages._install_kdeplasma_addons_envcan_fix("max")
+                h_install_packages._install_patched_package(
+                    _patched_package("kdeplasma-addons"), "max"
+                )
 
             self.assertEqual(
                 (

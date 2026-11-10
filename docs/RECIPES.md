@@ -19,6 +19,7 @@ Contents:
 [Sandboxed app](#add-a-sandboxed-app) ·
 [Remove an app](#remove-an-app) ·
 [Brave web app](#add-a-brave-web-app) ·
+[Patched package](#patch-a-repository-package) ·
 [Home file](#add-or-change-a-file-in-the-home-directory) ·
 [Hide a menu entry](#hide-an-application-menu-entry) ·
 [System file](#add-a-system-configuration-file) ·
@@ -155,6 +156,23 @@ Optional fields: `desktop_only=True` (desktop host only), `start_menu=False`
 favicon looks wrong (also raise `icon_revision` to replace a cached icon).
 `tests/test_brave_web_apps.py` lists the expected app ids; add the new id
 there.
+
+## Patch a repository package
+
+For a package that needs a small source patch which upstream does not ship
+yet (existing examples: `package/kio/`, `package/plasma-nm/`):
+
+1. Copy an existing `package/<name>/` directory and adapt its four files:
+   `PKGBUILD.in`, the `.patch`, the helper `arch-setup-patch-<name>` and the
+   pacman hook `90-arch-setup-<name>.hook`. The file names must follow this
+   pattern.
+2. Add a `PatchedPackage("<name>", "<file>.patch", (<build dependencies>))`
+   entry, with a comment explaining the patch, to `_PATCHED_PACKAGES` in
+   `step/h_install_packages.py`.
+
+The helper rebuilds the package during the build and again after every
+upgrade of that package. Remove the entry and the directory once upstream
+contains the fix.
 
 ## Add or change a file in the home directory
 
