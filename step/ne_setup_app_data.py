@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
-from util.shell import chroot, chroot_user, write_file, build_path, remove_path, user_home
+from util.shell import chroot, chroot_user, write_file, build_path, user_home
 
 
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
@@ -131,24 +131,10 @@ def _install_vscodium_extensions(username: str) -> None:
 
 
 def _setup_apollo(username: str) -> None:
-    """Move Apollo's native config into its persistent application home."""
+    """Prepare Apollo's config directory in its persistent application home."""
     home = user_home(username)
     app_home = home / "app/Apollo"
     app_config = app_home / ".config/sunshine"
-    legacy_config = home / ".config/sunshine"
-
-    app_config.parent.mkdir(parents=True, exist_ok=True)
-    if legacy_config.exists() or legacy_config.is_symlink():
-        if app_config.exists() or app_config.is_symlink():
-            raise RuntimeError(
-                "Cannot migrate Apollo state: both "
-                f"{legacy_config} and {app_config} exist"
-            )
-        if not legacy_config.is_dir():
-            raise RuntimeError(
-                f"Cannot migrate Apollo state: {legacy_config} is not a directory"
-            )
-        shutil.move(str(legacy_config), str(app_config))
 
     app_config.mkdir(parents=True, exist_ok=True)
     # Apollo's udev rules grant virtual input devices to this group.
@@ -159,23 +145,9 @@ def _setup_apollo(username: str) -> None:
 
 
 def _setup_ludusavi(username: str) -> None:
-    """Move Ludusavi's config into its app home and set its backup paths."""
+    """Set the backup paths in Ludusavi's config in its app home."""
     home = user_home(username)
     app_config = home / "app/Ludusavi/.config/ludusavi"
-    legacy_config = home / ".config/ludusavi"
-
-    app_config.parent.mkdir(parents=True, exist_ok=True)
-    if legacy_config.exists() or legacy_config.is_symlink():
-        if app_config.exists() or app_config.is_symlink():
-            raise RuntimeError(
-                "Cannot migrate Ludusavi state: both "
-                f"{legacy_config} and {app_config} exist"
-            )
-        if not legacy_config.is_dir():
-            raise RuntimeError(
-                f"Cannot migrate Ludusavi state: {legacy_config} is not a directory"
-            )
-        shutil.move(str(legacy_config), str(app_config))
 
     app_config.mkdir(parents=True, exist_ok=True)
     _set_ludusavi_backup_paths(
@@ -229,48 +201,10 @@ def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:
     write_file(config_path, "".join(rewritten))
 
 
-def _migrate_app_state_path(
-    legacy_path: Path,
-    app_path: Path,
-    description: str,
-) -> None:
-    """Move one legacy app state path, refusing to overwrite app-local state."""
-    if not legacy_path.exists() and not legacy_path.is_symlink():
-        return
-
-    if app_path.exists() or app_path.is_symlink():
-        if legacy_path.is_dir() and app_path.is_dir() and not any(app_path.iterdir()):
-            app_path.rmdir()
-        else:
-            raise RuntimeError(
-                f"Cannot migrate {description}: both "
-                f"{legacy_path} and {app_path} exist"
-            )
-
-    app_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(legacy_path), str(app_path))
-
-
 def _setup_kdeconnect(username: str) -> None:
-    """Move KDE Connect daemon state into its persistent application home."""
+    """Create KDE Connect's state directories in its persistent application home."""
     home = user_home(username)
     app_home = home / "app/KDEConnect"
-
-    _migrate_app_state_path(
-        home / ".config/kdeconnect",
-        app_home / ".config/kdeconnect",
-        "KDE Connect configuration",
-    )
-    _migrate_app_state_path(
-        home / ".config/kdeconnectrc",
-        app_home / ".config/kdeconnectrc",
-        "KDE Connect settings",
-    )
-    _migrate_app_state_path(
-        home / ".local/share/kdeconnect",
-        app_home / ".local/share/kdeconnect",
-        "KDE Connect data",
-    )
 
     (app_home / ".config/kdeconnect").mkdir(parents=True, exist_ok=True)
     (app_home / ".local/share/kdeconnect").mkdir(parents=True, exist_ok=True)
@@ -391,17 +325,6 @@ def _setup_qbittorrent(
     dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
     dropbox_machine_state = dropbox_state / hostname
 
-    _migrate_app_state_path(
-        home / ".config/qBittorrent",
-        config_dir,
-        "qBittorrent configuration",
-    )
-    _migrate_app_state_path(
-        home / ".local/share/qBittorrent",
-        data_dir,
-        "qBittorrent data",
-    )
-
     _ensure_local_qbittorrent_config(config_dir, dropbox_state)
     _link_qbittorrent_state(data_dir, dropbox_machine_state)
 
@@ -411,8 +334,6 @@ def _setup_qbittorrent(
 
     conf = _generate_qbittorrent_conf(username)
     write_file(config_dir / "qBittorrent.conf", conf)
-
-    _remove_legacy_qbittorrent_setup(home)
 
     chroot(
         f"chown -R {username}:{username} "
@@ -497,15 +418,6 @@ def _ensure_qbittorrent_state_link(
         app_path.parent.mkdir(parents=True, exist_ok=True)
         relative_target = os.path.relpath(dropbox_path, app_path.parent)
         app_path.symlink_to(relative_target, target_is_directory=is_dir)
-
-
-def _remove_legacy_qbittorrent_setup(home: Path) -> None:
-    """Remove the old qBittorrent user service."""
-    legacy_paths = (
-        home / ".config/systemd/user/qbittorrent.service",
-        home / ".config/systemd/user/default.target.wants/qbittorrent.service",
-    )
-    remove_path(*legacy_paths)
 
 
 def _generate_qbittorrent_conf(username: str) -> str:
