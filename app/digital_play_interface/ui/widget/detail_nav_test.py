@@ -68,13 +68,13 @@ def test_down_from_window_without_rankings_goes_to_backup_table(detail):
 def test_up_at_top_of_table_goes_to_window_buttons(detail):
     d = detail
     _with_tables(d)
-    d._set_focus_button(d.rankings_table)
-    d.focus_down()
-    d.focus_up()  # Scrolls back to the top first
-    assert d._focused_btn is d.rankings_table
+    d._set_focus_button(d.rankings_table)  # Never scrolls (rows closer together instead)
     d.focus_up()
     assert d._focused_btn is d.window_btns[-1]  # Close: the rank table is under it
     d._set_focus_button(d.backup_section)
+    d.focus_down()
+    d.focus_up()  # Scrolls back to the top first
+    assert d._focused_btn is d.backup_section
     d.focus_up()
     assert d._focused_btn is d.window_btns[0]
 

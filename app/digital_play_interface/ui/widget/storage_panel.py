@@ -119,7 +119,10 @@ class SpaceBar(QWidget):
 
 
 class StorageTable(InfoTable):
-    """The locations. Selection follows the panel's selected row."""
+    """The locations. Selection follows the panel's selected row. Rows get closer
+    together when short of room (COMPRESS), never scrolling."""
+
+    COMPRESS = True
 
     COLUMNS = ["Location", "Space", "Free", "Game"]  # Header hidden
     NAME, BAR, FREE, SIZE = range(4)
@@ -130,23 +133,18 @@ class StorageTable(InfoTable):
         super().__init__(self.COLUMNS, fixed, parent)
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self._row_height = ROW_HEIGHT
         self.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
-        self.verticalHeader().setMinimumSectionSize(ROW_HEIGHT)
         self.setAlternatingRowColors(False)
-        self._MIN_ROWS = 4
         self.horizontalHeader().hide()  # No title row: the columns speak for themselves
         self._update_height()
 
     def _update_height(self):
-        """Up to all rows tall (no header), scrolling below that."""
-        rows = self.rowCount()
-        if rows == 0:
+        """Up to all rows at their natural height (no header), closer together below that."""
+        if self.rowCount() == 0:
             self.setFixedHeight(0)
             return
-        self.setMaximumHeight(ROW_HEIGHT * rows)
-        self.setMinimumHeight(ROW_HEIGHT * min(rows, self._MIN_ROWS))
-        self._update_width()
-        self.verticalScrollBar().setValue(0)
+        super()._update_height()
 
     def _apply_style(self):
         header, alternate, base, handle = LIT if self.lit else NORMAL
@@ -158,7 +156,7 @@ class StorageTable(InfoTable):
     def _update_width(self):
         """Never wider than the button rows: while it scrolls, the Location column
         makes room for the scrollbar."""
-        needs_scroll = self.height() < self.maximumHeight()
+        needs_scroll = self.needs_scroll()
         location = self._widths[self.NAME] - (self.scrollbar_width() if needs_scroll else 0)
         if self.columnWidth(self.NAME) != location:
             self.setColumnWidth(self.NAME, location)
@@ -269,6 +267,7 @@ class StoragePanel(QWidget):
                 item = QTableWidgetItem()
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row, col, item)
+        self.table._font_px = -1  # New items: give them the rows' font size
         self.table._update_height()
 
     def reload_locations(self):

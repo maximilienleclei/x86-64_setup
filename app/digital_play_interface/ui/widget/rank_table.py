@@ -10,6 +10,7 @@ from .info_table import InfoTable
 
 
 class RankingsTable(InfoTable):
+    COMPRESS = True  # Fits all its sources (up to 15) under the hero
     """Table displaying game rankings across all sources.
 
     Columns: Rank, Change, Source (in that order). A game without rankings
@@ -67,5 +68,5 @@ class RankingsTable(InfoTable):
             source_item.setForeground(QColor(get_source_color(ranking.source)))
             self.setItem(row, 2, source_item)
 
-        # Calculate and set fixed height to fit all rows
+        self._font_px = -1  # New items: give them the rows' font size
         self._update_height()

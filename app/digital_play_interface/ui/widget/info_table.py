@@ -5,9 +5,14 @@ enough room, so the detail panel never scrolls. Widens to the right by the
 scrollbar's width only while it scrolls (paired with a gutter in the detail
 panel), so the columns never move. Can take controller/keyboard focus (Up/Down
 scroll it a row at a time). Focused or hovered, it lights up: header like a focused button, rows lighter.
+
+A COMPRESS table (rank, storage) never scrolls: short of room, its rows get
+closer together (down to MIN_ROW_HEIGHT), their text smaller once they're too
+tight for it.
 """
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QSize, pyqtSignal
+from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
 
 _STYLE = """
@@ -39,14 +44,23 @@ LIT = ("rgba(64, 64, 64, 230)", "rgba(64, 64, 64, 196)", "rgba(37, 37, 37, 161)"
 
 CORNER_RADIUS = 4  # Same as the buttons (theme: border-radius: 4px)
 
+# Compressed rows (COMPRESS tables)
+MIN_ROW_HEIGHT = 10
+FONT_PX = 11        # theme
+MIN_FONT_PX = 7
+FONT_MARGIN = 3     # Row height - font size below which the text gets smaller
+
 
 class InfoTable(QTableWidget):
     scrollbar_shown = pyqtSignal(bool)
 
     _MIN_ROWS = 3
+    COMPRESS = False  # Rows get closer together instead of scrolling
 
     def __init__(self, headers: list[str], widths: list[int], parent=None):
         super().__init__(parent)
+        self._row_height = 0      # COMPRESS: rows' natural height (0: Qt's default)
+        self._font_px = FONT_PX   # COMPRESS: the rows' current font size
         self._base_width = sum(widths)
         self._widths = list(widths)
         self._focused = False
@@ -73,6 +87,8 @@ class InfoTable(QTableWidget):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QTableWidget.ScrollMode.ScrollPerPixel)
+        if self.COMPRESS:
+            self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def _setup_header(self):
         """(Re)apply header settings, also after a subclass swaps in its own header."""
@@ -129,12 +145,66 @@ class InfoTable(QTableWidget):
             self._update_width()
             return
 
-        row_height = self.rowHeight(0)
         rows = self.rowCount()
-        self.setMaximumHeight(header_height + row_height * rows)
-        self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS))
+        if self.COMPRESS:
+            self.setMaximumHeight(self._header_space() + self.natural_row_height() * rows)
+            self.setMinimumHeight(self._header_space() + MIN_ROW_HEIGHT * rows)
+            self._fit_rows()
+        else:
+            row_height = self.rowHeight(0)
+            self.setMaximumHeight(header_height + row_height * rows)
+            self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS))
         self._update_width()
         self.verticalScrollBar().setValue(0)
+
+    # --- compressed rows (COMPRESS) ---
+
+    def natural_row_height(self) -> int:
+        return self._row_height or self.verticalHeader().defaultSectionSize()
+
+    def _header_space(self) -> int:
+        header = self.horizontalHeader()
+        return 0 if header.isHidden() else header.height()
+
+    def sizeHint(self) -> QSize:
+        """COMPRESS: all rows at their natural height (the layout may give less)."""
+        hint = super().sizeHint()
+        if self.COMPRESS:
+            hint.setHeight(self.maximumHeight())
+        return hint
+
+    def _fit_rows(self):
+        """Share the height among the rows: natural height when there's room, else
+        as much as each can get (the remainder going to the first ones, so the
+        rows fill the table exactly); text smaller once a row is too tight for it."""
+        rows = self.rowCount()
+        if not rows:
+            return
+        space = self.height() - self._header_space()
+        natural = self.natural_row_height()
+        height = max(MIN_ROW_HEIGHT, min(natural, space // rows))
+        extra = space - height * rows if height < natural else 0
+        header = self.verticalHeader()
+        header.setMinimumSectionSize(1)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        for row in range(rows):
+            size = height + (1 if row < extra else 0)
+            if self.rowHeight(row) != size:
+                self.setRowHeight(row, size)
+        font_px = max(MIN_FONT_PX, min(FONT_PX, height - FONT_MARGIN))
+        if font_px != self._font_px:
+            self._font_px = font_px
+            self._apply_row_font()
+
+    def _apply_row_font(self):
+        """The rows' text at the current size (items set before or after a resize)."""
+        for row in range(self.rowCount()):
+            for col in range(self.columnCount()):
+                item = self.item(row, col)
+                if item is not None:
+                    font = QFont(item.font())
+                    font.setPixelSize(self._font_px)
+                    item.setFont(font)
 
     def set_header_height(self, height: int):
         """E.g. the height of the buttons next to the table."""
@@ -148,10 +218,14 @@ class InfoTable(QTableWidget):
     def scrollbar_width(self) -> int:
         return self.verticalScrollBar().sizeHint().width()
 
+    def needs_scroll(self) -> bool:
+        """COMPRESS tables never scroll (their rows get closer together instead)."""
+        return not self.COMPRESS and self.height() < self.maximumHeight()
+
     def _update_width(self):
         """Widen to the right by the scrollbar's width only while it's needed,
         so the columns stay in place whether or not the table scrolls."""
-        needs_scroll = self.height() < self.maximumHeight()
+        needs_scroll = self.needs_scroll()
         width = self._base_width + (self.scrollbar_width() if needs_scroll else 0)
         if width != self.width():
             self.setFixedWidth(width)
@@ -159,4 +233,6 @@ class InfoTable(QTableWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self.COMPRESS:
+            self._fit_rows()
         self._update_width()
