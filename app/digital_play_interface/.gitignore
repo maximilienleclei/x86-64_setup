@@ -2,4 +2,4 @@ __pycache__/
 art/data/
 play/launch_*.json
 save/data/
-venv/
+venv
