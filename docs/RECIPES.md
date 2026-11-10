@@ -234,11 +234,12 @@ host name inserted, generate it in a step instead (next recipes).
 
 ## Hide an application menu entry
 
-Add `<Filename>name.desktop</Filename>` to
-`home_file/all/.config/menus/applications-merged/arch-setup-hidden.menu`.
-The exclusion must be added **inside every `<Menu>` block** of that file
-(each submenu has its own list). The application stays installed and keeps
-its file associations.
+Add the entry's file name (for example `"org.kde.kwrite.desktop"`) to
+`HIDDEN_MENU_ENTRIES` at the end of `config/apps.py`. The application stays
+installed and keeps its file associations. Both `build.py update` and
+`sync_home_files.py` apply it.
+
+Find the file name with `ls /usr/share/applications | grep -i <name>`.
 
 ## Add a system configuration file
 

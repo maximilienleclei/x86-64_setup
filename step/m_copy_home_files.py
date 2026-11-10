@@ -2,7 +2,7 @@ import logging
 import shlex
 from pathlib import Path
 from util.shell import PROJECT_ROOT, run_cmd, chroot, user_home, HostName
-from util.dot_desktop import remove_uninstalled_desktop_files
+from util.dot_desktop import install_hidden_menu, remove_uninstalled_desktop_files
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,9 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
         run_cmd(f"cp -r {host_home_file}/. {home}/")
 
     _create_configured_xdg_directories(home)
+
+    # Generated from HIDDEN_MENU_ENTRIES in config/apps.py.
+    install_hidden_menu(home)
 
     _remove_obsolete_home_desktop_files(home / ".local/share/applications")
 

@@ -274,3 +274,28 @@ def launcher_packages() -> dict[str, str]:
         for app in APPS
         if app.launcher is not None and app.package is not None
     }
+
+
+#: Packaged menu entries that are hidden from the application menu while the
+#: package stays installed (its file associations and shortcuts keep working).
+#: To hide another entry, add its .desktop file name here.
+HIDDEN_MENU_ENTRIES: tuple[str, ...] = (
+    "cmake-gui.desktop",
+    "org.kde.drkonqi.coredump.gui.desktop",
+    "emacs.desktop",
+    "emacsclient.desktop",
+    "org.kde.plasma.emojier.desktop",
+    "lstopo.desktop",
+    "org.kde.kdeconnect.sms.desktop",
+    "org.kde.plasma-welcome.desktop",
+    "org.kde.kmenuedit.desktop",
+    "org.kde.kwalletmanager.desktop",
+    "kwalletmanager5-kwalletd.desktop",
+    "org.kde.kwrite.desktop",
+    "assistant.desktop",
+    "designer.desktop",
+    "linguist.desktop",
+    "qdbusviewer.desktop",
+    "qv4l2.desktop",
+    "qvidcap.desktop",
+)

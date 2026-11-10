@@ -51,6 +51,26 @@ class HomeFileTests(unittest.TestCase):
 
             self.assertFalse(obsolete.exists())
 
+    def test_hidden_menu_repeats_every_entry_in_every_submenu(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        from config.apps import HIDDEN_MENU_ENTRIES
+        from util.dot_desktop import HIDDEN_MENU_PATH, install_hidden_menu
+        from util.testing import fake_build
+
+        with fake_build() as build:
+            home = build.home("max")
+            home.mkdir(parents=True)
+            install_hidden_menu(home)
+            text = (home / HIDDEN_MENU_PATH).read_text()
+
+        self.assertTrue(text.startswith("<!DOCTYPE Menu"))
+        submenus = ET.fromstring(text[text.index("<Menu>"):]).findall("Menu")
+        self.assertGreaterEqual(len(submenus), 11)
+        for submenu in submenus:
+            hidden = [item.text for item in submenu.findall("Exclude/Filename")]
+            self.assertEqual(hidden, list(HIDDEN_MENU_ENTRIES))
+
 
 if __name__ == "__main__":
     unittest.main()
