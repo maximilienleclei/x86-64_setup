@@ -7,22 +7,40 @@ looks blurry once scaled up - so read every frame and pick a suitable one.
 read_image() may be called from any thread (QImage); the load_pixmap*()
 functions only from the UI thread (QPixmap).
 
-THREADS - why images are only ever read from a file path here, never from a
-QBuffer / QIODevice made in Python: Qt calls such a device back (seek, read...)
-while it holds its image plugin lock, and each call back needs Python's
-interpreter lock (GIL). Another thread that holds the GIL and waits for Qt's
-lock (QImageReader.size(), .imageCount()... don't let go of the GIL) then
-deadlocks with it: the interface hangs for good. A reader on a file path is
-all C++ and never needs the GIL. Image bytes go through a temporary file.
+THREADS - always get a QImageReader from open_reader(), never QImageReader(...)
+directly, and never read from a QBuffer / QIODevice made in Python. Why: a
+reader's first use (whichever of size(), imageCount(), read()... comes first)
+takes a lock inside Qt, and some of those calls keep Python's interpreter lock
+(GIL) while waiting for it. If the thread holding Qt's lock needs the GIL at
+that moment (a Python-made device being called back, a plugin being loaded),
+both wait for each other forever: the interface hangs. open_reader() does that
+first use under one Python lock of our own (waiting for it lets go of the GIL);
+the decoding itself, after it, runs freely in parallel. Image bytes go through
+a temporary file (a reader on a path is all C++).
 """
 
 import math
 import tempfile
+import threading
 
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QImage, QImageReader, QPixmap
 
 from ..theme import SIDEBAR_ICON_SIZE
+
+
+_open_lock = threading.Lock()
+
+
+def open_reader(path: str) -> QImageReader:
+    """A reader on an image file, ready to use from any thread (see THREADS in
+    the module docstring). The format is told from the content (.ico files
+    saved as .png)."""
+    reader = QImageReader(path)
+    reader.setDecideFormatFromContent(True)
+    with _open_lock:
+        reader.canRead()  # Its first use: finds the format's plugin
+    return reader
 
 
 def icon_pixel_size(dpr: float) -> int:
@@ -72,8 +90,7 @@ def read_image(source: str | bytes, min_size: int = 0, max_size: QSize | None = 
             file.write(source)
             file.flush()
             return read_image(file.name, min_size, max_size)
-    reader = QImageReader(source)
-    reader.setDecideFormatFromContent(True)  # .ico files saved as .png
+    reader = open_reader(source)
     if max_size is not None and reader.imageCount() <= 1:
         size = reader.size()
         if size.isValid() and (size.width() > max_size.width() or size.height() > max_size.height()):

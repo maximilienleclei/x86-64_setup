@@ -10,7 +10,7 @@ from enum import Enum, auto
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
-from PyQt6.QtGui import QImage, QImageReader, QPixmap
+from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QWidget, QGridLayout, QFrame, QProgressBar, QTabWidget,
@@ -21,7 +21,7 @@ from library import Game
 from ...input.gamepad import GamepadAction
 from ..scaled_host import take_keys, focus_in_dialog
 from ...interface.background import BackgroundWorker
-from ...interface.image import icon_pixel_size, load_pixmap_from_data
+from ...interface.image import icon_pixel_size, load_pixmap_from_data, open_reader
 from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
@@ -55,8 +55,7 @@ class DownloadsScanThread(BackgroundWorker):
     def run(self):
         items = []
         for path in downloads_images():
-            reader = QImageReader(str(path))
-            reader.setDecideFormatFromContent(True)
+            reader = open_reader(str(path))
             size = reader.size()
             if size.isValid() and (size.width() > THUMB_BOX.width() or size.height() > THUMB_BOX.height()):
                 reader.setScaledSize(size.scaled(THUMB_BOX, Qt.AspectRatioMode.KeepAspectRatio))
