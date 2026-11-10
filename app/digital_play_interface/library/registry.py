@@ -92,7 +92,8 @@ class Game:
         return None
 
 
-GAMES_FILE = Path(__file__).parent / "games.tsv"
+# Lives outside the repo, next to it: consume/play/digital/games.tsv
+GAMES_FILE = Path(__file__).resolve().parent.parent.parent / "games.tsv"
 MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 
 _games: list[Game] | None = None

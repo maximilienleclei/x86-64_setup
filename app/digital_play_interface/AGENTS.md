@@ -17,14 +17,15 @@ IMPORTANT! Update this file whenever:
 ## Codebase Tree
 
 ```
+../games.tsv                             # OUTSIDE the repo (consume/play/digital/games.tsv): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date)
+../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 video_game_interface/
 ├── art/
 │   ├── data/                            # Cached artwork files (hashed filenames, gitignored)
 │   ├── alias.json                       # Title aliases for art lookup
 │   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
 │   └── util.py                          # Fetches and caches artwork from SteamGridDB
-├── library/                             # Game list (games.tsv) and ranking aggregation (merge.json)
-│   ├── games.tsv                        # THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date)
+├── library/                             # Game loading (registry.py) and ranking aggregation (merge.json)
 │   ├── fetch/
 │   │   ├── source/                      # One scraper (.py) + output (.json) per ranking source
 │   │   │                                # NOTE: gamalytic_revenue.json is FROZEN (Gamalytic paywalled revenue; scraper aborts)
