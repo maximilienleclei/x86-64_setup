@@ -3,3 +3,68 @@ Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
 Use a separate Git worktree for each concurrent agent; never share this working directory.
 Make sure to merge your changes into main at the end.
+
+# Working in this repository
+
+This repository builds the complete operating system of four machines
+(`desktop`, `legion`, `macbook`, `deck`) from scratch: packages, system
+configuration, sandboxed applications and the KDE Plasma desktop.
+`sudo python build.py update` rebuilds the system image; the new image is used
+from the next boot.
+
+Read these two files before changing anything non-trivial:
+
+- `docs/RECIPES.md`: step-by-step instructions for the common changes (add a
+  package, add an app, add a service, host-specific settings, ...). **Start
+  here; most tasks are a recipe.**
+- `docs/ARCHITECTURE.md`: how the build and the installed system work.
+
+## Where things are
+
+| Path | What it holds |
+| --- | --- |
+| `config/base.toml`, `config/host/<host>.toml` | Packages, persistent directories, disks. Host files are merged over the base file. |
+| `config/apps.py` | The app registry: launcher commands, app homes, replaced `.desktop` files. |
+| `config/hosts.py` | Host names and host groups used by several steps. |
+| `build.py` | Entry point. Calls the steps in `step/` in alphabetical order. |
+| `step/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
+| `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
+| `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. |
+| `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
+| `package/` | Locally patched packages. |
+| `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
+| `tests/` | Unit tests. `python run_tests.py` runs them. |
+
+## Rules
+
+1. **Do not run `build.py` or `sync_home_files.py` unless the user asks you
+   to.** `build.py install` erases a disk and `build.py update` replaces the
+   system image. Make the change, run the tests, commit, and tell the user
+   which command applies it (see "Apply a change" in `docs/RECIPES.md`).
+2. **Run `python run_tests.py` before every commit.** It needs no root and
+   changes nothing on the machine. All tests must pass.
+3. **Do not edit files outside this repository to change the system** (for
+   example under `/etc` or `~/.config`). The home directory and `/` are
+   rebuilt from this repository; manual edits disappear at the next boot.
+4. **Paths:** inside a step, files of the new system are written with
+   `write_file(build_path("/etc/..."), ...)`. Commands run inside the new
+   system use `chroot("...")` and take normal absolute paths (`/etc/...`,
+   never `/mnt/build/etc/...`).
+5. **A change for one host must not affect the others.** Put host-only
+   packages in `config/host/<host>.toml`, host-only files in
+   `home_file/<host>/`, and host-only code behind a host check in the
+   orchestrator (`step/l_configure_hardware.py`, `step/n_setup_apps.py`,
+   `step/o_configure_session.py`).
+6. **Keep one source of truth.** App lists live in `config/apps.py`, host
+   groups in `config/hosts.py`, packages in the TOML files. Do not copy such a
+   list into a step or a test.
+7. **Tests use `fake_build()`** from `util/testing.py` (example in
+   `docs/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
+   functions to make them testable.
+8. The paths `/home/max` and the user name `max` are hard-coded in `app/*.sh`
+   and several `home_file/` entries. That is intentional; do not parameterize
+   them as part of another change.
+9. `BOOT_SAFETY.md` describes the boot-file transaction
+   (`util/boot_transaction.py`, `step/z_cleanup.py`). Changes to steps `a`-`f`
+   and `z` can make a machine unbootable: keep them minimal and say so
+   explicitly when you make one.

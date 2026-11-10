@@ -1,3 +1,5 @@
+"""Step l: hardware. This function shows which hardware setup runs on which host."""
+
 import step.la_configure_battery as battery
 import step.lb_configure_desktop_io as desktop_io
 import step.lc_configure_keyboard as keyboard

@@ -1,0 +1,334 @@
+# Recipes
+
+Step-by-step instructions for the usual changes. Each recipe lists every file
+to touch. Background: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+After any recipe:
+
+```
+python run_tests.py        # must pass
+git add -A && git commit   # one commit per feature or fix
+```
+
+Then tell the user how to apply it (see [Apply a change](#apply-a-change)).
+Do not run `build.py` yourself.
+
+Contents:
+[Apply a change](#apply-a-change) ·
+[Package](#add-or-remove-a-package) ·
+[Sandboxed app](#add-a-sandboxed-app) ·
+[Remove an app](#remove-an-app) ·
+[Brave web app](#add-a-brave-web-app) ·
+[Home file](#add-or-change-a-file-in-the-home-directory) ·
+[Hide a menu entry](#hide-an-application-menu-entry) ·
+[System file](#add-a-system-configuration-file) ·
+[Service](#add-a-systemd-service) ·
+[Host-specific](#make-something-host-specific) ·
+[Plasma setting](#change-a-kde-plasma-setting) ·
+[Persist a directory](#persist-a-directory-across-reboots) ·
+[Config option](#add-a-configuration-option) ·
+[Host](#add-a-host) ·
+[Test](#write-a-test)
+
+---
+
+## Apply a change
+
+| What changed | Command (run by the user) | Takes effect |
+| --- | --- | --- |
+| Only files under `home_file/` | `sudo python sync_home_files.py` | Immediately (apps may need a restart) |
+| Anything else | `sudo python build.py update` | After the next reboot |
+
+`build.py update` takes a long time and needs network access. The currently
+running system is not modified by it.
+
+To try something on the running system first, the user (or you, when asked)
+may edit the live file with sudo, for example
+`/usr/local/bin/arch-setup-steam`. Such an edit is lost at the next reboot,
+so the repository must receive the same change.
+
+## Add or remove a package
+
+1. Decide where it belongs:
+   - every host: `packages.extra` in `config/base.toml`;
+   - one host: `packages.extra` in `config/host/<host>.toml`;
+   - needed to boot or by paru itself (kernel, firmware, microcode):
+     `packages.core` instead of `extra`.
+2. Add the line, with a short comment saying why:
+   `"ripgrep", # Pi repository searches`
+3. AUR packages go in the same list; paru installs both kinds.
+
+To remove: delete the line, then search for the package name in the whole
+repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that
+`package`, follow [Remove an app](#remove-an-app).
+
+Emulators are different: they live in the ordered lists in
+`config/emulator.toml`, and each host installs the first N entries
+(`retroarch_level` / `emulator_level` in the host file). Append new entries
+where their hardware requirement fits; inserting in the middle shifts what
+weaker hosts install.
+
+## Add a sandboxed app
+
+Example: an app "Foo" from the package `foo-bin` whose binary is
+`/usr/bin/foo`.
+
+1. **Package.** Add `"foo-bin"` as in the previous recipe.
+2. **Launcher script** `app/Foo.sh`. Copy the closest existing script and
+   change the app name and binary:
+   - offline app that needs only display, GPU, audio and input:
+     `app/Cemu.sh` (the simplest script);
+   - app that needs the network, notifications, tray, or opening links:
+     `app/Signal.sh` or `app/ProtonPass.sh`.
+
+   Read the script you copy from top to bottom: everything the app may see
+   is listed explicitly, and anything not bound is invisible to it.
+
+   Keep `app_home="/home/max/app/Foo"`; the sandbox's home directory is that
+   folder, so the app's state persists and stays out of the real home.
+3. **Registry.** Add an entry to `APPS` in `config/apps.py` (keep the list
+   alphabetical):
+
+   ```python
+   App(
+       "Foo",
+       package="foo-bin",
+       wrappers={"arch-setup-foo": "app/Foo.sh"},
+       launcher="Foo",                       # only if not installed on every host
+       vendor_desktop_files=("foo.desktop",),
+   ),
+   ```
+
+   `vendor_desktop_files` are the menu entries shipped by the package; find
+   them with `pacman -Fl foo-bin | grep applications/` (or `pacman -Ql` if it
+   is installed). They are deleted so that only our launcher shows up.
+4. **Menu entry** `home_file/all/.local/share/applications/Foo.desktop`.
+   Copy an existing one (for example `Cemu.desktop`) and set `Name`, `Icon`
+   and `Exec=/usr/local/bin/arch-setup-foo`. Use `home_file/<host>/...`
+   instead of `all` if only one host should show it.
+5. Optional:
+   - start at login: `home_file/all/.config/autostart/foo.desktop`
+     (copy `protonpass.desktop`);
+   - dark theme for a Qt app: `qt_dark_theme=True` in the registry entry;
+   - extra setup (config files, migrations): a function
+     `_setup_foo(username)` in `step/ne_setup_app_data.py`, called from
+     `step/n_setup_apps.py`.
+6. `python run_tests.py`. `tests/test_registry.py` and
+   `tests/test_build_smoke.py` verify that the script exists, the package is
+   listed, and the menu entry points at an installed command.
+
+The tests cannot start the app. Tell the user that the sandbox itself is
+untested until they launch it; a quick manual check is
+`bash app/Foo.sh` on a machine where the package is installed.
+
+## Remove an app
+
+1. Delete its `App(...)` entry in `config/apps.py`.
+2. Delete `app/<Name>.sh` (check with `rg -n '<Name>.sh'` that nothing else
+   uses it).
+3. Delete its files under `home_file/` (`rg -n -i '<name>' home_file`):
+   menu entry, autostart entry, D-Bus service, MIME associations in
+   `home_file/all/.config/mimeapps.list`.
+4. Remove the package from the TOML files.
+5. Remove dedicated code: `rg -n -i '<name>' step util config tests`.
+   Delete its setup function, the call in the orchestrator, and its tests.
+6. `python run_tests.py`.
+
+The app's data in `~/app/<Name>` is persistent and is **not** deleted by a
+rebuild. Mention this to the user instead of deleting it for them.
+
+## Add a Brave web app
+
+Add a `BraveWebApp(...)` to `BRAVE_WEB_APPS` in `util/brave_web_apps.py`:
+
+```python
+BraveWebApp(
+    "example",                 # id: lowercase, used in file names
+    "Example",                 # menu name
+    "What the site is for",    # description
+    "https://example.com/",
+),
+```
+
+Optional fields: `desktop_only=True` (desktop host only), `start_menu=False`
+(installed but hidden from the menu), `icon_url=...` when the automatic
+favicon looks wrong (also raise `icon_revision` to replace a cached icon).
+`tests/test_brave_web_apps.py` lists the expected app ids; add the new id
+there.
+
+## Add or change a file in the home directory
+
+Put the file under `home_file/all/` at the same relative path it should have
+in the home directory (`home_file/all/.config/foo/foo.conf` becomes
+`~/.config/foo/foo.conf`). A file under `home_file/<host>/` is used on that
+host only and overrides the `all` version.
+
+Files are copied as they are: no templating. Executable scripts belong in
+`home_file/*/.local/bin/`.
+
+This only suits files the application does not rewrite. If the application
+modifies its configuration at runtime, or the file needs the user name or
+host name inserted, generate it in a step instead (next recipes).
+
+## Hide an application menu entry
+
+Add `<Filename>name.desktop</Filename>` to
+`home_file/all/.config/menus/applications-merged/arch-setup-hidden.menu`.
+The exclusion must be added **inside every `<Menu>` block** of that file
+(each submenu has its own list). The application stays installed and keeps
+its file associations.
+
+## Add a system configuration file
+
+1. Pick the step by topic: hardware → a `step/l?_*.py` module; desktop
+   session → `step/o?_*.py`; applications → `step/n?_*.py`; general system →
+   `step/j_configure_system.py`.
+2. Add a function and call it from that step's orchestrator
+   (`l_configure_hardware.py`, `n_setup_apps.py`, `o_configure_session.py`):
+
+   ```python
+   from util.shell import build_path, write_file
+
+   def _setup_foo() -> None:
+       """One sentence: what this achieves and why."""
+       write_file(build_path("/etc/foo.d/10-arch-setup.conf"), "key=value\n")
+   ```
+
+   For a larger file, store it under `config/<topic>/` and copy it:
+   `copy_project_file("config/foo/10-arch-setup.conf", build_path("/etc/foo.d/10-arch-setup.conf"))`.
+3. Prefer a drop-in file (`/etc/foo.d/…`, `/etc/systemd/system/x.service.d/…`)
+   over editing a file owned by a package.
+4. Add a test ([Write a test](#write-a-test)).
+
+To run a command in the new system instead, use `chroot("...")` with target
+paths (`/etc/...`, not `/mnt/build/etc/...`).
+
+## Add a systemd service
+
+System service (runs as root, at boot):
+
+```python
+write_file(build_path("/etc/systemd/system/arch-setup-foo.service"), unit_text)
+chroot("systemctl enable arch-setup-foo.service")
+```
+
+User service (runs in the desktop session):
+
+```python
+write_file(build_path("/etc/systemd/user/arch-setup-foo.service"), unit_text)
+enable_unit(
+    build_path("/etc/systemd/user"),
+    "graphical-session.target",        # must equal WantedBy= in the unit
+    "arch-setup-foo.service",
+)
+```
+
+`systemctl --user enable` does not work during the build, hence
+`enable_unit`. Use `graphical-session.target` for anything that needs the
+display; `default.target` starts before the desktop is ready.
+
+Working examples: `step/laa_setup_battery_limits.py` (system),
+`step/ndb_setup_dropbox_autostart.py` (user).
+
+## Make something host-specific
+
+| What | Where |
+| --- | --- |
+| Package | `config/host/<host>.toml` |
+| Home file | `home_file/<host>/...` |
+| A whole setup function | Guard the call in the orchestrator: `if hostname == "legion": ...` in `step/l_configure_hardware.py`, `step/n_setup_apps.py` or `step/o_configure_session.py` |
+| A value inside a function | Pass `hostname` in and branch there, or use a small dict like `_CRITICAL_BATTERY_ACTIONS` in `step/oea_configure_plasma_basics.py` |
+| The same host group in two or more steps | A named set in `config/hosts.py` |
+| A setting that is data, not behaviour (a disk, a display name) | [Add a configuration option](#add-a-configuration-option) |
+
+`tests/test_build_smoke.py` runs every host; it will catch a branch that
+crashes on a host you did not think about.
+
+## Change a KDE Plasma setting
+
+- Plain setting stored in a KDE config file: add a `kwriteconfig6` call to
+  `_setup_plasma_basics` in `step/oea_configure_plasma_basics.py`, next to
+  the similar ones. Find the file/group/key by changing the setting in
+  System Settings and looking at which file under `~/.config` changed.
+- Panel, tray or widget layout: these need a Plasma script. Add a function
+  in the matching `step/oe?_*.py` that writes a new `.js` file into
+  `plasma_updates_dir()` (`util/plasma.py`). Each script runs once per user;
+  to change behaviour later, use a new file name rather than editing a
+  script that has already run.
+- A whole static config file: `home_file/all/.config/<file>` (only if Plasma
+  does not rewrite it).
+
+## Persist a directory across reboots
+
+Add its path to `persisting_dirs` in `config/base.toml` (`~/...` for paths in
+the home directory). Without this, the directory is empty again after every
+reboot. Application state under `~/app/<Name>` is already covered by the
+`~/app` entry.
+
+## Add a configuration option
+
+1. Add the key to `config/base.toml` (default for all hosts) and/or
+   `config/host/<host>.toml`. Top-level keys must appear **before** the first
+   `[section]` in a TOML file.
+2. Add a field with the same name to `Config` in `config/config.py`. Give it
+   a default if not every host sets it.
+3. Pass `config.<name>` to the step that needs it in `build.py` and add the
+   parameter to that step's function (and to `_run_configuration_steps` in
+   `tests/test_build_smoke.py` if the step signature changed).
+
+## Add a host
+
+1. `config/hosts.py`: add the name to `HostName`; add it to the host groups
+   it belongs to.
+2. `config/host/<name>.toml`: copy the most similar host; set `main_disk`,
+   kernel, microcode, firmware and GPU packages.
+3. `config/util.py:detect_hostname`: add a hardware check that identifies the
+   machine (before the final fallback).
+4. `home_file/<name>/`: display configuration and other host-only files.
+5. Search for host checks and decide each one:
+   `rg -n 'hostname (==|!=|in|not in)' step`.
+6. `python run_tests.py`; the registry and smoke tests pick up the new host
+   automatically.
+
+## Write a test
+
+Create `tests/test_<feature>.py`:
+
+```python
+import importlib
+import unittest
+
+from util.testing import fake_build
+
+# Always import step modules this way: `from step import x` can return the
+# step *function* of the same name instead of the module.
+desktop_io = importlib.import_module("step.lb_configure_desktop_io")
+
+
+class FooTests(unittest.TestCase):
+    def test_foo_config_is_installed(self) -> None:
+        with fake_build() as build:
+            desktop_io._setup_foo()
+
+            self.assertIn("key=value", build.read("/etc/foo.d/10-arch-setup.conf"))
+            self.assertEqual(
+                build.chroot_commands,
+                ["systemctl enable arch-setup-foo.service"],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
+
+Inside `fake_build()` nothing touches the real system: files go to a
+temporary directory (`build.path("/etc/x")`, `build.home()`), and commands
+are recorded in `build.commands` / `build.chroot_commands` instead of being
+run. If the function reads a file that a package would have installed,
+create it first with `build.path("/usr/share/...").write_text(...)`.
+
+Run one file with `python run_tests.py foo`.
+
+Test what matters for the feature (the setting is present, the service is
+enabled, the wrong host is unaffected). Do not assert on the source code of a
+step, and do not copy registries such as `config/apps.py` into a test.

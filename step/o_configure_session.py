@@ -1,3 +1,5 @@
+"""Step o: login manager and KDE Plasma session."""
+
 import step.oa_configure_sddm as sddm
 import step.ob_configure_display as display
 import step.oc_configure_plasma_panel as plasma_panel

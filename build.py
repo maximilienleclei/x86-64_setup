@@ -19,7 +19,13 @@ def _is_inside_dropbox(path: Path) -> bool:
 
 
 def _configure_python_runtime() -> None:
-    """Set safe runtime locations before importing the project modules."""
+    """Set safe runtime locations before importing the project modules.
+
+    build.py and sync_home_files.py each carry a copy of this block on
+    purpose: it must run before the first project import, otherwise that
+    import would already write bytecode into the Dropbox-synced checkout.
+    Keep the two copies identical.
+    """
     runtime_root = (
         _ROOT_RUNTIME_ROOT if os.geteuid() == 0 else _USER_RUNTIME_ROOT
     )

@@ -1,0 +1,171 @@
+# Architecture
+
+How the installed system works, how `build.py` produces it, and the code
+conventions that keep the two manageable. For task instructions see
+[RECIPES.md](RECIPES.md).
+
+## 1. The installed system
+
+Every machine has one LUKS-encrypted Btrfs partition with these subvolumes:
+
+| Subvolume | Role |
+| --- | --- |
+| `@clean` | The system image produced by `build.py`. Never booted directly. |
+| `@` | The running root. **Recreated from `@clean` at every boot** (initramfs hook `config/initcpio/impermanence/hook`). |
+| `@persist` | Data that survives reboots. Mounted at `/persist`. |
+| `@storage` | Bulk storage, mounted at `~/mnt/<main disk name>`. |
+| `@build` | Exists only while `build.py` runs; becomes the next `@clean`. |
+
+Consequences that every change must respect:
+
+- **Anything written outside a persisted directory is gone after a reboot.**
+  This includes `/etc`, `/usr`, and most of the home directory (`~/.config`,
+  `~/.local`, ...).
+- **Persisted directories** are listed in `persisting_dirs` in
+  `config/base.toml`. At boot, `mount-persisting-dirs.service` bind-mounts
+  each one from `/persist`. Notable entries: `~/app` (application state),
+  `~/cloud`, `~/Downloads`, `~/.ssh`, NetworkManager connections.
+- **Configuration is not persisted; it is rebuilt.** To change a setting
+  permanently, change this repository and rebuild.
+- **Applications keep their state in `~/app/<Name>`.** Most GUI applications
+  run in a bubblewrap sandbox (`app/<Name>.sh`) whose home directory is
+  `~/app/<Name>`; they cannot see the rest of the home directory.
+
+## 2. The build
+
+```
+sudo python build.py install   # live USB only: ERASES the disk, fresh system
+sudo python build.py update    # running system: build a new @clean
+```
+
+`update` assembles a complete new system in `@build` (mounted at
+`/mnt/build`) while the current system keeps running, then promotes it to
+`@clean` and publishes the new kernel/initramfs to the EFI partition. The
+running system is unchanged until the next reboot. If any step fails, `@clean`
+and the boot files stay as they were ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
+
+`build.py` detects the host (`config/util.py`), loads its configuration
+(`config/loader.py`) and calls the steps in order:
+
+| Step | Module | What it does |
+| --- | --- | --- |
+| a | `a_wipe_partition_format` | (install only) partition, LUKS, Btrfs |
+| b | `b_create_mount_subvolumes` | create `@build`, mount it at `/mnt/build` |
+| c | `c_mount_persisting_dirs` | bind-mount persisted directories into the build; generate the boot-time mount script |
+| d | `d_setup_os_core` (+ `da`-`dd`) | pacman configuration, `pacstrap` of `packages.core` |
+| e | `e_enable_persistence_service` | boot-time persistence services |
+| f | `f_setup_bootloader` | systemd-boot entry, mkinitcpio hooks |
+| g | `g_setup_user` | user account, sudo, SSH key |
+| h | `h_install_packages` (+ `ha`, `hb`) | `packages.extra` via paru (repos + AUR), locally patched packages |
+| i | `i_enable_services` | system services, KWallet |
+| j | `j_configure_system` | hostname, locale, timezone |
+| k | `k_configure_gpu` | GPU environment variables |
+| l | `l_configure_hardware` (+ `la`-`le`) | battery, keyboard, logind, per-host hardware fixes |
+| m | `m_copy_home_files` | copy `home_file/` into the home directory |
+| n | `n_setup_apps` (+ `na`-`nf`) | launcher commands, app services, Brave, Dropbox, app data |
+| o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
+| p | `p_setup_storage` | extra disks in fstab, USB mount rules |
+| q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
+| z | `z_cleanup` | unmount; on success publish boot files and promote `@build` |
+
+Naming: a module with a longer prefix is part of the step with the shorter
+prefix. `step/l_configure_hardware.py` calls functions from `la_`, `lb_`, ...;
+`step/la_configure_battery.py` gathers `laa_` ... `laf_`. The files were split
+to keep each one small; the *orchestrators* (`l_`, `n_`, `o_`) are the place
+to see what runs on which host and in which order.
+
+`sync_home_files.py` is a shortcut that copies only `home_file/` into the
+running home and into `@clean`, without a rebuild.
+
+## 3. Configuration
+
+- `config/base.toml`: settings and packages for every host.
+- `config/host/<host>.toml`: merged over the base file
+  (`config/loader.py:deep_merge`). **Lists are concatenated**, so a host file
+  adds packages to the base lists; scalars are replaced.
+- `config/emulator.toml`: ordered emulator package lists. A host installs a
+  prefix of each list, chosen by `retroarch_level` / `emulator_level`.
+- `config/config.py`: the `Config` dataclass. A new top-level TOML key needs a
+  field here and must be passed to the step that uses it in `build.py`.
+- `config/apps.py`: the **app registry** (see its module docstring). The steps
+  `na`, `ne`, `nf` and `util/dot_desktop.py` derive everything per-app from it.
+- `config/hosts.py`: `HostName`, `HOSTS`, and host groups used by more than
+  one step (`FORTICLIENT_HOSTS`, `TAILSCALE_HOSTS`, `PLASMA_PANEL_OUTPUT`).
+- `config/util.py:detect_hostname`: identifies the machine from its hardware.
+
+Packages are split in two lists: `packages.core` is installed by `pacstrap`
+(step d) and must contain what is needed to boot and to run paru;
+`packages.extra` is installed by paru (step h) and may contain AUR packages.
+
+## 4. Writing step code
+
+Everything a step does to the new system goes through `util/shell.py`:
+
+| Helper | Use |
+| --- | --- |
+| `build_path("/etc/x")` | Host-side `Path` of a file in the new system (`/mnt/build/etc/x`). |
+| `user_home(username)` | Host-side `Path` of the user's home in the new system. |
+| `write_file(path, text, mode=None)` | Write a file (creates parent directories). Use `mode=0o755` for executables. |
+| `copy_project_file("app/X.sh", build_path("/usr/local/bin/x"), mode=0o755)` | Copy a file from this repository. |
+| `chroot("command")` | Run a command as root inside the new system. Aborts the build if it fails. |
+| `chroot_user("command", username)` | Same, as the user. |
+| `run_cmd("command")` | Run a command on the build host (rarely needed in steps g-q). |
+| `remove_path(path, ...)` | Delete files/symlinks if they exist. |
+| `enable_unit(unit_dir, target, unit)` | Enable a systemd unit by creating its `.wants` link. |
+| `PROJECT_ROOT` | This repository. |
+
+Two kinds of paths appear in a step and must not be mixed up:
+
+- **Host-side paths** (`build_path(...)`, `user_home(...)`) for Python file
+  operations: `/mnt/build/home/max/...`.
+- **Target paths** in anything executed by `chroot(...)` and in any file
+  *content*: `/home/max/...`.
+
+Other conventions:
+
+- `systemctl enable` works in the chroot for *system* units. For *user* units
+  use `enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", "x.service")`.
+- Files created by root inside the home directory are chowned to the user at
+  the end of the build (`build.py`), and by step m.
+- Functions that are only called by their orchestrator start with `_`.
+- Long shell/JavaScript payloads are embedded as Python strings in the step
+  that installs them. Inside a normal (non-raw) string, write `\\` for a
+  backslash; inside an f-string, write `{{` and `}}` for braces.
+- Plasma "update scripts" (`util/plasma.py`) run once per user. To change what
+  an existing script does on machines where it already ran, add a script with
+  a new file name.
+
+## 5. Tests
+
+`python run_tests.py` (or `python -m unittest discover -s tests`) runs
+everything in about 20 seconds without root, network or side effects.
+
+- `util/testing.py:fake_build()` gives a test a temporary build root and
+  records every command instead of running it. It works for any step.
+- `tests/test_build_smoke.py` runs steps e-q for all four hosts in a fake
+  build and checks that every launcher points to an installed command.
+- `tests/test_registry.py` checks `config/apps.py` and `config/hosts.py`
+  against the files and package lists.
+- The other files test one feature each, mostly by asserting on the content
+  of generated files and on recorded commands.
+
+Older tests redirect a single module with
+`patch.object(module, "build_path", ...)`. That still works for functions
+defined in that module; new tests should use `fake_build()`.
+
+What the tests cannot check: whether a package exists, whether a command
+succeeds on a real system, whether a sandboxed app starts. Say so when you
+hand over a change that depends on those.
+
+## 6. Other components
+
+- `app/pi/`, `app/pi.sh`: the Pi coding-agent sandbox and its gateway
+  (`app/pi/README.md`).
+- `app/llm/`: local LLM controller, profiles and tuning records
+  (`app/llm/README.md`). The `*_TRIAL.md` / `*-results.json` files are
+  measurement logs, not code.
+- `package/<name>/`: a patch plus helper that rebuilds a repo package with the
+  patch after each upgrade (installed by step h).
+- `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
+- `home_file/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
+  a modified copy of KDE's application launcher.
