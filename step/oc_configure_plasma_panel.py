@@ -1,9 +1,10 @@
 """Plasma panel: keep the taskbar on the right screen and repair it if lost.
 
 * ``oca`` waits for the display layout to settle before plasmashell starts
-* ``ocb`` JavaScript that creates / health-checks the panel
 * ``occ`` the runtime repair command ``arch-setup-plasma-panel``
 * ``ocd`` the user service that runs the repair at login
+
+The installed scripts are in ``config/plasma/``.
 """
 
 from step.oca_configure_plasma_display import _setup_plasma_display_order

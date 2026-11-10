@@ -114,6 +114,16 @@ def remove_path(*paths: Path) -> None:
             path.unlink()
 
 
+def read_project_file(source: str) -> str:
+    """Return the text of a repository file, e.g. "config/plasma/x.sh".
+
+    Use this for the few payloads that need a value filled in before they
+    are written: placeholders look like ``@TARGET_OUTPUT@`` and are replaced
+    with ``.replace("@TARGET_OUTPUT@", value)``.
+    """
+    return (PROJECT_ROOT / source).read_text()
+
+
 def copy_project_file(
     source: str,
     destination: Path | str,
@@ -126,7 +136,7 @@ def copy_project_file(
         destination: Absolute host-side path, normally ``build_path("/...")``.
         mode: Optional file mode (0o755 for anything that must be executable).
     """
-    write_file(destination, (PROJECT_ROOT / source).read_text(), mode=mode)
+    write_file(destination, read_project_file(source), mode=mode)
 
 
 def enable_unit(unit_dir: Path, target: str, unit: str) -> None:
