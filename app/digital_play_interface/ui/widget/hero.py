@@ -6,10 +6,10 @@ devicePixelRatio on pixmaps for sharp rendering.
 
 from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, QPointF, QTimer, pyqtSignal
 from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush, QRegion
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from ..theme import BACKGROUND
-from .window_controls import start_window_move, toggle_maximized
+from .window_controls import start_window_move, toggle_maximized, leave_fullscreen_and_move, host_window
 
 HERO_HEIGHT = 350
 HERO_CLEAR_HEIGHT = 250  # Height before gradient starts
@@ -224,6 +224,7 @@ class HeroBackgroundWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._hero_height = HERO_HEIGHT
+        self._fullscreen_press: QPointF | None = None  # Fullscreen: where a drag may start
 
     def set_hero_height(self, height: int):
         self._hero_height = height
@@ -233,10 +234,28 @@ class HeroBackgroundWidget(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._over_hero(event.position()):
+            if host_window(self).isFullScreen():
+                # Leaves fullscreen only once actually dragged (a click doesn't)
+                self._fullscreen_press = event.position()
+                event.accept()
+                return
             if start_window_move(self):
                 event.accept()
                 return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._fullscreen_press is not None:
+            if (event.position() - self._fullscreen_press).manhattanLength() >= QApplication.startDragDistance():
+                self._fullscreen_press = None
+                leave_fullscreen_and_move(self)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._fullscreen_press = None
+        super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._over_hero(event.position()):

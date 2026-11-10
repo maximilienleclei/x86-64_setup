@@ -4,7 +4,8 @@ WindowControls: minimize / fullscreen / close buttons that float in the
 window's top-right corner (replacing the system title bar). There is no
 maximize button: leaving fullscreen lands in maximized, and the hero handles
 the rest (drag to the screen top to maximize, drag away to restore,
-double-click to toggle).
+double-click to toggle; dragging it while fullscreen leaves fullscreen and
+moves the window the same way).
 
 EdgeResizer: lets the user resize the frameless window by dragging its edges,
 using the compositor's interactive resize (works on Wayland).
@@ -14,7 +15,7 @@ which calls start_window_move() on empty-space drags.
 """
 
 from .scaled_host import host_window
-from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
@@ -74,12 +75,34 @@ def _svg_icon(svg: str) -> QIcon:
 
 
 def start_window_move(widget: QWidget) -> bool:
-    """Begin a compositor-driven move of widget's window. Returns True if started."""
+    """Begin a compositor-driven move of widget's window. Returns True if started.
+    Fullscreen: see leave_fullscreen_and_move()."""
     window = host_window(widget)
     if window.isFullScreen():
         return False
     handle = window.windowHandle()
     return bool(handle and handle.startSystemMove())
+
+
+def leave_fullscreen_and_move(widget: QWidget):
+    """Dragging the hero of a fullscreen window: like dragging a maximized one.
+    Fullscreen is dropped (maximized, as the fullscreen button does) and the
+    compositor's move takes over, which restores the window's normal size as
+    it's dragged away, following the pointer."""
+    window = host_window(widget)
+    if not window.isFullScreen():
+        start_window_move(widget)
+        return
+    window.setWindowState(Qt.WindowState.WindowMaximized)
+
+    def start(tries: int = 10):
+        if not QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
+            return  # Released meanwhile: just leave it maximized
+        handle = window.windowHandle()
+        if window.isFullScreen() or not (handle and handle.startSystemMove()):
+            if tries > 0:  # The compositor hasn't applied the new state yet
+                QTimer.singleShot(20, lambda: start(tries - 1))
+    start()
 
 
 def toggle_maximized(widget: QWidget):
