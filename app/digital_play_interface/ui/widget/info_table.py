@@ -1,89 +1,72 @@
-"""Shared look and behaviour of the detail panel's information tables (rank, backup).
+"""Shared look and behaviour of the detail panel's tables (rank, backup, storage).
 
-Grows up to the height of its content and scrolls internally when there isn't
-enough room, so the detail panel never scrolls. Widens to the right by the
-scrollbar's width only while it scrolls (paired with a gutter in the detail
-panel), so the columns never move. Can take controller/keyboard focus (Up/Down
-scroll it a row at a time). Focused or hovered, it lights up: header like a focused button, rows lighter.
+No title row, no grid, never scrolls: it has a fixed width (its columns') and
+takes the height the layout gives it; short of room, its rows get closer
+together (down to MIN_ROW_HEIGHT), their text smaller once they're too tight
+for it. So the detail panel never needs scrolling.
 
-A COMPRESS table (rank, storage) never scrolls: short of room, its rows get
-closer together (down to MIN_ROW_HEIGHT), their text smaller once they're too
-tight for it. A FILL table (rank) also reaches all the way down, however few its
-rows: they share all its height (no rows: one empty row, see set_empty_row).
+A FILL table (rank, backup) reaches all the way down however few its rows: they
+share all its height (nothing to show: one blank row, see set_empty_row).
+A HIGHLIGHT table (storage) lights up while focused (controller) or hovered.
+
+Subclasses fill the rows (setRowCount, setItem...), then call rows_changed().
 """
 
-from PyQt6.QtCore import Qt, QSize, pyqtSignal
+from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
 
+from ..theme import set_style
+
 _STYLE = """
     QTableWidget::item {{ padding: 0px; margin: 0px; }}
-    QHeaderView {{ background: transparent; }}
-    QHeaderView::section {{ padding: 0px 2px; background-color: {header}; border: none; }}
-    /* Top corners rounded like the buttons */
-    QHeaderView::section:first {{ border-top-left-radius: {radius}px; }}
-    QHeaderView::section:last {{ border-top-right-radius: {radius}px; }}
     QTableWidget, QTableWidget > QWidget {{
         alternate-background-color: {alternate};
         background-color: {base};
     }}
     QTableWidget {{ border: none; border-radius: {radius}px; }}
-    QScrollBar:vertical {{ background: transparent; width: 10px; border: none; }}
-    QScrollBar::handle:vertical {{
-        background-color: {handle}; border-radius: 4px; min-height: 30px; margin: 2px 3px;
-    }}
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 """
-# (header, alternate rows, rows, scrollbar handle): normal, and lit (focused or
-# hovered). Lit: the header takes a focused/hovered secondary button's colour
-# (theme.SECONDARY_BTN_STYLE_FOCUSED, rgba(64, 64, 64, 0.9)); rows and scrollbar
-# lighten too.
-# Rows: both shades between the dark background (#1a1a1a) and the title row
-# (darker than it, still visible against the background), opaque so a bright
-# hero doesn't wash them out.
-NORMAL = ("rgba(48, 48, 48, 240)", "rgb(41, 41, 41)", "rgb(34, 34, 34)", "rgba(150, 150, 150, 140)")
-LIT = ("rgba(64, 64, 64, 240)", "rgb(53, 53, 53)", "rgb(44, 44, 44)", "rgba(213, 213, 213, 161)")
-
+# (alternate rows, rows): normal, and lit (focused or hovered).
+# Both shades between the dark background (#1a1a1a) and a button's (darker than
+# it, still visible against the background), opaque so a bright hero doesn't
+# wash them out.
+NORMAL = ("rgb(41, 41, 41)", "rgb(34, 34, 34)")
+LIT = ("rgb(53, 53, 53)", "rgb(44, 44, 44)")
 
 CORNER_RADIUS = 4  # Same as the buttons (theme: border-radius: 4px)
 
-# Compressed rows (COMPRESS tables)
 MIN_ROW_HEIGHT = 10
 FONT_PX = 11        # theme
 MIN_FONT_PX = 7
 FONT_MARGIN = 3     # Row height - font size below which the text gets smaller
 
+_QWIDGETSIZE_MAX = 16777215
+
 
 class InfoTable(QTableWidget):
-    scrollbar_shown = pyqtSignal(bool)
-
-    _MIN_ROWS = 3
     HIGHLIGHT = True  # Lit when focused or hovered (False: never, e.g. the rank table)
-    COMPRESS = False  # Rows get closer together instead of scrolling
-    FILL = False      # COMPRESS: as tall as there's room for, the rows sharing all of it
+    FILL = False      # As tall as there's room for, the rows sharing all of it
 
-    TITLE_ROW = True  # Column titles shown above the rows
-
-    def __init__(self, headers: list[str], widths: list[int], parent=None):
+    def __init__(self, widths: list[int], parent=None):
+        """widths: of each column, in px (their sum is the table's width)."""
         super().__init__(parent)
-        self._row_height = 0      # COMPRESS: rows' natural height (0: Qt's default)
-        self._font_px = FONT_PX   # COMPRESS: the rows' current font size
+        self._row_height = 0      # Rows' natural height (0: Qt's default)
+        self._font_px = FONT_PX   # The rows' current font size
         self._empty_row = False   # FILL: its one row is just a blank (no content)
+        self._natural_height = 0  # All rows at their natural height
         self._base_width = sum(widths)
         self._widths = list(widths)
         self._focused = False
         self._hovered = False
 
-        self.setColumnCount(len(headers))
-        self.setHorizontalHeaderLabels(headers)
+        self.setColumnCount(len(widths))
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        self.horizontalHeader().setStretchLastSection(False)
         for col, width in enumerate(widths):
             self.setColumnWidth(col, width)
         self.setFixedWidth(self._base_width)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-
-        self._setup_header()
-        self.horizontalHeader().setVisible(self.TITLE_ROW)
+        self.horizontalHeader().setVisible(False)
         self.verticalHeader().setVisible(False)
 
         self.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
@@ -93,98 +76,44 @@ class InfoTable(QTableWidget):
         self.setAlternatingRowColors(True)
         self._apply_style()
 
-        # Scroll vertically inside the table when it doesn't fit
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QTableWidget.ScrollMode.ScrollPerPixel)
-        if self.COMPRESS:
-            self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-    def _setup_header(self):
-        """(Re)apply header settings, also after a subclass swaps in its own header."""
-        header = self.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        header.setStretchLastSection(False)
-        for col in range(self.columnCount()):
-            self.setColumnWidth(col, self._widths[col])
-
-    # --- focus (controller/keyboard) ---
+    # --- highlight (controller/keyboard focus, mouse hover) ---
 
     def set_focused(self, focused: bool):
         if focused != self._focused:
             self._focused = focused
-            self._update_highlight()
+            self._apply_style()
 
     def enterEvent(self, event):
         self._hovered = True
-        self._update_highlight()
+        self._apply_style()
         super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._hovered = False
-        self._update_highlight()
+        self._apply_style()
         super().leaveEvent(event)
 
     @property
     def lit(self) -> bool:
         return self.HIGHLIGHT and (self._focused or self._hovered)
 
-    def _update_highlight(self):
-        self._apply_style()
+    def _style(self) -> str:
+        alternate, base = LIT if self.lit else NORMAL
+        return _STYLE.format(alternate=alternate, base=base, radius=CORNER_RADIUS)
 
     def _apply_style(self):
-        header, alternate, base, handle = LIT if self.lit else NORMAL
-        self.setStyleSheet(_STYLE.format(
-            header=header, alternate=alternate, base=base, handle=handle, radius=CORNER_RADIUS))
+        set_style(self, self._style())
 
-    def scroll_rows(self, delta: int):
-        """Scroll by whole rows (Up/Down while focused)."""
-        if self.rowCount() == 0:
-            return
-        bar = self.verticalScrollBar()
-        bar.setValue(bar.value() + delta * self.rowHeight(0))
+    # --- rows ---
 
-    # --- size ---
-
-    def _update_height(self):
-        """Allow growing up to the full content height; scroll below that.
-        Without rows, just the header is shown."""
-        header_height = self._header_space()
-        if self.rowCount() == 0:
-            self.setFixedHeight(header_height)
-            self._update_width()
-            return
-
-        rows = self.rowCount()
-        if self.COMPRESS:
-            content = self._content_rows()
-            natural = self._header_space() + self.natural_row_height() * content
-            self.setMaximumHeight(16777215 if self.FILL else natural)  # QWIDGETSIZE_MAX
-            self._natural_height = natural
-            self.setMinimumHeight(self._header_space() + MIN_ROW_HEIGHT * content)
-            self._fit_rows()
-        else:
-            row_height = self.rowHeight(0)
-            self.setMaximumHeight(header_height + row_height * rows)
-            self.setMinimumHeight(header_height + row_height * min(rows, self._MIN_ROWS))
-        self._update_width()
-        self.verticalScrollBar().setValue(0)
-
-    # --- compressed rows (COMPRESS) ---
-
-    def natural_row_height(self) -> int:
-        return self._row_height or self.verticalHeader().defaultSectionSize()
-
-    def _header_space(self) -> int:
-        header = self.horizontalHeader()
-        return 0 if header.isHidden() else header.height()
-
-    def sizeHint(self) -> QSize:
-        """COMPRESS: all rows at their natural height (the layout may give less)."""
-        hint = super().sizeHint()
-        if self.COMPRESS:
-            hint.setHeight(getattr(self, "_natural_height", self.minimumHeight()))
-        return hint
+    def rows_changed(self):
+        """Call after filling the rows: sizes the table and its rows for them."""
+        self._font_px = -1  # New items: give them the rows' font size
+        self._update_height()
 
     def set_empty_row(self):
         """FILL, nothing to show: one blank row, as tall as the table (like a single row)."""
@@ -196,23 +125,46 @@ class InfoTable(QTableWidget):
         super().setRowCount(rows)
 
     def has_content(self) -> bool:
-        """Any rows but a blank one (navigation skips empty tables)."""
+        """Any rows but a blank one."""
         return self.rowCount() > 0 and not self._empty_row
 
-    def _content_rows(self) -> int:
-        return self.rowCount()
+    # --- size ---
+
+    def base_width(self) -> int:
+        return self._base_width
+
+    def natural_row_height(self) -> int:
+        return self._row_height or self.verticalHeader().defaultSectionSize()
+
+    def sizeHint(self) -> QSize:
+        """All rows at their natural height (the layout may give less)."""
+        hint = super().sizeHint()
+        hint.setHeight(self._natural_height or self.minimumHeight())
+        return hint
+
+    def _update_height(self):
+        """Height limits for the current rows: from all of them at MIN_ROW_HEIGHT
+        up to their natural height (FILL: no upper limit). No rows: no height."""
+        rows = self.rowCount()
+        if rows == 0:
+            self.setFixedHeight(0)
+            return
+        self._natural_height = self.natural_row_height() * rows
+        self.setMaximumHeight(_QWIDGETSIZE_MAX if self.FILL else self._natural_height)
+        self.setMinimumHeight(MIN_ROW_HEIGHT * rows)
+        self._fit_rows()
+        self.verticalScrollBar().setValue(0)
 
     def _fit_rows(self):
-        """Share the height among the rows: natural height when there's room (FILL:
-        all of it, however tall), else
-        as much as each can get (the remainder going to the first ones, so the
-        rows fill the table exactly); text smaller once a row is too tight for it."""
-        rows = self._content_rows()
-        if not self.rowCount():
+        """Share the height among the rows: their natural height when there's room
+        (FILL: all of it, however tall), else as much as each can get (the
+        remainder going to the first ones, so the rows fill the table exactly);
+        text smaller once a row is too tight for it."""
+        rows = self.rowCount()
+        if not rows:
             return
-        space = self.height() - self._header_space()
-        natural = self.natural_row_height()
-        cap = space if self.FILL else natural  # FILL: rows as tall as it takes to fill it
+        space = self.height()
+        cap = space if self.FILL else self.natural_row_height()
         height = max(MIN_ROW_HEIGHT, min(cap, space // rows))
         extra = space - height * rows if height < cap else 0
         header = self.verticalHeader()
@@ -238,33 +190,6 @@ class InfoTable(QTableWidget):
                     font.setPixelSize(self._font_px)
                     item.setFont(font)
 
-    def set_header_height(self, height: int):
-        """E.g. the height of the buttons next to the table."""
-        self.horizontalHeader().setFixedHeight(height)
-        self._update_height()
-
-    def base_width(self) -> int:
-        """Width without the scrollbar."""
-        return self._base_width
-
-    def scrollbar_width(self) -> int:
-        return self.verticalScrollBar().sizeHint().width()
-
-    def needs_scroll(self) -> bool:
-        """COMPRESS tables never scroll (their rows get closer together instead)."""
-        return not self.COMPRESS and self.height() < self.maximumHeight()
-
-    def _update_width(self):
-        """Widen to the right by the scrollbar's width only while it's needed,
-        so the columns stay in place whether or not the table scrolls."""
-        needs_scroll = self.needs_scroll()
-        width = self._base_width + (self.scrollbar_width() if needs_scroll else 0)
-        if width != self.width():
-            self.setFixedWidth(width)
-            self.scrollbar_shown.emit(needs_scroll)
-
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self.COMPRESS:
-            self._fit_rows()
-        self._update_width()
+        self._fit_rows()

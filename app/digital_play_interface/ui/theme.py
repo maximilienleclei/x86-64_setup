@@ -116,6 +116,14 @@ PLAY_BTN_STYLE_RUNNING = f"""
 """
 
 
+def set_style(widget, style: str):
+    """widget.setStyleSheet(style), unless that's its style already: Qt works out
+    a widget's whole look again on every setStyleSheet, even with the same text.
+    Use this wherever a style is (re)applied on events (focus, hover, new game)."""
+    if widget.styleSheet() != style:
+        widget.setStyleSheet(style)
+
+
 def get_play_button_style(configured: bool) -> str:
     return PLAY_BTN_STYLE if configured else PLAY_BTN_STYLE_DISABLED
 
@@ -440,7 +448,7 @@ def _create_combo_arrow() -> str:
 
 def apply_theme(app):
     """Apply the dark theme to the application."""
-    from PyQt6.QtGui import QPalette, QColor, QFont
+    from PyQt6.QtGui import QPalette, QColor
 
     # Also for text painted outside the stylesheet (e.g. custom-drawn rows)
     font = app.font()

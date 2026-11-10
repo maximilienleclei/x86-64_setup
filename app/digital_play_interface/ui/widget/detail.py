@@ -1,103 +1,51 @@
-"""Game detail panel with hero, rankings, and action buttons."""
+"""Game detail panel: action buttons, storage panel, backup and rank tables,
+over the hero (which the window-wide HeroBackdrop paints behind it).
+
+Layout (one grid, laid out for the 1280x720 reference size, see ScaledHost):
+
+    [Play] [Setup] [Change Art]      | backup table |      | rank table |
+    [Previous Title] [Next Title]    |              |      |            |
+    [ storage panel              ]   |              |      |            |
+
+Controller / keyboard focus moves between the buttons and the storage panel
+(see "controller button focus" below); the tables are information only.
+"""
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject, QTimer
-from PyQt6.QtGui import QPixmap, QIcon, QPainter, QColor
-from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import (
-    QScrollArea, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QToolTip, QSpacerItem, QSizePolicy, QGridLayout,
+    QScrollArea, QVBoxLayout, QHBoxLayout, QPushButton, QSpacerItem, QSizePolicy, QGridLayout,
 )
 
 from art.util import get_logo_position, set_logo_position
 from library import Game
+from play.emulator import uses_setup
+from save.dropbox import SyncStatus
 from ..theme import (
-    TEXT, TEXT_SECONDARY, SECONDARY_BTN_STYLE, get_play_button_style,
-    SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING,
+    SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING,
+    get_play_button_style, set_style,
 )
 from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
-from .rank_table import RankingsTable
+from .icon import (
+    SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, svg_icon,
+)
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
-from .info_table import InfoTable
+from .rank_table import RankingsTable
 from .storage_panel import StoragePanel
-from save.dropbox import SyncStatus
-from play.emulator import uses_setup
 
-
-# Spacing between action buttons, and between the button group / backup / rank table
-BUTTON_SPACING = 6
-BLOCK_SPACING = 6  # Between the buttons, the backup table and the rank table
-
-_ICON_PX = 64
-_ICON_COLOR = "#e0e0e0"
-
-# Lucide Icons (ISC license) - stroke-based SVGs
-_SVG_PLAY = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-    'fill="{c}" stroke="none">'
-    '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 '
-    '.003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>'
-)
-
-_SVG_SETTINGS = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-    'fill="{c}" stroke="none">'
-    '<path fill-rule="evenodd" d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 '
-    '3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 '
-    '2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 '
-    '2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 '
-    '1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 '
-    '6.051a2.34 2.34 0 0 0 3.319-1.915z'
-    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>'
-)
-
-_SVG_PAINTBRUSH = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-    'fill="none" stroke="{c}" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="m14.622 17.897-10.68-2.913"/>'
-    '<path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 '
-    '0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 '
-    '0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 '
-    '2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/>'
-    '<path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 '
-    '0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 '
-    '16.792 16 15"/></svg>'
-)
-
-_SVG_CHEVRON_LEFT = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-    'fill="none" stroke="{c}" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="m15 18-6-6 6-6"/></svg>'
-)
-
-_SVG_CHEVRON_RIGHT = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
-    'fill="none" stroke="{c}" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="m9 18 6-6-6-6"/></svg>'
-)
-
-
-def _svg_to_icon(svg_template: str) -> QIcon:
-    """Render an SVG template string to a QIcon at _ICON_PX resolution."""
-    svg_bytes = svg_template.format(c=_ICON_COLOR).encode()
-    renderer = QSvgRenderer(svg_bytes)
-    pixmap = QPixmap(_ICON_PX, _ICON_PX)
-    pixmap.fill(QColor(0, 0, 0, 0))
-    with QPainter(pixmap) as p:
-        renderer.render(p)
-    return QIcon(pixmap)
-
-
+BUTTON_SPACING = 6  # Between action buttons
+BLOCK_SPACING = 6   # Between the buttons, the backup table and the rank table
+TABLE_GUTTER = 10   # Empty space kept right of the backup and rank tables
+ICON_SIZE = QSize(16, 16)
 
 # Height the buttons and tables need below the hero: what they get in the
 # 1280x720 reference layout (ScaledHost) under a standard 1920x620 hero
 CONTENT_HEIGHT = 720 - round(1280 * 620 / 1920)
+
 
 class _HoverFilter(QObject):
     """Calls back with True/False when the mouse enters/leaves the watched widget.
@@ -178,54 +126,26 @@ class GameDetail(QScrollArea):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(BUTTON_SPACING)
 
-        self.play_btn = QPushButton("Play")
-        self.play_btn.setIconSize(QSize(16, 16))
-        self.play_btn.setIcon(_svg_to_icon(_SVG_PLAY))
-        self.play_btn.clicked.connect(self._on_play_clicked)
+        self.play_btn = self._make_button("Play", SVG_PLAY, self._on_play_clicked)
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet(get_play_button_style(False))
-        self.play_btn.hide()
         self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused or hovered
         self._play_hovered = False
         self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
         self.play_btn.installEventFilter(self._play_hover_filter)
-        btn_row.addWidget(self.play_btn)
-
-        self.setup_btn = QPushButton("Setup")
-        self.setup_btn.setIconSize(QSize(16, 16))
-        self.setup_btn.setIcon(_svg_to_icon(_SVG_SETTINGS))
-        self.setup_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.setup_btn.clicked.connect(self._on_setup_clicked)
-        self.setup_btn.hide()
-        btn_row.addWidget(self.setup_btn)
-
-        self.change_cover_btn = QPushButton("Change Art")
-        self.change_cover_btn.setIconSize(QSize(16, 16))
-        self.change_cover_btn.setIcon(_svg_to_icon(_SVG_PAINTBRUSH))
-        self.change_cover_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.change_cover_btn.clicked.connect(self._on_change_cover_clicked)
-        self.change_cover_btn.hide()
-        btn_row.addWidget(self.change_cover_btn)
+        self.setup_btn = self._make_button("Setup", SVG_SETTINGS, self._on_setup_clicked)
+        self.change_cover_btn = self._make_button("Change Art", SVG_PAINTBRUSH, self._on_change_cover_clicked)
+        for btn in (self.play_btn, self.setup_btn, self.change_cover_btn):
+            btn_row.addWidget(btn)
         btn_row.addStretch()
 
         # Series navigation (games.tsv Follows column), on a second row under the buttons
         series_row = QHBoxLayout()
         series_row.setSpacing(BUTTON_SPACING)
-        self.prev_title_btn = QPushButton("Previous Title")
-        self.prev_title_btn.setIconSize(QSize(16, 16))
-        self.prev_title_btn.setIcon(_svg_to_icon(_SVG_CHEVRON_LEFT))
-        self.prev_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.prev_title_btn.clicked.connect(self._on_prev_title_clicked)
-        self.prev_title_btn.hide()
-        series_row.addWidget(self.prev_title_btn)
-
-        self.next_title_btn = QPushButton("Next Title")
-        self.next_title_btn.setIconSize(QSize(16, 16))
-        self.next_title_btn.setIcon(_svg_to_icon(_SVG_CHEVRON_RIGHT))
+        self.prev_title_btn = self._make_button("Previous Title", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
+        self.next_title_btn = self._make_button("Next Title", SVG_CHEVRON_RIGHT, self._on_next_title_clicked)
         self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
-        self.next_title_btn.setStyleSheet(SECONDARY_BTN_STYLE)
-        self.next_title_btn.clicked.connect(self._on_next_title_clicked)
-        self.next_title_btn.hide()
+        series_row.addWidget(self.prev_title_btn)
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
 
@@ -253,48 +173,35 @@ class GameDetail(QScrollArea):
         self.storage_panel = StoragePanel(span)
         self.storage_panel.hide()
 
-
-
         # Controller focus (see "controller button focus" below)
         self._window_buttons: list[QPushButton] = []  # Minimize/fullscreen/close, added by the window
         # Buttons living outside this panel: btn -> (style, focused_style)
         self._extra_button_styles: dict[QPushButton, tuple[str, str]] = {}
-        self._focused_btn: QPushButton | None = self.play_btn
+        # What has the controller focus: a button, or the storage panel
+        self._focused_btn: QPushButton | StoragePanel | None = self.play_btn
         self._last_main_btn: QPushButton = self.play_btn
         self._buttons_active = False  # Detail panel has controller focus
-        self._table_return_btn: QPushButton | None = None  # Where Left from the backup table goes
 
-        # Rankings
-        self.rankings_table = RankingsTable()
-        # One row, always this layout (sized to fit a 1280px-wide window next to the
-        # sidebar): buttons on the left, the backup table centered, the rank table
-        # far right, all three tops level with Play/Setup/Change Art.
-        # Previous/Next Title sit under the buttons.
-        # A gutter right of each table is given up to its scrollbar when the
-        # table scrolls, so its columns never move.
-        # The Dropbox sync status is the backup table's border colour.
+        # Backup table (its border colour: the Dropbox sync status) and rank
+        # table, each with spare height below it and a gutter on its right
         self.backup_section = BackupSection()
-        # Table titles as tall as the buttons beside them
-        for table in (self.backup_section, self.rankings_table, self.storage_panel):
-            table.set_header_height(self.setup_btn.sizeHint().height())
-        self._gutters: dict[InfoTable, QSpacerItem] = {}
-        self._table_boxes: dict[InfoTable, QHBoxLayout] = {}
+        self.rankings_table = RankingsTable()
+        table_boxes = {}
         for table in (self.backup_section, self.rankings_table):
             column = QVBoxLayout()
             column.setSpacing(0)
             column.addWidget(table, 1)
             column.addStretch()  # Spare height below a short table, not around it
-            gutter = QSpacerItem(table.scrollbar_width(), 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-            self._gutters[table] = gutter
             box = QHBoxLayout()
             box.setSpacing(0)
             box.addLayout(column)
-            box.addSpacerItem(gutter)
-            self._table_boxes[table] = box
-            table.scrollbar_shown.connect(
-                lambda shown, t=table: self._on_table_scrollbar_shown(t, shown)
-            )
+            box.addSpacing(TABLE_GUTTER)
+            table_boxes[table] = box
 
+        # One row, always this layout (sized to fit a 1280px-wide window next to the
+        # sidebar): buttons on the left, the backup table centered, the rank table
+        # far right, all three tops level with Play/Setup/Change Art.
+        # Previous/Next Title sit under the buttons.
         top = Qt.AlignmentFlag.AlignTop
         left = Qt.AlignmentFlag.AlignLeft
         grid = QGridLayout()
@@ -312,19 +219,26 @@ class GameDetail(QScrollArea):
         backup_cell = QHBoxLayout()
         backup_cell.setSpacing(0)
         backup_cell.addSpacerItem(self._backup_lead)
-        backup_cell.addLayout(self._table_boxes[self.backup_section])
+        backup_cell.addLayout(table_boxes[self.backup_section])
         backup_cell.addStretch()
         self._backup_cell = backup_cell
-        self._btn_row = btn_row
-        self._content_layout = content_layout
         grid.addLayout(backup_cell, 0, 1, 3, 1, top)
-        grid.addLayout(self._table_boxes[self.rankings_table], 0, 2, 3, 1, top | Qt.AlignmentFlag.AlignRight)
+        grid.addLayout(table_boxes[self.rankings_table], 0, 2, 3, 1, top | Qt.AlignmentFlag.AlignRight)
         grid.setColumnStretch(1, 1)  # The space between the buttons and the rank table
         grid.setRowStretch(2, 1)     # Tables (and the storage table) grow downwards
-        self._row_grid = grid
         content_layout.addLayout(grid, 1)
 
         content_layout.addStretch()
+
+    def _make_button(self, text: str, svg: str, on_click) -> QPushButton:
+        """A (hidden) secondary button with an icon."""
+        btn = QPushButton(text)
+        btn.setIconSize(ICON_SIZE)
+        btn.setIcon(svg_icon(svg))
+        btn.setStyleSheet(SECONDARY_BTN_STYLE)
+        btn.clicked.connect(on_click)
+        btn.hide()
+        return btn
 
     def _balance_gaps(self):
         """Equal visible gaps Change Art -> backup table -> rank table (the backup
@@ -337,7 +251,7 @@ class GameDetail(QScrollArea):
         rank_left = self.rankings_table.parentWidget().mapTo(
             overlay, self.rankings_table.geometry().topLeft()).x()
         cell_left = self._backup_cell.geometry().x()
-        table = self.backup_section.base_width()  # Without its scrollbar
+        table = self.backup_section.base_width()
         free = rank_left - change_art_right - table
         lead = max(0, change_art_right + round(free / 2) - cell_left)
         if lead != self._backup_lead.sizeHint().width():
@@ -360,12 +274,6 @@ class GameDetail(QScrollArea):
         """The sidebar is everything left of this panel."""
         if self.logo_layer and self._backdrop:
             self.logo_layer.place(self.x(), self.geometry(), self._backdrop.hero_height())
-
-    def _on_table_scrollbar_shown(self, table: InfoTable, shown: bool):
-        """A table's scrollbar takes its gutter's place, so nothing else moves."""
-        width = 0 if shown else table.scrollbar_width()
-        self._gutters[table].changeSize(width, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
-        self._table_boxes[table].invalidate()
 
     def set_backdrop(self, backdrop: HeroBackdrop):
         """Hero is drawn by a window-wide backdrop behind this panel."""
@@ -441,7 +349,7 @@ class GameDetail(QScrollArea):
         self.play_btn.setText("Playing" if running else "Play")
         self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
-            self.play_btn.setStyleSheet(self._play_style())
+            set_style(self.play_btn, self._play_style())
         self._ensure_focus_valid()
         self._update_button_highlight()
 
@@ -501,23 +409,25 @@ class GameDetail(QScrollArea):
 
     # --- controller button focus ---
     #
-    # Three rows of buttons, then the backup and rank tables to their right:
+    # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Setup  Change Art
     #   series:  Previous Title  Next Title
-    # Up from main -> Minimize; down from the window row -> rank table (backup if no
-    # rankings; Change Art if neither); Up at the top of a table -> Minimize.
-    # Down from Play/Setup -> Previous Title (else Next Title); from Change Art ->
-    # Next Title (else Previous Title); greyed-out titles are skipped.
-    # Up from Previous Title -> Play, from Next Title -> Change Art.
-    # Up from the top of the rank table -> Close (the backup table -> Minimize).
-    # Left from the leftmost button of any row -> back to the game list (from Minimize:
-    # to its search box; Right from the search box / filter comes back to Minimize).
+    #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
+    # Left / Right: along the row; Left from the leftmost button of any row -> back
+    #   to the game list (from Minimize: to its search box; Right from the search
+    #   box / filter comes back to Minimize).
+    # Down: window row -> Change Art; Play/Setup -> Previous Title (else Next Title);
+    #   Change Art -> Next Title (else Previous Title); series row (or the main row
+    #   when both titles are greyed out) -> storage panel.
+    # Up: storage panel's top row -> series row (else main row); Previous Title ->
+    #   Play; Next Title -> Change Art; main row -> Minimize.
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
-    # with Play greyed out, Setup takes its place (Change Art when Setup is greyed
-    # out too: emulated games have no Setup).
-    # Right from the last main/series button -> backup table -> rank table; Up/Down
-    # scroll the focused table; Left goes back (rank -> backup -> that button).
+    #   with Play greyed out, Setup takes its place (Change Art when Setup is greyed
+    #   out too: emulated games have no Setup).
+    # The backup and rank tables are never focused (information only).
+    #
+    # self._focused_btn is the focused button, or self.storage_panel.
 
     def add_nav_button(self, btn: QPushButton, style: str, focused_style: str):
         """Add an external button to the window row (top-right corner)."""
@@ -526,6 +436,7 @@ class GameDetail(QScrollArea):
         btn.setStyleSheet(style)
 
     def _rows(self) -> tuple[list[QPushButton], list[QPushButton], list[QPushButton]]:
+        """(window, main, series) rows: their buttons that can take the focus."""
         window = [b for b in self._window_buttons if b.isVisible()]
         main = [b for b in self._main_buttons() if b.isVisible() and b.isEnabled()]
         series = [b for b in (self.prev_title_btn, self.next_title_btn) if b.isVisible() and b.isEnabled()]
@@ -546,6 +457,9 @@ class GameDetail(QScrollArea):
             self.prev_title_btn, self.next_title_btn, *self._window_buttons,
         ]
 
+    def _in_storage_panel(self) -> bool:
+        return self._focused_btn is self.storage_panel
+
     def window_row_focused(self) -> bool:
         return self._focused_btn in self._window_buttons
 
@@ -557,32 +471,28 @@ class GameDetail(QScrollArea):
         self._set_focus_button(window[0])
         return True
 
-    def _tables(self) -> list[InfoTable]:
-        """Focusable tables: none (the backup and rank tables are information only)."""
-        return []
-
     def _set_focus_button(self, btn):
-        """Focus a button or a table."""
+        """Focus a button or the storage panel."""
         self._focused_btn = btn
         if btn in self._main_buttons():
             self._last_main_btn = btn
         self._update_button_highlight()
 
     def _update_button_highlight(self):
-        self.storage_panel.set_focused(self._focused_btn is self.storage_panel and self._buttons_active)
+        self.storage_panel.set_focused(self._in_storage_panel() and self._buttons_active)
         for btn in self._all_buttons():
             focused = btn is self._focused_btn and self._buttons_active
             if btn in self._extra_button_styles:
                 style, focused_style = self._extra_button_styles[btn]
-                btn.setStyleSheet(focused_style if focused else style)
+                set_style(btn, focused_style if focused else style)
             elif btn is self.play_btn:
                 if (focused or self._play_hovered) and self._game_playable:
                     self._play_glow.start()  # Animates the button's style itself
                 else:
                     self._play_glow.stop()
-                    btn.setStyleSheet(self._play_style())
+                    set_style(btn, self._play_style())
             else:
-                btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
+                set_style(btn, SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
 
     def _clear_button_highlight(self):
         saved, self._buttons_active = self._buttons_active, False
@@ -595,6 +505,10 @@ class GameDetail(QScrollArea):
             if btn.isEnabled():
                 return btn
         return self.change_cover_btn
+
+    def _last_or_first_main_button(self) -> QPushButton:
+        """The main row button last focused, if it can still be."""
+        return self._last_main_btn if self._last_main_btn.isEnabled() else self._first_main_button()
 
     def reset_button_focus(self):
         self._buttons_active = True
@@ -609,71 +523,32 @@ class GameDetail(QScrollArea):
     def _ensure_focus_valid(self):
         """Don't sit on a button that got greyed out (new game, install state changed)."""
         btn = self._focused_btn
-        if btn is self.storage_panel:
-            if not self.storage_panel.is_active():  # New game isn't a Windows one
+        if self._in_storage_panel():
+            if not self.storage_panel.is_active():  # New game has no storage panel
                 self._set_focus_button(self._first_main_button())
-            return
-        if isinstance(btn, InfoTable):
-            if btn not in self._tables():  # New game without rankings
-                tables = self._tables()
-                self._set_focus_button(tables[0] if tables else self._first_main_button())
-            return
-        if btn in (self.prev_title_btn, self.next_title_btn) and not btn.isEnabled():
+        elif btn in (self.prev_title_btn, self.next_title_btn) and not btn.isEnabled():
             _, _, series = self._rows()
-            last_main = self._last_main_btn if self._last_main_btn.isEnabled() else self._first_main_button()
-            self._set_focus_button(series[0] if series else last_main)
+            self._set_focus_button(series[0] if series else self._last_or_first_main_button())
         elif btn in (self.play_btn, self.setup_btn) and not btn.isEnabled():
             self._set_focus_button(self._first_main_button())
 
     def focus_next_button(self) -> bool:
         """Move focus right. Returns False if already at the end."""
-        tables = self._tables()
-        if self._focused_btn is self.storage_panel:
-            if self.storage_panel.nav_right():
-                return True
-            if tables:
-                self._table_return_btn = self.storage_panel  # Left from the backup table comes back
-                self._set_focus_button(tables[0])
+        if self._in_storage_panel():
+            self.storage_panel.nav_right()
             return True
-        if isinstance(self._focused_btn, InfoTable):
-            i = tables.index(self._focused_btn) if self._focused_btn in tables else len(tables)
-            if i + 1 < len(tables):
-                self._set_focus_button(tables[i + 1])
-                return True
-            return False
-        window, main, series = self._rows()
         row = self._row_of(self._focused_btn)
         i = row.index(self._focused_btn) if self._focused_btn in row else -1
-        if i < 0:
-            return False
-        if i < len(row) - 1:
+        if 0 <= i < len(row) - 1:
             self._set_focus_button(row[i + 1])
-            return True
-        if self._focused_btn in main + series and tables:
-            self._table_return_btn = self._focused_btn  # Left from the backup table comes back here
-            self._set_focus_button(tables[0])
             return True
         return False
 
     def focus_prev_button(self) -> bool:
         """Move focus left within the row. Returns False (-> game list) at the left edge
         of a row."""
-        if self._focused_btn is self.storage_panel:
+        if self._in_storage_panel():
             return self.storage_panel.nav_left()
-        if isinstance(self._focused_btn, InfoTable):
-            tables = self._tables()
-            i = tables.index(self._focused_btn) if self._focused_btn in tables else 0
-            if i > 0:
-                self._set_focus_button(tables[i - 1])
-            else:
-                back = self._table_return_btn
-                if back is None or not back.isVisible() or not back.isEnabled():
-                    back = self.change_cover_btn
-                elif back is self.storage_panel and not self.storage_panel.is_active():
-                    back = self.change_cover_btn
-                self._set_focus_button(back)
-            return True
-        window, _, _ = self._rows()
         row = self._row_of(self._focused_btn)
         i = row.index(self._focused_btn) if self._focused_btn in row else -1
         if i > 0:
@@ -681,16 +556,12 @@ class GameDetail(QScrollArea):
             return True
         return False  # Left edge of any row (incl. Minimize): back to the game list
 
-    def activate_focused_button(self):
-        if self._focused_btn is self.storage_panel:
+    def activate_focused(self):
+        """A / Enter: press the focused button."""
+        if self._in_storage_panel():
             self.storage_panel.activate()
-            return
-        if isinstance(self._focused_btn, InfoTable):
-            return  # Information only
-        if self._focused_btn is not None and self._focused_btn.isVisible():
+        elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
-
-    # --- detail zone navigation (UP/DOWN) ---
 
     def _series_target(self, prefer_next: bool) -> QPushButton | None:
         order = (self.next_title_btn, self.prev_title_btn) if prefer_next else (self.prev_title_btn, self.next_title_btn)
@@ -702,17 +573,14 @@ class GameDetail(QScrollArea):
     def handle_back(self) -> bool:
         """B / Escape inside the storage panel (leave its buttons, stop picking a
         destination). False: not handled (back to the game list)."""
-        if self._focused_btn is self.storage_panel and self._buttons_active:
+        if self._in_storage_panel() and self._buttons_active:
             return self.storage_panel.back()
         return False
 
     def focus_down(self) -> bool:
-        """Window row -> main row -> series row -> storage. In a table: scroll down a row."""
-        if self._focused_btn is self.storage_panel:
+        """Window row -> main row -> series row -> storage panel."""
+        if self._in_storage_panel():
             return self.storage_panel.nav_down()
-        if isinstance(self._focused_btn, InfoTable):
-            self._focused_btn.scroll_rows(1)
-            return True
         window, main, series = self._rows()
         btn = self._focused_btn
         if btn in window:
@@ -732,23 +600,14 @@ class GameDetail(QScrollArea):
         return False
 
     def focus_up(self) -> bool:
-        """Storage -> series row -> main row -> window row. In a table: scroll up a row."""
+        """Storage panel -> series row -> main row -> window row."""
         window, main, series = self._rows()
-        if self._focused_btn is self.storage_panel:
+        btn = self._focused_btn
+        if self._in_storage_panel():
             if not self.storage_panel.nav_up():
                 # Top row: up to the series row (else the main row)
-                self._set_focus_button(series[0] if series else self._last_main_btn
-                                       if self._last_main_btn.isEnabled() else self._first_main_button())
-            return True
-        if isinstance(self._focused_btn, InfoTable):
-            table = self._focused_btn
-            if table.verticalScrollBar().value() > 0:
-                table.scroll_rows(-1)
-            elif window:
-                self._set_focus_button(window[0])  # Already at the top: up to the window buttons
-            return True
-        btn = self._focused_btn
-        if btn is self.prev_title_btn:
+                self._set_focus_button(series[0] if series else self._last_or_first_main_button())
+        elif btn is self.prev_title_btn:
             self._set_focus_button(self._first_main_button())
         elif btn is self.next_title_btn:
             self._set_focus_button(self.change_cover_btn)
@@ -757,7 +616,3 @@ class GameDetail(QScrollArea):
         else:
             return False
         return True
-
-    def activate_focused(self):
-        """Activate the focused button."""
-        self.activate_focused_button()

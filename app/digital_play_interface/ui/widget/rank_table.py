@@ -10,25 +10,25 @@ from .info_table import InfoTable
 
 
 class RankingsTable(InfoTable):
-    HIGHLIGHT = False  # Information only: never focused (controller) nor lit (hover)
-    COMPRESS = True  # Fits all its sources (up to 15) under the hero
-    FILL = True      # Always reaches down as far: its rows share all its height
-    TITLE_ROW = False  # No column titles: the rows speak for themselves
     """Table displaying game rankings across all sources.
 
-    Columns (no title row): Rank, Change, Source (in that order). The rows share the table's
+    Columns: Rank, Change, Source (in that order). The rows share the table's
     whole height, down to the bottom (a game without rankings: one blank row).
     """
 
+    HIGHLIGHT = False  # Information only: never focused (controller) nor lit (hover)
+    FILL = True        # Always reaches down to the bottom: its rows share all its height
+
     def __init__(self, parent=None):
-        super().__init__(["Rank", "±", "Source"], [35, 30, 145], parent)
+        super().__init__([35, 30, 145], parent)
+        self._update_height()
 
     def set_game(self, game: Game | None):
         self.setRowCount(0)
 
         if not game or not game.rankings:
             self.set_empty_row()
-            self._update_height()
+            self.rows_changed()
             return
 
         # Sort by rank, putting fallen-off games (-1) at the bottom
@@ -72,5 +72,4 @@ class RankingsTable(InfoTable):
             source_item.setForeground(QColor(get_source_color(ranking.source)))
             self.setItem(row, 2, source_item)
 
-        self._font_px = -1  # New items: give them the rows' font size
-        self._update_height()
+        self.rows_changed()

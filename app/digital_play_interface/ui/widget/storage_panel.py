@@ -41,9 +41,9 @@ from play.config import get_install_locations
 from ..interface.storage import StorageService, Job
 from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS,
-    SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED,
+    SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, set_style,
 )
-from .info_table import InfoTable, NORMAL, LIT, CORNER_RADIUS, _STYLE as _TABLE_STYLE
+from .info_table import InfoTable
 
 SPACING = 6        # Between the table, the buttons and the job line (= BUTTON_SPACING)
 ROW_HEIGHT = 20  # 8 locations + the button row fit under the series row at 720p
@@ -121,49 +121,24 @@ class SpaceBar(QWidget):
 
 
 class StorageTable(InfoTable):
-    """The locations. Selection follows the panel's selected row. Rows get closer
-    together when short of room (COMPRESS), never scrolling."""
+    """The locations. Selection follows the panel's selected row."""
 
-    COMPRESS = True
-
-    COLUMNS = ["Location", "Space", "Free", "Game"]  # Header hidden
-    NAME, BAR, FREE, SIZE = range(4)
+    NAME, BAR, FREE, SIZE = range(4)  # Columns: location, space bar, free space, this game's size
 
     def __init__(self, width: int, parent=None):
-        fixed = [0, 60, 62, 62]
-        fixed[self.NAME] = width - sum(fixed)  # Location takes the rest
-        super().__init__(self.COLUMNS, fixed, parent)
+        widths = [0, 60, 62, 62]
+        widths[self.NAME] = width - sum(widths)  # Location takes the rest
+        super().__init__(widths, parent)
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._row_height = ROW_HEIGHT
         self.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.setAlternatingRowColors(False)
-        self.horizontalHeader().hide()  # No title row: the columns speak for themselves
         self._update_height()
 
-    def _update_height(self):
-        """Up to all rows at their natural height (no header), closer together below that."""
-        if self.rowCount() == 0:
-            self.setFixedHeight(0)
-            return
-        super()._update_height()
-
-    def _apply_style(self):
-        header, alternate, base, handle = LIT if self.lit else NORMAL
+    def _style(self) -> str:
         selected = _SELECTED_LIT if self.lit else _SELECTED
-        self.setStyleSheet(_TABLE_STYLE.format(
-            header=header, alternate=alternate, base=base, handle=handle, radius=CORNER_RADIUS,
-        ) + f"QTableWidget::item:selected {{ background-color: {selected}; }}")
-
-    def _update_width(self):
-        """Never wider than the button rows: while it scrolls, the Location column
-        makes room for the scrollbar."""
-        needs_scroll = self.needs_scroll()
-        location = self._widths[self.NAME] - (self.scrollbar_width() if needs_scroll else 0)
-        if self.columnWidth(self.NAME) != location:
-            self.setColumnWidth(self.NAME, location)
-        if self.width() != self._base_width:
-            self.setFixedWidth(self._base_width)
+        return super()._style() + f"QTableWidget::item:selected {{ background-color: {selected}; }}"
 
 
 class _Nav(Enum):
@@ -255,9 +230,6 @@ class StoragePanel(QWidget):
         service.progress.connect(self._on_job_progress)
         service.finished.connect(self._on_job_finished)
 
-    def set_header_height(self, height: int):
-        """Like the other tables (GameDetail), but this one has no title row."""
-
     def _build_rows(self):
         T = StorageTable
         self.table.setRowCount(len(self._locations))
@@ -273,8 +245,7 @@ class StoragePanel(QWidget):
                 item = QTableWidgetItem()
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row, col, item)
-        self.table._font_px = -1  # New items: give them the rows' font size
-        self.table._update_height()
+        self.table.rows_changed()
 
     def _platform_locations(self, platform: str) -> list:
         if platform not in self._locations_by_platform:
@@ -594,9 +565,9 @@ class StoragePanel(QWidget):
             focused_btn = self.cancel_job_btn
         for btn in self._buttons + [self.cancel_job_btn]:
             if btn is self._confirm_delete:
-                btn.setStyleSheet(_DANGER_STYLE)
+                set_style(btn, _DANGER_STYLE)
             else:
-                btn.setStyleSheet(SECONDARY_BTN_STYLE_FOCUSED if btn is focused_btn else SECONDARY_BTN_STYLE)
+                set_style(btn, SECONDARY_BTN_STYLE_FOCUSED if btn is focused_btn else SECONDARY_BTN_STYLE)
         self.table.set_focused(self._focused and self._nav == _Nav.ROWS)
 
     def _set_nav(self, nav: _Nav, index: int = 0):

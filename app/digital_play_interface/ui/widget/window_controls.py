@@ -14,10 +14,10 @@ Moving the window is handled by the hero area (see HeroBackgroundWidget),
 which calls start_window_move() on empty-space drags.
 """
 
+from .icon import SVG_ENTER_FULLSCREEN, SVG_EXIT_FULLSCREEN, svg_icon
 from .scaled_host import host_window
 from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
 
 BUTTON_SIZE = 28
@@ -49,29 +49,7 @@ def _styles(hover="rgba(255, 255, 255, 45)", pressed="rgba(255, 255, 255, 70)", 
 BTN_STYLE, BTN_STYLE_FOCUSED = _styles()
 CLOSE_BTN_STYLE, CLOSE_BTN_STYLE_FOCUSED = _styles(hover="#c42b1c", pressed="#a32517")
 
-# Lucide icons (ISC license): corners pointing out = enter, in = exit
-_SVG_ENTER_FULLSCREEN = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-    'stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/>'
-    '<path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>'
-)
-_SVG_EXIT_FULLSCREEN = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
-    'stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/>'
-    '<path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'
-)
 _ICON_LOGICAL = 16
-_ICON_RENDER_PX = 64  # Rendered large; Qt downsamples per screen scale
-
-
-def _svg_icon(svg: str) -> QIcon:
-    pixmap = QPixmap(_ICON_RENDER_PX, _ICON_RENDER_PX)
-    pixmap.fill(QColor(0, 0, 0, 0))
-    with QPainter(pixmap) as p:
-        QSvgRenderer(svg.encode()).render(p)
-    return QIcon(pixmap)
 
 
 def start_window_move(widget: QWidget) -> bool:
@@ -129,8 +107,8 @@ class WindowControls(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(BUTTON_SPACING)
 
-        self._icon_enter = _svg_icon(_SVG_ENTER_FULLSCREEN)
-        self._icon_exit = _svg_icon(_SVG_EXIT_FULLSCREEN)
+        self._icon_enter = svg_icon(SVG_ENTER_FULLSCREEN, "white")
+        self._icon_exit = svg_icon(SVG_EXIT_FULLSCREEN, "white")
         self.minimize_button = self._make("–", "Minimize", self.minimize_requested)
         self.fullscreen_button = self._make("", "", self.fullscreen_requested)
         self.fullscreen_button.setIconSize(QSize(_ICON_LOGICAL, _ICON_LOGICAL))

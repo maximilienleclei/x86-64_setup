@@ -9,7 +9,7 @@ HiDPI: pixmaps are scaled to physical pixels (devicePixelRatio set on them).
 """
 
 from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, QPointF, QTimer, pyqtSignal
-from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QBrush, QRegion
+from PyQt6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QRegion
 from PyQt6.QtWidgets import QApplication, QWidget
 
 from ..theme import BACKGROUND

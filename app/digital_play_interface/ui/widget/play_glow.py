@@ -9,7 +9,7 @@ from PyQt6.QtCore import QEasingCurve, QEvent, QObject, QRectF, Qt, QVariantAnim
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QPushButton, QWidget
 
-from ..theme import PLAY_BUTTON_GREEN_HOVER
+from ..theme import PLAY_BUTTON_GREEN_HOVER, set_style
 
 GLOW_COLOR = (76, 255, 110)      # RGB of the glow
 GLOW_PULSE_MS = 1400             # One breath in and out
@@ -158,4 +158,4 @@ class PlayButtonGlow(QObject):
 
     def _on_sheen(self, pos):
         if self._effect is not None:
-            self._button.setStyleSheet(sheen_style(float(pos)))
+            set_style(self._button, sheen_style(float(pos)))  # (The same during the pause between sweeps)

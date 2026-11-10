@@ -5,9 +5,9 @@ import os
 import subprocess
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QEvent, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
-from PyQt6.QtWidgets import QMainWindow, QWidget, QHBoxLayout, QMessageBox
+from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
 from play.config import (
