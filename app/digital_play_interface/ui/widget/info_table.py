@@ -39,10 +39,11 @@ _STYLE = """
 # hovered). Lit: the header takes a focused/hovered secondary button's colour
 # (theme.SECONDARY_BTN_STYLE_FOCUSED, rgba(64, 64, 64, 0.9)); rows and scrollbar
 # lighten too.
-# Rows: both shades clearly lighter than the dark background (#1a1a1a-ish) and
-# apart from each other, nearly opaque so a bright hero doesn't wash them out.
-NORMAL = ("rgba(45, 45, 45, 200)", "rgba(58, 58, 58, 225)", "rgba(40, 40, 40, 225)", "rgba(150, 150, 150, 140)")
-LIT = ("rgba(64, 64, 64, 230)", "rgba(74, 74, 74, 240)", "rgba(54, 54, 54, 240)", "rgba(213, 213, 213, 161)")
+# Rows: both shades between the dark background (#1a1a1a) and the title row
+# (darker than it, still visible against the background), opaque so a bright
+# hero doesn't wash them out.
+NORMAL = ("rgba(48, 48, 48, 240)", "rgb(41, 41, 41)", "rgb(34, 34, 34)", "rgba(150, 150, 150, 140)")
+LIT = ("rgba(64, 64, 64, 240)", "rgb(53, 53, 53)", "rgb(44, 44, 44)", "rgba(213, 213, 213, 161)")
 
 
 CORNER_RADIUS = 4  # Same as the buttons (theme: border-radius: 4px)

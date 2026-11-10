@@ -49,8 +49,8 @@ MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
-_SELECTED = "rgba(72, 72, 72, 235)"
-_SELECTED_LIT = "rgba(96, 96, 96, 245)"
+_SELECTED = "rgb(58, 58, 58)"
+_SELECTED_LIT = "rgb(78, 78, 78)"
 
 _DANGER_STYLE = """
     QPushButton {
