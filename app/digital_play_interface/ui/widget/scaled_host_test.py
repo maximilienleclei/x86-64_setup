@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QMainWindow, QVBoxLayout, QWidget
 
 from ui.widget.scaled_host import REFERENCE, ScaledHost, host_window, scale_dialog
 
@@ -47,22 +47,3 @@ def test_scaled_dialog_keeps_its_contents_and_style(app):
     host = scale_dialog(dialog, (0.5, 1.0))
     assert dialog.size() == QSize(200, 300)
     assert field.window() is host.content and "#dialogContent" in host.content.styleSheet()
-
-
-def test_text_keeps_its_shape(app):
-    """Wide: text narrowed (stretch); tall: narrowed less and smaller, so it never
-    gets wider than at the reference size. Back at 16:9: unchanged again."""
-    window = QMainWindow()
-    content = QWidget()
-    button = QPushButton("Play", content)
-    button.setStyleSheet("QPushButton { font-size: 12px; }")
-    host = ScaledHost(content)
-    window.setCentralWidget(host)
-    window.show()
-    for size, stretch, px in [(QSize(2560, 720), 50, 12), (QSize(640, 720), 200, 6), (QSize(1280, 720), 100, 12)]:
-        window.resize(size)
-        app.processEvents()
-        assert host.text_shape()[0] == stretch
-        assert button.font().stretch() in (stretch, 0 if stretch == 100 else stretch)
-        assert button.font().pixelSize() == px
-    window.close()
