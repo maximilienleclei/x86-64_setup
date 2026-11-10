@@ -9,7 +9,7 @@ scroll it a row at a time). Focused or hovered, it lights up: header like a focu
 A COMPRESS table (rank, storage) never scrolls: short of room, its rows get
 closer together (down to MIN_ROW_HEIGHT), their text smaller once they're too
 tight for it. A FILL table (rank) also reaches all the way down, however few its
-rows: an empty last row takes the room they leave.
+rows: they share all its height (no rows: one empty row, see set_empty_row).
 """
 
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
@@ -57,12 +57,13 @@ class InfoTable(QTableWidget):
 
     _MIN_ROWS = 3
     COMPRESS = False  # Rows get closer together instead of scrolling
-    FILL = False      # COMPRESS: as tall as there's room for, an empty last row filling it
+    FILL = False      # COMPRESS: as tall as there's room for, the rows sharing all of it
 
     def __init__(self, headers: list[str], widths: list[int], parent=None):
         super().__init__(parent)
         self._row_height = 0      # COMPRESS: rows' natural height (0: Qt's default)
         self._font_px = FONT_PX   # COMPRESS: the rows' current font size
+        self._empty_row = False   # FILL: its one row is just a blank (no content)
         self._base_width = sum(widths)
         self._widths = list(widths)
         self._focused = False
@@ -178,16 +179,25 @@ class InfoTable(QTableWidget):
             hint.setHeight(getattr(self, "_natural_height", self.minimumHeight()))
         return hint
 
+    def set_empty_row(self):
+        """FILL, nothing to show: one blank row, as tall as the table (like a single row)."""
+        self.setRowCount(1)
+        self._empty_row = True
+
+    def setRowCount(self, rows: int):
+        self._empty_row = False
+        super().setRowCount(rows)
+
     def has_content(self) -> bool:
-        """Any rows but the FILL table's empty one (navigation skips empty tables)."""
-        return self._content_rows() > 0
+        """Any rows but a blank one (navigation skips empty tables)."""
+        return self.rowCount() > 0 and not self._empty_row
 
     def _content_rows(self) -> int:
-        """Rows but the FILL table's empty last one."""
-        return max(0, self.rowCount() - 1) if self.FILL else self.rowCount()
+        return self.rowCount()
 
     def _fit_rows(self):
-        """Share the height among the rows: natural height when there's room, else
+        """Share the height among the rows: natural height when there's room (FILL:
+        all of it, however tall), else
         as much as each can get (the remainder going to the first ones, so the
         rows fill the table exactly); text smaller once a row is too tight for it."""
         rows = self._content_rows()
@@ -195,8 +205,9 @@ class InfoTable(QTableWidget):
             return
         space = self.height() - self._header_space()
         natural = self.natural_row_height()
-        height = max(MIN_ROW_HEIGHT, min(natural, space // rows)) if rows else natural
-        extra = space - height * rows if height < natural else 0
+        cap = space if self.FILL else natural  # FILL: rows as tall as it takes to fill it
+        height = max(MIN_ROW_HEIGHT, min(cap, space // rows))
+        extra = space - height * rows if height < cap else 0
         header = self.verticalHeader()
         header.setMinimumSectionSize(0)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
@@ -204,11 +215,7 @@ class InfoTable(QTableWidget):
             size = height + (1 if row < extra else 0)
             if self.rowHeight(row) != size:
                 self.setRowHeight(row, size)
-        if self.FILL:  # The empty last row: whatever room the others leave
-            filler = max(0, space - sum(self.rowHeight(r) for r in range(rows)))
-            if self.rowHeight(rows) != filler:
-                self.setRowHeight(rows, filler)
-        font_px = max(MIN_FONT_PX, min(FONT_PX, height - FONT_MARGIN))
+        font_px = max(MIN_FONT_PX, min(FONT_PX, height - FONT_MARGIN))  # Never bigger than normal
         if font_px != self._font_px:
             self._font_px = font_px
             self._apply_row_font()
