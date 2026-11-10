@@ -27,7 +27,7 @@ def setup(app, tmp_path, monkeypatch):
     (a / "Game").mkdir()
     (a / "Game" / "game.exe").write_bytes(b"x" * 100)
     locs = [Location("A", "nvme", a, a), Location("B", "hdd", b, b)]
-    monkeypatch.setattr(storage, "locations", lambda: locs)
+    monkeypatch.setattr(storage, "locations", lambda platform=None: locs)
     monkeypatch.setattr(config, "_scanned", {"game": [("19851120 Windows", str(a / "Game"))]})
     monkeypatch.setattr(config, "_configs", {})
     monkeypatch.setattr(config, "_loaded", True)

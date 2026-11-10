@@ -1,4 +1,4 @@
-"""Storage jobs (install / copy / move / delete a Windows game), one at a time.
+"""Storage jobs (install a Windows game / copy / move / delete any game), one at a time.
 
 Runs play.storage operations in a daemon thread; progress and the result come
 back as signals (queued to the main thread). A job keeps running when the

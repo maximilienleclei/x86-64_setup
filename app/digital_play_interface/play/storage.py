@@ -1,8 +1,8 @@
-"""Where Windows games live: install (steamcmd), copy, move and delete them, free space.
+"""Where games live: install (steamcmd, Windows games), copy, move and delete them, free space.
 
-Locations are the Windows platform folders of play.scan.ROOTS (one per drive /
-content folder). A game is a folder named after its games.tsv Game inside one of
-them, which is what play.scan looks for.
+Locations are the platform folders (e.g. "19851120 Windows", "19941203 PlayStation")
+of play.scan.ROOTS, one per drive / content folder. A game is a folder (or a ROM
+file) named after it inside one of them, which is what play.scan looks for.
 
 All long operations run as subprocesses (steamcmd, rsync) and take:
   on_progress(fraction 0..1 or None, text)   called from the worker thread
@@ -48,13 +48,14 @@ class Cancelled(JobError):
 class Location:
     name: str      # Shown in the UI: drive name, "Home" or "Dropbox"
     storage: str   # play.scan.STORAGES label (colour)
-    path: Path     # The Windows platform folder (may not exist yet: created on first use)
+    path: Path     # The platform folder (may not exist yet: created on first use)
     root: Path     # play.scan root it belongs to
 
     @property
     def available(self) -> bool:
         """Plugged in (drive mounted / folder there)."""
-        return self.path.is_dir() or (self.path != self.root and self.root.is_dir() and _has_marker(self.root))
+        return self.path.is_dir() or (self.path != self.root and self.root.is_dir()
+                                      and (_has_marker(self.root) or self.root.name == "content"))
 
 
 def _has_marker(root: Path) -> bool:
@@ -64,21 +65,54 @@ def _has_marker(root: Path) -> bool:
         return False
 
 
-def _windows_folder(root: Path) -> Path | None:
-    """The Windows platform folder of a scan root (None: it holds no Windows games)."""
-    platform = scan._platform_of(root.name)
-    if platform:
-        return root if platform == scan.WINDOWS else None
+def _platform_folder(root: Path, platform: str = scan.WINDOWS) -> Path | None:
+    """The folder of a platform ("19851120 Windows") in a scan root (None: the root
+    can't hold that platform's games)."""
+    own = scan._platform_of(root.name)
+    if own:
+        return root if own == platform else None
     entries = scan._list(root)
     for e in entries:  # Drive root that is itself a platform folder (marker file)
         if e.name.startswith(scan._CONTENT_MARKER + "#"):
-            return root if scan._platform_of(e.name) == scan.WINDOWS else None
+            return root if scan._platform_of(e.name) == platform else None
     for e in entries:  # Folder of platform folders
-        if scan._platform_of(e.name) == scan.WINDOWS and e.is_dir():
+        if scan._platform_of(e.name) == platform and e.is_dir():
             return Path(e.path)
     if any(e.name == scan._CONTENT_MARKER for e in entries) or root.name == "content":
-        return root / scan.WINDOWS  # Holds platform folders: a Windows one can be made
+        return root / platform  # Holds platform folders: this one can be made
     return None
+
+
+def _windows_folder(root: Path) -> Path | None:
+    return _platform_folder(root, scan.WINDOWS)
+
+
+def platforms() -> list[str]:
+    """Every platform folder name ("19941203 PlayStation") found in the roots."""
+    found = set()
+    for root in scan.ROOTS:
+        own = scan._platform_of(root.name)
+        if own:
+            found.add(own)
+            continue
+        for e in scan._list(root):
+            name = e.name[len(scan._CONTENT_MARKER) + 1:] if e.name.startswith(scan._CONTENT_MARKER + "#") else e.name
+            platform = scan._platform_of(name)
+            if platform and (e.is_dir() or e.name != name):
+                found.add(platform)
+    return sorted(found)
+
+
+def game_platform(system: str, copies: list[tuple[str, str]], known: list[str] | None = None) -> str | None:
+    """The platform folder a game goes in: where its copies are, else the first
+    (oldest) existing one its games.tsv System plays (None: no such folder).
+    known: platforms() if already listed."""
+    if copies:
+        return copies[0][0]
+    if system == "Windows":
+        return scan.WINDOWS
+    names = scan.SYSTEM_PLATFORMS.get(system, set())
+    return next((p for p in (platforms() if known is None else known) if p.split(" ", 1)[-1] in names), None)
 
 
 def _location_name(root: Path) -> str:
@@ -89,11 +123,11 @@ def _location_name(root: Path) -> str:
     return "Home"
 
 
-def locations() -> list[Location]:
-    """Every Windows game folder, in play.scan.ROOTS order (unplugged drives included)."""
+def locations(platform: str = scan.WINDOWS) -> list[Location]:
+    """Every folder of a platform, in play.scan.ROOTS order (unplugged drives included)."""
     result = []
     for root in scan.ROOTS:
-        folder = _windows_folder(root)
+        folder = _platform_folder(root, platform)
         if folder is None and root.is_relative_to(scan.MNT) and not root.is_dir():
             folder = root  # Unplugged drive: still listed (greyed out)
         if folder is None:
@@ -104,7 +138,7 @@ def locations() -> list[Location]:
 
 def location_of(path: str | Path) -> Location | None:
     path = Path(path)
-    for loc in locations():
+    for loc in locations(scan._platform_of(path.parent.name) or scan.WINDOWS):
         if path.parent == loc.path:
             return loc
     return None
@@ -142,7 +176,12 @@ def format_size(n: int | float | None) -> str:
 
 
 def tree_stats(path: str | Path) -> tuple[int, int]:
-    """(total bytes, file count) of a folder (symlinks counted, not followed)."""
+    """(total bytes, file count) of a folder or file (symlinks counted, not followed)."""
+    if not os.path.isdir(path) or os.path.islink(path):
+        try:
+            return os.lstat(path).st_size, 1
+        except OSError:
+            return 0, 0
     total = count = 0
     for dirpath, dirnames, filenames in os.walk(path):
         for name in filenames + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]:
@@ -294,7 +333,7 @@ def _check_space(src: Path, dest_parent: Path, on_progress: Progress) -> int:
 
 
 def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
-    """Copy a game folder into another location; returns the new folder."""
+    """Copy a game folder (or ROM file) into another location; returns the copy."""
     dest = dest_loc.path / src.name
     if dest.exists():
         raise JobError(f"Already there: {dest}")
@@ -308,7 +347,8 @@ def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
             on_progress(done / size if size else None, f"Copying: {format_size(done)} / {format_size(size)} ({m.group(3)})")
 
     try:
-        code = _run(["rsync", "-a", "--no-inc-recursive", "--info=progress2", f"{src}/", f"{dest}/"], on_line, cancel)
+        pair = [f"{src}/", f"{dest}/"] if src.is_dir() else [str(src), str(dest)]
+        code = _run(["rsync", "-a", "--no-inc-recursive", "--info=progress2", *pair], on_line, cancel)
         if code != 0:
             raise JobError(f"rsync failed (exit code {code})")
         on_progress(None, "Verifying...")
@@ -316,7 +356,10 @@ def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
             raise JobError("The copy differs from the original (size or file count)")
     except JobError:
         on_progress(None, "Removing the partial copy...")
-        shutil.rmtree(dest, ignore_errors=True)
+        if dest.is_dir() and not dest.is_symlink():
+            shutil.rmtree(dest, ignore_errors=True)
+        else:
+            dest.unlink(missing_ok=True)
         raise
     return dest
 
@@ -339,7 +382,10 @@ def move(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
 def delete(path: Path, on_progress: Progress):
     on_progress(None, f"Deleting {path.name}...")
     try:
-        shutil.rmtree(path)
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
     except OSError as e:
         raise JobError(f"Delete failed: {e}")
 

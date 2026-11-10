@@ -96,8 +96,8 @@ def test_left_edges_return_false_for_game_list(detail):
 
 def test_no_series_down_does_nothing(detail):
     d = detail
-    # Emulated (no storage panel below either); Windows games: see test_down_from_main_row_without_series_goes_to_storage
-    _start(d, Game(id=11, title="E", normalized_title="e", system="bsnes"))
+    # Web Browser game (no storage panel below either); others: see test_down_from_main_row_without_series_goes_to_storage
+    _start(d, Game(id=11, title="E", normalized_title="e", system="Web Browser", source="https://e.example"))
     d._set_focus_button(d.change_cover_btn)
     assert d.focus_down() is False
     assert d._focused_btn is d.change_cover_btn
@@ -258,9 +258,20 @@ def test_windows_only_game_greys_out_play_and_setup(detail):
     assert d.storage_panel.is_active()  # Copy / move still possible
 
 
-def test_emulated_game_has_no_storage(detail):
+def test_emulated_game_has_storage(detail, monkeypatch):
+    from play import storage
+    monkeypatch.setattr(storage, "platforms", lambda: ["19901121 Super Famicom"])
     d = detail
+    d.storage_panel.reload_locations()
     game = Game(id=10, title="Zelda", normalized_title="zelda", system="bsnes")
+    _start(d, game)
+    assert d.storage_panel.is_active()
+    assert d.storage_panel._platform == "19901121 Super Famicom"
+
+
+def test_web_game_has_no_storage(detail):
+    d = detail
+    game = Game(id=12, title="W", normalized_title="w", system="Web Browser", source="https://w.example")
     _start(d, game)
     assert not d.storage_panel.is_active()
     d._set_focus_button(d.change_cover_btn)

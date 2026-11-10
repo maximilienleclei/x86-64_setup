@@ -1,8 +1,9 @@
-"""Storage panel (detail page, under Previous/Next Title): where a Windows game is,
-free space everywhere, install / copy / move / delete.
+"""Storage panel (detail page, under Previous/Next Title, its bottom level with the
+tables'): where a game is, free space everywhere, install / copy / move / delete.
 
-A table like the rank and backup tables (without a title row), one row per location (play.storage.
-locations()): its name, a bar of how full its drive is (in the storage's colour,
+A table like the rank and backup tables (without a title row), one row per location
+of the game's platform folder (play.storage.locations(platform): Windows, or e.g.
+PlayStation for an emulated game; play.storage.game_platform()): its name, a bar of how full its drive is (in the storage's colour,
 as the sidebar's squares), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
@@ -34,7 +35,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from play import storage
+from play import scan, storage
 from play.config import get_install_locations
 from ..interface.storage import StorageService, Job
 from ..theme import (
@@ -177,7 +178,11 @@ class StoragePanel(QWidget):
         super().__init__(parent)
         self.game: Game | None = None
         self.service: StorageService | None = None
-        self._locations = storage.locations()
+        self._platform = scan.WINDOWS  # Platform folder of the game's locations
+        # Drives are listed once (and again on reload_locations), not per game shown
+        self._platforms = storage.platforms()
+        self._locations_by_platform: dict[str, list] = {}
+        self._locations = self._platform_locations(self._platform)
         self._copies: dict[int, Path] = {}  # Row -> this game's folder there
         self._pick: tuple[str, Path] | None = None  # ("copy"/"move", source): choosing a destination
         self._confirm_delete: QPushButton | None = None
@@ -270,9 +275,16 @@ class StoragePanel(QWidget):
         self.table._font_px = -1  # New items: give them the rows' font size
         self.table._update_height()
 
+    def _platform_locations(self, platform: str) -> list:
+        if platform not in self._locations_by_platform:
+            self._locations_by_platform[platform] = storage.locations(platform)
+        return self._locations_by_platform[platform]
+
     def reload_locations(self):
         """Drives plugged in / out, folders made: list the locations again."""
-        locations = storage.locations()
+        self._platforms = storage.platforms()
+        self._locations_by_platform.clear()
+        locations = self._platform_locations(self._platform)
         if locations != self._locations:
             self._locations = locations
             self._build_rows()
@@ -281,6 +293,18 @@ class StoragePanel(QWidget):
     # --- state ---
 
     def set_game(self, game: Game | None):
+        """game None, or one without a platform folder (Web Browser games, systems
+        with none anywhere): self.game stays None, nothing to show."""
+        platform = None
+        if game is not None:
+            platform = storage.game_platform(game.system, get_install_locations(game.normalized_title),
+                                             self._platforms)
+        if platform is None:
+            game = None
+        elif platform != self._platform:
+            self._platform = platform
+            self._locations = self._platform_locations(platform)
+            self._build_rows()
         self.game = game
         self._pick = None
         self._message = None
@@ -541,7 +565,7 @@ class StoragePanel(QWidget):
         if self.game and job.game.normalized_title == self.game.normalized_title:
             self._message = (message, ok)
             self._message_timer.start()
-        self.reload_locations()  # A Windows folder may have been made
+        self.reload_locations()  # A platform folder may have been made
         if self._nav == _Nav.JOB:
             self._nav = _Nav.ROWS
             self._update_highlight()

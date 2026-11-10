@@ -140,3 +140,30 @@ def test_format_size():
     assert storage.format_size(13_603_581_952) == "13.6 GB"
     assert storage.format_size(1_967_845_998_592) == "1.97 TB"
     assert storage.format_size(512) == "512 B"
+
+
+def test_platform_folder_and_rom_files(tmp_path):
+    ps = "19941203 PlayStation"
+    holder = tmp_path / "sd"
+    (holder / ps).mkdir(parents=True)
+    (holder / "consume#play#digital#content").touch()
+    assert storage._platform_folder(holder, ps) == holder / ps
+    assert storage._platform_folder(holder, "19960623 Nintendo 64") == holder / "19960623 Nintendo 64"
+    windows_drive = tmp_path / "drive"
+    windows_drive.mkdir()
+    (windows_drive / f"consume#play#digital#content#{scan.WINDOWS}").touch()
+    assert storage._platform_folder(windows_drive, ps) is None
+    assert storage.game_platform("Beetle PSX HW", [], [scan.WINDOWS, ps]) == ps
+    assert storage.game_platform("Beetle PSX HW", [("19941203 PlayStation", "x")]) == ps
+    assert storage.game_platform("Windows", []) == scan.WINDOWS
+    assert storage.game_platform("Web Browser", [], [ps]) is None
+
+    # A ROM file: copied, measured and deleted like a folder
+    rom = holder / ps / "Game.chd"
+    rom.write_bytes(b"z" * 3000)
+    dest_dir = tmp_path / "hdd" / ps
+    calls, progress = _progress()
+    copy = storage.copy(rom, _loc(dest_dir), progress, threading.Event())
+    assert copy == dest_dir / "Game.chd" and storage.tree_stats(copy) == (3000, 1)
+    storage.delete(copy, progress)
+    assert not copy.exists()

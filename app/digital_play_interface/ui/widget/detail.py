@@ -252,7 +252,7 @@ class GameDetail(QScrollArea):
         # Odd span: Next Title takes the extra pixel, so both rows end level
         self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - series_width, series_width))
 
-        # Storage (Windows games): locations table + its buttons, under the series row,
+        # Storage: locations table + its buttons, under the series row,
         # as wide as the button rows
         self.storage_panel = StoragePanel(span)
         self.storage_panel.hide()
@@ -306,7 +306,8 @@ class GameDetail(QScrollArea):
         grid.setVerticalSpacing(BUTTON_SPACING)
         grid.addLayout(btn_row, 0, 0, top | left)
         grid.addLayout(series_row, 1, 0, top | left)
-        grid.addWidget(self.storage_panel, 2, 0, top | left)
+        # Bottom level with the tables' (a gap above it, under the series row)
+        grid.addWidget(self.storage_panel, 2, 0, Qt.AlignmentFlag.AlignBottom | left)
         # Backup table: placed by a leading spacer (see _balance_gaps) so the
         # visible gaps Change Art -> backup table -> rank table are equal (its
         # gutter, on its right, counts as gap)
@@ -436,9 +437,10 @@ class GameDetail(QScrollArea):
         # Only Windows games are set up by hand; emulated ones Play straight away.
         # games.tsv "Windows Steam" games don't run here: no Setup (nor Play)
         self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
-        # Install / copy / move: Windows games only (emulated ones are skipped)
-        self.storage_panel.setVisible(game.system == "Windows")
-        self.storage_panel.set_game(game if game.system == "Windows" else None)
+        # Where it is / install / copy / move: every game with a platform folder
+        # (not Web Browser ones)
+        self.storage_panel.set_game(game)
+        self.storage_panel.setVisible(self.storage_panel.game is not None)
         self.change_cover_btn.show()
         self._update_series_buttons(game)
 
