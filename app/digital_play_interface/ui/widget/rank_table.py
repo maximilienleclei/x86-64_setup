@@ -10,6 +10,7 @@ from .info_table import InfoTable
 
 
 class RankingsTable(InfoTable):
+    HIGHLIGHT = False  # Information only: never focused (controller) nor lit (hover)
     COMPRESS = True  # Fits all its sources (up to 15) under the hero
     FILL = True      # Always reaches down as far: its rows share all its height
     """Table displaying game rankings across all sources.

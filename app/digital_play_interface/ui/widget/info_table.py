@@ -59,6 +59,7 @@ class InfoTable(QTableWidget):
     scrollbar_shown = pyqtSignal(bool)
 
     _MIN_ROWS = 3
+    HIGHLIGHT = True  # Lit when focused or hovered (False: never, e.g. the rank table)
     COMPRESS = False  # Rows get closer together instead of scrolling
     FILL = False      # COMPRESS: as tall as there's room for, the rows sharing all of it
 
@@ -123,7 +124,7 @@ class InfoTable(QTableWidget):
 
     @property
     def lit(self) -> bool:
-        return self._focused or self._hovered
+        return self.HIGHLIGHT and (self._focused or self._hovered)
 
     def _update_highlight(self):
         self._apply_style()

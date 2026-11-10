@@ -559,8 +559,8 @@ class GameDetail(QScrollArea):
         return True
 
     def _tables(self) -> list[InfoTable]:
-        """Focusable tables, left to right (an empty one, just its header, is skipped)."""
-        return [t for t in (self.backup_section, self.rankings_table) if t.has_content()]
+        """Focusable tables (the backup table, unless empty; the rank table never is)."""
+        return [t for t in (self.backup_section,) if t.has_content()]
 
     def _set_focus_button(self, btn):
         """Focus a button or a table."""
@@ -570,8 +570,7 @@ class GameDetail(QScrollArea):
         self._update_button_highlight()
 
     def _update_button_highlight(self):
-        for table in (self.backup_section, self.rankings_table):
-            table.set_focused(table is self._focused_btn and self._buttons_active)
+        self.backup_section.set_focused(self.backup_section is self._focused_btn and self._buttons_active)
         self.storage_panel.set_focused(self._focused_btn is self.storage_panel and self._buttons_active)
         for btn in self._all_buttons():
             focused = btn is self._focused_btn and self._buttons_active
@@ -719,12 +718,8 @@ class GameDetail(QScrollArea):
         window, main, series = self._rows()
         btn = self._focused_btn
         if btn in window:
-            # Window buttons sit above the rank table (backup if no rankings)
-            tables = self._tables()
-            if tables:
-                self._table_return_btn = None  # Left from the backup table -> Change Art
-                self._set_focus_button(tables[-1])
-            elif self.change_cover_btn.isVisible():
+            # The rank table under them isn't focusable: down to Change Art
+            if self.change_cover_btn.isVisible():
                 self._set_focus_button(self.change_cover_btn)
             return True
         if btn in main:
@@ -752,9 +747,7 @@ class GameDetail(QScrollArea):
             if table.verticalScrollBar().value() > 0:
                 table.scroll_rows(-1)
             elif window:
-                # Already at the top: up to the window buttons (the rank table is
-                # under Close, at the far right)
-                self._set_focus_button(window[-1] if table is self.rankings_table else window[0])
+                self._set_focus_button(window[0])  # Already at the top: up to the window buttons
             return True
         btn = self._focused_btn
         if btn is self.prev_title_btn:

@@ -42,7 +42,7 @@ def _start(d, game, playable=True):
     d.reset_button_focus()
 
 
-def test_up_from_main_row_goes_to_minimize_and_down_to_rank_table(detail):
+def test_up_from_main_row_goes_to_minimize_and_down_to_change_art(detail):
     d = detail
     _with_tables(d)
     for btn in (d.play_btn, d.setup_btn, d.change_cover_btn):
@@ -52,25 +52,20 @@ def test_up_from_main_row_goes_to_minimize_and_down_to_rank_table(detail):
     for btn in d.window_btns:
         d._set_focus_button(btn)
         d.focus_down()
-        assert d._focused_btn is d.rankings_table
+        assert d._focused_btn is d.change_cover_btn  # The rank table isn't focusable
 
 
-def test_down_from_window_without_rankings_goes_to_backup_table(detail):
+def test_down_from_window_without_rankings_goes_to_change_art(detail):
     d = detail
     _with_tables(d, ranked=False)
     d._set_focus_button(d.window_btns[1])
     d.focus_down()
-    assert d._focused_btn is d.backup_section
-    d.focus_prev_button()
     assert d._focused_btn is d.change_cover_btn
 
 
 def test_up_at_top_of_table_goes_to_window_buttons(detail):
     d = detail
     _with_tables(d)
-    d._set_focus_button(d.rankings_table)  # Never scrolls (rows closer together instead)
-    d.focus_up()
-    assert d._focused_btn is d.window_btns[-1]  # Close: the rank table is under it
     d._set_focus_button(d.backup_section)
     d.focus_down()
     d.focus_up()  # Scrolls back to the top first
@@ -183,16 +178,13 @@ def _with_tables(d, history_rows=30, ranked=True):
     return game
 
 
-def test_right_from_row_end_into_backup_then_rank_and_back(detail):
+def test_right_from_row_end_into_backup_and_back(detail):
     d = detail
     _with_tables(d)
     d._set_focus_button(d.change_cover_btn)
     assert d.focus_next_button() is True
     assert d._focused_btn is d.backup_section and d.backup_section._focused
-    assert d.focus_next_button() is True
-    assert d._focused_btn is d.rankings_table
-    assert d.focus_next_button() is False  # Rightmost
-    d.focus_prev_button()
+    assert d.focus_next_button() is False  # Rightmost: the rank table isn't focusable
     assert d._focused_btn is d.backup_section
     d.focus_prev_button()
     assert d._focused_btn is d.change_cover_btn  # Back where we came from
@@ -266,7 +258,12 @@ def test_tables_light_up_when_focused_or_hovered(detail):
     from ui.widget.info_table import LIT
     d = detail
     _with_tables(d)
-    t = d.rankings_table
+    r = d.rankings_table  # Information only: never lit
+    pos = QPointF(5, 5)
+    QApplication.sendEvent(r, QEnterEvent(pos, pos, pos))
+    assert not r.lit and LIT[0] not in r.styleSheet()
+    QApplication.sendEvent(r, QEvent(QEvent.Type.Leave))
+    t = d.backup_section
     tinted = lambda: LIT[0] in t.styleSheet()
     assert not t.lit and not tinted()
     pos = QPointF(5, 5)
