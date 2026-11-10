@@ -1,12 +1,7 @@
 from util.shell import build_path, write_file
 
 
-def _install_dropbox_wrapper(
-    username: str,
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _install_dropbox_wrapper(username: str) -> None:
     """Run Dropbox in a private HOME namespace with no real-home state paths."""
     wrapper = f'''#!/bin/bash
 dropbox_home="/home/{username}/app/Dropbox"
@@ -63,15 +58,10 @@ fi
 
 exec bwrap "${{bwrap_args[@]}}" -- "$dropbox_entry" "$@"
 '''
-    write_file_fn(build_path_fn("/usr/local/bin/dropbox"), wrapper, mode=0o755)
+    write_file(build_path("/usr/local/bin/dropbox"), wrapper, mode=0o755)
 
 
-def _install_dropbox_browser_wrapper(
-    username: str,
-    *,
-    build_path_fn=build_path,
-    write_file_fn=write_file,
-) -> None:
+def _install_dropbox_browser_wrapper(username: str) -> None:
     """Open Dropbox sign-in URLs in the user's normal Brave profile."""
     wrapper = f'''#!/bin/sh
 export HOME="/home/{username}"
@@ -79,8 +69,8 @@ export XDG_CONFIG_HOME="/home/{username}/.config"
 export XDG_DATA_HOME="/home/{username}/.local/share"
 exec /usr/local/bin/brave "$@"
 '''
-    write_file_fn(
-        build_path_fn("/usr/local/bin/arch-setup-dropbox-browser"),
+    write_file(
+        build_path("/usr/local/bin/arch-setup-dropbox-browser"),
         wrapper,
         mode=0o755,
     )

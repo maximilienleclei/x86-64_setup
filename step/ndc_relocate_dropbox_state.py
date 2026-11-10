@@ -9,13 +9,9 @@ logger = logging.getLogger(__name__)
 _DROPBOX_STATE_DIRS = (".dropbox", ".dropbox-dist")
 
 
-def _setup_dropbox_state_paths(
-    username: str,
-    *,
-    user_home_fn=user_home,
-) -> None:
+def _setup_dropbox_state_paths(username: str) -> None:
     """Keep all Dropbox state and update artifacts in its app-local HOME."""
-    home = user_home_fn(username)
+    home = user_home(username)
     dropbox_home = home / "app/Dropbox"
     dropbox_home.mkdir(parents=True, exist_ok=True)
 

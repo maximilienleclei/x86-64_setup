@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from util.testing import fake_build
 
 app_wrappers = importlib.import_module("step.na_setup_app_wrappers")
 app_data = importlib.import_module("step.ne_setup_app_data")
@@ -396,8 +397,8 @@ class AppSetupPathTests(unittest.TestCase):
             )
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
-        with TemporaryDirectory() as temporary:
-            home = Path(temporary) / "home/max"
+        with fake_build() as build:
+            home = build.home("max")
             dropbox_home = home / "app/Dropbox"
             dropbox_home.mkdir(parents=True)
             for state_dir in (".dropbox", ".dropbox-dist"):
@@ -411,8 +412,7 @@ class AppSetupPathTests(unittest.TestCase):
             update_tmp.mkdir()
             (update_tmp / "marker").write_text("tmp")
 
-            with patch.object(dropbox, "user_home", return_value=home):
-                dropbox._setup_dropbox_state_paths("max")
+            dropbox._setup_dropbox_state_paths("max")
 
             for state_dir in (".dropbox", ".dropbox-dist"):
                 state_path = home / state_dir

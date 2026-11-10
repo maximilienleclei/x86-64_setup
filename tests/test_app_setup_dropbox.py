@@ -1,9 +1,8 @@
 import importlib
 import os
 import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
+
+from util.testing import fake_build
 
 
 dropbox = importlib.import_module("step.nd_setup_dropbox")
@@ -11,9 +10,9 @@ dropbox = importlib.import_module("step.nd_setup_dropbox")
 
 class DropboxSetupPathTests(unittest.TestCase):
     def test_dropbox_startup_keeps_home_and_startup_links_out_of_user_home(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            home = root / "home/max"
+        with fake_build() as build:
+            root = build.root
+            home = build.home("max")
             legacy_global_wants_path = (
                 root / "etc/systemd/user/default.target.wants/dropbox.service"
             )
@@ -28,17 +27,9 @@ class DropboxSetupPathTests(unittest.TestCase):
             user_wants_path.parent.mkdir(parents=True)
             user_wants_path.symlink_to("/usr/lib/systemd/user/dropbox.service")
 
-            with (
-                patch.object(dropbox, "user_home", return_value=home),
-                patch.object(
-                    dropbox,
-                    "build_path",
-                    side_effect=lambda path: root / path.lstrip("/"),
-                ),
-            ):
-                dropbox._install_dropbox_wrapper("max")
-                dropbox._install_dropbox_browser_wrapper("max")
-                dropbox._setup_dropbox_autostart("max")
+            dropbox._install_dropbox_wrapper("max")
+            dropbox._install_dropbox_browser_wrapper("max")
+            dropbox._setup_dropbox_autostart("max")
 
             wrapper = (root / "usr/local/bin/dropbox").read_text()
             self.assertIn('dropbox_home="/home/max/app/Dropbox"', wrapper)

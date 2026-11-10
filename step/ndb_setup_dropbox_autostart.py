@@ -1,37 +1,23 @@
-from util.shell import build_path, user_home, write_file
+from util.shell import build_path, enable_unit, remove_path, user_home, write_file
 
 
-def _setup_dropbox_autostart(
-    username: str,
-    *,
-    build_path_fn=build_path,
-    user_home_fn=user_home,
-    write_file_fn=write_file,
-) -> None:
+def _setup_dropbox_autostart(username: str) -> None:
     """Enable Dropbox without placing startup files in the user's home."""
-    home = user_home_fn(username)
+    home = user_home(username)
 
     # Dropbox may recreate this desktop file when it starts. With HOME pointed
     # at app/Dropbox, any new copy is outside the real home, but remove the
     # legacy copy from previous setups now.
-    autostart_path = home / ".config/autostart/dropbox.desktop"
-    if autostart_path.exists() or autostart_path.is_symlink():
-        autostart_path.unlink()
+    remove_path(home / ".config/autostart/dropbox.desktop")
 
     # Remove the per-user enablement written by the old setup. The service
     # itself is installed and enabled globally below, so no Dropbox-named
     # entry is needed below /home/{username}.
-    user_wants_path = home / (
-        ".config/systemd/user/default.target.wants/dropbox.service"
+    remove_path(
+        home / ".config/systemd/user/default.target.wants/dropbox.service"
     )
-    if user_wants_path.exists() or user_wants_path.is_symlink():
-        user_wants_path.unlink()
 
-    _setup_dropbox_browser_handler(
-        username,
-        user_home_fn=user_home_fn,
-        write_file_fn=write_file_fn,
-    )
+    _setup_dropbox_browser_handler(username)
 
     service_content = f"""[Unit]
 Description=Dropbox
@@ -56,38 +42,30 @@ RestartSec=5
 [Install]
 WantedBy=graphical-session.target
 """
-    service_path = build_path_fn("/etc/systemd/user/dropbox.service")
-    write_file_fn(service_path, service_content)
+    service_path = build_path("/etc/systemd/user/dropbox.service")
+    write_file(service_path, service_content)
 
     # systemctl --user cannot be used in the build chroot. A global user-unit
     # enablement starts this service with the graphical session's imported
     # DISPLAY/WAYLAND_DISPLAY environment, without creating a per-user
     # enablement link.
-    wants_dir = build_path_fn("/etc/systemd/user/graphical-session.target.wants")
-    wants_dir.mkdir(parents=True, exist_ok=True)
-    symlink_path = wants_dir / "dropbox.service"
-    if symlink_path.exists() or symlink_path.is_symlink():
-        symlink_path.unlink()
-    symlink_path.symlink_to("../dropbox.service")
+    enable_unit(
+        build_path("/etc/systemd/user"),
+        "graphical-session.target",
+        "dropbox.service",
+    )
 
     # Older images started Dropbox from default.target, before the graphical
     # session had imported its display environment. Remove that early-start
     # link when updating an existing installation.
-    legacy_symlink_path = build_path_fn(
-        "/etc/systemd/user/default.target.wants/dropbox.service"
+    remove_path(
+        build_path("/etc/systemd/user/default.target.wants/dropbox.service")
     )
-    if legacy_symlink_path.exists() or legacy_symlink_path.is_symlink():
-        legacy_symlink_path.unlink()
 
 
-def _setup_dropbox_browser_handler(
-    username: str,
-    *,
-    user_home_fn=user_home,
-    write_file_fn=write_file,
-) -> None:
+def _setup_dropbox_browser_handler(username: str) -> None:
     """Give Dropbox's private HOME its own Brave URL association."""
-    dropbox_home = user_home_fn(username) / "app/Dropbox"
+    dropbox_home = user_home(username) / "app/Dropbox"
     desktop_path = dropbox_home / ".local/share/applications/dropbox-brave.desktop"
     desktop_content = """[Desktop Entry]
 Type=Application
@@ -96,7 +74,7 @@ Exec=/usr/local/bin/arch-setup-dropbox-browser %U
 Terminal=false
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 """
-    write_file_fn(desktop_path, desktop_content)
+    write_file(desktop_path, desktop_content)
 
     mimeapps_path = dropbox_home / ".config/mimeapps.list"
     defaults = {
@@ -152,4 +130,4 @@ MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme
         )
         lines = lines[: section_start + 1] + updated_section + lines[section_end:]
 
-    write_file_fn(mimeapps_path, "\n".join(lines).rstrip() + "\n")
+    write_file(mimeapps_path, "\n".join(lines).rstrip() + "\n")
