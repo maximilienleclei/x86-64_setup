@@ -92,6 +92,7 @@ extra = [
     "apollo", # Self-hosted game stream server
     "moonlight-qt", # Game-streaming client
     "steam",
+    "steamcmd", # Steam command-line client (AUR): the game interface installs Steam games with it
     "tailscale",
     "tmux",
     "tree",
