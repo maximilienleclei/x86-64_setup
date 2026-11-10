@@ -1,12 +1,4 @@
-from util.plasma import plasma_updates_dir
-from util.shell import write_file
-
-
-def _setup_kdeconnect_tray_visibility() -> None:
-    """Keep KDE Connect in the main tray instead of its overflow."""
-    updates_dir = plasma_updates_dir()
-    keep_kdeconnect_visible_script = """\
-const kdeConnectWidget = "org.kde.kdeconnect";
+const notificationWidget = "org.kde.plasma.notifications";
 
 for (const panel of panels()) {
     const widgets = panel.widgets();
@@ -24,32 +16,27 @@ for (const panel of panels()) {
         const shownItems = existingShown ? existingShown.split(",") : [];
         let changed = false;
 
-        if (extraItems.indexOf(kdeConnectWidget) === -1) {
-            extraItems.push(kdeConnectWidget);
+        if (extraItems.indexOf(notificationWidget) === -1) {
+            extraItems.push(notificationWidget);
+            widget.writeConfig("extraItems", extraItems.join(","));
             changed = true;
         }
 
-        const hiddenIndex = hiddenItems.indexOf(kdeConnectWidget);
+        const hiddenIndex = hiddenItems.indexOf(notificationWidget);
         if (hiddenIndex !== -1) {
             hiddenItems.splice(hiddenIndex, 1);
+            widget.writeConfig("hiddenItems", hiddenItems.join(","));
             changed = true;
         }
 
-        if (shownItems.indexOf(kdeConnectWidget) === -1) {
-            shownItems.push(kdeConnectWidget);
+        if (shownItems.indexOf(notificationWidget) === -1) {
+            shownItems.push(notificationWidget);
+            widget.writeConfig("shownItems", shownItems.join(","));
             changed = true;
         }
 
         if (changed) {
-            widget.writeConfig("extraItems", extraItems.join(","));
-            widget.writeConfig("hiddenItems", hiddenItems.join(","));
-            widget.writeConfig("shownItems", shownItems.join(","));
             widget.reloadConfig();
         }
     }
 }
-"""
-    write_file(
-        updates_dir / "keep_kdeconnect_visible.js",
-        keep_kdeconnect_visible_script,
-    )

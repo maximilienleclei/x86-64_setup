@@ -1,34 +1,3 @@
-from util.plasma import plasma_updates_dir
-from util.shell import write_file
-
-
-def _setup_plasma_launchers() -> None:
-    """Remove default taskbar pins and replace Kickoff with the flat variant."""
-    updates_dir = plasma_updates_dir()
-
-    # Remove default pinned taskbar launchers (Dolphin, Discover, Settings).
-    # Defaults are hardcoded in the taskmanager .so; override via desktop script.
-    clear_launchers_script = """\
-var allPanels = panels();
-for (var i = 0; i < allPanels.length; i++) {
-    var widgets = allPanels[i].widgets();
-    for (var j = 0; j < widgets.length; j++) {
-        var w = widgets[j];
-        if (w.type === "org.kde.plasma.icontasks") {
-            w.currentConfigGroup = ["General"];
-            w.writeConfig("launchers", "");
-        }
-    }
-}
-"""
-    write_file(updates_dir / "clear_taskbar_launchers.js", clear_launchers_script)
-
-    # Use the custom Kickoff variant that keeps application categories in the
-    # source model but hides them from the launcher's sidebar. Replacing the
-    # plugin entry in ConfigFile is not enough: the old applet is already
-    # loaded when update scripts run, and Plasma can save that in-memory old
-    # applet back over the config on exit. Replace the live widget instead.
-    flat_launcher_script = """\
 const defaultLauncher = "org.kde.plasma.kickoff";
 const flatLauncher = "org.prosume.plasma.kickoffflat";
 const plasmaConfig = ConfigFile("plasma-org.kde.plasma.desktop-appletsrc", "Containments");
@@ -85,8 +54,3 @@ for (const panel of panels()) {
         writeAppletOrder(panel, desiredOrder);
     }
 }
-"""
-    write_file(
-        updates_dir / "use_flat_application_launcher_replace.js",
-        flat_launcher_script,
-    )

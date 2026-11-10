@@ -1,5 +1,4 @@
-from util.plasma import plasma_updates_dir
-from util.shell import HostName, chroot, write_file
+from util.shell import HostName, chroot
 
 
 _CRITICAL_BATTERY_LEVEL = 25
@@ -11,7 +10,7 @@ _CRITICAL_BATTERY_ACTIONS = {
 
 
 def _setup_plasma_basics(username: str, hostname: HostName) -> None:
-    """Configure core KDE preferences and the first-login wallpaper update."""
+    """Configure KDE preferences that are plain config-file entries."""
     # The notification tray can no longer reliably infer the screen corner
     # from its nested containment after Plasma's tray changes.
     chroot(
@@ -131,19 +130,6 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
         f"sudo -u {username} kwriteconfig6 --file plasma-welcomerc "
         "--group General --key LastSeenVersion 999.0.0"
     )
-
-    # Wallpaper: Bing Picture of the Day on all screens.
-    potd_script = """\
-var allDesktops = desktops();
-for (var i = 0; i < allDesktops.length; i++) {
-    var d = allDesktops[i];
-    d.wallpaperPlugin = "org.kde.potd";
-    d.currentConfigGroup = ["Wallpaper", "org.kde.potd", "General"];
-    d.writeConfig("Provider", "bing");
-}
-"""
-    updates_dir = plasma_updates_dir()
-    write_file(updates_dir / "set_bing_wallpaper.js", potd_script)
 
 
 def _configure_critical_battery_action(username: str, hostname: HostName) -> None:

@@ -1,23 +1,17 @@
 """KDE Plasma preferences.
 
-* ``oea`` kwriteconfig6 settings (theme, power, night colour, wallpaper)
-* ``oeb`` weather widget first-login scripts
-* ``oec``/``oed``/``oee`` system-tray contents
-* ``oef`` taskbar launchers and the flat application menu
+* ``oea`` settings written with kwriteconfig6 (theme, power, night colour)
+* ``oeb`` first-login scripts for panel, tray, widgets and wallpaper
+  (the scripts themselves are in ``config/plasma/updates/``)
 
-To add a simple preference, add a ``kwriteconfig6`` call to
-``step/oea_configure_plasma_basics.py``.
+See docs/RECIPES.md, "Change a KDE Plasma setting".
 """
 
 from step.oea_configure_plasma_basics import (
     _disable_idle_screen_lock,
     _setup_plasma_basics,
 )
-from step.oeb_configure_plasma_weather import _setup_plasma_weather
-from step.oec_configure_plasma_tray import _setup_core_tray_visibility
-from step.oed_clean_plasma_tray import _setup_tray_cleanup
-from step.oee_configure_kdeconnect_tray import _setup_kdeconnect_tray_visibility
-from step.oef_configure_plasma_launchers import _setup_plasma_launchers
+from step.oeb_install_plasma_updates import _install_plasma_update_scripts
 from util.shell import HostName, chroot
 
 __all__ = ["_disable_idle_screen_lock", "_setup_kde_settings"]
@@ -26,11 +20,7 @@ __all__ = ["_disable_idle_screen_lock", "_setup_kde_settings"]
 def _setup_kde_settings(username: str, hostname: HostName) -> None:
     """Configure KDE Plasma settings through focused child modules."""
     _setup_plasma_basics(username, hostname)
-    _setup_plasma_weather()
-    _setup_core_tray_visibility()
-    _setup_tray_cleanup(hostname)
-    _setup_kdeconnect_tray_visibility()
-    _setup_plasma_launchers()
+    _install_plasma_update_scripts(hostname)
 
     # Disable Baloo file indexer (not needed, causes crashes with some PDFs).
     chroot(f"sudo -u {username} balooctl6 disable")
