@@ -102,3 +102,22 @@ def test_controller(app, setup):
     panel._select(0)
     assert not panel.nav_up()           # Top row: leave upwards
     assert panel.back() is False        # On the rows: nothing to back out of
+
+
+def test_job_takes_the_buttons_place(app, setup):
+    from ui.interface.storage import Job
+    panel, service, a, b = setup
+    height = panel.sizeHint().height()
+    service.job = Job(panel.game, "Copying to B", 0.42, "Copying: 42 B / 100 B")
+    panel._show_job()
+    try:
+        assert panel._actions_widget.isHidden() and not panel._job_box.isHidden()
+        assert panel.job_bar.format() == "Copying to B (42%)"
+        assert panel.sizeHint().height() == height  # The panel never grows
+    finally:
+        service.job = None
+    panel._message = ("Copied to B", True)
+    panel._show_job()
+    assert not panel.job_label.isHidden() and panel.cancel_job_btn.isHidden()
+    panel._clear_message()  # (After MESSAGE_MS)
+    assert not panel._actions_widget.isHidden() and panel._job_box.isHidden()
