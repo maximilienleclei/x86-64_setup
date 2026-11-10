@@ -1,12 +1,13 @@
-import step.da_bootstrap_cachyos as bootstrap
-import step.db_detect_cachyos as detection
-import step.dc_generate_pacman_conf as pacman
-import step.dd_copy_package_configs as package_configs
-from util.keyserver import configure_gpg_keyserver
-from util.shell import BUILD_ROOT, build_path, run_cmd, write_file, HostName
+"""Install the base system with pacstrap.
 
-CachyosRepoTier = detection.CachyosRepoTier
-_CACHYOS_BOOTSTRAP_CONFIG = bootstrap._CACHYOS_BOOTSTRAP_CONFIG
+* ``da`` downloads and verifies the CachyOS keyring/mirrorlists on the live system
+* ``db`` picks the CachyOS repository tier for this CPU
+* ``dc`` renders the target's /etc/pacman.conf
+* ``dd`` copies package-manager configuration into the build root
+"""
+
+from step.dd_copy_package_configs import _copy_package_configs
+from util.shell import BUILD_ROOT, run_cmd, HostName
 
 
 def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
@@ -36,43 +37,3 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
         f"{BUILD_ROOT}/etc/fstab"
     )
 
-
-def _copy_package_configs(hostname: HostName) -> None:
-    """Forward package configuration setup to its dedicated child module."""
-    package_configs._copy_package_configs(
-        hostname,
-        build_root=BUILD_ROOT,
-        build_path_fn=build_path,
-        run_cmd_fn=run_cmd,
-        write_file_fn=write_file,
-        bootstrap_fn=_bootstrap_cachyos_packages,
-        generate_pacman_conf_fn=_generate_pacman_conf,
-    )
-
-
-def _bootstrap_cachyos_packages() -> None:
-    """Forward CachyOS bootstrap while keeping this module's test seam."""
-    bootstrap._bootstrap_cachyos_packages(
-        run_cmd_fn=run_cmd,
-        configure_gpg_keyserver_fn=configure_gpg_keyserver,
-    )
-
-
-def _select_cachyos_repo_tier(
-    native_target: str | None,
-    loader_output: str,
-) -> CachyosRepoTier:
-    """Forward CPU tier selection while keeping the old helper API."""
-    return detection._select_cachyos_repo_tier(native_target, loader_output)
-
-
-def _generate_pacman_conf(
-    hostname: HostName,
-    repo_tier: CachyosRepoTier | None = None,
-) -> str:
-    """Forward pacman.conf generation while keeping the old helper API."""
-    return pacman._generate_pacman_conf(
-        hostname,
-        repo_tier=repo_tier,
-        detect_repo_tier_fn=detection._detect_cachyos_repo_tier,
-    )

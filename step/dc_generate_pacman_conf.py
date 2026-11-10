@@ -67,8 +67,6 @@ Include = /etc/pacman.d/{mirrorlist}
 def _generate_pacman_conf(
     hostname: HostName,
     repo_tier: CachyosRepoTier | None = None,
-    *,
-    detect_repo_tier_fn=_detect_cachyos_repo_tier,
 ) -> str:
     """Generate pacman.conf with host- and CPU-appropriate repo ordering."""
     # The MacBook has a known black-screen issue with x86-64-v3 kernels.
@@ -77,7 +75,7 @@ def _generate_pacman_conf(
     if hostname == "macbook":
         selected_tier: CachyosRepoTier = "generic"
     else:
-        selected_tier = repo_tier or detect_repo_tier_fn()
+        selected_tier = repo_tier or _detect_cachyos_repo_tier()
     preferred_tiers = _REPO_TIER_PREFERENCE[selected_tier]
     architectures = ["x86_64"]
     for tier in preferred_tiers:
