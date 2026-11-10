@@ -33,7 +33,6 @@ from ...theme import (
 
 BAR_WIDTH = 140
 ROW_HEIGHT = 32
-FULL_WARNING = 0.95  # Drive fuller than this: its bar turns red
 
 _STYLE = f"""
     QDialog {{ background-color: {BACKGROUND}; border: 1px solid {BORDER}; }}
@@ -86,8 +85,7 @@ class SpaceBar(QWidget):
             p.setBrush(QColor(BACKGROUND_LIGHT))
             p.drawRoundedRect(QRectF(self.rect()), 3, 3)
             if self._fraction is not None:
-                color = QColor(TEXT_INCOMPATIBLE) if self._fraction > FULL_WARNING else self._color
-                p.setBrush(color)
+                p.setBrush(self._color)  # The storage's colour, as its square
                 p.drawRoundedRect(QRectF(0, 0, max(6.0, self.width() * self._fraction), self.height()), 3, 3)
 
 
