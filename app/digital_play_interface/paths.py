@@ -1,0 +1,36 @@
+"""Where things live on this setup (the same on every host): THE place to look
+up or change a folder outside the repo.
+
+Modules import what they need from here. Files inside the repo are located by
+the module that owns them (e.g. play/config.py: play/launch.json).
+"""
+
+from pathlib import Path
+
+HOME = Path.home()
+
+# --- The play/digital folder in Dropbox (this repo is a subfolder of it) ---
+DIGITAL = HOME / "cloud/Dropbox/consume/play/digital"
+GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
+SAVE_BACKUPS = DIGITAL / "self/Ludusavi"   # Save backups + their sessions (save/)
+DROPBOX_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
+
+# --- Games on local drives (play/scan.py lists the drives themselves) ---
+MNT = HOME / "mnt"                          # Where the other drives are mounted
+GAME_STORAGE = HOME / "local/storage"       # Where Setup's file dialog starts
+PROTON_PREFIXES = HOME / "local/proton_prefixes"  # One Proton prefix per game, named after it
+
+# --- Steam: installed natively, or sandboxed with its HOME remapped ---
+STEAM_SANDBOX_HOME = HOME / "local/app/Steam"
+STEAM_NATIVE = HOME / ".local/share/Steam"
+STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
+
+# Folders holding Proton versions (each a folder with a `proton` executable)
+PROTON_DIRS = [
+    STEAM_NATIVE / "steamapps" / "common",
+    STEAM_NATIVE / "compatibilitytools.d",
+    Path("/usr/share/steam/compatibilitytools.d"),
+]
+
+# --- This interface's own files outside the repo ---
+CACHE_DIR = HOME / ".cache/video_game_interface"

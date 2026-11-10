@@ -5,7 +5,7 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-HOME = Path.home()
+from paths import HOME, PROTON_DIRS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
 
 
 def _expand(path: str | None) -> str | None:
@@ -137,13 +137,7 @@ class LaunchConfig:
     def _find_proton_path(self) -> str | None:
         if not self.proton_version:
             return None
-        steam_root = HOME / ".local/share/Steam"
-        search_paths = [
-            steam_root / "steamapps" / "common",
-            steam_root / "compatibilitytools.d",
-            Path("/usr/share/steam/compatibilitytools.d"),
-        ]
-        for base_path in search_paths:
+        for base_path in PROTON_DIRS:
             if not base_path.exists():
                 continue
             for proton_dir in base_path.iterdir():
@@ -155,10 +149,7 @@ class LaunchConfig:
 
     @staticmethod
     def _find_steam_path() -> str | None:
-        for path in [
-            HOME / ".local/share/Steam",
-            HOME / "local/app/Steam/.local/share/Steam",
-        ]:
+        for path in (STEAM_NATIVE, STEAM_SANDBOXED):
             if path.exists():
                 return str(path)
         return None
@@ -166,10 +157,7 @@ class LaunchConfig:
     @staticmethod
     def _find_steam_home() -> str:
         """Find the HOME directory where Steam's .steam/ dir lives."""
-        for home in [
-            HOME / "local/app/Steam",
-            HOME,
-        ]:
+        for home in (STEAM_SANDBOX_HOME, HOME):
             if (home / ".steam" / "steam.pipe").exists():
                 return str(home)
         return str(HOME)
@@ -177,10 +165,7 @@ class LaunchConfig:
     @staticmethod
     def _find_steam_remote() -> str | None:
         """Find steam-runtime-steam-remote binary."""
-        for steam in [
-            HOME / "local/app/Steam/.local/share/Steam",
-            HOME / ".local/share/Steam",
-        ]:
+        for steam in (STEAM_SANDBOXED, STEAM_NATIVE):
             remote = steam / "ubuntu12_32/steam-runtime/amd64/usr/bin/steam-runtime-steam-remote"
             if remote.exists():
                 return str(remote)

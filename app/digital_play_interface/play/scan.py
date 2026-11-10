@@ -20,10 +20,10 @@ import os
 import re
 from pathlib import Path
 
+from paths import CACHE_DIR, DROPBOX_CONTENT, HOME, MNT
+
 log = logging.getLogger("play.scan")
 
-HOME = Path.home()
-MNT = HOME / "mnt"
 WINDOWS = "19851120 Windows"
 
 ROOTS = [
@@ -34,7 +34,7 @@ ROOTS = [
     MNT / "SATA_HDD_8000GB" / f"play#digital#content#{WINDOWS}",  # Desktop
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
     MNT / "SD_512GB",                                 # Whichever host has it plugged in
-    HOME / "cloud/Dropbox/consume/play/digital/content",  # All hosts
+    DROPBOX_CONTENT,                                  # All hosts
 ]
 
 # Storage label of each drive, shown as colored squares in the sidebar (in this order)
@@ -48,7 +48,7 @@ STORAGES = {
     "sd": [MNT / "SD_512GB"],                 # All hosts
 }
 
-CACHE_FILE = HOME / ".cache/video_game_interface/installed.json"
+CACHE_FILE = CACHE_DIR / "installed.json"
 MAME_NAMES_FILE = Path(__file__).parent / "mame_names.json"
 
 _PLATFORM_RE = re.compile(r"(?:^|#)(\d{8} [^#]+)$")

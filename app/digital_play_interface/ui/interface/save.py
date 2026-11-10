@@ -1,10 +1,10 @@
 """Qt wrapper for save backup/restore - runs in background, emits signals."""
 
 import logging
-from pathlib import Path
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
+from paths import PROTON_PREFIXES, SAVE_BACKUPS, STEAM_SANDBOXED
 from save.ludusavi import (
     is_available,
     backup_game,
@@ -24,9 +24,9 @@ from save.session import (
 
 log = logging.getLogger("ui.interface.saves")
 
-BACKUP_PATH = Path.home() / "cloud" / "Dropbox" / "consume" / "play" / "digital" / "self" / "Ludusavi"
-PREFIXES_PATH = Path.home() / "local" / "proton_prefixes"
-STEAM_PATH = Path.home() / "local" / "app" / "Steam" / ".local" / "share" / "Steam"
+BACKUP_PATH = SAVE_BACKUPS
+PREFIXES_PATH = PROTON_PREFIXES
+STEAM_PATH = STEAM_SANDBOXED
 
 
 class _BackupWorker(QThread):

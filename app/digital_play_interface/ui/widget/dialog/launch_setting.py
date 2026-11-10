@@ -1,6 +1,5 @@
 """Dialog for configuring game launch settings."""
 
-from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -10,6 +9,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
+from paths import GAME_STORAGE, PROTON_DIRS, PROTON_PREFIXES
 from play.config import (
     LaunchConfig, LaunchType, get_config, set_config, remove_config, get_install_locations,
 )
@@ -19,16 +19,8 @@ from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT, BORDER
 def find_available_proton_versions() -> list[str]:
     """Scan system for available Proton versions."""
     versions = []
-    steam_root = Path.home() / ".local" / "share" / "Steam"
-
-    search_paths = [
-        steam_root / "steamapps" / "common",
-        steam_root / "compatibilitytools.d",
-        Path("/usr/share/steam/compatibilitytools.d"),
-    ]
-
     seen = set()
-    for base_path in search_paths:
+    for base_path in PROTON_DIRS:
         if not base_path.exists():
             continue
         for item in base_path.iterdir():
@@ -51,7 +43,7 @@ def find_available_proton_versions() -> list[str]:
     return sorted(versions, key=sort_key)
 
 
-PREFIXES_DIR = Path.home() / "local" / "proton_prefixes"
+PREFIXES_DIR = PROTON_PREFIXES
 
 
 class SetupDialog(QDialog):
@@ -305,7 +297,7 @@ class SetupDialog(QDialog):
     def _browse_executable(self):
         # Start in the game's folder (e.g. just installed from Storage), if it has one
         copies = get_install_locations(self.game.normalized_title)
-        start = copies[0][1] if copies else str(Path.home() / "local" / "storage")
+        start = copies[0][1] if copies else str(GAME_STORAGE)
         path, _ = QFileDialog.getOpenFileName(self, "Select Game Executable", start, "All Files (*)")
         if path:
             self.exe_path.setText(path)
