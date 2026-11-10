@@ -32,7 +32,7 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
-BORDER_WIDTH = 1
+BORDER_PIXELS = 1  # Physical pixels: a hairline at any screen scale
 PULSE_INTERVAL_MS = 50
 PULSE_MIN = 0.35  # Opacity of the colour at the bottom of a pulse
 
@@ -101,9 +101,9 @@ class DropboxBorder(QWidget):
             return
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            pen = QPen(color, BORDER_WIDTH)
-            p.setPen(pen)
+            width = BORDER_PIXELS / self.devicePixelRatioF()  # Logical width of one screen pixel
+            p.setPen(QPen(color, width))
             p.setBrush(Qt.BrushStyle.NoBrush)
-            half = BORDER_WIDTH / 2
+            half = width / 2
             p.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half),
                               CORNER_RADIUS, CORNER_RADIUS)
