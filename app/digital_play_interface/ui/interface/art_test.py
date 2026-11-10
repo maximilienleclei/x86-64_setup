@@ -94,20 +94,41 @@ def test_only_the_last_page_asked_for_is_announced(service, art_files):
     assert [page[0] for page in service.pages] == [2]
 
 
-def test_wait_for_page_art_blocks_until_it_is_there(service, art_files):
+def test_waiting_for_page_art_decodes_it_right_here(service, art_files):
     art_files("hero", "doom")
     art_files("logo", "doom")
-    service.load_page_art(_game("doom"))
-    service.wait_for_page_art()
-    assert len(service.pages) == 1 and service.pages[0][1] is not None
+    service.load_page_art(_game("doom"), wait=True)
+    assert len(service.pages) == 1 and service.pages[0][1] is not None and not service.busy
     QApplication.instance().processEvents()
     assert len(service.pages) == 1 and service.pieces == []  # Nothing announced twice
 
 
-def test_icon_on_disk_is_loaded_right_away(service, art_files):
+def test_icons_arrive_one_by_one(service, art_files):
     art_files("icon", "doom")
-    service.load_icon(_game("doom"))
+    art_files("icon", "quake")
+    games = [_game("doom", 1), _game("quake", 2), _game("no icon", 3)]
+    service.load_icons(games)
+    service.load_icons(games)  # Already on their way: not loaded twice
+    assert service.pieces == []
+    assert _wait(lambda: not service.busy)
+    assert [(art_type, game_id) for art_type, game_id, _ in service.pieces] == [("icon", 1), ("icon", 2)]
+
+
+def test_waiting_for_icons_decodes_them_right_here(service, art_files):
+    art_files("icon", "doom")
+    service.load_icons([_game("doom", 1), _game("no icon", 2)], wait=True)
     assert [(art_type, game_id) for art_type, game_id, _ in service.pieces] == [("icon", 1)]
+
+
+def test_cancelled_art_is_never_announced(service, art_files):
+    art_files("hero", "doom")
+    art_files("icon", "doom")
+    service.load_page_art(_game("doom"))
+    service.load_icons([_game("doom")])
+    service.cancel_all()
+    time.sleep(0.2)
+    QApplication.instance().processEvents()
+    assert service.pages == [] and service.pieces == [] and not service.busy
 
 
 def test_art_picked_by_the_user_is_announced_and_remembered(service, art_files):

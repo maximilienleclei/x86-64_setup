@@ -189,8 +189,8 @@ class MainWindow(QMainWindow):
                 except OSError:
                     pass
             self.sidebar.select_game(initial_game)
-            self._on_game_selected(initial_game)
-            self.art_service.wait_for_page_art()  # The window opens with its art
+            self._selected_game = initial_game
+            self._load_game_detail(initial_game, wait_for_art=True)  # The window opens with its art
 
         # Keyboard focus on the game list, not the search box Qt would pick first
         # (the scaled host holds the window's focus; the list, the focus inside it)
@@ -250,7 +250,7 @@ class MainWindow(QMainWindow):
 
         # Load initial icons (at the screen's resolution: not loaded again once shown)
         self.art_service.set_icon_dpr(self.devicePixelRatioF())
-        self._on_visible_games(self.games[:30])
+        self.art_service.load_icons(self.games[:30], wait=True)  # There when the window opens
 
         # Startup save sync
         if self.saves_service.is_available:
@@ -301,14 +301,14 @@ class MainWindow(QMainWindow):
         if self._selected_game:
             self._load_game_detail(self._selected_game)
 
-    def _load_game_detail(self, game: Game):
+    def _load_game_detail(self, game: Game, wait_for_art: bool = False):
         """Load art and save status for the selected game."""
         self.game_detail.set_game(game)
         self._refresh_play_button()
 
         # Hero and logo: decoded in the background (-> _on_page_art_loaded); the
         # previous game's stay up meanwhile
-        self.art_service.load_page_art(game)
+        self.art_service.load_page_art(game, wait=wait_for_art)
 
         # Check save status (instant — uses session system, no subprocess)
         self._conflict_info = None
@@ -356,9 +356,7 @@ class MainWindow(QMainWindow):
 
     def _on_visible_games(self, games: list[Game]):
         """Load the icons of the games on screen (those not loaded yet)."""
-        for game in games:
-            if game.id not in self._icons_loaded:
-                self.art_service.load_icon(game)
+        self.art_service.load_icons([g for g in games if g.id not in self._icons_loaded])
 
     def _on_change_cover(self, game: Game):
         dialog = ArtPickerDialog(game, self)

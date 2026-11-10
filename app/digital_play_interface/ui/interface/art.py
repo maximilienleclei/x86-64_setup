@@ -6,7 +6,8 @@ Art types (art.util.ART_TYPES): "hero", "icon", "logo".
   (some are 10000 px wide and take half a second) and arrives in ONE signal,
   page_art_loaded, so the page's art changes in one go. Art the page has seen
   recently is kept in memory (PAGE_CACHE_BYTES) and arrives straight away.
-- Icons are small: decoded right away when they're on disk.
+- Icons are decoded in the background too, a screenful per thread (some are
+  1024 px PNGs: 20 ms each).
 - Art that isn't on disk yet is downloaded from SteamGridDB in the background
   and arrives later, piece by piece, as art_loaded.
 
@@ -61,28 +62,33 @@ class _PixmapCache:
         self._pixmaps.clear()
 
 
+def _read_art(game: Game, art_type: str, icon_size: int) -> QImage:
+    """A game's art from art/data (else SteamGridDB), decoded. Null: there's none.
+    Slow (a download, or up to half a second of decoding)."""
+    try:
+        path = fetch_art(art_type, game.title, game.normalized_title)
+        if path:
+            return read_image(str(path), icon_size if art_type == "icon" else 0,
+                              LOGO_MAX_SIZE if art_type == "logo" else None)
+    except Exception as e:
+        log.warning(f"Loading the {art_type} of '{game.name}' failed: {e}")
+    return QImage()
+
+
 class _ArtJob(BackgroundWorker):
-    """Reads one piece of a game's art (from art/data, else SteamGridDB) and
-    decodes it. Abandoned, not waited for, on quit."""
+    """Reads pieces of art one after the other in a background thread.
+    Abandoned, not waited for, on quit."""
 
-    done = pyqtSignal(object)  # This job; job.image is null if there's no such art
+    loaded = pyqtSignal(object, str, QImage)  # Game, art type, image (null: no such art)
 
-    def __init__(self, game: Game, art_type: str, min_size: int, max_size: QSize | None):
+    def __init__(self, wanted: list[tuple[Game, str]], icon_size: int):
         super().__init__()
-        self.game = game
-        self.art_type = art_type
-        self.image = QImage()
-        self._min_size = min_size
-        self._max_size = max_size
+        self._wanted = wanted
+        self._icon_size = icon_size
 
     def run(self):
-        try:
-            path = fetch_art(self.art_type, self.game.title, self.game.normalized_title)
-            if path:
-                self.image = read_image(str(path), self._min_size, self._max_size)
-        except Exception as e:  # Whatever happens, `done` is emitted: a page waits for it
-            log.warning(f"Loading the {self.art_type} of '{self.game.name}' failed: {e}")
-        self.done.emit(self)
+        for game, art_type in self._wanted:
+            self.loaded.emit(game, art_type, _read_art(game, art_type, self._icon_size))
 
 
 class _PageRequest:
@@ -104,50 +110,46 @@ class ArtService(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._jobs: list[_ArtJob] = []
+        self._jobs: list[_ArtJob] = []          # Running (kept alive, abandoned on quit)
+        self._loading: set[tuple[int, str]] = set()  # (game id, art type) being loaded
         self._page: _PageRequest | None = None
         self._page_cache = _PixmapCache(PAGE_CACHE_BYTES)
         self._icon_dpr = 1.0  # Device pixel ratio of the screen showing the sidebar
 
     # --- loading ---
 
-    def load_page_art(self, game: Game):
+    def load_page_art(self, game: Game, wait: bool = False):
         """Hero and logo of a game's page -> page_art_loaded, once: right now if
-        they're in memory (or the game has none), else when they're decoded."""
+        they're in memory (or the game has none), else when they're decoded.
+
+        wait: decode them right here instead (the interface is frozen meanwhile).
+        Only for startup, so the window opens with its art.
+        """
         request = _PageRequest(game)
         self._page = request
+        download = []
         for art_type in PAGE_ART_TYPES:
             cached = self._page_cache.get((art_type, game.id))
             if cached is not None:
                 request.pixmaps[art_type] = cached
             elif get_art_path(art_type, game.normalized_title):
                 request.waiting.add(art_type)
-                self._start_job(game, art_type)
             else:
-                self._start_job(game, art_type)  # Downloaded: arrives later (art_loaded), if ever
+                download.append(art_type)  # Arrives later (art_loaded), if ever
+        # Hero and logo each in their own thread: decoded at the same time
+        for art_type in sorted(request.waiting):
+            self._load([(game, art_type)], wait)
+        self._load([(game, art_type) for art_type in download])
         self._finish_page(request)
 
-    def wait_for_page_art(self):
-        """Block until the page art being loaded has arrived (page_art_loaded
-        emitted). Only for startup, so the window opens with its art; anywhere
-        else this would freeze the interface."""
-        page = self._page
-        if page is None:
-            return
-        for job in list(self._jobs):
-            if job.game.id == page.game.id and job.art_type in page.waiting:
-                job.join()
-                self._on_job_done(job)  # Now, not when the event loop delivers its `done`
-
-    def load_icon(self, game: Game):
-        """A game's sidebar icon -> art_loaded."""
-        path = get_art_path("icon", game.normalized_title)
-        if path:
-            pixmap = QPixmap.fromImage(read_image(str(path), self._min_size("icon")))
-            if not pixmap.isNull():
-                self.art_loaded.emit("icon", game.id, pixmap)
-                return
-        self._start_job(game, "icon")
+    def load_icons(self, games: list[Game], wait: bool = False):
+        """Sidebar icons of games -> art_loaded, one by one as they're decoded.
+        wait: as in load_page_art (the icons that are on disk)."""
+        if wait:
+            on_disk = [g for g in games if get_art_path("icon", g.normalized_title)]
+            self._load([(game, "icon") for game in on_disk], wait=True)
+            games = [g for g in games if g not in on_disk]
+        self._load([(game, "icon") for game in games])
 
     def set_art(self, art_type: str, game: Game, pixmap: QPixmap):
         """New art for a game (picked by the user) -> art_loaded."""
@@ -158,13 +160,14 @@ class ArtService(QObject):
     @property
     def busy(self) -> bool:
         """Art is being read, decoded or downloaded."""
-        return bool(self._jobs)
+        return bool(self._loading)
 
     def cancel_all(self):
         """Drop everything being loaded (see BackgroundWorker.abandon)."""
         for job in self._jobs:
             job.abandon()
         self._jobs.clear()
+        self._loading.clear()
         self._page = None
 
     # --- icon resolution ---
@@ -178,39 +181,44 @@ class ArtService(QObject):
         self._icon_dpr = dpr
         return True
 
-    def _min_size(self, art_type: str) -> int:
-        """Icons are loaded at the sidebar's current resolution; other art at full size."""
-        return icon_pixel_size(self._icon_dpr) if art_type == "icon" else 0
-
     # --- jobs ---
 
-    def _start_job(self, game: Game, art_type: str):
-        if any(job.game.id == game.id and job.art_type == art_type for job in self._jobs):
-            return  # Already on its way
-        max_size = LOGO_MAX_SIZE if art_type == "logo" else None
-        job = _ArtJob(game, art_type, self._min_size(art_type), max_size)
-        job.done.connect(self._on_job_done)
-        self._jobs.append(job)
+    def _load(self, wanted: list[tuple[Game, str]], wait: bool = False):
+        """Read pieces of art [(game, art type)] -> _on_loaded for each: in one
+        background thread, or (wait) right here."""
+        wanted = [(game, art_type) for game, art_type in wanted
+                  if (game.id, art_type) not in self._loading]  # (Else already on its way)
+        if not wanted:
+            return
+        self._loading.update((game.id, art_type) for game, art_type in wanted)
+        icon_size = icon_pixel_size(self._icon_dpr)
+        if wait:
+            for game, art_type in wanted:
+                self._on_loaded(game, art_type, _read_art(game, art_type, icon_size))
+            return
+        job = _ArtJob(wanted, icon_size)
+        job.loaded.connect(self._on_loaded)
+        self._jobs = [j for j in self._jobs if j.isRunning()] + [job]
         job.start()
 
-    def _on_job_done(self, job: _ArtJob):
-        if job not in self._jobs:
-            return  # Cancelled, or handled already (wait_for_page_art)
-        self._jobs.remove(job)
-        pixmap = QPixmap.fromImage(job.image)
+    def _on_loaded(self, game: Game, art_type: str, image: QImage):
+        if (game.id, art_type) not in self._loading:
+            return  # Cancelled
+        self._loading.discard((game.id, art_type))
+        pixmap = QPixmap.fromImage(image)
         found = not pixmap.isNull()
-        if found and job.art_type in PAGE_ART_TYPES:
-            self._page_cache.put((job.art_type, job.game.id), pixmap)
+        if found and art_type in PAGE_ART_TYPES:
+            self._page_cache.put((art_type, game.id), pixmap)
 
         page = self._page
-        if page is not None and page.game.id == job.game.id and job.art_type in page.pixmaps:
+        if page is not None and page.game.id == game.id and art_type in page.pixmaps:
             # A piece of the page being loaded: announced with the rest of it
-            page.waiting.discard(job.art_type)
+            page.waiting.discard(art_type)
             if found:
-                page.pixmaps[job.art_type] = pixmap
+                page.pixmaps[art_type] = pixmap
             self._finish_page(page)
         elif found:
-            self.art_loaded.emit(job.art_type, job.game.id, pixmap)
+            self.art_loaded.emit(art_type, game.id, pixmap)
 
     def _finish_page(self, request: _PageRequest):
         if request is self._page and not request.waiting:
