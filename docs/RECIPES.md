@@ -108,12 +108,20 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
 2. **Launcher script** `app/Foo.sh`. Copy the closest existing script and
    change the app name and binary:
    - offline app that needs only display, GPU, audio and input:
-     `app/Cemu.sh` (the simplest script);
+     `app/Emulator.sh` (the simplest script; for another standalone emulator
+     just add a line to its `case` block);
    - app that needs the network, notifications, tray, or opening links:
-     `app/Signal.sh` or `app/ProtonPass.sh`.
+     `app/ProtonPass.sh` (least access) or `app/Signal.sh` (adds audio,
+     camera and the system bus).
 
    Read the script you copy from top to bottom: everything the app may see
    is listed explicitly, and anything not bound is invisible to it.
+   `app/ProtonPass.sh`, `app/Signal.sh`, `app/WeChat.sh` and
+   `app/KDEConnect.sh` take their common blocks from `app/lib/sandbox.sh`
+   (`sandbox_gpu_binds`, `sandbox_audio_binds`, ...). A launcher has a
+   capability only if it calls the function and passes the resulting array
+   to `bwrap`. Give an app less by deleting those two lines; give it
+   something extra in its own script, never by editing the library.
 
    Keep `app_home="/home/max/app/Foo"`; the sandbox's home directory is that
    folder, so the app's state persists and stays out of the real home.
@@ -148,9 +156,15 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    `tests/test_build_smoke.py` verify that the script exists, the package is
    listed, and the menu entry points at an installed command.
 
-The tests cannot start the app. Tell the user that the sandbox itself is
-untested until they launch it; a quick manual check is
-`bash app/Foo.sh` on a machine where the package is installed.
+The tests cannot start the app. Say that the sandbox itself is untested
+until someone launches it.
+
+When you change an existing launcher or `app/lib/sandbox.sh` without meaning
+to change what the app can access, prove it: put a fake `bwrap` that prints
+its arguments first in `PATH`
+(`printf '#!/bin/bash\nprintf "%s\\n" "$@"\n' > /tmp/stub/bwrap`), run the
+old and the new script with the same environment, and `diff` the two
+outputs. They must be identical.
 
 ## Remove an app
 

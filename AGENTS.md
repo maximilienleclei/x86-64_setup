@@ -29,7 +29,7 @@ Read these two files before changing anything non-trivial:
 | `build.py` | Entry point. Calls the steps in `step/` in alphabetical order. |
 | `step/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
-| `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. |
+| `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
 | `config/<topic>/` | Scripts and configuration files that steps install (`config/plasma/`, `config/battery/`, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages. |

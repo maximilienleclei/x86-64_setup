@@ -29,7 +29,9 @@ Consequences that every change must respect:
   permanently, change this repository and rebuild.
 - **Applications keep their state in `~/app/<Name>`.** Most GUI applications
   run in a bubblewrap sandbox (`app/<Name>.sh`) whose home directory is
-  `~/app/<Name>`; they cannot see the rest of the home directory.
+  `~/app/<Name>`; they cannot see the rest of the home directory. Blocks
+  shared by several launchers are shell functions in `app/lib/sandbox.sh`
+  (installed as `/usr/local/lib/arch-setup/sandbox.sh`).
 
 ## 2. The build
 
