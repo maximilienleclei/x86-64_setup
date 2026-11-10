@@ -2,8 +2,8 @@
 free space everywhere, install / copy / move / delete.
 
 A table like the rank and backup tables (without a title row), one row per location (play.storage.
-locations()): its colour square, name, a bar of how full its drive is (in the
-square's colour), the space left, and the size of this game's copy there.
+locations()): its name, a bar of how full its drive is (in the storage's colour,
+as the sidebar's squares), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
   game nowhere:   Install  Log In: <account>   (games.tsv "Steam (APPID, account)":
@@ -118,30 +118,15 @@ class SpaceBar(QWidget):
                 p.drawRoundedRect(rect, 3, 3)
 
 
-class _Square(QWidget):
-    """A location's colour square (a widget: selection doesn't recolour it)."""
-
-    SIZE = 8
-
-    def __init__(self, color: str, parent=None):
-        super().__init__(parent)
-        self._color = QColor(color) if color else QColor(0, 0, 0, 0)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
-    def paintEvent(self, event):
-        with QPainter(self) as p:
-            x, y = (self.width() - self.SIZE) // 2, (self.height() - self.SIZE) // 2
-            p.fillRect(x, y, self.SIZE, self.SIZE, self._color)
-
-
 class StorageTable(InfoTable):
     """The locations. Selection follows the panel's selected row."""
 
-    COLUMNS = ["", "Location", "Space", "Free", "Game"]  # Header hidden
+    COLUMNS = ["Location", "Space", "Free", "Game"]  # Header hidden
+    NAME, BAR, FREE, SIZE = range(4)
 
     def __init__(self, width: int, parent=None):
-        fixed = [16, 0, 60, 62, 62]
-        fixed[1] = width - sum(fixed)
+        fixed = [0, 60, 62, 62]
+        fixed[self.NAME] = width - sum(fixed)  # Location takes the rest
         super().__init__(self.COLUMNS, fixed, parent)
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -174,9 +159,9 @@ class StorageTable(InfoTable):
         """Never wider than the button rows: while it scrolls, the Location column
         makes room for the scrollbar."""
         needs_scroll = self.height() < self.maximumHeight()
-        location = self._widths[1] - (self.scrollbar_width() if needs_scroll else 0)
-        if self.columnWidth(1) != location:
-            self.setColumnWidth(1, location)
+        location = self._widths[self.NAME] - (self.scrollbar_width() if needs_scroll else 0)
+        if self.columnWidth(self.NAME) != location:
+            self.setColumnWidth(self.NAME, location)
         if self.width() != self._base_width:
             self.setFixedWidth(self._base_width)
 
@@ -270,17 +255,17 @@ class StoragePanel(QWidget):
         """Like the other tables (GameDetail), but this one has no title row."""
 
     def _build_rows(self):
+        T = StorageTable
         self.table.setRowCount(len(self._locations))
         self._bars: list[SpaceBar] = []
         for row, loc in enumerate(self._locations):
             color = STORAGE_COLORS.get(loc.storage, "")
-            self.table.setItem(row, 0, QTableWidgetItem())
-            self.table.setCellWidget(row, 0, _Square(color))
-            self.table.setItem(row, 1, QTableWidgetItem(loc.name))
+            # The storage's colour is its space bar's (no square)
+            self.table.setItem(row, T.NAME, QTableWidgetItem(f" {loc.name}"))  # A space from the edge
             bar = SpaceBar(color)
-            self.table.setCellWidget(row, 2, bar)
+            self.table.setCellWidget(row, T.BAR, bar)
             self._bars.append(bar)
-            for col in (3, 4):
+            for col in (T.FREE, T.SIZE):
                 item = QTableWidgetItem()
                 item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row, col, item)
@@ -338,7 +323,7 @@ class StoragePanel(QWidget):
             if copy is not None:
                 self._copies[row] = copy
             space = storage.space(loc)
-            free = self.table.item(row, 3)
+            free = self.table.item(row, StorageTable.FREE)
             if space is None:
                 self._bars[row].set_fraction(None)
                 free.setText("unplugged")
@@ -347,9 +332,9 @@ class StoragePanel(QWidget):
                 self._bars[row].set_fraction(space.used / space.total if space.total else None)
                 free.setText(storage.format_size(space.free))
                 free.setForeground(QColor(TEXT))
-            name = self.table.item(row, 1)
+            name = self.table.item(row, StorageTable.NAME)
             name.setForeground(QColor(TEXT if loc.available else TEXT_SECONDARY))
-            size = self.table.item(row, 4)
+            size = self.table.item(row, StorageTable.SIZE)
             size.setText(self._size_text(copy) if copy is not None else "")
         self._measure([c for c in self._copies.values() if c not in self._sizes])
         self._rebuild_actions()
@@ -372,7 +357,7 @@ class StoragePanel(QWidget):
 
     def _update_sizes(self):
         for row, copy in self._copies.items():
-            self.table.item(row, 4).setText(self._size_text(copy))
+            self.table.item(row, StorageTable.SIZE).setText(self._size_text(copy))
 
     # --- buttons for the selected row ---
 
