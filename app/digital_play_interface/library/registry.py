@@ -62,6 +62,17 @@ class Game:
             self.name = self.title
 
     @property
+    def steam_app_id(self) -> int | None:
+        """games.tsv Source "Steam (APPID)": installable with steamcmd."""
+        return _steam_id({"Source": self.source})
+
+    @property
+    def windows_only(self) -> bool:
+        """games.tsv Source "Windows Steam (APPID)": doesn't run here (shown red,
+        Play and Setup greyed out)."""
+        return self.source.startswith("Windows Steam")
+
+    @property
     def live_rankings(self) -> list[Ranking]:
         """Rankings the game is still on (excludes sources it dropped out of, curr_rank == -1).
 

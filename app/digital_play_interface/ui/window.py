@@ -183,7 +183,8 @@ class MainWindow(QMainWindow):
 
         # Mark configured and incompatible games (instant)
         configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
-        incompatible = get_incompatible_games()
+        # incompatible.json, and games.tsv "Windows Steam" games (don't run here)
+        incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
         self.sidebar.set_incompatible_games(incompatible)
         self.sidebar.set_configured_games(configured)
 
@@ -401,7 +402,8 @@ class MainWindow(QMainWindow):
         self._refresh_play_button()
 
     def _playable(self, game: Game) -> bool:
-        return game.normalized_title in self._installed_games and _launchable(game)
+        return (game.normalized_title in self._installed_games and _launchable(game)
+                and not game.windows_only)
 
     def _refresh_play_button(self):
         """Play: enabled for an installed, launchable game while no game runs;

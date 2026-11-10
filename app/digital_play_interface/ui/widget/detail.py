@@ -415,8 +415,9 @@ class GameDetail(QScrollArea):
 
         self.play_btn.show()
         self.setup_btn.show()
-        # Only Windows games are set up by hand; emulated ones Play straight away
-        self.setup_btn.setEnabled(uses_setup(game.system))
+        # Only Windows games are set up by hand; emulated ones Play straight away.
+        # games.tsv "Windows Steam" games don't run here: no Setup (nor Play)
+        self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
         self.change_cover_btn.show()
         self._update_series_buttons(game)
 
