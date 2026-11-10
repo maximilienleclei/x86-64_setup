@@ -50,7 +50,7 @@ video_game_interface/
 │   ├── scan_test.py
 │   ├── storage.py                       # Windows game locations (the Windows platform folder of each scan root; unplugged drives listed greyed out), free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; relocate_configs() rewrites launch.json paths after a move
 │   ├── storage_test.py
-│   ├── steamcmd.json                    # Steam accounts steamcmd installs with (first = default); each needs one interactive login (Storage dialog: Log In...)
+│   ├── steamcmd.json                    # Steam accounts steamcmd installs with (first = default); each needs one interactive login (storage panel: Log In...)
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync
