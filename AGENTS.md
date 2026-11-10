@@ -30,6 +30,7 @@ Read these two files before changing anything non-trivial:
 | `step/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
 | `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. |
+| `config/<topic>/` | Scripts and configuration files that steps install (`config/plasma/`, `config/battery/`, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages. |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
@@ -58,13 +59,16 @@ Read these two files before changing anything non-trivial:
 6. **Keep one source of truth.** App lists live in `config/apps.py`, host
    groups in `config/hosts.py`, packages in the TOML files. Do not copy such a
    list into a step or a test.
-7. **Tests use `fake_build()`** from `util/testing.py` (example in
+7. **Scripts are files.** Do not write shell or JavaScript inside Python
+   strings; put the script under `config/<topic>/` and install it with
+   `copy_project_file`.
+8. **Tests use `fake_build()`** from `util/testing.py` (example in
    `docs/RECIPES.md`, "Write a test"). Do not add `*_fn` parameters to
    functions to make them testable.
-8. The paths `/home/max` and the user name `max` are hard-coded in `app/*.sh`
+9. The paths `/home/max` and the user name `max` are hard-coded in `app/*.sh`
    and several `home_file/` entries. That is intentional; do not parameterize
    them as part of another change.
-9. `BOOT_SAFETY.md` describes the boot-file transaction
+10. `BOOT_SAFETY.md` describes the boot-file transaction
    (`util/boot_transaction.py`, `step/z_cleanup.py`). Changes to steps `a`-`f`
    and `z` can make a machine unbootable: keep them minimal and say so
    explicitly when you make one.

@@ -107,6 +107,7 @@ Everything a step does to the new system goes through `util/shell.py`:
 | `user_home(username)` | Host-side `Path` of the user's home in the new system. |
 | `write_file(path, text, mode=None)` | Write a file (creates parent directories). Use `mode=0o755` for executables. |
 | `copy_project_file("app/X.sh", build_path("/usr/local/bin/x"), mode=0o755)` | Copy a file from this repository. |
+| `read_project_file("config/x/y.sh")` | Text of a repository file, for payloads with `@NAME@` placeholders. |
 | `chroot("command")` | Run a command as root inside the new system. Aborts the build if it fails. |
 | `chroot_user("command", username)` | Same, as the user. |
 | `run_cmd("command")` | Run a command on the build host (rarely needed in steps g-q). |
@@ -128,9 +129,14 @@ Other conventions:
 - Files created by root inside the home directory are chowned to the user at
   the end of the build (`build.py`), and by step m.
 - Functions that are only called by their orchestrator start with `_`.
-- Long shell/JavaScript payloads are embedded as Python strings in the step
-  that installs them. Inside a normal (non-raw) string, write `\\` for a
-  backslash; inside an f-string, write `{{` and `}}` for braces.
+- **Scripts and long configuration files are real files, not Python
+  strings.** Shell, JavaScript and Python payloads live under `config/<topic>/`
+  (or `app/` for launchers) and are installed with `copy_project_file`. A
+  payload that needs one value filled in uses an `@NAME@` placeholder and
+  `read_project_file(...).replace("@NAME@", value)`. Only short systemd units
+  and config snippets, and text that is generated from data, stay inline.
+  Inline text rules: in a normal string write `\\` for a backslash; in an
+  f-string write `{{` and `}}` for braces.
 - Plasma "update scripts" (`util/plasma.py`) run once per user. To change what
   an existing script does on machines where it already ran, add a script with
   a new file name.

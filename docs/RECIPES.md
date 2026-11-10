@@ -194,8 +194,10 @@ its file associations.
        write_file(build_path("/etc/foo.d/10-arch-setup.conf"), "key=value\n")
    ```
 
-   For a larger file, store it under `config/<topic>/` and copy it:
-   `copy_project_file("config/foo/10-arch-setup.conf", build_path("/etc/foo.d/10-arch-setup.conf"))`.
+   Anything longer than a few lines, and every script, is stored as a real
+   file under `config/<topic>/` and copied:
+   `copy_project_file("config/foo/10-arch-setup.conf", build_path("/etc/foo.d/10-arch-setup.conf"))`
+   (add `mode=0o755` for scripts).
 3. Prefer a drop-in file (`/etc/foo.d/…`, `/etc/systemd/system/x.service.d/…`)
    over editing a file owned by a package.
 4. Add a test ([Write a test](#write-a-test)).
@@ -250,11 +252,12 @@ crashes on a host you did not think about.
   `_setup_plasma_basics` in `step/oea_configure_plasma_basics.py`, next to
   the similar ones. Find the file/group/key by changing the setting in
   System Settings and looking at which file under `~/.config` changed.
-- Panel, tray or widget layout: these need a Plasma script. Add a function
-  in the matching `step/oe?_*.py` that writes a new `.js` file into
-  `plasma_updates_dir()` (`util/plasma.py`). Each script runs once per user;
-  to change behaviour later, use a new file name rather than editing a
-  script that has already run.
+- Panel, tray or widget layout: these need a Plasma script. Create
+  `config/plasma/updates/<name>.js` (copy a similar one) and add
+  `install_plasma_update("<name>.js")` with a comment to
+  `step/oeb_install_plasma_updates.py`. Each script runs once per user; to
+  change behaviour later, use a new file name rather than editing a script
+  that has already run.
 - A whole static config file: `home_file/all/.config/<file>` (only if Plasma
   does not rewrite it).
 
