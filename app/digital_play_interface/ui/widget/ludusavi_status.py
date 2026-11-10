@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QTableWidgetItem
 
 from ..theme import TEXT, TEXT_SECONDARY
 from .info_table import InfoTable
-from .dropbox_status import DropboxHeader
+from .dropbox_status import DropboxBorder
 
 
 class LudusaviStatus(Enum):
@@ -37,22 +37,27 @@ STATUS_STYLES = {
 
 
 class BackupSection(InfoTable):
-    """Save backup table, same format as the rank table (header, rows, scrolling).
+    """Save backup table, same format as the rank table: it reaches down to the
+    bottom, its rows sharing the whole height (closer together when many), never
+    scrolling, never focused nor lit (information only).
 
-    Header: "Date" | "Backup", the whole row coloured by Dropbox's sync status (dropbox_status.py).
-    Rows: the full status history, newest first. The current status is the top
-    row ("Now") when it isn't already the latest history entry; "No backup" is
-    never a row (no backup: just the header).
-    Information only: a save conflict is resolved when pressing Play; a failed
-    backup is retried after the game is next played.
+    Header: "Date" | "Backup". Border: Dropbox's sync status colour (dropbox_status.py).
+    Rows: the status history, newest first (the MAX_ROWS latest). The current
+    status is the top row ("Now") when it isn't already the latest history entry;
+    "No backup" is never a row (no backup: one blank row).
+    A save conflict is resolved when pressing Play; a failed backup is retried
+    after the game is next played.
     """
+
+    HIGHLIGHT = False
+    COMPRESS = True
+    FILL = True
+    MAX_ROWS = 15  # As many as the rank table can have: fit at 720p
 
     def __init__(self, parent=None):
         super().__init__(["Date", "Backup"], [86, 106], parent)
-        # Dropbox sync status: the colour of the whole header row
-        self.dropbox_header = DropboxHeader(self)
-        self.setHorizontalHeader(self.dropbox_header)
-        self._setup_header()
+        self.dropbox_border = DropboxBorder(self)  # Dropbox sync status
+        self.horizontalHeader().setToolTip(self.dropbox_border.tooltip())
         self._status = LudusaviStatus.NO_BACKUP
         self._history: list[tuple[str, str]] = []
         self._update_display()
@@ -87,6 +92,11 @@ class BackupSection(InfoTable):
         if self._status != LudusaviStatus.NO_BACKUP and (not rows or rows[0][1] != current):
             rows.insert(0, ("Now", current))
 
+        rows = rows[:self.MAX_ROWS]
+        if not rows:
+            self.set_empty_row()
+            self._update_height()
+            return
         status_colors = {t: c for c, t in STATUS_STYLES.values()}
         self.setRowCount(len(rows))
         for row, (when, text) in enumerate(rows):
@@ -97,4 +107,13 @@ class BackupSection(InfoTable):
             status_item = QTableWidgetItem(f"● {text}")
             status_item.setForeground(QColor(status_colors.get(text, TEXT)))
             self.setItem(row, 1, status_item)
+        self._font_px = -1  # New items: give them the rows' font size
         self._update_height()
+
+    def set_dropbox_status(self, status):
+        self.dropbox_border.set_status(status)
+        self.horizontalHeader().setToolTip(self.dropbox_border.tooltip())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.dropbox_border.place()

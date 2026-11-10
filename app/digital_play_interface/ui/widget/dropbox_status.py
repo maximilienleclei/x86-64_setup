@@ -1,26 +1,26 @@
-"""Dropbox sync status: the backup table's whole header row is coloured by it.
+"""Dropbox sync status: the colour of the border around the backup table.
 
 The saves backed up in that table live in Dropbox. Green: synced, blue (pulsing):
-syncing, yellow: paused, red: error, the header's normal grey: Dropbox not
-running (or unknown). Hovering the header shows the status as text.
+syncing, yellow: paused, red: error, no border: Dropbox not running (or
+unknown). Hovering the table's header shows the status as text.
 """
 
-from PyQt6.QtCore import QRect, QRectF, Qt
-from PyQt6.QtGui import QColor, QPainter, QPainterPath
-from PyQt6.QtWidgets import QHeaderView
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import QWidget
 
 from save.dropbox import SyncStatus
-from ..theme import SYNC_BLUE, TEXT
-from .info_table import CORNER_RADIUS, LIT, NORMAL
+from ..theme import SYNC_BLUE
+from .info_table import CORNER_RADIUS
 
-# Deep enough for the white header text; None: the header's normal grey
+# None: no border
 STATUS_COLORS = {
     SyncStatus.OK: "#2e7d32",       # Green - synced (the Play button's green)
     SyncStatus.SYNC: SYNC_BLUE,     # Blue - syncing
     SyncStatus.PAUSED: "#a8860b",   # Yellow - paused
     SyncStatus.ERROR: "#b03a2e",    # Red - error
-    SyncStatus.OFFLINE: None,       # Grey - Dropbox not running
-    SyncStatus.UNKNOWN: None,       # Grey - unknown
+    SyncStatus.OFFLINE: None,       # Dropbox not running
+    SyncStatus.UNKNOWN: None,       # Unknown
 }
 
 STATUS_TOOLTIPS = {
@@ -32,43 +32,57 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
+BORDER_WIDTH = 2
 PULSE_INTERVAL_MS = 50
-PULSE_MIN = 0.35  # Opacity of the colour (over the normal grey) at the bottom of a pulse
+PULSE_MIN = 0.35  # Opacity of the colour at the bottom of a pulse
 
 
-def _rgba(css: str) -> QColor:
-    """'rgba(64, 64, 64, 230)' -> QColor."""
-    r, g, b, a = (int(v) for v in css[css.index("(") + 1:css.index(")")].split(","))
-    return QColor(r, g, b, a)
+class DropboxBorder(QWidget):
+    """Laid over a table (same size, mouse passes through): a rounded border in
+    the Dropbox status colour. The table keeps it sized (place())."""
 
-
-class DropboxHeader(QHeaderView):
-    """Horizontal header whose whole row takes the Dropbox status colour."""
-
-    def __init__(self, parent=None):
-        super().__init__(Qt.Orientation.Horizontal, parent)
+    def __init__(self, table: QWidget):
+        super().__init__(table)
+        self._table = table
         self._status = SyncStatus.OFFLINE
         self._pulse_opacity = 1.0
         self._pulse_direction = -1
         self._pulse_timer_id = None
-        self.setToolTip(STATUS_TOOLTIPS[self._status])
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.place()
 
     @property
     def status(self) -> SyncStatus:
         return self._status
 
+    def tooltip(self) -> str:
+        return STATUS_TOOLTIPS.get(self._status, "Dropbox")
+
+    def color(self) -> QColor | None:
+        """Current border colour (None: no border)."""
+        css = STATUS_COLORS.get(self._status)
+        if not css:
+            return None
+        color = QColor(css)
+        color.setAlphaF(self._pulse_opacity if self._status == SyncStatus.SYNC else 1.0)
+        return color
+
+    def place(self):
+        self.setGeometry(self._table.rect())
+        self.raise_()
+
     def set_status(self, status: SyncStatus):
         if status == self._status:
             return
         self._status = status
-        self.setToolTip(STATUS_TOOLTIPS.get(status, "Dropbox"))
         if status == SyncStatus.SYNC and self._pulse_timer_id is None:
             self._pulse_timer_id = self.startTimer(PULSE_INTERVAL_MS)
         elif status != SyncStatus.SYNC and self._pulse_timer_id is not None:
             self.killTimer(self._pulse_timer_id)
             self._pulse_timer_id = None
             self._pulse_opacity = 1.0
-        self.viewport().update()
+        self.update()
 
     def timerEvent(self, event):
         if event.timerId() != self._pulse_timer_id:
@@ -79,35 +93,17 @@ class DropboxHeader(QHeaderView):
             self._pulse_opacity, self._pulse_direction = PULSE_MIN, 1
         elif self._pulse_opacity >= 1.0:
             self._pulse_opacity, self._pulse_direction = 1.0, -1
-        self.viewport().update()
+        self.update()
 
-    def paintSection(self, painter: QPainter, rect: QRect, index: int):
-        """The normal header background, the status colour over it, then the title.
-        The row's top corners are rounded like the buttons (as in info_table)."""
-        table = self.parentWidget()
-        lit = getattr(table, "lit", False)
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        row = QRectF(self.viewport().rect())
-        path = QPainterPath()
-        path.addRoundedRect(row.adjusted(0, 0, 0, CORNER_RADIUS), CORNER_RADIUS, CORNER_RADIUS)
-        painter.setClipPath(path)
-        painter.setClipRect(rect, Qt.ClipOperation.IntersectClip)
-
-        painter.fillRect(rect, _rgba((LIT if lit else NORMAL)[0]))
-        css = STATUS_COLORS.get(self._status)
-        if css:
-            color = QColor(css)
-            if lit:
-                color = color.lighter(120)
-            color.setAlphaF(self._pulse_opacity if self._status == SyncStatus.SYNC else 1.0)
-            painter.fillRect(rect, color)
-
-        font = self.font()
-        font.setBold(True)
-        painter.setFont(font)
-        painter.setPen(QColor(TEXT))
-        text = self.model().headerData(index, self.orientation(), Qt.ItemDataRole.DisplayRole)
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, str(text or ""))
-        painter.restore()
+    def paintEvent(self, event):
+        color = self.color()
+        if color is None:
+            return
+        with QPainter(self) as p:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pen = QPen(color, BORDER_WIDTH)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            half = BORDER_WIDTH / 2
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half),
+                              CORNER_RADIUS, CORNER_RADIUS)

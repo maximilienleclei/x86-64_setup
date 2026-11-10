@@ -474,7 +474,7 @@ class GameDetail(QScrollArea):
         self._update_button_highlight()
 
     def set_dropbox_status(self, status: SyncStatus):
-        self.backup_section.dropbox_header.set_status(status)
+        self.backup_section.set_dropbox_status(status)
 
     def set_ludusavi_status(self, status: LudusaviStatus) -> str | None:
         return self.backup_section.set_status(status)
@@ -559,8 +559,8 @@ class GameDetail(QScrollArea):
         return True
 
     def _tables(self) -> list[InfoTable]:
-        """Focusable tables (the backup table, unless empty; the rank table never is)."""
-        return [t for t in (self.backup_section,) if t.has_content()]
+        """Focusable tables: none (the backup and rank tables are information only)."""
+        return []
 
     def _set_focus_button(self, btn):
         """Focus a button or a table."""
@@ -570,7 +570,6 @@ class GameDetail(QScrollArea):
         self._update_button_highlight()
 
     def _update_button_highlight(self):
-        self.backup_section.set_focused(self.backup_section is self._focused_btn and self._buttons_active)
         self.storage_panel.set_focused(self._focused_btn is self.storage_panel and self._buttons_active)
         for btn in self._all_buttons():
             focused = btn is self._focused_btn and self._buttons_active

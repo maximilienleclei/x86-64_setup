@@ -63,17 +63,6 @@ def test_down_from_window_without_rankings_goes_to_change_art(detail):
     assert d._focused_btn is d.change_cover_btn
 
 
-def test_up_at_top_of_table_goes_to_window_buttons(detail):
-    d = detail
-    _with_tables(d)
-    d._set_focus_button(d.backup_section)
-    d.focus_down()
-    d.focus_up()  # Scrolls back to the top first
-    assert d._focused_btn is d.backup_section
-    d.focus_up()
-    assert d._focused_btn is d.window_btns[0]
-
-
 def test_down_into_series_row_prefers_and_skips_greyed(detail):
     d = detail
     first, middle, last, alone = _games()
@@ -103,9 +92,6 @@ def test_left_edges_return_false_for_game_list(detail):
     d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
     assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is False  # -> game list
-    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")])
-    d._set_focus_button(d.change_cover_btn); assert d.focus_next_button() is True
-    assert d._focused_btn is d.backup_section  # Right from the row's end -> backup table
 
 
 def test_no_series_down_does_nothing(detail):
@@ -178,31 +164,6 @@ def _with_tables(d, history_rows=30, ranked=True):
     return game
 
 
-def test_right_from_row_end_into_backup_and_back(detail):
-    d = detail
-    _with_tables(d)
-    d._set_focus_button(d.change_cover_btn)
-    assert d.focus_next_button() is True
-    assert d._focused_btn is d.backup_section and d.backup_section._focused
-    assert d.focus_next_button() is False  # Rightmost: the rank table isn't focusable
-    assert d._focused_btn is d.backup_section
-    d.focus_prev_button()
-    assert d._focused_btn is d.change_cover_btn  # Back where we came from
-    assert not d.backup_section._focused
-
-
-def test_right_from_series_row_end_and_back(detail):
-    d = detail
-    first, middle, last, _ = _games()
-    _start(d, middle)
-    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")])
-    d._set_focus_button(d.next_title_btn)
-    d.focus_next_button()
-    assert d._focused_btn is d.backup_section
-    d.focus_prev_button()
-    assert d._focused_btn is d.next_title_btn
-
-
 def test_emulated_game_has_no_setup(detail):
     """Setup greyed out (emulated games Play straight away); focus skips it."""
     d = detail
@@ -218,63 +179,49 @@ def test_emulated_game_has_no_setup(detail):
     assert d._focused_btn is d.change_cover_btn
 
 
-def test_empty_tables_are_skipped(detail):
-    """No backup and no rankings: both tables show just their header and can't be focused."""
+def test_tables_are_never_focused(detail):
+    """Backup and rank tables are information only: Right from a row's end stays put."""
+    d = detail
+    _with_tables(d)
+    for btn in (d.change_cover_btn, d.next_title_btn):
+        if btn.isEnabled():
+            d._set_focus_button(btn)
+            assert d.focus_next_button() is False and d._focused_btn is btn
+
+
+def test_backup_table_fills_and_shows_blank_row(detail):
     d = detail
     _start(d, _games()[3])
     d.backup_section.set_history([])
-    assert d.backup_section.rowCount() == 0 and not d.rankings_table.has_content()
-    assert d.backup_section.isVisible() and d.rankings_table.isVisible()
-    d._set_focus_button(d.change_cover_btn)
-    assert d.focus_next_button() is False
+    assert d.backup_section.rowCount() == 1 and not d.backup_section.has_content()  # One blank row
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")] * 40)
+    assert d.backup_section.rowCount() == d.backup_section.MAX_ROWS  # The latest ones
+    assert d.backup_section.verticalScrollBar().maximum() == 0  # Never scrolls
 
 
-def test_up_down_scroll_the_focused_table(detail):
-    d = detail
-    _with_tables(d)
-    d._set_focus_button(d.backup_section)
-    bar = d.backup_section.verticalScrollBar()
-    assert bar.maximum() > 0
-    d.focus_down()
-    d.focus_down()
-    assert bar.value() == 2 * d.backup_section.rowHeight(0)
-    d.focus_up()
-    assert bar.value() == d.backup_section.rowHeight(0)
-    assert d._focused_btn is d.backup_section  # Scrolling doesn't move focus
-
-
-def test_no_rankings_skips_rank_table(detail):
-    d = detail
-    _with_tables(d, ranked=False)
-    d._set_focus_button(d.change_cover_btn)
-    d.focus_next_button()
-    assert d._focused_btn is d.backup_section
-    assert d.focus_next_button() is False
-
-
-def test_tables_light_up_when_focused_or_hovered(detail):
+def test_tables_never_light_up(detail):
     from PyQt6.QtCore import QEvent, QPointF
     from PyQt6.QtGui import QEnterEvent
     from ui.widget.info_table import LIT
     d = detail
     _with_tables(d)
-    r = d.rankings_table  # Information only: never lit
     pos = QPointF(5, 5)
-    QApplication.sendEvent(r, QEnterEvent(pos, pos, pos))
-    assert not r.lit and LIT[0] not in r.styleSheet()
-    QApplication.sendEvent(r, QEvent(QEvent.Type.Leave))
-    t = d.backup_section
-    tinted = lambda: LIT[0] in t.styleSheet()
-    assert not t.lit and not tinted()
-    pos = QPointF(5, 5)
-    QApplication.sendEvent(t, QEnterEvent(pos, pos, pos))
-    assert t.lit and tinted()  # Blue tint on hover
-    QApplication.sendEvent(t, QEvent(QEvent.Type.Leave))
-    assert not t.lit and not tinted()
-    d._set_focus_button(t)
-    assert t.lit and tinted()  # And on controller/keyboard focus
-    assert t.graphicsEffect() is None  # No glow
+    for t in (d.rankings_table, d.backup_section):  # Information only
+        QApplication.sendEvent(t, QEnterEvent(pos, pos, pos))
+        assert not t.lit and LIT[0] not in t.styleSheet()
+        QApplication.sendEvent(t, QEvent(QEvent.Type.Leave))
 
+
+def test_dropbox_status_is_the_backup_table_border(detail):
+    from save.dropbox import SyncStatus
+    d = detail
+    border = d.backup_section.dropbox_border
+    d.set_dropbox_status(SyncStatus.OFFLINE)
+    assert border.color() is None  # Not running: no border
+    d.set_dropbox_status(SyncStatus.OK)
+    assert border.color().name() == "#2e7d32"
+    assert d.backup_section.horizontalHeader().toolTip() == "Dropbox: Synced"
+    assert border.geometry() == d.backup_section.rect()
 
 
 def test_down_from_series_row_goes_to_storage_and_back_up(detail):
