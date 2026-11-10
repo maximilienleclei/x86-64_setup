@@ -12,6 +12,8 @@ tight for it. A FILL table (rank) also reaches all the way down, however few its
 rows: they share all its height (no rows: one empty row, see set_empty_row).
 """
 
+import math
+
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QHeaderView, QSizePolicy, QTableWidget
@@ -230,8 +232,9 @@ class InfoTable(QTableWidget):
             for col in range(self.columnCount()):
                 item = self.item(row, col)
                 if item is not None:
-                    font = QFont(item.font())
-                    font.setPixelSize(self._font_px)
+                    font = QFont(self.font())  # The table's (keeps its stretch, ScaledHost)
+                    # Shrunk like the table's own font in a tall window (ScaledHost)
+                    font.setPixelSize(max(1, math.floor(self._font_px * (self.property("text_scale") or 1.0) + 1e-6)))
                     item.setFont(font)
 
     def set_header_height(self, height: int):
@@ -258,6 +261,11 @@ class InfoTable(QTableWidget):
         if width != self.width():
             self.setFixedWidth(width)
             self.scrollbar_shown.emit(needs_scroll)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == event.Type.FontChange and self.COMPRESS and self._font_px > 0:
+            self._apply_row_font()  # Rows follow the table's font (stretch)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

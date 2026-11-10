@@ -149,7 +149,7 @@ class MainWindow(QMainWindow):
 
         # Everything scales with the window (laid out at 1280x720, drawn stretched to it).
         # Last: children added after the content went into the scene wouldn't show
-        self.scaled_host = ScaledHost(central)
+        self.scaled_host = ScaledHost(central, shapes_app_sheet=True)
         self.setCentralWidget(self.scaled_host)
 
     def _load_games(self):

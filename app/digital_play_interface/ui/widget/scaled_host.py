@@ -12,6 +12,9 @@ by this view with a scaling transform. Text and shapes are drawn as vectors at
 the final size (sharp), images smoothly scaled.
 """
 
+import math
+import re
+
 from PyQt6.QtCore import QEvent, QObject, QRectF, QSize, Qt
 from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QVBoxLayout, QWidget
@@ -19,14 +22,25 @@ from PyQt6.QtWidgets import QFrame, QGraphicsScene, QGraphicsView, QVBoxLayout, 
 REFERENCE = QSize(1280, 720)
 
 
+_FONT_SIZE = re.compile(r"font-size:\s*([\d.]+)px")
+
+
 class ScaledHost(QGraphicsView):
     """Shows content scaled to fit the view (see the module docstring)."""
 
-    def __init__(self, content: QWidget, parent=None, reference: QSize = REFERENCE):
+    def __init__(self, content: QWidget, parent=None, reference: QSize = REFERENCE,
+                 shapes_app_sheet: bool = False):
+        """shapes_app_sheet: also scale the application style sheet's font sizes
+        (the main window's host; dialogs share its scales)."""
         super().__init__(parent)
+        self._shapes_app_sheet = shapes_app_sheet
         self.content = content
         self.reference = QSize(reference)
         self._scales = (1.0, 1.0)
+        self._shaping: set[QWidget] = set()
+        self._shape = (100, 1.0)  # Text stretch (%) and size factor applied to the content's widgets
+        from PyQt6.QtWidgets import QApplication
+        QApplication.instance().installEventFilter(self)
         self.setScene(QGraphicsScene(self))
         self.proxy = self.scene().addWidget(content)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -64,7 +78,68 @@ class ScaledHost(QGraphicsView):
         self.proxy.setGeometry(QRectF(0, 0, ref.width(), ref.height()))
         self.resetTransform()
         self.scale(*self._scales)
+        self._fit_text()
         self.setSceneRect(QRectF(0, 0, ref.width(), ref.height()))
+
+    def text_shape(self) -> tuple[int, float]:
+        """(stretch %, size factor) that undo the across/down difference for
+        text: letters keep their shape, sized by the smaller of the two scales
+        (so text never gets wider than its layout, in a tall window)."""
+        sx, sy = self._scales
+        return max(1, min(4000, round(100 * sy / sx))), min(1.0, sx / sy)
+
+    def _fit_text(self):
+        """Every widget's font narrowed or widened (and shrunk in a tall window)
+        so the stretched drawing gives letters their normal shape back. Set on
+        each widget: style sheet fonts (font-size...) override inherited fonts."""
+        shape = self.text_shape()
+        if shape == self._shape:
+            return
+        self._shape = shape
+        if self._shapes_app_sheet:  # Sizes set by the theme (QWidget { font-size... })
+            from PyQt6.QtWidgets import QApplication
+            self._shape_sheet(QApplication.instance(), shape[1])
+        for widget in [self.content, *self.content.findChildren(QWidget)]:
+            self._shape_font(widget)
+
+    def _shape_font(self, widget: QWidget):
+        """Stretch through setFont() (style sheets don't set it, so it stays);
+        sizes through the style sheets (they win over setFont())."""
+        stretch, factor = self._shape
+        widget.setProperty("text_scale", factor)  # For text sized in code (InfoTable rows)
+        self._shaping.add(widget)  # Its own FontChange isn't ours to redo
+        try:
+            self._shape_sheet(widget, factor)
+            font = widget.font()
+            if font.stretch() != stretch:
+                font.setStretch(stretch)
+                widget.setFont(font)
+        finally:
+            self._shaping.discard(widget)
+
+    @staticmethod
+    def _shape_sheet(widget, factor: float):
+        """Font sizes in a widget's (or the application's) style sheet scaled by
+        factor. The unscaled sheet is kept, and taken anew when replaced."""
+        sheet = widget.styleSheet()
+        if "font-size" not in sheet:
+            return
+        if sheet != widget.property("_text_sheet_applied"):
+            widget.setProperty("_text_sheet", sheet)  # Set anew: its own sizes
+        original = widget.property("_text_sheet")
+        # Rounded down: whole pixels only, and never wider than the layout allows
+        shaped = _FONT_SIZE.sub(lambda m: f"font-size: {max(1, math.floor(float(m.group(1)) * factor + 1e-6))}px",
+                                original)
+        widget.setProperty("_text_sheet_applied", shaped)
+        if shaped != sheet:
+            widget.setStyleSheet(shaped)
+
+    def eventFilter(self, obj, event):
+        """Widgets appearing later (or re-polished) get the text shape too."""
+        if (event.type() in (QEvent.Type.Polish, QEvent.Type.FontChange) and isinstance(obj, QWidget)
+                and self._shape != (100, 1.0) and obj not in self._shaping and obj.window() is self.content):
+            self._shape_font(obj)
+        return False
 
     def scrollContentsBy(self, dx: int, dy: int):
         pass  # Never scrolls: the content always fits
