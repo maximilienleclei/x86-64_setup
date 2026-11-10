@@ -27,7 +27,7 @@ from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus, FILTER_SE
 from .widget.frame_pacer import FramePacer
 from .widget.blur_overlay import BlurOverlay
 from .widget.window_controls import WindowControls, EdgeResizer
-from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog, StorageDialog
+from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
 from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
         # Detail panel
         self.game_detail.play_requested.connect(self._on_play)
         self.game_detail.setup_requested.connect(self._on_setup)
-        self.game_detail.storage_requested.connect(self._on_storage)
+        self.game_detail.storage_panel.set_service(self.storage_service)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
         self.game_detail.go_to_game_requested.connect(self._go_to_game)
 
@@ -378,6 +378,8 @@ class MainWindow(QMainWindow):
         self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
         self._refresh_play_button()
+        if self._selected_game and self._selected_game.system == "Windows":
+            self.game_detail.storage_panel.reload_locations()  # Where it is now
 
     def _playable(self, game: Game) -> bool:
         return (game.normalized_title in self._installed_games and _launchable(game)
@@ -460,10 +462,6 @@ class MainWindow(QMainWindow):
     def _on_setup(self, game: Game):
         dialog = SetupDialog(game, self)
         dialog.config_saved.connect(self._on_config_saved)
-        self._exec_blurred(dialog)
-
-    def _on_storage(self, game: Game):
-        dialog = StorageDialog(game, self.storage_service, self)
         self._exec_blurred(dialog)
 
     def _on_storage_job_finished(self, job, ok: bool, message: str):

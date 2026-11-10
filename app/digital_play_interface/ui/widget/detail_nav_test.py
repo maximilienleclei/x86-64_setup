@@ -115,10 +115,15 @@ def test_left_edges_return_false_for_game_list(detail):
 
 def test_no_series_down_does_nothing(detail):
     d = detail
+    # Emulated (no storage panel below either); Windows games: see test_down_from_main_row_without_series_goes_to_storage
+    _start(d, Game(id=11, title="E", normalized_title="e", system="bsnes"))
+    d._set_focus_button(d.change_cover_btn)
+    assert d.focus_down() is False
+    assert d._focused_btn is d.change_cover_btn
     _start(d, _games()[3])
     d._set_focus_button(d.setup_btn)
-    assert d.focus_down() is False
-    assert d._focused_btn is d.setup_btn
+    d.focus_down()
+    assert d._focused_btn is d.storage_panel
 
 
 def test_greyed_out_play_is_skipped(detail):
@@ -274,19 +279,28 @@ def test_tables_light_up_when_focused_or_hovered(detail):
     assert t.graphicsEffect() is None  # No glow
 
 
-def test_storage_button_between_setup_and_change_art(detail):
+
+def test_down_from_series_row_goes_to_storage_and_back_up(detail):
     d = detail
     _, middle, _, _ = _games()
     _start(d, middle)
-    assert d.storage_btn.isEnabled()
-    d._set_focus_button(d.setup_btn)
-    d.focus_next_button()
-    assert d._focused_btn is d.storage_btn
-    d.focus_next_button()
-    assert d._focused_btn is d.change_cover_btn
-    d._set_focus_button(d.storage_btn)
+    assert d.storage_panel.is_active()
+    d._set_focus_button(d.next_title_btn)
     d.focus_down()
-    assert d._focused_btn is d.next_title_btn
+    assert d._focused_btn is d.storage_panel
+    d.storage_panel._select(0)
+    d.focus_up()  # Top row: back up to the series row
+    assert d._focused_btn is d.prev_title_btn
+
+
+def test_down_from_main_row_without_series_goes_to_storage(detail):
+    d = detail
+    _, _, _, alone = _games()
+    _start(d, alone)
+    d._set_focus_button(d.change_cover_btn)
+    d.focus_down()
+    assert d._focused_btn is d.storage_panel
+    assert not d.focus_prev_button()  # Left from the rows: back to the game list
 
 
 def test_windows_only_game_greys_out_play_and_setup(detail):
@@ -296,11 +310,19 @@ def test_windows_only_game_greys_out_play_and_setup(detail):
     d.set_game_playable(False)
     d.reset_button_focus()
     assert not d.setup_btn.isEnabled() and not d.play_btn.isEnabled()
-    assert d._focused_btn is d.storage_btn
+    assert d._focused_btn is d.change_cover_btn
+    assert d.storage_panel.is_active()  # Copy / move still possible
 
 
 def test_emulated_game_has_no_storage(detail):
     d = detail
     game = Game(id=10, title="Zelda", normalized_title="zelda", system="bsnes")
     _start(d, game)
-    assert not d.storage_btn.isEnabled()
+    assert not d.storage_panel.is_active()
+    d._set_focus_button(d.change_cover_btn)
+    assert not d.focus_down()
+
+
+def test_main_buttons_equally_wide(detail):
+    d = detail
+    assert d.play_btn.width() == d.setup_btn.width() == d.change_cover_btn.width()

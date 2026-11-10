@@ -505,6 +505,8 @@ class NavigationManager(QObject):
 
     def _on_back(self):
         if self._panel == FocusPanel.DETAIL:
+            if self._detail and getattr(self._detail, "handle_back", lambda: False)():
+                return  # Backed out of something in the detail panel (storage)
             self.set_focus(FocusPanel.SIDEBAR)
         elif self._sidebar_zone != SidebarZone.LIST:
             self._set_sidebar_zone(SidebarZone.LIST)

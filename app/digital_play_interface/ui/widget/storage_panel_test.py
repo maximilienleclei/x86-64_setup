@@ -1,0 +1,104 @@
+"""Storage panel + service: copy/move/delete a game between (temporary) locations."""
+
+import os
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtWidgets import QApplication
+
+from library.registry import Game
+from play import storage
+from play.storage import Location
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def setup(app, tmp_path, monkeypatch):
+    from play import config
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    (a / "Game").mkdir()
+    (a / "Game" / "game.exe").write_bytes(b"x" * 100)
+    locs = [Location("A", "nvme", a, a), Location("B", "hdd", b, b)]
+    monkeypatch.setattr(storage, "locations", lambda: locs)
+    monkeypatch.setattr(config, "_scanned", {"game": [("19851120 Windows", str(a / "Game"))]})
+    monkeypatch.setattr(config, "_configs", {})
+    monkeypatch.setattr(config, "_loaded", True)
+
+    from ui.interface.storage import StorageService
+    from ui.widget.storage_panel import StoragePanel
+    service = StorageService()
+
+    def rescan():  # Where the game is after a job: from the temp folders
+        config._scanned = {"game": [("19851120 Windows", str(p)) for loc in locs for p in loc.path.iterdir()]}
+    service.set_rescan(rescan)
+    panel = StoragePanel(345)
+    panel.set_service(service)
+    panel.show()
+    game = Game(id=1, title="Game", normalized_title="game", system="Windows", source="Steam (10)")
+    panel.set_game(game)
+    return panel, service, a, b
+
+
+def _wait(app, service, timeout=10):
+    end = time.monotonic() + timeout
+    while (service.job is not None or (service._thread and service._thread.is_alive())) and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
+
+
+def _texts(panel):
+    return [b.text() for b in panel._buttons]
+
+
+def test_move_with_the_mouse(app, setup):
+    panel, service, a, b = setup
+    assert panel.selected_row() == 0  # Starts on the row holding the game
+    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
+    panel._buttons[1].click()                        # Move To...
+    assert panel.selected_row() == 1                 # First place it can go
+    assert _texts(panel) == ["Move Here", "Cancel"]
+    panel._buttons[0].click()
+    _wait(app, service)
+    assert (b / "Game" / "game.exe").exists() and not (a / "Game").exists()
+    assert panel._message == ("Moved to B", True)
+    panel._select(1)
+    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
+
+
+def test_delete_needs_confirming(app, setup):
+    panel, service, a, b = setup
+    delete = panel._buttons[2]
+    delete.click()
+    assert delete.text() == "Confirm Delete" and (a / "Game").exists()
+    delete.click()
+    _wait(app, service)
+    assert not (a / "Game").exists()
+    assert _texts(panel)[0] == "Install"  # Nowhere now
+
+
+def test_controller(app, setup):
+    panel, service, a, b = setup
+    panel.set_focused(True)
+    panel.activate()                    # Row A -> its buttons
+    assert panel._nav.name == "ACTIONS" and panel._button_index == 0
+    panel.activate()                    # Copy To...
+    assert panel._pick is not None and panel._nav.name == "ROWS" and panel.selected_row() == 1
+    assert panel.back()                 # Stop picking: back on Copy To...
+    assert panel._pick is None and panel._nav.name == "ACTIONS" and panel._button_index == 0
+    panel.activate()                    # Copy To... again
+    panel.activate()                    # A on row B: copy there
+    _wait(app, service)
+    assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
+
+    panel._select(0)
+    assert not panel.nav_up()           # Top row: leave upwards
+    assert panel.back() is False        # On the rows: nothing to back out of
