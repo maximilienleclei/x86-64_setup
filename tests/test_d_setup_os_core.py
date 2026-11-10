@@ -12,8 +12,12 @@ package_configs = importlib.import_module("step.dd_copy_package_configs")
 
 class OsCoreTests(unittest.TestCase):
     def test_bootstraps_cachyos_packages_from_official_repository(self) -> None:
-        with fake_build() as build, patch.object(
-            bootstrap, "configure_gpg_keyserver"
+        with (
+            fake_build() as build,
+            patch.object(bootstrap, "configure_gpg_keyserver"),
+            patch.object(
+                bootstrap, "_live_pacman_is_cachyos_build", return_value=False
+            ),
         ):
             bootstrap._bootstrap_cachyos_packages()
 
@@ -37,6 +41,24 @@ class OsCoreTests(unittest.TestCase):
         self.assertIn("cachyos-v4-mirrorlist", bootstrap_install)
         self.assertIn("cachyos-v4-mirrorlist pacman", bootstrap_install)
         self.assertIn("pacman-key --populate archlinux cachyos", commands)
+
+    def test_update_does_not_upgrade_the_running_systems_pacman(self) -> None:
+        # Upgrading only pacman on a running system fails as soon as the new
+        # build needs a library version that the running system lacks.
+        with (
+            fake_build() as build,
+            patch.object(bootstrap, "configure_gpg_keyserver"),
+            patch.object(
+                bootstrap, "_live_pacman_is_cachyos_build", return_value=True
+            ),
+        ):
+            bootstrap._bootstrap_cachyos_packages()
+
+        bootstrap_install = next(
+            command for command in build.commands if "cachyos-keyring" in command
+        )
+        self.assertTrue(bootstrap_install.endswith("cachyos-v4-mirrorlist"))
+        self.assertNotIn(" pacman", bootstrap_install.split("cachyos-keyring")[1])
 
     def test_copies_public_keyring_readable_by_unprivileged_build_user(self) -> None:
         with (
