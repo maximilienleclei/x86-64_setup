@@ -93,6 +93,17 @@ To remove: delete the line, then search for the package name in the whole
 repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that
 `package`, follow [Remove an app](#remove-an-app).
 
+To leave out, on one host, a package that `config/base.toml` installs
+everywhere, name it in that host's file (host lists are appended to the base
+lists, so deleting is not possible any other way):
+
+```toml
+[packages]
+exclude = ["kate"]
+```
+
+A name in `exclude` that no list contains stops the build with an error.
+
 Emulators are different: they live in the ordered lists in
 `config/emulator.toml`, and each host installs the first N entries
 (`retroarch_level` / `emulator_level` in the host file). Append new entries
@@ -337,7 +348,8 @@ reboot. Application state under `~/app/<Name>` is already covered by the
    `config/host/<host>.toml`. Top-level keys must appear **before** the first
    `[section]` in a TOML file.
 2. Add a field with the same name to `Config` in `config/config.py`. Give it
-   a default if not every host sets it.
+   a default if not every host sets it. A key without a field (for example
+   a misspelled one) stops the build with a `ConfigError` that names the key.
 3. Pass `config.<name>` to the step that needs it in `build.py` and add the
    parameter to that step's function (and to `_run_configuration_steps` in
    `tests/test_build_smoke.py` if the step signature changed).

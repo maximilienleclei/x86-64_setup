@@ -84,7 +84,9 @@ running home and into `@clean`, without a rebuild.
 - `config/base.toml`: settings and packages for every host.
 - `config/host/<host>.toml`: merged over the base file
   (`config/loader.py:deep_merge`). **Lists are concatenated**, so a host file
-  adds packages to the base lists; scalars are replaced.
+  adds packages to the base lists; scalars are replaced. A host removes a base
+  package with `packages.exclude`. Unknown or missing keys are rejected with
+  a `ConfigError`.
 - `config/emulator.toml`: ordered emulator package lists. A host installs a
   prefix of each list, chosen by `retroarch_level` / `emulator_level`.
 - `config/config.py`: the `Config` dataclass. A new top-level TOML key needs a

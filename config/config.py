@@ -3,6 +3,8 @@ from pathlib import Path
 from config.util import detect_hostname
 
 STORAGE_MOUNT_ROOT = "mnt"
+# Free-text notes allowed in a ``[[volume_storage]]`` entry; not used by code.
+VOLUME_STORAGE_NOTE_KEYS = {"type", "disk_name", "disk_nickname", "purpose"}
 
 
 def storage_mount_path(username: str, storage_name: str) -> str:
@@ -69,7 +71,7 @@ class Config:
         self.hostname = detect_hostname()
         self.packages = PackagesConfig(**self.packages)
         # Ignore optional documentation fields when constructing volume entries.
-        doc_fields = {"type", "disk_name", "disk_nickname", "purpose"}
+        doc_fields = VOLUME_STORAGE_NOTE_KEYS
         self.volume_storage = [
             VolumeStorageConfig(**{k: v for k, v in storage.items() if k not in doc_fields})
             for storage in self.volume_storage
