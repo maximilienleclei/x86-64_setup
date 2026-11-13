@@ -1,7 +1,7 @@
 from util.shell import build_path, copy_project_file
 
 
-def _install_battery_charge_launcher() -> None:
+def install_battery_charge_launcher() -> None:
     """Install the graphical 80%/100% battery charge switch."""
     copy_project_file(
         "app/BatteryCharge.sh",

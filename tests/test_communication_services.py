@@ -164,7 +164,7 @@ class CommunicationServiceTests(unittest.TestCase):
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"
             with patch.object(app_data, "user_home", return_value=home):
-                app_data._create_app_directories("max")
+                app_data.create_app_directories("max")
 
             for app in (
                 "Apollo",

@@ -44,7 +44,7 @@ class CommunicationAppTests(unittest.TestCase):
                     "build_path",
                     side_effect=lambda path: root / path.lstrip("/"),
                 ):
-                    setup_apps._install_tailscaled_wrapper(hostname)
+                    setup_apps.install_tailscaled_wrapper(hostname)
 
                 wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
                 dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
@@ -135,7 +135,7 @@ class CommunicationAppTests(unittest.TestCase):
                 ),
                 patch.object(setup_apps, "user_home", return_value=home),
             ):
-                setup_apps._install_tailscale_systray("max", "desktop")
+                setup_apps.install_tailscale_systray("max", "desktop")
 
             wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
             service_path = root / "etc/systemd/user/tailscale-systray.service"
@@ -161,7 +161,7 @@ class CommunicationAppTests(unittest.TestCase):
             wrapper_path.write_text("old wrapper\n")
             dropin_path.write_text("old dropin\n")
 
-            setup_apps._install_tailscaled_wrapper("unsupported")
+            setup_apps.install_tailscaled_wrapper("unsupported")
 
             self.assertFalse(wrapper_path.exists())
             self.assertFalse(dropin_path.exists())

@@ -2,7 +2,7 @@ from config.hosts import PLASMA_PANEL_OUTPUT
 from util.shell import HostName, build_path, read_project_file, write_file
 
 
-def _install_plasma_panel_repair(hostname: HostName) -> None:
+def install_plasma_panel_repair(hostname: HostName) -> None:
     """Install the runtime script that repairs the Plasma taskbar panel."""
     target_output = PLASMA_PANEL_OUTPUT.get(hostname, "")
     # The shell script embeds two Plasma scripts: one that creates or moves

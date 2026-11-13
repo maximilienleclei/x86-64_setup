@@ -18,17 +18,17 @@ def o_configure_session(
     default_session: str,
 ) -> None:
     """Configure session settings (KDE and SDDM)."""
-    plasma_panel._setup_plasma_panel_repair(hostname)
-    plasma_weather._setup_weather_widget_repair(hostname)
-    plasma_settings._setup_kde_settings(username, hostname)
-    dolphin._setup_dolphin_places(
+    plasma_panel.setup_plasma_panel_repair(hostname)
+    plasma_weather.setup_weather_widget_repair(hostname)
+    plasma_settings.setup_kde_settings(username, hostname)
+    dolphin.setup_dolphin_places(
         username,
         main_disk,
         main_partition_name,
         show_nextcloud,
     )
-    sddm._setup_sddm_default_session(username, default_session)
-    sddm._setup_sddm_autologin(username, default_session)
-    display._setup_aoc_brightness(hostname)
+    sddm.setup_sddm_default_session(username, default_session)
+    sddm.setup_sddm_autologin(username, default_session)
+    display.setup_aoc_brightness(hostname)
     if hostname == "deck":
-        sddm._setup_virtual_keyboard(username)
+        sddm.setup_virtual_keyboard(username)

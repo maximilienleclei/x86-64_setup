@@ -64,7 +64,7 @@ Include = /etc/pacman.d/{mirrorlist}
     return "\n".join(blocks)
 
 
-def _generate_pacman_conf(
+def generate_pacman_conf(
     hostname: HostName,
     repo_tier: CachyosRepoTier | None = None,
 ) -> str:

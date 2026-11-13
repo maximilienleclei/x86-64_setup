@@ -60,7 +60,7 @@ class AppSetupPathTests(unittest.TestCase):
     def test_nextcloud_installs_the_shared_portal_url_wrapper_for_apollo(self) -> None:
         with fake_build() as build:
             root = build.root
-            wrapper_step._install_app_wrappers()
+            wrapper_step.install_app_wrappers()
 
             expected = (
                 self.project_root / "app/NextcloudOpenURL.sh"
@@ -117,7 +117,7 @@ class AppSetupPathTests(unittest.TestCase):
                 "build_path",
                 side_effect=lambda path: Path(temp_dir) / path.lstrip("/"),
             ):
-                cleanup._remove_sandboxed_apps_dot_desktop_files()
+                cleanup.remove_sandboxed_apps_dot_desktop_files()
 
             for filename in package_entries:
                 self.assertFalse((applications_dir / filename).exists())
@@ -156,7 +156,7 @@ class AppSetupPathTests(unittest.TestCase):
 
             with patch.object(app_data, "user_home", return_value=home), \
                     patch.object(app_data, "chroot") as chroot:
-                app_data._setup_retroarch("max")
+                app_data.setup_retroarch("max")
 
             local = home / "app/RetroArch/.config/retroarch"
             target = Path("/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch")
@@ -188,8 +188,8 @@ class AppSetupPathTests(unittest.TestCase):
 
             with patch.object(app_data, "user_home", return_value=home), \
                     patch.object(app_data, "chroot"):
-                app_data._setup_retroarch("max")
-                app_data._setup_retroarch("max")
+                app_data.setup_retroarch("max")
+                app_data.setup_retroarch("max")
 
             self.assertFalse(local.is_symlink())
             self.assertEqual((local / "retroarch.cfg").read_text(), "shared settings")
@@ -207,7 +207,7 @@ class AppSetupPathTests(unittest.TestCase):
             with patch.object(app_data, "user_home", return_value=home), \
                     patch.object(app_data, "chroot"):
                 with self.assertRaises(RuntimeError):
-                    app_data._setup_retroarch("max")
+                    app_data.setup_retroarch("max")
 
     def test_retroarch_merges_local_saves_and_keeps_backup(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -223,8 +223,8 @@ class AppSetupPathTests(unittest.TestCase):
 
             with patch.object(app_data, "user_home", return_value=home), \
                     patch.object(app_data, "chroot"):
-                app_data._setup_retroarch("max")
-                app_data._setup_retroarch("max")
+                app_data.setup_retroarch("max")
+                app_data.setup_retroarch("max")
 
             self.assertFalse(local.is_symlink())
             self.assertEqual((local / "retroarch.cfg").read_text(), "local settings")
@@ -237,7 +237,7 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_apollo_config_lives_in_its_persistent_app_home(self) -> None:
         with fake_build() as build:
-            app_data._setup_apollo("max")
+            app_data.setup_apollo("max")
 
             self.assertTrue(
                 (build.home("max") / "app/Apollo/.config/sunshine").is_dir()
@@ -261,7 +261,7 @@ class AppSetupPathTests(unittest.TestCase):
                 "marker: existing\n"
             )
 
-            app_data._setup_ludusavi("max")
+            app_data.setup_ludusavi("max")
 
             config = (app_config / "config.yaml").read_text()
             self.assertIn("marker: existing\n", config)
@@ -284,7 +284,7 @@ class AppSetupPathTests(unittest.TestCase):
             (existing_config / "legacy.conf").write_text("config")
             (existing_data / "BT_backup/legacy.fastresume").write_text("data")
 
-            app_data._setup_qbittorrent("max", "desktop")
+            app_data.setup_qbittorrent("max", "desktop")
 
             dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
             self.assertFalse((app_home / ".config/qBittorrent").is_symlink())
@@ -329,7 +329,7 @@ class AppSetupPathTests(unittest.TestCase):
                 ),
                 patch.object(app_data, "chroot") as chroot,
             ):
-                app_data._setup_sandboxed_qt_dark_theme("max")
+                app_data.setup_sandboxed_qt_dark_theme("max")
 
             for app in (
                 "KDEConnect",
@@ -355,7 +355,7 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_kdeconnect_state_directories_exist_in_its_app_home(self) -> None:
         with fake_build() as build:
-            app_data._setup_kdeconnect("max")
+            app_data.setup_kdeconnect("max")
 
             app_home = build.home("max") / "app/KDEConnect"
             self.assertTrue((app_home / ".config/kdeconnect").is_dir())

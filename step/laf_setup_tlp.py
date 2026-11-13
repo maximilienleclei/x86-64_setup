@@ -1,7 +1,7 @@
 from util.shell import build_path, copy_project_file
 
 
-def _setup_tlp() -> None:
+def setup_tlp() -> None:
     """Configure TLP power management for the MacBook."""
     copy_project_file(
         "config/macbook/tlp-battery-sag-prevention.conf",

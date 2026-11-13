@@ -8,7 +8,7 @@ from util.shell import build_path, run_cmd
 log = logging.getLogger(__name__)
 
 
-def _patch_tlp_macbook_plugin() -> None:
+def patch_tlp_macbook_plugin() -> None:
     """Avoid a duplicate readonly declaration in TLP's MacBook plugin."""
     plugin_path = build_path("/usr/share/tlp/bat.d/60-macbook")
     if not plugin_path.is_file():
@@ -52,7 +52,7 @@ def _find_apple_dkms_modules(modules_root: Path, dkms_root: Path) -> list[Path]:
     return sorted(module_paths)
 
 
-def _strip_apple_dkms_btf() -> None:
+def strip_apple_dkms_btf() -> None:
     """Remove incompatible BTF sections from applesmc-next DKMS modules."""
     dkms_modules = _find_apple_dkms_modules(
         build_path("/usr/lib/modules"),

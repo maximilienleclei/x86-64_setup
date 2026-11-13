@@ -375,7 +375,7 @@ class AppSetupWrapperTests(unittest.TestCase):
                 "build_path",
                 side_effect=lambda path: root / path.lstrip("/"),
             ), patch.object(app_services, "user_home", return_value=home):
-                app_services._install_apollo_service("max", "2")
+                app_services.install_apollo_service("max", "2")
 
             dropin = (
                 root / "etc/systemd/user/apollo.service.d/10-kms.conf"

@@ -150,7 +150,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
      (copy `protonpass.desktop`);
    - dark theme for a Qt app: `qt_dark_theme=True` in the registry entry;
    - extra setup (config files, migrations): a function
-     `_setup_foo(username)` in `step/ne_setup_app_data.py`, called from
+     `setup_foo(username)` in `step/ne_setup_app_data.py`, called from
      `step/n_setup_apps.py`.
 6. `python run_tests.py`. `tests/test_registry.py` and
    `tests/test_build_smoke.py` verify that the script exists, the package is
@@ -252,7 +252,7 @@ Find the file name with `ls /usr/share/applications | grep -i <name>`.
    ```python
    from util.shell import build_path, write_file
 
-   def _setup_foo() -> None:
+   def setup_foo() -> None:
        """One sentence: what this achieves and why."""
        write_file(build_path("/etc/foo.d/10-arch-setup.conf"), "key=value\n")
    ```
@@ -374,7 +374,7 @@ desktop_io = importlib.import_module("step.lb_configure_desktop_io")
 class FooTests(unittest.TestCase):
     def test_foo_config_is_installed(self) -> None:
         with fake_build() as build:
-            desktop_io._setup_foo()
+            desktop_io.setup_foo()
 
             self.assertIn("key=value", build.read("/etc/foo.d/10-arch-setup.conf"))
             self.assertEqual(

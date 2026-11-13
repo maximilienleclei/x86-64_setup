@@ -8,7 +8,7 @@ from util.shell import (
 )
 
 
-def _setup_weather_widget_repair(hostname: HostName) -> None:
+def setup_weather_widget_repair(hostname: HostName) -> None:
     """Configure the weather applet after Plasma has created its tray child."""
     copy_project_file(
         "config/plasma/arch-setup-weather-widget.sh",

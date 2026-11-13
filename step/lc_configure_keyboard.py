@@ -6,7 +6,7 @@ from util.shell import build_path
 
 log = logging.getLogger(__name__)
 
-def _setup_numpad_xkb() -> None:
+def setup_numpad_xkb() -> None:
     """Add XKB variant that maps numpad keys to accented characters.
 
     Appends a 'numpad_accents' variant to the US symbols file and registers

@@ -2,7 +2,7 @@ from pathlib import Path
 
 from util.shell import chroot, write_file, build_path
 
-def _setup_sddm_default_session(username: str, default_session: str) -> None:
+def setup_sddm_default_session(username: str, default_session: str) -> None:
     """Configure SDDM default session via state file.
 
     SDDM uses /var/lib/sddm/state.conf to remember the last selected session.
@@ -17,7 +17,7 @@ Session={default_session}
     write_file(state_path, state_content)
 
 
-def _setup_sddm_autologin(username: str, default_session: str) -> None:
+def setup_sddm_autologin(username: str, default_session: str) -> None:
     """Start the configured user's desktop immediately after boot unlock."""
     autologin_content = f"""[Autologin]
 User={username}
@@ -28,7 +28,7 @@ Session={Path(default_session).name}
     write_file(sddm_dir / "autologin.conf", autologin_content)
 
 
-def _setup_virtual_keyboard(username: str) -> None:
+def setup_virtual_keyboard(username: str) -> None:
     """Configure virtual keyboard for SDDM and KDE Plasma (Steam Deck)."""
     # SDDM: enable Qt Virtual Keyboard for login/lock screen
     sddm_conf = """[General]

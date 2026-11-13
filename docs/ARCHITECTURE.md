@@ -130,7 +130,9 @@ Other conventions:
   use `enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", "x.service")`.
 - Files created by root inside the home directory are chowned to the user at
   the end of the build (`build.py`), and by step m.
-- Functions that are only called by their orchestrator start with `_`.
+- A function that another module calls (normally the orchestrator) has a
+  plain name: `setup_tlp`. A helper used only inside its own module starts
+  with `_`.
 - **Scripts and long configuration files are real files, not Python
   strings.** Shell, JavaScript and Python payloads live under `config/<topic>/`
   (or `app/` for launchers) and are installed with `copy_project_file`. A

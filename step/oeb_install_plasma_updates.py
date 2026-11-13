@@ -9,7 +9,7 @@ from util.plasma import install_plasma_update
 from util.shell import HostName
 
 
-def _install_plasma_update_scripts(hostname: HostName) -> None:
+def install_plasma_update_scripts(hostname: HostName) -> None:
     """Install every first-login script that applies to this host."""
     # Wallpaper: Bing Picture of the Day on all screens.
     install_plasma_update("set_bing_wallpaper.js")

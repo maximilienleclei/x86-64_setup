@@ -11,7 +11,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_removes_unused_tray_items_and_peek_desktop(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             cleanup_script = (
                 build_root
@@ -32,7 +32,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_hides_media_controller_from_tray_overflow(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             media_controller_script = (
                 build_root
@@ -54,7 +54,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_keeps_notifications_visible_in_tray(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             notification_script = (
                 build_root
@@ -69,7 +69,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_keeps_power_management_visible_in_tray(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             power_script = (
                 build_root
@@ -84,7 +84,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_hides_power_management_on_desktop(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             power_script = (
                 build_root
@@ -109,7 +109,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_does_not_hide_power_management_on_non_desktop_hosts(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "legion")
+            plasma_settings.setup_kde_settings("max", "legion")
 
             power_script = (
                 build_root
@@ -122,7 +122,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_keeps_kdeconnect_visible_in_tray(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             kdeconnect_script = (
                 build_root
@@ -139,7 +139,7 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
     def test_replaces_stock_launcher_with_custom_launcher(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             launcher_script = (
                 build_root

@@ -60,7 +60,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
                 ),
                 patch.object(setup_apps, "user_home", return_value=home),
             ):
-                setup_apps._install_tailscale_systray("max", "macbook")
+                setup_apps.install_tailscale_systray("max", "macbook")
 
             service_path = root / "etc/systemd/user/tailscale-systray.service"
             wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
@@ -138,7 +138,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
                 ),
                 patch.object(setup_apps, "user_home", return_value=home),
             ):
-                setup_apps._install_tailscale_systray("max", "unsupported")
+                setup_apps.install_tailscale_systray("max", "unsupported")
 
             self.assertFalse(global_service_path.exists())
             self.assertFalse(wrapper_path.exists())

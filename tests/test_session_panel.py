@@ -19,7 +19,7 @@ class PlasmaPanelRepairTests(unittest.TestCase):
             legacy_wants_dir.mkdir(parents=True)
             legacy_link = legacy_wants_dir / "arch-setup-plasma-panel.service"
             legacy_link.symlink_to("../arch-setup-plasma-panel.service")
-            plasma_panel._setup_plasma_panel_repair("desktop")
+            plasma_panel.setup_plasma_panel_repair("desktop")
 
             display_ready_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-display-ready"
@@ -91,7 +91,7 @@ class PlasmaPanelRepairTests(unittest.TestCase):
     def test_installs_plasma_panel_repair_for_deck(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_panel._setup_plasma_panel_repair("deck")
+            plasma_panel.setup_plasma_panel_repair("deck")
 
             display_ready_script = (
                 build_root / "usr/local/bin/arch-setup-plasma-display-ready"

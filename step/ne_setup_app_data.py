@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from config.config import VolumeStorageConfig
 
 
-def _create_app_directories(username: str) -> None:
+def create_app_directories(username: str) -> None:
     """Create the persistent homes of the apps registered in config/apps.py."""
     home = user_home(username)
 
@@ -52,7 +52,7 @@ def _merge_into_shared(local: Path, shared: Path) -> None:
     )
 
 
-def _setup_retroarch(username: str) -> None:
+def setup_retroarch(username: str) -> None:
     """Keep RetroArch config local; link only saves and states into Dropbox."""
     home = user_home(username)
     app_data = home / "app/RetroArch/.config/retroarch"
@@ -119,7 +119,7 @@ def _setup_retroarch(username: str) -> None:
     )
 
 
-def _install_vscodium_extensions(username: str) -> None:
+def install_vscodium_extensions(username: str) -> None:
     """Install CSV support into the persistent home used by the VSCodium wrapper."""
     app_home = f"/home/{username}/app/VSCodium"
     chroot_user(
@@ -130,7 +130,7 @@ def _install_vscodium_extensions(username: str) -> None:
     )
 
 
-def _setup_apollo(username: str) -> None:
+def setup_apollo(username: str) -> None:
     """Prepare Apollo's config directory in its persistent application home."""
     home = user_home(username)
     app_home = home / "app/Apollo"
@@ -144,7 +144,7 @@ def _setup_apollo(username: str) -> None:
     chroot(f"chown -R {username}:{username} /home/{username}/app/Apollo")
 
 
-def _setup_ludusavi(username: str) -> None:
+def setup_ludusavi(username: str) -> None:
     """Set the backup paths in Ludusavi's config in its app home."""
     home = user_home(username)
     app_config = home / "app/Ludusavi/.config/ludusavi"
@@ -201,7 +201,7 @@ def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:
     write_file(config_path, "".join(rewritten))
 
 
-def _setup_kdeconnect(username: str) -> None:
+def setup_kdeconnect(username: str) -> None:
     """Create KDE Connect's state directories in its persistent application home."""
     home = user_home(username)
     app_home = home / "app/KDEConnect"
@@ -210,7 +210,7 @@ def _setup_kdeconnect(username: str) -> None:
     (app_home / ".local/share/kdeconnect").mkdir(parents=True, exist_ok=True)
 
 
-def _install_native_cli_tools(username: str) -> None:
+def install_native_cli_tools(username: str) -> None:
     """Install Claude Code, Codex and Pi with their upstream installers."""
     claude_home = f"/home/{username}/app/claude"
     codex_home = f"/home/{username}/app/codex"
@@ -269,7 +269,7 @@ def _remove_codex_installer_path(username: str) -> None:
             startup_file.write_text("".join(cleaned))
 
 
-def _setup_sandboxed_qt_dark_theme(username: str) -> None:
+def setup_sandboxed_qt_dark_theme(username: str) -> None:
     """Install BreezeDark kdeglobals into sandboxed Qt app homes.
 
     The apps are those with ``qt_dark_theme=True`` in config/apps.py.
@@ -296,7 +296,7 @@ LookAndFeelPackage=org.kde.breezedark.desktop
     chroot(f"chown {username}:{username} " + " ".join(config_files))
 
 
-def _setup_steam_library_dirs(
+def setup_steam_library_dirs(
     username: str,
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
@@ -313,7 +313,7 @@ def _setup_steam_library_dirs(
         )
 
 
-def _setup_qbittorrent(
+def setup_qbittorrent(
     username: str,
     hostname: str,
 ) -> None:

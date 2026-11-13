@@ -1,12 +1,12 @@
-from step.da_bootstrap_cachyos import _bootstrap_cachyos_packages
-from step.dc_generate_pacman_conf import _generate_pacman_conf
+from step.da_bootstrap_cachyos import bootstrap_cachyos_packages
+from step.dc_generate_pacman_conf import generate_pacman_conf
 from util.shell import build_path, run_cmd, write_file, HostName
 
 
-def _copy_package_configs(hostname: HostName) -> None:
+def copy_package_configs(hostname: HostName) -> None:
     """Bootstrap and copy package manager configs to the build target."""
     build_root = build_path("/")
-    _bootstrap_cachyos_packages()
+    bootstrap_cachyos_packages()
     run_cmd(f"mkdir -p {build_root}/etc/pacman.d")
     run_cmd(f"mkdir -p {build_root}/usr/share/pacman/keyrings")
 
@@ -41,5 +41,5 @@ def _copy_package_configs(hostname: HostName) -> None:
     run_cmd(f"cp /etc/resolv.conf {build_root}/etc/resolv.conf")
 
     # Generate and write pacman.conf
-    pacman_conf = _generate_pacman_conf(hostname)
+    pacman_conf = generate_pacman_conf(hostname)
     write_file(build_path("/etc/pacman.conf"), pacman_conf)

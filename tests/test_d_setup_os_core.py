@@ -19,7 +19,7 @@ class OsCoreTests(unittest.TestCase):
                 bootstrap, "_live_pacman_is_cachyos_build", return_value=False
             ),
         ):
-            bootstrap._bootstrap_cachyos_packages()
+            bootstrap.bootstrap_cachyos_packages()
 
         commands = build.commands
         self.assertIn("pacman-key --init", commands)
@@ -52,7 +52,7 @@ class OsCoreTests(unittest.TestCase):
                 bootstrap, "_live_pacman_is_cachyos_build", return_value=True
             ),
         ):
-            bootstrap._bootstrap_cachyos_packages()
+            bootstrap.bootstrap_cachyos_packages()
 
         bootstrap_install = next(
             command for command in build.commands if "cachyos-keyring" in command
@@ -63,10 +63,10 @@ class OsCoreTests(unittest.TestCase):
     def test_copies_public_keyring_readable_by_unprivileged_build_user(self) -> None:
         with (
             fake_build() as build,
-            patch.object(package_configs, "_bootstrap_cachyos_packages"),
-            patch.object(package_configs, "_generate_pacman_conf", return_value=""),
+            patch.object(package_configs, "bootstrap_cachyos_packages"),
+            patch.object(package_configs, "generate_pacman_conf", return_value=""),
         ):
-            package_configs._copy_package_configs("legion")
+            package_configs.copy_package_configs("legion")
 
         commands = build.commands
         keyring_dir = str(build.path("/etc/pacman.d/gnupg"))
@@ -95,7 +95,7 @@ class OsCoreTests(unittest.TestCase):
         )
 
     def test_generated_znver4_config_accepts_generic_and_optimized_packages(self) -> None:
-        pacman_config = pacman._generate_pacman_conf("legion", repo_tier="znver4")
+        pacman_config = pacman.generate_pacman_conf("legion", repo_tier="znver4")
 
         self.assertIn("Architecture = x86_64 x86_64_v4 x86_64_v3", pacman_config)
         self.assertIn(
@@ -116,7 +116,7 @@ class OsCoreTests(unittest.TestCase):
         )
 
     def test_macbook_forces_generic_cachyos_architecture(self) -> None:
-        pacman_config = pacman._generate_pacman_conf("macbook", repo_tier="v3")
+        pacman_config = pacman.generate_pacman_conf("macbook", repo_tier="v3")
 
         self.assertIn("Architecture = x86_64\n", pacman_config)
         self.assertNotIn("x86_64_v3", pacman_config)

@@ -7,7 +7,7 @@ _DECK_BATTERY_LIMIT_SCRIPT = "config/battery/deck-battery-limit.sh"
 _LEGION_BATTERY_LIMIT_SCRIPT = "config/battery/legion-battery-limit.sh"
 
 
-def _setup_battery_charge_limit(hostname: HostName) -> None:
+def setup_battery_charge_limit(hostname: HostName) -> None:
     """Install a boot-time charge limit using each host's native interface."""
     if hostname == "deck":
         script = _DECK_BATTERY_LIMIT_SCRIPT

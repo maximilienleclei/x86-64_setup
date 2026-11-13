@@ -102,7 +102,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
     def test_configures_sddm_autologin_with_session_filename(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            sddm._setup_sddm_autologin(
+            sddm.setup_sddm_autologin(
                 "max", "/usr/share/wayland-sessions/plasma.desktop"
             )
 
@@ -143,7 +143,7 @@ class SessionSystemConfigurationTests(unittest.TestCase):
                 patch.object(sddm, "write_file"),
                 patch.object(sddm, "chroot", side_effect=commands.append),
             ):
-                sddm._setup_virtual_keyboard("max")
+                sddm.setup_virtual_keyboard("max")
 
         self.assertTrue(
             any(

@@ -6,7 +6,7 @@
 * ``dd`` copies package-manager configuration into the build root
 """
 
-from step.dd_copy_package_configs import _copy_package_configs
+from step.dd_copy_package_configs import copy_package_configs
 from util.shell import BUILD_ROOT, run_cmd, HostName
 
 
@@ -14,7 +14,7 @@ def d_setup_os_core(packages: list[str], hostname: HostName) -> None:
     """Install base system via pacstrap with host-specific pacman configuration."""
     if (BUILD_ROOT / "boot").is_mount():
         raise RuntimeError("Refusing to build with a mounted /boot; the live ESP must stay untouched")
-    _copy_package_configs(hostname)
+    copy_package_configs(hostname)
     # /boot is staged in the fresh @build; never clear the working ESP.
     # Use yes to automatically accept default choices (1) for provider selection prompts
     run_cmd(f"yes 1 | pacstrap -C {BUILD_ROOT}/etc/pacman.conf {BUILD_ROOT} {' '.join(packages)}")

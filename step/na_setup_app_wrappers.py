@@ -12,7 +12,7 @@ _SANDBOX_LIBRARY_SOURCE = "app/lib/sandbox.sh"
 _SANDBOX_LIBRARY_TARGET = "/usr/local/lib/arch-setup/sandbox.sh"
 
 
-def _make_app_scripts_executable() -> None:
+def make_app_scripts_executable() -> None:
     """Restore executable bits when the payload allows source-file changes.
 
     The live ISO payload is normally mounted read-only.  The installed wrapper
@@ -36,7 +36,7 @@ def _make_app_scripts_executable() -> None:
             raise
 
 
-def _install_app_wrappers() -> None:
+def install_app_wrappers() -> None:
     """Install every launcher command registered in ``config/apps.py``.
 
     The installed copies live in /usr/local/bin so that launchers never
@@ -55,7 +55,7 @@ def _install_app_wrappers() -> None:
         )
 
 
-def _install_llm_wrapper() -> None:
+def install_llm_wrapper() -> None:
     """Install the local LLM controller and profile manifest (driven by Pi's /llm and model picker; no shell command)."""
     for filename in ("llm.py", "engine_setup.py", "profiles.json", "README.md", "ROLLOUT.md", "MEMORY_PROFILES.md", "flash_profiles.py",
                      "flash_next_trial.py", "stage_rpc/build.py", "stage_rpc/ggml-stage-v1.patch",
@@ -68,7 +68,7 @@ def _install_llm_wrapper() -> None:
         )
 
 
-def _install_pi_wrapper() -> None:
+def install_pi_wrapper() -> None:
     """Install everything required for a first-run Pi bootstrap."""
     for source in sorted((PROJECT_ROOT / "app/pi").iterdir()):
         if source.is_file():

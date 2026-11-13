@@ -19,7 +19,7 @@ class HardwareTests(unittest.TestCase):
     def test_laptop_logind_suspends_on_lid_close_and_power_button(self) -> None:
         with fake_build() as build:
             root = build.root
-            logind._setup_laptop_logind()
+            logind.setup_laptop_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/no-sleep.conf"
@@ -33,7 +33,7 @@ class HardwareTests(unittest.TestCase):
     def test_macbook_logind_shuts_down_on_lid_close_and_power_button(self) -> None:
         with fake_build() as build:
             root = build.root
-            logind._setup_macbook_logind()
+            logind.setup_macbook_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/no-sleep.conf"
@@ -48,7 +48,7 @@ class HardwareTests(unittest.TestCase):
     def test_power_button_logind_suspends(self) -> None:
         with fake_build() as build:
             root = build.root
-            logind._setup_power_button_logind()
+            logind.setup_power_button_logind()
 
             config = (
                 root / "etc/systemd/logind.conf.d/power-button.conf"
@@ -87,7 +87,7 @@ class HardwareTests(unittest.TestCase):
             with patch.object(
                 apple_btf, "_find_objcopy", return_value="/usr/bin/objcopy"
             ):
-                apple_btf._strip_apple_dkms_btf()
+                apple_btf.strip_apple_dkms_btf()
 
         self.assertEqual(
             build.commands,
@@ -148,8 +148,8 @@ class HardwareTests(unittest.TestCase):
 
             with patch.object(
                 apple_battery, "_verify_kernel_package_pair"
-            ), patch.object(apple_battery, "_strip_apple_dkms_btf"):
-                hardware._setup_apple_battery("linux-cachyos-lts")
+            ), patch.object(apple_battery, "strip_apple_dkms_btf"):
+                hardware.setup_apple_battery("linux-cachyos-lts")
 
             self.assertEqual(
                 build.chroot_commands,
@@ -158,7 +158,7 @@ class HardwareTests(unittest.TestCase):
 
     def test_deck_battery_limit_uses_stable_hwmon_name(self) -> None:
         with fake_build() as build:
-            hardware._setup_battery_charge_limit("deck")
+            hardware.setup_battery_charge_limit("deck")
 
             helper = build.path("/usr/local/libexec/arch-setup-battery-limit")
             service = build.path(
@@ -177,7 +177,7 @@ class HardwareTests(unittest.TestCase):
         self,
     ) -> None:
         with fake_build() as build:
-            hardware._setup_battery_charge_limit("legion")
+            hardware.setup_battery_charge_limit("legion")
 
             helper = build.read("/usr/local/libexec/arch-setup-battery-limit")
             self.assertIn("charge_control_end_threshold", helper)
@@ -189,7 +189,7 @@ class HardwareTests(unittest.TestCase):
     def test_external_wifi_rule_is_written_to_the_build_root(self) -> None:
         with fake_build() as build:
             root = build.root
-            desktop_io._disable_external_wifi()
+            desktop_io.disable_external_wifi()
 
             config = (
                 root / "etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
@@ -203,7 +203,7 @@ class HardwareTests(unittest.TestCase):
     def test_tailscale_proton_route_dispatcher_is_installed_executable(self) -> None:
         with fake_build() as build:
             root = build.root
-            desktop_io._setup_tailscale_proton_route()
+            desktop_io.setup_tailscale_proton_route()
 
             script = (
                 root
@@ -217,7 +217,7 @@ class HardwareTests(unittest.TestCase):
     def test_ananicy_rule_keeps_qbittorrent_at_normal_io_priority(self) -> None:
         with fake_build() as build:
             root = build.root
-            desktop_io._setup_ananicy_qbittorrent()
+            desktop_io.setup_ananicy_qbittorrent()
 
             rule = (
                 root / "etc/ananicy.d/99-arch-setup-qbittorrent.rules"
@@ -233,7 +233,7 @@ class HardwareTests(unittest.TestCase):
     def test_external_autosuspend_rule_is_written_to_the_build_root(self) -> None:
         with fake_build() as build:
             root = build.root
-            desktop_io._disable_external_autosuspend()
+            desktop_io.disable_external_autosuspend()
 
             rule = (
                 root / "etc/udev/rules.d/63-disable-edimax-autosuspend.rules"

@@ -2,7 +2,7 @@ from config.hosts import PLASMA_PANEL_OUTPUT
 from util.shell import HostName, build_path, read_project_file, write_file
 
 
-def _setup_plasma_display_order(hostname: HostName) -> None:
+def setup_plasma_display_order(hostname: HostName) -> None:
     """Install the display-readiness gate used before Plasma starts."""
     target_output = PLASMA_PANEL_OUTPUT.get(hostname, "")
     display_ready_script = read_project_file(

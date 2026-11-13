@@ -15,7 +15,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
     def test_installs_desktop_aoc_brightness_service(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            display._setup_aoc_brightness("desktop")
+            display.setup_aoc_brightness("desktop")
 
             script = (
                 build_root / "usr/local/bin/arch-setup-aoc-brightness"
@@ -51,7 +51,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
     def test_does_not_install_aoc_brightness_service_on_other_hosts(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            display._setup_aoc_brightness("macbook")
+            display.setup_aoc_brightness("macbook")
 
             self.assertFalse(
                 (build_root / "usr/local/bin/arch-setup-aoc-brightness").exists()
@@ -60,8 +60,8 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
     def test_configures_toronto_weather_widget(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_weather._setup_weather_widget_repair("desktop")
-            plasma_settings._setup_kde_settings("max", "desktop")
+            plasma_weather.setup_weather_widget_repair("desktop")
+            plasma_settings.setup_kde_settings("max", "desktop")
 
             weather_script = (
                 build_root
@@ -150,7 +150,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
     def test_installs_weather_repair_for_deck(self) -> None:
         with fake_build() as build:
             build_root = build.root
-            plasma_weather._setup_weather_widget_repair("deck")
+            plasma_weather.setup_weather_widget_repair("deck")
 
             weather_script = build_root / "usr/local/bin/arch-setup-weather-widget"
             weather_service = (

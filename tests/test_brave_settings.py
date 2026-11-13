@@ -59,7 +59,7 @@ class BraveSettingsTests(unittest.TestCase):
             )
 
             with patch.object(setup_apps, "user_home", return_value=home):
-                setup_apps._install_brave_profile_preferences("max")
+                setup_apps.install_brave_profile_preferences("max")
 
             preferences = json.loads(preferences_path.read_text())
             self.assertTrue(preferences["browser"]["custom_setting"])

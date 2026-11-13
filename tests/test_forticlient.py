@@ -103,7 +103,7 @@ class FortiClientTests(unittest.TestCase):
     def test_supported_install_writes_pkexec_bridge(self) -> None:
         with fake_build() as build:
             root = build.root
-            setup_apps._install_forticlient_wrapper("desktop")
+            setup_apps.install_forticlient_wrapper("desktop")
 
             bridge_path = root / "usr/local/bin/arch-setup-forticlient-pkexec"
             self.assertEqual(
@@ -122,7 +122,7 @@ class FortiClientTests(unittest.TestCase):
             wrapper_path.write_text("old wrapper\n")
             bridge_path.write_text("old bridge\n")
 
-            setup_apps._install_forticlient_wrapper("deck")
+            setup_apps.install_forticlient_wrapper("deck")
 
             self.assertFalse(wrapper_path.exists())
             self.assertFalse(bridge_path.exists())
@@ -146,7 +146,7 @@ class FortiClientTests(unittest.TestCase):
             autostart_entry.parent.mkdir(parents=True)
             autostart_entry.symlink_to(vendor_entry)
 
-            setup_apps._disable_forticlient_autostart("desktop")
+            setup_apps.disable_forticlient_autostart("desktop")
 
             self.assertFalse(autostart_entry.exists())
             self.assertFalse(autostart_entry.is_symlink())
@@ -159,7 +159,7 @@ class FortiClientTests(unittest.TestCase):
             autostart_entry.parent.mkdir(parents=True)
             autostart_entry.write_text("vendor entry\n")
 
-            setup_apps._disable_forticlient_autostart("deck")
+            setup_apps.disable_forticlient_autostart("deck")
 
             self.assertEqual(autostart_entry.read_text(), "vendor entry\n")
 

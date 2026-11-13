@@ -5,7 +5,7 @@ from pathlib import Path
 from util.misc import get_partition
 from util.shell import chroot, write_file, user_home
 
-def _setup_dolphin_places(
+def setup_dolphin_places(
     username: str,
     main_disk: str,
     main_partition_name: str | None,

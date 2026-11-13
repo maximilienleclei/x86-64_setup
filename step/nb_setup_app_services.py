@@ -15,7 +15,7 @@ from util.shell import (
 logger = logging.getLogger(__name__)
 
 
-def _install_apollo_service(
+def install_apollo_service(
     username: str,
     output_name: str | None = None,
 ) -> None:
@@ -47,7 +47,7 @@ ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
     wants_path.symlink_to("/usr/lib/systemd/user/apollo.service")
 
 
-def _disable_forticlient_autostart(hostname: HostName) -> None:
+def disable_forticlient_autostart(hostname: HostName) -> None:
     """Keep FortiClient installed but require an explicit user launch.
 
     The AUR package's post-install hook creates a system-wide autostart
@@ -61,7 +61,7 @@ def _disable_forticlient_autostart(hostname: HostName) -> None:
         remove_path(build_path(f"/etc/xdg/autostart/{filename}"))
 
 
-def _install_forticlient_wrapper(hostname: HostName) -> None:
+def install_forticlient_wrapper(hostname: HostName) -> None:
     """Install the manual launcher and its sandbox pkexec bridge."""
     wrapper_path = build_path("/usr/local/bin/arch-setup-forticlient")
     pkexec_bridge_path = build_path(
@@ -77,7 +77,7 @@ def _install_forticlient_wrapper(hostname: HostName) -> None:
     write_file(pkexec_bridge_path, pkexec_bridge_src.read_text(), mode=0o755)
 
 
-def _install_tailscaled_wrapper(hostname: HostName) -> None:
+def install_tailscaled_wrapper(hostname: HostName) -> None:
     """Install the Tailscale bubblewrap launcher and service drop-in."""
     wrapper_path = build_path("/usr/local/bin/arch-setup-tailscaled")
     dropin_path = build_path(
@@ -111,7 +111,7 @@ SystemCallFilter=@system-service @chown @mount @process
     write_file(dropin_path, dropin)
 
 
-def _install_tailscale_systray(username: str, hostname: HostName) -> None:
+def install_tailscale_systray(username: str, hostname: HostName) -> None:
     """Install the Tailscale tray after the graphical session starts."""
     home = user_home(username)
     wrapper_path = build_path("/usr/local/bin/arch-setup-tailscale-systray")
@@ -160,7 +160,7 @@ def _install_tailscale_systray(username: str, hostname: HostName) -> None:
     remove_path(*legacy_paths)
 
 
-def _setup_jellyfin(username: str) -> None:
+def setup_jellyfin(username: str) -> None:
     """Setup Jellyfin media server as a systemd user service."""
     home = user_home(username)
 

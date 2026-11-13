@@ -4,7 +4,7 @@ from util.shell import build_path, write_file, PROJECT_ROOT
 
 log = logging.getLogger(__name__)
 
-def _setup_sysctl_io_tuning() -> None:
+def setup_sysctl_io_tuning() -> None:
     """Configure sysctl dirty page writeback for HDD-heavy workloads.
 
     Aggressive flushing prevents IO starvation when Steam/qBittorrent
@@ -25,7 +25,7 @@ vm.dirty_writeback_centisecs = 100
     write_file(sysctl_path, sysctl_content)
 
 
-def _setup_ananicy_qbittorrent() -> None:
+def setup_ananicy_qbittorrent() -> None:
     """Keep qBittorrent's bulk I/O schedulable while it downloads.
 
     CachyOS ships an ananicy-cpp rule that classifies qBittorrent as
@@ -45,7 +45,7 @@ def _setup_ananicy_qbittorrent() -> None:
     write_file(target_path, source_path.read_text())
 
 
-def _disable_internal_bt() -> None:
+def disable_internal_bt() -> None:
     """Disable Bluetooth on the RTL8852CE combo card via udev.
 
     The combo card shares its PCIe bus between WiFi and BT. Heavy WiFi
@@ -63,7 +63,7 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0852"
     write_file(udev_path, udev_rule)
 
 
-def _disable_external_wifi() -> None:
+def disable_external_wifi() -> None:
     """Keep Wi-Fi on the Edimax combo dongle unmanaged while retaining Bluetooth.
 
     The EW-7611ULB's permanent Wi-Fi MAC identifies only its Wi-Fi interface.
@@ -80,7 +80,7 @@ def _disable_external_wifi() -> None:
     write_file(config_path, source_path.read_text())
 
 
-def _setup_tailscale_proton_route() -> None:
+def setup_tailscale_proton_route() -> None:
     """Keep Tailscale's marked transport sockets inside Proton's tunnel.
 
     Tailscale's Linux bypass mark otherwise follows the main-table default,
@@ -97,7 +97,7 @@ def _setup_tailscale_proton_route() -> None:
     write_file(target_path, source_path.read_text(), mode=0o755)
 
 
-def _disable_external_autosuspend() -> None:
+def disable_external_autosuspend() -> None:
     """Keep the Edimax Bluetooth/Wi-Fi USB device awake on the desktop.
 
     USB runtime autosuspend is disabled for this exact adapter only. The
@@ -114,7 +114,7 @@ def _disable_external_autosuspend() -> None:
     write_file(udev_path, source_path.read_text())
 
 
-def _setup_rtw89_fw_fix() -> None:
+def setup_rtw89_fw_fix() -> None:
     """Remove problematic rtw8852c firmware that causes BT disconnects.
 
     The fw-1.bin firmware has broken WiFi/BT coexistence tables that cause

@@ -28,7 +28,7 @@ Server = https://mirror.cachyos.org/repo/$arch/$repo
 """
 
 
-def _bootstrap_cachyos_packages() -> None:
+def bootstrap_cachyos_packages() -> None:
     """Download and verify CachyOS repository bootstrap packages online."""
     logger.info("Bootstrapping CachyOS repository metadata from the official mirror")
     run_cmd("pacman-key --init")

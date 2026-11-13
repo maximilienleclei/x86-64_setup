@@ -35,7 +35,7 @@ class BatteryChargeLauncherTests(unittest.TestCase):
 
     def test_launcher_installs_with_root_permissions(self) -> None:
         with fake_build() as build:
-            hardware._install_battery_charge_launcher()
+            hardware.install_battery_charge_launcher()
 
             launcher = build.path("/usr/local/bin/arch-setup-battery-charge")
             self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)

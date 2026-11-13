@@ -1,7 +1,7 @@
 from util.shell import build_path, enable_unit, remove_path, write_file
 
 
-def _install_plasma_panel_service() -> None:
+def install_plasma_panel_service() -> None:
     """Install and enable the graphical-session Plasma panel repair service."""
     service_content = """[Unit]
 Description=Ensure the Plasma taskbar panel is available

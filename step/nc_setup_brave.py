@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 _KDE_SERVICE_CACHE_LOCALE = "en_CA.UTF-8"
 
 
-def _install_brave_policies() -> None:
+def install_brave_policies() -> None:
     """Install the managed Brave policies used by the sandboxed browser."""
     policy_src = PROJECT_ROOT / "config/brave_policies.json"
     policies = json.loads(policy_src.read_text())
@@ -36,7 +36,7 @@ def _install_brave_policies() -> None:
     write_file(policy_path, policy_content)
 
 
-def _install_brave_profile_preferences(username: str) -> None:
+def install_brave_profile_preferences(username: str) -> None:
     """Seed the user's Brave profile with the requested UI defaults."""
     defaults_src = PROJECT_ROOT / "config/brave_preferences.json"
     defaults = json.loads(defaults_src.read_text())
@@ -93,7 +93,7 @@ def _set_nested_preference(
     parent[path[-1]] = value
 
 
-def _install_brave_web_apps(username: str, hostname: HostName) -> None:
+def install_brave_web_apps(username: str, hostname: HostName) -> None:
     """Install managed Brave web-app launchers and their website icons."""
     home = user_home(username)
     applications_dir = home / ".local/share/applications"
@@ -184,7 +184,7 @@ def _install_brave_web_apps(username: str, hostname: HostName) -> None:
         )
 
 
-def _rebuild_kde_service_cache(username: str) -> None:
+def rebuild_kde_service_cache(username: str) -> None:
     """Refresh KDE's service cache after installing user desktop files."""
     chroot_user(
         "env "

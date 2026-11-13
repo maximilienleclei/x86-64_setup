@@ -28,7 +28,7 @@ class DropboxSetupPathTests(unittest.TestCase):
             user_wants_path.parent.mkdir(parents=True)
             user_wants_path.symlink_to("/usr/lib/systemd/user/dropbox.service")
 
-            wrappers._install_app_wrappers()
+            wrappers.install_app_wrappers()
             dropbox._setup_dropbox_autostart("max")
 
             wrapper = (root / "usr/local/bin/dropbox").read_text()

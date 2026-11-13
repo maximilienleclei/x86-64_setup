@@ -162,7 +162,7 @@ APPS: tuple[App, ...] = (
         wrappers={"protonvpn": "app/ProtonVPN.sh"},
         vendor_desktop_files=("proton.vpn.app.gtk.desktop",),
     ),
-    # ~/app/qBittorrent is created by _setup_qbittorrent (step/ne_setup_app_data.py).
+    # ~/app/qBittorrent is created by setup_qbittorrent (step/ne_setup_app_data.py).
     App(
         "qBittorrent",
         package="qbittorrent",

@@ -40,7 +40,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     side_effect=download_icon,
                 ),
             ):
-                setup_apps._install_brave_web_apps("max", "desktop")
+                setup_apps.install_brave_web_apps("max", "desktop")
 
             self.assertFalse((applications_dir / "arch-setup-brave-old.desktop").exists())
             self.assertFalse(
@@ -100,7 +100,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                 patch.object(setup_apps, "BRAVE_WEB_APPS", apps),
                 patch.object(setup_apps, "_download_brave_web_app_icon") as download,
             ):
-                setup_apps._install_brave_web_apps("max", "desktop")
+                setup_apps.install_brave_web_apps("max", "desktop")
             download.assert_not_called()
             for app in apps:
                 self.assertEqual(
@@ -129,7 +129,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                 patch.object(setup_apps, "_download_brave_web_app_icon",
                              side_effect=download_icon) as download,
             ):
-                setup_apps._install_brave_web_apps("max", "desktop")
+                setup_apps.install_brave_web_apps("max", "desktop")
             self.assertEqual(download.call_count, 1)
             for app in apps:
                 self.assertEqual(
@@ -156,7 +156,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     "_download_brave_web_app_icon",
                 ) as download_icon,
             ):
-                setup_apps._install_brave_web_apps("max", "desktop")
+                setup_apps.install_brave_web_apps("max", "desktop")
 
             self.assertEqual(icon_path.read_bytes(), frozen_icon)
             self.assertEqual(
@@ -195,7 +195,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     side_effect=download_icon,
                 ),
             ):
-                setup_apps._install_brave_web_apps("max", "desktop")
+                setup_apps.install_brave_web_apps("max", "desktop")
 
             self.assertFalse(old_icon_path.exists())
             self.assertEqual(
@@ -218,7 +218,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     return_value=False,
                 ),
             ):
-                setup_apps._install_brave_web_apps("max", "desktop")
+                setup_apps.install_brave_web_apps("max", "desktop")
 
             applications_dir = home / ".local/share/applications"
             for app in brave_web_apps.BRAVE_WEB_APPS:
@@ -229,7 +229,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
 
     def test_rebuilds_kde_service_cache_with_configured_locale(self) -> None:
         with patch.object(setup_apps, "chroot_user") as chroot_user:
-            setup_apps._rebuild_kde_service_cache("max")
+            setup_apps.rebuild_kde_service_cache("max")
 
         chroot_user.assert_called_once_with(
             "env LANG=en_CA.UTF-8 LC_ALL=en_CA.UTF-8 kbuildsycoca6 --noincremental",
@@ -276,7 +276,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                     side_effect=download_icon,
                 ),
             ):
-                setup_apps._install_brave_web_apps("max", "deck")
+                setup_apps.install_brave_web_apps("max", "deck")
 
             self.assertFalse(
                 (applications_dir / brave_web_apps.desktop_filename(jellyfin)).exists()

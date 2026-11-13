@@ -1,7 +1,7 @@
 from util.shell import HostName, build_path, copy_project_file, enable_unit, write_file
 
 
-def _setup_aoc_brightness(hostname: HostName) -> None:
+def setup_aoc_brightness(hostname: HostName) -> None:
     """Apply the AOC's 50 percent KDE brightness at every desktop login."""
     if hostname != "desktop":
         return

@@ -127,7 +127,7 @@ class BootTransactionTests(unittest.TestCase):
         self.assertFalse(any(str(self.build / "boot") in command for command in commands))
 
     def test_os_bootstrap_does_not_clear_boot_files(self):
-        with patch.object(core, "_copy_package_configs"), patch.object(core, "run_cmd") as run:
+        with patch.object(core, "copy_package_configs"), patch.object(core, "run_cmd") as run:
             core.d_setup_os_core(["linux"], "desktop")
         self.assertFalse(any("rm -rf" in call.args[0] for call in run.call_args_list))
 
