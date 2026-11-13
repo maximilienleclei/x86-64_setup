@@ -90,8 +90,11 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
             "sandbox_gpu_binds; sandbox_hide_binds; sandbox_audio_binds\n"
             "sandbox_camera_binds; sandbox_system_bus_binds\n"
             "sandbox_command_binds; sandbox_share_binds\n"
+            "sandbox_environment_args; sandbox_usr_binds bash; sandbox_etc_binds\n"
+            "sandbox_namespace_args; sandbox_url_opener_binds\n"
             "for name in gpu_binds hide_binds audio_binds camera_binds "
-            "system_bus_binds command_binds share_binds; do\n"
+            "system_bus_binds command_binds share_binds environment_args "
+            "usr_binds etc_binds namespace_args url_opener_binds; do\n"
             '    declare -p "$name" >/dev/null\n'
             "done\n"
             "echo ok",
@@ -99,6 +102,28 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "ok")
+
+    def test_usr_binds_expose_only_the_listed_commands(self) -> None:
+        result = self._run(
+            "sandbox_usr_binds bash env\n" 'printf "%s\\n" "${usr_binds[@]}"'
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[:3], ["--ro-bind", "/usr/lib", "/usr/lib"])
+        commands = [line for line in lines if line.startswith("/usr/bin/")]
+        self.assertEqual(
+            sorted(set(commands)), ["/usr/bin/bash", "/usr/bin/env", "/usr/bin/sh"]
+        )
+
+    def test_namespace_args_isolate_and_drop_privileges(self) -> None:
+        result = self._run(
+            'sandbox_namespace_args; printf "%s\\n" "${namespace_args[@]}"'
+        )
+        for expected in (
+            "--unshare-pid", "--unshare-ipc", "--cap-drop", "ALL",
+            "--new-session", "--die-with-parent",
+        ):
+            self.assertIn(expected, result.stdout.splitlines())
 
 
 if __name__ == "__main__":

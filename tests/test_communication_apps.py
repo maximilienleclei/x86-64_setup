@@ -177,14 +177,10 @@ class CommunicationAppTests(unittest.TestCase):
             wrapper = (self.project_root / f"app/{name}.sh").read_text()
             self.assertIn(home_declaration, wrapper)
             self.assertIn('--bind "$', wrapper)
-            for option in (
-                "--unshare-pid",
-                "--unshare-ipc",
-                "--unshare-uts",
-                "--unshare-cgroup",
-                "--cap-drop ALL",
-            ):
-                self.assertIn(option, wrapper, name)
+            # The isolation flags themselves are in the shared library
+            # (sandbox_namespace_args, tests/test_sandbox_library.py).
+            self.assertIn("\nsandbox_namespace_args\n", wrapper, name)
+            self.assertIn('    "${namespace_args[@]}" \\\n', wrapper, name)
             self.assertNotIn("--ro-bind /home/max /home/max", wrapper)
             self.assertNotIn("$HOME", wrapper)
 

@@ -63,7 +63,7 @@ class AppSetupPathTests(unittest.TestCase):
             wrapper_step.install_app_wrappers()
 
             expected = (
-                self.project_root / "app/NextcloudOpenURL.sh"
+                self.project_root / "app/OpenURL.sh"
             ).read_text()
             for command in ("nextcloud-open-url", "arch-setup-open-url"):
                 wrapper = (root / f"usr/local/bin/{command}").read_text()

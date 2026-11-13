@@ -45,9 +45,9 @@ fi
 
 sandbox_gpu_binds
 
-sandbox_hide_binds
-
-sandbox_command_binds \
+# /usr/lib without unrelated application runtimes, and from /usr/bin only
+# these helpers.
+sandbox_usr_binds \
     basename bash dbus-send dirname env gio gdbus grep head kde-open \
     readlink realpath sed tail tr xdg-mime xdg-open
 
@@ -71,46 +71,17 @@ if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
 
+sandbox_environment_args
+sandbox_etc_binds
+sandbox_namespace_args
+
 exec bwrap \
-    --clearenv \
-    --setenv PATH /usr/bin \
-    --setenv HOME "$sandbox_home" \
-    --setenv USER max \
-    --setenv LOGNAME max \
-    --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
-    --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
-    --setenv XDG_CURRENT_DESKTOP KDE \
-    --setenv KDE_FULL_SESSION true \
-    --setenv KDE_SESSION_VERSION 6 \
+    "${environment_args[@]}" \
     --setenv QT_QPA_PLATFORMTHEME kde \
-    --setenv LC_ALL en_US.UTF-8 \
-    --setenv TZ UTC \
-    --ro-bind /usr/lib /usr/lib \
-    "${hide_binds[@]}" \
-    --ro-bind /usr/lib/dri /usr/lib/dri \
-    --ro-bind /usr/lib/gbm /usr/lib/gbm \
-    --ro-bind /usr/lib/locale /usr/lib/locale \
-    --ro-bind /usr/share/glvnd /usr/share/glvnd \
-    --ro-bind /usr/share/libdrm /usr/share/libdrm \
-    --ro-bind /usr/lib/ld-linux-x86-64.so.2 /usr/lib/ld-linux-x86-64.so.2 \
-    --symlink /usr/lib /lib \
-    --symlink /usr/lib /lib64 \
-    --symlink /usr/bin /bin \
-    --symlink /usr/bin/bash /usr/bin/sh \
-    "${command_binds[@]}" \
+    "${usr_binds[@]}" \
     --ro-bind /usr/bin/kdeconnect-app /usr/bin/kdeconnect-app \
     "${share_binds[@]}" \
-    --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
-    --ro-bind /etc/hosts /etc/hosts \
-    --ro-bind /etc/nsswitch.conf /etc/nsswitch.conf \
-    --ro-bind /etc/resolv.conf /etc/resolv.conf \
-    --ro-bind /etc/ssl /etc/ssl \
-    --ro-bind /etc/ca-certificates /etc/ca-certificates \
-    --ro-bind /etc/fonts /etc/fonts \
-    --ro-bind /etc/locale.conf /etc/locale.conf \
-    --ro-bind /etc/localtime /etc/localtime \
-    --ro-bind /etc/passwd /etc/passwd \
-    --ro-bind /etc/group /etc/group \
+    "${etc_binds[@]}" \
     --ro-bind /etc/machine-id /etc/machine-id \
     "${home_binds[@]}" \
     "${display_binds[@]}" \
@@ -124,12 +95,5 @@ exec bwrap \
     --tmpfs /sys \
     "${gpu_binds[@]}" \
     --proc /proc \
-    --unshare-pid \
-    --unshare-ipc \
-    --unshare-uts \
-    --unshare-cgroup \
-    --hostname localhost \
-    --cap-drop ALL \
-    --new-session \
-    --die-with-parent \
+    "${namespace_args[@]}" \
     -- /usr/bin/kdeconnect-app "$@"

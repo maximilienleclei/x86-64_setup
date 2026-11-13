@@ -46,15 +46,11 @@ fi
 # to enumerate the graphics device rather than the host's complete sysfs tree.
 sandbox_gpu_binds
 
-# Keep unrelated host libraries and application runtimes out of the package's
-# read-only /usr/lib view. Proton Pass uses its bundled Electron resources and
-# the normal system graphics, font, and network libraries.
-sandbox_hide_binds
-
-# Proton Pass can open login URLs and import/export files through the desktop.
-# Keep the helper command surface explicit; the application itself still sees
-# only its private home instead of the real user home.
-sandbox_command_binds \
+# /usr/lib without unrelated application runtimes; Proton Pass uses its
+# bundled Electron resources and the system graphics, font and network
+# libraries. It can open login URLs and import/export files through the
+# desktop, so the helper commands are listed explicitly.
+sandbox_usr_binds \
     basename bash cut dbus-send dirname env gio gdbus grep head kde-open \
     readlink realpath sed tail tr xdg-open
 
@@ -69,45 +65,16 @@ if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
 
+sandbox_environment_args
+sandbox_etc_binds
+sandbox_namespace_args
+
 exec bwrap \
-    --clearenv \
-    --setenv PATH /usr/bin \
-    --setenv HOME "$sandbox_home" \
-    --setenv USER max \
-    --setenv LOGNAME max \
-    --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR" \
-    --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
-    --setenv XDG_CURRENT_DESKTOP KDE \
-    --setenv KDE_FULL_SESSION true \
-    --setenv KDE_SESSION_VERSION 6 \
-    --setenv LC_ALL en_US.UTF-8 \
-    --setenv TZ UTC \
-    --ro-bind /usr/lib /usr/lib \
-    "${hide_binds[@]}" \
-    --ro-bind /usr/lib/dri /usr/lib/dri \
-    --ro-bind /usr/lib/gbm /usr/lib/gbm \
-    --ro-bind /usr/lib/locale /usr/lib/locale \
-    --ro-bind /usr/share/glvnd /usr/share/glvnd \
-    --ro-bind /usr/share/libdrm /usr/share/libdrm \
-    --ro-bind /usr/lib/ld-linux-x86-64.so.2 /usr/lib/ld-linux-x86-64.so.2 \
-    --symlink /usr/lib /lib \
-    --symlink /usr/lib /lib64 \
-    --symlink /usr/bin /bin \
-    --symlink /usr/bin/bash /usr/bin/sh \
-    "${command_binds[@]}" \
+    "${environment_args[@]}" \
+    "${usr_binds[@]}" \
     --ro-bind /opt/proton-pass /opt/proton-pass \
     "${share_binds[@]}" \
-    --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
-    --ro-bind /etc/hosts /etc/hosts \
-    --ro-bind /etc/nsswitch.conf /etc/nsswitch.conf \
-    --ro-bind /etc/resolv.conf /etc/resolv.conf \
-    --ro-bind /etc/ssl /etc/ssl \
-    --ro-bind /etc/ca-certificates /etc/ca-certificates \
-    --ro-bind /etc/fonts /etc/fonts \
-    --ro-bind /etc/locale.conf /etc/locale.conf \
-    --ro-bind /etc/localtime /etc/localtime \
-    --ro-bind /etc/passwd /etc/passwd \
-    --ro-bind /etc/group /etc/group \
+    "${etc_binds[@]}" \
     "${home_binds[@]}" \
     "${display_binds[@]}" \
     --tmpfs /tmp \
@@ -118,14 +85,7 @@ exec bwrap \
     --tmpfs /sys \
     "${gpu_binds[@]}" \
     --proc /proc \
-    --unshare-pid \
-    --unshare-ipc \
-    --unshare-uts \
-    --unshare-cgroup \
-    --hostname localhost \
-    --cap-drop ALL \
-    --new-session \
-    --die-with-parent \
+    "${namespace_args[@]}" \
     -- "/opt/proton-pass/Proton Pass" \
     --no-sandbox \
     --password-store=basic \

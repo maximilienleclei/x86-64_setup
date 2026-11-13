@@ -140,8 +140,8 @@ APPS: tuple[App, ...] = (
         wrappers={
             "nextcloud": "app/Nextcloud.sh",
             # Shared portal URL opener, also used by Apollo's sandbox.
-            "nextcloud-open-url": "app/NextcloudOpenURL.sh",
-            "arch-setup-open-url": "app/NextcloudOpenURL.sh",
+            "nextcloud-open-url": "app/OpenURL.sh",
+            "arch-setup-open-url": "app/OpenURL.sh",
         },
         launcher="Nextcloud",
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),

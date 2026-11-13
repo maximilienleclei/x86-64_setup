@@ -20,15 +20,12 @@ class ProtonPassTests(unittest.TestCase):
 
         self.assertIn('proton_pass_home="/home/max/app/ProtonPass"', wrapper)
         self.assertIn('--ro-bind /opt/proton-pass /opt/proton-pass', wrapper)
-        self.assertIn('--setenv HOME "$sandbox_home"', wrapper)
+        self.assertIn('    "${environment_args[@]}" \\\n', wrapper)
         self.assertIn('--bind "$proton_pass_home" "$sandbox_home"', wrapper)
         self.assertIn('--no-sandbox', wrapper)
         self.assertIn('--password-store=basic', wrapper)
-        self.assertIn('--unshare-pid', wrapper)
-        self.assertIn('--unshare-ipc', wrapper)
-        self.assertIn('--unshare-uts', wrapper)
-        self.assertIn('--unshare-cgroup', wrapper)
-        self.assertIn('--cap-drop ALL', wrapper)
+        # Isolation flags: sandbox_namespace_args in app/lib/sandbox.sh.
+        self.assertIn('    "${namespace_args[@]}" \\\n', wrapper)
         self.assertNotIn('--ro-bind /home/max /home/max', wrapper)
 
     def test_vendor_desktop_entry_is_replaced_by_managed_wrapper(self) -> None:

@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# The arrays set here are read by the launchers that source this file.
+# shellcheck disable=SC2034
 # Shared building blocks for the sandboxed app launchers in app/*.sh.
 #
 # Installed as /usr/local/lib/arch-setup/sandbox.sh and loaded by launchers
@@ -7,8 +9,8 @@
 # Each function fills one bash array with bubblewrap arguments. A launcher
 # gets a capability only if it calls the function AND passes the array to
 # bwrap, so a launcher that never mentions audio has no audio access. The
-# final `exec bwrap ...` list stays in each launcher: it is the complete,
-# readable statement of what that app can see.
+# final `exec bwrap ...` list stays in each launcher: read top to bottom, it
+# is the statement of what that app can see.
 #
 # Changing a function here changes every launcher that calls it. To give one
 # app something extra, add it in that app's launcher, not here.
@@ -132,4 +134,213 @@ sandbox_system_bus_binds() {
     if [ -S /run/dbus/system_bus_socket ]; then
         system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
     fi
+}
+
+# --- The parts every launcher repeats ----------------------------------------
+#
+# The four functions below hold the blocks that were identical in every
+# launcher using this library. A launcher's `exec bwrap` list is then: these
+# arrays, plus the lines that are specific to that app.
+
+# Sets environment_args: an empty environment with the user's identity, the
+# session's runtime directory and bus address, and a KDE desktop. The sandbox
+# reports UTC and en_US so the app learns nothing about the host's locale.
+# App-specific variables are added by the launcher after this array.
+sandbox_environment_args() {
+    environment_args=(
+        --clearenv
+        --setenv PATH /usr/bin
+        --setenv HOME /home/max
+        --setenv USER max
+        --setenv LOGNAME max
+        --setenv XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR"
+        --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus"
+        --setenv XDG_CURRENT_DESKTOP KDE
+        --setenv KDE_FULL_SESSION true
+        --setenv KDE_SESSION_VERSION 6
+        --setenv LC_ALL en_US.UTF-8
+        --setenv TZ UTC
+    )
+}
+
+# sandbox_usr_binds <command>...
+# Sets usr_binds: /usr/lib read-only without the unrelated runtimes
+# (sandbox_hide_binds), the graphics drivers' data, the usual /lib, /lib64
+# and /bin symlinks, and from /usr/bin only the listed commands
+# (sandbox_command_binds) with bash as sh.
+sandbox_usr_binds() {
+    sandbox_hide_binds
+    sandbox_command_binds "$@"
+    usr_binds=(
+        --ro-bind /usr/lib /usr/lib
+        "${hide_binds[@]}"
+        --ro-bind /usr/lib/dri /usr/lib/dri
+        --ro-bind /usr/lib/gbm /usr/lib/gbm
+        --ro-bind /usr/lib/locale /usr/lib/locale
+        --ro-bind /usr/share/glvnd /usr/share/glvnd
+        --ro-bind /usr/share/libdrm /usr/share/libdrm
+        --ro-bind /usr/lib/ld-linux-x86-64.so.2 /usr/lib/ld-linux-x86-64.so.2
+        --symlink /usr/lib /lib
+        --symlink /usr/lib /lib64
+        --symlink /usr/bin /bin
+        --symlink /usr/bin/bash /usr/bin/sh
+        "${command_binds[@]}"
+    )
+}
+
+# Sets etc_binds: the few /etc files needed for name resolution, TLS, fonts,
+# locale and user names. /etc/machine-id is not included; a launcher whose
+# app needs it adds that line itself.
+sandbox_etc_binds() {
+    etc_binds=(
+        --ro-bind /etc/ld.so.cache /etc/ld.so.cache
+        --ro-bind /etc/hosts /etc/hosts
+        --ro-bind /etc/nsswitch.conf /etc/nsswitch.conf
+        --ro-bind /etc/resolv.conf /etc/resolv.conf
+        --ro-bind /etc/ssl /etc/ssl
+        --ro-bind /etc/ca-certificates /etc/ca-certificates
+        --ro-bind /etc/fonts /etc/fonts
+        --ro-bind /etc/locale.conf /etc/locale.conf
+        --ro-bind /etc/localtime /etc/localtime
+        --ro-bind /etc/passwd /etc/passwd
+        --ro-bind /etc/group /etc/group
+    )
+}
+
+# Sets namespace_args: private PID, IPC, UTS and cgroup namespaces, no
+# capabilities, no access to the launching terminal, and the sandbox ends
+# when the launcher's parent does.
+sandbox_namespace_args() {
+    namespace_args=(
+        --unshare-pid
+        --unshare-ipc
+        --unshare-uts
+        --unshare-cgroup
+        --hostname localhost
+        --cap-drop ALL
+        --new-session
+        --die-with-parent
+    )
+}
+
+# --- Session D-Bus -----------------------------------------------------------
+#
+# A sandboxed app never gets the real session bus socket. On the real bus any
+# client can ask systemd (org.freedesktop.systemd1) to start a transient unit,
+# or ask KWin/Plasma to run a script: both run code outside the sandbox.
+# Instead the launcher starts xdg-dbus-proxy and binds the proxy's socket at
+# $XDG_RUNTIME_DIR/bus. The proxy forwards only what its rules allow:
+#
+#   --talk=NAME   call methods on NAME and receive its signals
+#   --own=NAME    own NAME on the bus ("NAME.*" also covers sub-names)
+#
+# Every other name looks as if it did not exist. Calls *to* the app (for
+# example the panel asking a tray icon for its menu) and the replies always
+# pass. Never add org.freedesktop.systemd1, org.kde.KWin, org.kde.plasmashell,
+# org.kde.krunner, org.kde.klauncher*, org.kde.kded6 or org.freedesktop.Flatpak
+# to a rule set: each of them can start programs for its caller.
+#
+# To see what an app is being refused, start it from a terminal with
+#   ARCH_SETUP_BUS_LOG=/tmp/bus.log <launcher command>
+# and look for the names in the "*HIDDEN*" lines of that file
+# (docs/RECIPES.md, "Give a sandboxed app access to a D-Bus service").
+
+# Desktop services that are safe for any graphical app.
+sandbox_bus_desktop_rules=(
+    --talk=org.freedesktop.Notifications
+    # Portals: open a link or file with the user's default app, file dialogs.
+    --talk=org.freedesktop.portal.Desktop
+    --talk=org.freedesktop.portal.Documents
+    # Tray icons. Chromium/Electron also own a name for theirs; so do the
+    # media-key (MPRIS) integrations.
+    --talk=org.kde.StatusNotifierWatcher
+    '--own=org.chromium.*'
+    '--own=org.mpris.MediaPlayer2.*'
+    # "Show in folder".
+    --talk=org.freedesktop.FileManager1
+    # Keep the screen awake during playback, calls and games.
+    --talk=org.freedesktop.ScreenSaver
+    --talk=org.freedesktop.PowerManagement
+    --talk=org.freedesktop.PowerManagement.Inhibit
+    # Accessibility bus lookup and the global application menu.
+    --talk=org.a11y.Bus
+    --talk=com.canonical.AppMenu.Registrar
+)
+
+# The password wallet (KWallet, also reachable as the Secret Service). Only
+# for apps that store their credentials there: an app with this rule can ask
+# the wallet for other entries as well.
+sandbox_bus_secret_rules=(
+    --talk=org.freedesktop.secrets
+    --talk=org.kde.kwalletd6
+    --talk=org.kde.kwalletd5
+    --talk=org.kde.kwalletd
+)
+
+# sandbox_session_bus "<App name>" <proxy rule>...
+# Starts the filtering proxy and sets session_bus_binds: the proxy socket
+# bound at $XDG_RUNTIME_DIR/bus, plus the descriptor that ties the proxy's
+# lifetime to the sandbox. Pass the array to bwrap in place of the bus socket.
+# The proxy exits, and its socket directory is removed, when the last sandbox
+# that received the array has exited. Stops the launcher if the proxy cannot
+# be started: the app must not fall back to the real bus.
+sandbox_session_bus() {
+    local app_name="$1"
+    shift
+    local proxy_dir log_file="${ARCH_SETUP_BUS_LOG:-}"
+    local -a log_args=()
+
+    session_bus_binds=()
+    if [ ! -S "${XDG_RUNTIME_DIR:-}/bus" ]; then
+        echo "$app_name requires the user's session D-Bus." >&2
+        exit 1
+    fi
+    if ! proxy_dir=$(mktemp -d "$XDG_RUNTIME_DIR/arch-setup-bus.XXXXXX"); then
+        echo "$app_name: cannot create the D-Bus proxy directory." >&2
+        exit 1
+    fi
+    mkfifo "$proxy_dir/ready" || exit 1
+    if [ -n "$log_file" ]; then
+        log_args=(--log)
+    else
+        log_file=/dev/null
+    fi
+
+    # xdg-dbus-proxy writes one byte to descriptor 3 when its socket accepts
+    # connections and exits when the other end of that pipe is closed. The
+    # other end is $session_bus_sync_fd, which bwrap keeps open (--sync-fd).
+    (
+        /usr/bin/xdg-dbus-proxy --fd=3 \
+            "unix:path=$XDG_RUNTIME_DIR/bus" "$proxy_dir/bus" \
+            --filter "${log_args[@]}" "$@" \
+            3>"$proxy_dir/ready" >>"$log_file" 2>&1 </dev/null
+        rm -rf "$proxy_dir"
+    ) &
+    exec {session_bus_sync_fd}<"$proxy_dir/ready"
+    if ! read -r -N 1 -t 10 -u "$session_bus_sync_fd" \
+        || [ ! -S "$proxy_dir/bus" ]; then
+        echo "$app_name: the session D-Bus proxy (xdg-dbus-proxy) did not start." >&2
+        exit 1
+    fi
+    session_bus_binds=(
+        --ro-bind "$proxy_dir/bus" "$XDG_RUNTIME_DIR/bus"
+        --sync-fd "$session_bus_sync_fd"
+    )
+}
+
+# Sets url_opener_binds: inside the sandbox, xdg-open and kde-open become the
+# portal opener (app/OpenURL.sh), so links and files open in the user's
+# default application outside the sandbox. Needs /usr/bin/gdbus and a shell
+# inside the sandbox, and --talk=org.freedesktop.portal.Desktop (part of
+# sandbox_bus_desktop_rules).
+sandbox_url_opener_binds() {
+    local opener=/usr/local/bin/arch-setup-open-url
+    url_opener_binds=()
+    if [ -x "$opener" ]; then
+        url_opener_binds+=(
+            --ro-bind "$opener" /usr/bin/xdg-open
+            --ro-bind "$opener" /usr/bin/kde-open
+        )
+    fi
+    return 0
 }
