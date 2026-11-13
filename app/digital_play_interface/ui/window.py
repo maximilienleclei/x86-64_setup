@@ -18,6 +18,7 @@ from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
 
 from library import Game, get_all_games
+from paths import STATE_DIR
 from play.config import (
     has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
     get_install_locations,
@@ -33,6 +34,7 @@ from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
+from .widget.ludusavi_status import STATUS_STYLES
 from .widget.frame_pacer import FramePacer
 from .widget.scaled_host import ScaledHost, scale_dialog
 from .widget.blur_overlay import BlurOverlay
@@ -42,8 +44,18 @@ from .input import NavigationManager, FocusPanel
 
 log = logging.getLogger("ui.window")
 
-LAST_PLAYED_MARKER = Path("/tmp/game_launcher_last_played")
-LAST_FOCUSED_MARKER = Path("/tmp/game_launcher_last_focused")
+# (Not in /tmp: a game still running when the machine is shut down has to be
+# remembered across the reboot, to back up its saves)
+LAST_PLAYED_MARKER = STATE_DIR / "last_played"
+LAST_FOCUSED_MARKER = STATE_DIR / "last_focused"
+
+
+def _write_marker(marker: Path, text: str):
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(text)
+    except OSError as e:
+        log.warning(f"Failed to write {marker}: {e}")
 
 SYNC_STATE_TO_STATUS = {
     SyncState.NO_BACKUP: LudusaviStatus.NO_BACKUP,
@@ -88,6 +100,8 @@ class MainWindow(QMainWindow):
         self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
         self._dropbox_poller: DropboxPoller | None = None
         self._conflict_info: ConflictInfo | None = None
+        self._dropbox_status: SyncStatus | None = None  # None: not known yet
+        self._restore_deferred = False  # The shown game's newer backup waits for Dropbox
 
         self._setup_window()
         self._setup_ui()
@@ -252,7 +266,7 @@ class MainWindow(QMainWindow):
 
         # Start Dropbox status polling (always start — daemon may come up later)
         self._dropbox_status_changed.connect(
-            self.game_detail.set_dropbox_status, Qt.ConnectionType.QueuedConnection
+            self._on_dropbox_status, Qt.ConnectionType.QueuedConnection
         )
         self._dropbox_poller = DropboxPoller(self._dropbox_status_changed.emit)
         self._dropbox_poller.start()
@@ -261,31 +275,43 @@ class MainWindow(QMainWindow):
         self.art_service.set_icon_dpr(self.devicePixelRatioF())
         self.art_service.load_icons(self.games[:30], wait=True)  # There when the window opens
 
-        # Startup save sync
-        if self.saves_service.is_available:
-            if LAST_PLAYED_MARKER.exists():
-                # A game was still running when the interface last closed: back
-                # up its saves now
-                self._post_game_backup()
-            else:
-                # Fresh open — restore all saves from backup
-                log.info("Fresh launch, restoring all saves")
-                self.saves_service.restore_all_async()
+        # A game was still running when the interface last closed: back up its
+        # saves now. (Nothing else is done to saves at startup: a game's newer
+        # backup is restored when its page is shown, see _load_save_status.)
+        self._post_game_backup()
 
     def _post_game_backup(self):
-        """Back up the saves of the game in LAST_PLAYED_MARKER (and clear it)."""
+        """Back up the saves of the game in LAST_PLAYED_MARKER, if any (and clear it)."""
+        if not LAST_PLAYED_MARKER.exists():  # (Nothing played, or a game without tracked saves)
+            return
+        if not self.saves_service.is_available:
+            return  # Kept: backed up once Ludusavi is there
         try:
             last_title = LAST_PLAYED_MARKER.read_text().strip()
             LAST_PLAYED_MARKER.unlink()
         except OSError as e:
             log.warning(f"Failed to read last played marker: {e}")
             return
-        if last_title and self.saves_service.is_available:
+        if last_title:
             log.info(f"Post-game backup for '{last_title}'")
-            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, last_title)
+            self._record_save_status(last_title, LudusaviStatus.BACKING_UP)
             self.saves_service.backup_game_async(last_title)
+            self._refresh_play_button()
 
     # --- Ludusavi Status ---
+
+    def _tracks_saves(self, game: Game) -> bool:
+        """Its saves are backed up / restored here: Windows games, with Ludusavi.
+        Emulated games' saves live in the emulators' own folders in Dropbox."""
+        return game.system == "Windows" and self.saves_service.is_available
+
+    def _record_save_status(self, game_title: str, status: LudusaviStatus):
+        """A save event of a game: in its history, and on its page if that's the one shown."""
+        shown = self._selected_game
+        if shown and shown.title == game_title and self._tracks_saves(shown):
+            self._set_ludusavi_status(status, game_title)
+        else:
+            self.saves_service.record_status(game_title, STATUS_STYLES[status][1])
 
     def _set_ludusavi_status(self, status: LudusaviStatus, game_title: str | None = None):
         """Update indicator and persist to status history if a new entry was added."""
@@ -324,22 +350,39 @@ class MainWindow(QMainWindow):
     def _load_save_status(self, game: Game):
         """Backup table: history and current state of the game's saves (instant:
         from the session files, no subprocess). A backup newer than the local
-        saves is restored right away."""
+        saves is restored right away - once Dropbox is done syncing, so never
+        from files that are only partly there."""
         self._conflict_info = None
-        if not self.saves_service.is_available:
+        self._restore_deferred = False
+        if not self._tracks_saves(game):
             self.game_detail.backup_section.set_history([])
-            self._set_ludusavi_status(LudusaviStatus.NO_BACKUP, game.title)
+            self.game_detail.set_ludusavi_status(LudusaviStatus.NO_BACKUP)
             return
 
         self.game_detail.backup_section.set_history(self.saves_service.load_status_history(game.title))
+        job = self.saves_service.busy_job(game.title)
+        if job:  # Its result will show (_on_backup_finished / _on_restore_finished)
+            status = LudusaviStatus.BACKING_UP if job == "backup" else LudusaviStatus.RESTORING
+            self._set_ludusavi_status(status, game.title)
+            return
         sync_state, self._conflict_info = self.saves_service.get_sync_state(game.title)
         if sync_state == SyncState.BACKUP_AHEAD:
-            session_id = self.saves_service.get_backup_session_id(game.title)
-            if session_id:
-                self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
-                self.saves_service.restore_and_update_session(game.title, session_id)
-                return
+            if self._dropbox_status in (None, SyncStatus.SYNC):
+                self._restore_deferred = True  # -> _on_dropbox_status
+            else:
+                session_id = self.saves_service.get_backup_session_id(game.title)
+                if session_id:
+                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
+                    self.saves_service.restore_and_update_session(game.title, session_id)
+                    self._refresh_play_button()
+                    return
         self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.title)
+
+    def _on_dropbox_status(self, status: SyncStatus):
+        self._dropbox_status = status
+        self.game_detail.set_dropbox_status(status)
+        if self._restore_deferred and status != SyncStatus.SYNC and self._selected_game:
+            self._load_save_status(self._selected_game)  # Its newer backup is all there now
 
     # --- Art ---
 
@@ -401,10 +444,12 @@ class MainWindow(QMainWindow):
         if not game:
             return
         running = self.game_runner.running_title
-        # Not while it's being installed / moved / deleted
+        # Not while it's being installed / moved / deleted, nor while its saves
+        # are being backed up / restored (it would start on half of them)
         storage_busy = self.storage_service.busy_title == game.normalized_title
+        saves_busy = self.saves_service.busy_job(game.title) is not None
         self.game_detail.set_game_playable(
-            self._playable(game) and running is None and not storage_busy,
+            self._playable(game) and running is None and not storage_busy and not saves_busy,
             running=running == game.normalized_title,
         )
 
@@ -436,18 +481,18 @@ class MainWindow(QMainWindow):
             # Installed but no launch config yet: set it up first
             self._on_setup(game)
             return
-        if self._conflict_info and self._selected_game and self._selected_game.normalized_title == game.normalized_title:
-            # Local and backed-up saves both changed: pick one before playing. Resolving
-            # starts a restore/backup, so Play is pressed again once it's done.
-            self._resolve_conflict()
-            return
-        # Mark dirty + write marker: its saves are backed up once it exits (or, if
-        # the interface is closed meanwhile, when it next starts)
-        self.saves_service.mark_needs_backup(game.title)
-        try:
-            LAST_PLAYED_MARKER.write_text(game.title)
-        except OSError as e:
-            log.warning(f"Failed to write last played marker: {e}")
+        if self._tracks_saves(game):
+            if self.saves_service.busy_job(game.title):
+                return  # (Play is greyed out meanwhile)
+            if self._conflict_info and self._selected_game and self._selected_game.normalized_title == game.normalized_title:
+                # Local and backed-up saves both changed: pick one before playing. Resolving
+                # starts a restore/backup, so Play is pressed again once it's done.
+                self._resolve_conflict()
+                return
+            # Mark dirty + write marker: its saves are backed up once it exits (or, if
+            # the interface is closed or the machine shut down meanwhile, when it next starts)
+            self.saves_service.mark_needs_backup(game.title)
+            _write_marker(LAST_PLAYED_MARKER, game.title)
 
         error = self.game_runner.start(game.normalized_title, command)
         if error:
@@ -509,12 +554,14 @@ class MainWindow(QMainWindow):
             self.saves_service.backup_game_async(title)
 
         self._conflict_info = None
+        self._refresh_play_button()
 
     def _on_save_job_finished(self, title: str, result):
-        """A backup or a restore is over."""
-        if self._selected_game and self._selected_game.title == title:
-            status = LudusaviStatus.SYNCED if result.success else LudusaviStatus.FAILED
-            self._set_ludusavi_status(status, title)
+        """A backup or a restore is over: in the game's history, whichever page is shown."""
+        if not result.success:
+            log.warning(f"Save job of '{title}' failed: {result.error_message}")
+        self._record_save_status(title, LudusaviStatus.SYNCED if result.success else LudusaviStatus.FAILED)
+        self._refresh_play_button()
 
     # --- Navigation ---
 
@@ -575,10 +622,7 @@ class MainWindow(QMainWindow):
             self.storage_service.shutdown()
         # Save last focused game
         if self._selected_game:
-            try:
-                LAST_FOCUSED_MARKER.write_text(self._selected_game.normalized_title)
-            except OSError as e:
-                log.warning(f"Failed to write last focused marker: {e}")
+            _write_marker(LAST_FOCUSED_MARKER, self._selected_game.normalized_title)
 
         self.navigation.stop()
         if self._dropbox_poller:

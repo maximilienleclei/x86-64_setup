@@ -58,7 +58,7 @@ IMPORTANT! Update this file whenever:
 ../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 video_game_interface/
-├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton prefixes, drives' mount point, cache)
+├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton prefixes, drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
 │   ├── snapshot.py                      # Pictures of the interface in ~200 states, and --compare of two runs: proves a change didn't alter how anything looks
@@ -95,11 +95,11 @@ video_game_interface/
 │   ├── storage_test.py
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
-├── save/                                # Save backup/restore and cross-machine sync
+├── save/                                # Save backup/restore and cross-machine sync (Windows games only: emulated games' saves are in the emulators' own Dropbox folders, untouched here)
 │   ├── ludusavi.py                      # Ludusavi CLI wrapper
 │   ├── dropbox.py                       # Dropbox sync status (daemon command socket)
 │   ├── dropbox_test.py
-│   ├── session.py                       # Save conflict detection
+│   ├── session.py                       # Save sessions per machine, conflict detection (a backup without saves makes no session; the branch discarded in a conflict is kept in <game>/discarded/)
 │   └── session_test.py
 ├── ui/                                  # PyQt6 interface
 │   ├── widget/                          # UI components
@@ -121,7 +121,7 @@ video_game_interface/
 │   │   ├── scaled_host.py               # ScaledHost: the whole interface is always laid out at 1280x720 and drawn stretched to the window, across and down separately (QGraphicsView + proxy widget), so everything keeps its place relative to the window whatever its shape, and nothing scrolls; host_window() (real window from inside it), focus_widget() (focus inside it); scale_dialog(): dialogs (Change Art, Setup, save conflict) stretched the same way; scaled_host_test.py
 │   │   ├── frame_pacer.py               # Fixed-rate repaint while fullscreen (prevents VRR brightness flicker)
 │   │   └── window_controls.py           # Frameless window chrome: minimize/fullscreen/close buttons + edge resize (drag hero to move, double-click to maximize; dragging it while fullscreen leaves fullscreen and moves the window, as when maximized)
-│   ├── interface/                       # Qt service layer (signals/slots): art.py (ArtService: a page's hero + logo decoded in background threads and announced together (page_art_loaded), recently seen pages kept in memory; icons a screenful per thread; missing art downloaded; art_test.py), play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py; install_watch.py (InstallWatcher: inotify on every scan root + its platform folders, and /proc/self/mountinfo for drives plugged in/out; a change rescans just that root (debounced 500ms), so games copied/deleted by hand show up straight away; no polling; install_watch_test.py); storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (ALL image decoding goes through it: read_image / open_reader, safe from any thread; picks/downscales icon frames to the live screen scale)
+│   ├── interface/                       # Qt service layer (signals/slots): art.py (ArtService: a page's hero + logo decoded in background threads and announced together (page_art_loaded), recently seen pages kept in memory; icons a screenful per thread; missing art downloaded; art_test.py), play.py (GameRunner: one game at a time, polled for exit, kill combo; play_test.py), save.py (SavesService: one game's backup / restore in a thread, busy_job(): Play greyed out meanwhile; nothing is restored at startup, a game's newer backup is restored when its page is shown and Dropbox is done syncing; save_test.py); install_watch.py (InstallWatcher: inotify on every scan root + its platform folders, and /proc/self/mountinfo for drives plugged in/out; a change rescans just that root (debounced 500ms), so games copied/deleted by hand show up straight away; no polling; install_watch_test.py); storage.py (StorageService: one install/copy/move/delete job at a time in a daemon thread, rescans the drives after; keeps running with the dialog closed, cancelled on quit after asking; its game's Play greyed out meanwhile); background.py (BackgroundWorker: abandonable daemon-thread fetches, never force-killed on quit); image.py (ALL image decoding goes through it: read_image / open_reader, safe from any thread; picks/downscales icon frames to the live screen scale)
 │   ├── input/                           # gamepad.py (SDL2/evdev), navigation.py (focus state machine; controller ignored while a game runs; keyboard arrows/Enter/Escape = d-pad/A/B; sidebar zones search / filter / list; an open modal dialog with handle_nav_action() gets all actions), navigation_test.py
 │   ├── asset/                           # Static images
 │   ├── app.py                           # QApplication initialization

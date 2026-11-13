@@ -916,6 +916,8 @@ class TestResolveConflict:
         assert (sessions_dir / "desktop-tip").exists()
         assert not (sessions_dir / "laptop-tip").exists()
         assert not (sessions_dir / "parent").exists()
+        # The discarded branch's saves are kept aside, not lost
+        assert (tmp_backup_path / game / "discarded" / "laptop-tip").is_dir()
 
     def test_resolve_then_sync_state_shows_synced(
         self, tracker: SessionTracker, storage: SessionStorage, analyzer: SyncAnalyzer,
@@ -1249,3 +1251,16 @@ class TestStatusHistory:
 
     def test_load_empty_when_no_file(self, storage: SessionStorage):
         assert storage.load_status_history("Nonexistent") == []
+
+
+def test_no_session_when_nothing_was_backed_up(tmp_path):
+    """A backup that found no saves doesn't become the newest session."""
+    storage = SessionStorage(tmp_path, "desktop")
+    tracker = SessionTracker(storage)
+    game = tmp_path / "Game"
+    game.mkdir()
+    (game / "mapping.yaml").write_text("x")
+    first = tracker.create_session("Game")
+    assert first is not None
+    assert tracker.create_session("Game") is None  # Its files were moved into the first session
+    assert storage.load_current_session_info("Game").current_session_id == first.session_id

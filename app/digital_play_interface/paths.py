@@ -34,3 +34,5 @@ PROTON_DIRS = [
 
 # --- This interface's own files outside the repo ---
 CACHE_DIR = HOME / ".cache/video_game_interface"
+# What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
+STATE_DIR = HOME / ".local/state/video_game_interface"

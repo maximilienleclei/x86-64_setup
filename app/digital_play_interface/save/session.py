@@ -180,6 +180,7 @@ def get_machine_name() -> str:
 
 class SessionStorage:
     SESSIONS_DIR = "session"
+    DISCARDED_DIR = "discarded"  # The branch last given up in a conflict (see resolve_conflict)
 
     def __init__(self, backup_base_path: Path, machine_name: str):
         self._backup_base_path = backup_base_path
@@ -201,7 +202,7 @@ class SessionStorage:
         return f"history_{hostname or self._machine_name}.json"
 
     def is_session_system_file(self, filename: str) -> bool:
-        if filename == self.SESSIONS_DIR:
+        if filename in (self.SESSIONS_DIR, self.DISCARDED_DIR):
             return True
         if filename.startswith("current_") and filename.endswith(".json"):
             return True
@@ -338,6 +339,11 @@ class SessionTracker:
 
         if tree is None:
             return self._migrate_existing_backup(game_title)
+
+        # Nothing was backed up (Ludusavi found no saves): no session. An empty
+        # one would become the newest and be "restored" by the other machines.
+        if all(self._storage.is_session_system_file(item.name) for item in game_backup_path.iterdir()):
+            return None
 
         parent_id = current_info.current_session_id if current_info else None
         new_session = SaveSession.create_new(parent_session_id=parent_id)
@@ -484,9 +490,17 @@ class SessionTracker:
         new_info = CurrentSessionInfo(current_session_id=chosen_id, last_synced_session_id=chosen_id)
         self._storage.save_current_session_info(game_title, new_info)
 
-        # Prune all sessions except chosen
+        # Prune all sessions except the chosen one. The discarded branch's saves
+        # are kept aside (discarded/<id>, only the last one), in case the wrong
+        # side was picked.
         sessions_dir = self._storage.get_sessions_dir(game_title)
         if sessions_dir.exists():
+            discarded = sessions_dir / discarded_id
+            if discarded.is_dir() and discarded_id != chosen_id:
+                keep = self._storage.get_game_backup_path(game_title) / self._storage.DISCARDED_DIR
+                shutil.rmtree(keep, ignore_errors=True)
+                keep.mkdir(parents=True)
+                discarded.rename(keep / discarded_id)
             for item in sessions_dir.iterdir():
                 if item.is_dir() and item.name != chosen_id:
                     shutil.rmtree(item)

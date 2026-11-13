@@ -9,8 +9,7 @@ from save.ludusavi import (
     is_available,
     backup_game,
     restore_game,
-    backup_all,
-    restore_all,
+    OperationResult,
     ensure_config,
 )
 from save.session import (
@@ -30,62 +29,54 @@ STEAM_PATH = STEAM_SANDBOXED
 
 
 class _BackupWorker(QThread):
-    """Background worker for backup operations."""
+    """Backs up one game's saves; on success, they become a new session."""
 
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
-    def __init__(
-        self,
-        game_title: str | None = None,
-        do_all: bool = False,
-        session_tracker: SessionTracker | None = None,
-        storage: SessionStorage | None = None,
-    ):
+    def __init__(self, game_title: str, session_tracker: SessionTracker, storage: SessionStorage):
         super().__init__()
         self.game_title = game_title
-        self.do_all = do_all
         self._session_tracker = session_tracker
         self._storage = storage
 
     def run(self):
-        if self.do_all:
-            result = backup_all()
-            self.finished.emit("__all__", result)
-        elif self.game_title:
+        try:
             result = backup_game(self.game_title, backup_base_path=BACKUP_PATH)
-            if result.success and self._session_tracker and self._storage:
-                self._session_tracker.create_session(self.game_title)
+            if result.success:
+                if result.games_processed > 0:  # (No saves found: nothing to make a session of)
+                    self._session_tracker.create_session(self.game_title)
                 self._storage.clear_needs_backup(self.game_title)
-            self.finished.emit(self.game_title, result)
+        except Exception as e:  # Never leave the game stuck on "Backing up..."
+            log.exception(f"Backup of '{self.game_title}' failed")
+            result = OperationResult(success=False, error_message=str(e))
+        self.finished.emit(self.game_title, result)
 
 
 class _RestoreWorker(QThread):
-    """Background worker for restore operations."""
+    """Restores one game's saves from a session: its files are put back where
+    Ludusavi restores from, then Ludusavi restores them."""
 
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
-    def __init__(
-        self,
-        game_title: str | None = None,
-        do_all: bool = False,
-        session_tracker: SessionTracker | None = None,
-        session_id: str | None = None,
-    ):
+    def __init__(self, game_title: str, session_tracker: SessionTracker, session_id: str):
         super().__init__()
         self.game_title = game_title
-        self.do_all = do_all
         self._session_tracker = session_tracker
         self._session_id = session_id
 
     def run(self):
-        if self.do_all:
-            result = restore_all()
-            self.finished.emit("__all__", result)
-        elif self.game_title:
-            result = restore_game(self.game_title)
-            if result.success and self._session_tracker and self._session_id:
-                self._session_tracker.update_local_session_to(self.game_title, self._session_id)
-            self.finished.emit(self.game_title, result)
+        try:
+            if not self._session_tracker.restore_session_files(self.game_title, self._session_id):
+                # (E.g. Dropbox hasn't brought its files yet)
+                result = OperationResult(success=False, error_message="The backup's files aren't there")
+            else:
+                result = restore_game(self.game_title)
+                if result.success:
+                    self._session_tracker.update_local_session_to(self.game_title, self._session_id)
+        except Exception as e:
+            log.exception(f"Restore of '{self.game_title}' failed")
+            result = OperationResult(success=False, error_message=str(e))
+        self.finished.emit(self.game_title, result)
 
 
 class SavesService(QObject):
@@ -101,6 +92,7 @@ class SavesService(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._workers: list[QThread] = []
+        self._busy: dict[str, str] = {}  # Title -> "backup" / "restore" running on its saves
 
         machine_name = get_machine_name()
         self._storage = SessionStorage(BACKUP_PATH, machine_name)
@@ -138,6 +130,18 @@ class SavesService(QObject):
         """Persist a new status entry (the whole history is kept)."""
         self._storage.append_status_history(game_title, status_text)
 
+    def record_status(self, game_title: str, status_text: str):
+        """Persist a status entry unless it's what the history already ends with
+        (for a game whose page isn't the one shown)."""
+        history = self._storage.load_status_history(game_title)
+        if not history or history[-1].get("status") != status_text:
+            self._storage.append_status_history(game_title, status_text)
+
+    def busy_job(self, game_title: str) -> str | None:
+        """"backup" / "restore" while that runs on its saves (don't start the game
+        meanwhile), else None."""
+        return self._busy.get(game_title)
+
     def mark_needs_backup(self, game_title: str):
         """Mark game as having unsaved local changes (dirty flag)."""
         self._storage.set_needs_backup(game_title)
@@ -146,39 +150,27 @@ class SavesService(QObject):
         """Resolve a conflict by choosing one session."""
         self._tracker.resolve_conflict(game_title, chosen_id, discarded_id)
 
-    def _start_worker(self, worker: QThread, signal: pyqtSignal):
+    def _start_worker(self, worker: QThread, signal: pyqtSignal, job: str):
         """Connect signals, track, and start a background worker."""
+        self._busy[worker.game_title] = job
+        worker.finished.connect(lambda *_: self._cleanup_worker(worker))  # Before `signal`: no longer busy
         worker.finished.connect(signal)
-        worker.finished.connect(lambda: self._cleanup_worker(worker))
         self._workers.append(worker)
         worker.start()
 
     def restore_and_update_session(self, game_title: str, session_id: str):
-        """Restore session files then run ludusavi restore, updating local session on finish."""
-        self._tracker.restore_session_files(game_title, session_id)
-        self._start_worker(
-            _RestoreWorker(game_title=game_title, session_tracker=self._tracker, session_id=session_id),
-            self.restore_finished,
-        )
+        """Restore a session's saves in the background; on success it becomes
+        this machine's current session."""
+        self._start_worker(_RestoreWorker(game_title, self._tracker, session_id), self.restore_finished, "restore")
 
     def backup_game_async(self, game_title: str):
         """Backup a game in background. On success: creates session + clears dirty flag."""
-        self._start_worker(
-            _BackupWorker(game_title=game_title, session_tracker=self._tracker, storage=self._storage),
-            self.backup_finished,
-        )
-
-    def restore_all_async(self):
-        """Restore all games in background."""
-        self._start_worker(_RestoreWorker(do_all=True), self.restore_finished)
-
-    def restore_game_async(self, game_title: str):
-        """Restore a game in background."""
-        self._start_worker(_RestoreWorker(game_title=game_title), self.restore_finished)
+        self._start_worker(_BackupWorker(game_title, self._tracker, self._storage), self.backup_finished, "backup")
 
     def _cleanup_worker(self, worker: QThread):
         if worker in self._workers:
             self._workers.remove(worker)
+            self._busy.pop(worker.game_title, None)
 
     def cancel_all(self):
         """On quit: let running backups/restores finish (never killed half-way,
@@ -188,3 +180,4 @@ class SavesService(QObject):
                 log.info("Waiting for a save backup/restore to finish before quitting")
             worker.wait()
         self._workers.clear()
+        self._busy.clear()

@@ -91,11 +91,11 @@ class StatusPoller:
         self._running = False
         self._thread: threading.Thread | None = None
         self._poll_interval = 1.0
-        self._current_status = SyncStatus.UNKNOWN
+        self._current_status: SyncStatus | None = None  # None: not asked yet (the first answer is always reported)
 
     @property
     def current_status(self) -> SyncStatus:
-        return self._current_status
+        return self._current_status or SyncStatus.UNKNOWN
 
     def set_poll_interval(self, seconds: float):
         self._poll_interval = seconds
@@ -119,7 +119,7 @@ class StatusPoller:
             status = get_status()
 
             if status != self._current_status:
-                log.info(f"Dropbox status: {self._current_status.name} -> {status.name}")
+                log.info(f"Dropbox status: {self.current_status.name} -> {status.name}")
                 self._current_status = status
                 try:
                     self._on_status_change(status)

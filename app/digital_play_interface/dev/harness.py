@@ -44,8 +44,8 @@ def _stub_side_effects():
     StorageService._start = lambda self, *args, **kwargs: False
     StoragePanel._log_in = lambda self: None
 
-    for name in ("restore_all_async", "backup_game_async", "restore_and_update_session",
-                 "append_status_history", "mark_needs_backup", "resolve_conflict"):
+    for name in ("backup_game_async", "restore_and_update_session", "append_status_history",
+                 "record_status", "mark_needs_backup", "resolve_conflict"):
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
     scan.save_cache = lambda *args, **kwargs: None
