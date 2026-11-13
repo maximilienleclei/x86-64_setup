@@ -67,7 +67,8 @@ video_game_interface/
 │   ├── data/                            # Cached artwork files (hashed filenames, gitignored)
 │   ├── alias.json                       # Title aliases for art lookup
 │   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
-│   └── util.py                          # Fetches and caches artwork from SteamGridDB (art types "hero" / "icon" / "logo": fetch_art, get_art_path); search aliases; logo positions
+│   ├── util.py                          # Fetches and caches artwork from SteamGridDB (art types "hero" / "icon" / "logo": fetch_art, get_art_path; what it has nothing for isn't asked again until restart); search_url(); search aliases; logo positions
+│   └── util_test.py
 ├── library/                             # Game loading (registry.py) and ranking aggregation (merge.json)
 │   ├── fetch/
 │   │   ├── source/                      # One scraper (.py) + output (.json) per ranking source
@@ -82,7 +83,8 @@ video_game_interface/
 │   ├── registry.py                      # Builds games from games.tsv, ranks looked up in merge.json (Game.name = games.tsv name, Game.title/normalized_title = merge.json identity for saves/prefixes/launch config; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
 │   └── registry_test.py
 ├── play/                                # Game launching and process management
-│   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass); is_installed(), install_storages()
+│   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass; every path in a command shell-quoted; launch.json written atomically); is_installed(), install_storages(), games_at() (the games a folder holds)
+│   ├── config_test.py
 │   ├── launch.py                        # Starts a game's shell command as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
 │   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via arch_setup's arch-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py

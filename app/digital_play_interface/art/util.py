@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 from save.session import atomic_write
 
@@ -57,6 +58,8 @@ def set_alias(normalized_title: str, search_title: str):
     aliases = _load_aliases()
     aliases[normalized_title] = search_title
     _save_aliases(aliases)
+    for art_type in ART_TYPES:  # Worth asking again under the new name
+        _not_found.discard((art_type, normalized_title))
 
 
 def get_logo_position(normalized_title: str) -> dict | None:
@@ -90,44 +93,49 @@ def _ensure_dirs():
         d.mkdir(parents=True, exist_ok=True)
 
 
-def search_game(title: str) -> int | None:
-    """Search for a game on SteamGridDB. Returns SGDB game ID or None."""
+class _NoAnswer(Exception):
+    """SteamGridDB couldn't be asked (network down, rate limit...): try again later."""
+
+
+def search_url(title: str) -> str:
+    """SteamGridDB's search for a title (quoted: "Pokémon Red / Blue", "Who's That?")."""
+    return f"{STEAMGRIDDB_API}/search/autocomplete/{quote(title, safe='')}"
+
+
+def _api(url: str, params: dict | None = None) -> list:
+    """The data of a SteamGridDB answer ([]: it has nothing). _NoAnswer: no answer."""
     import requests
-    headers = {"Authorization": f"Bearer {API_KEY}"}
     try:
-        resp = requests.get(
-            f"{STEAMGRIDDB_API}/search/autocomplete/{title}",
-            headers=headers,
-            timeout=10,
-        )
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-        if data.get("success") and data.get("data"):
-            return data["data"][0]["id"]
+        resp = requests.get(url, headers={"Authorization": f"Bearer {API_KEY}"}, params=params, timeout=10)
     except requests.RequestException as e:
-        log.warning(f"SteamGridDB search failed for '{title}': {e}")
-    return None
+        log.warning(f"SteamGridDB request failed ({url}): {e}")
+        raise _NoAnswer() from e
+    if resp.status_code == 404:
+        return []
+    if resp.status_code != 200:
+        raise _NoAnswer(f"HTTP {resp.status_code}")
+    try:
+        data = resp.json()
+    except ValueError as e:
+        raise _NoAnswer() from e
+    return (data.get("data") or []) if data.get("success") else []
+
+
+def search_game(title: str) -> int | None:
+    """Search for a game on SteamGridDB. Returns SGDB game ID, or None: it isn't there."""
+    data = _api(search_url(title))
+    return data[0]["id"] if data else None
 
 
 def _fetch_art_url(sgdb_game_id: int, art_type: str) -> str | None:
-    import requests
-    headers = {"Authorization": f"Bearer {API_KEY}"}
-    try:
-        resp = requests.get(
-            f"{STEAMGRIDDB_API}/{art_type}/game/{sgdb_game_id}",
-            headers=headers,
-            params={"types": "static"},
-            timeout=10,
-        )
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-        if data.get("success") and data.get("data"):
-            return data["data"][0]["url"]
-    except requests.RequestException as e:
-        log.warning(f"SteamGridDB art URL fetch failed: {e}")
-    return None
+    data = _api(f"{STEAMGRIDDB_API}/{art_type}/game/{sgdb_game_id}", {"types": "static"})
+    return data[0]["url"] if data else None
+
+
+# (art type, normalized title) SteamGridDB has nothing for: not asked again
+# until the interface restarts (or the game gets another search alias). Without
+# it, every showing of such a game's page asks again.
+_not_found: set[tuple[str, str]] = set()
 
 
 # art type -> (SteamGridDB API name, cache folder, cache file extension)
@@ -160,14 +168,18 @@ def fetch_art(art_type: str, title: str, normalized_title: str) -> Path | None:
     if cache_path.exists():
         return cache_path
 
-    import requests
-
-    sgdb_id = search_game(_get_search_title(title, normalized_title))
-    if not sgdb_id:
+    if (art_type, normalized_title) in _not_found:
         return None
 
-    url = _fetch_art_url(sgdb_id, api_type)
+    import requests
+
+    try:
+        sgdb_id = search_game(_get_search_title(title, normalized_title))
+        url = _fetch_art_url(sgdb_id, api_type) if sgdb_id else None
+    except _NoAnswer:
+        return None
     if not url:
+        _not_found.add((art_type, normalized_title))
         return None
 
     try:

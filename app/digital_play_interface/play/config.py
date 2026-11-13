@@ -1,6 +1,7 @@
 """Per-game launch configuration storage."""
 
 import json
+import shlex
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
@@ -20,6 +21,8 @@ def _contract(path: str | None) -> str | None:
     return path
 
 CONFIG_FILE = Path(__file__).parent / "launch.json"
+
+_q = shlex.quote
 
 
 class LaunchType(Enum):
@@ -78,7 +81,7 @@ class LaunchConfig:
             # Send URL to Steam, then wait for the game process to exit.
             # [r]eaper bracket trick prevents pgrep from matching itself.
             return (
-                f'HOME="{steam_home}" "{remote}" steam://rungameid/{app_id}; '
+                f'HOME={_q(steam_home)} {_q(remote)} steam://rungameid/{app_id}; '
                 f'sleep 3; '
                 f'while pgrep -f "[r]eaper SteamLaunch AppId={app_id}" >/dev/null 2>&1; do sleep 2; done'
             )
@@ -87,36 +90,29 @@ class LaunchConfig:
             if not self.executable_path:
                 raise ValueError("Executable path not set")
 
+            # Every path is shell-quoted: game folders have spaces, apostrophes, $...
             exe_path = Path(self.executable_path)
-            exe_dir = exe_path.parent
-            exe_name = exe_path.name
+            cd = f'cd {_q(str(exe_path.parent))} && '
+            exe = _q(f'./{exe_path.name}')
 
             if self.proton_prefix and self.proton_version:
+                wine_prefix = f'WINEPREFIX={_q(self.proton_prefix + "/pfx")}'
                 proton_path = self._find_proton_path()
-                steam_path = self._find_steam_path()
-                steam_id_env = ''
-                if self.steam_app_id:
-                    steam_id_env = f'SteamAppId={self.steam_app_id} SteamGameId={self.steam_app_id} '
-                umu_env = ''
-                if self.skip_steam_wrapper:
-                    umu_id = self.steam_app_id or 0
-                    umu_env = f'UMU_ID=umu-{umu_id} '
-                if proton_path and steam_path:
-                    cmd = (
-                        f'cd "{exe_dir}" && '
-                        f'{steam_id_env}'
-                        f'{umu_env}'
-                        f'STEAM_COMPAT_CLIENT_INSTALL_PATH="{steam_path}" '
-                        f'STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" '
-                        f'"{proton_path}" waitforexitandrun "./{exe_name}"; '
-                        f'WINEPREFIX="{self.proton_prefix}/pfx" wineserver -k'
-                    )
-                elif proton_path:
-                    cmd = f'cd "{exe_dir}" && {steam_id_env}{umu_env}STEAM_COMPAT_DATA_PATH="{self.proton_prefix}" "{proton_path}" waitforexitandrun "./{exe_name}"; WINEPREFIX="{self.proton_prefix}/pfx" wineserver -k'
+                if proton_path:
+                    env = ''
+                    if self.steam_app_id:
+                        env += f'SteamAppId={self.steam_app_id} SteamGameId={self.steam_app_id} '
+                    if self.skip_steam_wrapper:
+                        env += f'UMU_ID=umu-{self.steam_app_id or 0} '
+                    steam_path = self._find_steam_path()
+                    if steam_path:
+                        env += f'STEAM_COMPAT_CLIENT_INSTALL_PATH={_q(steam_path)} '
+                    env += f'STEAM_COMPAT_DATA_PATH={_q(self.proton_prefix)} '
+                    cmd = f'{cd}{env}{_q(proton_path)} waitforexitandrun {exe}'
                 else:
-                    cmd = f'cd "{exe_dir}" && WINEPREFIX="{self.proton_prefix}/pfx" wine "./{exe_name}"; WINEPREFIX="{self.proton_prefix}/pfx" wineserver -k'
-                return self._wrap_offline(cmd)
-            return self._wrap_offline(f'cd "{exe_dir}" && "./{exe_name}"')
+                    cmd = f'{cd}{wine_prefix} wine {exe}'
+                return self._wrap_offline(f'{cmd}; {wine_prefix} wineserver -k')
+            return self._wrap_offline(f'{cd}{exe}')
 
         elif self.launch_type == LaunchType.CUSTOM:
             if not self.custom_command:
@@ -127,12 +123,8 @@ class LaunchConfig:
 
     def _wrap_offline(self, command: str) -> str:
         if self.offline:
-            return f"unshare --user --net /bin/sh -c {self._shell_quote(command)}"
+            return f"unshare --user --net /bin/sh -c {_q(command)}"
         return command
-
-    @staticmethod
-    def _shell_quote(s: str) -> str:
-        return "'" + s.replace("'", "'\"'\"'") + "'"
 
     def _find_proton_path(self) -> str | None:
         if not self.proton_version:
@@ -208,7 +200,9 @@ def _load():
 def _save():
     data = dict(_raw)
     data.update({title: config.to_dict() for title, config in _configs.items()})
-    CONFIG_FILE.write_text(json.dumps(data, indent=2))
+    # Atomically: launch.json is synced by Dropbox, and never to be left half-written
+    from save.session import atomic_write
+    atomic_write(CONFIG_FILE, json.dumps(data, indent=2))
 
 
 def get_config(normalized_title: str) -> LaunchConfig | None:
@@ -259,6 +253,12 @@ def _steam_library(app_id: int | None) -> str | None:
             if data["installed"]
         }
     return _installed_appids.get(app_id)
+
+
+def refresh_steam():
+    """Look at Steam's installed games again next time (they're listed once, then kept)."""
+    global _installed_appids
+    _installed_appids = None
 
 
 def _is_steam_game_installed(app_id: int | None) -> bool:
