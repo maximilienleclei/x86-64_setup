@@ -278,6 +278,13 @@ def get_install_locations(normalized_title: str) -> list[tuple[str, str]]:
     return _scanned.get(normalized_title, [])
 
 
+def games_at(path: str | Path) -> list[str]:
+    """Every game (normalized titles) the folder/file at path holds: several for
+    a bundle like "DOOM, DOOM II, Final DOOM"."""
+    path = str(path)
+    return [title for title, locations in _scanned.items() if any(p == path for _, p in locations)]
+
+
 def is_installed(normalized_title: str) -> bool:
     """Found in a game content folder (play.scan), or installed per its launch config."""
     if normalized_title in _scanned:

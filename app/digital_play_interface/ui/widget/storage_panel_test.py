@@ -121,3 +121,17 @@ def test_job_takes_the_buttons_place(app, setup):
     assert not panel.job_label.isHidden() and panel.cancel_job_btn.isHidden()
     panel._clear_message()  # (After MESSAGE_MS)
     assert not panel._actions_widget.isHidden() and panel._job_box.isHidden()
+
+
+def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
+    """A folder holding several games ("DOOM, DOOM II") is deleted as a whole."""
+    from play import config
+    panel, service, a, b = setup
+    path = str(a / "Game")
+    monkeypatch.setattr(config, "_scanned", {t: [("19851120 Windows", path)] for t in ("game", "game 2", "game 3")})
+    delete = panel._buttons[2]
+    delete.click()
+    assert delete.text() == "Delete 3 Games" and (a / "Game").exists()
+    delete.click()
+    _wait(app, service)
+    assert not (a / "Game").exists()

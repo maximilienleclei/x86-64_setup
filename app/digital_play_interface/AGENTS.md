@@ -91,7 +91,7 @@ video_game_interface/
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home + Dropbox content folders) / nvme / ssd240 / ssd480 / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── scan_test.py
-│   ├── storage.py                       # Game locations (a platform folder of each scan root: Windows, or the emulated game's platform via game_platform() (where its copies are, else the oldest platform folder of its System); unplugged drives listed greyed out); ROM files handled like folders, free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; relocate_configs() rewrites launch.json paths after a move
+│   ├── storage.py                       # Game locations (a platform folder of each scan root: Windows, or the emulated game's platform via game_platform() (where its copies are, else the oldest platform folder of its System); unplugged drives listed greyed out); ROM files handled like folders, free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; copies and installs are written as hidden `.<game>.partial` (not scanned) and renamed once complete; relocate_configs() rewrites launch.json paths after a move
 │   ├── storage_test.py
 │   ├── launch.json                      # All launch configs (single file)
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
@@ -153,10 +153,11 @@ video_game_interface/
 - Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)
-- Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in arch_setup's base packages); a cancelled/failed install removes the folder it created
+- Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in arch_setup's base packages); downloaded into `.<game>.partial`, renamed once complete; a cancelled install removes it, one that failed half-way keeps it (Install again resumes)
 - Each Steam game's account is in games.tsv: Source `Steam (APPID, account)` (from each account's `steamcmd +licenses_print`: account_a for the games only it owns, else account_b, which also gets the family-shared ones); steamcmd needs one interactive login per account (Log In: ... opens a terminal), then uses its cached credentials
 - Every game but Web Browser ones has the panel, listing every drive (its space); drives that can't hold the game's platform are greyed out and never a destination; Install / Log In only for Steam Windows games
-- Copy/move use rsync; a move only deletes the original after the copy has the same size and file count
+- Copy/move use rsync (into `.<game>.partial`, renamed once verified: a half-written copy never shows as installed); a move only deletes the original after the copy has the same size and file count
+- A folder bundling several games ("DOOM, DOOM II, Final DOOM") is deleted as a whole: the confirmation says "Delete N Games"
 
 ### Launch config location
 - All configs in `play/launch.json` (single file)

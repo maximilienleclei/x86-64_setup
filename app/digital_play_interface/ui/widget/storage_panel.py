@@ -37,7 +37,7 @@ from PyQt6.QtWidgets import (
 
 from library import Game
 from play import scan, storage
-from play.config import get_install_locations
+from play.config import games_at, get_install_locations
 from ..interface.storage import StorageService, Job
 from ..theme import (
     TEXT, TEXT_SECONDARY, TEXT_INCOMPATIBLE, STORAGE_COLORS,
@@ -456,12 +456,14 @@ class StoragePanel(QWidget):
         (self.service.copy if op == "copy" else self.service.move)(self.game, src, loc)
 
     def _delete(self):
-        btn = next((b for b in self._buttons if b.text() in ("Delete", "Confirm Delete")), None)
+        btn = next((b for b in self._buttons if b.text().startswith(("Delete", "Confirm Delete"))), None)
         if btn is None:
             return
         if self._confirm_delete is not btn:
             self._confirm_delete = btn  # First press: ask again
-            btn.setText("Confirm Delete")
+            # A folder bundling several games ("DOOM, DOOM II, Final DOOM") goes as a whole
+            bundled = len(games_at(self._copies[self.selected_row()]))
+            btn.setText(f"Delete {bundled} Games" if bundled > 1 else "Confirm Delete")
             self._update_highlight()
             return
         self._confirm_delete = None

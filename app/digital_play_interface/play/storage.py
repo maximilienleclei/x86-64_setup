@@ -7,9 +7,13 @@ file) named after it inside one of them, which is what play.scan looks for.
 All long operations run as subprocesses (steamcmd, rsync) and take:
   on_progress(fraction 0..1 or None, text)   called from the worker thread
   cancel: threading.Event                     set to stop (the subprocess is killed)
-and raise JobError on failure. A cancelled/failed copy or install removes what it
-wrote; a move only deletes the original once the copy is verified (same size and
-file count).
+and raise JobError on failure. A copy or install is written under a hidden name
+(".<game>.partial", which play.scan doesn't list) and only gets the game's name
+once it's complete: whatever interrupts it, a half-written game never shows up
+as installed. A cancelled/failed copy removes what it wrote; so does a cancelled
+install, while one that failed half-way is kept and resumed by the next Install.
+A move only deletes the original once the copy is verified (same size and file
+count).
 """
 
 import logging
@@ -220,6 +224,18 @@ def folder_size(path: str | Path) -> int:
     return tree_stats(path)[0]
 
 
+def partial_path(dest: Path) -> Path:
+    """Where a game is written until it's complete (hidden from play.scan)."""
+    return dest.parent / f".{dest.name}.partial"
+
+
+def _remove(path: Path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
 # --- Subprocess plumbing ---
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -304,9 +320,11 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
     exe = steamcmd()
     if not exe:
         raise JobError("steamcmd is not installed")
-    created = not dest.exists()
-    dest.mkdir(parents=True, exist_ok=True)
-    state = {"error": None, "success": False, "login": False}
+    # Into the hidden partial folder (an earlier, interrupted download is resumed),
+    # unless the game's folder is already there (then it's updated in place)
+    target = dest if dest.exists() else partial_path(dest)
+    target.mkdir(parents=True, exist_ok=True)
+    state = {"error": None, "success": False, "login": False, "downloaded": False}
 
     def on_line(line: str):
         log.debug(f"steamcmd: {line}")
@@ -315,6 +333,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
             what, pct, done, total = m.group(1), float(m.group(2)), int(m.group(3)), int(m.group(4))
             text = f"{what.capitalize()}: {format_size(done)} / {format_size(total)}" if total else what.capitalize()
             on_progress(pct / 100, text)
+            state["downloaded"] = state["downloaded"] or done > 0
         elif "Cached credentials not found" in line or "password:" in line.lower():
             state["login"] = True
         elif line.startswith("Success!"):
@@ -325,7 +344,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
             on_progress(None, line)
 
     cmd = [
-        exe, "+@sSteamCmdForcePlatformType", "windows", "+force_install_dir", str(dest),
+        exe, "+@sSteamCmdForcePlatformType", "windows", "+force_install_dir", str(target),
         "+login", account, "+app_update", str(app_id), "validate", "+quit",
     ]
     try:
@@ -335,9 +354,14 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
             raise JobError(f"Steam account {account} isn't logged in: press Log In first")
         if not state["success"]:
             raise JobError(state["error"] or "steamcmd stopped without installing the game")
-    except JobError:
-        if created:
-            shutil.rmtree(dest, ignore_errors=True)
+        if target != dest:
+            os.rename(target, dest)
+    except JobError as e:
+        if target != dest:
+            if state["downloaded"] and not isinstance(e, Cancelled):
+                # Failed half-way (network...): Install again picks up from here
+                raise JobError(f"{e} (what was downloaded is kept: Install again to resume)")
+            shutil.rmtree(target, ignore_errors=True)
         raise
 
 
@@ -362,6 +386,7 @@ def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
         raise JobError(f"Already there: {dest}")
     dest_loc.path.mkdir(parents=True, exist_ok=True)
     size = _check_space(src, dest_loc.path, on_progress)
+    partial = partial_path(dest)
 
     def on_line(line: str):
         m = _RSYNC_PROGRESS.match(line)
@@ -370,20 +395,24 @@ def copy(src: Path, dest_loc: Location, on_progress: Progress, cancel: threading
             on_progress(done / size if size else None, f"Copying: {format_size(done)} / {format_size(size)} ({m.group(3)})")
 
     try:
-        pair = [f"{src}/", f"{dest}/"] if src.is_dir() else [str(src), str(dest)]
-        code = _run(["rsync", "-a", "--no-inc-recursive", "--info=progress2", *pair], on_line, cancel)
+        if partial.exists() and partial.is_dir() != src.is_dir():
+            _remove(partial)  # (Left by something else of that name)
+        # --delete: a partial copy left by a crash is completed, exactly
+        pair = [f"{src}/", f"{partial}/"] if src.is_dir() else [str(src), str(partial)]
+        code = _run(["rsync", "-a", "--delete", "--no-inc-recursive", "--info=progress2", *pair], on_line, cancel)
         if code != 0:
             raise JobError(f"rsync failed (exit code {code})")
         on_progress(None, "Verifying...")
-        if tree_stats(src) != tree_stats(dest):
+        if tree_stats(src) != tree_stats(partial):
             raise JobError("The copy differs from the original (size or file count)")
+        os.rename(partial, dest)
     except JobError:
         on_progress(None, "Removing the partial copy...")
-        if dest.is_dir() and not dest.is_symlink():
-            shutil.rmtree(dest, ignore_errors=True)
-        else:
-            dest.unlink(missing_ok=True)
+        _remove(partial)
         raise
+    except OSError as e:
+        _remove(partial)
+        raise JobError(f"Copy failed: {e}")
     return dest
 
 

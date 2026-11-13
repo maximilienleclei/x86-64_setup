@@ -79,8 +79,26 @@ def test_cancelled_copy_leaves_nothing(tmp_path):
     cancel.set()
     with pytest.raises(Cancelled):
         storage.copy(src, _loc(b), lambda f, t: None, cancel)
-    assert not (b / "Game").exists()
+    assert not (b / "Game").exists() and not storage.partial_path(b / "Game").exists()
     assert src.exists()
+
+
+def test_copy_is_hidden_until_complete(tmp_path):
+    """Written as .Game.partial (not listed by play.scan); a partial copy left by
+    a crash is completed, without what doesn't belong."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    src = _game(a)
+    partial = storage.partial_path(b / "Game")
+    assert partial.name.startswith(".")
+    partial.mkdir(parents=True)
+    (partial / "stale.tmp").write_bytes(b"old")
+    (partial / "data.pak").write_bytes(b"half")
+    assert scan.scan_root(b) == []
+
+    dest = storage.copy(src, _loc(b), lambda f, t: None, threading.Event())
+    assert not partial.exists() and not (dest / "stale.tmp").exists()
+    assert storage.tree_stats(src) == storage.tree_stats(dest)
 
 
 def test_not_enough_space(tmp_path, monkeypatch):
@@ -118,7 +136,27 @@ def test_steam_install_needs_login(tmp_path, monkeypatch):
     dest = tmp_path / "games" / "Terraria"
     with pytest.raises(JobError, match="isn't logged in"):
         storage.steam_install(105600, dest, "user", lambda f, t: None, threading.Event())
-    assert not dest.exists()  # Created for the install: removed again
+    assert not dest.exists() and not storage.partial_path(dest).exists()  # Nothing left
+
+
+def test_steam_install_failing_half_way_is_resumed(tmp_path, monkeypatch):
+    fake = tmp_path / "steamcmd"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "touch \"$4/part\"\n"
+        "printf ' Update state (0x61) downloading, progress: 50.00 (500000 / 1000000)\\n'\n"
+        "[ -e \"$4/fail\" ] || { touch \"$4/fail\"; printf 'ERROR! Timeout downloading\\n'; exit 1; }\n"
+        "printf \"Success! App '10' fully installed.\\n\"\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    dest = tmp_path / "games" / "Game"
+    with pytest.raises(JobError, match="Install again to resume"):
+        storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
+    assert not dest.exists() and (storage.partial_path(dest) / "part").exists()
+
+    storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
+    assert (dest / "part").exists() and not storage.partial_path(dest).exists()
 
 
 def test_relocate_configs(tmp_path, monkeypatch):
