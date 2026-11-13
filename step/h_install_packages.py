@@ -2,7 +2,7 @@ import logging
 import shutil
 from dataclasses import dataclass
 
-from util.shell import run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, PROJECT_ROOT
+from util.shell import CommandError, run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, PROJECT_ROOT
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 from step.hb_aur_cache import install_with_cache
@@ -160,7 +160,7 @@ def _paru_install_uncached(packages: list[str], username: str) -> None:
         result = chroot_user(
             f"GNUPGHOME={_AUR_GPG_HOME} paru -S --noconfirm --ask 4 {packages_str}",
             username,
-            exit_on_non_zero_returncode=False,
+            check=False,
         )
         last_returncode = result.returncode
         if last_returncode == 0:
@@ -179,7 +179,7 @@ def _paru_install_uncached(packages: list[str], username: str) -> None:
                 keyserver,
             )
 
-    raise SystemExit(last_returncode or 1)
+    raise CommandError(f"paru -S {packages_str}", last_returncode or 1)
 
 
 def _is_keyserver_failure(result: object) -> bool:
@@ -253,7 +253,7 @@ def _protonvpn_version_is_supported() -> bool:
         "sh -c 'version=$(pacman -Q proton-vpn-gtk-app | cut -d\" \" -f2); "
         f"test \"$(vercmp \"$version\" \"{_PROTON_VPN_MIN_VERSION}\")\" -ge 0'"
     )
-    result = chroot(command, exit_on_non_zero_returncode=False)
+    result = chroot(command, check=False)
     return result.returncode == 0
 
 
@@ -300,7 +300,7 @@ def _qca_compatibility_package_is_needed() -> bool:
         f"test -z \"$version\" || test \"$(vercmp \"$version\" "
         f'"{_QCA_COMPATIBILITY_VERSION}")\" -lt 0\''
     )
-    result = chroot(command, exit_on_non_zero_returncode=False)
+    result = chroot(command, check=False)
     return result.returncode == 0
 
 

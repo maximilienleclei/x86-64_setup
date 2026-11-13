@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
+from util.shell import CommandError
+
 
 h_install_packages = importlib.import_module("step.h_install_packages")
 
@@ -79,10 +81,10 @@ class PackageInstallTests(unittest.TestCase):
                     side_effect=[SimpleNamespace(returncode=0), failed_build],
                 ) as chroot_user,
             ):
-                with self.assertRaises(SystemExit) as error:
+                with self.assertRaises(CommandError) as error:
                     h_install_packages._paru_install(["example-package"], "max")
 
-        self.assertEqual(error.exception.code, 1)
+        self.assertEqual(error.exception.returncode, 1)
         self.assertEqual(chroot_user.call_count, 2)
 
     def test_paru_retries_keyserver_failures(self) -> None:

@@ -110,8 +110,8 @@ Everything a step does to the new system goes through `util/shell.py`:
 | `write_file(path, text, mode=None)` | Write a file (creates parent directories). Use `mode=0o755` for executables. |
 | `copy_project_file("app/X.sh", build_path("/usr/local/bin/x"), mode=0o755)` | Copy a file from this repository. |
 | `read_project_file("config/x/y.sh")` | Text of a repository file, for payloads with `@NAME@` placeholders. |
-| `chroot("command")` | Run a command as root inside the new system. Aborts the build if it fails. |
-| `chroot_user("command", username)` | Same, as the user. |
+| `chroot("command")` | Run a command as root inside the new system. A failure raises `CommandError`, which stops the build (cleanup still runs). Pass `check=False` to handle the return code yourself. |
+| `chroot_user("command", username)` | Same, as the user. The command may contain any quotes. |
 | `run_cmd("command")` | Run a command on the build host (rarely needed in steps g-q). |
 | `remove_path(path, ...)` | Delete files/symlinks if they exist. |
 | `enable_unit(unit_dir, target, unit)` | Enable a systemd unit by creating its `.wants` link. |

@@ -21,9 +21,9 @@ def z_cleanup(main_disk: str | None = None, success: bool = False,
 
     try:
         # Kill any leftover processes from arch-chroot before unmounting
-        run_cmd(f"fuser -km {build_root}", exit_on_non_zero_returncode=False)
+        run_cmd(f"fuser -km {build_root}", check=False)
         run_cmd("sync")
-        run_cmd(f"umount -R {build_root}", exit_on_non_zero_returncode=False)
+        run_cmd(f"umount -R {build_root}", check=False)
         if build_root.exists():
             run_cmd(f"rm -r {build_root}")
 
@@ -58,8 +58,8 @@ def z_cleanup(main_disk: str | None = None, success: bool = False,
         run_cmd(f"rm -r {btrfs_root}")
 
         if main_disk:
-            run_cmd("cryptsetup close root", exit_on_non_zero_returncode=False)
-            run_cmd(f"partprobe {main_disk}", exit_on_non_zero_returncode=False)
+            run_cmd("cryptsetup close root", check=False)
+            run_cmd(f"partprobe {main_disk}", check=False)
     finally:
         signal.signal(signal.SIGINT, original_sigint)
 

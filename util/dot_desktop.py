@@ -22,14 +22,14 @@ def remove_uninstalled_desktop_files(
 
     Args:
         apps_dir: Path to the applications directory containing .desktop files.
-        run: Command runner that accepts (command, exit_on_non_zero_returncode).
+        run: Command runner that accepts (command, check).
              Use chroot for build-time, run_cmd for live system.
     """
     for desktop_file in apps_dir.glob("*.desktop"):
         package = DESKTOP_PACKAGE_MAP.get(desktop_file.stem)
         if package is None:
             continue
-        result = run(f"pacman -Q {package}", exit_on_non_zero_returncode=False)
+        result = run(f"pacman -Q {package}", check=False)
         if result.returncode != 0:
             desktop_file.unlink()
             logger.info(f"Removed {desktop_file.name} ({package} not installed)")

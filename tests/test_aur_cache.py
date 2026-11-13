@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from util.shell import CommandError
+
 from step import hb_aur_cache as module
 
 
@@ -74,8 +76,8 @@ class AurCacheTests(unittest.TestCase):
         self.install.assert_called_once_with(["apollo"], "max")
 
     def test_failed_build_does_not_create_manifest(self):
-        self.install.side_effect = SystemExit(1)
-        with self.assertRaises(SystemExit):
+        self.install.side_effect = CommandError("paru", 1)
+        with self.assertRaises(CommandError):
             module.install_with_cache(["apollo"], "max", self.install)
         self.assertFalse((self.cache / "arch-setup-apollo.json").exists())
 

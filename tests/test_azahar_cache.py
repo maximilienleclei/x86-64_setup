@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from util.shell import CommandError
+
 from step import ha_azahar_cache as cache_module
 
 
@@ -55,8 +57,8 @@ class AzaharCacheTests(unittest.TestCase):
     def test_failed_refresh_does_not_advance_timer(self):
         self.state(31 * 86400)
         original = self.manifest.read_text()
-        self.paru.side_effect = SystemExit(1)
-        with self.assertRaises(SystemExit):
+        self.paru.side_effect = CommandError("paru", 1)
+        with self.assertRaises(CommandError):
             cache_module.install_azahar("max", self.paru)
         self.assertEqual(self.manifest.read_text(), original)
 
@@ -79,8 +81,8 @@ class AzaharCacheTests(unittest.TestCase):
 
     def test_cache_install_failure_is_not_hidden(self):
         self.state(86400)
-        self.chroot.side_effect = SystemExit(1)
-        with self.assertRaises(SystemExit):
+        self.chroot.side_effect = CommandError("paru", 1)
+        with self.assertRaises(CommandError):
             cache_module.install_azahar("max", self.paru)
         self.paru.assert_called_once_with(["cubeb"], "max")
 

@@ -69,7 +69,7 @@ def install_with_cache(packages, username, install):
         return
 
     # Do not override packages supplied by enabled binary repositories.
-    repositories = chroot("pacman -Slq", exit_on_non_zero_returncode=False)
+    repositories = chroot("pacman -Slq", check=False)
     if repositories.returncode != 0:
         install(packages, username)
         return
@@ -102,7 +102,7 @@ def install_with_cache(packages, username, install):
             archive = _hit(cache, fingerprint, name)
             if archive:
                 path = str(target / archive.name)
-                metadata = chroot(f"pacman -Qp {shlex.quote(path)}", exit_on_non_zero_returncode=False)
+                metadata = chroot(f"pacman -Qp {shlex.quote(path)}", check=False)
                 if metadata.returncode == 0 and metadata.output.split()[0] == name:
                     hits[name] = path
         except (OSError, ValueError, KeyError, TypeError, StopIteration, IndexError):
@@ -115,7 +115,7 @@ def install_with_cache(packages, username, install):
         logger.info("Installing cached AUR binaries without source preparation: %s", ", ".join(hits))
         result = chroot(
             "pacman -U --noconfirm " + " ".join(shlex.quote(path) for path in hits.values()),
-            exit_on_non_zero_returncode=False,
+            check=False,
         )
         if result.returncode:
             # Missing AUR runtime dependencies or changed ABI requirements need
@@ -124,7 +124,7 @@ def install_with_cache(packages, username, install):
             install(list(hits), username)
 
     for name, (target, cache, fingerprint) in plans.items():
-        result = chroot(f"pacman -Q {shlex.quote(name)}", exit_on_non_zero_returncode=False)
+        result = chroot(f"pacman -Q {shlex.quote(name)}", check=False)
         fields = result.output.split()
         if result.returncode or len(fields) != 2 or fields[0] != name:
             continue
@@ -134,7 +134,7 @@ def install_with_cache(packages, username, install):
         if len(archives) != 1:
             continue
         archive = archives[0]
-        result = chroot(f"pacman -Qp {shlex.quote(str(target / archive.name))}", exit_on_non_zero_returncode=False)
+        result = chroot(f"pacman -Qp {shlex.quote(str(target / archive.name))}", check=False)
         if result.returncode or result.output.split() != fields:
             continue
         try:

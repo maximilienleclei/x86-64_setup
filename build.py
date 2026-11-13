@@ -79,7 +79,7 @@ from util.build_logging import (
     promote_build_log,
 )
 from util.misc import get_partition
-from util.shell import BUILD_ROOT, run_cmd
+from util.shell import BUILD_ROOT, CommandError, chroot, run_cmd
 from util.live_network import connect_live_wifi
 
 logger = logging.getLogger(__name__)
@@ -213,7 +213,6 @@ if __name__ == "__main__":
         # Fix ownership of the non-persistent home tree before promoting
         # @build to @clean. Persistent directories are bind-mounted from the
         # live system and may be modified concurrently by running apps.
-        from util.shell import chroot
         chroot(
             f"find /home/{config.username} -xdev "
             f"-exec chown --from=root:root "
@@ -222,6 +221,10 @@ if __name__ == "__main__":
 
         success = True
         logger.info(f"Arch {mode} build complete; finalizing boot files")
+    except CommandError as error:
+        # The failed command and its call stack are already in the log. The
+        # cleanup below still runs; the exit status reports the failure.
+        logger.error("Build stopped: %s", error)
     finally:
         # The cleanup step unmounts /mnt/build and uses fuser against it, so
         # close the target-mounted transcript before cleanup starts.
@@ -233,3 +236,6 @@ if __name__ == "__main__":
                 z_cleanup(success=success, boot_disk=config.main_disk)
         finally:
             finish_build_logging()
+
+    if not success:
+        sys.exit(1)

@@ -164,7 +164,7 @@ def boot_transaction(btrfs_root: Path, main_disk: str):
             yield
     finally:
         result = run_cmd(f"umount {shlex.quote(str(esp))}",
-                         exit_on_non_zero_returncode=False)
+                         check=False)
         if result.returncode == 0:
             esp.rmdir()
         else:

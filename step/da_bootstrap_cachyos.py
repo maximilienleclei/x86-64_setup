@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
-from util.shell import run_cmd
+from util.shell import CommandError, run_cmd
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def _bootstrap_cachyos_packages() -> None:
         key_result = run_cmd(
             "pacman-key --recv-keys "
             f"{_CACHYOS_REPOSITORY_KEY} --keyserver {keyserver}",
-            exit_on_non_zero_returncode=False,
+            check=False,
         )
         key_returncode = getattr(key_result, "returncode", 0)
         if not isinstance(key_returncode, int):
@@ -57,7 +57,10 @@ def _bootstrap_cachyos_packages() -> None:
                 keyserver,
             )
     if key_result is None or key_returncode != 0:
-        raise SystemExit((key_returncode if key_result else 1) or 1)
+        raise CommandError(
+            f"pacman-key --recv-keys {_CACHYOS_REPOSITORY_KEY}",
+            (key_returncode if key_result else 1) or 1,
+        )
     run_cmd(f"pacman-key --lsign-key {_CACHYOS_REPOSITORY_KEY}")
 
     config_path: Path | None = None
@@ -104,6 +107,6 @@ def _live_pacman_is_cachyos_build() -> bool:
     result = run_cmd(
         "LC_ALL=C pacman -Qi pacman 2>/dev/null | "
         "grep -q '^Packager.*CachyOS'",
-        exit_on_non_zero_returncode=False,
+        check=False,
     )
     return result.returncode == 0

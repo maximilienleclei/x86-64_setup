@@ -1,6 +1,5 @@
-import logging
-import sys
 import inspect
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,8 +40,28 @@ class CommandInfo:
     output: str = ""
 
 
-def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
-    """Execute a shell command with logging."""
+class CommandError(RuntimeError):
+    """A build command returned a non-zero exit status.
+
+    ``build.py`` reports it and still runs the cleanup step. Code that can
+    continue after a failure passes ``check=False`` and reads ``returncode``
+    instead of catching this.
+    """
+
+    def __init__(self, command: str, returncode: int) -> None:
+        self.command = command
+        self.returncode = returncode
+        super().__init__(
+            f"Command failed with exit status {returncode}: "
+            f"{redact_command(command)}"
+        )
+
+
+def run_cmd(command: str, check: bool = True) -> CommandInfo:
+    """Execute a shell command with logging.
+
+    Raises ``CommandError`` when the command fails, unless ``check=False``.
+    """
     safe_command = redact_command(command)
     logger.debug(f"Executing: {safe_command}")
     raw_cmd_info = run_logged_command(command)
@@ -58,19 +77,31 @@ def run_cmd(command: str, exit_on_non_zero_returncode: bool = True) -> CommandIn
     else:
         logger.info(f"\033[91m✗\033[0m {safe_command}")
         logger.error(f"Call stack: {call_stack}")
-        if exit_on_non_zero_returncode:
-            sys.exit(1)
+        if check:
+            raise CommandError(command, cmd_info.returncode)
     return cmd_info
 
 
-def chroot(command: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
+def chroot(command: str, check: bool = True) -> CommandInfo:
     """Execute a command inside the chroot environment."""
-    return run_cmd(f"arch-chroot {BUILD_ROOT} {command}", exit_on_non_zero_returncode)
+    return run_cmd(f"arch-chroot {BUILD_ROOT} {command}", check)
 
 
-def chroot_user(command: str, username: str, exit_on_non_zero_returncode: bool = True) -> CommandInfo:
-    """Execute a command as a specific user inside the chroot environment."""
-    return run_cmd(f"arch-chroot {BUILD_ROOT} su - {username} -c '{command}'", exit_on_non_zero_returncode)
+def _single_quoted(text: str) -> str:
+    """Quote ``text`` as one shell word (always with single quotes)."""
+    return "'" + text.replace("'", "'\"'\"'") + "'"
+
+
+def chroot_user(command: str, username: str, check: bool = True) -> CommandInfo:
+    """Execute a shell command as ``username`` inside the chroot environment.
+
+    ``command`` is passed to the user's shell as written: it may contain
+    pipes, ``&&`` and any kind of quotes.
+    """
+    return run_cmd(
+        f"arch-chroot {BUILD_ROOT} su - {username} -c {_single_quoted(command)}",
+        check,
+    )
 
 
 def write_file(path: Path | str, content: str, mode: int | None = None) -> None:
