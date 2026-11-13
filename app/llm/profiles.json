@@ -2151,8 +2151,8 @@
                 327,
                 455
               ],
-              "report": "XL_100K_TRIAL.md",
-              "warm_report": "100K_LIGHT_TRIAL.md",
+              "report": "docs/llm-trials/XL_100K_TRIAL.md",
+              "warm_report": "docs/llm-trials/100K_LIGHT_TRIAL.md",
               "restoration_adjustment": "local_expert_down_layers [29,30]; original historical placement left only 460 MiB RAM available on Legion in the restoration attempt.",
               "restoration_smoke": {
                 "date": "2026-11-07",

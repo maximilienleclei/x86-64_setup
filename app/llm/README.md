@@ -178,9 +178,9 @@ recoverable by reinstalling software.
 python3 -m unittest discover -s tests -p test_llm.py -v
 ```
 
-Measurement reports: [tuning](TUNING_2026_11_05.md), [occupied XL 100K](XL_100K_TRIAL.md),
-[light occupancy with 100K allocated](100K_LIGHT_TRIAL.md), and
-[CPU weight residency](XL_RESIDENCY_TRIAL.md).
+Measurement reports: [tuning](../../docs/llm-trials/TUNING_2026_11_05.md), [occupied XL 100K](../../docs/llm-trials/XL_100K_TRIAL.md),
+[light occupancy with 100K allocated](../../docs/llm-trials/100K_LIGHT_TRIAL.md), and
+[CPU weight residency](../../docs/llm-trials/XL_RESIDENCY_TRIAL.md).
 
 Current rollout measurements and limits: [ROLLOUT.md](ROLLOUT.md).
 
@@ -246,7 +246,7 @@ Loading/warm-up NVIDIA telemetry is streamed to each job's
 `startup-gpu.jsonl`. A failed run preserves server/worker log tails, checks
 CUDA availability, and halts the queue if the device is unavailable.
 It does not automatically reset or reboot a GPU. See the
-[PMU investigation](LEGION_PMU_INVESTIGATION.md) and
+[PMU investigation](../../docs/llm-trials/LEGION_PMU_INVESTIGATION.md) and
 [Legion AC power policy](../../config/legion/README.md).
 
 Occupied suites use one append-only conversation with a stable tool schema.

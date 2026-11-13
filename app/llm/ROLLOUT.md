@@ -214,8 +214,8 @@ prefill RAM reserve. The historical Legion samples showed 1.4–2 GiB
 available RAM and 327–455 MiB free VRAM. The other models retain their
 measured policies. This restoration is an explicit exception to the overnight
 strict speed/headroom qualification, not a new claim that it passed that
-suite. See [the historical 100K test](XL_100K_TRIAL.md) and
-[the warm coding repeat](100K_LIGHT_TRIAL.md).
+suite. See [the historical 100K test](../../docs/llm-trials/XL_100K_TRIAL.md) and
+[the warm coding repeat](../../docs/llm-trials/100K_LIGHT_TRIAL.md).
 
 The restored XL profile also explicitly permits Vulkan GPU paging/host-backed
 allocations. Its first modern-launcher attempt had 453 MiB raw free Desktop

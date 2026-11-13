@@ -13,7 +13,7 @@ the separate 28.80 GB lazy lookup tensor. The existing 6,6 placement assigns
 expert CPU tensors account for another 26.22 GiB. Model weights alone exclude
 MTP, context/state, compute buffers, host-visible GPU allocations and the OS.
 
-[The residency probe](flash_next_residency.py) reads the live server's hybrid
+[The residency probe](../../app/llm/flash_next_residency.py) reads the live server's hybrid
 placement rules and GGUF tensor offsets. Linux `mincore` samples cache-resident
 pages for the exact local CPU tensors and the lazy lookup tensor separately.
 It does not read weight data during an ordinary sample. `--touch-cpu` reads one

@@ -5,7 +5,7 @@ but these tests **did not establish a useful end-to-end speedup**. The standard
 trial was restored after this initial testing; the prototype remains opt-in.
 
 These results apply to the original layer placement. The later
-[hybrid placement experiment](../HYBRID_PLACEMENT.md) tests larger host-local
+[hybrid placement experiment](../../../docs/llm-trials/HYBRID_PLACEMENT.md) tests larger host-local
 groups after moving attention/shared paths onto GPUs; its results are separate.
 
 Both the normal and prototype trials used Unsloth IQ4_XS, shared Q4_K_M MTP,

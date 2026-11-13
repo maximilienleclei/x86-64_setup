@@ -6,7 +6,7 @@ model kernels or replace the standard `llm` profiles.
 
 The [first measured results](RESULTS.md) show reduced Ethernet traffic and passing
 integration checks, but no meaningful overall speedup. The prototype stays opt-in.
-The subsequent [hybrid placement](../HYBRID_PLACEMENT.md) improved performance.
+The subsequent [hybrid placement](../../../docs/llm-trials/HYBRID_PLACEMENT.md) improved performance.
 The [lossless transport experiment](LOSSLESS_TRANSPORT.md) adds optional packet
 compression and Vulkan upload-staging reclamation to that setup.
 
@@ -44,7 +44,7 @@ expert execution. Those are later changes whose value depends on measurement.
 
 ## Build
 
-First prepare the standard trial as described in [FLASH_NEXT_TRIAL.md](../FLASH_NEXT_TRIAL.md).
+First prepare the standard trial as described in [FLASH_NEXT_TRIAL.md](../../../docs/llm-trials/FLASH_NEXT_TRIAL.md).
 Then, from the repository on desktop:
 
 ```sh

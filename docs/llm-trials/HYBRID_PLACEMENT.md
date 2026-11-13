@@ -12,7 +12,7 @@ while selected routed-expert weights stay in the RAM of the same host. It forces
 `--no-op-offload` so those CPU expert operations do not automatically migrate
 back to a GPU. It requires `--engine stage --local-rpc-copies` to keep Legion's
 CPU/CUDA fallback copies local. The RPC stage extension is documented
-[here](stage_rpc/README.md).
+[here](../../app/llm/stage_rpc/README.md).
 
 For `--gpu-expert-layers 7,6`, the 48 trunk layers are placed as follows:
 
@@ -48,7 +48,7 @@ disabled, temperature 0, seed 42 and thinking disabled. The inputs occupied
 
 Code, follow-up and parsed tool-call outputs matched the controls. Inventory
 prose varied, as it also did in unchanged-baseline repeats in the earlier
-[stage experiment](stage_rpc/RESULTS.md). No accepted case reported server
+[stage experiment](../../app/llm/stage_rpc/RESULTS.md). No accepted case reported server
 errors. These checks do not evaluate general coding quality or prove numerical
 equivalence for all prompts.
 
@@ -94,7 +94,7 @@ The compact records and runtime configurations are in
 ## Reproduce
 
 Prepare the standard artifacts and the isolated stage runtime as described in
-[FLASH_NEXT_TRIAL.md](FLASH_NEXT_TRIAL.md) and [stage_rpc/README.md](stage_rpc/README.md).
+[FLASH_NEXT_TRIAL.md](FLASH_NEXT_TRIAL.md) and [stage_rpc/README.md](../../app/llm/stage_rpc/README.md).
 From the repository on desktop:
 
 ```sh

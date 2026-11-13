@@ -4,7 +4,7 @@
 # needs the disk, then restores default priority after the duration.
 # Requires BFQ scheduler (CachyOS default for HDDs).
 #
-# Usage: io-deprioritize.sh [duration_minutes]  (default: 60)
+# Usage: io-deprioritize [duration_minutes]  (default: 60)
 
 set -euo pipefail
 
