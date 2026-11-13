@@ -165,7 +165,7 @@ def setup_jellyfin(username: str) -> None:
     home = user_home(username)
 
     # Create systemd user service for Jellyfin server (runs in podman container)
-    service_content = f"""[Unit]
+    service_content = """[Unit]
 Description=Jellyfin Media Server
 After=network-online.target
 

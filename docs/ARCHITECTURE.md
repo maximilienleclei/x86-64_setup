@@ -158,6 +158,9 @@ everything in about 20 seconds without root, network or side effects.
   build and checks that every launcher points to an installed command.
 - `tests/test_registry.py` checks `config/apps.py` and `config/hosts.py`
   against the files and package lists.
+- `tests/test_lint.py` runs `ruff` (rules in `ruff.toml`) over the Python code
+  and `shellcheck` over every shell script. A tool that is not installed is
+  skipped, not failed.
 - The other files test one feature each, mostly by asserting on the content
   of generated files and on recorded commands.
 

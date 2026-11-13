@@ -96,7 +96,7 @@ PLASMA_SCRIPT
 reload_plasmashell() {
     /usr/bin/systemctl --user restart plasma-plasmashell.service || return 1
 
-    for reload_attempt in {1..30}; do
+    for _ in {1..30}; do
         if /usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
             org.kde.PlasmaShell.evaluateScript 'print("ready")' \
             >/dev/null 2>&1; then
@@ -107,7 +107,7 @@ reload_plasmashell() {
     return 1
 }
 
-for attempt in {1..90}; do
+for _ in {1..90}; do
     state="$(/usr/bin/qdbus6 org.kde.plasmashell /PlasmaShell \
         org.kde.PlasmaShell.evaluateScript "$plasma_script" \
         2>/dev/null || true)"

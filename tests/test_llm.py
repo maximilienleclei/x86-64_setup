@@ -60,7 +60,7 @@ class ProfileTests(unittest.TestCase):
                         return True
                 profile=llm.resolve_profile('legtop',model)
                 with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='desktop'), \
-                     patch.object(llm,'agent',return_value=None),patch.object(llm,'update_pi') as publish, \
+                     patch.object(llm,'agent',return_value=None),patch.object(llm,'update_pi'), \
                      patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
                                   {'default_generation_settings':{'n_ctx':profile['context']}}):
                     if accepted:

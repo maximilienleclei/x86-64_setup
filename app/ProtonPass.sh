@@ -3,6 +3,7 @@
 set -euo pipefail
 
 # Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/arch-setup/sandbox.sh
 
 proton_pass_home="/home/max/app/ProtonPass"

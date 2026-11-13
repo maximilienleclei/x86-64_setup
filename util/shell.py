@@ -3,7 +3,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from config.hosts import HostName
+from config.hosts import HostName as HostName  # re-exported for the steps
 from util.build_logging import redact_command, run_logged_command
 
 logger = logging.getLogger(__name__)

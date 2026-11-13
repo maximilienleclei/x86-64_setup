@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared building blocks for the sandboxed app launchers in app/*.sh.
 #
 # Installed as /usr/local/lib/arch-setup/sandbox.sh and loaded by launchers

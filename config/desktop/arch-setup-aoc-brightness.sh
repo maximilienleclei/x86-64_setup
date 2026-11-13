@@ -20,7 +20,7 @@ find_target_display() {
     return 1
 }
 
-for attempt in {1..30}; do
+for _ in {1..30}; do
     display_number="$(find_target_display || true)"
     if [[ -n "$display_number" ]]; then
         display_path="$brightness_root/display$display_number"

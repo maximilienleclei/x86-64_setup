@@ -71,6 +71,8 @@ previous_source_version=''
 previous_patch_hash=''
 previous_package_version=''
 if [[ -r "$state_file" ]]; then
+    # The state file is positional; the patch hash field is not needed here.
+    # shellcheck disable=SC2034
     IFS='|' read -r previous_source_version previous_patch_hash previous_package_version previous_cache_key < "$state_file" || true
 fi
 

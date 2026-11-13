@@ -22,7 +22,7 @@ def setup_battery_charge_limit(hostname: HostName) -> None:
     service_path = build_path(f"/etc/systemd/system/{_BATTERY_LIMIT_SERVICE}")
     write_file(
         service_path,
-        f"""[Unit]
+        """[Unit]
 Description=Apply the host-native 80% battery charge limit
 After=systemd-udev-settle.service
 Wants=systemd-udev-settle.service

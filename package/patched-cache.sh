@@ -1,3 +1,8 @@
+# shellcheck shell=bash
+# The helpers that source this file set the variables it reads (cache_root,
+# source_version, ...), which shellcheck cannot see from here.
+# shellcheck disable=SC2154
+#
 # Shared by the patched package helpers. The pacman cache is persisted by setup.
 # Call after source_version and target_version have been resolved.
 patched_cache_dependencies() {
@@ -42,6 +47,7 @@ patched_cache_key() {
                   || "$package" == kdeplasma-addons ]]; then
                 local upstream='' patch='' rebuilt=''
                 if [[ -r "/var/lib/arch-setup/$package.state" ]]; then
+                    # shellcheck disable=SC2034  # positional field
                     IFS='|' read -r upstream patch rebuilt _ < "/var/lib/arch-setup/$package.state" || true
                     if [[ "$version" == "$rebuilt" ]]; then
                         version="$upstream"

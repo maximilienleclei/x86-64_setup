@@ -129,7 +129,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             weather_repair_script,
         )
         self.assertNotIn("bbcukmet", weather_repair_script)
-        self.assertIn("for attempt in {1..90}", weather_repair_script)
+        self.assertIn("for _ in {1..90}", weather_repair_script)
         self.assertIn("org.kde.PlasmaShell.evaluateScript", weather_repair_script)
         self.assertIn('print(configured ? "configured" : "waiting")', weather_repair_script)
         self.assertIn('writeEntry("placeInfo", weatherPlaceInfo)', weather_repair_script)
@@ -137,7 +137,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             "/usr/bin/systemctl --user restart plasma-plasmashell.service",
             weather_repair_script,
         )
-        self.assertIn("for reload_attempt in {1..30}", weather_repair_script)
+        self.assertIn("for _ in {1..30}", weather_repair_script)
         self.assertIn(
             "ExecStart=/usr/local/bin/arch-setup-weather-widget",
             weather_service,
