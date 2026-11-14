@@ -60,8 +60,12 @@ sandbox_gpu_binds
 # /usr/lib without unrelated application runtimes, and from /usr/bin only
 # the helpers Signal starts through xdg-open and the session's D-Bus services.
 sandbox_usr_binds \
-    basename bash cut dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed tail tr xdg-mime xdg-open
+    basename bash cut dbus-send dirname env gio gdbus grep head readlink \
+    realpath sed tail tr xdg-mime
+
+# Links and files open in the user's default application, outside the
+# sandbox, through the desktop portal.
+sandbox_url_opener_binds
 
 sandbox_share_binds \
     /usr/share/applications /usr/share/fonts /usr/share/icons \
@@ -81,6 +85,12 @@ if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
 
+# Filtered session bus. Signal keeps the key of its message database in
+# KWallet (safeStorageBackend kwallet6), so it also gets the wallet rules.
+sandbox_session_bus "Signal" \
+    "${sandbox_bus_desktop_rules[@]}" \
+    "${sandbox_bus_secret_rules[@]}"
+
 sandbox_environment_args
 sandbox_etc_binds
 sandbox_namespace_args
@@ -88,6 +98,7 @@ sandbox_namespace_args
 exec bwrap \
     "${environment_args[@]}" \
     "${usr_binds[@]}" \
+    "${url_opener_binds[@]}" \
     --ro-bind /usr/lib/signal-desktop /usr/lib/signal-desktop \
     "${share_binds[@]}" \
     "${etc_binds[@]}" \
@@ -96,7 +107,7 @@ exec bwrap \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
     --tmpfs /tmp \
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+    "${session_bus_binds[@]}" \
     "${system_bus_binds[@]}" \
     --dev /dev \
     --dev-bind /dev/dri /dev/dri \

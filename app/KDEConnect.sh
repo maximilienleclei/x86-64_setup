@@ -48,8 +48,12 @@ sandbox_gpu_binds
 # /usr/lib without unrelated application runtimes, and from /usr/bin only
 # these helpers.
 sandbox_usr_binds \
-    basename bash dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed tail tr xdg-mime xdg-open
+    basename bash dbus-send dirname env gio gdbus grep head readlink \
+    realpath sed tail tr xdg-mime
+
+# Links and files open in the user's default application, outside the
+# sandbox, through the desktop portal.
+sandbox_url_opener_binds
 
 sandbox_share_binds \
     /usr/share/applications /usr/share/fonts /usr/share/icons \
@@ -71,6 +75,13 @@ if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
 
+# Filtered session bus: the desktop services, the KDE Connect daemon, and
+# the name the application registers for itself.
+sandbox_session_bus "KDE Connect" \
+    "${sandbox_bus_desktop_rules[@]}" \
+    '--talk=org.kde.kdeconnect.*' \
+    --own=org.kde.kdeconnect.app
+
 sandbox_environment_args
 sandbox_etc_binds
 sandbox_namespace_args
@@ -79,6 +90,7 @@ exec bwrap \
     "${environment_args[@]}" \
     --setenv QT_QPA_PLATFORMTHEME kde \
     "${usr_binds[@]}" \
+    "${url_opener_binds[@]}" \
     --ro-bind /usr/bin/kdeconnect-app /usr/bin/kdeconnect-app \
     "${share_binds[@]}" \
     "${etc_binds[@]}" \
@@ -87,7 +99,7 @@ exec bwrap \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
     --tmpfs /tmp \
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+    "${session_bus_binds[@]}" \
     "${system_bus_binds[@]}" \
     --dev /dev \
     --dev-bind /dev/dri /dev/dri \

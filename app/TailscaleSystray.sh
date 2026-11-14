@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 tray_home="/home/max/app/TailscaleSystray"
 sandbox_home="/home/max"
 tailscale_socket="/run/tailscale/tailscaled.sock"
@@ -11,10 +15,6 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     exit 1
 fi
 
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    echo "Tailscale systray requires the user's session D-Bus." >&2
-    exit 1
-fi
 
 if [ ! -S "$tailscale_socket" ]; then
     echo "Tailscale systray requires $tailscale_socket." >&2
@@ -55,13 +55,15 @@ fi
 # the rest of /tmp remains private to the sandbox.
 tray_runtime_dir="$XDG_RUNTIME_DIR/tailscale-systray"
 
-# xdg-open delegates URL handling to KDE. Keep its helper surface explicit
+# Login and admin links open in the user's browser through the desktop
+# portal (sandbox_url_opener_binds). Keep the helper surface explicit
 # instead of exposing the host's complete /usr/bin. Clipboard utilities are
 # optional, so bind them only when the host provides one.
+sandbox_url_opener_binds
 command_binds=()
 for command in \
-    basename bash dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed sh tail tr xdg-mime xdg-open \
+    basename bash dbus-send dirname env gio gdbus grep head \
+    readlink realpath sed sh tail tr xdg-mime \
     wl-copy xclip xsel
 do
     command_path="/usr/bin/$command"
@@ -111,8 +113,12 @@ home_binds=(
     --bind "$tray_home" "$sandbox_home"
 )
 
+# Filtered session bus (app/lib/sandbox.sh): the desktop services, which
+# include the name of the tray icon (org.kde.StatusNotifierItem-2-1).
+sandbox_session_bus "Tailscale systray" "${sandbox_bus_desktop_rules[@]}"
+
 runtime_binds=(
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"
+    "${session_bus_binds[@]}"
     --bind "$tray_runtime_dir" "$tray_runtime_dir"
     --ro-bind /run/tailscale /run/tailscale
 )
@@ -143,6 +149,7 @@ exec bwrap \
     --symlink /usr/bin /sbin \
     --ro-bind /usr/bin/tailscale /usr/bin/tailscale \
     "${command_binds[@]}" \
+    "${url_opener_binds[@]}" \
     "${etc_binds[@]}" \
     "${share_binds[@]}" \
     --dir /run \

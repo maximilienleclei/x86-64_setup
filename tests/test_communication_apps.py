@@ -112,10 +112,13 @@ class CommunicationAppTests(unittest.TestCase):
 
         self.assertIn('--tmpfs /home', wrapper)
         self.assertIn('--bind "$tray_home" "$sandbox_home"', wrapper)
+        # The tray icon needs the session bus; it gets the filtered one.
         self.assertIn(
-            '--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"',
+            'sandbox_session_bus "Tailscale systray" "${sandbox_bus_desktop_rules[@]}"',
             wrapper,
         )
+        self.assertIn('"${session_bus_binds[@]}"', wrapper)
+        self.assertIn('"${url_opener_binds[@]}"', wrapper)
         self.assertIn('"${display_binds[@]}"', wrapper)
         self.assertIn('"${command_binds[@]}"', wrapper)
         self.assertIn('"${etc_binds[@]}"', wrapper)
@@ -199,7 +202,9 @@ class CommunicationAppTests(unittest.TestCase):
 
         self.assertIn('--ro-bind /usr/lib/signal-desktop /usr/lib/signal-desktop', wrapper)
         self.assertIn('"/usr/lib/signal-desktop/signal-desktop"', wrapper)
-        self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
+        # The database key is in KWallet: Signal needs the wallet rules.
+        self.assertIn('    "${sandbox_bus_secret_rules[@]}"\n', wrapper)
+        self.assertIn('    "${session_bus_binds[@]}" \\\n', wrapper)
         self.assertIn('signal_config="$signal_home/.config/Signal/config.json"', wrapper)
         self.assertIn('native_signal_config="/home/max/.config/Signal/config.json"', wrapper)
         self.assertIn('install -m 600 "$native_signal_config" "$signal_config"', wrapper)
@@ -222,7 +227,10 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn('--bind "$kdeconnect_home" "$sandbox_home"', wrapper)
         self.assertNotIn("/home/max/.config/kdeconnect", wrapper)
         self.assertNotIn("/home/max/.local/share/kdeconnect", wrapper)
-        self.assertIn('--ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus"', wrapper)
+        # The app reaches the host-native daemon through the filtered bus.
+        self.assertIn("'--talk=org.kde.kdeconnect.*'", wrapper)
+        self.assertIn("--own=org.kde.kdeconnect.app", wrapper)
+        self.assertIn('    "${session_bus_binds[@]}" \\\n', wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
     def test_moonlight_keeps_network_and_streaming_device_access_inside_bwrap(self) -> None:

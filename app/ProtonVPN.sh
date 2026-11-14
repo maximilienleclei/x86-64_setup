@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 mkdir -p ~/app/ProtonVPN
 
 # Dynamically resolve GPU sysfs paths
@@ -49,6 +53,15 @@ for typelib in \
     typelib_binds+=(--ro-bind "/usr/lib/girepository-1.0/$typelib.typelib" "/usr/lib/girepository-1.0/$typelib.typelib")
 done
 
+# Filtered session bus (app/lib/sandbox.sh): the desktop services, the wallet
+# that holds the Proton session, the application's own name (a GTK
+# application cannot start without it) and the name of its tray icon.
+sandbox_session_bus "Proton VPN" \
+  "${sandbox_bus_desktop_rules[@]}" \
+  "${sandbox_bus_secret_rules[@]}" \
+  --own=proton.vpn.app.gtk \
+  --own=org.kde.StatusNotifierItem-proton.vpn.app.gtk-2
+
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
@@ -97,7 +110,7 @@ exec bwrap \
   --bind ~/app/ProtonVPN /home/max \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
-  --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+  "${session_bus_binds[@]}" \
   --symlink /run /var/run \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
   --ro-bind /run/systemd /run/systemd \

@@ -31,7 +31,10 @@ Consequences that every change must respect:
   run in a bubblewrap sandbox (`app/<Name>.sh`) whose home directory is
   `~/app/<Name>`; they cannot see the rest of the home directory. Blocks
   shared by several launchers are shell functions in `app/lib/sandbox.sh`
-  (installed as `/usr/local/lib/arch-setup/sandbox.sh`).
+  (installed as `/usr/local/lib/arch-setup/sandbox.sh`). A sandbox never gets
+  the session D-Bus socket itself, only a filtered proxy of it
+  (`sandbox_session_bus`); the reason and the rules are at the top of the
+  D-Bus section of that file.
 
 ## 2. The build
 

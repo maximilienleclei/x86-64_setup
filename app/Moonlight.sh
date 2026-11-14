@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 moonlight_home="/home/max/app/Moonlight"
 sandbox_home="/home/max"
 
@@ -10,10 +14,6 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     exit 1
 fi
 
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    echo "Moonlight requires the user's session D-Bus." >&2
-    exit 1
-fi
 
 mkdir -p "$moonlight_home"
 
@@ -65,7 +65,9 @@ done
 
 # SDL audio normally uses PipeWire, with PulseAudio and direct ALSA device
 # access as fallbacks. Bind the session endpoints without exposing the rest
-# of the user's runtime directory.
+# of the user's runtime directory: `--ro-bind / /` below would show all of
+# it (the real D-Bus socket, systemd's private socket), so the directory is
+# covered with an empty one first and only these endpoints are put back.
 audio_binds=()
 if [ -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
     audio_binds+=(
@@ -84,6 +86,9 @@ system_bus_binds=()
 if [ -S /run/dbus/system_bus_socket ]; then
     system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
+
+# Filtered session bus (app/lib/sandbox.sh): desktop services only.
+sandbox_session_bus "Moonlight" "${sandbox_bus_desktop_rules[@]}"
 
 # Moonlight is a network client, so keep the host network namespace for
 # pairing, discovery, and streaming. Its application state remains the only
@@ -110,9 +115,10 @@ exec bwrap \
     "${device_binds[@]}" \
     --tmpfs /sys \
     "${gpu_binds[@]}" \
+    --perms 0700 --tmpfs "$XDG_RUNTIME_DIR" \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+    "${session_bus_binds[@]}" \
     "${system_bus_binds[@]}" \
     --unshare-pid \
     --unshare-ipc \

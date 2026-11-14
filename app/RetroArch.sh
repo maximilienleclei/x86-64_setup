@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 app_home="/home/max/app/RetroArch"
 retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
 content_paths=(
@@ -68,6 +72,12 @@ if [ -f "$retroarch_launch_config" ]; then
   retroarch_args+=(--appendconfig="$retroarch_launch_config")
 fi
 
+# `--ro-bind / /` below would also show the session's whole runtime directory:
+# the real D-Bus socket, systemd's private socket, other applications'
+# sockets. Cover it and put back only sound and a filtered bus; the display
+# socket is added by display_binds.
+sandbox_private_runtime_dir "RetroArch" "${sandbox_bus_desktop_rules[@]}"
+
 exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
@@ -88,6 +98,7 @@ exec bwrap \
   --hostname localhost \
   --cap-drop ALL \
   --new-session \
+  "${runtime_dir_binds[@]}" \
   "${display_binds[@]}" \
   --die-with-parent \
   -- /usr/bin/retroarch "${retroarch_args[@]}" "$@"

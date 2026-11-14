@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 mkdir -p ~/app/Nextcloud/.socket
 
 # Collect .so files from Qt plugin dirs and QML modules Nextcloud actually uses
@@ -100,6 +104,14 @@ else
   )
 fi
 
+# Filtered session bus (app/lib/sandbox.sh): the desktop services, the wallet
+# that holds the account credentials, and the two names the client registers.
+sandbox_session_bus "Nextcloud" \
+  "${sandbox_bus_desktop_rules[@]}" \
+  "${sandbox_bus_secret_rules[@]}" \
+  --own=com.nextcloud.desktopclient.nextcloud \
+  --own=com.nextcloudgmbh.Nextcloud
+
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
@@ -160,7 +172,7 @@ exec bwrap \
   --bind ~/cloud ~/cloud \
   --bind ~/app/Nextcloud/.socket "$XDG_RUNTIME_DIR/Nextcloud" \
   --tmpfs /tmp \
-  --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+  "${session_bus_binds[@]}" \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
   --dev /dev \
   --dev-bind /dev/dri /dev/dri \

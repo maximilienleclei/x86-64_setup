@@ -51,8 +51,12 @@ sandbox_gpu_binds
 # libraries. It can open login URLs and import/export files through the
 # desktop, so the helper commands are listed explicitly.
 sandbox_usr_binds \
-    basename bash cut dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed tail tr xdg-open
+    basename bash cut dbus-send dirname env gio gdbus grep head readlink \
+    realpath sed tail tr
+
+# Links and files open in the user's default application, outside the
+# sandbox, through the desktop portal.
+sandbox_url_opener_binds
 
 sandbox_share_binds \
     /usr/share/fonts /usr/share/icons /usr/share/pixmaps /usr/share/mime \
@@ -65,6 +69,11 @@ if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
 
+# Filtered session bus. Proton Pass stores its secrets itself
+# (--password-store=basic), so it gets no access to the wallet.
+sandbox_session_bus "Proton Pass" \
+    "${sandbox_bus_desktop_rules[@]}"
+
 sandbox_environment_args
 sandbox_etc_binds
 sandbox_namespace_args
@@ -72,13 +81,14 @@ sandbox_namespace_args
 exec bwrap \
     "${environment_args[@]}" \
     "${usr_binds[@]}" \
+    "${url_opener_binds[@]}" \
     --ro-bind /opt/proton-pass /opt/proton-pass \
     "${share_binds[@]}" \
     "${etc_binds[@]}" \
     "${home_binds[@]}" \
     "${display_binds[@]}" \
     --tmpfs /tmp \
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+    "${session_bus_binds[@]}" \
     --dev /dev \
     --dev-bind /dev/dri /dev/dri \
     --tmpfs /dev/shm \

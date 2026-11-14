@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 # One sandbox for the standalone emulators. This file is installed under
 # several command names (config/apps.py); the name it is started as selects
 # the emulator. To add one: add a line here and a registry entry.
@@ -50,6 +54,12 @@ for content_path in "${content_paths[@]}"; do
   fi
 done
 
+# `--ro-bind / /` below would also show the session's whole runtime directory:
+# the real D-Bus socket, systemd's private socket, other applications'
+# sockets. Cover it and put back only sound and a filtered bus; the display
+# socket is added by display_binds.
+sandbox_private_runtime_dir "$app_name" "${sandbox_bus_desktop_rules[@]}"
+
 exec bwrap \
   --ro-bind / / \
   --tmpfs /home \
@@ -68,6 +78,7 @@ exec bwrap \
   --hostname localhost \
   --cap-drop ALL \
   --new-session \
+  "${runtime_dir_binds[@]}" \
   "${display_binds[@]}" \
   --die-with-parent \
   -- "$emulator" "$@"

@@ -134,6 +134,18 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    to `bwrap`. Give an app less by deleting those two lines; give it
    something extra in its own script, never by editing the library.
 
+   Two rules hold for every launcher:
+   - **Never bind the session bus socket** (`$XDG_RUNTIME_DIR/bus`) into a
+     sandbox. Call `sandbox_session_bus "Foo" "${sandbox_bus_desktop_rules[@]}"`
+     and pass `"${session_bus_binds[@]}"` to `bwrap`: the app then reaches
+     notifications, the tray, portals and nothing else. See
+     [Give a sandboxed app access to a D-Bus service](#give-a-sandboxed-app-access-to-a-d-bus-service).
+   - A launcher that starts from `--ro-bind / /` must call
+     `sandbox_private_runtime_dir` (as `app/Emulator.sh` does); otherwise the
+     whole runtime directory, including the real bus socket, is visible.
+
+   `tests/test_sandbox_library.py` enforces both.
+
    Keep `app_home="/home/max/app/Foo"`; the sandbox's home directory is that
    folder, so the app's state persists and stays out of the real home.
 3. **Registry.** Add an entry to `APPS` in `config/apps.py` (keep the list
@@ -176,6 +188,50 @@ its arguments first in `PATH`
 (`printf '#!/bin/bash\nprintf "%s\\n" "$@"\n' > /tmp/stub/bwrap`), run the
 old and the new script with the same environment, and `diff` the two
 outputs. They must be identical.
+
+## Give a sandboxed app access to a D-Bus service
+
+Sandboxed apps talk to the session bus through a filter
+(`sandbox_session_bus` in `app/lib/sandbox.sh`, which runs `xdg-dbus-proxy`).
+Without the filter an app could ask systemd, KWin or Plasma to run a program
+outside the sandbox. A feature that silently does nothing (no tray icon, no
+saved login, a button without effect) is often a refused bus name.
+
+1. Find the name. Start the app from a terminal with a log file, use the
+   feature, and quit:
+
+   ```
+   ARCH_SETUP_BUS_LOG=/tmp/bus.log arch-setup-foo
+   grep -n "HIDDEN\|Filtering" /tmp/bus.log
+   ```
+
+   `Filtering message due to arg0 org.example.Name` and the line before a
+   `*HIDDEN*` name the service the app asked for. Names that do not exist on
+   KDE (`org.gnome.*`) and `org.freedesktop.systemd1` are expected there.
+2. Find the process that owns the name: `busctl --user list | grep <name>`.
+3. Add a rule after `"${sandbox_bus_desktop_rules[@]}"` in the app's
+   launcher (not in the library, unless every app should have it):
+   - the app must **own** a name (its own application ID, a tray name):
+     `--own=org.example.Foo`;
+   - the owner is a process that serves only this purpose (the app's own
+     daemon, the wallet): `--talk=org.example.Daemon`. For the wallet use
+     `"${sandbox_bus_secret_rules[@]}"`;
+   - the owner is KWin, kded6, plasmashell or another process that does many
+     things: expose one object only, with
+     `$(sandbox_bus_object_rules org.example.Name /object/path)`. `--talk`
+     would expose every object of that process.
+4. Never add `org.freedesktop.systemd1`, `org.kde.KWin`,
+   `org.kde.plasmashell`, `org.kde.krunner`, `org.kde.klauncher*`,
+   `org.kde.kded6` or `org.freedesktop.Flatpak`; the tests reject them.
+
+Links and files that an app opens go through the desktop portal:
+`sandbox_url_opener_binds` puts `app/OpenURL.sh` in place of `xdg-open` and
+`kde-open` inside the sandbox.
+
+Not filtered, on purpose: FortiClient (its pkexec bridge starts transient
+systemd units), VSCodium (it has the real home directory and a terminal) and
+Dropbox (its wrapper only relocates state). The **system** bus is passed
+through unchanged where a launcher binds it; polkit guards it.
 
 ## Remove an app
 

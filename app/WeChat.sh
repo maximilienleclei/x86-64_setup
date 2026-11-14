@@ -48,8 +48,12 @@ sandbox_gpu_binds
 # /usr/lib without unrelated application runtimes (WeChat's own runtime is
 # mounted separately from /opt), and from /usr/bin only these helpers.
 sandbox_usr_binds \
-    basename bash cut dbus-send dirname env gio gdbus grep head kde-open \
-    readlink realpath sed tail tr xdg-mime xdg-open
+    basename bash cut dbus-send dirname env gio gdbus grep head readlink \
+    realpath sed tail tr xdg-mime
+
+# Links and files open in the user's default application, outside the
+# sandbox, through the desktop portal.
+sandbox_url_opener_binds
 
 sandbox_share_binds \
     /usr/share/applications /usr/share/fonts /usr/share/icons \
@@ -68,6 +72,13 @@ if [ -d /home/max/Downloads ]; then
     home_binds+=(--bind /home/max/Downloads "$sandbox_home/Downloads")
 fi
 
+# Filtered session bus, plus the input-method services for Chinese input.
+sandbox_session_bus "WeChat" \
+    "${sandbox_bus_desktop_rules[@]}" \
+    --talk=org.freedesktop.portal.IBus \
+    --talk=org.freedesktop.portal.Fcitx \
+    --talk=org.fcitx.Fcitx5
+
 sandbox_environment_args
 sandbox_etc_binds
 sandbox_namespace_args
@@ -78,6 +89,7 @@ exec bwrap \
     --setenv QT_AUTO_SCREEN_SCALE_FACTOR 1 \
     --setenv IBUS_USE_PORTAL 1 \
     "${usr_binds[@]}" \
+    "${url_opener_binds[@]}" \
     --ro-bind /opt/wechat /opt/wechat \
     "${share_binds[@]}" \
     "${etc_binds[@]}" \
@@ -86,7 +98,7 @@ exec bwrap \
     "${display_binds[@]}" \
     "${audio_binds[@]}" \
     --tmpfs /tmp \
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+    "${session_bus_binds[@]}" \
     "${system_bus_binds[@]}" \
     --dev /dev \
     --dev-bind /dev/dri /dev/dri \

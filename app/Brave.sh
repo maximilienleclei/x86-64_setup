@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 mkdir -p ~/app/Brave
 
 # All Brave launches share one per-user runtime directory so Chromium's
@@ -191,6 +195,10 @@ if [ -d /home/max/Downloads ]; then
 fi
 
 # Avoid reusing Chromium's cached HTTP/3 path on networks where QUIC/IPv6 is unreliable.
+# Filtered session bus (app/lib/sandbox.sh). Passwords are stored by Brave
+# itself (--password-store=basic), so there is no wallet access.
+sandbox_session_bus "Brave" "${sandbox_bus_desktop_rules[@]}"
+
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
@@ -238,7 +246,7 @@ exec bwrap \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \
   --ro-bind "$XDG_RUNTIME_DIR/pulse" "$XDG_RUNTIME_DIR/pulse" \
-  --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+  "${session_bus_binds[@]}" \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
   --dev /dev \
   --dev-bind /dev/dri /dev/dri \

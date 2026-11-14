@@ -139,7 +139,8 @@ APPS: tuple[App, ...] = (
         package="nextcloud-client",
         wrappers={
             "nextcloud": "app/Nextcloud.sh",
-            # Shared portal URL opener, also used by Apollo's sandbox.
+            # Portal URL/file opener: xdg-open inside the sandboxes
+            # (sandbox_url_opener_binds) and for Apollo.
             "nextcloud-open-url": "app/OpenURL.sh",
             "arch-setup-open-url": "app/OpenURL.sh",
         },

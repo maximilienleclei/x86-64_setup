@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 qbit_home="/home/max/app/qBittorrent"
 qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
@@ -43,10 +47,6 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     exit 1
 fi
 
-if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-    echo "qBittorrent requires the user's session D-Bus." >&2
-    exit 1
-fi
 
 mkdir -p "$qbit_home" "$qbit_config" "$qbit_data" "$qbit_downloads"
 
@@ -111,8 +111,8 @@ device_binds=()
 # helper command surface explicit rather than exposing the host's /usr/bin.
 command_binds=()
 for command in \
-    basename bash dbus-send dirname env gio gdbus kde-open python3 \
-    readlink realpath sed sh tr xdg-mime xdg-open
+    basename bash dbus-send dirname env gio gdbus python3 \
+    readlink realpath sed sh tr xdg-mime
 do
     command_path="/usr/bin/$command"
     [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")
@@ -180,6 +180,11 @@ if [ -S /run/dbus/system_bus_socket ]; then
     system_bus_binds+=(--ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket)
 fi
 
+# Filtered session bus (app/lib/sandbox.sh): desktop services only. "Open"
+# and "Open containing folder" go through the desktop portal.
+sandbox_session_bus "qBittorrent" "${sandbox_bus_desktop_rules[@]}"
+sandbox_url_opener_binds
+
 # Keep the hard cgroup limit so an unbounded libtorrent cache cannot take down
 # the desktop. Do not set MemoryHigh: throttling above a soft limit leaves
 # qBittorrent alive but unable to make progress; the hard-limit OOM is handled
@@ -219,8 +224,9 @@ exec /usr/bin/systemd-run \
     --symlink /usr/bin /bin \
     --ro-bind /usr/lib/ld-linux-x86-64.so.2 /usr/lib/ld-linux-x86-64.so.2 \
     "${command_binds[@]}" \
+    "${url_opener_binds[@]}" \
     "${etc_binds[@]}" \
-    --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+    "${session_bus_binds[@]}" \
     "${system_bus_binds[@]}" \
     "${home_binds[@]}" \
     "${display_binds[@]}" \

@@ -126,5 +126,229 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
             self.assertIn(expected, result.stdout.splitlines())
 
 
+_BUS_TOOLS = ("dbus-daemon", "dbus-test-tool", "dbus-send", "xdg-dbus-proxy")
+
+
+@unittest.skipUnless(
+    BASH and all(shutil.which(tool) for tool in _BUS_TOOLS),
+    "needs bash, dbus-daemon, dbus-test-tool, dbus-send and xdg-dbus-proxy",
+)
+class SessionBusProxyTests(unittest.TestCase):
+    """sandbox_session_bus against a private bus (never the user's own).
+
+    ``dbus-test-tool echo`` stands in for a desktop process such as KWin: it
+    owns one name and answers any call on any object path.
+    """
+
+    SERVICE = "org.example.Desktop"
+
+    def setUp(self) -> None:
+        import tempfile
+
+        self.runtime = tempfile.TemporaryDirectory(prefix="arch-setup-test-")
+        self.addCleanup(self.runtime.cleanup)
+        self.runtime_dir = Path(self.runtime.name)
+        address = f"unix:path={self.runtime_dir}/bus"
+        self.env = {
+            "PATH": "/usr/bin:/bin",
+            "XDG_RUNTIME_DIR": str(self.runtime_dir),
+            "DBUS_SESSION_BUS_ADDRESS": address,
+        }
+        self._start(
+            ["dbus-daemon", "--session", "--nofork", "--address", address],
+            ready=self.runtime_dir / "bus",
+        )
+        self._start(["dbus-test-tool", "echo", "--session", f"--name={self.SERVICE}"])
+        self._wait_for(lambda: self._owned(self.SERVICE), "the test service")
+
+    def _start(self, command: list[str], ready: Path | None = None) -> None:
+        process = subprocess.Popen(
+            command,
+            env=self.env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        if ready is not None:
+            self._wait_for(ready.exists, str(ready))
+
+    def _wait_for(self, condition, what: str) -> None:
+        import time
+
+        deadline = time.monotonic() + 10
+        while not condition():
+            if time.monotonic() > deadline:
+                self.fail(f"timed out waiting for {what}")
+            time.sleep(0.02)
+
+    def _owned(self, name: str) -> bool:
+        result = subprocess.run(
+            ["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus",
+             "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner",
+             f"string:{name}"],
+            env=self.env, capture_output=True, text=True,
+        )
+        return "boolean true" in result.stdout
+
+    def _through_proxy(self, rules: str, body: str) -> subprocess.CompletedProcess:
+        """Run ``body`` with the proxy's socket as its session bus."""
+        script = (
+            f'set -euo pipefail\nsource "{LIBRARY}"\n'
+            f'sandbox_session_bus "Example" {rules}\n'
+            # session_bus_binds is (--ro-bind <proxy socket> <bus path> ...).
+            'export DBUS_SESSION_BUS_ADDRESS="unix:path=${session_bus_binds[1]}"\n'
+            'call() { dbus-send --session --print-reply --dest="$1" "$2" "$3" '
+            '>/dev/null 2>&1 && echo "allowed $2" || echo "refused $2"; }\n'
+            f"{body}\n"
+        )
+        return subprocess.run(
+            [BASH, "-c", script], env=self.env, capture_output=True, text=True
+        )
+
+    def test_object_rules_expose_one_object_of_a_process(self) -> None:
+        result = self._through_proxy(
+            f'$(sandbox_bus_object_rules {self.SERVICE} /allowed)',
+            f"call {self.SERVICE} /allowed org.example.Method\n"
+            f"call {self.SERVICE} /Scripting org.example.Method\n"
+            "call org.example.NotListed /allowed org.example.Method",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.split("\n")[:3],
+            ["allowed /allowed", "refused /Scripting", "refused /allowed"],
+        )
+
+    def test_talk_exposes_every_object_of_the_process(self) -> None:
+        # The reason KWin, kded6 and plasmashell never get --talk.
+        result = self._through_proxy(
+            f"--talk={self.SERVICE}",
+            f"call {self.SERVICE} /Scripting org.example.Method",
+        )
+        self.assertEqual(result.stdout.strip(), "allowed /Scripting", result.stderr)
+
+    def test_names_can_only_be_owned_when_a_rule_allows_it(self) -> None:
+        request = (
+            "dbus-send --session --print-reply --dest=org.freedesktop.DBus "
+            "/org/freedesktop/DBus org.freedesktop.DBus.RequestName "
+            "string:{name} uint32:0 >/dev/null 2>&1 && echo owned || echo refused"
+        )
+        result = self._through_proxy(
+            "'--own=org.example.App.*'",
+            request.format(name="org.example.App.Tray") + "\n"
+            + request.format(name="org.example.Other"),
+        )
+        self.assertEqual(result.stdout.split(), ["owned", "refused"], result.stderr)
+
+    def test_proxy_and_its_directory_go_away_with_the_sandbox(self) -> None:
+        result = self._through_proxy(
+            "--talk=org.example.Nothing",
+            'cat "$(dirname "${session_bus_binds[1]}")/pid"',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        proxy_pid = int(result.stdout.strip())
+        # The launcher shell held the only descriptor; it has exited.
+        self._wait_for(
+            lambda: not Path(f"/proc/{proxy_pid}").exists(), "the proxy to exit"
+        )
+        self._wait_for(
+            lambda: not list(self.runtime_dir.glob("arch-setup-bus.*")),
+            "the proxy directory to be removed",
+        )
+
+    def test_launcher_stops_without_a_session_bus(self) -> None:
+        result = subprocess.run(
+            [BASH, "-c", f'source "{LIBRARY}"\nsandbox_session_bus "Example"\necho reached'],
+            env={"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": "/arch-setup-no-such-dir"},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Example requires the user's session D-Bus.", result.stderr)
+        self.assertNotIn("reached", result.stdout)
+
+
+class SessionBusRuleTests(unittest.TestCase):
+    """Static checks on the rule sets and on how launchers reach the bus."""
+
+    # Each of these can start programs or scripts for whoever calls it.
+    FORBIDDEN = (
+        "org.freedesktop.systemd1", "org.kde.KWin", "org.kde.plasmashell",
+        "org.kde.krunner", "org.kde.klauncher", "org.kde.kded6",
+        "org.freedesktop.Flatpak", "org.kde.kglobalaccel",
+    )
+    # Names owned by KWin, kded6, plasmashell, PowerDevil and Dolphin: only
+    # single objects of these processes may be exposed, never --talk.
+    SHARED_PROCESS_NAMES = (
+        "org.freedesktop.Notifications", "org.kde.StatusNotifierWatcher",
+        "org.gtk.Settings", "org.freedesktop.ScreenSaver",
+        "org.freedesktop.PowerManagement", "org.freedesktop.FileManager1",
+    )
+    # Launchers that deliberately keep the real bus, with the reason.
+    UNFILTERED = {
+        "FortiClient.sh": "its pkexec bridge starts transient systemd units",
+        "VSCodium.sh": "an editor with the real home directory and a terminal",
+        "Dropbox.sh": "not a security sandbox: it only relocates Dropbox's state",
+    }
+
+    def _texts(self) -> dict[str, str]:
+        texts = {p.name: p.read_text() for p in PROJECT_ROOT.glob("app/*.sh")}
+        texts["lib/sandbox.sh"] = LIBRARY.read_text()
+        return texts
+
+    def test_no_rule_grants_a_service_that_can_run_programs(self) -> None:
+        import re
+
+        for name, text in self._texts().items():
+            for rule in re.findall(r"--(?:talk|own|see|call)=[\w.*-]+", text):
+                target = rule.split("=", 1)[1]
+                for forbidden in self.FORBIDDEN:
+                    with self.subTest(file=name, rule=rule):
+                        self.assertFalse(
+                            target == forbidden or target.startswith(forbidden + "."),
+                            f"{rule} exposes {forbidden}",
+                        )
+
+    def test_shared_desktop_processes_are_never_granted_with_talk(self) -> None:
+        for name, text in self._texts().items():
+            for shared in self.SHARED_PROCESS_NAMES:
+                with self.subTest(file=name, name=shared):
+                    self.assertNotIn(f"--talk={shared}\n", text)
+                    self.assertNotIn(f"--talk={shared} ", text)
+
+    @unittest.skipUnless(BASH, "bash is required")
+    def test_desktop_rules_expose_single_objects_only(self) -> None:
+        result = subprocess.run(
+            [BASH, "-c", f'source "{LIBRARY}"\n'
+             'printf "%s\\n" "${sandbox_bus_desktop_rules[@]}"'],
+            capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rules = result.stdout.split()
+        for shared in self.SHARED_PROCESS_NAMES:
+            with self.subTest(name=shared):
+                self.assertIn(f"--see={shared}", rules)
+                calls = [r for r in rules if r.startswith(f"--call={shared}=")]
+                self.assertTrue(calls)
+                for call in calls:
+                    self.assertRegex(call, r"=\*@/[\w/]+$")
+
+    def test_only_the_listed_launchers_use_the_real_bus_socket(self) -> None:
+        real_bus = '"$XDG_RUNTIME_DIR/bus" "'
+        for script in sorted(PROJECT_ROOT.glob("app/*.sh")):
+            text = script.read_text()
+            if "bwrap" not in text or script.name in self.UNFILTERED:
+                continue
+            with self.subTest(script=script.name):
+                self.assertNotIn(f"--ro-bind {real_bus}", text)
+                self.assertNotIn(f"--bind {real_bus}", text)
+                if "--ro-bind / /" in text or "--bind / /" in text:
+                    # The whole runtime directory would be visible.
+                    self.assertTrue(
+                        "sandbox_private_runtime_dir" in text
+                        or '--tmpfs "$XDG_RUNTIME_DIR"' in text,
+                        "a launcher that binds / must hide $XDG_RUNTIME_DIR",
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()

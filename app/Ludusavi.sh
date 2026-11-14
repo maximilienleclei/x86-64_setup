@@ -2,6 +2,10 @@
 
 set -euo pipefail
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 ludusavi_home="/home/max/app/Ludusavi"
 backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
 sandbox_home="/home/max"
@@ -64,6 +68,12 @@ home_binds+=("${save_binds[@]}")
 
 # Manifest updates and optional cloud synchronization require the host
 # network namespace, so network isolation is intentionally not enabled here.
+# `--ro-bind / /` below would also show the session's whole runtime directory:
+# the real D-Bus socket, systemd's private socket, other applications'
+# sockets. Cover it and put back only sound and a filtered bus; the display
+# socket is added by display_binds.
+sandbox_private_runtime_dir "Ludusavi" "${sandbox_bus_desktop_rules[@]}"
+
 exec bwrap \
   --ro-bind / / \
   --dev /dev \
@@ -85,6 +95,7 @@ exec bwrap \
   --setenv XDG_STATE_HOME "$sandbox_home/.local/state" \
   --setenv TMPDIR /tmp \
   "${home_binds[@]}" \
+  "${runtime_dir_binds[@]}" \
   "${display_binds[@]}" \
   --die-with-parent \
   -- /usr/bin/ludusavi "$@"

@@ -227,49 +227,86 @@ sandbox_namespace_args() {
 #
 # A sandboxed app never gets the real session bus socket. On the real bus any
 # client can ask systemd (org.freedesktop.systemd1) to start a transient unit,
-# or ask KWin/Plasma to run a script: both run code outside the sandbox.
+# or ask KWin or Plasma to run a script: both run code outside the sandbox.
 # Instead the launcher starts xdg-dbus-proxy and binds the proxy's socket at
-# $XDG_RUNTIME_DIR/bus. The proxy forwards only what its rules allow:
+# $XDG_RUNTIME_DIR/bus. The proxy forwards only what its rules allow; every
+# other name looks as if it did not exist. Calls *to* the app (the panel
+# asking a tray icon for its menu, for example) and the replies always pass.
 #
-#   --talk=NAME   call methods on NAME and receive its signals
-#   --own=NAME    own NAME on the bus ("NAME.*" also covers sub-names)
+# Rules (xdg-dbus-proxy(1)):
 #
-# Every other name looks as if it did not exist. Calls *to* the app (for
-# example the panel asking a tray icon for its menu) and the replies always
-# pass. Never add org.freedesktop.systemd1, org.kde.KWin, org.kde.plasmashell,
-# org.kde.krunner, org.kde.klauncher*, org.kde.kded6 or org.freedesktop.Flatpak
-# to a rule set: each of them can start programs for its caller.
+#   --talk=NAME          everything the process that owns NAME offers
+#   --own=NAME           own NAME on the bus ("NAME.*" also covers sub-names)
+#   --see=NAME --call=NAME=*@/PATH --broadcast=NAME=*@/PATH
+#                        only the object at /PATH of that process
+#
+# IMPORTANT: --talk is per *process*, not per name. KWin owns
+# org.freedesktop.ScreenSaver, kded6 owns org.kde.StatusNotifierWatcher and
+# plasmashell owns org.freedesktop.Notifications; --talk on any of those names
+# would also allow KWin scripting, kded's modules and Plasma's script console.
+# Use --talk only for a name whose owner does nothing else (the portal, the
+# wallet, an app's own daemon); use sandbox_bus_object_rules for the rest.
+# Never grant org.freedesktop.systemd1, org.kde.KWin, org.kde.plasmashell,
+# org.kde.krunner, org.kde.klauncher*, org.kde.kded6 or org.freedesktop.Flatpak.
 #
 # To see what an app is being refused, start it from a terminal with
 #   ARCH_SETUP_BUS_LOG=/tmp/bus.log <launcher command>
-# and look for the names in the "*HIDDEN*" lines of that file
+# and search that file for "HIDDEN" and "Filtering"
 # (docs/RECIPES.md, "Give a sandboxed app access to a D-Bus service").
+
+# sandbox_bus_object_rules <name> <object path>...
+# Prints the proxy rules that allow calls to, and signals from, only the
+# listed objects of the process that owns <name>.
+sandbox_bus_object_rules() {
+    local name="$1" path
+    shift
+    printf '%s\n' "--see=$name"
+    for path in "$@"; do
+        printf '%s\n' "--call=$name=*@$path" "--broadcast=$name=*@$path"
+    done
+}
 
 # Desktop services that are safe for any graphical app.
 sandbox_bus_desktop_rules=(
-    --talk=org.freedesktop.Notifications
-    # Portals: open a link or file with the user's default app, file dialogs.
+    # Portals: open a link or file with the user's default application, file
+    # dialogs, screen sharing with the user's consent. Dedicated processes.
     --talk=org.freedesktop.portal.Desktop
     --talk=org.freedesktop.portal.Documents
-    # Tray icons. Chromium/Electron also own a name for theirs; so do the
-    # media-key (MPRIS) integrations.
-    --talk=org.kde.StatusNotifierWatcher
-    '--own=org.chromium.*'
-    '--own=org.mpris.MediaPlayer2.*'
-    # "Show in folder".
-    --talk=org.freedesktop.FileManager1
-    # Keep the screen awake during playback, calls and games.
-    --talk=org.freedesktop.ScreenSaver
-    --talk=org.freedesktop.PowerManagement
-    --talk=org.freedesktop.PowerManagement.Inhibit
-    # Accessibility bus lookup and the global application menu.
+    # Accessibility bus lookup. Dedicated process.
     --talk=org.a11y.Bus
-    --talk=com.canonical.AppMenu.Registrar
+    # Names an app may own: media-key (MPRIS) integration and tray icons.
+    # Tray names end in "-<process id>-<number>" and cannot be matched with a
+    # pattern; the app's main process is always process 2 of its sandbox.
+    '--own=org.mpris.MediaPlayer2.*'
+    '--own=org.chromium.*'
+    --own=org.freedesktop.StatusNotifierItem-2-1
+    --own=org.freedesktop.StatusNotifierItem-2-2
+    --own=org.kde.StatusNotifierItem-2-1
+    --own=org.kde.StatusNotifierItem-2-2
+)
+mapfile -t -O "${#sandbox_bus_desktop_rules[@]}" sandbox_bus_desktop_rules < <(
+    # Notifications (owner: plasmashell).
+    sandbox_bus_object_rules org.freedesktop.Notifications \
+        /org/freedesktop/Notifications
+    # Tray icons and the GTK font/theme settings (owner: kded6).
+    sandbox_bus_object_rules org.kde.StatusNotifierWatcher /StatusNotifierWatcher
+    sandbox_bus_object_rules org.gtk.Settings /org/gtk/Settings
+    # Keep the screen awake during playback, calls and games (owners: KWin
+    # and PowerDevil).
+    sandbox_bus_object_rules org.freedesktop.ScreenSaver \
+        /ScreenSaver /org/freedesktop/ScreenSaver
+    sandbox_bus_object_rules org.freedesktop.PowerManagement \
+        /org/freedesktop/PowerManagement/Inhibit
+    sandbox_bus_object_rules org.freedesktop.PowerManagement.Inhibit \
+        /org/freedesktop/PowerManagement/Inhibit
+    # "Show in folder" (owner: Dolphin).
+    sandbox_bus_object_rules org.freedesktop.FileManager1 \
+        /org/freedesktop/FileManager1
 )
 
 # The password wallet (KWallet, also reachable as the Secret Service). Only
-# for apps that store their credentials there: an app with this rule can ask
-# the wallet for other entries as well.
+# for apps that store their credentials there: an app with these rules can
+# ask the wallet for other entries as well. Dedicated processes.
 sandbox_bus_secret_rules=(
     --talk=org.freedesktop.secrets
     --talk=org.kde.kwalletd6
@@ -287,7 +324,7 @@ sandbox_bus_secret_rules=(
 sandbox_session_bus() {
     local app_name="$1"
     shift
-    local proxy_dir log_file="${ARCH_SETUP_BUS_LOG:-}"
+    local proxy_dir stale proxy_pid log_file="${ARCH_SETUP_BUS_LOG:-}"
     local -a log_args=()
 
     session_bus_binds=()
@@ -295,6 +332,18 @@ sandbox_session_bus() {
         echo "$app_name requires the user's session D-Bus." >&2
         exit 1
     fi
+
+    # Remove directories left by proxies that were killed together with
+    # their cleanup (SIGKILL, or the whole session stopping).
+    for stale in "$XDG_RUNTIME_DIR"/arch-setup-bus.*; do
+        [ -d "$stale" ] || continue
+        [ -n "$(find "$stale" -maxdepth 0 -mmin +1 2>/dev/null)" ] || continue
+        proxy_pid=$(cat "$stale/pid" 2>/dev/null || true)
+        if [ -z "$proxy_pid" ] || ! kill -0 "$proxy_pid" 2>/dev/null; then
+            rm -rf "$stale"
+        fi
+    done
+
     if ! proxy_dir=$(mktemp -d "$XDG_RUNTIME_DIR/arch-setup-bus.XXXXXX"); then
         echo "$app_name: cannot create the D-Bus proxy directory." >&2
         exit 1
@@ -309,11 +358,20 @@ sandbox_session_bus() {
     # xdg-dbus-proxy writes one byte to descriptor 3 when its socket accepts
     # connections and exits when the other end of that pipe is closed. The
     # other end is $session_bus_sync_fd, which bwrap keeps open (--sync-fd).
+    # The surrounding subshell only waits for the proxy and removes the
+    # directory; it ignores the signals a terminal or `timeout` sends to the
+    # whole process group so that it can still do that.
     (
-        /usr/bin/xdg-dbus-proxy --fd=3 \
-            "unix:path=$XDG_RUNTIME_DIR/bus" "$proxy_dir/bus" \
-            --filter "${log_args[@]}" "$@" \
-            3>"$proxy_dir/ready" >>"$log_file" 2>&1 </dev/null
+        trap '' HUP INT TERM
+        (
+            trap - HUP INT TERM
+            exec /usr/bin/xdg-dbus-proxy --fd=3 \
+                "unix:path=$XDG_RUNTIME_DIR/bus" "$proxy_dir/bus" \
+                --filter "${log_args[@]}" "$@" \
+                3>"$proxy_dir/ready" >>"$log_file" 2>&1 </dev/null
+        ) &
+        echo "$!" > "$proxy_dir/pid"
+        wait
         rm -rf "$proxy_dir"
     ) &
     exec {session_bus_sync_fd}<"$proxy_dir/ready"
@@ -326,6 +384,30 @@ sandbox_session_bus() {
         --ro-bind "$proxy_dir/bus" "$XDG_RUNTIME_DIR/bus"
         --sync-fd "$session_bus_sync_fd"
     )
+}
+
+# sandbox_private_runtime_dir "<App name>" <proxy rule>...
+# For launchers that start from `--ro-bind / /`. Sets runtime_dir_binds: an
+# empty private directory over $XDG_RUNTIME_DIR, then the sound sockets and
+# a filtered session bus (sandbox_session_bus) inside it. Pass the array to
+# bwrap before the display socket binds. Without a desktop session the array
+# is empty.
+sandbox_private_runtime_dir() {
+    local app_name="$1"
+    shift
+    runtime_dir_binds=()
+    if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+        return 0
+    fi
+    sandbox_audio_binds
+    runtime_dir_binds=(
+        --perms 0700 --tmpfs "$XDG_RUNTIME_DIR"
+        "${audio_binds[@]}"
+    )
+    if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+        sandbox_session_bus "$app_name" "$@"
+        runtime_dir_binds+=("${session_bus_binds[@]}")
+    fi
 }
 
 # Sets url_opener_binds: inside the sandbox, xdg-open and kde-open become the

@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
+# shellcheck source=app/lib/sandbox.sh
+source /usr/local/lib/arch-setup/sandbox.sh
+
 mkdir -p ~/app/Steam
 
 # Dynamically resolve GPU sysfs paths
@@ -81,6 +85,13 @@ if [ -n "$DISPLAY" ]; then
   x11_binds+=(--setenv DISPLAY "$DISPLAY")
   [ -d /tmp/.X11-unix ] && x11_binds+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
 fi
+
+# Filtered session bus (app/lib/sandbox.sh): the desktop services, the names
+# Steam's runtime registers to start games next to the client, and GameMode.
+sandbox_session_bus "Steam" \
+  "${sandbox_bus_desktop_rules[@]}" \
+  '--own=com.steampowered.*' \
+  --talk=com.feralinteractive.GameMode
 
 exec bwrap \
   --clearenv \
@@ -174,7 +185,7 @@ exec bwrap \
   "${steam_lib_binds[@]}" \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
-  --ro-bind "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus" \
+  "${session_bus_binds[@]}" \
   --ro-bind "$XDG_RUNTIME_DIR/pipewire-0" "$XDG_RUNTIME_DIR/pipewire-0" \
   --ro-bind "$XDG_RUNTIME_DIR/pulse" "$XDG_RUNTIME_DIR/pulse" \
   --ro-bind /run/dbus/system_bus_socket /run/dbus/system_bus_socket \
