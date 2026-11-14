@@ -2,7 +2,9 @@ If `$HOSTNAME` returns one of `desktop`, `legion`, `macbook` & `deck`, then the 
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
 Use a separate Git worktree for each concurrent agent; never share this working directory.
-Make sure to merge your changes into main at the end.
+Make sure to merge your changes into main at the end, then finish the job:
+`git push origin main` (the remote is the only copy outside this machine),
+`git worktree remove <your worktree>` and `git branch -d <your branch>`.
 
 # Working in this repository
 
@@ -34,6 +36,7 @@ Read these two files before changing anything non-trivial:
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
 | `package/` | Locally patched packages. |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
+| `docs/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `tests/` | Unit tests. `python run_tests.py` runs them. |
 
 ## Rules
@@ -45,7 +48,8 @@ Read these two files before changing anything non-trivial:
    `docs/RECIPES.md`). Run it from a committed, clean worktree and never run
    two builds at once.
 2. **Run `python run_tests.py` before every commit.** It needs no root and
-   changes nothing on the machine. All tests must pass.
+   changes nothing on the machine. All tests must pass. The run includes
+   `ruff` and `shellcheck` (`tests/test_lint.py`).
 3. **Do not edit files outside this repository to change the system** (for
    example under `/etc` or `~/.config`). The home directory and `/` are
    rebuilt from this repository; manual edits disappear at the next boot.
@@ -71,6 +75,12 @@ Read these two files before changing anything non-trivial:
    and several `home_file/` entries. That is intentional; do not parameterize
    them as part of another change.
 10. `BOOT_SAFETY.md` describes the boot-file transaction
-   (`util/boot_transaction.py`, `step/z_cleanup.py`). Changes to steps `a`-`f`
-   and `z` can make a machine unbootable: keep them minimal and say so
-   explicitly when you make one.
+   (`util/boot_transaction.py`, `step/z_cleanup.py`), the two boot menu
+   entries and how to recover from a build that does not work. Changes to
+   steps `a`-`f` and `z`, to `util/boot_transaction.py` and to
+   `config/initcpio/` can make a machine unbootable: keep them minimal and
+   say so explicitly when you make one.
+11. **A sandbox never gets the session D-Bus socket.** Launchers use
+   `sandbox_session_bus` from `app/lib/sandbox.sh`; what to do when an app
+   needs one more service is in `docs/RECIPES.md`, "Give a sandboxed app
+   access to a D-Bus service".
