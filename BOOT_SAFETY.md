@@ -1,9 +1,13 @@
 # Boot update safety
 
-`build.py update` keeps the existing single Arch menu entry and the existing
-`@build` / `@clean` / `@` design.
+`build.py update` builds a complete new system image in `@build` while the
+running system stays as it is. Two things protect the machine: a failed
+*build* never changes what boots, and a build that succeeded but does not
+*work* can be left through a second boot menu entry.
 
-Package installation, package hooks, and mkinitcpio now write `/boot` inside
+## What an update publishes
+
+Package installation, package hooks, and mkinitcpio write `/boot` inside
 `@build`. The working EFI partition is not mounted into the build. A failed or
 interrupted package install therefore leaves the current boot files and
 `@clean` untouched. `/etc/fstab` still mounts the real ESP by UUID at runtime.
@@ -16,9 +20,8 @@ uses temporary files and rename, never a blanket deletion of `/boot`.
 The new `@clean` snapshot is created before moving the working snapshot aside.
 The previous root remains available until publication and promotion succeed.
 Command failures, Python exceptions, and interrupts during this transaction
-restore the boot files and previous root. Success removes the temporary
-backup, previous root, and obsolete package images. It creates no additional
-boot entries or retained boot releases.
+restore the boot files and every subvolume. Success removes the temporary
+backup and the images that are no longer needed.
 
 This is not an atomic transaction across FAT and Btrfs. A power failure or
 SIGKILL during final publication can still require live-USB recovery. The
@@ -26,17 +29,88 @@ backup and old snapshot are retained for that case; the next update refuses
 to overwrite an unfinished backup. Do not claim this protects against every
 possible sudden loss of power or storage failure.
 
+## The two boot menu entries
+
+| Menu entry | File on the ESP | Kernel and initramfs | Root is restored from |
+| --- | --- | --- | --- |
+| **Arch** (first, default) | `loader/entries/arch.conf` | `/vmlinuz-*`, `/initramfs-*` | `@clean`, the newest build |
+| **Arch (previous build)** | `loader/entries/arch-previous.conf` | `/arch-previous/*` | `@clean.previous` |
+
+The previous build is the image, kernel, initramfs and kernel command line
+that the machine was running when the update was made. An update turns the
+image it replaces into the previous build only if the running system was
+booted from that image (`step/z_cleanup.py:_clean_is_the_running_image`), so
+the entry always points at something that has booted on this machine:
+
+- normal update: the old `@clean` becomes `@clean.previous`; the older
+  previous build is deleted;
+- update made while running the previous build (because the current one is
+  broken), or a second update without a reboot in between: the replaced
+  `@clean` was never booted successfully and is deleted; the previous build
+  stays as it is.
+
+The entry appears after the first update that replaces an image containing
+this mechanism: the first update after this change was introduced has no
+previous build yet, and neither has a fresh installation.
+
+Order and default come from `sort-key` in the two entry files (systemd-boot
+sorts ascending: `arch-1-current`, `arch-2-previous`) and from
+`default arch.conf` in `loader/loader.conf`. The previous-build entry differs
+from the entry it was copied from in three lines: title, image paths, and the
+kernel parameter `impermanence_source=@clean.previous`, which the initramfs
+hook (`config/initcpio/impermanence/hook`) reads. The hook accepts only
+`@clean` and `@clean.previous`.
+
+## When a new build does not work
+
+1. Reboot and choose **Arch (previous build)** in the boot menu (it is shown
+   for 10 seconds). The system that comes up is the one from before the
+   update; persisted data (`~/app`, `~/cloud`, ...) is the same as always.
+2. Run `sudo arch-setup-failed-boot`. It lists and prepares the evidence:
+
+   | Evidence | Where | Covers |
+   | --- | --- | --- |
+   | Journal of the failed boot | `journalctl -b -1` | everything after the persisted directories were mounted: services, SDDM, Plasma |
+   | Initramfs log | `/var/log/boot/boot-<id>.initramfs*.log` | LUKS, Btrfs, restoring the root |
+   | The same, on the ESP | `/boot/EFI/ARCH-BOOTLOG/` | boots that never unlocked the disk |
+   | Root of the failed boot | `/run/arch-setup/failed-root` (subvolume `@failed`, mounted read-only by the command) | files outside persisted directories: `/var/log`, SDDM logs in the home directory, core dumps, the generated `/etc` |
+   | Build log | `/var/log/boot/arch-setup/` | what the build did |
+
+   `@failed` exists because the hook, when it starts the previous build,
+   keeps the root that the failed boot left behind instead of deleting it. It
+   is replaced by the next failure and deleted by the first update that is
+   made from a working current build. Not captured: messages between leaving
+   the initramfs and mounting the persisted directories, if the boot stopped
+   exactly there (they exist only in memory).
+3. Fix the repository, commit, and run `sudo python build.py update` from the
+   previous build. This replaces the broken `@clean` and keeps the previous
+   build as the fallback. Reboot into **Arch**.
+
+Without the helper (for example on a previous build that predates it):
+
+```
+sudo mkdir -p /run/arch-setup/failed-root
+sudo mount -o ro,subvol=@failed /dev/mapper/root /run/arch-setup/failed-root
+```
+
 ## Interrupted final publication
 
 Unlock LUKS and mount the Btrfs top level. Recovery data is at
 `.arch-setup-boot-backup`, with a sibling `.arch-setup-boot-backup.state`:
 
 - No state file: backup creation did not finish; publication did not begin.
-- `prepared`: publication started. Restore the EFI files from the backup and,
-  if present, restore `@clean.old` to `@clean`. A normal handled failure already
-  performs these restores, but retains the backup for inspection.
+- `prepared`: publication started. Restore the EFI files from the backup
+  (including `arch-previous/` and `loader/entries/arch-previous.conf`) and,
+  if present, restore `@clean.old` to `@clean`. A normal handled failure
+  already performs these restores, but retains the backup for inspection.
 - `committed`: both boot and root were flushed successfully; only backup
   cleanup remains. Do not restore a partially removed backup.
 
 Inspect recovery state before deleting these paths. After recovery, remove
 leftover `@clean.next` and the temporary backup/state file, then retry the update.
+
+The replaced image is renamed from `@clean.old` to `@clean.previous` only
+after the commit. If the machine loses power in that instant, the
+previous-build entry may refer to a missing or older image; the initramfs
+then stops with a message naming the subvolume, the **Arch** entry is
+unaffected, and the next update completes or rebuilds the pair.

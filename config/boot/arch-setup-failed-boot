@@ -1,0 +1,78 @@
+#!/bin/bash
+# After a boot failed and "Arch (previous build)" was started instead: show
+# where the evidence of the failed boot is and mount the root it left behind.
+#
+#   sudo arch-setup-failed-boot            # report, and mount the failed root
+#   sudo arch-setup-failed-boot --unmount  # unmount it again
+#
+# Installed by step/j_configure_system.py. Background: BOOT_SAFETY.md.
+
+set -euo pipefail
+
+mount_point=/run/arch-setup/failed-root
+device=/dev/mapper/root
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Run this command with sudo." >&2
+    exit 1
+fi
+
+if [ "${1:-}" = "--unmount" ]; then
+    if mountpoint -q "$mount_point"; then
+        umount "$mount_point"
+        rmdir "$mount_point"
+        echo "Unmounted $mount_point."
+    else
+        echo "$mount_point is not mounted."
+    fi
+    exit 0
+fi
+
+subvolume_exists() {
+    btrfs subvolume list / | awk -v name="$1" '$NF == name { found = 1 } END { exit !found }'
+}
+
+echo "== Running system"
+if grep -qw 'impermanence_source=@clean.previous' /proc/cmdline; then
+    echo "Started from the PREVIOUS build (@clean.previous)."
+    echo "The current build (@clean) is unchanged. After fixing the repository,"
+    echo "'sudo python build.py update' replaces it and keeps this previous build."
+else
+    echo "Started from the current build (@clean)."
+fi
+
+echo
+echo "== Journal of earlier boots (the failed one is normally -1)"
+journalctl --list-boots --no-pager 2>/dev/null | tail -n 4 || true
+echo "Read it with:   journalctl -b -1 -p warning     (all messages: journalctl -b -1)"
+
+echo
+echo "== Initramfs logs (LUKS, Btrfs, restoring the root)"
+# shellcheck disable=SC2012  # file names here contain no special characters
+ls -t /var/log/boot/boot-*.log 2>/dev/null | head -n 4 || true
+echo "The same early log is on the EFI partition for boots that never"
+echo "reached the encrypted disk:   sudo ls -t /boot/EFI/ARCH-BOOTLOG | head"
+
+echo
+echo "== Build logs (what produced the failed image)"
+# shellcheck disable=SC2012
+ls -t /var/log/boot/arch-setup/*.log 2>/dev/null | head -n 3 || true
+
+echo
+echo "== Root file system of the failed boot"
+if ! subvolume_exists "@failed"; then
+    echo "There is no @failed subvolume. It is kept only when the previous"
+    echo "build is started right after a boot of the current build."
+    exit 0
+fi
+if ! mountpoint -q "$mount_point"; then
+    mkdir -p "$mount_point"
+    mount -o ro,subvol=@failed "$device" "$mount_point"
+fi
+echo "Mounted read-only at $mount_point. Files that are not in the journal:"
+echo "  $mount_point/var/log/                     pacman.log, Xorg and SDDM logs"
+echo "  $mount_point/home/max/.local/share/sddm/  session start errors"
+echo "  $mount_point/var/lib/systemd/coredump/    crash dumps"
+echo "  $mount_point/etc/                         the configuration that was booted"
+echo "Persisted directories (~/app, ~/cloud, ...) are empty there; they are"
+echo "the live ones. Unmount with:   sudo arch-setup-failed-boot --unmount"

@@ -73,6 +73,21 @@ sudo umount /mnt/clean-inspect && sudo rmdir /mnt/clean-inspect
 Always mount it read-only and always unmount it again. Persisted directories
 (`~/app`, `~/cloud`, ...) appear empty there: they live in `@persist`.
 
+The boot files are on the EFI partition, already mounted at `/boot`:
+
+```
+sudo bootctl list --no-pager                   # "Arch" first and default
+sudo cat /boot/loader/entries/arch.conf
+sudo cat /boot/loader/entries/arch-previous.conf   # exists from the second update on
+sudo lsinitcpio /boot/initramfs-*.img | grep hooks/
+```
+
+## Recover from a build that does not work
+
+Choose **Arch (previous build)** in the boot menu, then run
+`sudo arch-setup-failed-boot`. The full procedure, and what each log covers,
+is in [BOOT_SAFETY.md](../BOOT_SAFETY.md), "When a new build does not work".
+
 To try something on the running system first, the user (or you, when asked)
 may edit the live file with sudo, for example
 `/usr/local/bin/arch-setup-steam`. Such an edit is lost at the next reboot,

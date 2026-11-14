@@ -49,9 +49,21 @@ def _prepare_rebuild_subvolumes(btrfs_root: str) -> None:
     # Delete @build if it exists (in case previous rebuild was interrupted)
     if (Path(btrfs_root) / "@build").exists():
         run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@build")
+    # The last update committed but was interrupted while it was turning the
+    # replaced image (@clean.old) into the previous build: finish that
+    # (step/z_cleanup.py:_retire_replaced_image).
+    if (
+        (Path(btrfs_root) / "@clean.previous.old").exists()
+        and (Path(btrfs_root) / "@clean.old").exists()
+        and not (Path(btrfs_root) / "@clean.previous").exists()
+    ):
+        run_cmd(f"mv {btrfs_root}/@clean.old {btrfs_root}/@clean.previous")
     # Delete @clean.old if it exists (in case previous rebuild was interrupted during promotion)
     if (Path(btrfs_root) / "@clean.old").exists():
         run_cmd(f"btrfs subvolume delete -R -c {btrfs_root}/@clean.old")
+    # Likewise for the previous build that a committed update replaced.
+    if (Path(btrfs_root) / "@clean.previous.old").exists():
+        run_cmd(f"btrfs subvolume delete -R -c {btrfs_root}/@clean.previous.old")
     # Remove a leftover unpublished snapshot only after checking recovery state.
     if (Path(btrfs_root) / "@clean.next").exists():
         run_cmd(f"btrfs subvolume delete -R {btrfs_root}/@clean.next")

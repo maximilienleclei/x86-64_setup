@@ -1,3 +1,4 @@
+from util.boot_transaction import SORT_KEY
 from util.misc import get_partition
 from util.shell import PROJECT_ROOT, run_cmd, chroot, write_file, build_path, BUILD_ROOT
 
@@ -53,10 +54,13 @@ def _create_boot_entry(main_disk: str, kernel: str) -> None:
     if initrd_lines:
         initrd_lines += "\n"
 
+    # sort-key puts this entry above "Arch (previous build)", which
+    # util/boot_transaction.py derives from it at the next update.
     boot_entry = f"""title   Arch
 linux   /vmlinuz-{kernel}
 {initrd_lines}{initramfs_line}
 options {options}
+sort-key {SORT_KEY}
 """
     write_file(build_path("/boot/loader/entries/arch.conf"), boot_entry)
 

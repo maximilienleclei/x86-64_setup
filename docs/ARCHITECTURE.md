@@ -11,6 +11,8 @@ Every machine has one LUKS-encrypted Btrfs partition with these subvolumes:
 | Subvolume | Role |
 | --- | --- |
 | `@clean` | The system image produced by `build.py`. Never booted directly. |
+| `@clean.previous` | The image before the last update, behind the boot menu entry "Arch (previous build)" ([BOOT_SAFETY.md](../BOOT_SAFETY.md)). |
+| `@failed` | Root left by a boot that failed, kept when the previous build is started instead. |
 | `@` | The running root. **Recreated from `@clean` at every boot** (initramfs hook `config/initcpio/impermanence/hook`). |
 | `@persist` | Data that survives reboots. Mounted at `/persist`. |
 | `@storage` | Bulk storage, mounted at `~/mnt/<main disk name>`. |
@@ -47,7 +49,10 @@ sudo python build.py update    # running system: build a new @clean
 `/mnt/build`) while the current system keeps running, then promotes it to
 `@clean` and publishes the new kernel/initramfs to the EFI partition. The
 running system is unchanged until the next reboot. If any step fails, `@clean`
-and the boot files stay as they were ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
+and the boot files stay as they were. If the build succeeds but the new
+system does not work, the boot menu entry "Arch (previous build)" starts the
+image from before the update, and `sudo arch-setup-failed-boot` shows the
+logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 
 `build.py` detects the host (`config/util.py`), loads its configuration
 (`config/loader.py`) and calls the steps in order:

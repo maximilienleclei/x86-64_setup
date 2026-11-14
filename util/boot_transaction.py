@@ -3,6 +3,15 @@
 This protects command failures and interrupted builds. FAT and Btrfs cannot be
 committed atomically together; a power loss during final publication may require
 restoring the retained backup and @clean.old from a live USB.
+
+The ESP holds two boot menu entries after an update:
+
+* ``loader/entries/arch.conf``: "Arch", the image just built (``@clean``).
+  It is first in the menu and the default.
+* ``loader/entries/arch-previous.conf``: "Arch (previous build)", the kernel,
+  initramfs and options of the entry it replaces, copied to ``/arch-previous``
+  and pointed at the ``@clean.previous`` image. step/z_cleanup.py decides
+  whether the old image becomes the previous build (``rotate_previous``).
 """
 import logging
 import os
@@ -18,12 +27,19 @@ from util.misc import get_partition
 from util.shell import run_cmd
 
 BACKUP_NAME = ".arch-setup-boot-backup"
+ENTRY = Path("loader/entries/arch.conf")
+PREVIOUS_ENTRY = Path("loader/entries/arch-previous.conf")
+PREVIOUS_DIR = Path("arch-previous")
+PREVIOUS_IMAGE = "@clean.previous"
+# systemd-boot lists entries by ascending sort-key: the current build first.
+SORT_KEY = "arch-1-current"
+PREVIOUS_SORT_KEY = "arch-2-previous"
 
 
 def validate_boot(build: Path) -> None:
     """Reject missing images and kernel/initramfs/module version mismatches."""
     boot = build / "boot"
-    entry = (boot / "loader/entries/arch.conf").read_text()
+    entry = (boot / ENTRY).read_text()
     images = {}
     for line in entry.splitlines():
         fields = line.split()
@@ -75,6 +91,19 @@ def _replace_file(source: Path, target: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _replace_text(text: str, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".arch-setup-new")
+    try:
+        with temporary.open("w") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def _copy_tree(source: Path, destination: Path) -> None:
     for path in sorted(source.rglob("*")):
         if path.is_symlink():
@@ -94,14 +123,104 @@ def _restore_tree(backup: Path, esp: Path) -> None:
     os.sync()
 
 
+def _entry_images(entry_text: str) -> list[Path]:
+    """Paths (relative to the ESP) of the kernel and initrd lines of an entry."""
+    images = []
+    for line in entry_text.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0] in ("linux", "initrd"):
+            relative = Path(fields[1].lstrip("/"))
+            if ".." in relative.parts:
+                raise RuntimeError("Boot entry escapes the ESP")
+            images.append(relative)
+    return images
+
+
+def previous_entry_text(entry_text: str) -> str:
+    """Turn the entry of the running build into the "previous build" entry.
+
+    Same kernel, initrds and options, with the images read from
+    ``/arch-previous`` and the root restored from ``@clean.previous``.
+    """
+    lines = []
+    has_options = False
+    for line in entry_text.splitlines():
+        fields = line.split(None, 1)
+        key = fields[0] if fields else ""
+        value = fields[1].strip() if len(fields) == 2 else ""
+        if key == "title":
+            lines.append("title   Arch (previous build)")
+        elif key in ("linux", "initrd"):
+            name = Path(value.lstrip("/")).name
+            lines.append(f"{key:<7} /{PREVIOUS_DIR}/{name}")
+        elif key == "options":
+            words = [word for word in value.split()
+                     if not word.startswith("impermanence_source=")]
+            words.append(f"impermanence_source={PREVIOUS_IMAGE}")
+            lines.append("options " + " ".join(words))
+            has_options = True
+        elif key == "sort-key":
+            continue
+        else:
+            lines.append(line)
+    if not has_options:
+        raise RuntimeError("Previous boot entry has no options line")
+    lines.append(f"sort-key {PREVIOUS_SORT_KEY}")
+    return "\n".join(lines) + "\n"
+
+
+def _previous_build_size(esp: Path) -> int:
+    entry = esp / ENTRY
+    if not entry.is_file():
+        return 0
+    return sum((esp / image).stat().st_size
+               for image in _entry_images(entry.read_text())
+               if (esp / image).is_file())
+
+
+def _remove_previous_build(esp: Path) -> None:
+    (esp / PREVIOUS_ENTRY).unlink(missing_ok=True)
+    directory = esp / PREVIOUS_DIR
+    if directory.is_dir():
+        shutil.rmtree(directory)
+
+
+def _publish_previous_build(backup: Path, esp: Path) -> None:
+    """Keep the boot files of the build being replaced as a second entry.
+
+    Everything is read from ``backup``, the untouched copy of the ESP, so it
+    does not matter that the new build overwrites files of the same name.
+    """
+    _remove_previous_build(esp)
+    entry = backup / ENTRY
+    if not entry.is_file():
+        return
+    entry_text = entry.read_text()
+    for image in _entry_images(entry_text):
+        source = backup / image
+        if source.is_symlink() or not source.is_file() or source.stat().st_size == 0:
+            raise RuntimeError(f"Previous boot image is missing: {image}")
+        _replace_file(source, esp / PREVIOUS_DIR / image.name)
+    _replace_text(previous_entry_text(entry_text), esp / PREVIOUS_ENTRY)
+
+
 @contextmanager
-def boot_files_transaction(build: Path, esp: Path, backup: Path):
-    """Keep an on-disk rollback copy until both boot and root are committed."""
+def boot_files_transaction(build: Path, esp: Path, backup: Path,
+                           rotate_previous: bool = False,
+                           keep_previous: bool = False):
+    """Keep an on-disk rollback copy until both boot and root are committed.
+
+    ``rotate_previous``: the build being replaced becomes the "previous
+    build" entry. Otherwise an existing previous-build entry is left alone if
+    ``keep_previous`` (its image still exists) and removed if not.
+    """
     validate_boot(build)
     if backup.exists():
         raise RuntimeError(f"Unfinished publication; recover {backup} before updating")
     required = sum(path.stat().st_size for path in (build / "boot").rglob("*")
                    if path.is_file())
+    if rotate_previous:
+        required += _previous_build_size(esp)
     if shutil.disk_usage(esp).free < required + 4 * 1024 * 1024:
         raise RuntimeError("Insufficient free EFI space; working boot files preserved")
     # If backup creation fails, the ESP has not been changed. Retain the partial
@@ -112,13 +231,17 @@ def boot_files_transaction(build: Path, esp: Path, backup: Path):
     state.write_text("prepared\n")
     os.sync()
     try:
+        if rotate_previous:
+            _publish_previous_build(backup, esp)
+        elif not keep_previous:
+            _remove_previous_build(esp)
         _copy_tree(build / "boot", esp)
         loader = build / "usr/lib/systemd/boot/efi/systemd-bootx64.efi"
         for relative in ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI"):
             _replace_file(loader, esp / relative)
         # Remove only images owned by the previous Arch entry. Other loader
         # entries may reference their own vmlinuz/initramfs files.
-        previous_entry = backup / "loader/entries/arch.conf"
+        previous_entry = backup / ENTRY
         if previous_entry.is_file():
             for line in previous_entry.read_text().splitlines():
                 fields = line.split()
@@ -151,7 +274,7 @@ def boot_files_transaction(build: Path, esp: Path, backup: Path):
 
 
 @contextmanager
-def boot_transaction(btrfs_root: Path, main_disk: str):
+def boot_transaction(btrfs_root: Path, main_disk: str, rotate_previous: bool = False):
     build = btrfs_root / "@build"
     backup = btrfs_root / BACKUP_NAME
     # Never use TemporaryDirectory for a mountpoint: automatic rmtree after
@@ -159,7 +282,11 @@ def boot_transaction(btrfs_root: Path, main_disk: str):
     esp = Path(tempfile.mkdtemp(prefix="arch-setup-esp-", dir="/mnt"))
     run_cmd(f"mount {shlex.quote(get_partition(main_disk, 1))} {shlex.quote(str(esp))}")
     try:
-        with boot_files_transaction(build, esp, backup):
+        with boot_files_transaction(
+            build, esp, backup,
+            rotate_previous=rotate_previous,
+            keep_previous=(btrfs_root / PREVIOUS_IMAGE).exists(),
+        ):
             _ensure_firmware_entry(main_disk)
             yield
     finally:

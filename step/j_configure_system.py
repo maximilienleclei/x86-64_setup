@@ -1,4 +1,11 @@
-from util.shell import run_cmd, chroot, write_file, build_path, HostName
+from util.shell import (
+    HostName,
+    build_path,
+    chroot,
+    copy_project_file,
+    run_cmd,
+    write_file,
+)
 
 
 def j_configure_system(hostname: HostName) -> None:
@@ -7,6 +14,7 @@ def j_configure_system(hostname: HostName) -> None:
     _set_locale()
     _set_timezone()
     _configure_persistent_journal()
+    _install_failed_boot_command()
 
 
 def _set_hostname(hostname: HostName) -> None:
@@ -30,6 +38,18 @@ def _set_timezone() -> None:
     localtime = build_path("/etc/localtime")
     run_cmd(f"ln -sf /usr/share/zoneinfo/America/Toronto {localtime}")
     chroot("hwclock --systohc")
+
+
+def _install_failed_boot_command() -> None:
+    """Install the command that gathers the evidence of a failed boot.
+
+    It is used from the "Arch (previous build)" boot entry (BOOT_SAFETY.md).
+    """
+    copy_project_file(
+        "config/boot/arch-setup-failed-boot",
+        build_path("/usr/local/bin/arch-setup-failed-boot"),
+        mode=0o755,
+    )
 
 
 def _configure_persistent_journal() -> None:

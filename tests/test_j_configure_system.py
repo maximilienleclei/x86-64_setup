@@ -23,6 +23,19 @@ class SystemConfigurationTests(unittest.TestCase):
         self.assertIn("Before=umount.target", dropin)
         self.assertIn("Conflicts=umount.target", dropin)
 
+    def test_failed_boot_command_is_installed_executable(self) -> None:
+        from util.testing import fake_build
+
+        with fake_build() as build:
+            j_configure_system._install_failed_boot_command()
+            command = build.path("/usr/local/bin/arch-setup-failed-boot")
+            self.assertTrue(command.stat().st_mode & 0o111)
+            text = command.read_text()
+        # It must look for exactly what the initramfs hook and the boot
+        # entry use.
+        self.assertIn("impermanence_source=@clean.previous", text)
+        self.assertIn("subvol=@failed", text)
+
 
 if __name__ == "__main__":
     unittest.main()

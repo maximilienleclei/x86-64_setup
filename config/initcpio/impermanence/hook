@@ -124,9 +124,32 @@ bootlog_open_persist_log() {
     bootlog_snapshot
 }
 
+# Print one field ("UUID", "Parent UUID") of `btrfs subvolume show`.
+impermanence_subvolume_field() {
+    btrfs subvolume show "$1" 2>/dev/null \
+        | sed -n "s/^[[:space:]]*$2:[[:space:]]*//p" | head -n 1
+}
+
+# The image the root is restored from. The normal boot entry does not set
+# the kernel parameter impermanence_source and gets @clean. The "previous
+# build" entry sets impermanence_source=@clean.previous (written by
+# util/boot_transaction.py). No other value is accepted.
+impermanence_read_source() {
+    local word
+    impermanence_source="@clean"
+    for word in $(cat /proc/cmdline 2>/dev/null); do
+        case "$word" in
+            impermanence_source=*) impermanence_source="${word#impermanence_source=}" ;;
+        esac
+    done
+}
+
 run_hook() {
     local attempts=0
     local max_attempts=1200
+    local keep_failed_root=0
+    local root_parent_uuid=""
+    local clean_uuid=""
 
     mkdir -p "$bootlog_state"
     [ -e "$bootlog_ram_log" ] || : > "$bootlog_ram_log"
@@ -152,11 +175,30 @@ run_hook() {
     if ! cd /btrfs-root; then
         bootlog_fail "impermanence: could not enter the Btrfs top-level"
     fi
-    if [ ! -d "@clean" ]; then
-        bootlog_fail "impermanence: @clean subvolume is missing"
+    impermanence_read_source
+    case "$impermanence_source" in
+        "@clean"|"@clean.previous") ;;
+        *) bootlog_fail "impermanence: unsupported impermanence_source=${impermanence_source}" ;;
+    esac
+    if [ ! -d "$impermanence_source" ]; then
+        bootlog_fail "impermanence: ${impermanence_source} subvolume is missing"
     fi
-    bootlog_record "impermanence: Btrfs top-level mounted and @clean found"
+    bootlog_record "impermanence: Btrfs top-level mounted and ${impermanence_source} found"
     bootlog_snapshot
+
+    # Booting the previous build because the current one failed: the root
+    # that failed is still in @ (it is a snapshot of @clean). Keep it as
+    # @failed instead of deleting it, so its files can be examined from the
+    # working system. A root that came from any other image is deleted as
+    # usual, so booting the previous build twice does not overwrite @failed.
+    if [ "$impermanence_source" != "@clean" ] && [ -d "@" ] && [ -d "@clean" ]; then
+        root_parent_uuid="$(impermanence_subvolume_field @ "Parent UUID")"
+        clean_uuid="$(impermanence_subvolume_field @clean "UUID")"
+        if [ -n "$clean_uuid" ] && [ "$root_parent_uuid" = "$clean_uuid" ]; then
+            keep_failed_root=1
+        fi
+        bootlog_record "impermanence: previous build requested; keep failed root: ${keep_failed_root}"
+    fi
 
     # Clean up leftovers from an interrupted previous boot.
     if [ -d "@.old" ]; then
@@ -191,10 +233,10 @@ run_hook() {
 
     # Snapshot before replacing @ so a failed snapshot does not leave root
     # missing. Rename-then-delete keeps the transition safe for boot.
-    msg "impermanence: restoring @ from @clean snapshot..."
-    bootlog_record "impermanence: snapshotting @clean to @.new"
-    if ! btrfs subvolume snapshot @clean @.new; then
-        bootlog_fail "impermanence: could not snapshot @clean"
+    msg "impermanence: restoring @ from ${impermanence_source} snapshot..."
+    bootlog_record "impermanence: snapshotting ${impermanence_source} to @.new"
+    if ! btrfs subvolume snapshot "$impermanence_source" @.new; then
+        bootlog_fail "impermanence: could not snapshot ${impermanence_source}"
     fi
     if [ -d "@" ]; then
         msg "impermanence: renaming old @ to @.old..."
@@ -207,6 +249,20 @@ run_hook() {
         bootlog_fail "impermanence: could not activate new @"
     fi
     bootlog_record "impermanence: activated new @ subvolume"
+
+    # The new root is active from here on; nothing below may stop the boot
+    # of the previous build, so failures to keep @failed are only recorded.
+    if [ -d "@.old" ] && [ "$keep_failed_root" = 1 ]; then
+        if [ -d "@failed" ] && ! btrfs subvolume delete -R @failed; then
+            bootlog_record "impermanence: could not replace the older @failed"
+        fi
+        if [ ! -d "@failed" ] && mv @.old @failed; then
+            msg "impermanence: kept the failed root as @failed"
+            bootlog_record "impermanence: kept the failed root as @failed"
+        else
+            bootlog_record "impermanence: could not keep the failed root; deleting it"
+        fi
+    fi
 
     if [ -d "@.old" ]; then
         msg "impermanence: deleting old @.old subvolume..."
