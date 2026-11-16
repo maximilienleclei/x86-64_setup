@@ -1,27 +1,72 @@
 """The user's login password hash, kept out of the repository.
 
-``update`` reuses the hash of the running system (``/etc/shadow``), so a
-password changed with ``passwd`` survives the next rebuild. ``install`` (or an
-update on a system without a usable hash) asks for the password and hashes it
-with yescrypt through the system's libxcrypt.
+The hash is synced between the machines through Dropbox, in a file next to the
+repository (never inside it: the repository is public). ``change_password.py``
+writes that file. ``build.py update`` takes the hash from it, falling back to
+the running system (``/etc/shadow``) and then to a prompt. ``build.py
+install`` runs from the live USB, without Dropbox, so it asks.
 """
 
 import ctypes
 import ctypes.util
 import getpass
+import logging
+import re
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
+SYNCED_HASH_PATH = Path(
+    "/home/max/cloud/Dropbox/produce/arch_setup_secrets/login_password_hash"
+)
 SHADOW_PATH = Path("/etc/shadow")
+
+# crypt(3) output: "$id$...", base64-like characters only. Anything else
+# (quotes, spaces, ":") is rejected: the hash ends up in a shell command.
+_HASH = re.compile(r"\$[A-Za-z0-9./$=]+")
+
+
+def is_valid_hash(text: str) -> bool:
+    """Return whether ``text`` looks like a crypt(3) hash."""
+    return _HASH.fullmatch(text) is not None
 
 
 def login_password_hash(mode: str, username: str) -> str:
     """Return the crypt(3) hash to give ``username`` in the new system."""
     if mode == "update":
-        existing = read_shadow_hash(username)
-        if existing:
-            return existing
-        print(f"No usable password hash for {username} in {SHADOW_PATH}.")
+        synced = read_synced_hash()
+        current = read_shadow_hash(username)
+        if synced:
+            if current and current != synced:
+                logger.info("Login password: taking the new hash from %s", SYNCED_HASH_PATH)
+            return synced
+        if current:
+            return current
+        print(f"No usable password hash for {username} in {SYNCED_HASH_PATH} or {SHADOW_PATH}.")
     return hash_password(prompt_password(username))
+
+
+def read_synced_hash() -> str | None:
+    """Return the hash in ``SYNCED_HASH_PATH``, or None if absent or invalid."""
+    try:
+        text = SYNCED_HASH_PATH.read_text().strip()
+    except FileNotFoundError:
+        return None
+    if is_valid_hash(text):
+        return text
+    logger.warning("Ignoring %s: not a password hash", SYNCED_HASH_PATH)
+    return None
+
+
+def write_synced_hash(password_hash: str) -> None:
+    """Store ``password_hash`` in ``SYNCED_HASH_PATH`` (owner-only)."""
+    if not is_valid_hash(password_hash):
+        raise ValueError("not a password hash")
+    SYNCED_HASH_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = SYNCED_HASH_PATH.with_name(SYNCED_HASH_PATH.name + ".new")
+    temporary.touch(mode=0o600)
+    temporary.write_text(password_hash + "\n")
+    temporary.replace(SYNCED_HASH_PATH)
 
 
 def read_shadow_hash(username: str) -> str | None:
@@ -31,15 +76,12 @@ def read_shadow_hash(username: str) -> str | None:
     """
     try:
         lines = SHADOW_PATH.read_text().splitlines()
-    except FileNotFoundError:
+    except (FileNotFoundError, PermissionError):
         return None
     for line in lines:
         fields = line.split(":")
         if len(fields) > 1 and fields[0] == username:
-            password_hash = fields[1]
-            if password_hash.startswith("$"):
-                return password_hash
-            return None
+            return fields[1] if is_valid_hash(fields[1]) else None
     return None
 
 

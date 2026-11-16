@@ -65,7 +65,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | d | `d_setup_os_core` (+ `da`-`dd`) | pacman configuration, `pacstrap` of `packages.core` |
 | e | `e_enable_persistence_service` | boot-time persistence services |
 | f | `f_setup_bootloader` | systemd-boot entry, mkinitcpio hooks |
-| g | `g_setup_user` | user account (password hash from `util/login_password.py`, never from the repository), sudo, SSH key |
+| g | `g_setup_user` | user account (password hash synced through Dropbox, see `util/login_password.py`; never in the repository), sudo, SSH key |
 | h | `h_install_packages` (+ `ha`, `hb`) | `packages.extra` via paru (repos + AUR), locally patched packages |
 | i | `i_enable_services` | system services, KWallet |
 | j | `j_configure_system` | hostname, locale, timezone |
