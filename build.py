@@ -72,7 +72,7 @@ from step import (
 )
 from config.loader import load_config
 from config.util import detect_hostname
-from util.disk_password import update_password
+from util.disk_password import apply_disk_password, update_password
 from util.login_password import install_password
 from util.build_logging import (
     finish_build_logging,
@@ -154,9 +154,10 @@ if __name__ == "__main__":
         # erased.
         password, password_hash = install_password(config.username)
     else:
-        # A changed synced password is applied only if you confirm it. A disk
-        # password change takes effect at the next boot, whatever the build.
-        password_hash = update_password(
+        # A changed synced password is taken only if you confirm it. The
+        # disk gets it only after a successful build, together with the
+        # login password of the new image.
+        password_hash, disk_password = update_password(
             get_partition(config.main_disk, 2), hostname, config.username
         )
 
@@ -248,6 +249,10 @@ if __name__ == "__main__":
                 z_cleanup(config.main_disk, success=success)
             else:
                 z_cleanup(success=success, boot_disk=config.main_disk)
+                if success:
+                    apply_disk_password(
+                        get_partition(config.main_disk, 2), disk_password
+                    )
         finally:
             finish_build_logging()
 

@@ -5,8 +5,9 @@
 
 A new password goes to ``secrets/`` (git-ignored, synced by Dropbox): its hash
 for the login, and the password itself encrypted for each set-up machine for
-the disk. It applies here right away; the other machines take it at their
-next ``sudo python build.py update``, which asks you to confirm it. See "Change the password" in
+the disk. The login password changes here right away; ``sudo python build.py
+update`` then gives the disk and the new image the new password together, on
+this machine and (after you confirm it) on the others. See "Change the password" in
 docs/RECIPES.md.
 """
 
@@ -30,29 +31,23 @@ USERNAME = "max"
 
 def change(host: str, device: str) -> None:
     """Set a new password here and publish it for the other machines."""
+    if not disk_password.is_set_up():
+        # Changing only the login password would split the two.
+        sys.exit("Run 'sudo python change_password.py setup' on this machine first.")
     password = login_password.prompt_password(USERNAME)
     login_password.write_synced_hash(login_password.hash_password(password))
     hosts = disk_password.registered_hosts()
     disk_password.encrypt_password(password, hosts)
     disk_password.write_change_note(host)
 
-    subprocess.run(
-        ["chpasswd", "--encrypted"],
-        input=f"{USERNAME}:{login_password.read_synced_hash()}\n",
-        text=True,
-        check=True,
-    )
-    print("Login password changed here.")
-    if disk_password.is_set_up():
-        disk_password.set_disk_password(device, password)
-        print("Disk password changed here; the next boot asks for the new one.")
-    else:
-        print("Disk password unchanged here: run 'sudo python change_password.py setup'.")
+    _apply_login_hash(login_password.read_synced_hash())
+    print("Login password changed here. Now run 'sudo python build.py update':")
+    print("it gives the disk and the new image the new password together.")
 
     others = [name for name in hosts if name != host]
     missing = [name for name in HOSTS if name not in hosts]
     if others:
-        print(f"Next 'build.py update' brings it to: {', '.join(others)}.")
+        print(f"Their next 'build.py update' brings it to: {', '.join(others)}.")
     if missing:
         print(f"Not set up yet (login password only): {', '.join(missing)}.")
 
@@ -92,8 +87,19 @@ def setup(host: str, device: str) -> None:
             print("That is not the synced password.")
         disk_password.encrypt_password(password, [host])
 
-    disk_password.sync_disk_password(device, host)
-    print("Setup done. Future password changes reach this disk at each update.")
+    _apply_login_hash(synced_hash)
+    print("Setup done. Now run 'sudo python build.py update': it gives the disk")
+    print("and the new image the synced password together.")
+
+
+def _apply_login_hash(password_hash: str) -> None:
+    """Give the running system this login hash (the next image has it too)."""
+    subprocess.run(
+        ["chpasswd", "--encrypted"],
+        input=f"{USERNAME}:{password_hash}\n",
+        text=True,
+        check=True,
+    )
 
 
 def _is_persisted(path) -> bool:

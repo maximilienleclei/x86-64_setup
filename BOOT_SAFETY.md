@@ -95,10 +95,10 @@ sudo mount -o ro,subvol=@failed /dev/mapper/root /run/arch-setup/failed-root
 
 ## The disk does not accept the password
 
-`build.py update` can change the disk (LUKS) password: it swaps in the
-password set with `change_password.py` (`util/disk_password.py`). The change
-takes effect at the next boot, for both boot entries, independently of the
-image. It adds and checks the new password before removing the old one, so
+`build.py update` can change the disk (LUKS) password: after a successful
+build it swaps in the password set with `change_password.py`
+(`util/disk_password.py`). The change applies to the disk, so to both boot
+entries. It adds and checks the new password before removing the old one, so
 one of the two always opens the disk.
 
 At the boot prompt, try the old password, then the new one. Avoid the numpad

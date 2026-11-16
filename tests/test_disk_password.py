@@ -94,8 +94,11 @@ class DiskPasswordTests(unittest.TestCase):
     def set_shadow(self, password_hash: str) -> None:
         (login_password.SHADOW_PATH).write_text(f"max:{password_hash}:20000::::::\n")
 
-    def update(self, answer: str | None) -> tuple[str, list[str]]:
-        """Run build.py's update_password, answering the question with ``answer``."""
+    def build(self, answer: str | None = None, success: bool = True) -> tuple[str, list[str]]:
+        """What build.py update does: decide, build, then set the disk.
+
+        Returns the login hash of the new image and the questions asked.
+        """
         questions: list[str] = []
 
         def ask(question: str) -> str:
@@ -105,13 +108,19 @@ class DiskPasswordTests(unittest.TestCase):
             return answer
 
         with patch("builtins.input", side_effect=ask):
-            password_hash = disk_password.update_password(DEVICE, "desktop", "max")
+            password_hash, disk = disk_password.update_password(DEVICE, "desktop", "max")
+        if success:
+            disk_password.apply_disk_password(DEVICE, disk)
         return password_hash, questions
+
+    def disk_passwords(self) -> list[bytes]:
+        key = disk_password.disk_key_file().read_bytes()
+        return [value for value in self.luks.slots.values() if value != key]
 
     def test_setup_adds_a_key_file_slot_and_keeps_the_password(self) -> None:
         self.set_up_machine()
         self.assertEqual(len(self.luks.slots), 2)
-        self.assertIn(OLD.encode(), self.luks.slots.values())
+        self.assertEqual(self.disk_passwords(), [OLD.encode()])
         self.assertEqual(disk_password.registered_hosts(), ["desktop"])
 
     def test_setup_refuses_a_wrong_password(self) -> None:
@@ -119,94 +128,106 @@ class DiskPasswordTests(unittest.TestCase):
             disk_password.enroll_disk_key(DEVICE, "wrong")
         self.assertEqual(list(self.luks.slots.values()), [OLD.encode()])
 
-    def test_update_swaps_in_the_new_password(self) -> None:
+    def test_change_from_another_machine_needs_confirmation(self) -> None:
         self.set_up_machine()
+        self.set_shadow("$y$old$hash")
         self.publish(NEW)
         self.luks.commands.clear()
-        disk_password.sync_disk_password(DEVICE, "desktop")
+        password_hash, questions = self.build("y")
 
-        values = list(self.luks.slots.values())
-        self.assertIn(NEW.encode(), values)
-        self.assertNotIn(OLD.encode(), values)
-        self.assertIn(disk_password.disk_key_file().read_bytes(), values)
+        self.assertEqual(password_hash, login_password.read_synced_hash())
+        self.assertEqual(self.disk_passwords(), [NEW.encode()])
+        self.assertEqual(len(questions), 1)
+        self.assertIn("from legion", questions[0])
         # Header saved before any change; old slot removed last.
         self.assertLess(self.luks.commands.index("luksHeaderBackup"),
                         self.luks.commands.index("luksAddKey"))
         self.assertEqual(self.luks.commands[-1], "luksKillSlot")
 
-    def test_second_update_changes_nothing(self) -> None:
+    def test_change_made_here_needs_no_confirmation(self) -> None:
+        # change_password.py ran here: /etc/shadow already has the new hash.
         self.set_up_machine()
         self.publish(NEW)
-        disk_password.sync_disk_password(DEVICE, "desktop")
-        slots = dict(self.luks.slots)
-        self.luks.commands.clear()
-        disk_password.sync_disk_password(DEVICE, "desktop")
-        self.assertEqual(self.luks.slots, slots)
-        self.assertNotIn("luksAddKey", self.luks.commands)
-
-    def test_update_applies_a_change_once_confirmed(self) -> None:
-        self.set_up_machine()
-        self.set_shadow("$y$old$hash")
-        self.publish(NEW)
-        password_hash, questions = self.update("y")
+        self.set_shadow(login_password.read_synced_hash())
+        password_hash, questions = self.build(None)
+        self.assertEqual(questions, [])
         self.assertEqual(password_hash, login_password.read_synced_hash())
-        self.assertIn(NEW.encode(), self.luks.slots.values())
-        self.assertNotIn(OLD.encode(), self.luks.slots.values())
-        self.assertEqual(len(questions), 1)
-        self.assertIn("from legion", questions[0])
+        self.assertEqual(self.disk_passwords(), [NEW.encode()])
 
-    def test_declined_change_keeps_this_machine_password(self) -> None:
+    def test_declined_change_keeps_both_passwords(self) -> None:
         self.set_up_machine()
         self.set_shadow("$y$old$hash")
         self.publish(NEW)
         for answer in ("n", "", None):  # no, Enter, no terminal
             with self.subTest(answer=answer), self.assertLogs(disk_password.logger, "WARNING"):
-                password_hash, _ = self.update(answer)
+                password_hash, _ = self.build(answer)
                 self.assertEqual(password_hash, "$y$old$hash")
-                self.assertIn(OLD.encode(), self.luks.slots.values())
-                self.assertNotIn(NEW.encode(), self.luks.slots.values())
+                self.assertEqual(self.disk_passwords(), [OLD.encode()])
 
-    def test_nothing_changed_asks_nothing(self) -> None:
+    def test_failed_build_changes_neither(self) -> None:
+        self.set_up_machine()
+        self.set_shadow("$y$old$hash")
+        self.publish(NEW)
+        self.build("y", success=False)
+        self.assertEqual(self.disk_passwords(), [OLD.encode()])
+        # The previous image keeps the old login hash; the next update asks again.
+        password_hash, questions = self.build("y")
+        self.assertEqual(len(questions), 1)
+        self.assertEqual(self.disk_passwords(), [NEW.encode()])
+
+    def test_second_update_changes_nothing(self) -> None:
         self.set_up_machine()
         self.publish(NEW)
         self.set_shadow(login_password.read_synced_hash())
-        self.update("y")  # first sync of the disk
-        password_hash, questions = self.update(None)
-        self.assertEqual(password_hash, login_password.read_synced_hash())
+        self.build()
+        slots = dict(self.luks.slots)
+        self.luks.commands.clear()
+        _, questions = self.build()
+        self.assertEqual(self.luks.slots, slots)
         self.assertEqual(questions, [])
+        self.assertNotIn("luksAddKey", self.luks.commands)
 
-    def test_login_only_change_is_also_confirmed(self) -> None:
-        self.set_shadow("$y$old$hash")
-        login_password.write_synced_hash(login_password.hash_password(NEW))
-        with self.assertLogs(disk_password.logger, "WARNING"):
-            password_hash, questions = self.update("n")
-        self.assertEqual(password_hash, "$y$old$hash")
-        self.assertEqual(len(questions), 1)
+    def test_interrupted_change_is_completed(self) -> None:
+        # New password added earlier, old one never removed.
+        self.set_up_machine()
+        self.luks.slots[5] = NEW.encode()
+        self.publish(NEW)
+        self.set_shadow(login_password.read_synced_hash())
+        self.luks.commands.clear()
+        self.build()
+        self.assertEqual(self.disk_passwords(), [NEW.encode()])
+        self.assertNotIn("luksAddKey", self.luks.commands)
 
     def test_password_not_matching_the_synced_hash_is_not_applied(self) -> None:
         self.set_up_machine()
         self.publish(NEW)
         login_password.write_synced_hash(login_password.hash_password("other"))
+        self.set_shadow(login_password.read_synced_hash())
         with self.assertLogs(disk_password.logger, "WARNING"):
-            disk_password.sync_disk_password(DEVICE, "desktop")
-        self.assertIn(OLD.encode(), self.luks.slots.values())
+            self.build()
+        self.assertEqual(self.disk_passwords(), [OLD.encode()])
 
-    def test_machine_without_setup_is_left_alone(self) -> None:
-        disk_password.sync_disk_password(DEVICE, "desktop")
+    def test_machine_without_setup_leaves_the_disk_alone(self) -> None:
+        self.set_shadow("$y$old$hash")
+        login_password.write_synced_hash(login_password.hash_password(NEW))
+        self.build("y")
         self.assertEqual(self.luks.commands, [])
 
-    def test_failed_check_keeps_the_old_password(self) -> None:
+    def test_failed_disk_change_keeps_the_old_password(self) -> None:
         self.set_up_machine()
         self.publish(NEW)
+        self.set_shadow(login_password.read_synced_hash())
         real_accepts = disk_password.accepts
 
         def new_slot_broken(device, password, slot=None):
-            return False if slot is not None else real_accepts(device, password)
+            if slot is not None and password == NEW:
+                return False
+            return real_accepts(device, password, slot)
 
         with patch.object(disk_password, "accepts", new_slot_broken), \
-                self.assertRaises(disk_password.DiskPasswordError):
-            disk_password.sync_disk_password(DEVICE, "desktop")
-        self.assertIn(OLD.encode(), self.luks.slots.values())
+                self.assertLogs(disk_password.logger, "ERROR"):
+            self.build()
+        self.assertIn(OLD.encode(), self.disk_passwords())
 
     def test_each_machine_reads_only_its_own_copy(self) -> None:
         self.set_up_machine("desktop")

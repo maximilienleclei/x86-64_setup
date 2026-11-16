@@ -113,12 +113,18 @@ it change its own disk password.
 
 Change it:
 
-1. `sudo python change_password.py` on any machine. It asks for the new
-   password and applies it there right away (login now, disk at next boot).
-2. Each other machine takes it at its next `sudo python build.py update`,
+1. `sudo python change_password.py` on any machine set up for it. It asks for
+   the new password and changes the login password there right away.
+2. `sudo python build.py update` on that machine: once the build succeeds,
+   the disk gets the new password together with the new image.
+3. Each other machine takes it at its next `sudo python build.py update`,
    which first asks `Apply it to this machine? [y/N]`. Answer `y` only if you
    made that change: anyone with access to your Dropbox could plant one.
    Without an answer (no terminal), the machine keeps its password.
+
+The two passwords never split: an update changes the disk only after the build
+succeeded, completes a disk change that was interrupted, and a declined or
+failed change keeps the old password for both.
 
 `build.py install` asks for the password once, before erasing anything, and
 uses it for the disk and the login. With `secrets/` on the live USB it must
@@ -127,8 +133,9 @@ match the synced password (typos are caught); without it, it is asked twice.
 Once per machine, to let it change its disk password on its own: after a
 fresh install, sign in to Dropbox and run `sudo python change_password.py
 setup`; on a machine installed before this existed, run `sudo python build.py
-update` and reboot first. It asks for the current disk password,
-and for the synced password if the machine cannot read it yet.
+update` and reboot first. It asks for the current disk password, and for the
+synced password if the machine cannot read it yet. Then run `sudo python
+build.py update` to give the disk the synced password.
 
 Do not use `passwd` or `cryptsetup luksChangeKey` for a lasting change: the
 next update replaces both with the synced password. Without `secrets/`,

@@ -12,8 +12,8 @@ key in ``STATE_DIR``, a root-only persisted directory inside the encrypted
 disk.
 
 Anyone who can write to Dropbox could plant a password of their own, so
-``build.py update`` applies a changed password only after you confirm it
-(``update_password``). ``change_password.py`` records when and where it ran
+``build.py update`` applies a password that this machine has not taken yet
+only after you confirm it (``update_password``). ``change_password.py`` records when and where it ran
 (``secrets/password_changed``) for that question.
 
 Order of a change, so that a failure never leaves the disk without a working
@@ -219,79 +219,97 @@ def backup_header(device: str) -> Path:
     return backup
 
 
+def _password_slots(device: str) -> list[int]:
+    """Return the key slots other than this machine's key-file slot."""
+    key_slot = int(disk_key_slot_file().read_text())
+    return sorted(active_slots(device) - {key_slot})
+
+
+def disk_uses_only(device: str, password: str) -> bool:
+    """Return whether ``password`` is the disk's one and only password."""
+    slots = _password_slots(device)
+    return len(slots) == 1 and accepts(device, password, slots[0])
+
+
 def set_disk_password(device: str, password: str) -> bool:
     """Make ``password`` the only password of ``device``.
 
-    Returns False when the disk already uses it. The key-file slot stays.
+    Returns False when it already is. The key-file slot stays. A change that
+    was interrupted earlier (new password added, old one not yet removed) is
+    completed.
     """
-    if accepts(device, password):
+    if disk_uses_only(device, password):
         return False
     key_file = disk_key_file()
-    key_slot = int(disk_key_slot_file().read_text())
     backup = backup_header(device)
     logger.info("Disk header saved in %s", backup)
 
-    before = active_slots(device)
-    _with_key_file(password.encode(), lambda new: _check(
-        ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", str(key_file),
-         device, new]
-    ))
-    added = active_slots(device) - before
-    if len(added) != 1:
-        raise DiskPasswordError(f"expected one new key slot, found {sorted(added)}")
-    (new_slot,) = added
-    if not accepts(device, password, new_slot):
-        raise DiskPasswordError("the new password does not open the disk; old passwords kept")
+    before = _password_slots(device)
+    matching = [slot for slot in before if accepts(device, password, slot)]
+    if matching:
+        keep = matching[0]
+    else:
+        _with_key_file(password.encode(), lambda new: _check(
+            ["cryptsetup", "luksAddKey", "--batch-mode", "--key-file", str(key_file),
+             device, new]
+        ))
+        added = set(_password_slots(device)) - set(before)
+        if len(added) != 1:
+            raise DiskPasswordError(f"expected one new key slot, found {sorted(added)}")
+        (keep,) = added
+        if not accepts(device, password, keep):
+            raise DiskPasswordError("the new password does not open the disk; old passwords kept")
 
-    for slot in sorted(before - {key_slot}):
-        _check(["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file", str(key_file),
-                device, str(slot)])
-    logger.info("Disk password changed (key slot %d); old slots removed", new_slot)
+    for slot in before:
+        if slot != keep:
+            _check(["cryptsetup", "luksKillSlot", "--batch-mode", "--key-file", str(key_file),
+                    device, str(slot)])
+    logger.info("Disk password set (key slot %d); other password slots removed", keep)
     return True
 
 
 # --- Entry points ------------------------------------------------------------
 
-def sync_disk_password(device: str, host: str) -> None:
-    """Give ``device`` the synced password, if this machine can read it.
+def update_password(device: str, host: str, username: str) -> tuple[str, str | None]:
+    """Decide the password for ``build.py update``.
 
-    No question asked: used by ``change_password.py setup``, where you just
-    typed the password.
-    """
-    password = _pending_disk_password(device, host, login_password.read_synced_hash())
-    if password is None:
-        logger.info("Disk password: nothing to change")
-        return
-    set_disk_password(device, password)
-    logger.info("Disk password updated; the next boot asks for the new one")
-
-
-def update_password(device: str, host: str, username: str) -> str:
-    """Return the login hash for ``build.py update``; maybe change the disk.
-
-    A synced password that differs from this machine's is applied (login hash
-    and disk) only if you confirm it. Declining, or no terminal to answer
-    on, keeps this machine's current password.
+    Returns the login hash for the new image and the disk password to set
+    once the build has succeeded (None: leave the disk alone), so that the
+    two always change together. A synced password that differs from this
+    machine's login hash is taken only if you confirm it; declining, or no
+    terminal to answer on, keeps this machine's current password for both.
     """
     synced = login_password.read_synced_hash()
     current = login_password.read_shadow_hash(username)
     if not synced or not current:
-        return login_password.login_password_hash("update", username)
+        return login_password.login_password_hash("update", username), None
 
     disk_password = _pending_disk_password(device, host, synced)
-    if synced == current and disk_password is None:
-        return current
+    if synced == current:
+        # Only root writes /etc/shadow: this machine already took this
+        # password (change_password.py ran here), so it needs no question.
+        return current, disk_password
     if not _confirm(f"The password was changed {read_change_note()}. "
                     "Apply it to this machine? [y/N] "):
         logger.warning("Password change not applied; this machine keeps its password")
-        return current
-    if disk_password is not None:
-        try:
-            set_disk_password(device, disk_password)
-            logger.info("Disk password updated; the next boot asks for the new one")
-        except DiskPasswordError as error:
-            logger.warning("Disk password not changed: %s", error)
-    return synced
+        return current, None
+    return synced, disk_password
+
+
+def apply_disk_password(device: str, password: str | None) -> None:
+    """Set the disk password chosen by ``update_password``, after the build.
+
+    On failure the new image already has the new login password: the next
+    update notices that the disk differs and tries again.
+    """
+    if password is None:
+        return
+    try:
+        set_disk_password(device, password)
+        logger.info("Disk password updated; the next boot asks for the new one")
+    except DiskPasswordError as error:
+        logger.error("Disk password NOT changed (%s): the next boot still asks for "
+                     "the old one; the next update tries again", error)
 
 
 def _pending_disk_password(device: str, host: str, synced_hash: str | None) -> str | None:
@@ -306,7 +324,7 @@ def _pending_disk_password(device: str, host: str, synced_hash: str | None) -> s
     if not synced_hash or not login_password.verify_password(password, synced_hash):
         logger.warning("Encrypted password does not match the synced hash; disk password unchanged")
         return None
-    if accepts(device, password):
+    if disk_uses_only(device, password):
         return None
     return password
 
