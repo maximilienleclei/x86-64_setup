@@ -99,6 +99,21 @@ class LoginPasswordTests(unittest.TestCase):
             password_hash = login_password.login_password_hash("update", "locked")
         self.assertTrue(verify("pw", password_hash))
 
+    def test_install_asks_once_and_checks_against_synced_hash(self) -> None:
+        login_password.write_synced_hash(login_password.hash_password("right"))
+        with patch.object(login_password.getpass, "getpass", side_effect=["typo", "right"]) as ask, \
+                patch("builtins.print"):
+            password, password_hash = login_password.install_password("max")
+        self.assertEqual(password, "right")
+        self.assertEqual(password_hash, login_password.read_synced_hash())
+        self.assertEqual(ask.call_count, 2)
+
+    def test_install_without_synced_hash_asks_twice(self) -> None:
+        with patch.object(login_password.getpass, "getpass", side_effect=["pw", "pw"]):
+            password, password_hash = login_password.install_password("max")
+        self.assertEqual(password, "pw")
+        self.assertTrue(verify("pw", password_hash))
+
     def test_secret_file_is_git_ignored(self) -> None:
         ignored = (ROOT / ".gitignore").read_text().splitlines()
         self.assertIn(f"{login_password.SECRET_RELATIVE_PATH.parts[0]}/", ignored)

@@ -50,6 +50,24 @@ def login_password_hash(mode: str, username: str) -> str:
     return hash_password(prompt_password(username))
 
 
+def install_password(username: str) -> tuple[str, str]:
+    """Ask once for the password of a new install; return it and its hash.
+
+    It becomes both the disk and the login password. With a synced hash (the
+    ``secrets/`` copy on the live USB) the password must match it, which also
+    catches typos; without one it is asked twice.
+    """
+    synced = read_synced_hash()
+    if not synced:
+        password = prompt_password(username)
+        return password, hash_password(password)
+    while True:
+        password = getpass.getpass(f"Password for {username} (disk and login): ")
+        if verify_password(password, synced):
+            return password, synced
+        print(f"That is not the password of {SECRET_RELATIVE_PATH}; try again.")
+
+
 def read_synced_hash() -> str | None:
     """Return the first valid hash in ``SYNCED_HASH_PATHS``, or None."""
     for path in SYNCED_HASH_PATHS:

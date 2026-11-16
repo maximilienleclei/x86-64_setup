@@ -116,15 +116,19 @@ Change it:
    password and applies it there right away (login now, disk at next boot).
 2. Each other machine takes it at its next `sudo python build.py update`.
 
-Once per machine (and after a fresh install), to let it change its disk
-password on its own: run `sudo python build.py update`, reboot, then
-`sudo python change_password.py setup`. It asks for the current disk password,
+`build.py install` asks for the password once, before erasing anything, and
+uses it for the disk and the login. With `secrets/` on the live USB it must
+match the synced password (typos are caught); without it, it is asked twice.
+
+Once per machine, to let it change its disk password on its own: after a
+fresh install, sign in to Dropbox and run `sudo python change_password.py
+setup`; on a machine installed before this existed, run `sudo python build.py
+update` and reboot first. It asks for the current disk password,
 and for the synced password if the machine cannot read it yet.
 
 Do not use `passwd` or `cryptsetup luksChangeKey` for a lasting change: the
 next update replaces both with the synced password. Without `secrets/`,
-`update` keeps the running system's login hash and leaves the disk alone, and
-`install` asks for the password. If the disk refuses a password, see
+`update` keeps the running system's login hash and leaves the disk alone. If the disk refuses a password, see
 `BOOT_SAFETY.md`.
 
 ## Add or remove a package

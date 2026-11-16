@@ -1,4 +1,3 @@
-import getpass
 import logging
 import os
 import shlex
@@ -34,13 +33,16 @@ def resolve_main_partition_name(
 
 
 def a_wipe_partition_format(
-    main_disk: str, main_partition_name: str | None = None
+    main_disk: str, main_partition_name: str | None, passphrase: str
 ) -> None:
-    """Wipe disk, create partitions, format, and setup LUKS encryption."""
+    """Wipe disk, create partitions, format, and setup LUKS encryption.
+
+    ``passphrase`` is asked for by build.py before anything is erased.
+    """
     run_cmd(f"wipefs -af {main_disk}")
     _partition(main_disk, main_partition_name)
     run_cmd(f"mkfs.fat -F 32 {get_partition(main_disk, 1)}")
-    _setup_luks(main_disk)
+    _setup_luks(main_disk, passphrase)
     run_cmd("mkfs.btrfs /dev/mapper/root")
 
 
@@ -75,21 +77,15 @@ def _set_partition_name(main_disk: str, main_partition_name: str) -> None:
     )
 
 
-def _setup_luks(main_disk: str) -> None:
+def _setup_luks(main_disk: str, passphrase: str) -> None:
     """Setup LUKS2 encryption on the system partition."""
     system_partition = get_partition(main_disk, 2)
-
-    passphrase1 = getpass.getpass("Enter LUKS passphrase: ")
-    passphrase2 = getpass.getpass("Confirm LUKS passphrase: ")
-    if passphrase1 != passphrase2:
-        logger.error("Passphrases do not match")
-        exit(1)
 
     tmpkey = None
     try:
         tmpkey = tempfile.NamedTemporaryFile(mode='w', delete=False)
         os.chmod(tmpkey.name, 0o600)
-        tmpkey.write(passphrase1)
+        tmpkey.write(passphrase)
         tmpkey.close()
         run_cmd(f"cryptsetup luksFormat --type luks2 --batch-mode --key-file {tmpkey.name} {system_partition}")
         run_cmd(f"cryptsetup open --allow-discards --key-file {tmpkey.name} {system_partition} root")

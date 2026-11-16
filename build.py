@@ -73,7 +73,7 @@ from step import (
 from config.loader import load_config
 from config.util import detect_hostname
 from util.disk_password import DiskPasswordError, sync_disk_password
-from util.login_password import login_password_hash
+from util.login_password import install_password, login_password_hash
 from util.build_logging import (
     finish_build_logging,
     initialize_build_logging,
@@ -148,10 +148,13 @@ if __name__ == "__main__":
         finish_build_logging()
         sys.exit(1)
 
-    # Kept out of the repository: reused from the running system on update,
-    # asked for on install.
-    password_hash = login_password_hash(mode, config.username)
-    if mode == "update":
+    # The password is never in the repository (util/login_password.py).
+    if mode == "install":
+        # One password for the disk and the login, asked before anything is
+        # erased.
+        password, password_hash = install_password(config.username)
+    else:
+        password_hash = login_password_hash(mode, config.username)
         # Takes effect at the next boot, independently of the new image; a
         # failure keeps the current disk password and must not stop the build.
         try:
@@ -170,7 +173,7 @@ if __name__ == "__main__":
             # the repository, ISO, target filesystem, and build log.
             connect_live_wifi()
             a_wipe_partition_format(
-                config.main_disk, main_partition_name
+                config.main_disk, main_partition_name, password
             )
         else:
             unlock_luks(config.main_disk)
