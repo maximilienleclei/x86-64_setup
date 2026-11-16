@@ -1,6 +1,6 @@
 import logging
 
-from util.shell import build_path, write_file, PROJECT_ROOT
+from util.shell import build_path, copy_project_file, write_file, PROJECT_ROOT
 
 log = logging.getLogger(__name__)
 
@@ -118,6 +118,14 @@ def disable_external_autosuspend() -> None:
         build_path("/etc/modprobe.d/63-edimax-bluetooth.conf"),
         "# Keep btusb probe from overriding the Edimax USB power rule.\n"
         "options btusb enable_autosuspend=0\n",
+    )
+
+
+def setup_classic_bluetooth() -> None:
+    """Avoid the Edimax LE scan firmware hang on this headphone-only desktop."""
+    copy_project_file(
+        "config/desktop/bluetooth/main.conf",
+        build_path("/etc/bluetooth/main.conf"),
     )
 
 

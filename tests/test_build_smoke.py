@@ -131,6 +131,19 @@ class BuildSmokeTests(unittest.TestCase):
             with self.subTest(host=host), _built_host(host) as (build, config):
                 self.assertTrue(build.path("/etc/hostname").is_file())
                 self.assertTrue(build.path("/usr/local/bin/brave").is_file())
+                bluetooth = build.path("/etc/bluetooth/main.conf")
+                stereo = build.home(config.username) / (
+                    ".config/wireplumber/wireplumber.conf.d/"
+                    "51-bose-stereo.conf"
+                )
+                self.assertIn("custom.bose-stereo", stereo.read_text())
+                self.assertTrue((build.home(config.username) / (
+                    ".local/share/wireplumber/scripts/bose-stereo.lua"
+                )).is_file())
+                if host == "desktop":
+                    self.assertIn("ControllerMode = bredr", bluetooth.read_text())
+                else:
+                    self.assertFalse(bluetooth.exists())
 
     def test_files_sourced_by_installed_commands_are_installed(self) -> None:
         """A launcher that loads a shared shell library must find it."""
