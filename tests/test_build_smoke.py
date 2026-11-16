@@ -78,7 +78,7 @@ def _run_configuration_steps(config) -> None:
     step.e_enable_persistence_service()
     step.g_setup_user(
         config.username,
-        config.password_hash,
+        "password-hash",
         generate_ssh_key=False,
         ssh_key_comment="smoke",
     )

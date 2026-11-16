@@ -44,7 +44,6 @@ class VolumeStorageConfig:
 @dataclass
 class Config:
     username: str
-    password_hash: str
     main_disk: str
     persisting_dirs: list[str]
     packages: PackagesConfig

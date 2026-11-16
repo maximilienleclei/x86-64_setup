@@ -93,6 +93,18 @@ may edit the live file with sudo, for example
 `/usr/local/bin/arch-setup-steam`. Such an edit is lost at the next reboot,
 so the repository must receive the same change.
 
+## Change the login password
+
+The password hash is not in the repository. `build.py update` copies it from
+the running system's `/etc/shadow`; `build.py install` asks for the password
+and hashes it with yescrypt (`util/login_password.py`).
+
+1. Run `passwd`. The change lasts until the next boot.
+2. Run `sudo python build.py update`. The new image keeps the new hash.
+
+Never put a password or a password hash in a TOML file or anywhere else in
+the repository: it is public.
+
 ## Add or remove a package
 
 1. Decide where it belongs:

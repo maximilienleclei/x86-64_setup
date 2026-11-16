@@ -10,7 +10,6 @@ from config.hosts import HOSTS
 
 BASE = """
 username = "max"
-password_hash = "x"
 default_session = "plasma"
 persisting_dirs = ["/a"]
 [packages]

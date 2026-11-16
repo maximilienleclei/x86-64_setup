@@ -1,6 +1,5 @@
 username = "max"
 legacy_username = "maximilienleclei"
-password_hash = "REDACTED"
 default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"

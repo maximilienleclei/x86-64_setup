@@ -72,6 +72,7 @@ from step import (
 )
 from config.loader import load_config
 from config.util import detect_hostname
+from util.login_password import login_password_hash
 from util.build_logging import (
     finish_build_logging,
     initialize_build_logging,
@@ -146,6 +147,10 @@ if __name__ == "__main__":
         finish_build_logging()
         sys.exit(1)
 
+    # Kept out of the repository: reused from the running system on update,
+    # asked for on install.
+    password_hash = login_password_hash(mode, config.username)
+
     success = False
     try:
         main_partition_name = resolve_main_partition_name(
@@ -178,7 +183,7 @@ if __name__ == "__main__":
         f_setup_bootloader(config.main_disk, config.kernel)
         g_setup_user(
             config.username,
-            config.password_hash,
+            password_hash,
             generate_ssh_key=mode == "install",
             ssh_key_comment=f"{config.username}@{config.hostname}",
         )
