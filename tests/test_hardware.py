@@ -241,6 +241,10 @@ class HardwareTests(unittest.TestCase):
             self.assertIn('ATTR{idVendor}=="7392"', rule)
             self.assertIn('ATTR{idProduct}=="a611"', rule)
             self.assertIn('ATTR{power/control}="on"', rule)
+            options = (
+                root / "etc/modprobe.d/63-edimax-bluetooth.conf"
+            ).read_text()
+            self.assertIn("options btusb enable_autosuspend=0\n", options)
 
 
 if __name__ == "__main__":

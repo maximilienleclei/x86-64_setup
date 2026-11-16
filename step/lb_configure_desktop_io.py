@@ -103,6 +103,8 @@ def disable_external_autosuspend() -> None:
     USB runtime autosuspend is disabled for this exact adapter only. The
     Wi-Fi interface remains unmanaged, while Bluetooth stays responsive;
     other USB devices, including removable storage, keep their own policy.
+    On this desktop, btusb must also stop enabling autosuspend at probe:
+    its USB interface binds after the parent device's add rule has run.
     """
     source_path = (
         PROJECT_ROOT
@@ -112,6 +114,11 @@ def disable_external_autosuspend() -> None:
         "/etc/udev/rules.d/63-disable-edimax-autosuspend.rules"
     )
     write_file(udev_path, source_path.read_text())
+    write_file(
+        build_path("/etc/modprobe.d/63-edimax-bluetooth.conf"),
+        "# Keep btusb probe from overriding the Edimax USB power rule.\n"
+        "options btusb enable_autosuspend=0\n",
+    )
 
 
 def setup_rtw89_fw_fix() -> None:
