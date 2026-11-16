@@ -13,6 +13,7 @@ import ctypes
 import ctypes.util
 import getpass
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -72,6 +73,10 @@ def write_synced_hash(password_hash: str) -> None:
     temporary.touch(mode=0o600)
     temporary.write_text(password_hash + "\n")
     temporary.replace(SYNCED_HASH_PATH)
+    # change_password.py runs as root: keep the files the checkout owner's.
+    owner = SYNCED_HASH_PATH.parent.parent.stat()
+    for path in (SYNCED_HASH_PATH.parent, SYNCED_HASH_PATH):
+        os.chown(path, owner.st_uid, owner.st_gid)
 
 
 def read_shadow_hash(username: str) -> str | None:
@@ -102,8 +107,7 @@ def prompt_password(username: str) -> str:
         print("The passwords do not match.")
 
 
-def hash_password(password: str) -> str:
-    """Hash ``password`` with yescrypt (``$y$``), the Arch default."""
+def _libcrypt() -> ctypes.CDLL:
     libcrypt = ctypes.CDLL(ctypes.util.find_library("crypt") or "libcrypt.so.2")
     libcrypt.crypt_gensalt.restype = ctypes.c_char_p
     libcrypt.crypt_gensalt.argtypes = [
@@ -111,7 +115,12 @@ def hash_password(password: str) -> str:
     ]
     libcrypt.crypt.restype = ctypes.c_char_p
     libcrypt.crypt.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    return libcrypt
 
+
+def hash_password(password: str) -> str:
+    """Hash ``password`` with yescrypt (``$y$``), the Arch default."""
+    libcrypt = _libcrypt()
     # Default cost, salt from the kernel's random source.
     setting = libcrypt.crypt_gensalt(b"$y$", 0, None, 0)
     if not setting:
@@ -120,3 +129,9 @@ def hash_password(password: str) -> str:
     if not result or not result.startswith(b"$y$"):
         raise RuntimeError("libxcrypt could not hash the password")
     return result.decode()
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    """Return whether ``password`` produces ``password_hash``."""
+    result = _libcrypt().crypt(password.encode(), password_hash.encode())
+    return result is not None and result.decode() == password_hash

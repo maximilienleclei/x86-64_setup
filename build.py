@@ -72,6 +72,7 @@ from step import (
 )
 from config.loader import load_config
 from config.util import detect_hostname
+from util.disk_password import DiskPasswordError, sync_disk_password
 from util.login_password import login_password_hash
 from util.build_logging import (
     finish_build_logging,
@@ -150,6 +151,13 @@ if __name__ == "__main__":
     # Kept out of the repository: reused from the running system on update,
     # asked for on install.
     password_hash = login_password_hash(mode, config.username)
+    if mode == "update":
+        # Takes effect at the next boot, independently of the new image; a
+        # failure keeps the current disk password and must not stop the build.
+        try:
+            sync_disk_password(get_partition(config.main_disk, 2), hostname)
+        except (DiskPasswordError, OSError, ValueError) as error:
+            logger.warning(f"Disk password not synced: {error}")
 
     success = False
     try:

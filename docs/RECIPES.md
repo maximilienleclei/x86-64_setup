@@ -93,21 +93,39 @@ may edit the live file with sudo, for example
 `/usr/local/bin/arch-setup-steam`. Such an edit is lost at the next reboot,
 so the repository must receive the same change.
 
-## Change the login password
+## Change the password
 
-The password hash is not in git (the repository is public). It lives in
-`secrets/login_password_hash`, a git-ignored file of the checkout: Dropbox
-syncs it to every machine and `flash_iso.sh` copies it onto the live USB
-(`util/login_password.py`).
+One password is both the login password and the disk (LUKS) password of every
+machine. Nothing of it is in git (the repository is public): it lives in the
+git-ignored `secrets/` of the checkout, synced by Dropbox and copied onto the
+live USB by `flash_iso.sh`:
 
-1. Run `python change_password.py` as your user (no sudo). It saves the new
-   hash in that file and applies it to this machine right away.
-2. The other machines take it at their next `sudo python build.py update`.
+| File | What it is |
+| --- | --- |
+| `secrets/login_password_hash` | yescrypt hash, used for the login password |
+| `secrets/disk_password/<host>.enc` | the password, encrypted for that machine only |
+| `secrets/machine_keys/<host>.pem` | each machine's public key |
 
-Do not use `passwd` for a lasting change: the next update replaces it with
-the hash in `secrets/`. A build from a worktree reads the file of the main
-checkout. Without the file, `update` keeps the running system's hash and
-`install` asks for the password.
+Each machine also keeps, in the root-only persisted
+`/var/lib/arch-setup-disk-password`, its private key and a key file that lets
+it change its own disk password.
+
+Change it:
+
+1. `sudo python change_password.py` on any machine. It asks for the new
+   password and applies it there right away (login now, disk at next boot).
+2. Each other machine takes it at its next `sudo python build.py update`.
+
+Once per machine (and after a fresh install), to let it change its disk
+password on its own: run `sudo python build.py update`, reboot, then
+`sudo python change_password.py setup`. It asks for the current disk password,
+and for the synced password if the machine cannot read it yet.
+
+Do not use `passwd` or `cryptsetup luksChangeKey` for a lasting change: the
+next update replaces both with the synced password. Without `secrets/`,
+`update` keeps the running system's login hash and leaves the disk alone, and
+`install` asks for the password. If the disk refuses a password, see
+`BOOT_SAFETY.md`.
 
 ## Add or remove a package
 

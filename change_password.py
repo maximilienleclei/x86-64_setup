@@ -1,12 +1,17 @@
-"""Change the login password on every machine.
+"""Change the login and disk password of every machine at once.
 
-Run as the user (not with sudo): ``python change_password.py``. The new hash
-goes to ``secrets/login_password_hash`` (git-ignored, synced by Dropbox),
-read by ``build.py`` on each machine, and is applied to this machine right
-away. The other machines take it at
-their next update.
+    sudo python change_password.py          # set a new password
+    sudo python change_password.py setup    # once per machine, after a reboot
+
+A new password goes to ``secrets/`` (git-ignored, synced by Dropbox): its hash
+for the login, and the password itself encrypted for each set-up machine for
+the disk. It applies here right away; the other machines take it at their
+next ``sudo python build.py update``. See "Change the password" in
+docs/RECIPES.md.
 """
 
+import getpass
+import logging
 import os
 import subprocess
 import sys
@@ -14,30 +19,103 @@ import sys
 # This checkout is synced by Dropbox: never write bytecode next to it.
 sys.dont_write_bytecode = True
 
-from util.login_password import (  # noqa: E402
-    SYNCED_HASH_PATH,
-    hash_password,
-    prompt_password,
-    write_synced_hash,
-)
+from config.hosts import HOSTS  # noqa: E402
+from config.loader import load_config  # noqa: E402
+from config.util import detect_hostname  # noqa: E402
+from util import disk_password, login_password  # noqa: E402
+from util.misc import get_partition  # noqa: E402
 
 USERNAME = "max"
 
 
-def main() -> int:
-    if os.geteuid() == 0:
-        print("Run this as your user, without sudo.")
-        return 1
-    password_hash = hash_password(prompt_password(USERNAME))
-    write_synced_hash(password_hash)
-    print(f"Saved the new hash in {SYNCED_HASH_PATH}")
+def change(host: str, device: str) -> None:
+    """Set a new password here and publish it for the other machines."""
+    password = login_password.prompt_password(USERNAME)
+    login_password.write_synced_hash(login_password.hash_password(password))
+    hosts = disk_password.registered_hosts()
+    disk_password.encrypt_password(password, hosts)
+
     subprocess.run(
-        ["sudo", "chpasswd", "--encrypted"],
-        input=f"{USERNAME}:{password_hash}\n",
+        ["chpasswd", "--encrypted"],
+        input=f"{USERNAME}:{login_password.read_synced_hash()}\n",
         text=True,
         check=True,
     )
-    print("Applied on this machine. Other machines take it at their next update.")
+    print("Login password changed here.")
+    if disk_password.is_set_up():
+        disk_password.set_disk_password(device, password)
+        print("Disk password changed here; the next boot asks for the new one.")
+    else:
+        print("Disk password unchanged here: run 'sudo python change_password.py setup'.")
+
+    others = [name for name in hosts if name != host]
+    missing = [name for name in HOSTS if name not in hosts]
+    if others:
+        print(f"Next 'build.py update' brings it to: {', '.join(others)}.")
+    if missing:
+        print(f"Not set up yet (login password only): {', '.join(missing)}.")
+
+
+def setup(host: str, device: str) -> None:
+    """Let this machine change its disk password on its own from now on."""
+    if not _is_persisted(disk_password.STATE_DIR):
+        sys.exit(
+            f"{disk_password.STATE_DIR} is not persisted yet: run "
+            "'sudo python build.py update', reboot, then run setup again."
+        )
+    disk_password.STATE_DIR.chmod(0o700)
+    disk_password.create_machine_key(host)
+
+    if not disk_password.disk_key_slot_file().is_file():
+        for _ in range(3):
+            current = getpass.getpass("Current disk password: ")
+            try:
+                disk_password.enroll_disk_key(device, current)
+                break
+            except disk_password.DiskPasswordError as error:
+                print(f"Not accepted: {error}")
+        else:
+            sys.exit("Setup stopped; nothing was changed on the disk.")
+
+    synced_hash = login_password.read_synced_hash()
+    if not synced_hash:
+        print("No synced password yet: run 'sudo python change_password.py'.")
+        return
+    readable = disk_password.decrypt_password(host)
+    if readable is None or not login_password.verify_password(readable, synced_hash):
+        # This machine joined after the last change: take the password once.
+        while True:
+            password = getpass.getpass("Your password (the one set with change_password.py): ")
+            if login_password.verify_password(password, synced_hash):
+                break
+            print("That is not the synced password.")
+        disk_password.encrypt_password(password, [host])
+
+    disk_password.sync_disk_password(device, host)
+    print("Setup done. Future password changes reach this disk at each update.")
+
+
+def _is_persisted(path) -> bool:
+    """Return whether ``path`` is a mount point (persisted directories are)."""
+    with open("/proc/self/mountinfo") as mountinfo:
+        return any(line.split()[4] == str(path) for line in mountinfo)
+
+
+def main() -> int:
+    if len(sys.argv) > 2 or sys.argv[1:] not in ([], ["setup"]):
+        print(__doc__)
+        return 1
+    if os.geteuid() != 0:
+        print("Run this with sudo.")
+        return 1
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("util.shell").setLevel(logging.WARNING)
+    host = detect_hostname()
+    device = get_partition(load_config(host).main_disk, 2)
+    if sys.argv[1:] == ["setup"]:
+        setup(host, device)
+    else:
+        change(host, device)
     return 0
 
 

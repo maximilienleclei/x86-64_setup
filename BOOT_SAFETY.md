@@ -93,6 +93,27 @@ sudo mkdir -p /run/arch-setup/failed-root
 sudo mount -o ro,subvol=@failed /dev/mapper/root /run/arch-setup/failed-root
 ```
 
+## The disk does not accept the password
+
+`build.py update` can change the disk (LUKS) password: it swaps in the
+password set with `change_password.py` (`util/disk_password.py`). The change
+takes effect at the next boot, for both boot entries, independently of the
+image. It adds and checks the new password before removing the old one, so
+one of the two always opens the disk.
+
+At the boot prompt, try the old password, then the new one. Avoid the numpad
+(the desktop layout changes it; the boot prompt does not). Once booted:
+
+```
+journalctl -t arch-setup | grep -i 'disk password'     # what the build did
+sudo ls /var/lib/arch-setup-disk-password/              # header-*.img backups
+sudo cryptsetup luksHeaderRestore /dev/<partition> \
+    --header-backup-file /var/lib/arch-setup-disk-password/header-<date>.img
+```
+
+Restoring a header brings back the passwords it had. The backups live inside
+the encrypted disk: they help only while the machine still boots.
+
 ## Interrupted final publication
 
 Unlock LUKS and mount the Btrfs top level. Recovery data is at
