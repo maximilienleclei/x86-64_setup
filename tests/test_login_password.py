@@ -14,7 +14,7 @@ max:$y$j9T$current$hash:20000:0:99999:7:::
 locked:!:20000::::::
 """
 SYNCED = "$y$j9T$synced$hash"
-REAL_SYNCED_HASH_PATH = login_password.SYNCED_HASH_PATH
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def verify(password: str, password_hash: str) -> bool:
@@ -31,8 +31,13 @@ class LoginPasswordTests(unittest.TestCase):
         root = Path(temporary.name)
         shadow = root / "shadow"
         shadow.write_text(SHADOW)
-        self.synced = root / "secrets" / "login_password_hash"
-        for name, value in (("SHADOW_PATH", shadow), ("SYNCED_HASH_PATH", self.synced)):
+        self.synced = root / "checkout/secrets/login_password_hash"
+        self.main = root / "main/secrets/login_password_hash"
+        for name, value in (
+            ("SHADOW_PATH", shadow),
+            ("SYNCED_HASH_PATH", self.synced),
+            ("SYNCED_HASH_PATHS", (self.synced, self.main)),
+        ):
             patcher = patch.object(login_password, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -47,6 +52,17 @@ class LoginPasswordTests(unittest.TestCase):
         login_password.write_synced_hash(SYNCED)
         self.assertEqual(self.update_hash(), SYNCED)
 
+    def test_worktree_falls_back_to_main_checkout(self) -> None:
+        self.main.parent.mkdir(parents=True)
+        self.main.write_text(SYNCED + "\n")
+        self.assertEqual(self.update_hash(), SYNCED)
+
+    def test_install_uses_synced_hash_from_usb_copy(self) -> None:
+        login_password.write_synced_hash(SYNCED)
+        with patch.object(login_password.getpass, "getpass") as ask:
+            self.assertEqual(login_password.login_password_hash("install", "max"), SYNCED)
+        ask.assert_not_called()
+
     def test_synced_file_is_owner_only(self) -> None:
         login_password.write_synced_hash(SYNCED)
         self.assertEqual(self.synced.stat().st_mode & 0o777, 0o600)
@@ -55,7 +71,7 @@ class LoginPasswordTests(unittest.TestCase):
         self.assertEqual(self.update_hash(), "$y$j9T$current$hash")
 
     def test_invalid_synced_file_is_ignored(self) -> None:
-        self.synced.parent.mkdir()
+        self.synced.parent.mkdir(parents=True)
         self.synced.write_text("$y$x'; rm -rf / #\n")
         with self.assertLogs(login_password.logger, "WARNING"):
             self.assertEqual(self.update_hash(), "$y$j9T$current$hash")
@@ -68,8 +84,7 @@ class LoginPasswordTests(unittest.TestCase):
         self.assertIsNone(login_password.read_shadow_hash("locked"))
         self.assertIsNone(login_password.read_shadow_hash("nobody"))
 
-    def test_install_asks_and_hashes_with_yescrypt(self) -> None:
-        login_password.write_synced_hash(SYNCED)
+    def test_install_without_synced_hash_asks_and_hashes_with_yescrypt(self) -> None:
         answers = ["", "first", "typo", "secret", "secret"]
         with patch.object(login_password.getpass, "getpass", side_effect=answers), \
                 patch("builtins.print"):
@@ -84,10 +99,12 @@ class LoginPasswordTests(unittest.TestCase):
             password_hash = login_password.login_password_hash("update", "locked")
         self.assertTrue(verify("pw", password_hash))
 
+    def test_secret_file_is_git_ignored(self) -> None:
+        ignored = (ROOT / ".gitignore").read_text().splitlines()
+        self.assertIn(f"{login_password.SECRET_RELATIVE_PATH.parts[0]}/", ignored)
+
     def test_repository_holds_no_password_hash(self) -> None:
-        root = Path(__file__).resolve().parent.parent
-        self.assertFalse(REAL_SYNCED_HASH_PATH.is_relative_to(root))
-        for toml in (root / "config").rglob("*.toml"):
+        for toml in (ROOT / "config").rglob("*.toml"):
             self.assertNotIn("password_hash", toml.read_text(), toml)
 
 

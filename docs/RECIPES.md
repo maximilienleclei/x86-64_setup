@@ -95,18 +95,19 @@ so the repository must receive the same change.
 
 ## Change the login password
 
-The password hash is not in the repository (it is public). It is synced to
-every machine through Dropbox, in
-`~/cloud/Dropbox/produce/arch_setup_secrets/login_password_hash`, next to the
-checkout (`util/login_password.py`).
+The password hash is not in git (the repository is public). It lives in
+`secrets/login_password_hash`, a git-ignored file of the checkout: Dropbox
+syncs it to every machine and `flash_iso.sh` copies it onto the live USB
+(`util/login_password.py`).
 
 1. Run `python change_password.py` as your user (no sudo). It saves the new
    hash in that file and applies it to this machine right away.
 2. The other machines take it at their next `sudo python build.py update`.
 
 Do not use `passwd` for a lasting change: the next update replaces it with
-the synced hash. Without the synced file, `update` keeps the running system's
-hash; `install` (live USB, no Dropbox) asks for the password.
+the hash in `secrets/`. A build from a worktree reads the file of the main
+checkout. Without the file, `update` keeps the running system's hash and
+`install` asks for the password.
 
 ## Add or remove a package
 

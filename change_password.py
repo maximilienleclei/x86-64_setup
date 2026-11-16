@@ -1,8 +1,9 @@
 """Change the login password on every machine.
 
 Run as the user (not with sudo): ``python change_password.py``. The new hash
-goes to the Dropbox-synced file read by ``build.py update`` on each machine,
-and is applied to this machine right away. The other machines take it at
+goes to ``secrets/login_password_hash`` (git-ignored, synced by Dropbox),
+read by ``build.py`` on each machine, and is applied to this machine right
+away. The other machines take it at
 their next update.
 """
 

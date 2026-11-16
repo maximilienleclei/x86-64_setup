@@ -38,6 +38,7 @@ Read these two files before changing anything non-trivial:
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
 | `docs/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `tests/` | Unit tests. `python run_tests.py` runs them. |
+| `secrets/` | Git-ignored, synced by Dropbox: the login password hash (`change_password.py`). Never commit it, never print it. |
 
 ## Rules
 

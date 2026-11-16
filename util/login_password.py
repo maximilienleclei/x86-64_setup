@@ -1,10 +1,12 @@
-"""The user's login password hash, kept out of the repository.
+"""The user's login password hash, kept out of git.
 
-The hash is synced between the machines through Dropbox, in a file next to the
-repository (never inside it: the repository is public). ``change_password.py``
-writes that file. ``build.py update`` takes the hash from it, falling back to
-the running system (``/etc/shadow``) and then to a prompt. ``build.py
-install`` runs from the live USB, without Dropbox, so it asks.
+The hash lives in ``secrets/login_password_hash``, a git-ignored file of the
+checkout: Dropbox syncs it to every machine, ``flash_iso.sh`` copies it onto
+the live USB, git never sees it (the repository is public).
+``change_password.py`` writes it. A build reads it from its own checkout, then
+from the main checkout (builds run from worktrees, which lack ignored files).
+Without it, ``update`` keeps the running system's hash (``/etc/shadow``), and
+otherwise the build asks for the password.
 """
 
 import ctypes
@@ -16,9 +18,12 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-SYNCED_HASH_PATH = Path(
-    "/home/max/cloud/Dropbox/produce/arch_setup_secrets/login_password_hash"
-)
+SECRET_RELATIVE_PATH = Path("secrets/login_password_hash")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MAIN_CHECKOUT = Path("/home/max/cloud/Dropbox/produce/arch_setup")
+# Where change_password.py writes; build.py reads the first one that exists.
+SYNCED_HASH_PATH = PROJECT_ROOT / SECRET_RELATIVE_PATH
+SYNCED_HASH_PATHS = (SYNCED_HASH_PATH, MAIN_CHECKOUT / SECRET_RELATIVE_PATH)
 SHADOW_PATH = Path("/etc/shadow")
 
 # crypt(3) output: "$id$...", base64-like characters only. Anything else
@@ -33,28 +38,28 @@ def is_valid_hash(text: str) -> bool:
 
 def login_password_hash(mode: str, username: str) -> str:
     """Return the crypt(3) hash to give ``username`` in the new system."""
+    synced = read_synced_hash()
+    if synced:
+        return synced
     if mode == "update":
-        synced = read_synced_hash()
         current = read_shadow_hash(username)
-        if synced:
-            if current and current != synced:
-                logger.info("Login password: taking the new hash from %s", SYNCED_HASH_PATH)
-            return synced
         if current:
             return current
-        print(f"No usable password hash for {username} in {SYNCED_HASH_PATH} or {SHADOW_PATH}.")
+        print(f"No usable password hash for {username} in {SECRET_RELATIVE_PATH} or {SHADOW_PATH}.")
     return hash_password(prompt_password(username))
 
 
 def read_synced_hash() -> str | None:
-    """Return the hash in ``SYNCED_HASH_PATH``, or None if absent or invalid."""
-    try:
-        text = SYNCED_HASH_PATH.read_text().strip()
-    except FileNotFoundError:
-        return None
-    if is_valid_hash(text):
-        return text
-    logger.warning("Ignoring %s: not a password hash", SYNCED_HASH_PATH)
+    """Return the first valid hash in ``SYNCED_HASH_PATHS``, or None."""
+    for path in SYNCED_HASH_PATHS:
+        try:
+            text = path.read_text().strip()
+        except FileNotFoundError:
+            continue
+        if is_valid_hash(text):
+            logger.info("Login password: hash from %s", path)
+            return text
+        logger.warning("Ignoring %s: not a password hash", path)
     return None
 
 

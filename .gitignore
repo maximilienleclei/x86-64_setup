@@ -18,4 +18,5 @@ trash/
 temp/
 .sync*
 .nextcloudsync*
-.claude/
+.claude/# Login password hash (change_password.py): synced by Dropbox, never committed.
+secrets/
