@@ -105,6 +105,7 @@ live USB by `flash_iso.sh`:
 | `secrets/login_password_hash` | yescrypt hash, used for the login password |
 | `secrets/disk_password/<host>.enc` | the password, encrypted for that machine only |
 | `secrets/machine_keys/<host>.pem` | each machine's public key |
+| `secrets/password_changed` | when and on which machine it was last changed |
 
 Each machine also keeps, in the root-only persisted
 `/var/lib/arch-setup-disk-password`, its private key and a key file that lets
@@ -114,7 +115,10 @@ Change it:
 
 1. `sudo python change_password.py` on any machine. It asks for the new
    password and applies it there right away (login now, disk at next boot).
-2. Each other machine takes it at its next `sudo python build.py update`.
+2. Each other machine takes it at its next `sudo python build.py update`,
+   which first asks `Apply it to this machine? [y/N]`. Answer `y` only if you
+   made that change: anyone with access to your Dropbox could plant one.
+   Without an answer (no terminal), the machine keeps its password.
 
 `build.py install` asks for the password once, before erasing anything, and
 uses it for the disk and the login. With `secrets/` on the live USB it must

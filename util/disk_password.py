@@ -11,6 +11,11 @@ key file in a LUKS key slot of its own. It lives with the machine's private
 key in ``STATE_DIR``, a root-only persisted directory inside the encrypted
 disk.
 
+Anyone who can write to Dropbox could plant a password of their own, so
+``build.py update`` applies a changed password only after you confirm it
+(``update_password``). ``change_password.py`` records when and where it ran
+(``secrets/password_changed``) for that question.
+
 Order of a change, so that a failure never leaves the disk without a working
 password: back up the header, add the new password, check it, and only then
 remove the old password slots. The key-file slot is never removed.
@@ -57,6 +62,22 @@ def public_key_path(host: str) -> Path:
 
 def encrypted_password_path(host: str) -> Path:
     return SECRETS_DIR / "disk_password" / f"{host}.enc"
+
+
+def change_note_path() -> Path:
+    return SECRETS_DIR / "password_changed"
+
+
+def write_change_note(host: str) -> None:
+    """Record when and on which machine the password was changed."""
+    _write_synced(change_note_path(), f"{datetime.now():%Y-%m-%d %H:%M} from {host}\n".encode())
+
+
+def read_change_note() -> str:
+    try:
+        return change_note_path().read_text().strip()
+    except FileNotFoundError:
+        return "at an unknown date"
 
 
 def registered_hosts() -> list[str]:
@@ -229,22 +250,69 @@ def set_disk_password(device: str, password: str) -> bool:
     return True
 
 
-# --- Entry point for build.py ----------------------------------------------
+# --- Entry points ------------------------------------------------------------
 
 def sync_disk_password(device: str, host: str) -> None:
-    """Give ``device`` the synced password, if this machine can read it."""
+    """Give ``device`` the synced password, if this machine can read it.
+
+    No question asked: used by ``change_password.py setup``, where you just
+    typed the password.
+    """
+    password = _pending_disk_password(device, host, login_password.read_synced_hash())
+    if password is None:
+        logger.info("Disk password: nothing to change")
+        return
+    set_disk_password(device, password)
+    logger.info("Disk password updated; the next boot asks for the new one")
+
+
+def update_password(device: str, host: str, username: str) -> str:
+    """Return the login hash for ``build.py update``; maybe change the disk.
+
+    A synced password that differs from this machine's is applied (login hash
+    and disk) only if you confirm it. Declining, or no terminal to answer
+    on, keeps this machine's current password.
+    """
+    synced = login_password.read_synced_hash()
+    current = login_password.read_shadow_hash(username)
+    if not synced or not current:
+        return login_password.login_password_hash("update", username)
+
+    disk_password = _pending_disk_password(device, host, synced)
+    if synced == current and disk_password is None:
+        return current
+    if not _confirm(f"The password was changed {read_change_note()}. "
+                    "Apply it to this machine? [y/N] "):
+        logger.warning("Password change not applied; this machine keeps its password")
+        return current
+    if disk_password is not None:
+        try:
+            set_disk_password(device, disk_password)
+            logger.info("Disk password updated; the next boot asks for the new one")
+        except DiskPasswordError as error:
+            logger.warning("Disk password not changed: %s", error)
+    return synced
+
+
+def _pending_disk_password(device: str, host: str, synced_hash: str | None) -> str | None:
+    """Return the synced password if the disk should take it, else None."""
     if not is_set_up():
         logger.info("Disk password sync not set up here: sudo python change_password.py setup")
-        return
+        return None
     password = decrypt_password(host)
     if password is None:
         logger.warning("No readable %s; disk password unchanged", encrypted_password_path(host))
-        return
-    synced_hash = login_password.read_synced_hash()
+        return None
     if not synced_hash or not login_password.verify_password(password, synced_hash):
         logger.warning("Encrypted password does not match the synced hash; disk password unchanged")
-        return
-    if set_disk_password(device, password):
-        logger.info("Disk password updated; the next boot asks for the new one")
-    else:
-        logger.info("Disk password already up to date")
+        return None
+    if accepts(device, password):
+        return None
+    return password
+
+
+def _confirm(question: str) -> bool:
+    try:
+        return input(question).strip().lower() in ("y", "yes")
+    except EOFError:
+        return False

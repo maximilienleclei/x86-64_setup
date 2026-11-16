@@ -6,7 +6,7 @@
 A new password goes to ``secrets/`` (git-ignored, synced by Dropbox): its hash
 for the login, and the password itself encrypted for each set-up machine for
 the disk. It applies here right away; the other machines take it at their
-next ``sudo python build.py update``. See "Change the password" in
+next ``sudo python build.py update``, which asks you to confirm it. See "Change the password" in
 docs/RECIPES.md.
 """
 
@@ -34,6 +34,7 @@ def change(host: str, device: str) -> None:
     login_password.write_synced_hash(login_password.hash_password(password))
     hosts = disk_password.registered_hosts()
     disk_password.encrypt_password(password, hosts)
+    disk_password.write_change_note(host)
 
     subprocess.run(
         ["chpasswd", "--encrypted"],
