@@ -24,7 +24,7 @@ from play.config import (
     get_install_locations,
 )
 from play.emulator import (
-    is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
+    RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
 )
 from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
@@ -32,6 +32,7 @@ from save.session import SyncState, ConflictInfo
 
 from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
+from .interface.retroarch import RetroarchSavesService
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
 from .widget.ludusavi_status import STATUS_STYLES
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
         # Services
         self.art_service = ArtService(self)
         self.saves_service = SavesService(self)
+        self.retroarch_saves = RetroarchSavesService(self)
         self.navigation = NavigationManager(self)
         # Games run as child processes; the interface stays open meanwhile
         self.game_runner = GameRunner(self)
@@ -247,6 +249,7 @@ class MainWindow(QMainWindow):
         self.storage_service.finished.connect(lambda *_: self._refresh_play_button())
 
         # Saves service
+        self.retroarch_saves.loaded.connect(self.game_detail.backup_section.set_retroarch_files)
         self.saves_service.backup_finished.connect(self._on_save_job_finished)
         self.saves_service.restore_finished.connect(self._on_save_job_finished)
 
@@ -354,6 +357,11 @@ class MainWindow(QMainWindow):
         from files that are only partly there."""
         self._conflict_info = None
         self._restore_deferred = False
+        self.retroarch_saves.clear()
+        if game.system in RETROARCH_CORES:
+            self.game_detail.backup_section.set_retroarch_loading()
+            self.retroarch_saves.load(game, get_install_locations(game.normalized_title))
+            return
         if not self._tracks_saves(game):
             self.game_detail.backup_section.set_history([])
             self.game_detail.set_ludusavi_status(LudusaviStatus.NO_BACKUP)
@@ -509,6 +517,8 @@ class MainWindow(QMainWindow):
         self._update_frame_pacer()
         self._refresh_play_button()
         self._post_game_backup()
+        if self._selected_game and self._selected_game.system in RETROARCH_CORES:
+            self._load_save_status(self._selected_game)
         # Back to the interface (the compositor may not let it take focus)
         self.raise_()
         self.activateWindow()
@@ -629,6 +639,7 @@ class MainWindow(QMainWindow):
             self._dropbox_poller.stop()
         if hasattr(self, "install_watcher"):
             self.install_watcher.stop()
+        self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()
         self.saves_service.cancel_all()
         super().closeEvent(event)

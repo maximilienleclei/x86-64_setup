@@ -12,6 +12,7 @@ HOME = Path.home()
 # --- The play/digital folder in Dropbox (this repo is a subfolder of it) ---
 DIGITAL = HOME / "cloud/Dropbox/consume/play/digital"
 GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
+RETROARCH_SAVES = DIGITAL / "self/RetroArch"  # Live emulator saves and states, synced by Dropbox
 SAVE_BACKUPS = DIGITAL / "self/Ludusavi"   # Save backups + their sessions (save/)
 DROPBOX_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
 

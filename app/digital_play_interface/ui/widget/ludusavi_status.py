@@ -61,6 +61,35 @@ class BackupSection(InfoTable):
         self._history: list[tuple[str, str]] = []
         self._update_display()
 
+    def set_retroarch_loading(self):
+        self._history = []
+        self._status = LudusaviStatus.NO_BACKUP
+        self._set_file_rows([("", "Loading saves…", "RetroArch saves and states in Dropbox")])
+
+    def set_retroarch_files(self, files):
+        """Live files, not backup events; full filenames are available on hover."""
+        if files is None:
+            rows = [("", "Unavailable", "Could not read RetroArch saves and states")]
+        elif not files:
+            rows = [("", "No saves/states", "No matching per-ROM files in RetroArch's Dropbox folders. "
+                     "Shared memory cards and emulator-internal saves are not listed.")]
+        else:
+            rows = [(datetime.fromtimestamp(f.modified).strftime("%b %d %H:%M"),
+                     f.label, str(f.path)) for f in files[:self.MAX_ROWS]]
+        self._set_file_rows(rows)
+
+    def _set_file_rows(self, rows):
+        self.setRowCount(len(rows))
+        for row, (when, label, tooltip) in enumerate(rows):
+            for column, text in enumerate((when, label)):
+                item = QTableWidgetItem(text)
+                item.setForeground(QColor(TEXT_SECONDARY if column == 0 else TEXT))
+                item.setToolTip(tooltip)
+                if column == 0:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.setItem(row, column, item)
+        self.rows_changed()
+
     def set_history(self, history: list[tuple[str, str]]):
         """Load history from storage. Entries are (iso_timestamp, status_text), oldest first."""
         self._history = list(history)
@@ -93,6 +122,7 @@ class BackupSection(InfoTable):
 
         rows = rows[:self.MAX_ROWS]
         if not rows:
+            self.clearContents()
             self.set_empty_row()
             self.rows_changed()
             return
