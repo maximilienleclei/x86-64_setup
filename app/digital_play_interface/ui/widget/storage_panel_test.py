@@ -200,3 +200,14 @@ def test_real_mouse_hover_and_entering(app, setup):
     assert t._hover_row == 1
     panel.set_focused(True)               # Navigated in: first usable row, no extra press
     assert panel.selected_row() == 0
+
+
+def test_red_game_only_keeps_dropbox_and_sd_rows(app, setup):
+    panel, service, a, b = setup
+    locs = [Location("D", "dropbox", a, a), Location("N", "nvme", b, b), Location("S", "sd", a, a)]
+    panel._locations = locs
+    panel._build_rows()
+    panel.game = Game(id=2, title="StarCraft", normalized_title="starcraft", system="Windows", source="Battle.net")
+    assert [panel._can_use(loc) for loc in locs] == [True, False, True]
+    panel.game = Game(id=3, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
+    assert all(panel._can_use(loc) for loc in locs)

@@ -194,6 +194,8 @@ class _Nav(Enum):
 READ_SPEED_ORDER = ["nvme", "main", "dropbox", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
 
 
+_WINDOWS_ONLY_STORAGES = {"dropbox", "sd"}  # Where games that don't run here may be kept
+
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
 
 
@@ -346,8 +348,15 @@ class StoragePanel(QWidget):
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
         return rows[0].row() if rows else -1  # -1: none (nothing is selected until the user picks a row)
 
+    def _can_use(self, loc: "storage.Location") -> bool:
+        """Usable for this game: games that don't run here (red in the sidebar) are
+        kept like emulated ones, on Dropbox and the SD card only."""
+        if self.game is not None and self.game.windows_only and loc.storage not in _WINDOWS_ONLY_STORAGES:
+            return False
+        return loc.usable
+
     def _selectable(self, row: int) -> bool:
-        return 0 <= row < len(self._locations) and self._locations[row].usable
+        return 0 <= row < len(self._locations) and self._can_use(self._locations[row])
 
     def _select(self, row: int):
         if self._selectable(row):
@@ -376,12 +385,12 @@ class StoragePanel(QWidget):
             self._show_space(row, loc, space)
             name = self.table.item(row, StorageTable.NAME)
             # Greyed out: unplugged, or (space shown only) can't hold this platform
-            name.setForeground(QColor(TEXT if loc.usable else TEXT_SECONDARY))
+            name.setForeground(QColor(TEXT if self._can_use(loc) else TEXT_SECONDARY))
             # ...and neither clickable nor selectable
             for col in range(self.table.columnCount()):
                 item = self.table.item(row, col)
                 if item is not None:
-                    item.setFlags(item.flags() | _SELECTABLE if loc.usable else item.flags() & ~_SELECTABLE)
+                    item.setFlags(item.flags() | _SELECTABLE if self._can_use(loc) else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
             size.setText(self._size_text(copy) if copy is not None else "")
         self._measure([c for c in self._copies.values() if c not in self._sizes])
@@ -445,19 +454,19 @@ class StoragePanel(QWidget):
         specs: list[tuple[str, callable, bool]] = []
         if self._pick:
             op, src = self._pick
-            valid = loc is not None and loc.usable and copy is None
+            valid = loc is not None and self._can_use(loc) and copy is None
             specs = [("Copy Here" if op == "copy" else "Move Here", self._run_pick, valid),
                      ("Cancel", self._end_pick, True)]
         elif self._installable() and not self._copies:
             # With the game's own account (games.tsv); Log In: once per account
-            specs = [("Install", self._install, bool(loc and loc.usable)),
+            specs = [("Install", self._install, bool(loc and self._can_use(loc))),
                      (f"Log In: {self.game.steam_account}", self._log_in, True)]  # Fits half the row
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
             there = copy is not None
             # On a row without the game, copying (or moving, when it's in one place only)
             # takes it straight from where it is (copy: the fastest source)
-            free = loc is not None and loc.usable and not there and bool(self._copies)
+            free = loc is not None and self._can_use(loc) and not there and bool(self._copies)
             specs = [("Copy To...", self._copy_here if free else lambda: self._start_pick("copy"),
                       free),
                      ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
@@ -514,7 +523,7 @@ class StoragePanel(QWidget):
         self._nav = _Nav.ROWS
         # Start on the first place it could go
         for row, loc in enumerate(self._locations):
-            if loc.usable and row not in self._copies:
+            if self._can_use(loc) and row not in self._copies:
                 self._select(row)
                 break
         self._rebuild_actions()
