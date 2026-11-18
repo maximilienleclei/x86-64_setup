@@ -4,8 +4,9 @@ import logging
 import os
 import signal
 import subprocess
+from pathlib import Path
 
-from .config import get_config
+from .config import game_folder_of, get_config, get_install_locations
 
 log = logging.getLogger("play.launch")
 
@@ -15,7 +16,11 @@ def game_command(normalized_title: str) -> str:
     config = get_config(normalized_title)
     if not config:
         raise ValueError("Game not configured")
-    return config.get_command()
+    folder = None
+    if config.executable_path:
+        installs = [path for _, path in get_install_locations(normalized_title)]
+        folder = game_folder_of(Path(config.executable_path), installs)
+    return config.get_command(folder)
 
 
 def start(command: str) -> subprocess.Popen:

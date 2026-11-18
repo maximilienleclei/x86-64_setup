@@ -83,7 +83,7 @@ digital_play_interface/
 │   ├── registry.py                      # Builds games from games.tsv, ranks looked up in merge.json (Game.name = games.tsv name, Game.title/normalized_title = merge.json identity for saves/prefixes/launch config; dropped sources, curr_rank -1, stay in rankings but not in source_ids/source_count/best_rank)
 │   └── registry_test.py
 ├── play/                                # Game launching and process management
-│   ├── config.py                        # Launch config for Steam/Proton/custom (supports UMU_ID bypass; every path in a command shell-quoted; launch.json written atomically); is_installed(), install_storages(), games_at() (the games a folder holds)
+│   ├── config.py                        # Launch config for Steam/Proton (umu, sandboxed)/custom ( every path in a command shell-quoted; launch.json written atomically); is_installed(), install_storages(), games_at() (the games a folder holds)
 │   ├── config_test.py
 │   ├── launch.py                        # Starts a game's shell command as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
 │   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via arch_setup's arch-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
@@ -140,9 +140,9 @@ digital_play_interface/
 ## Launching
 
 ### Key Proton commands
-- Always use `waitforexitandrun` (not `run`) to trigger protonfixes
-- Always pass `SteamAppId=APPID SteamGameId=APPID`
-- In launch config: `"skip_steam_wrapper": true` adds `UMU_ID=umu-APPID` (skips Proton's steam.exe wrapper)
+- Proton runs without the Steam client, through umu-launcher in arch_setup's sandbox (app/Proton.sh): `cd <exe folder> && PROTONPATH=<build> WINEPREFIX=<prefix> GAMEID=umu-APPID arch-setup-umu <game folder> ./game.exe` (`arch-setup-umu-online` when the config isn't offline)
+- Everything Proton is in ~/app/Proton (the sandbox's home): version/ (Proton builds, e.g. GE-Proton), prefix/<Game.title>, umu's runtime (downloaded on its first, online, run)
+- The sandbox sees only the game's folder (its scanned install folder, else steamapps/common/<game>, else the exe's folder; `game_folder_of()`), read-write
 
 ### Install detection
 - Kept up to date live (ui/interface/install_watch.py): adding/removing/renaming a game folder by hand, or plugging a drive in/out, shows up within about a second

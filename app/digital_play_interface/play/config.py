@@ -2,11 +2,12 @@
 
 import json
 import shlex
+import shutil
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, PROTON_DIRS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
+from paths import HOME, PROTON_DIRS, PROTON_VERSIONS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
 
 
 def _expand(path: str | None) -> str | None:
@@ -23,6 +24,22 @@ def _contract(path: str | None) -> str | None:
 CONFIG_FILE = Path(__file__).parent / "launch.json"
 
 _q = shlex.quote
+
+# arch_setup's sandboxed umu-launcher (app/Proton.sh): <game folder> <program> [args]
+UMU_OFFLINE = "arch-setup-umu"
+UMU_ONLINE = "arch-setup-umu-online"
+
+
+def game_folder_of(exe: Path, install_folders: list[str] = ()) -> str:
+    """The folder a Proton game may see: the install folder holding its exe (from
+    play.scan), else its steamapps/common/<game> folder, else the exe's folder."""
+    for folder in install_folders:
+        if exe.is_relative_to(folder):
+            return folder
+    for parent in exe.parents:
+        if parent.parent.name == "common" and parent.parent.parent.name == "steamapps":
+            return str(parent)
+    return str(exe.parent)
 
 
 class LaunchType(Enum):
@@ -67,7 +84,9 @@ class LaunchConfig:
                 data[key] = _expand(data[key])
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
-    def get_command(self) -> str:
+    def get_command(self, game_folder: str | None = None) -> str:
+        """The shell command that plays the game. game_folder: the folder a Proton
+        game may see and write to (its install folder; default: game_folder_of())."""
         if self.launch_type == LaunchType.STEAM:
             if not self.steam_app_id:
                 raise ValueError("Steam app ID not set")
@@ -96,22 +115,20 @@ class LaunchConfig:
             exe = _q(f'./{exe_path.name}')
 
             if self.proton_prefix and self.proton_version:
-                wine_prefix = f'WINEPREFIX={_q(self.proton_prefix + "/pfx")}'
+                # umu-launcher runs Proton in the Steam Linux Runtime, no Steam
+                # client; arch_setup's sandbox (app/Proton.sh) shows the game only
+                # its own folder, and no network unless the config is online.
+                wrapper = shutil.which(UMU_ONLINE if not self.offline else UMU_OFFLINE)
+                if not wrapper:
+                    raise ValueError("umu-launcher is not installed (arch_setup: app/Proton.sh)")
                 proton_path = self._find_proton_path()
-                if proton_path:
-                    env = ''
-                    if self.steam_app_id:
-                        env += f'SteamAppId={self.steam_app_id} SteamGameId={self.steam_app_id} '
-                    if self.skip_steam_wrapper:
-                        env += f'UMU_ID=umu-{self.steam_app_id or 0} '
-                    steam_path = self._find_steam_path()
-                    if steam_path:
-                        env += f'STEAM_COMPAT_CLIENT_INSTALL_PATH={_q(steam_path)} '
-                    env += f'STEAM_COMPAT_DATA_PATH={_q(self.proton_prefix)} '
-                    cmd = f'{cd}{env}{_q(proton_path)} waitforexitandrun {exe}'
-                else:
-                    cmd = f'{cd}{wine_prefix} wine {exe}'
-                return self._wrap_offline(f'{cmd}; {wine_prefix} wineserver -k')
+                if not proton_path:
+                    raise ValueError(f"Proton {self.proton_version} not found in {PROTON_VERSIONS}")
+                folder = game_folder or game_folder_of(exe_path)
+                env = (f'PROTONPATH={_q(str(Path(proton_path).parent))} '
+                       f'WINEPREFIX={_q(self.proton_prefix)} '
+                       f'GAMEID=umu-{self.steam_app_id or 0} ')
+                return f'{cd}{env}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}')
 
         elif self.launch_type == LaunchType.CUSTOM:

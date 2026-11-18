@@ -3,6 +3,8 @@
 import json
 import subprocess
 
+import pytest
+
 from play import config
 from play.config import LaunchConfig, LaunchType
 
@@ -24,20 +26,55 @@ def test_executable_command_survives_any_path(tmp_path):
     assert result.stdout.strip() == f"ran in {exe.parent}"
 
 
-def test_proton_command(tmp_path, monkeypatch):
-    """Proton is run with waitforexitandrun, the Steam ids and the prefix (AGENTS.md)."""
+def _proton_game(tmp_path, monkeypatch, **kwargs):
+    """A Proton config whose umu wrappers just print what they were given."""
+    bin_dir = tmp_path / "bin"
+    for name in (config.UMU_OFFLINE, config.UMU_ONLINE):
+        _script(bin_dir / name, name).write_text(
+            f'#!/bin/sh\necho "{name}|$1|$2|$PWD|$PROTONPATH|$WINEPREFIX|$GAMEID"\n')
+    monkeypatch.setattr(config.shutil, "which", lambda name: str(bin_dir / name / name))
     proton = _script(tmp_path / "Proton 1", "proton")
-    proton.write_text('#!/bin/sh\necho "$1|$2|$SteamAppId|$SteamGameId|$UMU_ID|$STEAM_COMPAT_DATA_PATH"\n')
     monkeypatch.setattr(LaunchConfig, "_find_proton_path", lambda self: str(proton))
-    monkeypatch.setattr(LaunchConfig, "_find_steam_path", staticmethod(lambda: None))
-    exe = _script(tmp_path / AWKWARD, "game.exe")
-    prefix = str(tmp_path / AWKWARD / "prefix")
-    cfg = LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=42, executable_path=str(exe), proton_prefix=prefix,
-                       proton_version="Proton 1", offline=False, skip_steam_wrapper=True)
-    command = cfg.get_command()
-    assert command.endswith("wineserver -k")
-    result = subprocess.run(["/bin/sh", "-c", command.rsplit(";", 1)[0]], capture_output=True, text=True)
-    assert result.stdout.strip() == f"waitforexitandrun|./game.exe|42|42|umu-42|{prefix}"
+    exe = _script(tmp_path / AWKWARD / "bin", "game.exe")
+    prefix = str(tmp_path / "prefix" / AWKWARD)
+    cfg = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe), proton_prefix=prefix,
+                       proton_version="Proton 1", **kwargs)
+    return cfg, exe, proton, prefix
+
+
+def _run(command):
+    return subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True).stdout.strip()
+
+
+def test_proton_runs_through_umu_offline(tmp_path, monkeypatch):
+    """umu gets the Proton build's folder, the prefix and the Steam id; the
+    sandbox gets the game's folder, and runs the exe from its own folder."""
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, steam_app_id=42)
+    folder = str(tmp_path / AWKWARD)
+    assert _run(cfg.get_command(folder)) == (
+        f"{config.UMU_OFFLINE}|{folder}|./game.exe|{exe.parent}|{proton.parent}|{prefix}|umu-42")
+
+
+def test_proton_online_and_without_steam_id(tmp_path, monkeypatch):
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, offline=False)
+    assert _run(cfg.get_command()) == (
+        f"{config.UMU_ONLINE}|{exe.parent}|./game.exe|{exe.parent}|{proton.parent}|{prefix}|umu-0")
+
+
+def test_proton_without_umu_says_so(tmp_path, monkeypatch):
+    cfg, *_ = _proton_game(tmp_path, monkeypatch)
+    monkeypatch.setattr(config.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="umu-launcher"):
+        cfg.get_command()
+
+
+def test_game_folder_of(tmp_path):
+    exe = tmp_path / "drive/20250101 Windows/Game/bin/x64/game.exe"
+    assert config.game_folder_of(exe, [str(tmp_path / "other"), str(tmp_path / "drive/20250101 Windows/Game")]) \
+        == str(tmp_path / "drive/20250101 Windows/Game")
+    steam = tmp_path / "lib/steamapps/common/Game/bin/game.exe"
+    assert config.game_folder_of(steam) == str(tmp_path / "lib/steamapps/common/Game")
+    assert config.game_folder_of(exe) == str(exe.parent)
 
 
 def test_offline_wraps_the_whole_command():
