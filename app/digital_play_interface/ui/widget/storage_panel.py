@@ -194,8 +194,6 @@ class _Nav(Enum):
 READ_SPEED_ORDER = ["nvme", "main", "dropbox", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
 
 
-_WINDOWS_ONLY_STORAGES = {"dropbox", "sd"}  # Where games that don't run here may be kept
-
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
 
 
@@ -349,9 +347,9 @@ class StoragePanel(QWidget):
         return rows[0].row() if rows else -1  # -1: none (nothing is selected until the user picks a row)
 
     def _can_use(self, loc: "storage.Location") -> bool:
-        """Usable for this game: games that don't run here (red in the sidebar) are
-        kept like emulated ones, on Dropbox and the SD card only."""
-        if self.game is not None and self.game.windows_only and loc.storage not in _WINDOWS_ONLY_STORAGES:
+        """Usable for this game: none of the rows for games that don't run here (red in
+        the sidebar): all greyed out, unhoverable and unselectable."""
+        if self.game is not None and self.game.windows_only:
             return False
         return loc.usable
 
