@@ -314,6 +314,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             'XDG_CACHE_HOME="$CLAUDE_XDG_CACHE_HOME"',
         ):
             self.assertIn(setting, wrapper)
+        self.assertIn('BROWSER=/usr/local/bin/arch-setup-claude-browser', wrapper)
         self.assertNotIn('HOST_XDG_CONFIG_HOME', wrapper)
         self.assertNotIn('HOST_XDG_DATA_HOME', wrapper)
 

@@ -83,7 +83,16 @@ APPS: tuple[App, ...] = (
     ),
     # Claude Code and Codex are installed by their upstream installers into
     # ~/app/claude and ~/app/codex (step/ne_setup_app_data.py).
-    App("claude", wrappers={"claude": "app/claude.sh"}, app_home=False),
+    # Sign-in links open in the user's normal Brave profile: Claude's private
+    # XDG directories hide the default-browser setting from xdg-open.
+    App(
+        "claude",
+        wrappers={
+            "claude": "app/claude.sh",
+            "arch-setup-claude-browser": "app/DropboxBrowser.sh",
+        },
+        app_home=False,
+    ),
     App("codex", wrappers={"codex": "app/codex.sh"}, app_home=False),
     # Dropbox runs with ~/app/Dropbox as its home; sign-in links open in the
     # user's normal Brave profile through the second command.

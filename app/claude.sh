@@ -19,9 +19,10 @@ if [ ! -x "$CLAUDE_BIN" ]; then
 fi
 
 # Claude keeps its settings, credentials, cache, and state in its private
-# application home. Desktop URL handling uses the normal system directories
-# through xdg-open rather than sharing the user's writable XDG directories.
+# application home. Those private XDG directories hide the default-browser
+# setting from xdg-open, so login links go to Brave through $BROWSER.
 exec env \
+    BROWSER=/usr/local/bin/arch-setup-claude-browser \
     HOME="$CLAUDE_HOME" \
     XDG_CONFIG_HOME="$CLAUDE_XDG_CONFIG_HOME" \
     XDG_DATA_HOME="$CLAUDE_XDG_DATA_HOME" \
