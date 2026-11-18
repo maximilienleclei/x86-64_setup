@@ -204,10 +204,18 @@ def test_real_mouse_hover_and_entering(app, setup):
 
 def test_red_game_has_every_row_greyed_out(app, setup):
     panel, service, a, b = setup
-    locs = [Location("D", "dropbox", a, a), Location("N", "nvme", b, b), Location("S", "sd", a, a)]
+    panel.game = Game(id=2, title="StarCraft", normalized_title="starcraft", system="Windows", source="Battle.net")
+    assert [panel._can_use(r) for r in range(2)] == [False, False]
+    panel.game = Game(id=3, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
+    assert [panel._can_use(r) for r in range(2)] == [True, True]
+
+
+def test_dropbox_row_greyed_out_unless_the_game_is_there(app, setup):
+    panel, service, a, b = setup
+    locs = [Location("D", "dropbox", a, a), Location("B", "hdd", b, b)]
     panel._locations = locs
     panel._build_rows()
-    panel.game = Game(id=2, title="StarCraft", normalized_title="starcraft", system="Windows", source="Battle.net")
-    assert [panel._can_use(loc) for loc in locs] == [False, False, False]
-    panel.game = Game(id=3, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
-    assert all(panel._can_use(loc) for loc in locs)
+    panel._copies = {}
+    assert [panel._can_use(r) for r in range(2)] == [False, True]
+    panel._copies = {0: a / "Game"}
+    assert [panel._can_use(r) for r in range(2)] == [True, True]
