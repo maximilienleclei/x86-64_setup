@@ -181,3 +181,18 @@ def test_hover_lights_the_whole_row(app, setup):
     t._set_hover_row(-1)
     img = t.viewport().grab().toImage()
     assert img.pixelColor(1, t.rowViewportPosition(1) + 1).name() != "#3e3e3e"
+
+
+def test_real_mouse_hover_and_entering(app, setup):
+    from PyQt6.QtCore import QEvent, QPoint, QPointF
+    from PyQt6.QtGui import QMouseEvent
+    panel, service, a, b = setup
+    t = panel.table
+    assert panel.selected_row() == -1
+    pos = QPoint(10, t.rowViewportPosition(1) + 3)
+    move = QMouseEvent(QEvent.Type.MouseMove, QPointF(pos), t.viewport().mapToGlobal(QPointF(pos)),
+                       Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    app.sendEvent(t.viewport(), move)
+    assert t._hover_row == 1
+    panel.set_focused(True)               # Navigated in: first usable row, no extra press
+    assert panel.selected_row() == 0

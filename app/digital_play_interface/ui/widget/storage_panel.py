@@ -136,6 +136,7 @@ class StorageTable(InfoTable):
         super().__init__(widths, parent)
         self._hover_row = -1
         self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)  # Moves without a button reach mouseMoveEvent
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._row_height = ROW_HEIGHT
@@ -644,7 +645,11 @@ class StoragePanel(QWidget):
         return self.isVisible() and self.game is not None
 
     def set_focused(self, focused: bool):
+        arriving = focused and not self._focused
         self._focused = focused
+        if arriving and self.selected_row() < 0 and self._nav == _Nav.ROWS:
+            # Navigated in (nothing is picked by default): on the first usable row
+            self._select(next((r for r in range(len(self._locations)) if self._selectable(r)), -1))
         if not focused:
             self._reset_confirm()
             self._nav = _Nav.ROWS
