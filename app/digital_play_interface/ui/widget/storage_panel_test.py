@@ -6,6 +6,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 from library.registry import Game
@@ -147,3 +148,14 @@ def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
     delete.click()
     _wait(app, service)
     assert not (a / "Game").exists()
+
+
+def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
+    panel, service, a, b = setup
+    monkeypatch.setattr(Location, "usable", property(lambda self: self.name == "A"))
+    panel.refresh()
+    panel._on_cell_clicked(1, 0)
+    assert panel.selected_row() == 0
+    assert not panel.table.item(1, 0).flags() & Qt.ItemFlag.ItemIsSelectable
+    panel.nav_down()
+    assert panel.selected_row() == 0

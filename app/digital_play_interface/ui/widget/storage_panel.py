@@ -154,6 +154,9 @@ class _Nav(Enum):
 READ_SPEED_ORDER = ["nvme", "main", "dropbox", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
 
 
+_SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+
+
 class StoragePanel(QWidget):
     """See the module docstring. set_service() before use; set_game() per page."""
 
@@ -304,8 +307,11 @@ class StoragePanel(QWidget):
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
         return rows[0].row() if rows else 0
 
+    def _selectable(self, row: int) -> bool:
+        return 0 <= row < len(self._locations) and self._locations[row].usable
+
     def _select(self, row: int):
-        if 0 <= row < self.table.rowCount():
+        if self._selectable(row):
             self.table.selectRow(row)
             self.table.scrollToItem(self.table.item(row, 0))
             # Again once the layout has settled (the table may just have been resized)
@@ -331,6 +337,11 @@ class StoragePanel(QWidget):
             name = self.table.item(row, StorageTable.NAME)
             # Greyed out: unplugged, or (space shown only) can't hold this platform
             name.setForeground(QColor(TEXT if loc.usable else TEXT_SECONDARY))
+            # ...and neither clickable nor selectable
+            for col in range(self.table.columnCount()):
+                item = self.table.item(row, col)
+                if item is not None:
+                    item.setFlags(item.flags() | _SELECTABLE if loc.usable else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
             size.setText(self._size_text(copy) if copy is not None else "")
         self._measure([c for c in self._copies.values() if c not in self._sizes])
@@ -645,17 +656,18 @@ class StoragePanel(QWidget):
         if self._nav == _Nav.ACTIONS:
             self._set_nav(_Nav.ROWS)
             return True
-        row = self.selected_row()
-        if row == 0:
+        row = next((r for r in range(self.selected_row() - 1, -1, -1) if self._selectable(r)), None)
+        if row is None:
             return False
-        self._select(row - 1)
+        self._select(row)
         return True
 
     def nav_down(self) -> bool:
         if self._nav == _Nav.ROWS:
-            row = self.selected_row()
-            if row < self.table.rowCount() - 1:
-                self._select(row + 1)
+            row = next((r for r in range(self.selected_row() + 1, self.table.rowCount())
+                        if self._selectable(r)), None)
+            if row is not None:
+                self._select(row)
             elif self._enabled_buttons():
                 self._set_nav(_Nav.ACTIONS)
             elif self._job_focusable():
