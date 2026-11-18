@@ -51,6 +51,7 @@ SPACING = 6        # Between the table, the buttons and the job line (= BUTTON_S
 ROW_HEIGHT = 20  # 8 locations + the button row fit under the series row at 720p
 MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
+DIMMED_BAR_OPACITY = 0.35  # A greyed-out row's space bar
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
@@ -99,12 +100,13 @@ def _bridge() -> _SizeBridge:
 
 
 class SpaceBar(QWidget):
-    """How full a drive is, in its storage colour (empty: unplugged)."""
+    """How full a drive is, in its storage colour (empty: unplugged; faded: a greyed-out row)."""
 
     def __init__(self, color: str, parent=None):
         super().__init__(parent)
         self._color = QColor(color or TEXT_SECONDARY)
         self._fraction: float | None = None
+        self._dimmed = False
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # Clicks select the row
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)  # The row's colour shows through
 
@@ -112,10 +114,17 @@ class SpaceBar(QWidget):
         self._fraction = fraction
         self.update()
 
+    def set_dimmed(self, dimmed: bool):
+        if dimmed != self._dimmed:
+            self._dimmed = dimmed
+            self.update()
+
     def paintEvent(self, event):
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setPen(Qt.PenStyle.NoPen)
+            if self._dimmed:
+                p.setOpacity(DIMMED_BAR_OPACITY)
             rect = QRectF(4, (self.height() - BAR_HEIGHT) / 2, self.width() - 8, BAR_HEIGHT)
             p.setBrush(QColor(255, 255, 255, 30))
             p.drawRoundedRect(rect, 3, 3)
@@ -386,7 +395,7 @@ class StoragePanel(QWidget):
             space = storage.space(loc)
             self._show_space(row, loc, space)
             name = self.table.item(row, StorageTable.NAME)
-            # Greyed out: unplugged, or (space shown only) can't hold this platform
+            # Greyed out (name, bar, free space, size): unplugged, or (space shown only) can't hold this platform
             name.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
             # ...and neither clickable nor selectable
             for col in range(self.table.columnCount()):
@@ -395,6 +404,7 @@ class StoragePanel(QWidget):
                     item.setFlags(item.flags() | _SELECTABLE if self._can_use(row) else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
             size.setText(self._size_text(copy) if copy is not None else "")
+            size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for c in self._copies.values() if c not in self._sizes])
         self._rebuild_actions()
         self._show_job()
@@ -402,6 +412,8 @@ class StoragePanel(QWidget):
     def _show_space(self, row: int, loc: "storage.Location", space: "storage.Space | None"):
         """The bar and free-space text of a row."""
         free = self.table.item(row, StorageTable.FREE)
+        usable = self._can_use(row)
+        self._bars[row].set_dimmed(not usable)
         unknown = space is None and loc.storage == "dropbox" and loc.available  # Not fetched yet
         if space is None:
             self._bars[row].set_fraction(None)
@@ -410,7 +422,7 @@ class StoragePanel(QWidget):
         else:
             self._bars[row].set_fraction(space.used / space.total if space.total else None)
             free.setText(storage.format_size(space.free))
-            free.setForeground(QColor(TEXT))
+            free.setForeground(QColor(TEXT if usable else TEXT_SECONDARY))
 
     def _fetch_dropbox_space(self):
         """Dropbox's account space, asked off the main thread, at most once a minute."""
