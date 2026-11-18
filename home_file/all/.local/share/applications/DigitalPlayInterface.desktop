@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Digital Play Interface
+Comment=Browse, install and play your digital game library
+Exec=/home/max/cloud/Dropbox/consume/play/digital/interface/run.sh
+Icon=applications-games
+Terminal=false
+StartupNotify=false
+Categories=Game;

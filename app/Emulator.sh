@@ -42,7 +42,7 @@ for device_dir in /dev/dri /dev/input /dev/snd; do
 done
 
 # ROM folders are exposed read-only (as for RetroArch), so games can be
-# launched with a content path (e.g. by the video game interface).
+# launched with a content path (e.g. by the Digital Play Interface).
 content_paths=(
   "/home/max/cloud/Dropbox/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
