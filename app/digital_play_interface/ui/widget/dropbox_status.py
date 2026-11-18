@@ -34,7 +34,7 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
-BORDER_PIXELS = 1  # At the 1280x720 layout; drawn as a whole number of screen pixels
+BORDER_PIXELS = 1  # At the 1280x720 layout, stretched with the page
 PULSE_INTERVAL_MS = 50
 PULSE_MIN = 0.35  # Opacity of the colour at the bottom of a pulse
 
@@ -106,12 +106,13 @@ class DropboxBorder(QWidget):
             # Drawn in screen pixels: ScaledHost stretches the page (1.5x at 1080p),
             # which would make a 1px line 1.5px wide at half-pixel positions: one
             # sharp pixel on some sides, a pixel and a half on others. So the
-            # border's edges go on whole screen pixels (inside the table, which
-            # may itself start half-way into a pixel) and its width is a whole
-            # number of pixels (the screen's scale, rounded: 2 at 1080p and 1440p).
+            # border's outer edges go on whole screen pixels (inside the table,
+            # which may itself start half-way into a pixel), its width staying in
+            # proportion to the screen (1.5px at 1080p: a full pixel and a
+            # half-blended one inside it, the same on every side; 2px at 1440p).
             device = p.deviceTransform()
             scale = min(abs(device.m11()), abs(device.m22()))
-            width = max(1, round(BORDER_PIXELS * scale))
+            width = max(1.0, BORDER_PIXELS * scale)
             r = device.mapRect(QRectF(self.rect()))
             left, top = math.ceil(r.left() - 0.01), math.ceil(r.top() - 0.01)
             right, bottom = math.floor(r.right() + 0.01), math.floor(r.bottom() + 0.01)
