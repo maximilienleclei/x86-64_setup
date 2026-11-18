@@ -126,6 +126,7 @@ class SpaceBar(QWidget):
 class StorageTable(InfoTable):
     """The locations. Selection follows the panel's selected row."""
 
+    HIGHLIGHT = False  # The table itself never lights up, only its rows
     NAME, BAR, FREE, SIZE = range(4)  # Columns: location, space bar, free space, this game's size
 
     def __init__(self, width: int, parent=None):
@@ -140,8 +141,10 @@ class StorageTable(InfoTable):
         self._update_height()
 
     def _style(self) -> str:
-        selected = _SELECTED_LIT if self.lit else _SELECTED
-        return super()._style() + f"QTableWidget::item:selected {{ background-color: {selected}; }}"
+        selected = _SELECTED_LIT if self._focused else _SELECTED
+        return (super()._style()
+                + f"QTableWidget::item:selected {{ background-color: {selected}; }}"
+                + f"QTableWidget::item:hover {{ background-color: {_SELECTED_LIT}; }}")
 
 
 class _Nav(Enum):
