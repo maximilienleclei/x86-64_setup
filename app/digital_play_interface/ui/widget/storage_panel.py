@@ -10,7 +10,8 @@ Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
   game nowhere:   Install  Log In: <account>   (games.tsv "Steam (APPID, account)":
                   steamcmd uses the game's own account; Log In once per account)
-Copy To... / Move To... then asks for the destination: pick a row (A/Enter or
+On a row without the game, Copy To... / Move To... (the latter only when the game is in
+one place) go there directly, from the fastest source. On a row with it, they ask for the destination: pick a row (A/Enter or
 Copy Here / Move Here); B/Escape or Cancel goes back. A running job takes the
 buttons' place (progress bar with what's going on written on it, Cancel Job), then
 its result does for a few seconds: the panel never grows (it fits under the series
@@ -147,6 +148,10 @@ class _Nav(Enum):
     ROWS = 0
     ACTIONS = 1
     JOB = 2
+
+
+# Storages from fastest to slowest to read from (the source of a copy with several to choose from)
+READ_SPEED_ORDER = ["nvme", "main", "dropbox", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
 
 
 class StoragePanel(QWidget):
@@ -399,8 +404,13 @@ class StoragePanel(QWidget):
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
             there = copy is not None
-            specs = [("Copy To...", lambda: self._start_pick("copy"), there),
-                     ("Move To...", lambda: self._start_pick("move"), there),
+            # On a row without the game, copying (or moving, when it's in one place only)
+            # takes it straight from where it is (copy: the fastest source)
+            free = loc is not None and loc.usable and not there and bool(self._copies)
+            specs = [("Copy To...", self._copy_here if free else lambda: self._start_pick("copy"),
+                      there or free),
+                     ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
+                      there or (free and len(self._copies) == 1)),
                      ("Delete", self._delete, there)]
 
         for btn in self._buttons:
@@ -457,6 +467,27 @@ class StoragePanel(QWidget):
                 self._select(row)
                 break
         self._rebuild_actions()
+
+    def _fastest_source(self) -> Path:
+        def speed(row: int) -> int:
+            name = self._locations[row].storage
+            return READ_SPEED_ORDER.index(name) if name in READ_SPEED_ORDER else len(READ_SPEED_ORDER)
+        return self._copies[min(self._copies, key=speed)]
+
+    def _direct(self, op: str, src: Path):
+        row = self.selected_row()
+        loc = self._locations[row]
+        if not loc.usable or row in self._copies or self.service is None:
+            return
+        (self.service.copy if op == "copy" else self.service.move)(self.game, src, loc)
+
+    def _copy_here(self):
+        if self._copies:
+            self._direct("copy", self._fastest_source())
+
+    def _move_here(self):
+        if len(self._copies) == 1:
+            self._direct("move", next(iter(self._copies.values())))
 
     def _end_pick(self):
         """Back to the Copy To... / Move To... that started picking."""
