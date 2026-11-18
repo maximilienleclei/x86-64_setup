@@ -39,7 +39,8 @@ ROOTS = [
 
 # Storage label of each drive, shown as colored squares in the sidebar (in this order)
 STORAGES = {
-    "main": [ROOTS[0], ROOTS[-1]],            # Home + Dropbox content folders, all hosts
+    "main": [ROOTS[0]],                       # Home content folder, all hosts
+    "dropbox": [ROOTS[-1]],                   # Dropbox content folder, all hosts
     "nvme": [MNT / "NVMe_SSD_1000GB"],        # Desktop only
     "ssd240": [MNT / "SATA_SSD_240GB"],       # Desktop only
     "ssd480": [MNT / "SATA_SSD_480GB"],       # Desktop only
