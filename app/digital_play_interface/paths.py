@@ -39,5 +39,6 @@ CACHE_DIR = HOME / ".cache/video_game_interface"
 STATE_DIR = HOME / ".local/state/video_game_interface"
 
 # Dropbox web API credentials (play/storage.py: the account's space, for the storage panel): the
-# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires)
-DROPBOX_TOKEN_FILE = STATE_DIR / "dropbox_token"
+# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires). In the repo
+# folder (gitignored; absolute path so worktrees find it too)
+DROPBOX_TOKEN_FILE = DIGITAL / "interface/dropbox_token"

@@ -3,3 +3,4 @@ art/data
 play/launch_*.json
 save/data/
 venv
+dropbox_token
