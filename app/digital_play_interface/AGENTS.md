@@ -58,7 +58,7 @@ IMPORTANT! Update this file whenever:
 ../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 digital_play_interface/
-├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton prefixes, drives' mount point, cache, state: last played / last shown game, kept across reboots)
+├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton: ~/app/Proton (version/ = Proton builds, prefix/ = one prefix per game), drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
 │   ├── snapshot.py                      # Pictures of the interface in ~200 states, and --compare of two runs: proves a change didn't alter how anything looks

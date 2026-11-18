@@ -174,7 +174,7 @@ class SetupDialog(QDialog):
         self.proton_combo.setCurrentIndex(default_index)
         exe_layout.addRow("Proton:", self.proton_combo)
 
-        prefix_path = f"~/local/proton_prefixes/{self.game.title}"
+        prefix_path = PREFIXES_DIR / self.game.title
         self.prefix_label = QLabel(f"Prefix: {prefix_path}")
         self.prefix_label.setStyleSheet(f"color: {TEXT}; font-size: 11px;")
         self.prefix_label.setVisible(default_index > 0)

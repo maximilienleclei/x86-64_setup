@@ -19,19 +19,17 @@ DROPBOX_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROM
 # --- Games on local drives (play/scan.py lists the drives themselves) ---
 MNT = HOME / "mnt"                          # Where the other drives are mounted
 GAME_STORAGE = HOME / "local/storage"       # Where Setup's file dialog starts
-PROTON_PREFIXES = HOME / "local/proton_prefixes"  # One Proton prefix per game, named after it
+
+# --- Proton, run directly (no Steam client): everything of it in one folder ---
+PROTON = HOME / "app/Proton"
+PROTON_VERSIONS = PROTON / "version"        # One folder per Proton build, each with a `proton` executable
+PROTON_PREFIXES = PROTON / "prefix"         # One Proton prefix per game, named after it (Game.title)
+PROTON_DIRS = [PROTON_VERSIONS]             # Folders holding Proton versions
 
 # --- Steam: installed natively, or sandboxed with its HOME remapped ---
 STEAM_SANDBOX_HOME = HOME / "local/app/Steam"
 STEAM_NATIVE = HOME / ".local/share/Steam"
 STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
-
-# Folders holding Proton versions (each a folder with a `proton` executable)
-PROTON_DIRS = [
-    STEAM_NATIVE / "steamapps" / "common",
-    STEAM_NATIVE / "compatibilitytools.d",
-    Path("/usr/share/steam/compatibilitytools.d"),
-]
 
 # --- This interface's own files outside the repo ---
 CACHE_DIR = HOME / ".cache/digital_play_interface"
