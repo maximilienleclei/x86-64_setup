@@ -169,8 +169,11 @@ def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
 
 
 def test_hover_lights_the_whole_row(app, setup):
+    from ui.theme import DARK_THEME
     panel, service, a, b = setup
     t = panel.table
+    old = app.styleSheet()
+    app.setStyleSheet(DARK_THEME)  # The app's theme styles table items: it hid a row colour set on the items
     panel._select(0)
     t._set_hover_row(1)
     app.processEvents()
@@ -181,6 +184,7 @@ def test_hover_lights_the_whole_row(app, setup):
     t._set_hover_row(-1)
     img = t.viewport().grab().toImage()
     assert img.pixelColor(1, t.rowViewportPosition(1) + 1).name() != "#3e3e3e"
+    app.setStyleSheet(old)
 
 
 def test_real_mouse_hover_and_entering(app, setup):

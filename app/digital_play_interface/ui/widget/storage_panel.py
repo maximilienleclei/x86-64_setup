@@ -31,10 +31,10 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
-from PyQt6.QtGui import QBrush, QColor, QPainter
+from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from library import Game
@@ -55,6 +55,7 @@ BAR_HEIGHT = 6
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
 _SELECTED = "rgb(50, 50, 50)"
 _SELECTED_LIT = "rgb(62, 62, 62)"  # The buttons' hover / focus shade (rgba(64, 64, 64, 0.9) over the dark)
+_HOVER = QColor(62, 62, 62)  # A hovered row: the same shade
 
 _DANGER_STYLE = """
     QPushButton {
@@ -124,6 +125,16 @@ class SpaceBar(QWidget):
                 p.drawRoundedRect(rect, 3, 3)
 
 
+class _HoverDelegate(QStyledItemDelegate):
+    """Paints the storage table's hovered row (unless it's the selected one) under its cells."""
+
+    def paint(self, painter, option, index):
+        table = self.parent()
+        if index.row() == table._hover_row and not option.state & QStyle.StateFlag.State_Selected:
+            painter.fillRect(option.rect, _HOVER)
+        super().paint(painter, option, index)
+
+
 class StorageTable(InfoTable):
     """The locations. Selection follows the panel's selected row."""
 
@@ -135,6 +146,7 @@ class StorageTable(InfoTable):
         widths[self.NAME] = width - sum(widths)  # Location takes the rest
         super().__init__(widths, parent)
         self._hover_row = -1
+        self.setItemDelegate(_HoverDelegate(self))
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)  # Moves without a button reach mouseMoveEvent
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -149,16 +161,16 @@ class StorageTable(InfoTable):
         return (super()._style()
                 + f"QTableWidget::item:selected {{ background-color: {selected}; }}")
 
-    # The hovered row lights up as a whole (the style sheet's :hover is per cell)
+    # The hovered row lights up as a whole (the style sheet's :hover is per cell).
+    # Painted by _HoverDelegate: an item's own background colour is ignored once
+    # a style sheet styles the items (the theme's QTableWidget::item).
 
     def _set_hover_row(self, row: int):
         if row == self._hover_row:
             return
-        for r, brush in ((self._hover_row, QBrush()), (row, QBrush(QColor(62, 62, 62)))):
-            for col in range(self.columnCount()):
-                item = self.item(r, col) if r >= 0 else None
-                if item is not None:
-                    item.setBackground(brush if (r != row or item.flags() & Qt.ItemFlag.ItemIsSelectable) else QBrush())
+        for r in (self._hover_row, row):
+            if r >= 0:
+                self.viewport().update(0, self.rowViewportPosition(r), self.viewport().width(), self.rowHeight(r))
         self._hover_row = row
 
     def mouseMoveEvent(self, event):
