@@ -24,6 +24,7 @@ not picking).
 
 import subprocess
 import threading
+import time
 from enum import Enum
 from pathlib import Path
 
@@ -85,6 +86,7 @@ class _SizeBridge(QObject):
 
 
 _size_bridge: "_SizeBridge | None" = None
+_dropbox_asked = -60.0  # time.monotonic() of the last fetch of Dropbox's space
 
 
 def _bridge() -> _SizeBridge:
@@ -317,16 +319,10 @@ class StoragePanel(QWidget):
             copy = next((c for c in copies if loc.holds and c.parent == loc.path), None)
             if copy is not None:
                 self._copies[row] = copy
+            if loc.storage == "dropbox" and loc.available:
+                self._fetch_dropbox_space()
             space = storage.space(loc)
-            free = self.table.item(row, StorageTable.FREE)
-            if space is None:
-                self._bars[row].set_fraction(None)
-                free.setText("unplugged")
-                free.setForeground(QColor(TEXT_SECONDARY))
-            else:
-                self._bars[row].set_fraction(space.used / space.total if space.total else None)
-                free.setText(storage.format_size(space.free))
-                free.setForeground(QColor(TEXT))
+            self._show_space(row, loc, space)
             name = self.table.item(row, StorageTable.NAME)
             # Greyed out: unplugged, or (space shown only) can't hold this platform
             name.setForeground(QColor(TEXT if loc.usable else TEXT_SECONDARY))
@@ -335,6 +331,31 @@ class StoragePanel(QWidget):
         self._measure([c for c in self._copies.values() if c not in self._sizes])
         self._rebuild_actions()
         self._show_job()
+
+    def _show_space(self, row: int, loc: "storage.Location", space: "storage.Space | None"):
+        """The bar and free-space text of a row."""
+        free = self.table.item(row, StorageTable.FREE)
+        unknown = space is None and loc.storage == "dropbox" and loc.available  # Not fetched yet
+        if space is None:
+            self._bars[row].set_fraction(None)
+            free.setText("?" if unknown else "unplugged")
+            free.setForeground(QColor(TEXT_SECONDARY))
+        else:
+            self._bars[row].set_fraction(space.used / space.total if space.total else None)
+            free.setText(storage.format_size(space.free))
+            free.setForeground(QColor(TEXT))
+
+    def _fetch_dropbox_space(self):
+        """Dropbox's account space, asked off the main thread, at most once a minute."""
+        global _dropbox_asked
+        if time.monotonic() - _dropbox_asked < 60:
+            return
+        _dropbox_asked = time.monotonic()
+
+        def fetch():
+            if storage.fetch_dropbox_space() is not None:
+                _bridge().ready.emit()
+        threading.Thread(target=fetch, daemon=True).start()
 
     def _size_text(self, copy: Path) -> str:
         size = self._sizes.get(copy)
@@ -352,6 +373,9 @@ class StoragePanel(QWidget):
         threading.Thread(target=measure, daemon=True).start()
 
     def _update_sizes(self):
+        for row, loc in enumerate(self._locations):
+            if loc.storage == "dropbox" and loc.available:
+                self._show_space(row, loc, storage.space(loc))
         for row, copy in self._copies.items():
             self.table.item(row, StorageTable.SIZE).setText(self._size_text(copy))
 

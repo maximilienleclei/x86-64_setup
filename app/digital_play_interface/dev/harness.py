@@ -37,7 +37,7 @@ def _stub_side_effects():
     from ui.interface.save import SavesService
     from ui.interface.storage import StorageService
     from ui.widget.storage_panel import StoragePanel
-    from play import scan
+    from play import scan, storage
 
     for name in ("_on_play", "_on_setup", "_on_change_cover"):
         setattr(window.MainWindow, name, lambda self, *args, **kwargs: None)
@@ -48,6 +48,7 @@ def _stub_side_effects():
                  "record_status", "mark_needs_backup", "resolve_conflict"):
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
+    storage.fetch_dropbox_space = lambda: None  # No network
     scan.save_cache = lambda *args, **kwargs: None
     window.LAST_PLAYED_MARKER = TMP / "last_played"
     window.LAST_FOCUSED_MARKER = TMP / "last_focused"

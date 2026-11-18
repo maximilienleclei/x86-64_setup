@@ -221,3 +221,24 @@ def test_every_drive_listed_for_an_emulated_platform(tmp_path, monkeypatch):
     assert [l.holds for l in locs] == [False, True]
     assert locs[0].available and not locs[0].usable and locs[1].usable
     assert storage.space(locs[0]) is not None  # Its space is still shown
+
+
+def test_fetch_dropbox_space(tmp_path, monkeypatch):
+    import io
+    import json
+    import paths
+    token = tmp_path / "token"
+    token.write_text("abc\n")
+    monkeypatch.setattr(paths, "DROPBOX_TOKEN_FILE", token)
+    seen = {}
+
+    def fake_urlopen(req, *args, **kwargs):
+        seen["auth"] = req.get_header("Authorization")
+        return io.BytesIO(json.dumps({"used": 300, "allocation": {".tag": "individual", "allocated": 1000}}).encode())
+    monkeypatch.setattr(storage.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(storage, "_dropbox_space", None)
+    result = storage.fetch_dropbox_space()
+    assert seen["auth"] == "Bearer abc"
+    assert (result.total, result.free) == (1000, 700)
+    token.unlink()  # No credentials: the last value stays
+    assert storage.fetch_dropbox_space() == result

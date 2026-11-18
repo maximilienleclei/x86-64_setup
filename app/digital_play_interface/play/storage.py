@@ -24,11 +24,15 @@ import select
 import shutil
 import signal
 import subprocess
+import json
 import threading
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+import paths
 from play import scan
 
 log = logging.getLogger("play.storage")
@@ -168,10 +172,46 @@ class Space:
         return self.total - self.free
 
 
+_dropbox_space: Space | None = None  # The account's space, from the last fetch
+
+
+def fetch_dropbox_space() -> Space | None:
+    """The Dropbox account's space (allocated, free), asked of the web API: slow, call it
+    off the UI thread. Credentials: paths.DROPBOX_TOKEN_FILE. None if there are none or the
+    network fails (the last known value stays)."""
+    global _dropbox_space
+    try:
+        raw = paths.DROPBOX_TOKEN_FILE.read_text().strip()
+        try:
+            creds = json.loads(raw)
+        except json.JSONDecodeError:
+            creds = None
+        if isinstance(creds, dict):
+            data = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": creds["refresh_token"],
+                                           "client_id": creds["app_key"], "client_secret": creds["app_secret"]}).encode()
+            with urllib.request.urlopen("https://api.dropboxapi.com/oauth2/token", data, timeout=15) as r:
+                token = json.load(r)["access_token"]
+        else:
+            token = raw
+        req = urllib.request.Request("https://api.dropboxapi.com/2/users/get_space_usage", b"null", method="POST",
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            info = json.load(r)
+        allocation = info["allocation"]
+        total = allocation.get("allocated") or (allocation.get("team") or {}).get("allocated") or 0
+        _dropbox_space = Space(total, max(total - info["used"], 0))
+    except (OSError, ValueError, KeyError) as e:
+        log.warning(f"Dropbox space unavailable: {e}")
+    return _dropbox_space
+
+
 def space(loc: Location) -> Space | None:
-    """Disk space of a location's drive (None if unplugged)."""
+    """Disk space of a location's drive (None if unplugged); Dropbox's own: its account's
+    space as last fetched (None until then; see fetch_dropbox_space)."""
     if not loc.available:
         return None
+    if loc.storage == "dropbox":
+        return _dropbox_space
     try:
         usage = shutil.disk_usage(loc.path if loc.path.is_dir() else loc.root)
     except OSError:
