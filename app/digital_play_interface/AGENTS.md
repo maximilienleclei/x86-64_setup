@@ -55,7 +55,7 @@ IMPORTANT! Update this file whenever:
 ## Codebase Tree
 
 ```
-../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
+../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 digital_play_interface/
 ├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton prefixes, drives' mount point, cache, state: last played / last shown game, kept across reboots)

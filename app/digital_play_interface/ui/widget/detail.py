@@ -323,7 +323,7 @@ class GameDetail(QScrollArea):
         self.play_btn.show()
         self.setup_btn.show()
         # Only Windows games are set up by hand; emulated ones Play straight away.
-        # games.tsv "Windows Steam" games don't run here: no Setup (nor Play)
+        # games.tsv "Windows Steam" and "Battle.net" games don't run here: no Setup (nor Play)
         self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
         # Where it is / install / copy / move: every game with a platform folder
         # (not Web Browser ones)

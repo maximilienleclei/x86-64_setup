@@ -77,9 +77,9 @@ class Game:
 
     @property
     def windows_only(self) -> bool:
-        """games.tsv Source "Windows Steam (APPID)": doesn't run here (shown red,
-        Play and Setup greyed out)."""
-        return self.source.startswith("Windows Steam")
+        """games.tsv Source "Windows Steam (APPID)" or "Battle.net": doesn't run here
+        (shown red, Play and Setup greyed out)."""
+        return self.source.startswith(("Windows Steam", "Battle.net"))
 
     @property
     def live_rankings(self) -> list[Ranking]:
