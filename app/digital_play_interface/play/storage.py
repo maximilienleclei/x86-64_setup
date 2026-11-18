@@ -140,7 +140,7 @@ def _location_name(root: Path) -> str:
 
 
 def locations(platform: str = scan.WINDOWS) -> list[Location]:
-    """Every scan root, in play.scan.ROOTS order, as a place for a platform's games:
+    """Every scan root, in play.scan.STORAGES order (as the sidebar's squares), as a place for a platform's games:
     its folder of that platform, or (holds False) the root itself, listed for its
     disk space only, when it can't hold that platform (e.g. a Windows-only drive
     for an emulated game). Unplugged drives included (greyed out)."""
@@ -151,6 +151,8 @@ def locations(platform: str = scan.WINDOWS) -> list[Location]:
         if folder is None and root.is_relative_to(scan.MNT) and not root.is_dir():
             holds = True  # Unplugged drive: can't tell
         result.append(Location(_location_name(root), scan.storage_of(root) or "", folder or root, root, holds))
+    order = list(scan.STORAGES)  # The sidebar's squares' order
+    result.sort(key=lambda loc: order.index(loc.storage) if loc.storage in order else len(order))
     return result
 
 
