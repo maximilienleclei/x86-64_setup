@@ -95,6 +95,7 @@ extra = [
     "moonlight-qt", # Game-streaming client
     "steam",
     "steamcmd", # Steam command-line client (AUR): the game interface installs Steam games with it
+    "umu-launcher", # Runs Proton without the Steam client (app/Proton.sh): the game interface plays Windows games with it
     "tailscale",
     "tmux",
     "tree",

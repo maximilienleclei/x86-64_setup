@@ -157,6 +157,17 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
         qt_dark_theme=True,
     ),
+    # Windows games through Proton without the Steam client (umu-launcher),
+    # started by the Digital Play Interface; no menu entry. ~/app/Proton
+    # holds the Proton builds, the per-game prefixes and umu's runtime.
+    App(
+        "Proton",
+        package="umu-launcher",
+        wrappers={
+            "arch-setup-umu": "app/Proton.sh",
+            "arch-setup-umu-online": "app/Proton.sh",
+        },
+    ),
     App(
         "ProtonPass",
         package="proton-pass-bin",

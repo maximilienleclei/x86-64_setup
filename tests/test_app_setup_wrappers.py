@@ -50,6 +50,28 @@ class AppSetupWrapperTests(unittest.TestCase):
                 self.assertIn("--cap-drop ALL", wrapper)
                 self.assertNotIn("--bind / /", wrapper)
 
+    def test_proton_sees_only_its_home_and_the_game_folder(self) -> None:
+        wrapper = (self.project_root / "app/Proton.sh").read_text()
+        self.assertIn('app_home="/home/max/app/Proton"', wrapper)
+        self.assertIn("--ro-bind / /", wrapper)
+        self.assertIn("--tmpfs /home", wrapper)
+        self.assertIn('--bind "$app_home" "$app_home"', wrapper)
+        self.assertIn('--bind "$game_dir" "$game_dir"', wrapper)
+        self.assertIn("--cap-drop ALL", wrapper)
+        self.assertNotIn("--bind / /", wrapper)
+        # The game folder can never be the whole home or Proton's own folder.
+        self.assertIn("/ | /home | /home/max | /home/max/app | /home/max/app/*)", wrapper)
+
+    def test_proton_is_offline_unless_started_as_online(self) -> None:
+        wrapper = (self.project_root / "app/Proton.sh").read_text()
+        self.assertIn("arch-setup-umu)        network_args=(--unshare-net) ;;", wrapper)
+        self.assertIn("arch-setup-umu-online) network_args=() ;;", wrapper)
+        self.assertIn('"${network_args[@]}"', wrapper)
+        self.assertEqual(
+            {c: s for c, s in registered_wrappers().items() if s == "app/Proton.sh"},
+            {"arch-setup-umu": "app/Proton.sh", "arch-setup-umu-online": "app/Proton.sh"},
+        )
+
     def test_retroarch_binds_shared_dropbox_data(self) -> None:
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()
 
