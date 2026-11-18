@@ -408,9 +408,9 @@ class StoragePanel(QWidget):
             # takes it straight from where it is (copy: the fastest source)
             free = loc is not None and loc.usable and not there and bool(self._copies)
             specs = [("Copy To...", self._copy_here if free else lambda: self._start_pick("copy"),
-                      there or free),
+                      free),
                      ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
-                      there or (free and len(self._copies) == 1)),
+                      (free and len(self._copies) == 1) or (there and len(self._copies) > 1)),
                      ("Delete", self._delete, there)]
 
         for btn in self._buttons:

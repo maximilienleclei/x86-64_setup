@@ -59,19 +59,35 @@ def _texts(panel):
     return [b.text() for b in panel._buttons]
 
 
+def _enabled(panel):
+    return [b.isEnabled() for b in panel._buttons]
+
+
 def test_move_with_the_mouse(app, setup):
     panel, service, a, b = setup
     assert panel.selected_row() == 0  # Starts on the row holding the game
     assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
-    panel._buttons[1].click()                        # Move To...
-    assert panel.selected_row() == 1                 # First place it can go
-    assert _texts(panel) == ["Move Here", "Cancel"]
-    panel._buttons[0].click()
+    assert _enabled(panel) == [False, False, True]   # Where it already is: no copy/move
+    panel._select(1)                                 # Where it isn't: straight from the only copy
+    assert _enabled(panel) == [True, True, False]
+    panel._buttons[1].click()
     _wait(app, service)
     assert (b / "Game" / "game.exe").exists() and not (a / "Game").exists()
     assert panel._message == ("Moved to B", True)
     panel._select(1)
-    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
+    assert _enabled(panel) == [False, False, True]
+
+
+def test_move_from_several_copies_picks_a_destination(app, setup):
+    panel, service, a, b = setup
+    panel._select(1)
+    panel._buttons[0].click()                        # Copy to B
+    _wait(app, service)
+    assert (a / "Game").exists() and (b / "Game").exists()
+    panel._select(0)
+    assert _enabled(panel) == [False, True, True]    # Move keeps the long way
+    panel._buttons[1].click()
+    assert panel._pick is not None and _texts(panel) == ["Move Here", "Cancel"]
 
 
 def test_delete_needs_confirming(app, setup):
@@ -88,14 +104,10 @@ def test_delete_needs_confirming(app, setup):
 def test_controller(app, setup):
     panel, service, a, b = setup
     panel.set_focused(True)
-    panel.activate()                    # Row A -> its buttons
+    panel._select(1)
+    panel.activate()                    # Row B -> its buttons
     assert panel._nav.name == "ACTIONS" and panel._button_index == 0
-    panel.activate()                    # Copy To...
-    assert panel._pick is not None and panel._nav.name == "ROWS" and panel.selected_row() == 1
-    assert panel.back()                 # Stop picking: back on Copy To...
-    assert panel._pick is None and panel._nav.name == "ACTIONS" and panel._button_index == 0
-    panel.activate()                    # Copy To... again
-    panel.activate()                    # A on row B: copy there
+    panel.activate()                    # Copy To...: straight away
     _wait(app, service)
     assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
 
