@@ -9,22 +9,21 @@ pixel every frame keeps the refresh rate pinned at the screen's nominal rate.
 import logging
 
 from PyQt6.QtCore import QElapsedTimer, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QWidget
+
+from .scaled_host import host_window
 
 log = logging.getLogger("ui.frame_pacer")
 
 DEFAULT_REFRESH_HZ = 60.0
-SIZE = 4  # px
 
 
 class FramePacer(QWidget):
-    """Invisible 4x4 widget that forces a repaint every frame while running."""
+    """Invisible 1x1 widget that forces a repaint every frame while running."""
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
-        self.setFixedSize(SIZE, SIZE)
-        self._odd = False
+        self.setFixedSize(1, 1)
         self.move(0, 0)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._timer = QTimer(self)
@@ -32,44 +31,45 @@ class FramePacer(QWidget):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._tick)
         self._clock = QElapsedTimer()
-        self._period = 1000 / DEFAULT_REFRESH_HZ  # ms (fractional)
-        self._ticks = 0
+        self._hz = 0.0
+        self._ticks = 0  # Since the clock was (re)started
+
+    def _refresh_hz(self) -> float:
+        screen = host_window(self).screen()
+        hz = screen.refreshRate() if screen else 0
+        return hz if hz >= 1 else DEFAULT_REFRESH_HZ
 
     def start(self):
         if self._timer.isActive():
             return
-        screen = self.screen()
-        hz = screen.refreshRate() if screen else 0
-        if not hz or hz < 1:
-            hz = DEFAULT_REFRESH_HZ
-        # Whole-millisecond timers can't match 59.96 Hz (16 ms = 62.5 Hz beats against
-        # the screen): each tick is scheduled against the exact period instead
-        self._period = 1000 / hz
-        self._ticks = 0
-        self._clock.start()
-        self._timer.start(max(1, round(self._period)))
-        log.info("Frame pacer started at %.1f Hz", hz)
-
-    def _tick(self):
-        self.update()
-        self._ticks += 1
-        wait = self._ticks * self._period - self._clock.nsecsElapsed() / 1e6
-        self._timer.start(max(1, round(wait)))
+        self._hz = 0.0  # Read at the first tick
+        self._tick()
 
     def stop(self):
         if self._timer.isActive():
             self._timer.stop()
             log.info("Frame pacer stopped")
 
+    def _tick(self):
+        # The screen is read on every tick (of the real window: the pacer, inside the
+        # scaled scene, keeps reporting the screen it started on): the window may
+        # be on a 180 Hz monitor, or be dragged to another one
+        hz = self._refresh_hz()
+        if hz != self._hz:
+            self._hz = hz
+            self._ticks = 0
+            self._clock.start()
+            log.info("Frame pacer at %.1f Hz", hz)
+        self.update()
+        # Scheduled against the exact period: whole milliseconds alone can't match
+        # 59.96 or 180 Hz, and the beat against the screen makes the rate swing
+        self._ticks += 1
+        due = self._ticks * 1000 / hz - self._clock.nsecsElapsed() / 1e6
+        self._timer.start(max(1, round(due)))
+
     @property
     def running(self) -> bool:
         return self._timer.isActive()
 
     def paintEvent(self, event):
-        # Damage whose pixels don't change can be dropped (by Qt or the compositor)
-        # without presenting a frame: alternate between two alphas (1/255, 2/255:
-        # invisible) so every frame really differs from the last
-        self._odd = not self._odd
-        painter = QPainter(self)
-        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-        painter.fillRect(self.rect(), QColor(0, 0, 0, 2 if self._odd else 1))
+        pass  # Damage alone is enough to make the compositor present a frame
