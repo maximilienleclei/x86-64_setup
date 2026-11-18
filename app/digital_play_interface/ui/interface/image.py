@@ -86,7 +86,7 @@ def read_image(source: str | bytes, min_size: int = 0, max_size: QSize | None = 
     """
     if isinstance(source, bytes):
         # Through a file (see THREADS in the module docstring)
-        with tempfile.NamedTemporaryFile(prefix="video_game_interface-") as file:
+        with tempfile.NamedTemporaryFile(prefix="digital_play_interface-") as file:
             file.write(source)
             file.flush()
             return read_image(file.name, min_size, max_size)

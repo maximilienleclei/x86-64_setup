@@ -9,7 +9,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-CF_PROFILE_ROOT = Path.home() / ".cache" / "video_game_interface" / "cf_profiles"
+CF_PROFILE_ROOT = Path.home() / ".cache" / "digital_play_interface" / "cf_profiles"
 
 
 @contextlib.contextmanager

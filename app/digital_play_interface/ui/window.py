@@ -114,7 +114,7 @@ class MainWindow(QMainWindow):
         log.info("Main window initialized")
 
     def _setup_window(self):
-        self.setWindowTitle("Video Game Interface")
+        self.setWindowTitle("Digital Play Interface")
         # No system title bar: window buttons, moving and resizing are built in
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self._edge_resizer = EdgeResizer(self)

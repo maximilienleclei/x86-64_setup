@@ -1,4 +1,4 @@
-# video_game_interface
+# digital_play_interface
 
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
@@ -57,7 +57,7 @@ IMPORTANT! Update this file whenever:
 ```
 ../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
-video_game_interface/
+digital_play_interface/
 ├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton prefixes, drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
@@ -90,7 +90,7 @@ video_game_interface/
 │   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
 │   ├── list_steam_games.py              # Lists installed Steam games
-│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/video_game_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home content folder) / dropbox (Dropbox content folder) / nvme / ssd480 / ssd240 / hdd / ehdd / sd, storage_of(path)
+│   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/digital_play_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home content folder) / dropbox (Dropbox content folder) / nvme / ssd480 / ssd240 / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── scan_test.py
 │   ├── storage.py                       # Game locations (a platform folder of each scan root: Windows, or the emulated game's platform via game_platform() (where its copies are, else the oldest platform folder of its System); unplugged drives listed greyed out); ROM files handled like folders, free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; copies and installs are written as hidden `.<game>.partial` (not scanned) and renamed once complete; relocate_configs() rewrites launch.json paths after a move

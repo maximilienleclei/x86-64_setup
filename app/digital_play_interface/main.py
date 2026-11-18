@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Video Games Interface - Entry point."""
+"""Digital Play Interface - Entry point."""
 
 import sys
 import logging
@@ -17,7 +17,7 @@ def main():
     from ui.app import create_app
     from ui.window import MainWindow
 
-    log.info("Starting Video Games Interface")
+    log.info("Starting Digital Play Interface")
 
     app = create_app()
     window = MainWindow()

@@ -51,8 +51,8 @@ def create_app() -> QApplication:
     _ensure_scale_factor()
     app = QApplication(sys.argv)
     app.setStyle(QStyleFactory.create("Fusion"))
-    app.setApplicationName("Video Game Interface")
-    app.setOrganizationName("video_game_interface")
+    app.setApplicationName("Digital Play Interface")
+    app.setOrganizationName("digital_play_interface")
     if _ICON_PATH.exists():
         app.setWindowIcon(QIcon(str(_ICON_PATH)))
     apply_theme(app)
