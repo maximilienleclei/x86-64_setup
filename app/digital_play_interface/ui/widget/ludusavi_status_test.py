@@ -18,6 +18,7 @@ def test_retroarch_files_and_switching_to_windows():
     panel.set_status(LudusaviStatus.NO_BACKUP)
     assert panel.item(0, 1) is None or not panel.item(0, 1).text()
     panel.set_retroarch_files([])
-    assert panel.item(0, 1).text() == 'No saves/states'
+    assert panel.rowCount() == 1
+    assert panel.item(0, 1) is None or not panel.item(0, 1).text()
     panel.set_retroarch_files(None)
     assert panel.item(0, 1).text() == 'Unavailable'

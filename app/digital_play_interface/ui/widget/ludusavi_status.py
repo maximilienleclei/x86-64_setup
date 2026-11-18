@@ -70,9 +70,11 @@ class BackupSection(InfoTable):
         """Live files, not backup events; full filenames are available on hover."""
         if files is None:
             rows = [("", "Unavailable", "Could not read RetroArch saves and states")]
-        elif not files:
-            rows = [("", "No saves/states", "No matching per-ROM files in RetroArch's Dropbox folders. "
-                     "Shared memory cards and emulator-internal saves are not listed.")]
+        elif not files:  # As with no backup: one blank row
+            self.clearContents()
+            self.set_empty_row()
+            self.rows_changed()
+            return
         else:
             rows = [(datetime.fromtimestamp(f.modified).strftime("%b %d %H:%M"),
                      f.label, str(f.path)) for f in files[:self.MAX_ROWS]]
