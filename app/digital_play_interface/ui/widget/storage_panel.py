@@ -53,8 +53,8 @@ MESSAGE_MS = 4000  # A finished job's result shows in the button row this long
 BAR_HEIGHT = 6
 
 # Selected row: like the sidebar's selection, lighter while the panel has the focus
-_SELECTED = "rgb(58, 58, 58)"
-_SELECTED_LIT = "rgb(78, 78, 78)"
+_SELECTED = "rgb(50, 50, 50)"
+_SELECTED_LIT = "rgb(62, 62, 62)"  # The buttons' hover / focus shade (rgba(64, 64, 64, 0.9) over the dark)
 
 _DANGER_STYLE = """
     QPushButton {
@@ -153,7 +153,7 @@ class StorageTable(InfoTable):
     def _set_hover_row(self, row: int):
         if row == self._hover_row:
             return
-        for r, brush in ((self._hover_row, QBrush()), (row, QBrush(QColor(78, 78, 78)))):
+        for r, brush in ((self._hover_row, QBrush()), (row, QBrush(QColor(62, 62, 62)))):
             for col in range(self.columnCount()):
                 item = self.item(r, col) if r >= 0 else None
                 if item is not None:
@@ -316,14 +316,12 @@ class StoragePanel(QWidget):
             self._locations = self._platform_locations(platform)
             self._build_rows()
         self.game = game
+        self.table.clearSelection()  # No default row: nothing is picked until the user does
         self._pick = None
         self._message = None
         self._message_timer.stop()
         self._nav = _Nav.ROWS
         self.refresh()
-        # Start on a row holding the game (else the first plugged-in one)
-        rows = list(self._copies) or [i for i, loc in enumerate(self._locations) if loc.usable] or [0]
-        self._select(rows[0])
         self.table.verticalScrollBar().setValue(0)
 
     def _installable(self) -> bool:
@@ -333,7 +331,7 @@ class StoragePanel(QWidget):
 
     def selected_row(self) -> int:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
-        return rows[0].row() if rows else 0
+        return rows[0].row() if rows else -1  # -1: none (nothing is selected until the user picks a row)
 
     def _selectable(self, row: int) -> bool:
         return 0 <= row < len(self._locations) and self._locations[row].usable
@@ -346,7 +344,8 @@ class StoragePanel(QWidget):
             self._scroll_timer.start()
 
     def _scroll_to_selected(self):
-        self.table.scrollToItem(self.table.item(self.selected_row(), 0))
+        if self.selected_row() >= 0:
+            self.table.scrollToItem(self.table.item(self.selected_row(), 0))
 
     def refresh(self):
         """Where the game is, the drives' space, the buttons."""
@@ -428,7 +427,7 @@ class StoragePanel(QWidget):
     def _rebuild_actions(self):
         busy = self.service is not None and self.service.job is not None
         row = self.selected_row()
-        loc = self._locations[row] if row < len(self._locations) else None
+        loc = self._locations[row] if 0 <= row < len(self._locations) else None
         copy = self._copies.get(row)
         specs: list[tuple[str, callable, bool]] = []
         if self._pick:
@@ -494,7 +493,7 @@ class StoragePanel(QWidget):
 
     def _install(self):
         row = self.selected_row()
-        if self.service:
+        if self.service and self._selectable(row):
             self.service.install(self.game, self._locations[row])
 
     def _start_pick(self, op: str):
@@ -515,9 +514,9 @@ class StoragePanel(QWidget):
 
     def _direct(self, op: str, src: Path):
         row = self.selected_row()
-        loc = self._locations[row]
-        if not loc.usable or row in self._copies or self.service is None:
+        if not self._selectable(row) or row in self._copies or self.service is None:
             return
+        loc = self._locations[row]
         (self.service.copy if op == "copy" else self.service.move)(self.game, src, loc)
 
     def _copy_here(self):
@@ -541,9 +540,9 @@ class StoragePanel(QWidget):
 
     def _run_pick(self):
         row = self.selected_row()
-        loc = self._locations[row]
-        if not self._pick or not loc.usable or row in self._copies or self.service is None:
+        if not self._pick or not self._selectable(row) or row in self._copies or self.service is None:
             return
+        loc = self._locations[row]
         op, src = self._pick
         self._pick = None
         self._nav = _Nav.ROWS

@@ -66,7 +66,9 @@ def _enabled(panel):
 
 def test_move_with_the_mouse(app, setup):
     panel, service, a, b = setup
-    assert panel.selected_row() == 0  # Starts on the row holding the game
+    assert panel.selected_row() == -1  # No default row
+    assert _enabled(panel) == [False, False, False]
+    panel._select(0)
     assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
     assert _enabled(panel) == [False, False, True]   # Where it already is: no copy/move
     panel._select(1)                                 # Where it isn't: straight from the only copy
@@ -93,6 +95,7 @@ def test_move_from_several_copies_picks_a_destination(app, setup):
 
 def test_delete_needs_confirming(app, setup):
     panel, service, a, b = setup
+    panel._select(0)
     delete = panel._buttons[2]
     delete.click()
     assert delete.text() == "Confirm Delete" and (a / "Game").exists()
@@ -142,6 +145,8 @@ def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
     panel, service, a, b = setup
     path = str(a / "Game")
     monkeypatch.setattr(config, "_scanned", {t: [("19851120 Windows", path)] for t in ("game", "game 2", "game 3")})
+    panel.refresh()
+    panel._select(0)
     delete = panel._buttons[2]
     delete.click()
     assert delete.text() == "Delete 3 Games" and (a / "Game").exists()
@@ -155,8 +160,10 @@ def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
     monkeypatch.setattr(Location, "usable", property(lambda self: self.name == "A"))
     panel.refresh()
     panel._on_cell_clicked(1, 0)
-    assert panel.selected_row() == 0
+    assert panel.selected_row() == -1
     assert not panel.table.item(1, 0).flags() & Qt.ItemFlag.ItemIsSelectable
+    panel.nav_down()
+    assert panel.selected_row() == 0   # The first usable row
     panel.nav_down()
     assert panel.selected_row() == 0
 
@@ -170,7 +177,7 @@ def test_hover_lights_the_whole_row(app, setup):
     img = t.viewport().grab().toImage()
     row = {img.pixelColor(t.columnViewportPosition(c) + 1, t.rowViewportPosition(1) + 1).name()
            for c in range(t.columnCount())}
-    assert row == {"#4e4e4e"}
+    assert row == {"#3e3e3e"}
     t._set_hover_row(-1)
     img = t.viewport().grab().toImage()
-    assert img.pixelColor(1, t.rowViewportPosition(1) + 1).name() != "#4e4e4e"
+    assert img.pixelColor(1, t.rowViewportPosition(1) + 1).name() != "#3e3e3e"
