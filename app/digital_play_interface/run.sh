@@ -18,8 +18,8 @@ if [ -f venv/bin/activate ]; then
         ln -sf python3 venv/bin/python
     fi
     source venv/bin/activate
-elif [ -f ~/video_games_venv/bin/activate ]; then
-    source ~/video_games_venv/bin/activate
+elif [ -f ~/digital_play_venv/bin/activate ]; then
+    source ~/digital_play_venv/bin/activate
 fi
 
 exec python main.py

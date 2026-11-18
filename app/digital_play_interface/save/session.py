@@ -162,7 +162,7 @@ def get_machine_id() -> str:
         except OSError:
             pass
     # Fallback: generate and store locally
-    config_dir = Path.home() / ".config" / "video_games_launcher"
+    config_dir = Path.home() / ".config" / "digital_play_interface"
     local_id_file = config_dir / "machine_id"
     if local_id_file.exists():
         return local_id_file.read_text().strip()
