@@ -421,6 +421,23 @@ class PackageInstallTests(unittest.TestCase):
                 "/usr/local/sbin/arch-setup-patch-kdeplasma-addons --initial"
             )
 
+    def test_kwin_patch_and_upgrade_hook_are_setup_assets(self) -> None:
+        package_dir = Path(__file__).parent.parent / "package/kwin"
+        patch_text = (package_dir / "kwin-tablet-startup-crash.patch").read_text()
+        hook_text = (package_dir / "90-arch-setup-kwin.hook").read_text()
+        helper_text = (package_dir / "arch-setup-patch-kwin").read_text()
+        pkgbuild = (package_dir / "PKGBUILD.in").read_text()
+
+        self.assertIn("+    if (!workspace()) {", patch_text)
+        self.assertIn("+        if (!activeOutput) {", patch_text)
+        self.assertIn("Target = kwin", hook_text)
+        self.assertIn("arch-setup-patch-kwin --hook", hook_text)
+        # Restarting the compositor from the hook would end the session.
+        self.assertNotIn("systemctl", helper_text)
+        self.assertIn("plasma-wayland-protocols", pkgbuild)
+        self.assertIn("@KDE_DIRVER@", pkgbuild)
+        self.assertIn("@SOURCE_SHA256@", pkgbuild)
+
     def test_proton_testing_fallback_supports_generic_pacman_config(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -119,7 +119,7 @@ cache_entry="$cache_root/$cache_key"
         self.assertFalse((self.root / "state").exists())
 
     def test_both_helper_cache_hit_branches_exit_successfully(self):
-        for package in ("kio", "plasma-nm", "kdeplasma-addons"):
+        for package in ("kio", "plasma-nm", "kdeplasma-addons", "kwin"):
             with self.subTest(package=package):
                 helper = self.helper.parent / package / f"arch-setup-patch-{package}"
                 text = helper.read_text()

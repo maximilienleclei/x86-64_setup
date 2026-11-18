@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = kwin
+
+[Action]
+Description = Reapplying Arch Setup kwin tablet startup crash guard...
+When = PostTransaction
+Exec = /usr/local/sbin/arch-setup-patch-kwin --hook

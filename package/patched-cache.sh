@@ -43,15 +43,14 @@ patched_cache_key() {
         # Normalize our patched versions to upstream versions so a cache key
         # stays stable whether this helper runs in a fresh build or via a hook.
         patched_cache_dependencies | while read -r package version; do
-            if [[ "$package" == kio || "$package" == plasma-nm \
-                  || "$package" == kdeplasma-addons ]]; then
+            # Every patched package helper, and nothing else, writes a state
+            # file named after its package.
+            if [[ -r "/var/lib/arch-setup/$package.state" ]]; then
                 local upstream='' patch='' rebuilt=''
-                if [[ -r "/var/lib/arch-setup/$package.state" ]]; then
-                    # shellcheck disable=SC2034  # positional field
-                    IFS='|' read -r upstream patch rebuilt _ < "/var/lib/arch-setup/$package.state" || true
-                    if [[ "$version" == "$rebuilt" ]]; then
-                        version="$upstream"
-                    fi
+                # shellcheck disable=SC2034  # positional field
+                IFS='|' read -r upstream patch rebuilt _ < "/var/lib/arch-setup/$package.state" || true
+                if [[ "$version" == "$rebuilt" ]]; then
+                    version="$upstream"
                 fi
             fi
             printf '%s %s\n' "$package" "$version"

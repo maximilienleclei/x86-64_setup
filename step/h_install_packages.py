@@ -81,6 +81,26 @@ _PATCHED_PACKAGES = (
         "envcan-weather-crash-guard.patch",
         ("corrosion", "extra-cmake-modules", "networkmanager-qt", "qt6-webengine"),
     ),
+    # KWin crashes at startup when a drawing tablet's pen sends events while
+    # the input backend is being added, before the workspace exists
+    # (Workspace::activeOutput() on a null workspace). The crash loop ends the
+    # session and SDDM falls back to its login screen. The patch skips the
+    # pen position until the workspace exists; the tablet handlers ignore
+    # those early events anyway. The new build is used from the next login.
+    PatchedPackage(
+        "kwin",
+        "kwin-tablet-startup-crash.patch",
+        (
+            "extra-cmake-modules",
+            "kdoctools",
+            "krunner",
+            "plasma-wayland-protocols",
+            "python",
+            "vulkan-headers",
+            "wayland-protocols",
+            "xorg-xwayland",
+        ),
+    ),
 )
 
 

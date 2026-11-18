@@ -1,0 +1,28 @@
+--- a/src/backends/libinput/connection.cpp
++++ b/src/backends/libinput/connection.cpp
+@@ -231,6 +231,12 @@
+ static QPointF tabletToolPosition(TabletToolEvent *event)
+ {
+ #ifndef KWIN_BUILD_TESTING
++    // A pen near the tablet can queue events that are read while the input
++    // backend is added, before the workspace exists. The tablet handlers drop
++    // events until they are initialised, so no position is needed yet.
++    if (!workspace()) {
++        return QPointF();
++    }
+     if (event->device()->isMapToWorkspace()) {
+         return workspace()->geometry().topLeft() + event->transformedPosition(workspace()->geometry().size());
+     } else {
+@@ -238,7 +244,11 @@
+         if (backendOutput) {
+             return devicePointToGlobalPosition(event->transformedPosition(backendOutput->modeSize()), backendOutput);
+         }
+-        BackendOutput *output = workspace()->activeOutput()->backendOutput();
++        auto *activeOutput = workspace()->activeOutput();
++        if (!activeOutput) {
++            return QPointF();
++        }
++        BackendOutput *output = activeOutput->backendOutput();
+         return devicePointToGlobalPosition(event->transformedPosition(output->modeSize()), output);
+     }
+ #else
