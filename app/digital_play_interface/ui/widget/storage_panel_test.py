@@ -159,3 +159,18 @@ def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
     assert not panel.table.item(1, 0).flags() & Qt.ItemFlag.ItemIsSelectable
     panel.nav_down()
     assert panel.selected_row() == 0
+
+
+def test_hover_lights_the_whole_row(app, setup):
+    panel, service, a, b = setup
+    t = panel.table
+    panel._select(0)
+    t._set_hover_row(1)
+    app.processEvents()
+    img = t.viewport().grab().toImage()
+    row = {img.pixelColor(t.columnViewportPosition(c) + 1, t.rowViewportPosition(1) + 1).name()
+           for c in range(t.columnCount())}
+    assert row == {"#4e4e4e"}
+    t._set_hover_row(-1)
+    img = t.viewport().grab().toImage()
+    assert img.pixelColor(1, t.rowViewportPosition(1) + 1).name() != "#4e4e4e"

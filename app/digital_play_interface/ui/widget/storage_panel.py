@@ -31,7 +31,7 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import Qt, pyqtSignal, QObject, QRectF, QTimer
-from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtGui import QBrush, QColor, QPainter
 from PyQt6.QtWidgets import (
     QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
@@ -105,6 +105,7 @@ class SpaceBar(QWidget):
         self._color = QColor(color or TEXT_SECONDARY)
         self._fraction: float | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # Clicks select the row
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)  # The row's colour shows through
 
     def set_fraction(self, fraction: float | None):
         self._fraction = fraction
@@ -133,6 +134,8 @@ class StorageTable(InfoTable):
         widths = [0, 60, 62, 62]
         widths[self.NAME] = width - sum(widths)  # Location takes the rest
         super().__init__(widths, parent)
+        self._hover_row = -1
+        self.setMouseTracking(True)
         self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._row_height = ROW_HEIGHT
@@ -143,8 +146,29 @@ class StorageTable(InfoTable):
     def _style(self) -> str:
         selected = _SELECTED_LIT if self._focused else _SELECTED
         return (super()._style()
-                + f"QTableWidget::item:selected {{ background-color: {selected}; }}"
-                + f"QTableWidget::item:hover {{ background-color: {_SELECTED_LIT}; }}")
+                + f"QTableWidget::item:selected {{ background-color: {selected}; }}")
+
+    # The hovered row lights up as a whole (the style sheet's :hover is per cell)
+
+    def _set_hover_row(self, row: int):
+        if row == self._hover_row:
+            return
+        for r, brush in ((self._hover_row, QBrush()), (row, QBrush(QColor(78, 78, 78)))):
+            for col in range(self.columnCount()):
+                item = self.item(r, col) if r >= 0 else None
+                if item is not None:
+                    item.setBackground(brush if (r != row or item.flags() & Qt.ItemFlag.ItemIsSelectable) else QBrush())
+        self._hover_row = row
+
+    def mouseMoveEvent(self, event):
+        index = self.indexAt(event.position().toPoint())
+        item = self.item(index.row(), 0) if index.isValid() else None
+        self._set_hover_row(index.row() if item is not None and item.flags() & Qt.ItemFlag.ItemIsSelectable else -1)
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self._set_hover_row(-1)
+        super().leaveEvent(event)
 
 
 class _Nav(Enum):
@@ -251,6 +275,7 @@ class StoragePanel(QWidget):
             color = STORAGE_COLORS.get(loc.storage, "")
             # The storage's colour is its space bar's (no square)
             self.table.setItem(row, T.NAME, QTableWidgetItem(f" {loc.name}"))  # A space from the edge
+            self.table.setItem(row, T.BAR, QTableWidgetItem())  # (Carries the row's colour under the bar)
             bar = SpaceBar(color)
             self.table.setCellWidget(row, T.BAR, bar)
             self._bars.append(bar)
