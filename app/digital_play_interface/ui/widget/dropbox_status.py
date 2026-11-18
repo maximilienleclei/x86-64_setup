@@ -5,6 +5,8 @@ syncing, yellow: paused, red: error, no border: Dropbox not running (or
 unknown). Hovering the table's header shows the status as text.
 """
 
+import math
+
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
@@ -32,7 +34,7 @@ STATUS_TOOLTIPS = {
     SyncStatus.UNKNOWN: "Dropbox: Unknown",
 }
 
-BORDER_PIXELS = 1  # Physical pixels: a hairline at any screen scale
+BORDER_PIXELS = 1  # At the 1280x720 layout; drawn as a whole number of screen pixels
 PULSE_INTERVAL_MS = 50
 PULSE_MIN = 0.35  # Opacity of the colour at the bottom of a pulse
 
@@ -101,9 +103,22 @@ class DropboxBorder(QWidget):
             return
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            width = BORDER_PIXELS / self.devicePixelRatioF()  # Logical width of one screen pixel
+            # Drawn in screen pixels: ScaledHost stretches the page (1.5x at 1080p),
+            # which would make a 1px line 1.5px wide at half-pixel positions: one
+            # sharp pixel on some sides, a pixel and a half on others. So the
+            # border's edges go on whole screen pixels (inside the table, which
+            # may itself start half-way into a pixel) and its width is a whole
+            # number of pixels (the screen's scale, rounded: 2 at 1080p and 1440p).
+            device = p.deviceTransform()
+            scale = min(abs(device.m11()), abs(device.m22()))
+            width = max(1, round(BORDER_PIXELS * scale))
+            r = device.mapRect(QRectF(self.rect()))
+            left, top = math.ceil(r.left() - 0.01), math.ceil(r.top() - 0.01)
+            right, bottom = math.floor(r.right() + 0.01), math.floor(r.bottom() + 0.01)
+            p.setWorldTransform(device.inverted()[0])  # World coordinates = screen pixels
             p.setPen(QPen(color, width))
             p.setBrush(Qt.BrushStyle.NoBrush)
             half = width / 2
-            p.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half),
-                              CORNER_RADIUS, CORNER_RADIUS)
+            p.drawRoundedRect(QRectF(left + half, top + half,
+                                     right - left - width, bottom - top - width),
+                              CORNER_RADIUS * abs(device.m11()), CORNER_RADIUS * abs(device.m22()))
