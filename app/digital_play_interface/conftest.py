@@ -1,6 +1,7 @@
 """For every test: none of the personal hooks in data/hooks/ runs (a storage test
-installs a fake game, which would call after_install), and the list of online
-games is a temporary one (a window test may press the wifi button)."""
+installs a fake game, which would call after_install), the list of online games
+is a temporary one (a window test may press the wifi button), and so are the log
+files (a game-runner test starts fake games)."""
 
 import pytest
 
@@ -10,3 +11,4 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.hooks.HOOKS_DIR", tmp_path / "no-hooks")
     monkeypatch.setattr("play.online.ONLINE_GAMES", tmp_path / "online.json")
     monkeypatch.setattr("play.online._online", None)
+    monkeypatch.setattr("log_files.LOG_DIR", tmp_path / "logs")

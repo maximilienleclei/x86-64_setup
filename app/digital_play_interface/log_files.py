@@ -36,5 +36,5 @@ def setup(log_dir: Path = LOG_DIR, today: date | None = None) -> Path | None:
     return path
 
 
-def game_log(normalized_title: str, log_dir: Path = LOG_DIR) -> Path:
-    return log_dir / "games" / (normalized_title.replace("/", "_").lstrip(".") + ".log")
+def game_log(normalized_title: str, log_dir: Path | None = None) -> Path:
+    return (log_dir or LOG_DIR) / "games" / (normalized_title.replace("/", "_").lstrip(".") + ".log")
