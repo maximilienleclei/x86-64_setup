@@ -38,7 +38,7 @@ def _stub_side_effects():
     from ui.interface.save import SavesService
     from ui.interface.storage import StorageService
     from ui.widget.storage_panel import StoragePanel
-    from play import scan, storage
+    from play import hooks, scan, storage
 
     for name in ("_on_play", "_on_setup", "_on_change_cover", "_start_index_warmup"):
         setattr(window.MainWindow, name, lambda self, *args, **kwargs: None)
@@ -51,6 +51,7 @@ def _stub_side_effects():
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
     storage.fetch_dropbox_space = lambda: None  # No network
     scan.save_cache = lambda *args, **kwargs: None
+    hooks.HOOKS_DIR = TMP / "no-hooks"  # None of the personal hooks in data/hooks/ runs
     window.LAST_PLAYED_MARKER = TMP / "last_played"
     window.LAST_FOCUSED_MARKER = TMP / "last_focused"
 
