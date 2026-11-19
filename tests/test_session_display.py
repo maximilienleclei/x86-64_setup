@@ -26,7 +26,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             ).read_text()
             wants_link = (
                 build_root
-                / "etc/systemd/user/default.target.wants/"
+                / "etc/systemd/user/graphical-session.target.wants/"
                 "arch-setup-aoc-brightness.service"
             )
             wants_target = os.readlink(wants_link)
@@ -42,7 +42,10 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         self.assertIn('readonly target_label="Q27G3XMN"', script)
         self.assertIn("target_brightness=5000", script)
         self.assertIn("SetBrightness", script)
-        self.assertIn("plasma-powerdevil.service", service)
+        self.assertIn("After=plasma-powerdevil.service", service)
+        # Pulling PowerDevil in from default.target starts it before KWin.
+        self.assertNotIn("Wants=plasma-powerdevil.service", service)
+        self.assertIn("WantedBy=graphical-session.target", service)
         self.assertIn(
             "ExecStart=/usr/local/bin/arch-setup-aoc-brightness", service
         )

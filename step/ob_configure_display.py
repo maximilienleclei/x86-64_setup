@@ -15,7 +15,6 @@ def setup_aoc_brightness(hostname: HostName) -> None:
     service_content = """[Unit]
 Description=Set AOC monitor brightness to 50 percent
 After=plasma-powerdevil.service
-Wants=plasma-powerdevil.service
 PartOf=graphical-session.target
 
 [Service]
@@ -28,15 +27,18 @@ RestartSec=10
 TimeoutStartSec=90
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
 """
     service_path = build_path(
         "/etc/systemd/user/arch-setup-aoc-brightness.service"
     )
     write_file(service_path, service_content)
 
+    # graphical-session.target, not default.target: the user manager reaches
+    # default.target before KWin is up, and PowerDevil started from there
+    # aborts with no display to connect to.
     enable_unit(
         build_path("/etc/systemd/user"),
-        "default.target",
+        "graphical-session.target",
         "arch-setup-aoc-brightness.service",
     )
