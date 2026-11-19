@@ -21,6 +21,7 @@ on the other machines.
 Standard library only (no Qt); blocking: off the UI thread.
 """
 
+import json
 import logging
 import os
 import re
@@ -107,6 +108,70 @@ def listings(folders: list[Path]):
             log.warning(f"Can't list {folder} in Dropbox: {e}")
             names = _listings.get(folder, (0, []))[1]
         _listings[folder] = (time.monotonic(), names)
+
+
+SIZE_TTL_S = 7 * 24 * 3600  # A game's size in Dropbox is asked again after this
+SIZES_FILE = paths.CACHE_DIR / "dropbox_sizes.json"  # Kept across restarts: a big folder takes ~1 min to measure
+_sizes: dict[Path, tuple[int, float]] | None = None  # Cloud-only game -> (size in Dropbox, time.time() asked)
+_sizes_lock = threading.Lock()
+
+
+def _load_sizes() -> dict[Path, tuple[int, float]]:
+    global _sizes
+    with _sizes_lock:
+        if _sizes is None:
+            try:
+                _sizes = {Path(k): (v[0], v[1]) for k, v in json.loads(SIZES_FILE.read_text()).items()}
+            except (OSError, ValueError, TypeError, IndexError, AttributeError):
+                _sizes = {}
+        return _sizes
+
+
+def _save_sizes():
+    with _sizes_lock:
+        data = {str(k): list(v) for k, v in (_sizes or {}).items()}
+    try:
+        SIZES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SIZES_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False))
+        tmp.replace(SIZES_FILE)
+    except OSError as e:
+        log.warning(f"Can't keep Dropbox sizes: {e}")
+
+
+def fetch_size(path: Path) -> int | None:
+    """A cloud-only game's size in Dropbox, from the web API (network: off the UI thread):
+    a file's own, a folder's files' summed (one recursive listing: a folder of many files
+    takes up to a minute). None: couldn't ask."""
+    try:
+        meta = storage.dropbox_api("files/get_metadata", {"path": cloud_path_of(path)})
+        if meta[".tag"] == "file":
+            size = meta["size"]
+        else:
+            answer = storage.dropbox_api("files/list_folder", {"path": cloud_path_of(path), "recursive": True,
+                                                               "limit": 2000})
+            size = sum(e.get("size", 0) for e in answer["entries"])
+            while answer.get("has_more"):
+                answer = storage.dropbox_api("files/list_folder/continue", {"cursor": answer["cursor"]})
+                size += sum(e.get("size", 0) for e in answer["entries"])
+    except (OSError, ValueError, KeyError) as e:
+        log.warning(f"Can't get the size of {path} in Dropbox: {e}")
+        return None
+    _load_sizes()[path] = (size, time.time())
+    _save_sizes()
+    return size
+
+
+def cloud_size(path: Path) -> int | None:
+    """fetch_size()'s last answer, even an old one (None: never asked, or couldn't)."""
+    known = _load_sizes().get(path)
+    return known[0] if known else None
+
+
+def size_is_fresh(path: Path) -> bool:
+    """Its size was asked less than SIZE_TTL_S ago (no need to ask again)."""
+    known = _load_sizes().get(path)
+    return known is not None and time.time() - known[1] < SIZE_TTL_S
 
 
 def set_cloud_only(found: dict[str, list[tuple[str, str]]]):

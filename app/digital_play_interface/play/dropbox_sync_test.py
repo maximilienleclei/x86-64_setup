@@ -162,6 +162,26 @@ def test_cancelled_download_is_excluded_again(cloud):
     assert not game.exists() and str(game) in fake.excluded
 
 
+def test_size_in_dropbox(cloud, monkeypatch):
+    fake, content = cloud({}, [])
+    answers = {
+        ("files/get_metadata", "/content/a.gba"): {".tag": "file", "size": 32},
+        ("files/get_metadata", "/content/Game"): {".tag": "folder"},
+        ("files/list_folder", "/content/Game"): {"entries": [{".tag": "file", "size": 10}, {".tag": "folder"}],
+                                                 "has_more": True, "cursor": "c"},
+        ("files/list_folder/continue", None): {"entries": [{".tag": "file", "size": 5}], "has_more": False},
+    }
+    monkeypatch.setattr(storage, "dropbox_api", lambda endpoint, body=None: answers[(endpoint, body.get("path"))])
+    assert dropbox_sync.fetch_size(content / "a.gba") == 32
+    assert dropbox_sync.fetch_size(content / "Game") == 15
+    assert dropbox_sync.cloud_size(content / "Game") == 15
+    assert dropbox_sync.cloud_size(content / "Other") is None
+    assert dropbox_sync.size_is_fresh(content / "Game")
+    # Kept across restarts
+    monkeypatch.setattr(dropbox_sync, "_sizes", None)
+    assert dropbox_sync.cloud_size(content / "Game") == 15 and dropbox_sync.size_is_fresh(content / "Game")
+
+
 def test_cloud_only_titles():
     dropbox_sync.set_cloud_only({"rimworld": [("19851120 Windows", "/x/RimWorld")]})
     assert dropbox_sync.cloud_path("rimworld") == Path("/x/RimWorld")

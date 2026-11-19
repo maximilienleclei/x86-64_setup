@@ -279,8 +279,24 @@ def dropbox_setup(app, setup, monkeypatch):
         shutil.rmtree(path)
     monkeypatch.setattr(dropbox_sync, "download", download)
     monkeypatch.setattr(dropbox_sync, "unsync", unsync)
+
+    def fetch_size(path):
+        dropbox_sync._sizes[path] = (1_500_000_000, time.time())
+        return 1_500_000_000
+    monkeypatch.setattr(dropbox_sync, "fetch_size", fetch_size)
+    monkeypatch.setattr(dropbox_sync, "_sizes", {})
+    from ui.widget import storage_panel
+    monkeypatch.setattr(storage_panel, "_cloud_sizes_asked", set())
+    monkeypatch.setattr(storage_panel, "_cloud_sizes_failed", set())
     panel.set_game(panel.game)
     return panel, service, a, b, calls
+
+
+def _wait_for_size(app, panel, timeout=5):
+    end = time.monotonic() + timeout
+    while panel.table.item(1, 3).text() == "..." and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
 
 
 def test_a_game_in_dropbox_downloads_there(app, dropbox_setup, monkeypatch):
@@ -288,7 +304,9 @@ def test_a_game_in_dropbox_downloads_there(app, dropbox_setup, monkeypatch):
     panel, service, a, b, calls = dropbox_setup
     assert panel.needs_install()
     assert panel.install_location().storage == "dropbox"   # No row to pick
-    assert panel.table.item(1, 3).text() == "in cloud"
+    assert panel.table.item(1, 0).text() == " Dropbox (in cloud)"
+    _wait_for_size(app, panel)
+    assert panel.table.item(1, 3).text() == "1.5 GB"   # Its size in Dropbox
     panel.install()
     _wait(app, service)
     assert calls == [("download", b / "Game")] and panel._message == ("Downloaded from Dropbox", True)

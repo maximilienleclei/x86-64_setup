@@ -12,7 +12,8 @@ Under it, buttons acting on the selected row:
 A game that is nowhere here is downloaded from the detail page's Play button, which
 reads Download then (needs_install(), install()):
   - one in Dropbox but not synced to this machine (play.dropbox_sync; its size on
-    the Dropbox row reads "in cloud"): Dropbox syncs it again
+    the Dropbox row reads "Dropbox (in cloud)", with its size there, asked of the web API
+    once): Dropbox syncs it again
   - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row
     (install_location()), logging in to the game's own account first if needed.
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
@@ -93,6 +94,8 @@ class _SizeBridge(QObject):
 
 
 _size_bridge: "_SizeBridge | None" = None
+_cloud_sizes_asked: set[Path] = set()   # Cloud-only games whose size in Dropbox was asked (once a session)
+_cloud_sizes_failed: set[Path] = set()  # ...and couldn't be: "?"
 _dropbox_asked = -60.0  # time.monotonic() of the last fetch of Dropbox's space
 
 
@@ -439,9 +442,14 @@ class StoragePanel(QWidget):
                 if item is not None:
                     item.setFlags(item.flags() | _SELECTABLE if self._can_use(row) else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
-            # In Dropbox, not synced to this machine (whether or not it's on another drive here)
-            cloud = loc.storage == "dropbox" and dropbox_sync.cloud_path(self.game.normalized_title) is not None
-            size.setText(self._size_text(copy) if copy is not None else "in cloud" if cloud else "")
+            # In Dropbox, not synced to this machine (whether or not it's on another drive here):
+            # "Dropbox (in cloud)" and its size there
+            cloud = dropbox_sync.cloud_path(self.game.normalized_title) if loc.storage == "dropbox" else None
+            name.setText(f" {loc.name} (in cloud)" if cloud is not None else f" {loc.name}")
+            if cloud is not None:
+                self._fetch_cloud_size(cloud)
+            size.setText(self._size_text(copy) if copy is not None else
+                         self._cloud_size_text(cloud) if cloud is not None else "")
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for c in self._copies.values() if c not in self._sizes])
         self._rebuild_actions()
@@ -478,6 +486,25 @@ class StoragePanel(QWidget):
         size = self._sizes.get(copy)
         return storage.format_size(size) if size is not None else "..."
 
+    def _cloud_size_text(self, cloud: Path) -> str:
+        size = dropbox_sync.cloud_size(cloud)
+        if size is not None:
+            return storage.format_size(size)
+        return "..." if cloud in _cloud_sizes_asked and cloud not in _cloud_sizes_failed else "?"
+
+    def _fetch_cloud_size(self, cloud: Path):
+        """A cloud-only game's size in Dropbox, asked once a session unless known from the
+        last week (web API, off the main thread; meanwhile an older size, else "...")."""
+        if cloud in _cloud_sizes_asked or dropbox_sync.size_is_fresh(cloud):
+            return
+        _cloud_sizes_asked.add(cloud)
+
+        def fetch():
+            if dropbox_sync.fetch_size(cloud) is None:
+                _cloud_sizes_failed.add(cloud)
+            _bridge().ready.emit()
+        threading.Thread(target=fetch, daemon=True).start()
+
     def _measure(self, paths: list[Path]):
         """Size of each copy, measured off the main thread (HDDs are slow)."""
         if not paths:
@@ -495,6 +522,10 @@ class StoragePanel(QWidget):
                 self._show_space(row, loc, storage.space(loc))
         for row, copy in self._copies.items():
             self.table.item(row, StorageTable.SIZE).setText(self._size_text(copy))
+        cloud = dropbox_sync.cloud_path(self.game.normalized_title) if self.game else None
+        for row, loc in enumerate(self._locations):
+            if cloud is not None and loc.storage == "dropbox" and row not in self._copies:
+                self.table.item(row, StorageTable.SIZE).setText(self._cloud_size_text(cloud))
 
     # --- buttons for the selected row ---
 
