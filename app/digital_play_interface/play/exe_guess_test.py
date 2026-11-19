@@ -65,3 +65,13 @@ def test_index_rebuilt_only_when_the_manifest_changes(tmp_path, monkeypatch):
     assert load_index(manifest, index_file)["steam"] == {"529950": ["12 orbits.exe"]}
     assert len(built) == 1
     assert load_index(tmp_path / "missing.yaml", index_file) == {"steam": {}, "name": {}}
+
+
+def test_folders_named_in_the_private_skip_list_are_skipped(tmp_path, monkeypatch):
+    skip_list = tmp_path / "skip.txt"
+    skip_list.write_text("Extras\n\n")
+    monkeypatch.setattr(exe_guess, "EXE_GUESS_SKIP_DIRS", skip_list)
+    folder = _files(tmp_path / "game", "Game.exe", "extras/Other.exe", "Redist/vc.exe")
+    assert exe_guess.exes_under(folder) == [folder / "Game.exe"]
+    monkeypatch.setattr(exe_guess, "EXE_GUESS_SKIP_DIRS", tmp_path / "missing.txt")
+    assert exe_guess.exes_under(folder) == [folder / "Game.exe", folder / "extras/Other.exe"]

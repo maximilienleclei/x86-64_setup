@@ -48,6 +48,7 @@ ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art
 ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for art lookup
 LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
 STEAM_GAMES_LIST = INTERFACE_DATA / "steam_games.json"     # play/list_steam_games.py's output
+EXE_GUESS_SKIP_DIRS = INTERFACE_DATA / "exe_guess_skip_dirs.txt"  # More folders play/exe_guess.py skips, one per line
 # SteamGridDB API key (art/util.py), the key alone
 STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"
 # Dropbox web API credentials (play/storage.py: the account's space, for the storage panel): the

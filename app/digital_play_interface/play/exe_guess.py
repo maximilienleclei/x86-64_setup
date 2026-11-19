@@ -15,18 +15,17 @@ import os
 import re
 from pathlib import Path
 
-from paths import CACHE_DIR, LUDUSAVI_MANIFEST
+from paths import CACHE_DIR, EXE_GUESS_SKIP_DIRS, LUDUSAVI_MANIFEST
 
 log = logging.getLogger("play.exe_guess")
 
 INDEX_FILE = CACHE_DIR / "exe_index.json"
 SEARCH_DEPTH = 4  # Folder levels under the game's folder searched for .exe files
 
-# Folders that never hold the game's own .exe
+# Folders that never hold the game's own .exe (plus the private ones in EXE_GUESS_SKIP_DIRS)
 SKIP_DIRS = {
     "_commonredist", "redist", "redistributables", "directx", "vcredist", "dotnet", "physx",
-    "steamapps", "support", "__installer", "installers", "steam",
-    "engine", "java",
+    "steamapps", "support", "__installer", "installers", "steam", "engine", "java",
 }
 # .exe files that aren't the game
 SKIP_EXE = re.compile(
@@ -124,12 +123,22 @@ def _find_ignoring_case(folder: Path, relative: str) -> Path | None:
     return current if current.is_file() else None
 
 
+def _skip_dirs() -> set[str]:
+    """SKIP_DIRS and the folder names in EXE_GUESS_SKIP_DIRS (one per line), lowercase."""
+    try:
+        private = {line.strip().lower() for line in EXE_GUESS_SKIP_DIRS.read_text().splitlines()}
+    except OSError:
+        private = set()
+    return SKIP_DIRS | (private - {""})
+
+
 def exes_under(folder: Path, depth: int = SEARCH_DEPTH) -> list[Path]:
-    """Every .exe under folder, down to depth levels, but in SKIP_DIRS and hidden folders."""
+    """Every .exe under folder, down to depth levels, but in skipped and hidden folders."""
     found = []
+    skip = _skip_dirs()
     for root, dirs, files in os.walk(folder):
         level = len(Path(root).relative_to(folder).parts)
-        dirs[:] = sorted(d for d in dirs if d.lower() not in SKIP_DIRS and not d.startswith(".")) \
+        dirs[:] = sorted(d for d in dirs if d.lower() not in skip and not d.startswith(".")) \
             if level < depth else []
         found += [Path(root) / f for f in sorted(files) if f.lower().endswith(".exe")]
     return found
