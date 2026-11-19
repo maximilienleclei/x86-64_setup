@@ -85,3 +85,9 @@ Read these two files before changing anything non-trivial:
    `sandbox_session_bus` from `app/lib/sandbox.sh`; what to do when an app
    needs one more service is in `docs/RECIPES.md`, "Give a sandboxed app
    access to a D-Bus service".
+12. **This repository is public.** `private/` (gitignored, synced by Dropbox,
+   left off the install USB) is for private use: read its `README.md` before
+   touching it. Never commit anything from it, Windows binaries, or a file,
+   comment or commit message that names or describes what it holds.
+   `tests/test_private_files.py` fails if such a file is tracked; a local
+   pre-push hook refuses a push that names it. Never push with `--no-verify`.
