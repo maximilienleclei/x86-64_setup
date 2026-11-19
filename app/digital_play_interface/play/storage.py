@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Callable
 
 import paths
-from play import scan
+from play import hooks, scan
 
 log = logging.getLogger("play.storage")
 
@@ -398,6 +398,8 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
             raise JobError(state["error"] or "steamcmd stopped without installing the game")
         if target != dest:
             os.rename(target, dest)
+        on_progress(None, "Finishing...")
+        hooks.run("after_install", str(app_id), str(dest))
     except JobError as e:
         if target != dest:
             if state["downloaded"] and not isinstance(e, Cancelled):

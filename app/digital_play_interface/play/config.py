@@ -56,7 +56,6 @@ class LaunchConfig:
     proton_prefix: str | None = None
     proton_version: str | None = None
     custom_command: str | None = None
-    offline: bool = True
     skip_steam_wrapper: bool = False
 
     def to_dict(self) -> dict:
@@ -66,8 +65,6 @@ class LaunchConfig:
         for key in ("executable_path", "proton_prefix"):
             if key in result:
                 result[key] = _contract(result[key])
-        if self.offline:
-            result.pop("offline", None)
         if not self.skip_steam_wrapper:
             result.pop("skip_steam_wrapper", None)
         return result
@@ -76,17 +73,17 @@ class LaunchConfig:
     def from_dict(cls, data: dict) -> "LaunchConfig":
         data = data.copy()
         data["launch_type"] = LaunchType(data["launch_type"])
-        if "offline" in data:
-            data["offline"] = bool(data["offline"])
-        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'offline', 'skip_steam_wrapper'}
+        # (An "offline" key of older files is dropped: online or not is play/online.py's, per game)
+        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'skip_steam_wrapper'}
         for key in ("executable_path", "proton_prefix"):
             if key in data:
                 data[key] = _expand(data[key])
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
-    def get_command(self, game_folder: str | None = None) -> str:
+    def get_command(self, game_folder: str | None = None, online: bool = False) -> str:
         """The shell command that plays the game. game_folder: the folder a Proton
-        game may see and write to (its install folder; default: game_folder_of())."""
+        game may see and write to (its install folder; default: game_folder_of()).
+        online: with network (play/online.py); offline, a game started here has none."""
         if self.launch_type == LaunchType.STEAM:
             if not self.steam_app_id:
                 raise ValueError("Steam app ID not set")
@@ -117,9 +114,9 @@ class LaunchConfig:
             if self.proton_prefix and self.proton_version:
                 # umu-launcher runs Proton in the Steam Linux Runtime, no Steam
                 # client; x86-64_setup's sandbox (app/Proton.sh) shows the game only
-                # its own folder, and no network unless the config is online.
+                # its own folder, and no network unless the game is online.
                 from play.emulator import which_wrapper
-                wrapper = which_wrapper(UMU_ONLINE if not self.offline else UMU_OFFLINE)
+                wrapper = which_wrapper(UMU_ONLINE if online else UMU_OFFLINE)
                 if not wrapper:
                     raise ValueError("umu-launcher is not installed (x86-64_setup: app/Proton.sh)")
                 proton_path = self._find_proton_path()
@@ -130,17 +127,18 @@ class LaunchConfig:
                        f'WINEPREFIX={_q(self.proton_prefix)} '
                        f'GAMEID=umu-{self.steam_app_id or 0} ')
                 return f'{cd}{env}{_q(wrapper)} {_q(folder)} {exe}'
-            return self._wrap_offline(f'{cd}{exe}')
+            return self._wrap_offline(f'{cd}{exe}', online)
 
         elif self.launch_type == LaunchType.CUSTOM:
             if not self.custom_command:
                 raise ValueError("Custom command not set")
-            return self._wrap_offline(self.custom_command)
+            return self._wrap_offline(self.custom_command, online)
 
         raise ValueError(f"Unknown launch type: {self.launch_type}")
 
-    def _wrap_offline(self, command: str) -> str:
-        if self.offline:
+    @staticmethod
+    def _wrap_offline(command: str, online: bool) -> str:
+        if not online:
             return f"unshare --user --net /bin/sh -c {_q(command)}"
         return command
 
@@ -284,7 +282,7 @@ def guessed_config(title: str, names: list[str], steam_id: int | None, folders: 
                    index: dict | None = None) -> LaunchConfig | None:
     """A Proton config for a Windows game installed in folders: its exe guessed
     (play.exe_guess), the newest Proton build, its prefix in ~/app/Proton/prefix
-    (named after Game.title), offline. None if no exe or no Proton build."""
+    (named after Game.title). None if no exe or no Proton build."""
     from play.exe_guess import guess_exe
     exe = guess_exe(folders, names, steam_id, index)
     version = default_proton_version()

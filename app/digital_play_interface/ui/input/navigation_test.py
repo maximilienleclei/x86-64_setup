@@ -74,6 +74,8 @@ def test_arrows_move_list_and_into_detail_rows(ui):
     _key(win, Qt.Key.Key_Down)
     assert detail._focused_btn is detail.prev_title_btn  # B: only Previous enabled
     _key(win, Qt.Key.Key_Left)
+    assert detail._focused_btn is detail.online_btn  # The wifi button, left of it
+    _key(win, Qt.Key.Key_Left)
     assert nav.current_focus == FocusPanel.SIDEBAR
     _key(win, Qt.Key.Key_Right)
     _key(win, Qt.Key.Key_Escape)

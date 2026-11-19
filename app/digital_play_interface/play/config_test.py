@@ -22,7 +22,7 @@ def _script(folder, name="run game.sh"):
 
 def test_executable_command_survives_any_path(tmp_path):
     exe = _script(tmp_path / AWKWARD)
-    command = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe), offline=False).get_command()
+    command = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe)).get_command(online=True)
     result = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True)
     assert result.stdout.strip() == f"ran in {exe.parent}"
 
@@ -57,8 +57,8 @@ def test_proton_runs_through_umu_offline(tmp_path, monkeypatch):
 
 
 def test_proton_online_and_without_steam_id(tmp_path, monkeypatch):
-    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, offline=False)
-    assert _run(cfg.get_command()) == (
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch)
+    assert _run(cfg.get_command(online=True)) == (
         f"{config.UMU_ONLINE}|{exe.parent}|./game.exe|{exe.parent}|{proton.parent}|{prefix}|umu-0")
 
 

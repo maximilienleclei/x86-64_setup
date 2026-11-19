@@ -32,6 +32,9 @@ STORAGE_COLORS = {
 # Button colors (matching old detail_buttons.py)
 PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"
+# The wifi button under Play (play/online.py): online / offline
+ONLINE_GREEN = "#4caf50"
+OFFLINE_RED = "#e53935"
 SETUP_BUTTON_GREY = "#4a4a4a"
 SETUP_BUTTON_GREY_HOVER = "#5a5a5a"
 

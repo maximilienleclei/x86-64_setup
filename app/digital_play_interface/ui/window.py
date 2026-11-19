@@ -28,6 +28,7 @@ from play.emulator import (
     uses_setup,
 )
 from play import scan as install_scan
+from play.online import set_online
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
@@ -235,6 +236,7 @@ class MainWindow(QMainWindow):
 
         # Detail panel
         self.game_detail.play_requested.connect(self._on_play)
+        self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.storage_panel.set_service(self.storage_service)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)

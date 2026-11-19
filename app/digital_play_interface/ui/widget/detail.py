@@ -20,9 +20,10 @@ from PyQt6.QtWidgets import (
 from art.util import get_logo_position, set_logo_position
 from library import Game
 from play.emulator import uses_setup
+from play.online import is_online
 from save.dropbox import SyncStatus
 from ..theme import (
-    SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING,
+    SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
     get_play_button_style, set_style,
 )
 from .hero import (
@@ -30,7 +31,7 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .icon import (
-    SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, svg_icon,
+    SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -69,6 +70,7 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     go_to_game_requested = pyqtSignal(Game)  # Previous/Next Title (games.tsv Follows)
     play_requested = pyqtSignal(Game)
+    online_changed = pyqtSignal(Game, bool)  # The wifi button at Play's left (play/online.py)
     setup_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
@@ -142,6 +144,13 @@ class GameDetail(QScrollArea):
         # Series navigation (games.tsv Follows column), on a second row under the buttons
         series_row = QHBoxLayout()
         series_row.setSpacing(BUTTON_SPACING)
+        # Online / offline, per game (Windows games): a small square wifi button under Play
+        self.online_btn = self._make_button("", SVG_WIFI_OFF, self._on_online_clicked)
+        self.online_btn.setCheckable(True)
+        self.online_btn.toggled.connect(self._show_online)
+        self._show_online(False)
+        self._online_applies = False
+        series_row.addWidget(self.online_btn)
         self.prev_title_btn = self._make_button("Previous Title", SVG_CHEVRON_LEFT, self._on_prev_title_clicked)
         self.next_title_btn = self._make_button("Next Title", SVG_CHEVRON_RIGHT, self._on_next_title_clicked)
         self.next_title_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # Chevron on the right
@@ -154,19 +163,17 @@ class GameDetail(QScrollArea):
         # Previous/Next Title split that row's span between them
         main_row = (self.play_btn, self.setup_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
-        for btn in main_row + series:
+        for btn in main_row + series + (self.online_btn,):
             btn.ensurePolished()
         width = max(btn.sizeHint().width() for btn in main_row)
         for btn in main_row:
             btn.setFixedWidth(width)
         span = len(main_row) * width + (len(main_row) - 1) * BUTTON_SPACING
-        series_width = max(
-            (span - BUTTON_SPACING) // 2,
-            max(btn.sizeHint().width() for btn in series),
-        )
-        self.prev_title_btn.setFixedWidth(series_width)
-        # Odd span: Next Title takes the extra pixel, so both rows end level
-        self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - series_width, series_width))
+        # The wifi button square (when shown, Previous/Next Title share the rest: _size_series)
+        online_size = self.prev_title_btn.sizeHint().height()
+        self.online_btn.setFixedSize(online_size, online_size)
+        self._span = span
+        self._size_series(False)
 
         # Storage: locations table + its buttons, under the series row,
         # as wide as the button rows
@@ -229,6 +236,15 @@ class GameDetail(QScrollArea):
         content_layout.addLayout(grid, 1)
 
         content_layout.addStretch()
+
+    def _size_series(self, with_online: bool):
+        """Previous/Next Title split the row's span, after the wifi button when it's shown."""
+        span = self._span - (self.online_btn.width() + BUTTON_SPACING if with_online else 0)
+        series = (self.prev_title_btn, self.next_title_btn)
+        width = max((span - BUTTON_SPACING) // 2, max(btn.sizeHint().width() for btn in series))
+        self.prev_title_btn.setFixedWidth(width)
+        # Odd span: Next Title takes the extra pixel, so both rows end level
+        self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - width, width))
 
     def _make_button(self, text: str, svg: str, on_click) -> QPushButton:
         """A (hidden) secondary button with an icon."""
@@ -311,6 +327,8 @@ class GameDetail(QScrollArea):
             self.set_page_art(None, None, None)
             self.rankings_table.set_game(None)
             self.play_btn.hide()
+            self._online_applies = False
+            self.online_btn.hide()
             self.setup_btn.hide()
             self.storage_panel.hide()
             self.change_cover_btn.hide()
@@ -325,6 +343,11 @@ class GameDetail(QScrollArea):
         # Only Windows games are set up by hand; emulated ones Play straight away.
         # games.tsv "Windows Steam" and "Battle.net" games don't run here: no Setup (nor Play)
         self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
+        # Online or not: Windows games (emulators always play offline)
+        self._online_applies = uses_setup(game.system) and not game.windows_only
+        self.online_btn.setChecked(self._online_applies and is_online(game.normalized_title))
+        self.online_btn.setVisible(self._online_applies)
+        self._size_series(self._online_applies)
         # Where it is / install / copy / move: every game with a platform folder
         # (not Web Browser ones)
         self.storage_panel.set_game(game)
@@ -390,6 +413,15 @@ class GameDetail(QScrollArea):
         if self.current_game:
             self.play_requested.emit(self.current_game)
 
+    def _show_online(self, online: bool):
+        """A green wifi (online) or a red crossed-out one (offline)."""
+        self.online_btn.setIcon(svg_icon(SVG_WIFI, ONLINE_GREEN) if online else svg_icon(SVG_WIFI_OFF, OFFLINE_RED))
+        self.online_btn.setToolTip("Online: plays with network" if online else "Offline: plays without network")
+
+    def _on_online_clicked(self, online: bool):
+        if self.current_game:
+            self.online_changed.emit(self.current_game, online)
+
     def _on_setup_clicked(self):
         if self.current_game:
             self.setup_requested.emit(self.current_game)
@@ -412,16 +444,17 @@ class GameDetail(QScrollArea):
     # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Setup  Change Art
-    #   series:  Previous Title  Next Title
+    #   series:  [wifi]  Previous Title  Next Title   (wifi: online / offline, Windows games)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
     # Left / Right: along the row; Left from the leftmost button of any row -> back
     #   to the game list (from Minimize: to its search box; Right from the search
     #   box / filter comes back to Minimize).
-    # Down: window row -> Change Art; Play/Setup -> Previous Title (else Next Title);
-    #   Change Art -> Next Title (else Previous Title); series row (or the main row
-    #   when both titles are greyed out) -> storage panel.
-    # Up: storage panel's top row -> series row (else main row); Previous Title ->
-    #   Play; Next Title -> Change Art; main row -> Minimize.
+    # Down: window row -> Change Art; Play -> wifi (else Previous Title, else Next
+    #   Title); Setup -> Previous Title (else Next Title, else wifi); Change Art ->
+    #   Next Title (else Previous Title, else wifi); series row (or the main row
+    #   when it has nothing) -> storage panel.
+    # Up: storage panel's top row -> series row (else main row); wifi, Previous
+    #   Title -> Play; Next Title -> Change Art; main row -> Minimize.
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
     #   with Play greyed out, Setup takes its place (Change Art when Setup is greyed
     #   out too: emulated games have no Setup).
@@ -439,8 +472,11 @@ class GameDetail(QScrollArea):
         """(window, main, series) rows: their buttons that can take the focus."""
         window = [b for b in self._window_buttons if b.isVisible()]
         main = [b for b in self._main_buttons() if b.isVisible() and b.isEnabled()]
-        series = [b for b in (self.prev_title_btn, self.next_title_btn) if b.isVisible() and b.isEnabled()]
+        series = [b for b in self._series_buttons() if b.isVisible() and b.isEnabled()]
         return window, main, series
+
+    def _series_buttons(self) -> tuple[QPushButton, ...]:
+        return (self.online_btn, self.prev_title_btn, self.next_title_btn)
 
     def _main_buttons(self) -> tuple[QPushButton, ...]:
         return (self.play_btn, self.setup_btn, self.change_cover_btn)
@@ -454,7 +490,7 @@ class GameDetail(QScrollArea):
     def _all_buttons(self) -> list[QPushButton]:
         return [
             *self._main_buttons(),
-            self.prev_title_btn, self.next_title_btn, *self._window_buttons,
+            *self._series_buttons(), *self._window_buttons,
         ]
 
     def _in_storage_panel(self) -> bool:
@@ -526,11 +562,14 @@ class GameDetail(QScrollArea):
         if self._in_storage_panel():
             if not self.storage_panel.is_active():  # New game has no storage panel
                 self._set_focus_button(self._first_main_button())
-        elif btn in (self.prev_title_btn, self.next_title_btn) and not btn.isEnabled():
+        elif btn in self._series_buttons() and not (btn.isVisible() and btn.isEnabled()):
+            # The other title first, then the wifi button
             _, _, series = self._rows()
+            series.sort(key=lambda b: b is self.online_btn)
             self._set_focus_button(series[0] if series else self._last_or_first_main_button())
         elif btn in (self.play_btn, self.setup_btn) and not btn.isEnabled():
             self._set_focus_button(self._first_main_button())
+
 
     def focus_next_button(self) -> bool:
         """Move focus right. Returns False if already at the end."""
@@ -563,8 +602,13 @@ class GameDetail(QScrollArea):
         elif self._focused_btn is not None and self._focused_btn.isVisible():
             self._focused_btn.click()
 
-    def _series_target(self, prefer_next: bool) -> QPushButton | None:
-        order = (self.next_title_btn, self.prev_title_btn) if prefer_next else (self.prev_title_btn, self.next_title_btn)
+    def _series_target(self, above: QPushButton) -> QPushButton | None:
+        """The series row button Down goes to from a main row button."""
+        wifi, previous, following = self._series_buttons()
+        order = {
+            self.play_btn: (wifi, previous, following),
+            self.change_cover_btn: (following, previous, wifi),
+        }.get(above, (previous, following, wifi))
         for btn in order:
             if btn.isVisible() and btn.isEnabled():
                 return btn
@@ -589,8 +633,8 @@ class GameDetail(QScrollArea):
                 self._set_focus_button(self.change_cover_btn)
             return True
         if btn in main:
-            # No previous/next title (both greyed out): on to the storage panel
-            target = self._series_target(prefer_next=btn is self.change_cover_btn)
+            # Nothing on the series row: on to the storage panel
+            target = self._series_target(btn)
             if target is not None:
                 self._set_focus_button(target)
                 return True
@@ -607,7 +651,7 @@ class GameDetail(QScrollArea):
             if not self.storage_panel.nav_up():
                 # Top row: up to the series row (else the main row)
                 self._set_focus_button(series[0] if series else self._last_or_first_main_button())
-        elif btn is self.prev_title_btn:
+        elif btn in (self.online_btn, self.prev_title_btn):
             self._set_focus_button(self._first_main_button())
         elif btn is self.next_title_btn:
             self._set_focus_button(self.change_cover_btn)

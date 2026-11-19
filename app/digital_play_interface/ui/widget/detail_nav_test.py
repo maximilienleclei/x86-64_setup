@@ -67,12 +67,14 @@ def test_down_into_series_row_prefers_and_skips_greyed(detail):
     d = detail
     first, middle, last, alone = _games()
     _start(d, middle)  # both enabled
-    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.online_btn  # Under Play
     d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
     _start(d, first)  # only next
-    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.online_btn
     d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    _start(d, alone)  # no titles: the wifi button
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.online_btn
     _start(d, last)  # only previous
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
 
@@ -88,7 +90,9 @@ def test_left_edges_return_false_for_game_list(detail):
     d = detail
     _start(d, _games()[1])
     d._set_focus_button(d.play_btn); assert d.focus_prev_button() is False
-    d._set_focus_button(d.prev_title_btn); assert d.focus_prev_button() is False
+    d._set_focus_button(d.prev_title_btn); assert d.focus_prev_button() is True
+    assert d._focused_btn is d.online_btn
+    assert d.focus_prev_button() is False
     d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
     assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is False  # -> game list
@@ -101,8 +105,10 @@ def test_no_series_down_does_nothing(detail):
     d._set_focus_button(d.change_cover_btn)
     assert d.focus_down() is False
     assert d._focused_btn is d.change_cover_btn
-    _start(d, _games()[3])
+    _start(d, _games()[3])  # Windows, no titles: the wifi button, then the storage panel
     d._set_focus_button(d.setup_btn)
+    d.focus_down()
+    assert d._focused_btn is d.online_btn
     d.focus_down()
     assert d._focused_btn is d.storage_panel
 
@@ -233,8 +239,8 @@ def test_down_from_series_row_goes_to_storage_and_back_up(detail):
     d.focus_down()
     assert d._focused_btn is d.storage_panel
     d.storage_panel._select(0)
-    d.focus_up()  # Top row: back up to the series row
-    assert d._focused_btn is d.prev_title_btn
+    d.focus_up()  # Top row: back up to the series row (its first button: the wifi one)
+    assert d._focused_btn is d.online_btn
 
 
 def test_down_from_main_row_without_series_goes_to_storage(detail):
@@ -242,6 +248,8 @@ def test_down_from_main_row_without_series_goes_to_storage(detail):
     _, _, _, alone = _games()
     _start(d, alone)
     d._set_focus_button(d.change_cover_btn)
+    d.focus_down()
+    assert d._focused_btn is d.online_btn  # The series row's only button
     d.focus_down()
     assert d._focused_btn is d.storage_panel
     assert not d.focus_prev_button()  # Left from the rows: back to the game list
@@ -281,3 +289,36 @@ def test_web_game_has_no_storage(detail):
 def test_main_buttons_equally_wide(detail):
     d = detail
     assert d.play_btn.width() == d.setup_btn.width() == d.change_cover_btn.width()
+
+
+def test_wifi_button_online_per_game(detail, monkeypatch):
+    """Windows games only, under Play on the left of Previous Title; a press says
+    which game goes online."""
+    from ui.widget import detail as detail_module
+    online = {"b"}
+    monkeypatch.setattr(detail_module, "is_online", lambda title: title in online)
+    d = detail
+    changes = []
+    d.online_changed.connect(lambda game, on: changes.append((game.normalized_title, on)))
+    _start(d, _games()[1])
+    assert d.online_btn.isVisible() and d.online_btn.isChecked()
+    _start(d, _games()[0])
+    assert d.online_btn.isVisible() and not d.online_btn.isChecked()  # Offline by default
+    d._set_focus_button(d.play_btn)
+    d.focus_down()
+    assert d._focused_btn is d.online_btn
+    d.activate_focused()
+    assert changes == [("a", True)] and d.online_btn.isChecked()
+    d.focus_next_button()
+    assert d._focused_btn is d.next_title_btn  # (A has no previous title)
+    d._set_focus_button(d.online_btn)
+    d.focus_up()
+    assert d._focused_btn is d.play_btn
+    assert d.online_btn.width() == d.online_btn.height() < d.prev_title_btn.width()
+    from ui.widget.detail import BUTTON_SPACING
+    titles = d.prev_title_btn.width() + BUTTON_SPACING + d.next_title_btn.width()
+    assert d.online_btn.width() + BUTTON_SPACING + titles == d._span
+    _start(d, Game(id=12, title="F", normalized_title="f", system="Super Nintendo Entertainment System"))
+    assert not d.online_btn.isVisible()
+    titles = d.prev_title_btn.width() + BUTTON_SPACING + d.next_title_btn.width()
+    assert titles == d._span  # Previous/Next fill the row without it
