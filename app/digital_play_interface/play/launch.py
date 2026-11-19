@@ -8,15 +8,14 @@ from pathlib import Path
 
 from . import hooks
 from .config import LaunchType, game_folder_of, get_config, get_install_locations
-from .online import is_online
 
 log = logging.getLogger("play.launch")
 
 
-def game_command(normalized_title: str) -> str:
+def game_command(normalized_title: str, online: bool = False) -> str:
     """The shell command from a game's launch config (ValueError if it has none),
-    online or not as the game is set (play/online.py), after the before_launch
-    hook (play/hooks.py) when there is one."""
+    online or not (play/online.py plays_online()), after the before_launch hook
+    (play/hooks.py) when there is one."""
     config = get_config(normalized_title)
     if not config:
         raise ValueError("Game not configured")
@@ -24,7 +23,6 @@ def game_command(normalized_title: str) -> str:
     folder = None
     if config.executable_path:
         folder = game_folder_of(Path(config.executable_path), installs)
-    online = is_online(normalized_title)
     command = config.get_command(folder, online=online)
     if config.launch_type == LaunchType.CUSTOM:
         return command

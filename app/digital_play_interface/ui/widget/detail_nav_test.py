@@ -294,9 +294,8 @@ def test_main_buttons_equally_wide(detail):
 def test_wifi_button_online_per_game(detail, monkeypatch):
     """Under Play on the left of Previous Title, on every page; usable for Windows
     games only; a press says which game goes online."""
-    from ui.widget import detail as detail_module
     online = {"b"}
-    monkeypatch.setattr(detail_module, "is_online", lambda title: title in online)
+    monkeypatch.setattr("play.online.is_online", lambda title: title in online)
     d = detail
     changes = []
     d.online_changed.connect(lambda game, on: changes.append((game.normalized_title, on)))

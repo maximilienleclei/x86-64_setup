@@ -28,7 +28,7 @@ from play.emulator import (
     uses_setup,
 )
 from play import scan as install_scan
-from play.online import set_online
+from play.online import plays_online, set_online
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
@@ -540,7 +540,7 @@ class MainWindow(QMainWindow):
             self.saves_service.mark_needs_backup(game.save_name)
             _write_marker(LAST_PLAYED_MARKER, game.save_name)
 
-        error = self.game_runner.start(game.normalized_title, command)
+        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game))
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
 

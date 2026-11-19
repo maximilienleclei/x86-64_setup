@@ -38,14 +38,14 @@ class GameRunner(QObject):
         """normalized_title of the game running now, if any."""
         return self._title
 
-    def start(self, normalized_title: str, command: str | None = None) -> str | None:
-        """Start a game: its launch config's command, or the given one (e.g. an
-        emulator's). Returns an error message, or None once it's running."""
+    def start(self, normalized_title: str, command: str | None = None, online: bool = False) -> str | None:
+        """Start a game: its launch config's command (online or not), or the given
+        one (e.g. an emulator's). Returns an error message, or None once it's running."""
         if self._process is not None:
             return "Another game is already running"
         try:
             if command is None:
-                command = launch.game_command(normalized_title)
+                command = launch.game_command(normalized_title, online)
             self._process = launch.start(command)
         except (ValueError, OSError) as e:
             return str(e)

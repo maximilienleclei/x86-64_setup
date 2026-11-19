@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (
 from art.util import get_logo_position, set_logo_position
 from library import Game
 from play.emulator import uses_setup
-from play.online import is_online
+from play.online import can_go_online, plays_online
 from save.dropbox import SyncStatus
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
@@ -145,7 +145,7 @@ class GameDetail(QScrollArea):
         series_row = QHBoxLayout()
         series_row.setSpacing(BUTTON_SPACING)
         # Online / offline, per game: a small square wifi button under Play, on every
-        # game's page; greyed out (offline, not focusable) but for Windows games
+        # game's page; greyed out (offline, not focusable) for games that can't go online
         self.online_btn = self._make_button("", SVG_WIFI_OFF, self._on_online_clicked)
         self.online_btn.setCheckable(True)
         self.online_btn.toggled.connect(self._show_online)
@@ -339,10 +339,10 @@ class GameDetail(QScrollArea):
         # Only Windows games are set up by hand; emulated ones Play straight away.
         # games.tsv "Windows Steam" and "Battle.net" games don't run here: no Setup (nor Play)
         self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
-        # Online or not: Windows games; the others always play offline (greyed out)
-        self._online_applies = uses_setup(game.system) and not game.windows_only
+        # Online or not (play/online.py); the games that can't always play offline (greyed out)
+        self._online_applies = can_go_online(game)
         self.online_btn.setEnabled(self._online_applies)
-        self.online_btn.setChecked(self._online_applies and is_online(game.normalized_title))
+        self.online_btn.setChecked(plays_online(game))
         self._show_online(self.online_btn.isChecked())
         self.online_btn.show()
         # Where it is / install / copy / move: every game with a platform folder
