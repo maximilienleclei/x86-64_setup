@@ -76,6 +76,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |
 | q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
+| r | `r_prune_caches` | prune the persistent pacman, patched package and AUR caches (best effort) |
 | z | `z_cleanup` | unmount; on success publish boot files and promote `@build` |
 
 Naming: a module with a longer prefix is part of the step with the shorter

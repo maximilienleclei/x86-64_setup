@@ -67,6 +67,7 @@ from step import (
     o_configure_session,
     p_setup_storage,
     q_setup_drivers,
+    r_prune_caches,
     resolve_main_partition_name,
     z_cleanup,
 )
@@ -224,6 +225,7 @@ if __name__ == "__main__":
             config.username,
         )
         q_setup_drivers(config.hostname)
+        r_prune_caches(config.username)
 
         # Fix ownership of the non-persistent home tree before promoting
         # @build to @clean. Persistent directories are bind-mounted from the

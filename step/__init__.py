@@ -19,6 +19,7 @@ from step.n_setup_apps import n_setup_apps
 from step.o_configure_session import o_configure_session
 from step.p_setup_storage import p_setup_storage
 from step.q_setup_drivers import q_setup_drivers
+from step.r_prune_caches import r_prune_caches
 from step.z_cleanup import z_cleanup
 
 __all__ = [
@@ -41,5 +42,6 @@ __all__ = [
     "o_configure_session",
     "p_setup_storage",
     "q_setup_drivers",
+    "r_prune_caches",
     "z_cleanup",
 ]
