@@ -39,8 +39,9 @@ CACHE_DIR = HOME / ".cache/digital_play_interface"
 # What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
 STATE_DIR = HOME / ".local/state/digital_play_interface"
 
-# --- The interface's own data: personal, so outside the (public) repository; synced by Dropbox ---
-INTERFACE_DATA = DIGITAL / "self/interface"
+# --- The interface's own data: personal, so gitignored (the repository is public); synced by Dropbox ---
+# The main checkout's data/ (absolute path: a worktree uses the same data)
+INTERFACE_DATA = HOME / "cloud/Dropbox/produce/x86-64_setup/app/digital_play_interface/data"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)

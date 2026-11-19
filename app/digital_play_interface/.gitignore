@@ -4,7 +4,8 @@ play/launch_*.json
 save/data/
 venv
 dropbox_token
-# Personal data lives in paths.INTERFACE_DATA (Dropbox), never here: this repository is public
+# Personal data: data/ (paths.INTERFACE_DATA), never committed: this repository is public
+data/
 games.tsv
 launch.json
 incompatible.json

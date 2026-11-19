@@ -31,7 +31,7 @@ Read these two files before changing anything non-trivial:
 | `build.py` | Entry point. Calls the steps in `step/` in alphabetical order. |
 | `step/` | One module per build step (`a_` ... `z_`). Longer prefixes are sub-steps of the shorter one (`la_` belongs to `l_`). |
 | `util/shell.py` | The only way steps touch the target system: `chroot`, `write_file`, `build_path`, ... |
-| `app/digital_play_interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is outside the repository. |
+| `app/digital_play_interface/` | The Digital Play Interface (game library and launcher, PyQt6): runs straight from this checkout, no rebuild for its changes; its own `AGENTS.md` describes it. Its personal data is in its `data/`, gitignored and left off the install USB. |
 | `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
 | `config/<topic>/` | Scripts and configuration files that steps install (`config/plasma/`, `config/battery/`, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |

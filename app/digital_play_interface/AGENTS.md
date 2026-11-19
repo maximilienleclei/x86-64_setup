@@ -9,7 +9,7 @@ Make sure to merge your changes into main at the end.
 
 ## Working on this codebase (read this first)
 
-Run everything from this folder with the venv's Python: `/home/max/app/DigitalPlayInterface/venv/bin/python` (outside the repository, made by `run.sh`; worktrees use the same one). Personal data is not in the repository, which is public: launch configs, art and its aliases, logo positions, API keys are in `/home/max/cloud/Dropbox/consume/play/digital/self/interface/` (`paths.py`, `INTERFACE_DATA`), so a worktree sees them too.
+Run everything from this folder with the venv's Python: `/home/max/app/digital_play_interface/venv/bin/python` (outside the repository, made by `run.sh`; worktrees use the same one). Personal data is in `data/` here, gitignored (the repository is public) and synced by Dropbox: launch configs, art and its aliases, logo positions, API keys (`paths.py`, `INTERFACE_DATA`: the main checkout's, by absolute path), so a worktree sees them too.
 
 **Before committing a change, run these three** (all offscreen: no window opens, no game is launched, no save or game folder is touched):
 
@@ -59,8 +59,8 @@ IMPORTANT! Update this file whenever:
 ```
 ~/cloud/Dropbox/consume/play/digital/games.tsv  # OUTSIDE the repo (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ~/cloud/Dropbox/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
-~/cloud/Dropbox/consume/play/digital/self/interface/  # OUTSIDE the repo (personal; the repo is public): launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, steamgriddb_key, dropbox_token
 app/digital_play_interface/
+├── data/                                # Gitignored (personal; the repo is public), synced by Dropbox, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, steamgriddb_key, dropbox_token
 ├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton: ~/app/Proton (version/ = Proton builds, prefix/ = one prefix per game), drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
@@ -131,7 +131,7 @@ app/digital_play_interface/
 │   ├── window.py                        # MainWindow coordinator (its central widget: ScaledHost around the HeroBackdrop); only wires widgets and services together
 │   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px), colours, button styles, ranking SOURCES (name + colour), set_style()
 ├── main.py
-└── run.sh                               # Starts the interface (it stays open while games run); makes its venv in ~/app/DigitalPlayInterface/venv from requirements.txt when missing or outdated
+└── run.sh                               # Starts the interface (it stays open while games run); makes its venv in ~/app/digital_play_interface/venv from requirements.txt when missing or outdated
 ```
 
 ---
@@ -162,4 +162,4 @@ app/digital_play_interface/
 - A folder bundling several games ("DOOM, DOOM II, Final DOOM") is deleted as a whole: the confirmation says "Delete N Games"
 
 ### Launch config location
-- All configs in one file: `paths.LAUNCH_CONFIGS` (`self/interface/launch.json` in Dropbox, next to the other personal data)
+- All configs in one file: `paths.LAUNCH_CONFIGS` (`data/launch.json`, gitignored, next to the other personal data)

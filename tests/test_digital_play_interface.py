@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 INTERFACE = Path(__file__).resolve().parents[1] / "app/digital_play_interface"
-VENV_PYTHON = Path("/home/max/app/DigitalPlayInterface/venv/bin/python")
+VENV_PYTHON = Path("/home/max/app/digital_play_interface/venv/bin/python")
 
 
 class DigitalPlayInterfaceTests(unittest.TestCase):

@@ -180,7 +180,8 @@ trap cleanup_data_mount EXIT
 
 mount "$data_partition" "$data_mount"
 mkdir -p "$data_mount/x86-64_setup"
-rsync -a --delete "$repo_root/" "$data_mount/x86-64_setup/"
+# Without the interface's personal data (game art, keys): the USB only installs
+rsync -a --delete --exclude /app/digital_play_interface/data/ "$repo_root/" "$data_mount/x86-64_setup/"
 
 # ext4 keeps normal Unix ownership, unlike a FAT volume. Give the copied
 # checkout to the user who owns the source checkout so the GUI can edit it.
