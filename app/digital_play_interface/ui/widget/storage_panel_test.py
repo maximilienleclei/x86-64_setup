@@ -311,3 +311,17 @@ def test_unsync_on_the_dropbox_row(app, dropbox_setup, monkeypatch):
     assert calls == [("unsync", b / "Game")] and not (b / "Game").exists()
     panel._select(0)
     assert _texts(panel)[2] == "Delete"  # Other drives: Delete
+
+
+def test_a_game_whose_platform_is_only_in_dropbox(app, setup, monkeypatch):
+    """No PlayStation folder anywhere here: the panel is there for a game of it in Dropbox."""
+    from play import dropbox_sync
+    panel, service, a, b = setup
+    game = Game(id=2, title="Ape Escape", normalized_title="ape escape", system="Beetle PSX HW", source="Dropbox")
+    monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
+    panel.reload_locations()
+    panel.set_game(game)
+    assert panel.game is None
+    monkeypatch.setattr(dropbox_sync, "_cloud_only", {"ape escape": b / "19941203 PlayStation" / "Ape Escape"})
+    panel.set_game(game)
+    assert panel.game is game and panel._platform == "19941203 PlayStation"

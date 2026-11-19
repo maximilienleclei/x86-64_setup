@@ -9,9 +9,11 @@ Nothing is polled: idle drives aren't woken up.
 
 Scans run in a daemon thread; each root's listing is kept, so a rescan only
 lists the roots that changed. `updated` carries installed games -> storages.
-A scan of the Dropbox content folder also asks Dropbox which game folders aren't
-synced to this machine (play.dropbox_sync: cloud-only games, which Play downloads);
-excluding or including one removes or makes its folder, which rescans it.
+A scan of the Dropbox content folder also asks Dropbox which games aren't synced
+to this machine (play.dropbox_sync: cloud-only games, which Play downloads);
+excluding or including one removes or makes it, which rescans the folder. What's in
+a platform folder excluded as a whole comes from the Dropbox web API, listed in
+another thread (network), after which the Dropbox content folder is rescanned.
 """
 
 import logging
@@ -69,6 +71,7 @@ class InstallWatcher(QObject):
         self._state_lock = threading.Lock()
         self._pending: set[Path] = set()
         self._running = False
+        self._listing = False  # Excluded Dropbox platform folders being listed (web API)
 
         self._fs = QFileSystemWatcher(self)
         self._fs.directoryChanged.connect(self._on_directory_changed)
@@ -162,6 +165,23 @@ class InstallWatcher(QObject):
 
     # --- scanning (worker thread) ---
 
+    def _list_in_dropbox(self, folders: list):
+        """Excluded platform folders' games, from the web API (one listing at a time),
+        then the Dropbox content folder again."""
+        with self._state_lock:
+            if self._listing:
+                return
+            self._listing = True
+
+        def run():
+            try:
+                dropbox_sync.listings(folders)
+            finally:
+                with self._state_lock:
+                    self._listing = False
+            self.rescan({DROPBOX_CONTENT})
+        threading.Thread(target=run, name="DropboxListing", daemon=True).start()
+
     def _loop(self):
         while True:
             with self._state_lock:
@@ -188,9 +208,11 @@ class InstallWatcher(QObject):
                     self._matcher = scan.Matcher(self._games)
                 found = self._matcher.match_all([g for games in self._by_root.values() for g in games])
                 if DROPBOX_CONTENT in roots:
-                    excluded = dropbox_sync.excluded_entries()
+                    excluded, stale = dropbox_sync.excluded_entries()
                     if excluded is not None:  # (Dropbox not answering: the last list stays)
                         dropbox_sync.set_cloud_only(self._matcher.match_all(excluded))
+                    if stale:
+                        self._list_in_dropbox(stale)
                 set_scanned(found)
                 scan.save_cache(found)
                 result = installed_storages(self._games)

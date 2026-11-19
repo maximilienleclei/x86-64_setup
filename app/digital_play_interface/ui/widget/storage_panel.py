@@ -337,6 +337,9 @@ class StoragePanel(QWidget):
         if game is not None:
             platform = storage.game_platform(game.system, get_install_locations(game.normalized_title),
                                              self._platforms)
+            cloud = dropbox_sync.cloud_path(game.normalized_title)
+            if platform is None and cloud is not None:
+                platform = cloud.parent.name  # Its platform is nowhere here: Dropbox's folder of it
         if platform is None:
             game = None
         elif platform != self._platform:

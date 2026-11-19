@@ -455,8 +455,8 @@ class MainWindow(QMainWindow):
         self._installed_games = set(installed)
         self.sidebar.set_installed_games(installed)
         self._refresh_play_button()
-        if self._selected_game and self._selected_game.system == "Windows":
-            self.game_detail.storage_panel.reload_locations()  # Where it is now
+        if self._selected_game:
+            self.game_detail.refresh_storage()  # Where it is now (or in Dropbox)
 
     def _playable(self, game: Game) -> bool:
         return (game.normalized_title in self._installed_games and _launchable(game)

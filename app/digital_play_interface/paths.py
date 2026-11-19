@@ -9,8 +9,10 @@ from pathlib import Path
 
 HOME = Path.home()
 
+DROPBOX_ROOT = HOME / "cloud/Dropbox"     # The Dropbox folder ("/" in the Dropbox web API)
+
 # --- The play/digital folder in Dropbox (this repo is a subfolder of it) ---
-DIGITAL = HOME / "cloud/Dropbox/consume/play/digital"
+DIGITAL = DROPBOX_ROOT / "consume/play/digital"
 GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
 RETROARCH_SAVES = DIGITAL / "self/RetroArch"  # Live emulator saves and states, synced by Dropbox
 SAVE_BACKUPS = DIGITAL / "self/Ludusavi"   # Save backups + their sessions (save/)

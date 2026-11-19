@@ -2,7 +2,8 @@
 installs a fake game, which would call after_install), the list of online games
 is a temporary one (a window test may press the wifi button), and so are the log
 files (a game-runner test starts fake games); the Dropbox daemon is never asked
-anything (its selective sync is the real one)."""
+anything (its selective sync is the real one), and its web API's token isn't kept
+from one test to the next."""
 
 import pytest
 
@@ -19,3 +20,6 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
         raise DropboxError("Not in tests")
     monkeypatch.setattr("save.dropbox.command", no_dropbox)
     monkeypatch.setattr("play.dropbox_sync._cloud_only", {})
+    monkeypatch.setattr("play.dropbox_sync._listings", {})
+    monkeypatch.setattr("play.storage._api_token", None)
+    monkeypatch.setattr("paths.DROPBOX_TOKEN_FILE", tmp_path / "no-dropbox-token")  # No web API

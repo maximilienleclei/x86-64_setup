@@ -26,6 +26,7 @@ import signal
 import subprocess
 import json
 import threading
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -177,12 +178,16 @@ class Space:
 _dropbox_space: Space | None = None  # The account's space, from the last fetch
 
 
-def fetch_dropbox_space() -> Space | None:
-    """The Dropbox account's space (allocated, free), asked of the web API: slow, call it
-    off the UI thread. Credentials: paths.DROPBOX_TOKEN_FILE. None if there are none or the
-    network fails (the last known value stays)."""
-    global _dropbox_space
-    try:
+_api_token: tuple[str, float] | None = None  # (access token, time.monotonic() it expires)
+
+
+def dropbox_api(endpoint: str, body=None) -> dict:
+    """One Dropbox web API call ("users/get_space_usage", "files/list_folder"...): slow, off
+    the UI thread. Credentials: paths.DROPBOX_TOKEN_FILE (dev/dropbox_auth.py makes it); the
+    access token from its refresh token is kept until it expires. Raises OSError (network,
+    refused) or ValueError/KeyError (no or bad credentials)."""
+    global _api_token
+    if _api_token is None or time.monotonic() > _api_token[1]:
         raw = paths.DROPBOX_TOKEN_FILE.read_text().strip()
         try:
             creds = json.loads(raw)
@@ -192,13 +197,23 @@ def fetch_dropbox_space() -> Space | None:
             data = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": creds["refresh_token"],
                                            "client_id": creds["app_key"], "client_secret": creds["app_secret"]}).encode()
             with urllib.request.urlopen("https://api.dropboxapi.com/oauth2/token", data, timeout=15) as r:
-                token = json.load(r)["access_token"]
+                answer = json.load(r)
+            _api_token = (answer["access_token"], time.monotonic() + answer.get("expires_in", 14400) - 60)
         else:
-            token = raw
-        req = urllib.request.Request("https://api.dropboxapi.com/2/users/get_space_usage", b"null", method="POST",
-                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=15) as r:
-            info = json.load(r)
+            _api_token = (raw, float("inf"))  # A plain access token
+    req = urllib.request.Request(f"https://api.dropboxapi.com/2/{endpoint}", json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": f"Bearer {_api_token[0]}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def fetch_dropbox_space() -> Space | None:
+    """The Dropbox account's space (allocated, free), asked of the web API: slow, call it
+    off the UI thread. None if there are no credentials or the network fails (the last
+    known value stays)."""
+    global _dropbox_space
+    try:
+        info = dropbox_api("users/get_space_usage")
         allocation = info["allocation"]
         total = allocation.get("allocated") or (allocation.get("team") or {}).get("allocated") or 0
         _dropbox_space = Space(total, max(total - info["used"], 0))

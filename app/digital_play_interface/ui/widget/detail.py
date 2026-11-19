@@ -354,6 +354,17 @@ class GameDetail(QScrollArea):
         self.change_cover_btn.show()
         self._update_series_buttons(game)
 
+    def refresh_storage(self):
+        """Drives or Dropbox changed: where the game is now. One that had no storage
+        panel may have one now (its platform is nowhere here, but the game is in Dropbox)."""
+        panel = self.storage_panel
+        if panel.game is not None:
+            panel.reload_locations()
+        elif self.current_game is not None:
+            panel.set_game(self.current_game)
+            panel.setVisible(panel.game is not None)
+            self._ensure_focus_valid()
+
     def _update_series_buttons(self, game: Game):
         prev_game = game.previous
         next_game = game.next_titles[0] if game.next_titles else None
