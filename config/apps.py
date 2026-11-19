@@ -167,6 +167,7 @@ APPS: tuple[App, ...] = (
         wrappers={
             "x86-64-setup-umu": "app/Proton.sh",
             "x86-64-setup-umu-online": "app/Proton.sh",
+            "x86-64-setup-proton-steam": "app/Proton.sh",
         },
     ),
     App(

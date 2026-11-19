@@ -70,13 +70,26 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_proton_is_offline_unless_started_as_online(self) -> None:
         wrapper = (self.project_root / "app/Proton.sh").read_text()
-        self.assertIn("x86-64-setup-umu)        network_args=(--unshare-net) ;;", wrapper)
-        self.assertIn("x86-64-setup-umu-online) network_args=() ;;", wrapper)
+        self.assertIn("x86-64-setup-umu)          network_args=(--unshare-net) ;;", wrapper)
+        self.assertIn("x86-64-setup-umu-online)   network_args=() ;;", wrapper)
+        self.assertIn("x86-64-setup-proton-steam) network_args=(); steam=1 ;;", wrapper)
         self.assertIn('"${network_args[@]}"', wrapper)
         self.assertEqual(
             {c: s for c, s in registered_wrappers().items() if s == "app/Proton.sh"},
-            {"x86-64-setup-umu": "app/Proton.sh", "x86-64-setup-umu-online": "app/Proton.sh"},
+            {"x86-64-setup-umu": "app/Proton.sh", "x86-64-setup-umu-online": "app/Proton.sh",
+             "x86-64-setup-proton-steam": "app/Proton.sh"},
         )
+
+    def test_proton_shares_steam_only_when_started_for_it(self) -> None:
+        wrapper = (self.project_root / "app/Proton.sh").read_text()
+        # By default: private shared memory and process list, through umu
+        self.assertIn("isolation_args=(--tmpfs /dev/shm --unshare-pid)", wrapper)
+        self.assertIn("runner=(/usr/bin/umu-run)", wrapper)
+        # For Steam: its files read-only, its ~/.steam, the real /dev/shm, Proton directly
+        self.assertIn('--ro-bind "$steam_home/.local/share/Steam" /home/max/.local/share/Steam', wrapper)
+        self.assertIn('--bind "$steam_home/.steam" "$app_home/.steam"', wrapper)
+        self.assertIn("isolation_args=(--bind /dev/shm /dev/shm)", wrapper)
+        self.assertIn('-- "${runner[@]}" "$@"', wrapper)
 
     def test_retroarch_binds_shared_dropbox_data(self) -> None:
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()

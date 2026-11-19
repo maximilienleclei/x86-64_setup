@@ -9,8 +9,18 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 # Windows games through Proton, without the Steam client: umu-launcher runs
 # Proton inside the Steam Linux Runtime (it downloads the runtime itself).
 #
-#   x86-64-setup-umu        <game folder> <program> [args...]   no network
-#   x86-64-setup-umu-online <game folder> <program> [args...]   with network
+#   x86-64-setup-umu          <game folder> <program> [args...]   no network
+#   x86-64-setup-umu-online   <game folder> <program> [args...]   with network
+#   x86-64-setup-proton-steam <game folder> <proton> waitforexitandrun <exe>
+#
+# The third, with network, is for a game that plays online through the running
+# (sandboxed) Steam client, which never learns of the game otherwise: it runs
+# Proton's own launcher, not umu (umu empties STEAM_COMPAT_CLIENT_INSTALL_PATH,
+# which Proton needs to bridge the game to Steam), and lets the game reach Steam:
+# Steam's files read-only at the path its links name (/home/max/.local/share/
+# Steam, as in its own sandbox), its ~/.steam (pid, registry), the real
+# /dev/shm (its shared memory) and the host's process list (it checks the
+# game's process). The caller sets STEAM_COMPAT_* and SteamAppId as Steam would.
 #
 # The game folder is the only part of the real home the game sees, read-write
 # (games write settings and saves next to themselves). Everything else of
@@ -20,9 +30,11 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 #   /home/max/app/Proton/prefix/<game>     one prefix per game
 #   /home/max/app/Proton/.local/share/umu  the runtime (umu's own)
 # The Digital Play Interface starts games this way (play/config.py).
+steam=0
 case "$(basename "$0")" in
-  x86-64-setup-umu)        network_args=(--unshare-net) ;;
-  x86-64-setup-umu-online) network_args=() ;;
+  x86-64-setup-umu)          network_args=(--unshare-net) ;;
+  x86-64-setup-umu-online)   network_args=() ;;
+  x86-64-setup-proton-steam) network_args=(); steam=1 ;;
   *)
     echo "Proton.sh must be started through one of its installed names," >&2
     echo "for example /usr/local/bin/x86-64-setup-umu." >&2
@@ -63,6 +75,21 @@ if [ "${#network_args[@]}" -gt 0 ]; then
   umu_env+=(--setenv UMU_RUNTIME_UPDATE 0)
 fi
 
+# A private /dev/shm and process list, and umu, unless the game talks to Steam.
+isolation_args=(--tmpfs /dev/shm --unshare-pid)
+steam_binds=()
+runner=(/usr/bin/umu-run)
+if [ "$steam" = 1 ]; then
+  steam_home="/home/max/app/Steam"
+  mkdir -p "$app_home/.steam"
+  isolation_args=(--bind /dev/shm /dev/shm)
+  steam_binds=(
+    --ro-bind "$steam_home/.local/share/Steam" /home/max/.local/share/Steam
+    --bind "$steam_home/.steam" "$app_home/.steam"
+  )
+  runner=()
+fi
+
 # Wine draws through X11 (XWayland under Wayland): both sockets when present.
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
@@ -99,11 +126,10 @@ exec bwrap \
   --dev /dev \
   "${device_binds[@]}" \
   --tmpfs /tmp \
-  --tmpfs /dev/shm \
   --bind "$game_dir" "$game_dir" \
   --proc /proc \
   "${network_args[@]}" \
-  --unshare-pid \
+  "${isolation_args[@]}" \
   --unshare-uts \
   --unshare-cgroup \
   --hostname localhost \
@@ -112,5 +138,6 @@ exec bwrap \
   "${runtime_dir_binds[@]}" \
   "${display_binds[@]}" \
   "${umu_env[@]}" \
+  "${steam_binds[@]}" \
   --die-with-parent \
-  -- /usr/bin/umu-run "$@"
+  -- "${runner[@]}" "$@"
