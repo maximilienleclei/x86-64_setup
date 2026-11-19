@@ -6,23 +6,24 @@
 # Shared by the patched package helpers. The pacman cache is persisted by setup.
 # Call after source_version and target_version have been resolved.
 patched_cache_dependencies() {
-    local roots tree dependency
+    local roots dependency listing
     local -a packages=()
     # Read only our shipped recipe in a subshell so its variables/functions do
     # not replace the helper's current source and target version variables.
     roots=$(bash -c 'source "$1"; printf "%s\n" "${depends[@]}" "${makedepends[@]}"' \
         bash "$pkgbuild_template") || return 1
-    roots=$(printf '%s\n' "$cache_package" base-devel cmake "$roots" | LC_ALL=C sort -u)
-    for dependency in $roots; do
-        # pactree uses the installed database and resolves virtual providers.
-        dependency=${dependency%%[\<\>\=]*}
-        tree=$(pactree --unique "$dependency") || return 1
-        [[ -n "$tree" ]] || return 1
-        while IFS= read -r dependency; do
-            packages+=("$dependency")
-        done <<< "$tree"
+    # The recipe's direct dependencies and the toolchain: what the package is
+    # compiled against. Indirect dependencies are left out, because they
+    # change almost daily without affecting the compiled code; when a library
+    # under a direct dependency changes its ABI, Arch republishes that direct
+    # dependency with a new release number, which changes the key.
+    for dependency in "$cache_package" gcc gcc-libs binutils glibc cmake $roots; do
+        packages+=("${dependency%%[<>=]*}")
     done
-    pacman -Q "${packages[@]}" | LC_ALL=C sort -u
+    # pacman -Q resolves virtual names (sh, libgl, ...) to the installed
+    # provider and fails if a dependency is missing.
+    listing=$(pacman -Q "${packages[@]}") || return 1
+    printf '%s\n' "$listing" | LC_ALL=C sort -u
 }
 
 patched_cache_key() {

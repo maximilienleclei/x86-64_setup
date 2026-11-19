@@ -382,5 +382,4 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
 def _install_patched_package_cache() -> None:
     """Share cache helpers; archives live under the persistent pacman cache."""
     source = PROJECT_ROOT / "package/patched-cache.sh"
-    chroot("pacman -S --needed --noconfirm pacman-contrib")
     write_file(build_path("/usr/share/arch-setup/patched-cache.sh"), source.read_text())

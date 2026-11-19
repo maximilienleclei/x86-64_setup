@@ -39,27 +39,16 @@ pacman() {
     if [[ "$1" == -Qp ]]; then printf '%s\n' "$TEST_METADATA";
     else
         shift
-        if [[ "$#" == 0 ]]; then
-            set -- qt6-base glibc gcc unrelated
-        fi
         for name in "$@"; do
             case "$name" in
+                "${TEST_MISSING:-}") return 1 ;;
                 qt6-base) printf '%s\n' "$TEST_DEPS" ;;
-                glibc) printf 'glibc %s\n' "${TEST_TRANSITIVE:-1}" ;;
                 gcc) printf 'gcc %s\n' "${TEST_COMPILER:-1}" ;;
-                unrelated) printf 'unrelated %s\n' "${TEST_UNRELATED:-1}" ;;
+                sh) printf 'bash 1\n' ;;
                 *) printf '%s 1\n' "$name" ;;
             esac
         done
     fi
-}
-pactree() {
-    [[ "${TEST_BROKEN_TREE:-0}" != 1 ]] || return 1
-    printf '%s\n' "$2"
-    case "$2" in
-        qt6-base) printf 'glibc\n' ;;
-        base-devel) printf 'gcc\n' ;;
-    esac
 }
 gcc() {
     # Like GCC's --help, the output follows the terminal width.
@@ -104,15 +93,27 @@ cache_entry="$cache_root/$cache_key"
         self.run_shell('patched_cache_store; printf broken > "$cache_entry/package.pkg.tar"; ! patched_cache_restore')
         self.run_shell('patched_cache_store; patched_cache_restore')
 
-    def test_only_relevant_dependency_changes_invalidate(self):
+    def test_only_direct_dependencies_and_toolchain_invalidate(self):
         key = self.run_shell('printf "%s" "$cache_key"')
-        self.assertEqual(key, self.run_shell('printf "%s" "$cache_key"', TEST_UNRELATED="2"))
-        for change in ({"TEST_TRANSITIVE": "2"}, {"TEST_COMPILER": "2"}):
+        for change in ({"TEST_DEPS": "qt6-base 6.10.0-2"}, {"TEST_COMPILER": "2"}):
             self.assertNotEqual(key, self.run_shell('printf "%s" "$cache_key"', **change))
+        dependencies = self.run_shell("patched_cache_dependencies").splitlines()
+        # The recipe's depends and makedepends, the package and the toolchain;
+        # indirect dependencies are not queried at all.
+        self.assertEqual(sorted(name.split()[0] for name in dependencies), [
+            "binutils", "cmake", "extra-cmake-modules", "gcc", "gcc-libs",
+            "glibc", "kio", "qt6-base",
+        ])
 
-    def test_dependency_lookup_failure_aborts_key_generation(self):
+    def test_virtual_dependency_resolves_to_its_provider(self):
+        (self.root / "recipe").write_text("depends=(sh 'qt6-base>=6.10')\nmakedepends=()\n")
+        dependencies = self.run_shell("patched_cache_dependencies")
+        self.assertIn("bash 1", dependencies)
+        self.assertIn("qt6-base 6.10.0-1", dependencies)
+
+    def test_missing_dependency_aborts_key_generation(self):
         with self.assertRaises(subprocess.CalledProcessError):
-            self.run_shell(':', TEST_BROKEN_TREE="1")
+            self.run_shell(':', TEST_MISSING="extra-cmake-modules")
 
     def test_wrong_package_metadata_is_rejected(self):
         self.run_shell('patched_cache_store')
