@@ -85,6 +85,8 @@ digital_play_interface/
 ├── play/                                # Game launching and process management
 │   ├── config.py                        # Launch config for Steam/Proton (umu, sandboxed)/custom ( every path in a command shell-quoted; launch.json written atomically); is_installed(), install_storages(), games_at() (the games a folder holds)
 │   ├── config_test.py
+│   ├── exe_guess.py                     # Which .exe starts a Windows game, guessed from its install folders (the first with one): Ludusavi's manifest Windows launch path (by Steam ID, else name; letter case ignored; also found deeper), else the likeliest .exe (installers, crash reporters, redistributables... left out; name closest to the game's); the manifest (~10 s to read) kept as a small index in the cache, rebuilt when it changes; folder walks: never on the UI thread
+│   ├── exe_guess_test.py
 │   ├── launch.py                        # Starts a game's shell command as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
 │   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via arch_setup's arch-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py

@@ -31,6 +31,9 @@ STEAM_SANDBOX_HOME = HOME / "local/app/Steam"
 STEAM_NATIVE = HOME / ".local/share/Steam"
 STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
 
+# Ludusavi's list of games (where they save, how they launch), kept up to date by Ludusavi
+LUDUSAVI_MANIFEST = HOME / ".config/ludusavi/manifest.yaml"
+
 # --- This interface's own files outside the repo ---
 CACHE_DIR = HOME / ".cache/digital_play_interface"
 # What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
