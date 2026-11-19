@@ -4,11 +4,9 @@
 import sys
 import logging
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    datefmt="%H:%M:%S",
-)
+import log_files
+
+log_files.setup()  # stderr, and a file a day (log_files.py)
 
 log = logging.getLogger("main")
 

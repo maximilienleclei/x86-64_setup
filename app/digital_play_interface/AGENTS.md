@@ -62,6 +62,8 @@ IMPORTANT! Update this file whenever:
 app/digital_play_interface/
 ├── data/                                # Gitignored (personal; the repo is public), synced by Dropbox, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key, dropbox_token
 ├── conftest.py                          # For every test: no personal hook (data/hooks/) runs, the online list is a temporary file
+├── log_files.py                         # Log files in ~/.local/state/digital_play_interface/logs (run from the menu, output goes nowhere otherwise): interface-YYYY-MM-DD.log (14 days kept), games/<normalized title>.log (all a game's command printed: hooks, install scripts, Proton, the game; last run)
+├── log_files_test.py
 ├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton: ~/app/Proton (version/ = Proton builds, prefix/ = one prefix per game), drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)

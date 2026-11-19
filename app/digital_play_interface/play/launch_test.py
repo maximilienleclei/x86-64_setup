@@ -37,3 +37,15 @@ def test_custom_commands_get_no_hook(monkeypatch, tmp_path):
     config = LaunchConfig(LaunchType.CUSTOM, custom_command="x")
     _setup(monkeypatch, tmp_path, config)
     assert launch.game_command("c") == "GAME"
+
+
+def test_everything_the_game_prints_goes_to_its_log(tmp_path):
+    log = tmp_path / "games/g.log"
+    process = launch.start("echo out; echo err >&2", log)
+    process.wait()
+    text = log.read_text()
+    assert "$ echo out; echo err >&2" in text.splitlines()[0]
+    assert text.splitlines()[-2:] == ["out", "err"]
+    process = launch.start("echo again", log)  # Each run replaces the last
+    process.wait()
+    assert "out" not in log.read_text() and log.read_text().endswith("again\n")

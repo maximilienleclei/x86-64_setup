@@ -4,6 +4,7 @@ import logging
 import os
 import signal
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 from . import hooks
@@ -31,15 +32,32 @@ def game_command(normalized_title: str, online: bool = False) -> str:
                                 str(config.steam_app_id or 0), *folders) + command
 
 
-def start(command: str) -> subprocess.Popen:
+def start(command: str, log_path: Path | None = None) -> subprocess.Popen:
     """Run a game's shell command in its own session (process group), so it can
-    be stopped as a whole (kill combo) and outlives the interface if that closes."""
-    log.info(f"Starting game: {command}")
-    return subprocess.Popen(
-        ["/bin/sh", "-c", command],
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-    )
+    be stopped as a whole (kill combo) and outlives the interface if that closes.
+    log_path: where all it prints goes (replaced each run; log_files.game_log())."""
+    log.info(f"Starting game: {command}" + (f" (output: {log_path})" if log_path else ""))
+    output = None
+    if log_path is not None:
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            output = open(log_path, "w", encoding="utf-8")
+            output.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} $ {command}\n\n")
+            output.flush()
+        except OSError as e:
+            log.warning(f"No game log ({e})")
+            output = None
+    try:
+        return subprocess.Popen(
+            ["/bin/sh", "-c", command],
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT if output else None,
+        )
+    finally:
+        if output:
+            output.close()  # (The game keeps its own copy)
 
 
 def stop(process: subprocess.Popen):

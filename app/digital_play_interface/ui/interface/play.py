@@ -10,6 +10,7 @@ import subprocess
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
+from log_files import game_log
 from play import launch
 from play.monitor import KillComboMonitor
 
@@ -46,7 +47,7 @@ class GameRunner(QObject):
         try:
             if command is None:
                 command = launch.game_command(normalized_title, online)
-            self._process = launch.start(command)
+            self._process = launch.start(command, game_log(normalized_title))
         except (ValueError, OSError) as e:
             return str(e)
         self._title = normalized_title

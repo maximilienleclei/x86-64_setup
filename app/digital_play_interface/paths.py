@@ -38,6 +38,7 @@ LUDUSAVI_MANIFEST = HOME / ".config/ludusavi/manifest.yaml"
 CACHE_DIR = HOME / ".cache/digital_play_interface"
 # What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
 STATE_DIR = HOME / ".local/state/digital_play_interface"
+LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Dropbox ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
