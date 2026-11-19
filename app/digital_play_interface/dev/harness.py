@@ -37,13 +37,11 @@ def _stub_side_effects():
     import ui.window as window
     from ui.interface.save import SavesService
     from ui.interface.storage import StorageService
-    from ui.widget.storage_panel import StoragePanel
     from play import hooks, scan, storage
 
-    for name in ("_on_play", "_on_setup", "_on_change_cover", "_start_index_warmup"):
+    for name in ("_on_play", "_on_install", "_on_setup", "_on_change_cover", "_start_index_warmup"):
         setattr(window.MainWindow, name, lambda self, *args, **kwargs: None)
     StorageService._start = lambda self, *args, **kwargs: False
-    StoragePanel._log_in = lambda self: None
 
     for name in ("backup_game_async", "restore_and_update_session", "append_status_history",
                  "record_status", "mark_needs_backup", "resolve_conflict"):

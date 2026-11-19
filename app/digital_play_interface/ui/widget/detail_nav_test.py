@@ -325,3 +325,22 @@ def test_wifi_button_online_per_game(detail, monkeypatch):
     d._set_focus_button(d.play_btn)
     d.focus_down()
     assert d._focused_btn is not d.online_btn  # Greyed out: skipped
+
+
+def test_play_reads_install_for_a_game_that_is_nowhere(detail):
+    d = detail
+    first = _games()[0]
+    _start(d, first)
+    played, installed = [], []
+    d.play_requested.connect(played.append)
+    d.install_requested.connect(installed.append)
+    d.set_game_playable(True, install=True)
+    assert d.play_btn.text() == "Install" and d.play_btn.isEnabled()
+    d.play_btn.click()
+    assert installed == [first] and played == []
+    d.set_game_playable(False, install=True)   # No row picked yet
+    assert d.play_btn.text() == "Install" and not d.play_btn.isEnabled()
+    d.set_game_playable(True)                  # Installed
+    assert d.play_btn.text() == "Play"
+    d.play_btn.click()
+    assert played == [first] and installed == [first]

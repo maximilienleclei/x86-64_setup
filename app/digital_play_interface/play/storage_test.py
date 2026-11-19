@@ -134,7 +134,7 @@ def test_steam_install_needs_login(tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
     dest = tmp_path / "games" / "Terraria"
-    with pytest.raises(JobError, match="isn't logged in"):
+    with pytest.raises(storage.NotLoggedIn, match="isn't logged in"):
         storage.steam_install(105600, dest, "user", lambda f, t: None, threading.Event())
     assert not dest.exists() and not storage.partial_path(dest).exists()  # Nothing left
 
@@ -242,3 +242,16 @@ def test_fetch_dropbox_space(tmp_path, monkeypatch):
     assert (result.total, result.free) == (1000, 700)
     token.unlink()  # No credentials: the last value stays
     assert storage.fetch_dropbox_space() == result
+
+
+def test_steam_login_waits_for_the_terminal(monkeypatch):
+    monkeypatch.setattr(storage, "login_command", lambda account: ["true"])
+    storage.steam_login("user", lambda f, t: None, threading.Event())  # Returns once it's closed
+
+
+def test_steam_login_cancelled_closes_the_terminal(monkeypatch):
+    monkeypatch.setattr(storage, "login_command", lambda account: ["sleep", "30"])
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(storage.Cancelled):
+        storage.steam_login("user", lambda f, t: None, cancel)

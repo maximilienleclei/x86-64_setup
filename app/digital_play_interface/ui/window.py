@@ -236,9 +236,12 @@ class MainWindow(QMainWindow):
 
         # Detail panel
         self.game_detail.play_requested.connect(self._on_play)
+        self.game_detail.install_requested.connect(self._on_install)
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.storage_panel.set_service(self.storage_service)
+        # Play reads Install for a Steam game that is nowhere: to the selected row
+        self.game_detail.storage_panel.actions_changed.connect(self._refresh_play_button)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
         self.game_detail.go_to_game_requested.connect(self._go_to_game)
 
@@ -465,6 +468,12 @@ class MainWindow(QMainWindow):
         game = self._selected_game
         if not game:
             return
+        panel = self.game_detail.storage_panel
+        if panel.game is game and panel.needs_install():
+            # Install, to the storage panel's selected row (one job at a time)
+            self.game_detail.set_game_playable(
+                panel.install_location() is not None and self.storage_service.job is None, install=True)
+            return
         running = self.game_runner.running_title
         # Not while it's being installed / moved / deleted, nor while its saves
         # are being backed up / restored (it would start on half of them)
@@ -474,6 +483,12 @@ class MainWindow(QMainWindow):
             self._playable(game) and running is None and not storage_busy and not saves_busy,
             running=running == game.normalized_title,
         )
+
+    def _on_install(self, game: Game):
+        """Play reading Install: steamcmd, logging in to the game's account first if needed."""
+        loc = self.game_detail.storage_panel.install_location()
+        if loc is not None and game is self.game_detail.storage_panel.game:
+            self.storage_service.install(game, loc)
 
     def _open_in_browser(self, game: Game):
         """Web Browser game: a Brave tab; the interface stays open."""

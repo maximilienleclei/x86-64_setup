@@ -1,5 +1,5 @@
 """Storage panel (detail page, under Previous/Next Title, its bottom level with the
-tables'): where a game is, free space everywhere, install / copy / move / delete.
+tables'): where a game is, free space everywhere, copy / move / delete.
 
 A table like the rank and backup tables (without a title row), one row per location
 for the game's platform folder (play.storage.locations(platform): Windows, or e.g.
@@ -8,8 +8,9 @@ that can't hold the platform greyed out (space shown, never a destination): its 
 as the sidebar's squares), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
-  game nowhere:   Install  Log In: <account>   (games.tsv "Steam (APPID, account)":
-                  steamcmd uses the game's own account; Log In once per account)
+A Steam game that is nowhere (games.tsv "Steam (APPID, account)") is installed from
+the detail page's Play button, which reads Install then: to the selected row
+(install_location()), logging in to the game's own account first if needed.
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
 one place) go there directly, from the fastest source. On a row with it, they ask for the destination: pick a row (A/Enter or
 Copy Here / Move Here); B/Escape or Cancel goes back. A running job takes the
@@ -23,7 +24,6 @@ as the destination while choosing one); B backs out (buttons -> rows, picking ->
 not picking).
 """
 
-import subprocess
 import threading
 import time
 from enum import Enum
@@ -209,6 +209,8 @@ _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
 class StoragePanel(QWidget):
     """See the module docstring. set_service() before use; set_game() per page."""
 
+    actions_changed = pyqtSignal()  # Selected row / where the game is / job: install_location() may differ
+
     def __init__(self, width: int, parent=None):
         super().__init__(parent)
         self.game: Game | None = None
@@ -346,10 +348,19 @@ class StoragePanel(QWidget):
         self.refresh()
         self.table.verticalScrollBar().setValue(0)
 
-    def _installable(self) -> bool:
-        """games.tsv "Steam (APPID, account)" Windows games."""
+    def needs_install(self) -> bool:
+        """A games.tsv "Steam (APPID, account)" Windows game that is nowhere: Play
+        reads Install."""
         return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
-                    and self.game.system == "Windows")
+                    and self.game.system == "Windows" and not self._copies)
+
+    def install_location(self) -> "storage.Location | None":
+        """Where Install puts the game: the selected row, if it can hold it (none
+        selected: Install is greyed out)."""
+        row = self.selected_row()
+        if not self.needs_install() or not self._selectable(row):
+            return None
+        return self._locations[row]
 
     def selected_row(self) -> int:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
@@ -471,10 +482,6 @@ class StoragePanel(QWidget):
             valid = loc is not None and self._can_use(row) and copy is None
             specs = [("Copy Here" if op == "copy" else "Move Here", self._run_pick, valid),
                      ("Cancel", self._end_pick, True)]
-        elif self._installable() and not self._copies:
-            # With the game's own account (games.tsv); Log In: once per account
-            specs = [("Install", self._install, bool(loc and self._can_use(row))),
-                     (f"Log In: {self.game.steam_account}", self._log_in, True)]  # Fits half the row
         else:
             # Always there (greyed out on rows without the game), so nothing jumps
             there = copy is not None
@@ -507,6 +514,7 @@ class StoragePanel(QWidget):
             self._nav = _Nav.ROWS
         self._button_index = min(self._button_index, max(0, len(self._enabled_buttons()) - 1))
         self._update_highlight()
+        self.actions_changed.emit()
 
     def _enabled_buttons(self) -> list[QPushButton]:
         return [b for b in self._buttons if b.isEnabled()]
@@ -518,19 +526,6 @@ class StoragePanel(QWidget):
         self._select(row)
 
     # --- actions ---
-
-    def _log_in(self):
-        try:
-            subprocess.Popen(storage.login_command(self.game.steam_account), start_new_session=True,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError as e:
-            self._message = (f"Couldn't open a terminal: {e}", False)
-            self._show_job()
-
-    def _install(self):
-        row = self.selected_row()
-        if self.service and self._selectable(row):
-            self.service.install(self.game, self._locations[row])
 
     def _start_pick(self, op: str):
         self._pick = (op, self._copies[self.selected_row()])

@@ -31,7 +31,7 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .icon import (
-    SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_DOWNLOAD, SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -70,6 +70,7 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     go_to_game_requested = pyqtSignal(Game)  # Previous/Next Title (games.tsv Follows)
     play_requested = pyqtSignal(Game)
+    install_requested = pyqtSignal(Game)  # Play reading Install (a Steam game that is nowhere)
     online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
     setup_requested = pyqtSignal(Game)
 
@@ -82,6 +83,7 @@ class GameDetail(QScrollArea):
         self._backdrop: HeroBackdrop | None = None
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
+        self._install = False  # Play reads Install: the game is nowhere, steamcmd installs it
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -361,12 +363,17 @@ class GameDetail(QScrollArea):
             btn.show()
         self._ensure_focus_valid()
 
-    def set_game_playable(self, playable: bool, running: bool = False):
+    def set_game_playable(self, playable: bool, running: bool = False, install: bool = False):
         """Play is only enabled for installed games (and not while a game runs).
-        running: this game is the one being played: Play turns into a blue Playing."""
+        running: this game is the one being played: Play turns into a blue Playing.
+        install: a Steam game that is nowhere: Play reads Install (playable: it can
+        be installed now, to the storage panel's selected row)."""
         self._game_playable = playable and not running
         self._game_running = running
-        self.play_btn.setText("Playing" if running else "Play")
+        if install != self._install:
+            self._install = install
+            self.play_btn.setIcon(svg_icon(SVG_DOWNLOAD if install else SVG_PLAY))
+        self.play_btn.setText("Install" if install else "Playing" if running else "Play")
         self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
             set_style(self.play_btn, self._play_style())
@@ -408,7 +415,7 @@ class GameDetail(QScrollArea):
 
     def _on_play_clicked(self):
         if self.current_game:
-            self.play_requested.emit(self.current_game)
+            (self.install_requested if self._install else self.play_requested).emit(self.current_game)
 
     def _show_online(self, online: bool):
         """A green wifi (online) or a red crossed-out one (offline, greyed-out button too)."""

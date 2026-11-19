@@ -346,11 +346,34 @@ def steamcmd() -> str | None:
     return shutil.which("steamcmd")
 
 
+class NotLoggedIn(JobError):
+    """steamcmd has no cached credentials for the account: log in (steam_login) first."""
+
+
 def login_command(account: str) -> list[str]:
     """A terminal running an interactive steamcmd login (password + Steam Guard, once):
-    afterwards steamcmd logs in with cached credentials."""
-    inner = f"steamcmd +login {account} +quit; echo; read -p 'Press Enter to close'"
-    return ["konsole", "-e", "bash", "-c", inner]
+    afterwards steamcmd logs in with cached credentials. Its own process (--separate),
+    so it can be waited for; it closes by itself unless steamcmd failed."""
+    inner = f"steamcmd +login {account} +quit || {{ echo; read -r -p 'Press Enter to close'; }}"
+    return ["konsole", "--separate", "-e", "bash", "-c", inner]
+
+
+def steam_login(account: str, on_progress: Progress, cancel: threading.Event):
+    """Open the login terminal and wait until it's closed (cancel: close it)."""
+    on_progress(None, f"Log in to {account} in the terminal...")
+    try:
+        proc = subprocess.Popen(login_command(account), start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        raise JobError(f"Couldn't open a terminal: {e}")
+    while True:
+        try:
+            proc.wait(0.2)
+            return
+        except subprocess.TimeoutExpired:
+            if cancel.is_set():
+                _kill(proc)
+                raise Cancelled()
 
 
 _STEAM_PROGRESS = re.compile(r"Update state \(0x[0-9a-fA-F]+\) ([^,]+), progress: ([\d.]+) \((\d+) / (\d+)\)")
@@ -393,7 +416,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
         on_progress(None, f"Logging in as {account}...")
         _run(cmd, on_line, cancel, use_pty=True)
         if state["login"]:
-            raise JobError(f"Steam account {account} isn't logged in: press Log In first")
+            raise NotLoggedIn(f"Steam account {account} isn't logged in")
         if not state["success"]:
             raise JobError(state["error"] or "steamcmd stopped without installing the game")
         if target != dest:
@@ -402,7 +425,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
         hooks.run("after_install", str(app_id), str(dest))
     except JobError as e:
         if target != dest:
-            if state["downloaded"] and not isinstance(e, Cancelled):
+            if state["downloaded"] and not isinstance(e, (Cancelled, NotLoggedIn)):
                 # Failed half-way (network...): Install again picks up from here
                 raise JobError(f"{e} (what was downloaded is kept: Install again to resume)")
             shutil.rmtree(target, ignore_errors=True)

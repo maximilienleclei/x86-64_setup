@@ -102,7 +102,40 @@ def test_delete_needs_confirming(app, setup):
     delete.click()
     _wait(app, service)
     assert not (a / "Game").exists()
-    assert _texts(panel)[0] == "Install"  # Nowhere now
+    # Nowhere now: Install is Play's (to the selected row), the panel only says where
+    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"] and not any(_enabled(panel))
+    assert panel.needs_install()
+    assert panel.install_location() is panel._locations[0]
+    panel.table.clearSelection()
+    assert panel.install_location() is None   # No row picked: Install greyed out
+
+
+def test_install_logs_in_first_when_needed(app, setup, monkeypatch):
+    panel, service, a, b = setup
+    calls = []
+
+    def install(app_id, dest, account, p, c):
+        calls.append("install")
+        if "login" not in calls:
+            raise storage.NotLoggedIn(f"Steam account {account} isn't logged in")
+        (dest / "game.exe").parent.mkdir(parents=True)
+    monkeypatch.setattr(storage, "steam_install", install)
+    monkeypatch.setattr(storage, "steam_login", lambda account, p, c: calls.append("login"))
+    service.install(panel.game, panel._locations[1])
+    _wait(app, service)
+    assert calls == ["install", "login", "install"] and (b / "Game").exists()
+
+
+def test_install_still_not_logged_in(app, setup, monkeypatch):
+    panel, service, a, b = setup
+
+    def install(app_id, dest, account, p, c):
+        raise storage.NotLoggedIn(f"Steam account {account} isn't logged in")
+    monkeypatch.setattr(storage, "steam_install", install)
+    monkeypatch.setattr(storage, "steam_login", lambda account, p, c: None)
+    service.install(panel.game, panel._locations[1])
+    _wait(app, service)
+    assert panel._message == ("Steam account user isn't logged in: Install again to log in", False)
 
 
 def test_controller(app, setup):
