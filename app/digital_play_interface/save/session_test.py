@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from .session import (
-    ConflictInfo,
     SaveSession,
     SessionStorage,
     SessionTracker,
@@ -780,7 +779,7 @@ class TestPruneOldSessions:
         desktop_tip = tracker.create_session(game)
 
         # Laptop branched from root
-        laptop_session = create_session("laptop-tip", "laptop", parent_session_id=root.session_id)
+        create_session("laptop-tip", "laptop", parent_session_id=root.session_id)
         create_session_files(
             tmp_backup_path, game, hostname="laptop",
             session_id="laptop-tip",
@@ -830,7 +829,7 @@ class TestRestoreSessionFiles:
         _place_save_files(storage.get_game_backup_path(game), "v1")
         s1 = tracker.create_session(game)
         _place_save_files(storage.get_game_backup_path(game), "v2")
-        s2 = tracker.create_session(game)
+        tracker.create_session(game)
 
         # Restore s1 (if its snapshot still exists)
         session_path = storage.get_session_path(game, s1.session_id)
@@ -1014,7 +1013,7 @@ class TestUpdateLocalSessionTo:
         game = "Test Game"
 
         # Laptop has a session; desktop wants to adopt it
-        laptop_session = create_session("laptop-s1", "laptop")
+        create_session("laptop-s1", "laptop")
         create_session_files(
             tmp_backup_path, game, hostname="laptop", session_id="laptop-s1",
         )

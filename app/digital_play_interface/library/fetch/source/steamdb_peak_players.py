@@ -1,7 +1,5 @@
 """Scrape SteamDB games sorted by peak concurrent players."""
 
-import json
-import re
 import time
 from pathlib import Path
 

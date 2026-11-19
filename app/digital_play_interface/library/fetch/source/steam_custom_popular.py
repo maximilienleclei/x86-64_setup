@@ -1,6 +1,5 @@
 """Scrape Steam Free-to-Play top sellers (filtered by minimum reviews)."""
 
-import json
 import re
 import time
 from pathlib import Path

@@ -1,7 +1,5 @@
 """Scrape SteamDB games sorted by review count."""
 
-import json
-import re
 import time
 from pathlib import Path
 

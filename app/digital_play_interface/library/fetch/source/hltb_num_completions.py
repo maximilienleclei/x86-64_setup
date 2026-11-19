@@ -1,6 +1,5 @@
 """Scrape HowLongToBeat most completed games."""
 
-import json
 import time
 from pathlib import Path
 

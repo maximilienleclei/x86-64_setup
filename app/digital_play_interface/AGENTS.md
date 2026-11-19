@@ -1,5 +1,7 @@
 # digital_play_interface
 
+Part of x86-64_setup (`app/digital_play_interface/`): its rules apply too (`../../AGENTS.md`; `python run_tests.py` at its root runs this folder's tests as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
+
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
 Use a separate Git worktree for each concurrent agent; never share this working directory.
@@ -55,10 +57,10 @@ IMPORTANT! Update this file whenever:
 ## Codebase Tree
 
 ```
-../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
-../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
-../self/interface/                       # OUTSIDE the repo (personal; the repo is public): launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, steamgriddb_key, dropbox_token
-digital_play_interface/
+~/cloud/Dropbox/consume/play/digital/games.tsv  # OUTSIDE the repo (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
+~/cloud/Dropbox/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
+~/cloud/Dropbox/consume/play/digital/self/interface/  # OUTSIDE the repo (personal; the repo is public): launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, steamgriddb_key, dropbox_token
+app/digital_play_interface/
 ├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton: ~/app/Proton (version/ = Proton builds, prefix/ = one prefix per game), drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
@@ -128,9 +130,8 @@ digital_play_interface/
 │   ├── app.py                           # QApplication initialization
 │   ├── window.py                        # MainWindow coordinator (its central widget: ScaledHost around the HeroBackdrop); only wires widgets and services together
 │   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px), colours, button styles, ranking SOURCES (name + colour), set_style()
-├── venv/                                # gitignored
 ├── main.py
-└── run.sh                               # Starts the interface with its venv (it stays open while games run)
+└── run.sh                               # Starts the interface (it stays open while games run); makes its venv in ~/app/DigitalPlayInterface/venv from requirements.txt when missing or outdated
 ```
 
 ---

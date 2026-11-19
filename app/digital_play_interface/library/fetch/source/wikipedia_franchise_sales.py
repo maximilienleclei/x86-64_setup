@@ -7,7 +7,6 @@ Output format:
     [{"title": str, "curr_rank": int, "prev_rank": int}, ...]
 """
 
-import json
 import re
 import time
 from pathlib import Path
@@ -1062,7 +1061,7 @@ def scrape(page) -> list[dict]:
                 else:
                     print(f"  [{franchise_rank}] {franchise} -> no games in mapping")
 
-            except Exception as e:
+            except Exception:
                 continue
 
         if franchises_processed >= MAX_FRANCHISES:

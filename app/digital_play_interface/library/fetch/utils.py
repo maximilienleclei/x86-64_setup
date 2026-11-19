@@ -163,7 +163,7 @@ def setup_playwright_browsers():
     """Install Playwright browsers (chromium and firefox)."""
     print("Setting up Playwright browsers...")
     try:
-        result = subprocess.run(
+        subprocess.run(
             [__import__("sys").executable, "-m", "playwright", "install", "chromium", "firefox"],
             check=True,
             capture_output=True,
@@ -172,7 +172,7 @@ def setup_playwright_browsers():
         print("✓ Playwright browsers installed")
         return True
     except subprocess.CalledProcessError as e:
-        print(f"✗ Failed to install Playwright browsers")
+        print("✗ Failed to install Playwright browsers")
         print(e.stderr)
         return False
     except Exception as e:

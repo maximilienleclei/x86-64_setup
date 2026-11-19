@@ -7,7 +7,7 @@ from .ludusavi_status import BackupSection, LudusaviStatus
 
 
 def test_retroarch_files_and_switching_to_windows():
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])  # Kept alive while the test runs
     panel = BackupSection()
     panel.set_retroarch_loading()
     panel.set_retroarch_files([SaveFile(Path('/example/Zelda.state1'), 1700000000, 'State 1')])

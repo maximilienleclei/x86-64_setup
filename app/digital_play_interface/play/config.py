@@ -3,7 +3,6 @@
 import json
 import re
 import shlex
-import shutil
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path

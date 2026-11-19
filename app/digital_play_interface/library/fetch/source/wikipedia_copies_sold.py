@@ -1,6 +1,5 @@
 """Scrape Wikipedia best-selling video games."""
 
-import json
 import re
 import time
 from pathlib import Path

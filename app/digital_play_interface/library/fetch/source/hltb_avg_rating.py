@@ -1,6 +1,5 @@
 """Scrape HowLongToBeat best rated games (filtered by min completions)."""
 
-import json
 import re
 import time
 from pathlib import Path

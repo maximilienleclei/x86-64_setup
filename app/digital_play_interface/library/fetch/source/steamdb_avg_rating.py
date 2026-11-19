@@ -1,7 +1,5 @@
 """Scrape SteamDB top-rated games (filtered by minimum reviews)."""
 
-import json
-import re
 import time
 from pathlib import Path
 

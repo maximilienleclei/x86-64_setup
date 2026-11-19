@@ -1,6 +1,5 @@
 """Scrape Backloggd top-rated games (filtered by minimum plays)."""
 
-import json
 import re
 import time
 from pathlib import Path

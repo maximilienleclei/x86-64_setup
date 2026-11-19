@@ -1,6 +1,7 @@
 """Launch configs: the shell commands they make, and how they're stored."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
@@ -32,7 +33,7 @@ def _proton_game(tmp_path, monkeypatch, **kwargs):
     for name in (config.UMU_OFFLINE, config.UMU_ONLINE):
         _script(bin_dir / name, name).write_text(
             f'#!/bin/sh\necho "{name}|$1|$2|$PWD|$PROTONPATH|$WINEPREFIX|$GAMEID"\n')
-    monkeypatch.setattr(config.shutil, "which", lambda name: str(bin_dir / name / name))
+    monkeypatch.setattr(shutil, "which", lambda name: str(bin_dir / name / name))
     proton = _script(tmp_path / "Proton 1", "proton")
     monkeypatch.setattr(LaunchConfig, "_find_proton_path", lambda self: str(proton))
     exe = _script(tmp_path / AWKWARD / "bin", "game.exe")
@@ -63,7 +64,7 @@ def test_proton_online_and_without_steam_id(tmp_path, monkeypatch):
 
 def test_proton_without_umu_says_so(tmp_path, monkeypatch):
     cfg, *_ = _proton_game(tmp_path, monkeypatch)
-    monkeypatch.setattr(config.shutil, "which", lambda name: None)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(ValueError, match="umu-launcher"):
         cfg.get_command()
 

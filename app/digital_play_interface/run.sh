@@ -1,25 +1,27 @@
 #!/bin/bash
-# Starts the interface (with its venv). Games run as child processes: the
+# Starts the Digital Play Interface. Games run as child processes: the
 # interface stays open while they're played.
+#
+# Its venv is /home/max/app/DigitalPlayInterface/venv (outside the repository
+# and Dropbox), made from requirements.txt here when it's missing or when
+# requirements.txt changed since, so a new machine sets itself up on first run.
 #
 # Usage:
 #   Desktop:    ./run.sh
 #   Gamescope:  gamescope -- ./run.sh
 
-cd "$(dirname "$0")"
+set -euo pipefail
 
-# Activate venv if it exists
-if [ -f venv/bin/activate ]; then
-    # Cloud sync doesn't preserve symlinks — recreate python symlinks if missing
-    if [ ! -e venv/bin/python ]; then
-        py_version=$(grep -oP 'version = \K.*' venv/pyvenv.cfg)
-        ln -sf "/usr/bin/python${py_version}" "venv/bin/python${py_version}"
-        ln -sf "python${py_version}" venv/bin/python3
-        ln -sf python3 venv/bin/python
-    fi
-    source venv/bin/activate
-elif [ -f ~/digital_play_venv/bin/activate ]; then
-    source ~/digital_play_venv/bin/activate
+cd "$(dirname "$(readlink -f "$0")")"
+
+venv="/home/max/app/DigitalPlayInterface/venv"
+stamp="$venv/.requirements.sha256"
+wanted="$(sha256sum requirements.txt | cut -d' ' -f1)"
+if [ ! -x "$venv/bin/python" ] || [ "$(cat "$stamp" 2>/dev/null || true)" != "$wanted" ]; then
+    echo "Setting up the interface's venv in $venv"
+    python3 -m venv "$venv"
+    "$venv/bin/pip" install --quiet --upgrade -r requirements.txt
+    echo "$wanted" > "$stamp"
 fi
 
-exec python main.py
+exec "$venv/bin/python" main.py "$@"

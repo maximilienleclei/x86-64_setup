@@ -6,7 +6,7 @@ from . import retroarch
 
 
 def test_worker_matches_rom_filename_without_creating_playlist(tmp_path, monkeypatch):
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])  # Kept alive while the test runs
     rom = tmp_path / 'Display Title'
     rom.mkdir()
     (rom / 'Actual ROM (Disc 1).cue').touch()
@@ -21,7 +21,7 @@ def test_worker_matches_rom_filename_without_creating_playlist(tmp_path, monkeyp
 
 
 def test_service_drops_results_after_page_change():
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])  # Kept alive while the test runs
     service = retroarch.RetroarchSavesService()
     results = []
     service.loaded.connect(results.append)

@@ -114,7 +114,7 @@ class StatusPoller:
             self._thread = None
 
     def _poll_loop(self):
-        log.info(f"Dropbox poller started")
+        log.info("Dropbox poller started")
         while self._running:
             status = get_status()
 

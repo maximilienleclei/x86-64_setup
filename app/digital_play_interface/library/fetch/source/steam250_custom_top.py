@@ -1,6 +1,5 @@
 """Scrape Steam250 top 250 games."""
 
-import json
 import time
 from pathlib import Path
 
