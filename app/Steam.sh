@@ -95,8 +95,12 @@ sandbox_session_bus "Steam" \
 
 # STEAM_FORCE_CLIENT=scout: Steam's own switch for its previous client. A fresh
 # Steam installation (a new machine) starts the newer one (Steam Runtime 3 client
-# container), which hangs at startup in this sandbox (its
-# steam-runtime-launch-client never gets an answer), with no window at all.
+# container), which hangs at startup in this sandbox, with no window at all:
+# its steam-runtime-launch-client waits for the launcher service's
+# ProcessExited signal, which the service sends to the client's unique bus
+# name, and xdg-dbus-proxy denies it (--sloppy-names doesn't help). To drop
+# this switch: a proxy rule that lets it through, or a private bus between
+# Steam's own processes.
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
