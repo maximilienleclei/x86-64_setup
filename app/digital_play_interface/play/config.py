@@ -26,9 +26,9 @@ CONFIG_FILE = Path(__file__).parent / "launch.json"
 
 _q = shlex.quote
 
-# arch_setup's sandboxed umu-launcher (app/Proton.sh): <game folder> <program> [args]
-UMU_OFFLINE = "arch-setup-umu"
-UMU_ONLINE = "arch-setup-umu-online"
+# x86-64_setup's sandboxed umu-launcher (app/Proton.sh): <game folder> <program> [args]
+UMU_OFFLINE = "x86-64-setup-umu"
+UMU_ONLINE = "x86-64-setup-umu-online"
 
 
 def game_folder_of(exe: Path, install_folders: list[str] = ()) -> str:
@@ -117,11 +117,12 @@ class LaunchConfig:
 
             if self.proton_prefix and self.proton_version:
                 # umu-launcher runs Proton in the Steam Linux Runtime, no Steam
-                # client; arch_setup's sandbox (app/Proton.sh) shows the game only
+                # client; x86-64_setup's sandbox (app/Proton.sh) shows the game only
                 # its own folder, and no network unless the config is online.
-                wrapper = shutil.which(UMU_ONLINE if not self.offline else UMU_OFFLINE)
+                from play.emulator import which_wrapper
+                wrapper = which_wrapper(UMU_ONLINE if not self.offline else UMU_OFFLINE)
                 if not wrapper:
-                    raise ValueError("umu-launcher is not installed (arch_setup: app/Proton.sh)")
+                    raise ValueError("umu-launcher is not installed (x86-64_setup: app/Proton.sh)")
                 proton_path = self._find_proton_path()
                 if not proton_path:
                     raise ValueError(f"Proton {self.proton_version} not found in {PROTON_VERSIONS}")

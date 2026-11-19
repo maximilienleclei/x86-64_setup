@@ -3,8 +3,8 @@
 Which emulator runs a game is its games.tsv System column (Game.system). Every
 system but Windows (Steam or not) is emulated: such games have no Setup, Play
 runs them on the content found by play.scan. Emulators and cores are the ones
-arch_setup installs (config/emulator.toml), started through its sandboxed
-arch-setup-* wrappers when present (they expose the ROM folders read-only).
+x86-64_setup installs (config/emulator.toml), started through its sandboxed
+x86-64-setup-* wrappers when present (they expose the ROM folders read-only).
 """
 
 import re
@@ -17,7 +17,7 @@ LIBRETRO_DIR = Path("/usr/lib/libretro")
 NOT_EMULATED = {"Windows"}
 WEB_BROWSER = "Web Browser"
 
-# games.tsv System -> libretro core (arch_setup: config/emulator.toml)
+# games.tsv System -> libretro core (x86-64_setup: config/emulator.toml)
 RETROARCH_CORES = {
     "MAME": "mame_libretro.so",
     "Mesen": "mesen_libretro.so",
@@ -40,20 +40,20 @@ RETROARCH_CORES = {
 
 @dataclass(frozen=True)
 class Standalone:
-    wrapper: str        # arch_setup's sandboxed launcher
-    binary: str         # Fallback without arch_setup
+    wrapper: str        # x86-64_setup's sandboxed launcher
+    binary: str         # Fallback without x86-64_setup
     args: str           # {content} is replaced by the quoted content path
 
 
-# Systems without a suitable RetroArch core (arch_setup: emulator.toml "packages")
+# Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages")
 STANDALONE = {
-    "Cemu": Standalone("arch-setup-cemu", "cemu", "-f -g {content}"),
-    "Ryujinx": Standalone("arch-setup-ryujinx", "ryujinx", "--fullscreen {content}"),
-    "RPCS3": Standalone("arch-setup-rpcs3", "rpcs3", "--no-gui {content}"),
-    "ShadPS4": Standalone("arch-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
-    "shadPS4": Standalone("arch-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
+    "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}"),
+    "Ryujinx": Standalone("x86-64-setup-ryujinx", "ryujinx", "--fullscreen {content}"),
+    "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}"),
+    "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
+    "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
 }
-RETROARCH = Standalone("arch-setup-retroarch", "retroarch", "-f -L {core} {content}")
+RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
 
 # Inside a game's folder, the file to load, best first (per system, else DEFAULT)
 DEFAULT_EXTENSIONS = [".m3u", ".cue", ".chd", ".gdi", ".iso", ".ciso", ".rvz", ".wbfs",
@@ -76,8 +76,15 @@ def uses_setup(system: str) -> bool:
     return system in NOT_EMULATED
 
 
+def which_wrapper(wrapper: str) -> str | None:
+    """An x86-64_setup wrapper (x86-64-setup-<x>), or the same one under its name
+    from before the repo's rename (arch-setup-<x>), on a machine not rebuilt
+    since. (Drop the old name once every machine is rebuilt.)"""
+    return shutil.which(wrapper) or shutil.which(wrapper.replace("x86-64-setup-", "arch-setup-", 1))
+
+
 def _which(wrapper: str, binary: str) -> str | None:
-    return shutil.which(wrapper) or shutil.which(binary)
+    return which_wrapper(wrapper) or shutil.which(binary)
 
 
 def unavailable_reason(system: str) -> str | None:
@@ -164,7 +171,7 @@ def is_web_game(game) -> bool:
 
 
 def browser_command(url: str) -> list[str] | None:
-    """Opens url in Brave: a new tab if it's running, else a new Brave. arch_setup's
+    """Opens url in Brave: a new tab if it's running, else a new Brave. x86-64_setup's
     brave wrapper (/usr/local/bin/brave) shares one Chromium singleton socket
     between launches, so a second launch hands the URL to the running browser.
     Started as its own systemd user unit: the wrapper's bwrap --die-with-parent

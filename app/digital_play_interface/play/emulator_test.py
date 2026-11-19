@@ -64,7 +64,7 @@ def test_ps3_folder_boots_eboot(tmp_path):
 def installed(monkeypatch, tmp_path):
     """RetroArch, Cemu and the Mesen core installed (wrappers on PATH)."""
     monkeypatch.setattr(emulator.shutil, "which",
-                        lambda name: f"/usr/local/bin/{name}" if name.startswith("arch-setup-") else None)
+                        lambda name: f"/usr/local/bin/{name}" if name.startswith("x86-64-setup-") else None)
     (tmp_path / "mesen_libretro.so").write_bytes(b"")
     monkeypatch.setattr(emulator, "LIBRETRO_DIR", tmp_path)
 
@@ -74,12 +74,21 @@ def test_retroarch_command(installed, tmp_path):
     rom.write_bytes(b"")
     cmd, reason = command("Mesen", [("19830715 Family Computer", str(rom))])
     assert reason is None
-    assert cmd == f"/usr/local/bin/arch-setup-retroarch -f -L {tmp_path}/mesen_libretro.so '{rom}'"
+    assert cmd == f"/usr/local/bin/x86-64-setup-retroarch -f -L {tmp_path}/mesen_libretro.so '{rom}'"
 
 
 def test_standalone_command(installed, tmp_path):
     cmd, _ = command("Cemu", [("20121118 Nintendo Wii U", str(tmp_path / "Mario Kart 8.wux"))])
-    assert cmd == f"/usr/local/bin/arch-setup-cemu -f -g '{tmp_path}/Mario Kart 8.wux'"
+    assert cmd == f"/usr/local/bin/x86-64-setup-cemu -f -g '{tmp_path}/Mario Kart 8.wux'"
+
+
+def test_wrappers_from_before_the_rename_still_found(monkeypatch):
+    """A machine not rebuilt since arch_setup became x86-64_setup has arch-setup-* wrappers."""
+    monkeypatch.setattr(emulator.shutil, "which",
+                        lambda name: f"/usr/local/bin/{name}" if name.startswith("arch-setup-") else None)
+    assert emulator.which_wrapper("x86-64-setup-umu") == "/usr/local/bin/arch-setup-umu"
+    monkeypatch.setattr(emulator.shutil, "which", lambda name: f"/usr/local/bin/{name}")
+    assert emulator.which_wrapper("x86-64-setup-umu") == "/usr/local/bin/x86-64-setup-umu"
 
 
 def test_unavailable(installed):

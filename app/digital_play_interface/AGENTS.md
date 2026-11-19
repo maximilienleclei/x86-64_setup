@@ -88,7 +88,7 @@ digital_play_interface/
 │   ├── exe_guess.py                     # Which .exe starts a Windows game, guessed from its install folders (the first with one): Ludusavi's manifest Windows launch path (by Steam ID, else name; letter case ignored; also found deeper), else the likeliest .exe (installers, crash reporters, redistributables... left out; name closest to the game's); the manifest (~10 s to read) kept as a small index in the cache, rebuilt when it changes; folder walks: never on the UI thread
 │   ├── exe_guess_test.py
 │   ├── launch.py                        # Starts a game's shell command as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
-│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via arch_setup's arch-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
+│   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via x86-64_setup's x86-64-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
 │   ├── list_steam_games.py              # Lists installed Steam games
@@ -142,7 +142,7 @@ digital_play_interface/
 ## Launching
 
 ### Key Proton commands
-- Proton runs without the Steam client, through umu-launcher in arch_setup's sandbox (app/Proton.sh): `cd <exe folder> && PROTONPATH=<build> WINEPREFIX=<prefix> GAMEID=umu-APPID arch-setup-umu <game folder> ./game.exe` (`arch-setup-umu-online` when the config isn't offline)
+- Proton runs without the Steam client, through umu-launcher in x86-64_setup's sandbox (app/Proton.sh): `cd <exe folder> && PROTONPATH=<build> WINEPREFIX=<prefix> GAMEID=umu-APPID x86-64-setup-umu <game folder> ./game.exe` (`x86-64-setup-umu-online` when the config isn't offline)
 - Everything Proton is in ~/app/Proton (the sandbox's home): version/ (Proton builds, e.g. GE-Proton), prefix/<Game.title>, umu's runtime (downloaded on its first, online, run)
 - The sandbox sees only the game's folder (its scanned install folder, else steamapps/common/<game>, else the exe's folder; `game_folder_of()`), read-write
 
@@ -154,11 +154,11 @@ digital_play_interface/
 
 ### Emulated and Web Browser games (play/emulator.py)
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)
-- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones arch_setup installs (config/emulator.toml); launched through its sandboxed `arch-setup-*` wrappers, which expose the ROM folders (Dropbox content, SD_512GB) read-only
+- RetroArch cores and standalone emulators (Cemu, Ryujinx, RPCS3, ShadPS4) are the ones x86-64_setup installs (config/emulator.toml); launched through its sandboxed `x86-64-setup-*` wrappers, which expose the ROM folders (Dropbox content, SD_512GB) read-only
 - Systems without an emulator (xemu, Xenia, Switch 2, PS5, ...) or with a missing core: Play greyed out
 
 ### Storage (play/storage.py, storage panel under Previous/Next Title)
-- Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in arch_setup's base packages); downloaded into `.<game>.partial`, renamed once complete; a cancelled install removes it, one that failed half-way keeps it (Install again resumes)
+- Install: `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in x86-64_setup's base packages); downloaded into `.<game>.partial`, renamed once complete; a cancelled install removes it, one that failed half-way keeps it (Install again resumes)
 - Each Steam game's account is in games.tsv: Source `Steam (APPID, account)` (from each account's `steamcmd +licenses_print`: account_a for the games only it owns, else account_b, which also gets the family-shared ones); steamcmd needs one interactive login per account (Log In: ... opens a terminal), then uses its cached credentials
 - Every game but Web Browser ones has the panel, listing every drive (its space); drives that can't hold the game's platform are greyed out and never a destination; Install / Log In only for Steam Windows games
 - Copy/move use rsync (into `.<game>.partial`, renamed once verified: a half-written copy never shows as installed); a move only deletes the original after the copy has the same size and file count
