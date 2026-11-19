@@ -60,7 +60,7 @@ IMPORTANT! Update this file whenever:
 ~/cloud/Dropbox/consume/play/digital/games.tsv  # OUTSIDE the repo (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ~/cloud/Dropbox/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 app/digital_play_interface/
-├── data/                                # Gitignored (personal; the repo is public), synced by Dropbox, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), steamworks_files.txt (the file names of Steam's API in a game), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key, dropbox_token
+├── data/                                # Gitignored (personal; the repo is public), synced by Dropbox, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), steamworks_files.txt (the file names of Steam's API in a game), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key, dropbox_token
 ├── conftest.py                          # For every test: no personal hook (data/hooks/) runs, the online list is a temporary file
 ├── log_files.py                         # Log files in ~/.local/state/digital_play_interface/logs (run from the menu, output goes nowhere otherwise): interface-YYYY-MM-DD.log (14 days kept), games/<normalized title>.log (all a game's command printed: hooks, install scripts, Proton, the game; last run)
 ├── log_files_test.py
@@ -103,7 +103,6 @@ app/digital_play_interface/
 │   ├── emulator.py                      # Emulated games (games.tsv System != Windows): RetroArch cores (RETROARCH_CORES) or standalone emulators (STANDALONE), via x86-64_setup's x86-64-setup-* wrappers; picks the file in a game folder (cue/m3u/gdi/EBOOT.BIN...; writes an .m3u for multi-disc RetroArch games); Web Browser games open in Brave (games.tsv Source URL)
 │   ├── emulator_test.py
 │   ├── monitor.py                       # Gamepad kill combo detection (L3+R3+L2+R2), active while a game runs
-│   ├── list_steam_games.py              # Lists installed Steam games
 │   ├── scan.py                          # Install detection: lists game content folders on all drives (parallel, top-level only, cached in ~/.cache/digital_play_interface/installed.json); same-named games told apart via games.tsv System -> platform folder (SYSTEM_PLATFORMS); STORAGES: storage labels main (home content folder) / dropbox (Dropbox content folder) / nvme / ssd480 / ssd240 / hdd / ehdd / sd, storage_of(path)
 │   ├── mame_names.json                  # MAME romset (e.g. dkong.zip) -> game title, for scan.py
 │   ├── scan_test.py
@@ -161,7 +160,7 @@ app/digital_play_interface/
 - Kept up to date live (ui/interface/install_watch.py): adding/removing/renaming a game folder by hand, or plugging a drive in/out, shows up within about a second
 - A game is installed if a folder/ROM named after it is in a game content folder (see `ROOTS` in `play/scan.py`), or its Steam/executable launch config is installed
 - Platform folders are named `YYYYMMDD Platform`; a drive root with an empty marker file `consume#play#digital#content#YYYYMMDD Platform` is a platform folder; one with marker `consume#play#digital#content` holds platform folders
-- Play is only enabled for installed games; Play on a Windows game without a usable launch config (none, a Steam-client one, or its exe gone) makes one in the background (ui/interface/auto_config.py): exe guessed by play/exe_guess.py, the newest Proton build in ~/app/Proton/version, prefix ~/app/Proton/prefix/<Game.title>; then plays it. Nothing found: Setup opens
+- Play is only enabled for installed games; Play on a Windows game without a usable launch config (none, or its exe gone) makes one in the background (ui/interface/auto_config.py): exe guessed by play/exe_guess.py, the newest Proton build in ~/app/Proton/version, prefix ~/app/Proton/prefix/<Game.title>; then plays it. Nothing found: Setup opens
 
 ### Emulated and Web Browser games (play/emulator.py)
 - games.tsv System picks how a game runs: Windows -> launch config (Setup); Web Browser -> Brave tab (Source URL; `systemd-run --user brave URL`, a new tab if Brave runs); anything else -> emulator, no Setup (greyed out)

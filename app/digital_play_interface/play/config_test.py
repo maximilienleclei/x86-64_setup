@@ -93,8 +93,8 @@ def test_saved_whole_and_reloaded(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_loaded", False)
     monkeypatch.setattr(config, "_configs", {})
     monkeypatch.setattr(config, "_raw", {})
-    config.set_config("game", LaunchConfig(LaunchType.STEAM, steam_app_id=7))
-    assert json.loads(file.read_text()) == {"skeleton": {}, "game": {"launch_type": "steam", "steam_app_id": 7}}
+    config.set_config("game", LaunchConfig(LaunchType.CUSTOM, custom_command="x"))
+    assert json.loads(file.read_text()) == {"skeleton": {}, "game": {"launch_type": "custom", "custom_command": "x"}}
     assert [p.name for p in tmp_path.iterdir()] == ["launch.json"]  # No temp file left
 
 
@@ -110,7 +110,6 @@ def test_default_proton_version_is_the_newest_build(tmp_path):
 def test_usable_configs(tmp_path):
     exe = _script(tmp_path / "game", "game.exe")
     assert not config.is_usable(None)
-    assert not config.is_usable(LaunchConfig(LaunchType.STEAM, steam_app_id=7))  # Steam client: not any more
     assert config.is_usable(LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe)))
     assert not config.is_usable(LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(tmp_path / "gone.exe")))
     assert config.is_usable(LaunchConfig(LaunchType.CUSTOM, custom_command="true"))
@@ -140,3 +139,17 @@ def test_online_through_steam_starts_steam_and_proton_as_steam_would(tmp_path, m
     assert f"{config.PROTON_STEAM}" in command and "waitforexitandrun ./game.exe" in command
     assert command.index(" start ") < command.index("waitforexitandrun") < command.index(" stop ")
     assert cfg.get_command(folder, online=False, steam=True) == cfg.get_command(folder)  # Offline: never Steam
+
+
+def test_old_steam_client_configs_are_emptied(tmp_path, monkeypatch):
+    """Configs that started a game through the Steam client: gone, so Play makes a new one."""
+    file = tmp_path / "launch.json"
+    file.write_text(json.dumps({"old": {"launch_type": "steam", "steam_app_id": 7, "skip_steam_wrapper": True},
+                                "kept": {"launch_type": "custom", "custom_command": "x"}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", file)
+    monkeypatch.setattr(config, "_loaded", False)
+    monkeypatch.setattr(config, "_configs", {})
+    monkeypatch.setattr(config, "_raw", {})
+    assert config.get_config("old") is None and config.get_config("kept").custom_command == "x"
+    config.set_config("other", LaunchConfig(LaunchType.CUSTOM, custom_command="y"))
+    assert json.loads(file.read_text())["old"] == {}

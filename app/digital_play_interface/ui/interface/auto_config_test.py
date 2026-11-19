@@ -39,8 +39,9 @@ def test_usable_config_is_kept(app, tmp_path, monkeypatch):
     assert _result(app, GAME) == (GAME, kept, False, False)  # (Offline: no Steam)
 
 
-def test_steam_client_config_replaced_by_a_guessed_one(app, monkeypatch):
-    monkeypatch.setattr(auto_config, "get_config", lambda title: LaunchConfig(LaunchType.STEAM, steam_app_id=7))
+def test_unusable_config_replaced_by_a_guessed_one(app, monkeypatch):
+    monkeypatch.setattr(auto_config, "get_config",
+                        lambda title: LaunchConfig(LaunchType.EXECUTABLE, executable_path="/gone/game.exe"))
     made = LaunchConfig(LaunchType.EXECUTABLE, executable_path="/x/12 orbits.exe")
     asked = []
     monkeypatch.setattr(auto_config, "guessed_config",

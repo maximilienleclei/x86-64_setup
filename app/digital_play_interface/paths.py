@@ -28,7 +28,6 @@ PROTON_DIRS = [PROTON_VERSIONS]             # Folders holding Proton versions
 
 # --- Steam: installed natively, or sandboxed with its HOME remapped ---
 STEAM_SANDBOX_HOME = HOME / "app/Steam"         # x86-64_setup's Steam sandbox (app/Steam.sh) keeps its home here
-STEAM_NATIVE = HOME / ".local/share/Steam"
 STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
 
 # Ludusavi's list of games (where they save, how they launch), kept up to date by Ludusavi
@@ -49,7 +48,6 @@ INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't ru
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
 ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for art lookup
 LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
-STEAM_GAMES_LIST = INTERFACE_DATA / "steam_games.json"     # play/list_steam_games.py's output
 EXE_GUESS_SKIP_DIRS = INTERFACE_DATA / "exe_guess_skip_dirs.txt"  # More folders play/exe_guess.py skips, one per line
 ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online (play/online.py): the rest offline
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)

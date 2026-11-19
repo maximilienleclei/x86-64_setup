@@ -26,8 +26,8 @@ def test_hook_gets_the_mode_steam_id_and_game_folder(monkeypatch, tmp_path):
     assert seen == {"folder": str(game), "online": False}
 
 
-def test_steam_client_games_tell_the_hook_their_install_folders(monkeypatch, tmp_path):
-    config = LaunchConfig(LaunchType.STEAM, steam_app_id=7)
+def test_without_an_exe_the_hook_gets_the_install_folders(monkeypatch, tmp_path):
+    config = LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=7)
     hook, seen = _setup(monkeypatch, tmp_path, config, installs=["/d/A", "/e/A"])
     assert launch.game_command("a", online=True) == f"{hook} online 7 /d/A /e/A; GAME"
     assert seen["online"] is True

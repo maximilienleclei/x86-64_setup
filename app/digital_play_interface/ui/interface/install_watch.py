@@ -19,7 +19,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, QFileSystemWatcher, QSocketNotifier, QTimer, pyqtSignal
 
 from play import scan
-from play.config import install_storages, is_installed, refresh_steam, set_scanned
+from play.config import install_storages, is_installed, set_scanned
 from play.emulator import is_web_game
 
 log = logging.getLogger("ui.interface.install_watch")
@@ -184,7 +184,6 @@ class InstallWatcher(QObject):
                     self._matcher = scan.Matcher(self._games)
                 found = self._matcher.match_all([g for games in self._by_root.values() for g in games])
                 set_scanned(found)
-                refresh_steam()  # (Games installed / removed in Steam meanwhile)
                 scan.save_cache(found)
                 result = installed_storages(self._games)
             except Exception as e:

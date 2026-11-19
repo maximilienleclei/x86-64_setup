@@ -11,7 +11,8 @@ from PyQt6.QtWidgets import (
 from library import Game
 from paths import GAME_STORAGE, PROTON_DIRS, PROTON_PREFIXES
 from play.config import (
-    LaunchConfig, LaunchType, get_config, set_config, remove_config, get_install_locations,
+    LaunchConfig, LaunchType, default_proton_version, get_config, set_config, remove_config,
+    get_install_locations,
 )
 from ...theme import BACKGROUND, BACKGROUND_LIGHT, TEXT, ACCENT, BORDER
 
@@ -32,9 +33,7 @@ def find_available_proton_versions() -> list[str]:
 
     def sort_key(name):
         name_lower = name.lower()
-        if 'cachyos' in name_lower:
-            return (0, name_lower)
-        elif 'ge-proton' in name_lower:
+        if 'ge-proton' in name_lower:
             return (1, name_lower)
         elif name_lower.startswith('proton'):
             return (2, name_lower)
@@ -81,14 +80,12 @@ class SetupDialog(QDialog):
 
         self.type_combo = QComboBox()
         self.type_combo.addItem("Local Executable", LaunchType.EXECUTABLE)
-        self.type_combo.addItem("Steam", LaunchType.STEAM)
         self.type_combo.addItem("Custom Command", LaunchType.CUSTOM)
         self.type_combo.currentIndexChanged.connect(self._on_type_changed)
         type_layout.addWidget(self.type_combo, 1)
         layout.addLayout(type_layout)
 
         self._setup_executable_options(layout)
-        self._setup_steam_options(layout)
         self._setup_custom_options(layout)
 
         # Buttons
@@ -166,10 +163,11 @@ class SetupDialog(QDialog):
         self.proton_combo = QComboBox()
         self.proton_combo.addItem("None (Native Linux)", "")
         available_versions = find_available_proton_versions()
+        newest = default_proton_version()
         default_index = 0
         for i, version in enumerate(available_versions):
             self.proton_combo.addItem(version, version)
-            if "cachyos" in version.lower():
+            if version == newest:
                 default_index = i + 1
         self.proton_combo.setCurrentIndex(default_index)
         exe_layout.addRow("Proton:", self.proton_combo)
@@ -180,8 +178,9 @@ class SetupDialog(QDialog):
         self.prefix_label.setVisible(default_index > 0)
         exe_layout.addRow("", self.prefix_label)
 
-        self.exe_steam_app_id = QLineEdit()
-        self.exe_steam_app_id.setPlaceholderText("Optional - enables protonfixes (e.g., 292030)")
+        # From games.tsv for a game from Steam: online through Steam and Proton's fixes need it
+        self.exe_steam_app_id = QLineEdit(str(self.game.steam_app_id or ""))
+        self.exe_steam_app_id.setPlaceholderText("Only for a game from Steam (e.g., 292030)")
         self.exe_steam_app_id.setVisible(default_index > 0)
         exe_layout.addRow("Steam App ID:", self.exe_steam_app_id)
 
@@ -192,28 +191,6 @@ class SetupDialog(QDialog):
         has_proton = bool(self.proton_combo.currentData())
         self.prefix_label.setVisible(has_proton)
         self.exe_steam_app_id.setVisible(has_proton)
-
-    def _setup_steam_options(self, layout):
-        self.steam_group = QGroupBox("Steam Settings")
-        steam_layout = QFormLayout(self.steam_group)
-
-        self.steam_app_id = QLineEdit()
-        self.steam_app_id.setPlaceholderText("e.g., 730 for CS2")
-        steam_layout.addRow("App ID:", self.steam_app_id)
-
-        prefix_path = str(PREFIXES_DIR / self.game.title)
-        self.steam_custom_prefix = QLineEdit()
-        self.steam_custom_prefix.setText(prefix_path)
-        steam_layout.addRow("Custom Prefix:", self.steam_custom_prefix)
-
-        self.steam_launch_opts = QLineEdit()
-        self.steam_launch_opts.setReadOnly(True)
-        steam_layout.addRow("Launch Options:", self.steam_launch_opts)
-
-        self.steam_custom_prefix.textChanged.connect(self._update_steam_launch_opts)
-        self._update_steam_launch_opts()
-
-        layout.addWidget(self.steam_group)
 
     def _setup_custom_options(self, layout):
         self.custom_group = QGroupBox("Custom Command")
@@ -281,18 +258,8 @@ class SetupDialog(QDialog):
     def _on_type_changed(self, index):
         launch_type = self.type_combo.currentData()
         self.exe_group.setVisible(launch_type == LaunchType.EXECUTABLE)
-        self.steam_group.setVisible(launch_type == LaunchType.STEAM)
         self.custom_group.setVisible(launch_type == LaunchType.CUSTOM)
         self.adjustSize()
-
-    def _update_steam_launch_opts(self):
-        prefix = self.steam_custom_prefix.text().strip()
-        if prefix:
-            self.steam_launch_opts.setText(
-                f'STEAM_COMPAT_DATA_PATH="{prefix}" %command%'
-            )
-        else:
-            self.steam_launch_opts.setText("")
 
     def _browse_executable(self):
         # Start in the game's folder (e.g. just installed from Storage), if it has one
@@ -313,10 +280,8 @@ class SetupDialog(QDialog):
                 self.type_combo.setCurrentIndex(i)
                 break
 
-        if config.steam_app_id:
-            self.steam_app_id.setText(str(config.steam_app_id))
-            if config.launch_type == LaunchType.EXECUTABLE:
-                self.exe_steam_app_id.setText(str(config.steam_app_id))
+        if config.steam_app_id and config.launch_type == LaunchType.EXECUTABLE:
+            self.exe_steam_app_id.setText(str(config.steam_app_id))
         if config.executable_path:
             self.exe_path.setText(config.executable_path)
         if config.proton_version:
@@ -333,14 +298,7 @@ class SetupDialog(QDialog):
         try:
             config = LaunchConfig(launch_type=launch_type)
 
-            if launch_type == LaunchType.STEAM:
-                app_id_text = self.steam_app_id.text().strip()
-                if not app_id_text:
-                    self._show_error("Please enter a Steam App ID")
-                    return
-                config.steam_app_id = int(app_id_text)
-
-            elif launch_type == LaunchType.EXECUTABLE:
+            if launch_type == LaunchType.EXECUTABLE:
                 exe_path = self.exe_path.text().strip()
                 if not exe_path:
                     self._show_error("Please select an executable")

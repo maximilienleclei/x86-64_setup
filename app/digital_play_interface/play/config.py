@@ -8,7 +8,7 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_DIRS, PROTON_PREFIXES, PROTON_VERSIONS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
+from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_DIRS, PROTON_PREFIXES, PROTON_VERSIONS
 
 
 def _expand(path: str | None) -> str | None:
@@ -53,7 +53,6 @@ STEAM_SESSION = Path(__file__).with_name("steam_session.py")
 
 
 class LaunchType(Enum):
-    STEAM = "steam"
     EXECUTABLE = "executable"
     CUSTOM = "custom"
 
@@ -66,7 +65,6 @@ class LaunchConfig:
     proton_prefix: str | None = None
     proton_version: str | None = None
     custom_command: str | None = None
-    skip_steam_wrapper: bool = False
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -75,8 +73,6 @@ class LaunchConfig:
         for key in ("executable_path", "proton_prefix"):
             if key in result:
                 result[key] = _contract(result[key])
-        if not self.skip_steam_wrapper:
-            result.pop("skip_steam_wrapper", None)
         return result
 
     @classmethod
@@ -84,7 +80,7 @@ class LaunchConfig:
         data = data.copy()
         data["launch_type"] = LaunchType(data["launch_type"])
         # (An "offline" key of older files is dropped: online or not is play/online.py's, per game)
-        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command', 'skip_steam_wrapper'}
+        allowed = {'launch_type', 'steam_app_id', 'executable_path', 'proton_prefix', 'proton_version', 'custom_command'}
         for key in ("executable_path", "proton_prefix"):
             if key in data:
                 data[key] = _expand(data[key])
@@ -96,25 +92,7 @@ class LaunchConfig:
         online: with network (play/online.py); offline, a game started here has none.
         steam (online Proton games): through the running Steam client, which is
         started first if needed (and closed after, then)."""
-        if self.launch_type == LaunchType.STEAM:
-            if not self.steam_app_id:
-                raise ValueError("Steam app ID not set")
-            remote = self._find_steam_remote()
-            if not remote:
-                raise ValueError("Steam not found — is Steam installed?")
-            # steam-runtime-steam-remote uses $HOME to find the pipe;
-            # Steam runs sandboxed with HOME remapped, so point at its data dir
-            steam_home = self._find_steam_home()
-            app_id = self.steam_app_id
-            # Send URL to Steam, then wait for the game process to exit.
-            # [r]eaper bracket trick prevents pgrep from matching itself.
-            return (
-                f'HOME={_q(steam_home)} {_q(remote)} steam://rungameid/{app_id}; '
-                f'sleep 3; '
-                f'while pgrep -f "[r]eaper SteamLaunch AppId={app_id}" >/dev/null 2>&1; do sleep 2; done'
-            )
-
-        elif self.launch_type == LaunchType.EXECUTABLE:
+        if self.launch_type == LaunchType.EXECUTABLE:
             if not self.executable_path:
                 raise ValueError("Executable path not set")
 
@@ -193,30 +171,6 @@ class LaunchConfig:
                         return str(proton_exe)
         return None
 
-    @staticmethod
-    def _find_steam_path() -> str | None:
-        for path in (STEAM_NATIVE, STEAM_SANDBOXED):
-            if path.exists():
-                return str(path)
-        return None
-
-    @staticmethod
-    def _find_steam_home() -> str:
-        """Find the HOME directory where Steam's .steam/ dir lives."""
-        for home in (STEAM_SANDBOX_HOME, HOME):
-            if (home / ".steam" / "steam.pipe").exists():
-                return str(home)
-        return str(HOME)
-
-    @staticmethod
-    def _find_steam_remote() -> str | None:
-        """Find steam-runtime-steam-remote binary."""
-        for steam in (STEAM_SANDBOXED, STEAM_NATIVE):
-            remote = steam / "ubuntu12_32/steam-runtime/amd64/usr/bin/steam-runtime-steam-remote"
-            if remote.exists():
-                return str(remote)
-        return None
-
 
 def _load_file(path: Path) -> dict[str, LaunchConfig]:
     configs = {}
@@ -247,6 +201,11 @@ def _load():
             _raw = json.loads(CONFIG_FILE.read_text())
         except json.JSONDecodeError:
             _raw = {}
+    # Configs that started a game through the Steam client (games run without it
+    # now): emptied, so Play makes a new one (its Steam ID is in games.tsv)
+    for title, data in _raw.items():
+        if isinstance(data, dict) and data.get("launch_type") == "steam":
+            _raw[title] = {}
     _configs = _load_file(CONFIG_FILE)
     _loaded = True
 
@@ -306,10 +265,9 @@ def default_proton_version(versions_dir: Path = PROTON_VERSIONS) -> str | None:
 
 
 def is_usable(config: LaunchConfig | None) -> bool:
-    """A config Play can start the game with: not a Steam-client one (games run
-    without Steam now), nor one whose exe is gone. Looks at the disk: not on the
-    UI thread."""
-    if config is None or config.launch_type == LaunchType.STEAM:
+    """A config Play can start the game with: not one whose exe is gone. Looks at
+    the disk: not on the UI thread."""
+    if config is None:
         return False
     if config.launch_type == LaunchType.EXECUTABLE:
         return bool(config.executable_path) and Path(config.executable_path).is_file()
@@ -331,35 +289,6 @@ def guessed_config(title: str, names: list[str], steam_id: int | None, folders: 
 
 
 # --- Installation detection ---
-
-# Installed Steam app ID -> its library's steamapps folder
-_installed_appids: dict[int, str] | None = None
-
-
-def _steam_library(app_id: int | None) -> str | None:
-    """steamapps folder holding an installed Steam game (None if not installed)."""
-    global _installed_appids
-    if app_id is None:
-        return None
-    if _installed_appids is None:
-        from play.list_steam_games import scan_steam_manifests
-        _installed_appids = {
-            int(data["appid"]): data["library"]
-            for data in scan_steam_manifests().values()
-            if data["installed"]
-        }
-    return _installed_appids.get(app_id)
-
-
-def refresh_steam():
-    """Look at Steam's installed games again next time (they're listed once, then kept)."""
-    global _installed_appids
-    _installed_appids = None
-
-
-def _is_steam_game_installed(app_id: int | None) -> bool:
-    return _steam_library(app_id) is not None
-
 
 # normalized_title -> [(platform, path)] from play.scan (game content folders on all drives)
 _scanned: dict[str, list[tuple[str, str]]] = {}
@@ -390,8 +319,6 @@ def is_installed(normalized_title: str) -> bool:
         return False
     if config.launch_type == LaunchType.EXECUTABLE:
         return config.executable_path is not None and Path(config.executable_path).exists()
-    if config.launch_type == LaunchType.STEAM:
-        return _is_steam_game_installed(config.steam_app_id)
     return False
 
 
@@ -403,10 +330,6 @@ def install_storages(normalized_title: str) -> list[str]:
     if config and config.launch_type == LaunchType.EXECUTABLE and config.executable_path:
         if Path(config.executable_path).exists():
             paths.append(config.executable_path)
-    elif config and config.launch_type == LaunchType.STEAM:
-        library = _steam_library(config.steam_app_id)
-        if library:
-            paths.append(library)
     found = {storage_of(p) for p in paths}
     return [label for label in STORAGES if label in found]
 
