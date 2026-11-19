@@ -12,7 +12,7 @@ Controller / keyboard focus moves between the buttons and the storage panel
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPoint, QEvent, QObject, QTimer
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QScrollArea, QVBoxLayout, QHBoxLayout, QPushButton, QSpacerItem, QSizePolicy, QGridLayout,
 )
@@ -70,7 +70,7 @@ class GameDetail(QScrollArea):
     change_cover_requested = pyqtSignal(Game)
     go_to_game_requested = pyqtSignal(Game)  # Previous/Next Title (games.tsv Follows)
     play_requested = pyqtSignal(Game)
-    online_changed = pyqtSignal(Game, bool)  # The wifi button at Play's left (play/online.py)
+    online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
     setup_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
@@ -144,7 +144,8 @@ class GameDetail(QScrollArea):
         # Series navigation (games.tsv Follows column), on a second row under the buttons
         series_row = QHBoxLayout()
         series_row.setSpacing(BUTTON_SPACING)
-        # Online / offline, per game (Windows games): a small square wifi button under Play
+        # Online / offline, per game: a small square wifi button under Play, on every
+        # game's page; greyed out (offline, not focusable) but for Windows games
         self.online_btn = self._make_button("", SVG_WIFI_OFF, self._on_online_clicked)
         self.online_btn.setCheckable(True)
         self.online_btn.toggled.connect(self._show_online)
@@ -169,11 +170,15 @@ class GameDetail(QScrollArea):
         for btn in main_row:
             btn.setFixedWidth(width)
         span = len(main_row) * width + (len(main_row) - 1) * BUTTON_SPACING
-        # The wifi button square (when shown, Previous/Next Title share the rest: _size_series)
+        # The wifi button square, Previous/Next Title sharing the rest of the row
         online_size = self.prev_title_btn.sizeHint().height()
         self.online_btn.setFixedSize(online_size, online_size)
         self._span = span
-        self._size_series(False)
+        titles_span = span - online_size - BUTTON_SPACING
+        series_width = max((titles_span - BUTTON_SPACING) // 2, max(btn.sizeHint().width() for btn in series))
+        self.prev_title_btn.setFixedWidth(series_width)
+        # Odd span: Next Title takes the extra pixel, so both rows end level
+        self.next_title_btn.setFixedWidth(max(titles_span - BUTTON_SPACING - series_width, series_width))
 
         # Storage: locations table + its buttons, under the series row,
         # as wide as the button rows
@@ -236,15 +241,6 @@ class GameDetail(QScrollArea):
         content_layout.addLayout(grid, 1)
 
         content_layout.addStretch()
-
-    def _size_series(self, with_online: bool):
-        """Previous/Next Title split the row's span, after the wifi button when it's shown."""
-        span = self._span - (self.online_btn.width() + BUTTON_SPACING if with_online else 0)
-        series = (self.prev_title_btn, self.next_title_btn)
-        width = max((span - BUTTON_SPACING) // 2, max(btn.sizeHint().width() for btn in series))
-        self.prev_title_btn.setFixedWidth(width)
-        # Odd span: Next Title takes the extra pixel, so both rows end level
-        self.next_title_btn.setFixedWidth(max(span - BUTTON_SPACING - width, width))
 
     def _make_button(self, text: str, svg: str, on_click) -> QPushButton:
         """A (hidden) secondary button with an icon."""
@@ -343,11 +339,12 @@ class GameDetail(QScrollArea):
         # Only Windows games are set up by hand; emulated ones Play straight away.
         # games.tsv "Windows Steam" and "Battle.net" games don't run here: no Setup (nor Play)
         self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
-        # Online or not: Windows games (emulators always play offline)
+        # Online or not: Windows games; the others always play offline (greyed out)
         self._online_applies = uses_setup(game.system) and not game.windows_only
+        self.online_btn.setEnabled(self._online_applies)
         self.online_btn.setChecked(self._online_applies and is_online(game.normalized_title))
-        self.online_btn.setVisible(self._online_applies)
-        self._size_series(self._online_applies)
+        self._show_online(self.online_btn.isChecked())
+        self.online_btn.show()
         # Where it is / install / copy / move: every game with a platform folder
         # (not Web Browser ones)
         self.storage_panel.set_game(game)
@@ -414,9 +411,14 @@ class GameDetail(QScrollArea):
             self.play_requested.emit(self.current_game)
 
     def _show_online(self, online: bool):
-        """A green wifi (online) or a red crossed-out one (offline)."""
-        self.online_btn.setIcon(svg_icon(SVG_WIFI, ONLINE_GREEN) if online else svg_icon(SVG_WIFI_OFF, OFFLINE_RED))
-        self.online_btn.setToolTip("Online: plays with network" if online else "Offline: plays without network")
+        """A green wifi (online) or a red crossed-out one (offline, greyed-out button too)."""
+        icon = svg_icon(SVG_WIFI, ONLINE_GREEN) if online else svg_icon(SVG_WIFI_OFF, OFFLINE_RED)
+        icon.addPixmap(icon.pixmap(ICON_SIZE * 4), QIcon.Mode.Disabled)  # Red, not Qt's grey
+        self.online_btn.setIcon(icon)
+        if not self.online_btn.isEnabled():
+            self.online_btn.setToolTip("")  # (Always offline: nothing to say)
+        else:
+            self.online_btn.setToolTip("Online: plays with network" if online else "Offline: plays without network")
 
     def _on_online_clicked(self, online: bool):
         if self.current_game:
@@ -444,7 +446,7 @@ class GameDetail(QScrollArea):
     # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
     #   main:    Play  Setup  Change Art
-    #   series:  [wifi]  Previous Title  Next Title   (wifi: online / offline, Windows games)
+    #   series:  [wifi]  Previous Title  Next Title   (wifi: online / offline; greyed out but for Windows games)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
     # Left / Right: along the row; Left from the leftmost button of any row -> back
     #   to the game list (from Minimize: to its search box; Right from the search

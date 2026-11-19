@@ -292,8 +292,8 @@ def test_main_buttons_equally_wide(detail):
 
 
 def test_wifi_button_online_per_game(detail, monkeypatch):
-    """Windows games only, under Play on the left of Previous Title; a press says
-    which game goes online."""
+    """Under Play on the left of Previous Title, on every page; usable for Windows
+    games only; a press says which game goes online."""
     from ui.widget import detail as detail_module
     online = {"b"}
     monkeypatch.setattr(detail_module, "is_online", lambda title: title in online)
@@ -318,7 +318,11 @@ def test_wifi_button_online_per_game(detail, monkeypatch):
     from ui.widget.detail import BUTTON_SPACING
     titles = d.prev_title_btn.width() + BUTTON_SPACING + d.next_title_btn.width()
     assert d.online_btn.width() + BUTTON_SPACING + titles == d._span
+    online.add("f")  # Even if listed, an emulated game plays offline
     _start(d, Game(id=12, title="F", normalized_title="f", system="Super Nintendo Entertainment System"))
-    assert not d.online_btn.isVisible()
-    titles = d.prev_title_btn.width() + BUTTON_SPACING + d.next_title_btn.width()
-    assert titles == d._span  # Previous/Next fill the row without it
+    assert d.online_btn.isVisible() and not d.online_btn.isEnabled() and not d.online_btn.isChecked()
+    assert d.online_btn.toolTip() == ""
+    assert d.online_btn.width() + BUTTON_SPACING + titles == d._span  # Same row as Windows games'
+    d._set_focus_button(d.play_btn)
+    d.focus_down()
+    assert d._focused_btn is not d.online_btn  # Greyed out: skipped
