@@ -95,3 +95,33 @@ def test_saved_whole_and_reloaded(tmp_path, monkeypatch):
     config.set_config("game", LaunchConfig(LaunchType.STEAM, steam_app_id=7))
     assert json.loads(file.read_text()) == {"skeleton": {}, "game": {"launch_type": "steam", "steam_app_id": 7}}
     assert [p.name for p in tmp_path.iterdir()] == ["launch.json"]  # No temp file left
+
+
+def test_default_proton_version_is_the_newest_build(tmp_path):
+    for name in ("GE-Proton9-20", "GE-Proton11-2", "GE-Proton11-12", "not-a-build"):
+        (tmp_path / name).mkdir()
+        if name != "not-a-build":
+            (tmp_path / name / "proton").write_text("")
+    assert config.default_proton_version(tmp_path) == "GE-Proton11-12"
+    assert config.default_proton_version(tmp_path / "missing") is None
+
+
+def test_usable_configs(tmp_path):
+    exe = _script(tmp_path / "game", "game.exe")
+    assert not config.is_usable(None)
+    assert not config.is_usable(LaunchConfig(LaunchType.STEAM, steam_app_id=7))  # Steam client: not any more
+    assert config.is_usable(LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe)))
+    assert not config.is_usable(LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(tmp_path / "gone.exe")))
+    assert config.is_usable(LaunchConfig(LaunchType.CUSTOM, custom_command="true"))
+
+
+def test_guessed_config(tmp_path, monkeypatch):
+    exe = _script(tmp_path / "12 orbits", "12 orbits.exe")
+    monkeypatch.setattr(config, "default_proton_version", lambda: "GE-Proton11-12")
+    monkeypatch.setattr(config, "PROTON_PREFIXES", tmp_path / "prefix")
+    made = config.guessed_config("12 orbits", ["12 orbits"], 529950, [str(exe.parent)], {"steam": {}, "name": {}})
+    assert made == LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=529950, executable_path=str(exe),
+                                proton_prefix=str(tmp_path / "prefix" / "12 orbits"), proton_version="GE-Proton11-12")
+    assert config.guessed_config("x", ["x"], None, [str(tmp_path / "empty")], {"steam": {}, "name": {}}) is None
+    monkeypatch.setattr(config, "default_proton_version", lambda: None)
+    assert config.guessed_config("12 orbits", ["12 orbits"], None, [str(exe.parent)], {"steam": {}, "name": {}}) is None

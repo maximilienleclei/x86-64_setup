@@ -1,13 +1,14 @@
 """Per-game launch configuration storage."""
 
 import json
+import re
 import shlex
 import shutil
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, PROTON_DIRS, PROTON_VERSIONS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
+from paths import HOME, PROTON_DIRS, PROTON_PREFIXES, PROTON_VERSIONS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
 
 
 def _expand(path: str | None) -> str | None:
@@ -249,6 +250,48 @@ def remove_config(normalized_title: str):
 def has_config(normalized_title: str) -> bool:
     _load()
     return normalized_title in _configs
+
+
+# --- Configs made without Setup (Play on a Windows game without a usable one) ---
+
+
+def _version_key(name: str) -> list:
+    """"GE-Proton11-12" -> [..., 11, ..., 12]: numbers compared as numbers."""
+    return [int(part) if part.isdigit() else part.lower() for part in re.split(r"(\d+)", name)]
+
+
+def default_proton_version(versions_dir: Path = PROTON_VERSIONS) -> str | None:
+    """The newest Proton build in ~/app/Proton/version (None if there's none)."""
+    try:
+        builds = [d.name for d in versions_dir.iterdir() if (d / "proton").is_file()]
+    except OSError:
+        return None
+    return max(builds, key=_version_key, default=None)
+
+
+def is_usable(config: LaunchConfig | None) -> bool:
+    """A config Play can start the game with: not a Steam-client one (games run
+    without Steam now), nor one whose exe is gone. Looks at the disk: not on the
+    UI thread."""
+    if config is None or config.launch_type == LaunchType.STEAM:
+        return False
+    if config.launch_type == LaunchType.EXECUTABLE:
+        return bool(config.executable_path) and Path(config.executable_path).is_file()
+    return True
+
+
+def guessed_config(title: str, names: list[str], steam_id: int | None, folders: list[str],
+                   index: dict | None = None) -> LaunchConfig | None:
+    """A Proton config for a Windows game installed in folders: its exe guessed
+    (play.exe_guess), the newest Proton build, its prefix in ~/app/Proton/prefix
+    (named after Game.title), offline. None if no exe or no Proton build."""
+    from play.exe_guess import guess_exe
+    exe = guess_exe(folders, names, steam_id, index)
+    version = default_proton_version()
+    if exe is None or version is None:
+        return None
+    return LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=steam_id, executable_path=exe,
+                        proton_prefix=str(PROTON_PREFIXES / title), proton_version=version)
 
 
 # --- Installation detection ---

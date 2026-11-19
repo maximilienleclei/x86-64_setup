@@ -21,10 +21,11 @@ from library import Game, get_all_games
 from paths import STATE_DIR
 from play.config import (
     has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
-    get_install_locations,
+    get_install_locations, set_config,
 )
 from play.emulator import (
     RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
+    uses_setup,
 )
 from play import scan as install_scan
 from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
@@ -33,6 +34,7 @@ from save.session import SyncState, ConflictInfo
 from .app import in_desktop_session
 from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.retroarch import RetroarchSavesService
+from .interface.auto_config import AutoConfigJob, IndexWarmup
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
 from .widget.ludusavi_status import STATUS_STYLES
@@ -94,6 +96,10 @@ class MainWindow(QMainWindow):
         self.game_runner = GameRunner(self)
         # Install / copy / move / delete Windows games, one job at a time
         self.storage_service = StorageService(self)
+        # Play on a Windows game without a usable launch config: one guessed first
+        self._auto_config_job: AutoConfigJob | None = None
+        self._index_warmup: IndexWarmup | None = None
+        self._start_index_warmup()
 
         # State
         self.games: list[Game] = []
@@ -491,10 +497,34 @@ class MainWindow(QMainWindow):
             if command is None:
                 QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{reason}")
                 return
-        elif not has_config(game.normalized_title):
-            # Installed but no launch config yet: set it up first
+        elif uses_setup(game.system):
+            # Windows: its config is checked (its exe may be gone), or one is made
+            # from its guessed exe, off the UI thread -> _on_auto_config
+            if self._auto_config_job is None:
+                folders = [path for _, path in get_install_locations(game.normalized_title)]
+                self._auto_config_job = AutoConfigJob(game, folders)
+                self._auto_config_job.done.connect(self._on_auto_config)
+                self._auto_config_job.start()
+            return
+        self._start_game(game, command)
+
+    def _start_index_warmup(self):
+        self._index_warmup = IndexWarmup()
+        self._index_warmup.start()
+
+    def _on_auto_config(self, game: Game, config, made: bool):
+        self._auto_config_job = None
+        if config is None:
+            # No exe found (or no Proton build): set it up by hand
             self._on_setup(game)
             return
+        if made:
+            set_config(game.normalized_title, config)
+            self._on_config_saved(game.normalized_title, config)
+        self._start_game(game, None)
+
+    def _start_game(self, game: Game, command: str | None):
+        """Start an installed game: command (an emulator's), or its launch config's."""
         if self._tracks_saves(game):
             if self.saves_service.busy_job(game.save_name):
                 return  # (Play is greyed out meanwhile)
@@ -648,5 +678,8 @@ class MainWindow(QMainWindow):
             self.install_watcher.stop()
         self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()
+        for job in (self._auto_config_job, self._index_warmup):
+            if job is not None:
+                job.abandon()
         self.saves_service.cancel_all()
         super().closeEvent(event)

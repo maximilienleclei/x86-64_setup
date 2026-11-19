@@ -12,6 +12,7 @@ Turned off:
 - Play, Setup, Change Art and every storage job (install / copy / move / delete):
   pressing them does nothing, so a script may press any button
 - saves: nothing is backed up / restored / written (SavesService stubs)
+- the startup indexing of Ludusavi's manifest (exe guesses: ~10 s of a core)
 - art: nothing is fetched from SteamGridDB (only what's cached in art/data shows)
 - Dropbox status polling, the install scan cache, the last played/focused markers
 - animations and clocks, when `still` (snapshots have to come out the same twice):
@@ -39,7 +40,7 @@ def _stub_side_effects():
     from ui.widget.storage_panel import StoragePanel
     from play import scan, storage
 
-    for name in ("_on_play", "_on_setup", "_on_change_cover"):
+    for name in ("_on_play", "_on_setup", "_on_change_cover", "_start_index_warmup"):
         setattr(window.MainWindow, name, lambda self, *args, **kwargs: None)
     StorageService._start = lambda self, *args, **kwargs: False
     StoragePanel._log_in = lambda self: None
