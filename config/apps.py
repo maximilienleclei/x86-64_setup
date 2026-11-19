@@ -159,7 +159,8 @@ APPS: tuple[App, ...] = (
     ),
     # Windows games through Proton without the Steam client (umu-launcher),
     # started by the Digital Play Interface; no menu entry. ~/app/Proton
-    # holds the Proton builds, the per-game prefixes and umu's runtime.
+    # holds the Proton builds, the per-game prefixes and umu's runtime,
+    # filled during the build by config/proton/setup.sh.
     App(
         "Proton",
         package="umu-launcher",

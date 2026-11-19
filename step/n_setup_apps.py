@@ -48,6 +48,7 @@ def n_setup_apps(
     dropbox.nd_setup_dropbox(username)
     brave.install_brave_profile_preferences(username)
     app_data.install_native_cli_tools(username)
+    app_data.setup_proton(username)
     app_data.setup_sandboxed_qt_dark_theme(username)
     app_data.setup_steam_library_dirs(username, volume_storage, main_disk_name)
     app_data.setup_qbittorrent(username, hostname)

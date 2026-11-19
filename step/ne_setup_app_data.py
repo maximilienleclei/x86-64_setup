@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING
 
 from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
-from util.shell import chroot, chroot_user, write_file, build_path, user_home
+from util.shell import (
+    build_path, chroot, chroot_user, copy_project_file, user_home, write_file,
+)
 
 
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
@@ -228,6 +230,16 @@ def install_native_cli_tools(username: str) -> None:
     )
     _remove_codex_installer_path(username)
     chroot_user("python3 /usr/local/lib/arch-setup-pi/pi.py --install-runtime", username)
+
+
+_PROTON_SETUP = "/usr/local/lib/arch-setup-proton/setup.sh"
+
+
+def setup_proton(username: str) -> None:
+    """Fill ~/app/Proton (the Proton sandbox's home, app/Proton.sh) with the pinned
+    Proton build and umu's runtime: config/proton/setup.sh."""
+    copy_project_file("config/proton/setup.sh", build_path(_PROTON_SETUP), mode=0o755)
+    chroot_user(_PROTON_SETUP, username)
 
 
 def _remove_codex_installer_path(username: str) -> None:
