@@ -59,6 +59,12 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--bind "$game_dir" "$game_dir"', wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
         self.assertNotIn("--bind / /", wrapper)
+        # umu's runtime and every XDG folder stay in app_home, whatever the caller's XDG_*.
+        for var, sub in (("DATA", ".local/share"), ("CONFIG", ".config"),
+                         ("CACHE", ".cache"), ("STATE", ".local/state")):
+            self.assertIn(f'--setenv XDG_{var}_HOME "$app_home/{sub}"', wrapper)
+        # X11's MIT-SHM needs the host's System V shared memory.
+        self.assertNotIn("  --unshare-ipc", wrapper)
         # The game folder can never be the whole home or Proton's own folder.
         self.assertIn("/ | /home | /home/max | /home/max/app | /home/max/app/*)", wrapper)
 

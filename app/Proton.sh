@@ -50,6 +50,13 @@ esac
 app_home="/home/max/app/Proton"
 mkdir -p "$app_home"
 
+# HOME and the XDG folders all point into app_home: a caller's own XDG_*_HOME
+# (outside it, hence invisible here) would make umu download its runtime into
+# a folder that vanishes with the sandbox.
+# No --unshare-ipc: X11's MIT-SHM shares the game's frames with the X server
+# through System V shared memory, which a private IPC namespace hides from it
+# (Wine games then die on "X Error ... MIT-SHM X_ShmPutImage").
+
 # Without network, umu must not look for a newer runtime (it would fail).
 umu_env=()
 if [ "${#network_args[@]}" -gt 0 ]; then
@@ -85,6 +92,10 @@ exec bwrap \
   --tmpfs /home \
   --bind "$app_home" "$app_home" \
   --setenv HOME "$app_home" \
+  --setenv XDG_DATA_HOME "$app_home/.local/share" \
+  --setenv XDG_CONFIG_HOME "$app_home/.config" \
+  --setenv XDG_CACHE_HOME "$app_home/.cache" \
+  --setenv XDG_STATE_HOME "$app_home/.local/state" \
   --dev /dev \
   "${device_binds[@]}" \
   --tmpfs /tmp \
@@ -93,7 +104,6 @@ exec bwrap \
   --proc /proc \
   "${network_args[@]}" \
   --unshare-pid \
-  --unshare-ipc \
   --unshare-uts \
   --unshare-cgroup \
   --hostname localhost \
