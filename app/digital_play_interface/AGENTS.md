@@ -90,6 +90,8 @@ app/digital_play_interface/
 │   ├── exe_guess_test.py
 │   ├── launch.py                        # A game's shell command (online or not per play/online.py, after the before_launch hook); starts it as a child process in its own session (the interface stays open); stop() = SIGTERM to its process group
 │   ├── launch_test.py
+│   ├── install_scripts.py               # What Steam does before a first launch, for Proton games: the game's install scripts (installscript.vdf, also in _CommonRedist/) in its prefix: registry entries, redistributables (VC++, DirectX, PhysX...) run silently in one session through the same sandbox; HasRunKey / OS requirements honoured as Steam does; done scripts remembered in the prefix (installscripts.json, by content). Run by the Proton command before the game (standard library only)
+│   ├── install_scripts_test.py
 │   ├── online.py                        # Online or offline, per game (the wifi button under Play): data/online.json lists the online ones, every other game is offline; can_go_online(): Windows games, but not Windows Steam / Battle.net ones nor those whose games.tsv Source is a 40-hex-digit ID (always offline)
 │   ├── online_test.py
 │   ├── hooks.py                         # Optional personal hooks in data/hooks/: before_launch <online|offline> <appid> <folder>... (in a Windows game's command, before it), after_install <appid> <folder> (after a steamcmd install); none needed, a failing one stops nothing
@@ -146,6 +148,7 @@ app/digital_play_interface/
 
 ### Key Proton commands
 - Proton runs without the Steam client, through umu-launcher in x86-64_setup's sandbox (app/Proton.sh): `cd <exe folder> && PROTONPATH=<build> WINEPREFIX=<prefix> GAMEID=umu-APPID x86-64-setup-umu <game folder> ./game.exe` (`x86-64-setup-umu-online` when the game is online: play/online.py, the wifi button under Play)
+- Before the game, the same command runs play/install_scripts.py: the install scripts not run yet in that prefix (a first launch, or after an update changed one), as Steam would; nothing new: a few file reads
 - Everything Proton is in ~/app/Proton (the sandbox's home): version/ (Proton builds, e.g. GE-Proton), prefix/<Game.title>, umu's runtime (downloaded on its first, online, run)
 - The sandbox sees only the game's folder (its scanned install folder, else steamapps/common/<game>, else the exe's folder; `game_folder_of()`), read-write
 

@@ -3,6 +3,7 @@
 import json
 import re
 import shlex
+import sys
 from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
@@ -40,6 +41,9 @@ def game_folder_of(exe: Path, install_folders: list[str] = ()) -> str:
         if parent.parent.name == "common" and parent.parent.parent.name == "steamapps":
             return str(parent)
     return str(exe.parent)
+
+
+INSTALL_SCRIPTS = Path(__file__).with_name("install_scripts.py")
 
 
 class LaunchType(Enum):
@@ -123,10 +127,13 @@ class LaunchConfig:
                 if not proton_path:
                     raise ValueError(f"Proton {self.proton_version} not found in {PROTON_VERSIONS}")
                 folder = game_folder or game_folder_of(exe_path)
-                env = (f'PROTONPATH={_q(str(Path(proton_path).parent))} '
+                env = (f'export PROTONPATH={_q(str(Path(proton_path).parent))} '
                        f'WINEPREFIX={_q(self.proton_prefix)} '
-                       f'GAMEID=umu-{self.steam_app_id or 0} ')
-                return f'{cd}{env}{_q(wrapper)} {_q(folder)} {exe}'
+                       f'GAMEID=umu-{self.steam_app_id or 0} && ')
+                # First what Steam would do before a first launch: the game's install
+                # scripts (redistributables...), once each, in the same sandbox
+                install = f'{_q(sys.executable)} {_q(str(INSTALL_SCRIPTS))} {_q(wrapper)} {_q(folder)}; '
+                return f'{cd}{env}{install}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}', online)
 
         elif self.launch_type == LaunchType.CUSTOM:
