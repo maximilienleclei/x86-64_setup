@@ -340,7 +340,8 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     d._clear_button_highlight()
     assert INSTALL_BUTTON_BLUE in d.play_btn.styleSheet()        # Steam's blue
     d._set_focus_button(d.play_btn)
-    assert INSTALL_BUTTON_BLUE_HOVER in d.play_btn.styleSheet()  # Its glow's sheen too
+    assert INSTALL_BUTTON_BLUE_HOVER in d.play_btn.styleSheet()  # Focused: plain hover colour
+    assert not d._play_glow.active                               # No animation
     d.play_btn.click()
     assert installed == [first] and played == []
     d.set_game_playable(False, install=True)   # No row picked yet

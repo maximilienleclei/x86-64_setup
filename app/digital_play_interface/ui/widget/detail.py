@@ -24,7 +24,7 @@ from play.online import can_go_online, plays_online
 from save.dropbox import SyncStatus
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
-    get_play_button_style, set_style,
+    INSTALL_BTN_STYLE_FOCUSED, get_play_button_style, set_style,
 )
 from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
@@ -373,7 +373,6 @@ class GameDetail(QScrollArea):
         if install != self._install:
             self._install = install
             self.play_btn.setIcon(svg_icon(SVG_DOWNLOAD if install else SVG_PLAY))
-            self._play_glow.set_install(install)  # Steam's blue, not Play's green
         self.play_btn.setText("Install" if install else "Playing" if running else "Play")
         self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
@@ -533,11 +532,13 @@ class GameDetail(QScrollArea):
                 style, focused_style = self._extra_button_styles[btn]
                 set_style(btn, focused_style if focused else style)
             elif btn is self.play_btn:
-                if (focused or self._play_hovered) and self._game_playable:
+                if (focused or self._play_hovered) and self._game_playable and not self._install:
                     self._play_glow.start()  # Animates the button's style itself
                 else:
                     self._play_glow.stop()
-                    set_style(btn, self._play_style())
+                    # Install: no animation, just its hover colour while focused
+                    set_style(btn, INSTALL_BTN_STYLE_FOCUSED if focused and self._install and self._game_playable
+                              else self._play_style())
             else:
                 set_style(btn, SECONDARY_BTN_STYLE_FOCUSED if focused else SECONDARY_BTN_STYLE)
 

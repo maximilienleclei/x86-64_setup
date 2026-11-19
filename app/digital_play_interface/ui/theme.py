@@ -59,6 +59,9 @@ PLAY_BTN_STYLE = f"""
 
 INSTALL_BTN_STYLE = PLAY_BTN_STYLE.replace(PLAY_BUTTON_GREEN_HOVER, INSTALL_BUTTON_BLUE_HOVER).replace(
     PLAY_BUTTON_GREEN, INSTALL_BUTTON_BLUE)
+# Install with controller/keyboard focus: its hover colour (no animated glow, unlike Play)
+INSTALL_BTN_STYLE_FOCUSED = INSTALL_BTN_STYLE.replace(
+    f"background-color: {INSTALL_BUTTON_BLUE};", f"background-color: {INSTALL_BUTTON_BLUE_HOVER};", 1)
 
 PLAY_BTN_STYLE_DISABLED = f"""
     QPushButton {{
