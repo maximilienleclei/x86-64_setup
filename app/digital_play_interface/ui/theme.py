@@ -32,6 +32,9 @@ STORAGE_COLORS = {
 # Button colors (matching old detail_buttons.py)
 PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"
+# Play reading Install (a Steam game that is nowhere): Steam's blue
+INSTALL_BUTTON_BLUE = "#1a7fd4"
+INSTALL_BUTTON_BLUE_HOVER = "#2a8fe6"
 # The wifi button under Play (play/online.py): online / offline
 ONLINE_GREEN = "#4caf50"
 OFFLINE_RED = "#e53935"
@@ -53,6 +56,9 @@ PLAY_BTN_STYLE = f"""
         background-color: {PLAY_BUTTON_GREEN_HOVER};
     }}
 """
+
+INSTALL_BTN_STYLE = PLAY_BTN_STYLE.replace(PLAY_BUTTON_GREEN_HOVER, INSTALL_BUTTON_BLUE_HOVER).replace(
+    PLAY_BUTTON_GREEN, INSTALL_BUTTON_BLUE)
 
 PLAY_BTN_STYLE_DISABLED = f"""
     QPushButton {{
@@ -128,8 +134,11 @@ def set_style(widget, style: str):
         widget.setStyleSheet(style)
 
 
-def get_play_button_style(configured: bool) -> str:
-    return PLAY_BTN_STYLE if configured else PLAY_BTN_STYLE_DISABLED
+def get_play_button_style(configured: bool, install: bool = False) -> str:
+    """install: Play reads Install (blue, not green)."""
+    if not configured:
+        return PLAY_BTN_STYLE_DISABLED
+    return INSTALL_BTN_STYLE if install else PLAY_BTN_STYLE
 
 
 # Source metadata

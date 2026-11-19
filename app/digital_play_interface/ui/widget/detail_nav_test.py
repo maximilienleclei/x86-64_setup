@@ -336,6 +336,11 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     d.install_requested.connect(installed.append)
     d.set_game_playable(True, install=True)
     assert d.play_btn.text() == "Install" and d.play_btn.isEnabled()
+    from ui.theme import INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER
+    d._clear_button_highlight()
+    assert INSTALL_BUTTON_BLUE in d.play_btn.styleSheet()        # Steam's blue
+    d._set_focus_button(d.play_btn)
+    assert INSTALL_BUTTON_BLUE_HOVER in d.play_btn.styleSheet()  # Its glow's sheen too
     d.play_btn.click()
     assert installed == [first] and played == []
     d.set_game_playable(False, install=True)   # No row picked yet

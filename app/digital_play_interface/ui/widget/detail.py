@@ -373,6 +373,7 @@ class GameDetail(QScrollArea):
         if install != self._install:
             self._install = install
             self.play_btn.setIcon(svg_icon(SVG_DOWNLOAD if install else SVG_PLAY))
+            self._play_glow.set_install(install)  # Steam's blue, not Play's green
         self.play_btn.setText("Install" if install else "Playing" if running else "Play")
         self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
@@ -381,7 +382,8 @@ class GameDetail(QScrollArea):
         self._update_button_highlight()
 
     def _play_style(self) -> str:
-        return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable)
+        return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable,
+                                                                                         self._install)
 
     def set_page_art(self, game: Game | None, hero: QPixmap | None, logo: QPixmap | None):
         """The hero and logo of a game's page, both at once (None: it has none)."""
