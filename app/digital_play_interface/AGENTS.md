@@ -99,7 +99,7 @@ digital_play_interface/
 │   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync (Windows games only: emulated games' saves are in the emulators' own Dropbox folders, untouched here)
 │   ├── retroarch.py                      # Read-only per-ROM saves/states discovery in Dropbox (retroarch_test.py); excludes thumbnails and shared memory cards
-│   ├── ludusavi.py                      # Ludusavi CLI wrapper
+│   ├── ludusavi.py                      # Ludusavi CLI wrapper (games named as Ludusavi knows them: find_name(), by Steam ID, else games.tsv name / title with case and punctuation ignored); ludusavi_test.py
 │   ├── dropbox.py                       # Dropbox sync status (daemon command socket)
 │   ├── dropbox_test.py
 │   ├── session.py                       # Save sessions per machine, conflict detection (a backup without saves makes no session; the branch discarded in a conflict is kept in <game>/discarded/)

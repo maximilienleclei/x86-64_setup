@@ -62,6 +62,24 @@ def _parse_response(output: str) -> dict | None:
         return None
 
 
+def find_name(title: str, steam_id: int | None = None, name: str | None = None) -> str:
+    """Ludusavi's own name for a game: it matches names exactly ("12 Orbits",
+    not our "12 orbits"). Looked up by Steam ID (exact), else by name with case
+    and punctuation ignored (the games.tsv name, then the title); title itself
+    if nothing matches. Runs ludusavi: not on the UI thread."""
+    lookups = []
+    if steam_id:
+        lookups.append(["--steam-id", str(steam_id)])
+    for candidate in dict.fromkeys(n for n in (name, title) if n):
+        lookups.append(["--normalized", candidate])
+    for lookup in lookups:
+        response = _parse_response(_run(["find", "--api", *lookup]).stdout) or {}
+        games = response.get("games") or {}
+        if games:
+            return max(games, key=lambda g: games[g].get("score") or 0)
+    return title
+
+
 def _ludusavi_sanitize(name: str) -> str:
     """Approximate ludusavi's directory name sanitization."""
     for char in ['/', '\\', '?', '*', '"', '<', '>', '|', ':']:
@@ -69,8 +87,9 @@ def _ludusavi_sanitize(name: str) -> str:
     return name
 
 
-def backup_game(game_title: str, backup_base_path: Path | None = None, force: bool = True) -> OperationResult:
-    """Backup saves for a specific game.
+def backup_game(game_title: str, backup_base_path: Path | None = None, force: bool = True,
+                ludusavi_name: str | None = None) -> OperationResult:
+    """Backup saves for a specific game (ludusavi_name: its name in Ludusavi, find_name()).
 
     If backup_base_path is provided, renames the ludusavi-created directory
     to match sanitize_game_title(game_title) when ludusavi uses a different
@@ -79,7 +98,7 @@ def backup_game(game_title: str, backup_base_path: Path | None = None, force: bo
     args = ["backup", "--api"]
     if force:
         args.append("--force")
-    args.append(game_title)
+    args.append(ludusavi_name or game_title)
 
     result = _run(args)
     if result.returncode != 0:
@@ -143,12 +162,12 @@ def backup_all(force: bool = True) -> OperationResult:
     )
 
 
-def restore_game(game_title: str, force: bool = True) -> OperationResult:
-    """Restore saves for a specific game."""
+def restore_game(game_title: str, force: bool = True, ludusavi_name: str | None = None) -> OperationResult:
+    """Restore saves for a specific game (ludusavi_name: its name in Ludusavi, find_name())."""
     args = ["restore", "--api"]
     if force:
         args.append("--force")
-    args.append(game_title)
+    args.append(ludusavi_name or game_title)
 
     result = _run(args)
     if result.returncode != 0:

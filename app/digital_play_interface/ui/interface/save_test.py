@@ -22,6 +22,7 @@ def service(app, tmp_path, monkeypatch):
     monkeypatch.setattr(save_mod, "BACKUP_PATH", tmp_path)
     monkeypatch.setattr(save_mod, "ensure_config", lambda *a, **k: False)
     monkeypatch.setattr(save_mod, "get_machine_name", lambda: "desktop")
+    monkeypatch.setattr(save_mod, "find_name", lambda title, steam_id=None, name=None: title.title())
     return save_mod.SavesService()
 
 
@@ -39,7 +40,7 @@ def _run(service, start, signal):
 
 
 def _fake_backup(tmp_path, monkeypatch, processed=1):
-    def backup(title, backup_base_path=None):
+    def backup(title, backup_base_path=None, ludusavi_name=None):
         if processed:
             (tmp_path / title).mkdir(exist_ok=True)
             (tmp_path / title / "mapping.yaml").write_text("saves")
@@ -70,7 +71,7 @@ def test_backup_without_saves_makes_no_session(service, tmp_path, monkeypatch):
 def test_busy_while_a_job_runs(service, tmp_path, monkeypatch):
     seen = []
 
-    def backup(title, backup_base_path=None):
+    def backup(title, backup_base_path=None, ludusavi_name=None):
         seen.append(service.busy_job(title))
         return OperationResult(success=True)
     monkeypatch.setattr(save_mod, "backup_game", backup)
@@ -96,3 +97,15 @@ def test_record_status_skips_repeats(service):
     service.record_status("Game", "Synced")
     service.record_status("Game", "Failed")
     assert [text for _, text in service.load_status_history("Game")] == ["Synced", "Failed"]
+
+
+def test_ludusavi_gets_its_own_name_for_the_game(service, tmp_path, monkeypatch):
+    """Ludusavi matches names exactly: it's given find_name()'s, from the Steam ID and games.tsv name."""
+    asked = []
+    monkeypatch.setattr(save_mod, "find_name", lambda title, steam_id=None, name=None:
+                        asked.append((title, steam_id, name)) or "12 Orbits")
+    given = []
+    monkeypatch.setattr(save_mod, "backup_game", lambda title, backup_base_path=None, ludusavi_name=None:
+                        given.append(ludusavi_name) or OperationResult(success=True, games_processed=0))
+    _run(service, lambda: service.backup_game_async("12 orbits", 529950, "12 orbits"), service.backup_finished)
+    assert asked == [("12 orbits", 529950, "12 orbits")] and given == ["12 Orbits"]

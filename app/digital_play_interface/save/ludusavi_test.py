@@ -1,5 +1,6 @@
 """Ludusavi wrapper: failures to even run ludusavi are reported, not raised."""
 
+import json
 import subprocess
 
 from save import ludusavi
@@ -26,3 +27,31 @@ def test_timeout_is_a_failed_restore(monkeypatch):
     monkeypatch.setattr(ludusavi.subprocess, "run", run)
     result = ludusavi.restore_game("Some Game")
     assert not result.success and "timed out" in result.error_message
+
+
+def _fake_find(monkeypatch, known: dict[tuple[str, str], dict]):
+    """ludusavi find --api <flag> <value>: the games it knows for that lookup."""
+    asked = []
+    def run(args):
+        asked.append(args[2:])
+        games = known.get(tuple(args[2:]), {})
+        return subprocess.CompletedProcess(args, 0 if games else 1, json.dumps({"games": games}), "")
+    monkeypatch.setattr(ludusavi, "_run", run)
+    return asked
+
+
+def test_find_name_by_steam_id_first(monkeypatch):
+    asked = _fake_find(monkeypatch, {("--steam-id", "529950"): {"12 Orbits": {"score": 1.0}}})
+    assert ludusavi.find_name("12 orbits", 529950, "12 orbits") == "12 Orbits"
+    assert asked == [["--steam-id", "529950"]]
+
+
+def test_find_name_by_name_then_title_best_score(monkeypatch):
+    asked = _fake_find(monkeypatch, {("--normalized", "the title"): {"A": {"score": 0.5}, "B": {"score": 0.9}}})
+    assert ludusavi.find_name("the title", 1, "The Name") == "B"
+    assert asked == [["--steam-id", "1"], ["--normalized", "The Name"], ["--normalized", "the title"]]
+
+
+def test_find_name_falls_back_to_the_title(monkeypatch):
+    _fake_find(monkeypatch, {})
+    assert ludusavi.find_name("unknown game") == "unknown game"

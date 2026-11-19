@@ -9,6 +9,7 @@ from save.ludusavi import (
     is_available,
     backup_game,
     restore_game,
+    find_name,
     OperationResult,
     ensure_config,
 )
@@ -33,15 +34,19 @@ class _BackupWorker(QThread):
 
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
-    def __init__(self, game_title: str, session_tracker: SessionTracker, storage: SessionStorage):
+    def __init__(self, game_title: str, session_tracker: SessionTracker, storage: SessionStorage,
+                 steam_id: int | None = None, name: str | None = None):
         super().__init__()
         self.game_title = game_title
         self._session_tracker = session_tracker
         self._storage = storage
+        self._steam_id = steam_id
+        self._name = name
 
     def run(self):
         try:
-            result = backup_game(self.game_title, backup_base_path=BACKUP_PATH)
+            ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
+            result = backup_game(self.game_title, backup_base_path=BACKUP_PATH, ludusavi_name=ludusavi_name)
             if result.success:
                 if result.games_processed > 0:  # (No saves found: nothing to make a session of)
                     self._session_tracker.create_session(self.game_title)
@@ -58,11 +63,14 @@ class _RestoreWorker(QThread):
 
     finished = pyqtSignal(str, object)  # game_title, OperationResult
 
-    def __init__(self, game_title: str, session_tracker: SessionTracker, session_id: str):
+    def __init__(self, game_title: str, session_tracker: SessionTracker, session_id: str,
+                 steam_id: int | None = None, name: str | None = None):
         super().__init__()
         self.game_title = game_title
         self._session_tracker = session_tracker
         self._session_id = session_id
+        self._steam_id = steam_id
+        self._name = name
 
     def run(self):
         try:
@@ -70,7 +78,8 @@ class _RestoreWorker(QThread):
                 # (E.g. Dropbox hasn't brought its files yet)
                 result = OperationResult(success=False, error_message="The backup's files aren't there")
             else:
-                result = restore_game(self.game_title)
+                ludusavi_name = find_name(self.game_title, self._steam_id, self._name)
+                result = restore_game(self.game_title, ludusavi_name=ludusavi_name)
                 if result.success:
                     self._session_tracker.update_local_session_to(self.game_title, self._session_id)
         except Exception as e:
@@ -158,14 +167,19 @@ class SavesService(QObject):
         self._workers.append(worker)
         worker.start()
 
-    def restore_and_update_session(self, game_title: str, session_id: str):
+    def restore_and_update_session(self, game_title: str, session_id: str,
+                                   steam_id: int | None = None, name: str | None = None):
         """Restore a session's saves in the background; on success it becomes
-        this machine's current session."""
-        self._start_worker(_RestoreWorker(game_title, self._tracker, session_id), self.restore_finished, "restore")
+        this machine's current session. steam_id, name (games.tsv): to find the
+        game's name in Ludusavi."""
+        worker = _RestoreWorker(game_title, self._tracker, session_id, steam_id, name)
+        self._start_worker(worker, self.restore_finished, "restore")
 
-    def backup_game_async(self, game_title: str):
-        """Backup a game in background. On success: creates session + clears dirty flag."""
-        self._start_worker(_BackupWorker(game_title, self._tracker, self._storage), self.backup_finished, "backup")
+    def backup_game_async(self, game_title: str, steam_id: int | None = None, name: str | None = None):
+        """Backup a game in background. On success: creates session + clears dirty flag.
+        steam_id, name (games.tsv): to find the game's name in Ludusavi."""
+        worker = _BackupWorker(game_title, self._tracker, self._storage, steam_id, name)
+        self._start_worker(worker, self.backup_finished, "backup")
 
     def _cleanup_worker(self, worker: QThread):
         if worker in self._workers:

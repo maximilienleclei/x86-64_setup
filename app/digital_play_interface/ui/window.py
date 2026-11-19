@@ -298,7 +298,9 @@ class MainWindow(QMainWindow):
         if last_title:
             log.info(f"Post-game backup for '{last_title}'")
             self._record_save_status(last_title, LudusaviStatus.BACKING_UP)
-            self.saves_service.backup_game_async(last_title)
+            game = next((g for g in self.games if g.title == last_title), None)
+            self.saves_service.backup_game_async(
+                last_title, game.steam_app_id if game else None, game.name if game else None)
             self._refresh_play_button()
 
     # --- Ludusavi Status ---
@@ -381,7 +383,8 @@ class MainWindow(QMainWindow):
                 session_id = self.saves_service.get_backup_session_id(game.title)
                 if session_id:
                     self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
-                    self.saves_service.restore_and_update_session(game.title, session_id)
+                    self.saves_service.restore_and_update_session(
+                        game.title, session_id, game.steam_app_id, game.name)
                     self._refresh_play_button()
                     return
         self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.title)
@@ -553,15 +556,16 @@ class MainWindow(QMainWindow):
     def _on_conflict_resolved(self, chosen_id: str, discarded_id: str):
         if not self._selected_game:
             return
-        title = self._selected_game.title
+        game = self._selected_game
+        title = game.title
         self.saves_service.resolve_conflict(title, chosen_id, discarded_id)
 
         if chosen_id == self._conflict_info.backup_session.session_id:
             self._set_ludusavi_status(LudusaviStatus.RESTORING, title)
-            self.saves_service.restore_and_update_session(title, chosen_id)
+            self.saves_service.restore_and_update_session(title, chosen_id, game.steam_app_id, game.name)
         else:
             self._set_ludusavi_status(LudusaviStatus.BACKING_UP, title)
-            self.saves_service.backup_game_async(title)
+            self.saves_service.backup_game_async(title, game.steam_app_id, game.name)
 
         self._conflict_info = None
         self._refresh_play_button()
