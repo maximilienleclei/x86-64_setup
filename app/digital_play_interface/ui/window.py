@@ -1,0 +1,685 @@
+"""Main application window: creates the widgets and services and passes events
+between them. It holds no logic of its own beyond "when X happens, tell Y".
+
+    Sidebar (game list)  --game_selected-->  _load_game_detail  --> GameDetail, ArtService, SavesService
+    GameDetail buttons   --play/setup/change art-->  GameRunner / SetupDialog / ArtPickerDialog
+    InstallWatcher       --updated-->  which games are installed (sidebar colours, Play enabled)
+    NavigationManager    controller / keyboard -> focus in the sidebar and the detail panel
+
+Sections below: setup, game selection, art, play, saves, navigation, window events.
+"""
+
+import logging
+import subprocess
+from pathlib import Path
+
+from PyQt6.QtCore import Qt, QEvent, pyqtSignal
+from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
+from PyQt6.QtWidgets import QMainWindow, QHBoxLayout, QMessageBox
+
+from library import Game, get_all_games
+from paths import STATE_DIR
+from play.config import (
+    has_config, is_installed, install_storages, get_incompatible_games, set_scanned,
+    get_install_locations, set_config,
+)
+from play.emulator import (
+    RETROARCH_CORES, is_emulated, is_web_game, unavailable_reason, browser_command, command as emulator_command,
+    uses_setup,
+)
+from play import scan as install_scan
+from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
+from save.session import SyncState, ConflictInfo
+
+from .app import in_desktop_session
+from .interface import ArtService, SavesService, GameRunner, StorageService
+from .interface.retroarch import RetroarchSavesService
+from .interface.auto_config import AutoConfigJob, IndexWarmup
+from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
+from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
+from .widget.ludusavi_status import STATUS_STYLES
+from .widget.frame_pacer import FramePacer
+from .widget.scaled_host import ScaledHost, scale_dialog
+from .widget.blur_overlay import BlurOverlay
+from .widget.window_controls import WindowControls, EdgeResizer
+from .widget.dialog import ArtPickerDialog, SetupDialog, ConflictDialog
+from .input import NavigationManager, FocusPanel
+
+log = logging.getLogger("ui.window")
+
+# (Not in /tmp: a game still running when the machine is shut down has to be
+# remembered across the reboot, to back up its saves)
+LAST_PLAYED_MARKER = STATE_DIR / "last_played"
+LAST_FOCUSED_MARKER = STATE_DIR / "last_focused"
+
+
+def _write_marker(marker: Path, text: str):
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(text)
+    except OSError as e:
+        log.warning(f"Failed to write {marker}: {e}")
+
+SYNC_STATE_TO_STATUS = {
+    SyncState.NO_BACKUP: LudusaviStatus.NO_BACKUP,
+    SyncState.SYNCED: LudusaviStatus.SYNCED,
+    SyncState.LOCAL_AHEAD: LudusaviStatus.LOCAL_NEWER,
+    SyncState.BACKUP_AHEAD: LudusaviStatus.BACKUP_NEWER,
+    SyncState.CONFLICT: LudusaviStatus.CONFLICT,
+}
+
+
+def _launchable(game) -> bool:
+    """The emulator (or browser) to play it is there; Windows games always are."""
+    if is_web_game(game):
+        return browser_command(game.source) is not None
+    if is_emulated(game.system):
+        return unavailable_reason(game.system) is None
+    return True
+
+
+class MainWindow(QMainWindow):
+    """Main application window."""
+
+    _dropbox_status_changed = pyqtSignal(SyncStatus)
+
+    def __init__(self):
+        super().__init__()
+        log.info("Initializing main window")
+
+        # Services
+        self.art_service = ArtService(self)
+        self.saves_service = SavesService(self)
+        self.retroarch_saves = RetroarchSavesService(self)
+        self.navigation = NavigationManager(self)
+        # Games run as child processes; the interface stays open meanwhile
+        self.game_runner = GameRunner(self)
+        # Install / copy / move / delete Windows games, one job at a time
+        self.storage_service = StorageService(self)
+        # Play on a Windows game without a usable launch config: one guessed first
+        self._auto_config_job: AutoConfigJob | None = None
+        self._index_warmup: IndexWarmup | None = None
+        self._start_index_warmup()
+
+        # State
+        self.games: list[Game] = []
+        self._selected_game: Game | None = None
+        self._installed_games: set[str] = set()
+        self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
+        self._dropbox_poller: DropboxPoller | None = None
+        self._conflict_info: ConflictInfo | None = None
+        self._dropbox_status: SyncStatus | None = None  # None: not known yet
+        self._restore_deferred = False  # The shown game's newer backup waits for Dropbox
+
+        self._setup_window()
+        self._setup_ui()
+        self._connect_signals()
+        self._load_games()
+        self._start_services()
+
+        log.info("Main window initialized")
+
+    def _setup_window(self):
+        self.setWindowTitle("Digital Play Interface")
+        # No system title bar: window buttons, moving and resizing are built in
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+        self._edge_resizer = EdgeResizer(self)
+        self.setMinimumSize(427, 240)  # A third of the 1280x720 layout (everything scales: ScaledHost)
+        # If running outside a desktop environment (e.g. gamescope), use fullscreen
+        if not in_desktop_session():
+            self.showFullScreen()
+        else:
+            self.resize(1400, 900)
+        # Theme is applied at app level in apply_theme()
+        QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.close)
+        QShortcut(QKeySequence("F11"), self, activated=self._toggle_fullscreen)
+
+    def _toggle_fullscreen(self):
+        WS = Qt.WindowState
+        if self.isFullScreen():
+            # Only the fullscreen flag is dropped; maximized was set on entry, so
+            # KWin goes straight to maximized (fills the screen minus the taskbar)
+            # without passing through the old windowed geometry.
+            self.setWindowState(WS.WindowMaximized)
+        else:
+            # Maximized underneath fullscreen, so exiting lands in maximized
+            self.setWindowState(WS.WindowMaximized | WS.WindowFullScreen)
+
+    def _setup_ui(self):
+        # Hero is painted across the full window width, behind sidebar and detail
+        central = HeroBackdrop()
+        self.hero_backdrop = central
+        layout = QHBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # Sidebar (fixed width, fits the longest game name) | detail. No divider: the
+        # sidebar's darkening fades out into the detail panel (see HeroBackdrop)
+        self.sidebar = Sidebar()
+        layout.addWidget(self.sidebar)
+
+        self.game_detail = GameDetail()
+        layout.addWidget(self.game_detail, 1)
+
+        self.game_detail.set_backdrop(self.hero_backdrop)
+
+        # Window buttons (minimize, fullscreen, close) in the top-right corner;
+        # also reachable with the d-pad after the detail panel's buttons
+        self.window_controls = WindowControls(central)
+        self.window_controls.minimize_requested.connect(self.showMinimized)
+        self.window_controls.fullscreen_requested.connect(self._toggle_fullscreen)
+        self.window_controls.close_requested.connect(self.close)
+        for btn in self.window_controls.buttons():
+            self.game_detail.add_nav_button(btn, *self.window_controls.styles_for(btn))
+        self.window_controls.update_state(self.isFullScreen())
+        self.window_controls.place()
+
+        # Fixed framerate while fullscreen (avoids VRR brightness flicker)
+        self.frame_pacer = FramePacer(central)
+        self._update_frame_pacer()
+        self.hero_backdrop.set_scrim_widget(self.sidebar)
+
+        # Everything scales with the window (laid out at 1280x720, drawn stretched to it).
+        # Last: children added after the content went into the scene wouldn't show
+        self.scaled_host = ScaledHost(central)
+        self.setCentralWidget(self.scaled_host)
+
+    def _load_games(self):
+        self.games = get_all_games()
+        self.games.sort(key=lambda g: (-g.source_count, g.name.lower()))
+        self.sidebar.set_games(self.games)
+
+        # Mark configured and incompatible games (instant)
+        configured = {g.normalized_title for g in self.games if has_config(g.normalized_title)}
+        # incompatible.json, and games.tsv "Windows Steam" and "Battle.net" games (don't run here)
+        incompatible = get_incompatible_games() | {g.normalized_title for g in self.games if g.windows_only}
+        self.sidebar.set_incompatible_games(incompatible)
+        self.sidebar.set_configured_games(configured)
+
+        # Show last scan's installed games instantly, then rescan drives in the background
+        # (HDDs may need to spin up)
+        cached = install_scan.load_cache()
+        set_scanned(cached)
+        self._set_installed_games(_installed_storages(self.games, titles=set(cached)))
+        # Then keeps watching the game folders: changes show up straight away
+        self.install_watcher = InstallWatcher(self.games, self)
+        self.install_watcher.updated.connect(self._set_installed_games)
+        self.storage_service.set_rescan(lambda: self.install_watcher.rescan(wait=True))
+        self.install_watcher.start()
+
+        if self.games:
+            initial_game = self._last_focused_game() or self.games[0]
+            self.sidebar.select_game(initial_game)
+            self._selected_game = initial_game
+            self._load_game_detail(initial_game, wait_for_art=True)  # The window opens with its art
+
+        # Keyboard focus on the game list, not the search box Qt would pick first
+        # (the scaled host holds the window's focus; the list, the focus inside it)
+        self.scaled_host.setFocus()
+        self.sidebar.game_list.setFocus()
+
+        log.info(f"Loaded {len(self.games)} games")
+
+    def _last_focused_game(self) -> Game | None:
+        """The game shown when the interface was last closed (LAST_FOCUSED_MARKER)."""
+        try:
+            last_title = LAST_FOCUSED_MARKER.read_text().strip()
+        except OSError:
+            return None
+        return next((g for g in self.games if g.normalized_title == last_title), None)
+
+    def _connect_signals(self):
+        # Sidebar
+        self.sidebar.game_selected.connect(self._on_game_selected)
+        self.sidebar.visible_games_changed.connect(self._on_visible_games)
+
+        # Detail panel
+        self.game_detail.play_requested.connect(self._on_play)
+        self.game_detail.setup_requested.connect(self._on_setup)
+        self.game_detail.storage_panel.set_service(self.storage_service)
+        self.game_detail.change_cover_requested.connect(self._on_change_cover)
+        self.game_detail.go_to_game_requested.connect(self._go_to_game)
+
+        # Art service
+        self.art_service.page_art_loaded.connect(self._on_page_art_loaded)
+        self.art_service.art_loaded.connect(self._on_art_loaded)
+
+        # Game runner
+        self.game_runner.started.connect(self._on_game_started)
+        self.game_runner.finished.connect(self._on_game_finished)
+
+        # Storage jobs
+        # (Play is greyed out for the game being installed / moved / deleted. Once
+        # done, the drives were rescanned: InstallWatcher.updated shows the rest)
+        self.storage_service.started.connect(lambda *_: self._refresh_play_button())
+        self.storage_service.finished.connect(lambda *_: self._refresh_play_button())
+
+        # Saves service
+        self.retroarch_saves.loaded.connect(self.game_detail.backup_section.set_retroarch_files)
+        self.saves_service.backup_finished.connect(self._on_save_job_finished)
+        self.saves_service.restore_finished.connect(self._on_save_job_finished)
+
+        # Navigation
+        self.navigation.focus_changed.connect(self._on_focus_changed)
+        self.navigation.shoulder_prev.connect(lambda: self._cycle_filter(-1))
+        self.navigation.shoulder_next.connect(lambda: self._cycle_filter(1))
+        self.navigation.quit_requested.connect(self.close)
+        self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
+
+    def _start_services(self):
+        """Initialize navigation, Dropbox poller, and startup sync."""
+        self.navigation.set_sidebar_list(self.sidebar.game_list)
+        self.navigation.set_sidebar(self.sidebar)
+        self.navigation.set_detail_panel(self.game_detail)
+        self.navigation.start()
+
+        # Start Dropbox status polling (always start — daemon may come up later)
+        self._dropbox_status_changed.connect(
+            self._on_dropbox_status, Qt.ConnectionType.QueuedConnection
+        )
+        self._dropbox_poller = DropboxPoller(self._dropbox_status_changed.emit)
+        self._dropbox_poller.start()
+
+        # Load initial icons (at the screen's resolution: not loaded again once shown)
+        self.art_service.set_icon_dpr(self.devicePixelRatioF())
+        self.art_service.load_icons(self.games[:30], wait=True)  # There when the window opens
+
+        # A game was still running when the interface last closed: back up its
+        # saves now. (Nothing else is done to saves at startup: a game's newer
+        # backup is restored when its page is shown, see _load_save_status.)
+        self._post_game_backup()
+
+    def _post_game_backup(self):
+        """Back up the saves of the game in LAST_PLAYED_MARKER, if any (and clear it)."""
+        if not LAST_PLAYED_MARKER.exists():  # (Nothing played, or a game without tracked saves)
+            return
+        if not self.saves_service.is_available:
+            return  # Kept: backed up once Ludusavi is there
+        try:
+            last_title = LAST_PLAYED_MARKER.read_text().strip()
+            LAST_PLAYED_MARKER.unlink()
+        except OSError as e:
+            log.warning(f"Failed to read last played marker: {e}")
+            return
+        if last_title:
+            log.info(f"Post-game backup for '{last_title}'")
+            self._record_save_status(last_title, LudusaviStatus.BACKING_UP)
+            # (Marked by its title before saves were keyed by save_name)
+            game = next((g for g in self.games if last_title in (g.save_name, g.title)), None)
+            if game:
+                last_title = game.save_name
+            self.saves_service.backup_game_async(
+                last_title, game.steam_app_id if game else None, game.name if game else None)
+            self._refresh_play_button()
+
+    # --- Ludusavi Status ---
+
+    def _tracks_saves(self, game: Game) -> bool:
+        """Its saves are backed up / restored here: Windows games, with Ludusavi.
+        Emulated games' saves live in the emulators' own folders in Dropbox."""
+        return game.system == "Windows" and self.saves_service.is_available
+
+    def _record_save_status(self, game_title: str, status: LudusaviStatus):
+        """A save event of a game: in its history, and on its page if that's the one shown."""
+        shown = self._selected_game
+        if shown and shown.save_name == game_title and self._tracks_saves(shown):
+            self._set_ludusavi_status(status, game_title)
+        else:
+            self.saves_service.record_status(game_title, STATUS_STYLES[status][1])
+
+    def _set_ludusavi_status(self, status: LudusaviStatus, game_title: str | None = None):
+        """Update indicator and persist to status history if a new entry was added."""
+        text = self.game_detail.set_ludusavi_status(status)
+        if text and game_title and self.saves_service.is_available and status != LudusaviStatus.NO_BACKUP:
+            self.saves_service.append_status_history(game_title, text)
+
+    # --- Game Selection ---
+
+    def _on_game_selected(self, game: Game):
+        self._selected_game = game
+        if not self.navigation.is_scrolling:
+            self._load_game_detail(game)
+
+    def _go_to_game(self, game: Game):
+        """Jump to another game's page (Previous/Next Title)."""
+        self.sidebar.reveal_game(game)
+        self._selected_game = game
+        self._load_game_detail(game)
+
+    def _on_scroll_settled(self):
+        if self._selected_game:
+            self._load_game_detail(self._selected_game)
+
+    def _load_game_detail(self, game: Game, wait_for_art: bool = False):
+        """Load art and save status for the selected game."""
+        self.game_detail.set_game(game)
+        self._refresh_play_button()
+
+        # Hero and logo: decoded in the background (-> _on_page_art_loaded); the
+        # previous game's stay up meanwhile
+        self.art_service.load_page_art(game, wait=wait_for_art)
+
+        self._load_save_status(game)
+
+    def _load_save_status(self, game: Game):
+        """Backup table: history and current state of the game's saves (instant:
+        from the session files, no subprocess). A backup newer than the local
+        saves is restored right away - once Dropbox is done syncing, so never
+        from files that are only partly there."""
+        self._conflict_info = None
+        self._restore_deferred = False
+        self.retroarch_saves.clear()
+        if game.system in RETROARCH_CORES:
+            self.game_detail.backup_section.set_retroarch_loading()
+            self.retroarch_saves.load(game, get_install_locations(game.normalized_title))
+            return
+        if not self._tracks_saves(game):
+            self.game_detail.backup_section.set_history([])
+            self.game_detail.set_ludusavi_status(LudusaviStatus.NO_BACKUP)
+            return
+
+        self.game_detail.backup_section.set_history(self.saves_service.load_status_history(game.save_name))
+        job = self.saves_service.busy_job(game.save_name)
+        if job:  # Its result will show (_on_backup_finished / _on_restore_finished)
+            status = LudusaviStatus.BACKING_UP if job == "backup" else LudusaviStatus.RESTORING
+            self._set_ludusavi_status(status, game.save_name)
+            return
+        sync_state, self._conflict_info = self.saves_service.get_sync_state(game.save_name)
+        if sync_state == SyncState.BACKUP_AHEAD:
+            if self._dropbox_status in (None, SyncStatus.SYNC):
+                self._restore_deferred = True  # -> _on_dropbox_status
+            else:
+                session_id = self.saves_service.get_backup_session_id(game.save_name)
+                if session_id:
+                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.save_name)
+                    self.saves_service.restore_and_update_session(
+                        game.save_name, session_id, game.steam_app_id, game.name)
+                    self._refresh_play_button()
+                    return
+        self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.save_name)
+
+    def _on_dropbox_status(self, status: SyncStatus):
+        self._dropbox_status = status
+        self.game_detail.set_dropbox_status(status)
+        if self._restore_deferred and status != SyncStatus.SYNC and self._selected_game:
+            self._load_save_status(self._selected_game)  # Its newer backup is all there now
+
+    # --- Art ---
+
+    def _is_selected(self, game_id: int) -> bool:
+        return self._selected_game is not None and self._selected_game.id == game_id
+
+    def _on_page_art_loaded(self, game_id: int, hero: QPixmap | None, logo: QPixmap | None):
+        if self._is_selected(game_id):
+            self.game_detail.set_page_art(self._selected_game, hero, logo)
+
+    def _on_art_loaded(self, art_type: str, game_id: int, pixmap: QPixmap):
+        """One piece of art: an icon, or art just downloaded / picked by the user."""
+        if art_type == "icon":
+            self._icons_loaded.add(game_id)
+            self.sidebar.set_game_icon(game_id, pixmap)
+        elif self._is_selected(game_id):
+            if art_type == "hero":
+                self.game_detail.set_hero(pixmap)
+            else:
+                self.game_detail.set_logo(pixmap)
+
+    def _on_visible_games(self, games: list[Game]):
+        """Load the icons of the games on screen (those not loaded yet)."""
+        self.art_service.load_icons([g for g in games if g.id not in self._icons_loaded])
+
+    def _on_change_cover(self, game: Game):
+        dialog = ArtPickerDialog(game, self)
+        dialog.hero_selected.connect(lambda pixmap: self.art_service.set_art("hero", game, pixmap))
+        dialog.icon_selected.connect(lambda pixmap: self.art_service.set_art("icon", game, pixmap))
+        dialog.logo_selected.connect(lambda pixmap: self.art_service.set_art("logo", game, pixmap))
+        self._exec_blurred(dialog)
+
+    def _exec_blurred(self, dialog):
+        """Run a (frameless) dialog over a blurred snapshot of the window."""
+        overlay = BlurOverlay(self.hero_backdrop, keep_on_top=(self.frame_pacer,))
+        scale_dialog(dialog, self.scaled_host.scales)  # As big as the rest of the interface
+        try:
+            dialog.exec()
+        finally:
+            overlay.remove()
+
+    # --- Play ---
+
+    def _set_installed_games(self, installed: dict[str, list[str]]):
+        self._installed_games = set(installed)
+        self.sidebar.set_installed_games(installed)
+        self._refresh_play_button()
+        if self._selected_game and self._selected_game.system == "Windows":
+            self.game_detail.storage_panel.reload_locations()  # Where it is now
+
+    def _playable(self, game: Game) -> bool:
+        return (game.normalized_title in self._installed_games and _launchable(game)
+                and not game.windows_only)
+
+    def _refresh_play_button(self):
+        """Play: enabled for an installed, launchable game while no game runs;
+        a blue Playing for the game being played."""
+        game = self._selected_game
+        if not game:
+            return
+        running = self.game_runner.running_title
+        # Not while it's being installed / moved / deleted, nor while its saves
+        # are being backed up / restored (it would start on half of them)
+        storage_busy = self.storage_service.busy_title == game.normalized_title
+        saves_busy = self.saves_service.busy_job(game.save_name) is not None
+        self.game_detail.set_game_playable(
+            self._playable(game) and running is None and not storage_busy and not saves_busy,
+            running=running == game.normalized_title,
+        )
+
+    def _open_in_browser(self, game: Game):
+        """Web Browser game: a Brave tab; the interface stays open."""
+        command = browser_command(game.source)
+        if command is None:
+            QMessageBox.warning(self, "Launch Error", f"Failed to open '{game.name}':\n\nBrave is not installed")
+            return
+        try:
+            subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            QMessageBox.warning(self, "Launch Error", f"Failed to open '{game.name}':\n\n{e}")
+
+    def _on_play(self, game: Game):
+        """Launch game, writing markers for post-game backup."""
+        if is_web_game(game):
+            self._open_in_browser(game)
+            return
+        command = None
+        if is_emulated(game.system):
+            # games.tsv System picks the emulator; it plays the scanned content
+            command, reason = emulator_command(game.system, get_install_locations(game.normalized_title))
+            if command is None:
+                QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{reason}")
+                return
+        elif uses_setup(game.system):
+            # Windows: its config is checked (its exe may be gone), or one is made
+            # from its guessed exe, off the UI thread -> _on_auto_config
+            if self._auto_config_job is None:
+                folders = [path for _, path in get_install_locations(game.normalized_title)]
+                self._auto_config_job = AutoConfigJob(game, folders)
+                self._auto_config_job.done.connect(self._on_auto_config)
+                self._auto_config_job.start()
+            return
+        self._start_game(game, command)
+
+    def _start_index_warmup(self):
+        self._index_warmup = IndexWarmup()
+        self._index_warmup.start()
+
+    def _on_auto_config(self, game: Game, config, made: bool):
+        self._auto_config_job = None
+        if config is None:
+            # No exe found (or no Proton build): set it up by hand
+            self._on_setup(game)
+            return
+        if made:
+            set_config(game.normalized_title, config)
+            self._on_config_saved(game.normalized_title, config)
+        self._start_game(game, None)
+
+    def _start_game(self, game: Game, command: str | None):
+        """Start an installed game: command (an emulator's), or its launch config's."""
+        if self._tracks_saves(game):
+            if self.saves_service.busy_job(game.save_name):
+                return  # (Play is greyed out meanwhile)
+            if self._conflict_info and self._selected_game and self._selected_game.normalized_title == game.normalized_title:
+                # Local and backed-up saves both changed: pick one before playing. Resolving
+                # starts a restore/backup, so Play is pressed again once it's done.
+                self._resolve_conflict()
+                return
+            # Mark dirty + write marker: its saves are backed up once it exits (or, if
+            # the interface is closed or the machine shut down meanwhile, when it next starts)
+            self.saves_service.mark_needs_backup(game.save_name)
+            _write_marker(LAST_PLAYED_MARKER, game.save_name)
+
+        error = self.game_runner.start(game.normalized_title, command)
+        if error:
+            QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
+
+    def _on_game_started(self, normalized_title: str):
+        # The controller is the game's now; nothing to repaint under it
+        self.navigation.set_suspended(True)
+        self._update_frame_pacer()
+        self._refresh_play_button()
+
+    def _on_game_finished(self, normalized_title: str):
+        self.navigation.set_suspended(False)
+        self._update_frame_pacer()
+        self._refresh_play_button()
+        self._post_game_backup()
+        if self._selected_game and self._selected_game.system in RETROARCH_CORES:
+            self._load_save_status(self._selected_game)
+        # Back to the interface (the compositor may not let it take focus)
+        self.raise_()
+        self.activateWindow()
+
+    def _on_setup(self, game: Game):
+        dialog = SetupDialog(game, self)
+        dialog.config_saved.connect(self._on_config_saved)
+        self._exec_blurred(dialog)
+
+    def _on_config_saved(self, normalized_title: str, config):
+        is_configured = config is not None
+        self.sidebar.set_game_configured(normalized_title, is_configured)
+        installed = is_installed(normalized_title)
+        self.sidebar.set_game_installed(normalized_title, install_storages(normalized_title) if installed else None)
+        if installed:
+            self._installed_games.add(normalized_title)
+        else:
+            self._installed_games.discard(normalized_title)
+        if self._selected_game and self._selected_game.normalized_title == normalized_title:
+            self._refresh_play_button()
+
+    # --- Saves ---
+
+    def _resolve_conflict(self):
+        if not self._selected_game or not self._conflict_info:
+            return
+        dialog = ConflictDialog(self._selected_game.name, self._conflict_info, self)
+        scale_dialog(dialog, self.scaled_host.scales)
+        dialog.conflict_resolved.connect(self._on_conflict_resolved)
+        dialog.exec()
+
+    def _on_conflict_resolved(self, chosen_id: str, discarded_id: str):
+        if not self._selected_game:
+            return
+        game = self._selected_game
+        title = game.save_name
+        self.saves_service.resolve_conflict(title, chosen_id, discarded_id)
+
+        if chosen_id == self._conflict_info.backup_session.session_id:
+            self._set_ludusavi_status(LudusaviStatus.RESTORING, title)
+            self.saves_service.restore_and_update_session(title, chosen_id, game.steam_app_id, game.name)
+        else:
+            self._set_ludusavi_status(LudusaviStatus.BACKING_UP, title)
+            self.saves_service.backup_game_async(title, game.steam_app_id, game.name)
+
+        self._conflict_info = None
+        self._refresh_play_button()
+
+    def _on_save_job_finished(self, title: str, result):
+        """A backup or a restore is over: in the game's history, whichever page is shown."""
+        if not result.success:
+            log.warning(f"Save job of '{title}' failed: {result.error_message}")
+        self._record_save_status(title, LudusaviStatus.SYNCED if result.success else LudusaviStatus.FAILED)
+        self._refresh_play_button()
+
+    # --- Navigation ---
+
+    def _on_focus_changed(self, panel: FocusPanel):
+        self.sidebar.set_sidebar_focused(panel == FocusPanel.SIDEBAR)
+
+    def _cycle_filter(self, delta: int):
+        self.sidebar.cycle_filter(delta)
+
+    # --- Cleanup ---
+
+    def _update_frame_pacer(self):
+        playing = self.game_runner.running_title is not None
+        if self.isFullScreen() and not self.isMinimized() and not playing:
+            self.frame_pacer.start()
+        else:
+            self.frame_pacer.stop()
+
+    def _sync_icon_dpr(self):
+        """Match icon resolution to the live scaling of the screen we're on."""
+        if self.art_service.set_icon_dpr(self.devicePixelRatioF()):
+            self._icons_loaded.clear()  # All again, at the new resolution
+            self.sidebar.reload_visible_icons()
+
+    def event(self, event):
+        # Fires when the window moves to a screen with a different scale, or the
+        # scale of the current screen changes
+        if event.type() == QEvent.Type.DevicePixelRatioChange and hasattr(self, "sidebar"):
+            self._sync_icon_dpr()
+        return super().event(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._sync_icon_dpr()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "frame_pacer"):
+            self._update_frame_pacer()
+            self.window_controls.update_state(self.isFullScreen())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.window_controls.place()
+
+    def closeEvent(self, event):
+        job = self.storage_service.job
+        if job is not None:
+            answer = QMessageBox.question(
+                self, "Storage job running",
+                f"{job.game.name}: {job.description} is not done.\n\n"
+                "Cancel it and quit? (A cancelled copy or install is removed; "
+                "a move keeps the original.)",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
+            self.storage_service.shutdown()
+        # Save last focused game
+        if self._selected_game:
+            _write_marker(LAST_FOCUSED_MARKER, self._selected_game.normalized_title)
+
+        self.navigation.stop()
+        if self._dropbox_poller:
+            self._dropbox_poller.stop()
+        if hasattr(self, "install_watcher"):
+            self.install_watcher.stop()
+        self.retroarch_saves.cancel_all()
+        self.art_service.cancel_all()
+        for job in (self._auto_config_job, self._index_warmup):
+            if job is not None:
+                job.abandon()
+        self.saves_service.cancel_all()
+        super().closeEvent(event)

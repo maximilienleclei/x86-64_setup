@@ -1,0 +1,185 @@
+"""Launching emulated games: RetroArch cores, else standalone emulators.
+
+Which emulator runs a game is its games.tsv System column (Game.system). Every
+system but Windows (Steam or not) is emulated: such games have no Setup, Play
+runs them on the content found by play.scan. Emulators and cores are the ones
+x86-64_setup installs (config/emulator.toml), started through its sandboxed
+x86-64-setup-* wrappers when present (they expose the ROM folders read-only).
+"""
+
+import re
+import shlex
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+LIBRETRO_DIR = Path("/usr/lib/libretro")
+NOT_EMULATED = {"Windows"}
+WEB_BROWSER = "Web Browser"
+
+# games.tsv System -> libretro core (x86-64_setup: config/emulator.toml)
+RETROARCH_CORES = {
+    "MAME": "mame_libretro.so",
+    "Mesen": "mesen_libretro.so",
+    "Gearsystem": "gearsystem_libretro.so",
+    "Genesis Plus GX": "genesis_plus_gx_libretro.so",
+    "Gambatte": "gambatte_libretro.so",
+    "SameBoy": "sameboy_libretro.so",
+    "bsnes": "bsnes_libretro.so",
+    "Beetle PSX HW": "mednafen_psx_hw_libretro.so",
+    "Mupen64Plus-Next": "mupen64plus_next_libretro.so",
+    "Flycast": "flycast_libretro.so",
+    "PCSX2": "pcsx2_libretro.so",  # LRPS2
+    "mGBA": "mgba_libretro.so",
+    "Dolphin": "dolphin_libretro.so",
+    "melonDS": "melonds_libretro.so",
+    "PPSSPP": "ppsspp_libretro.so",
+    "Azahar": "azahar_libretro.so",
+}
+
+
+@dataclass(frozen=True)
+class Standalone:
+    wrapper: str        # x86-64_setup's sandboxed launcher
+    binary: str         # Fallback without x86-64_setup
+    args: str           # {content} is replaced by the quoted content path
+
+
+# Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages")
+STANDALONE = {
+    "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}"),
+    "Ryujinx": Standalone("x86-64-setup-ryujinx", "ryujinx", "--fullscreen {content}"),
+    "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}"),
+    "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
+    "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
+}
+RETROARCH = Standalone("x86-64-setup-retroarch", "retroarch", "-f -L {core} {content}")
+
+# Inside a game's folder, the file to load, best first (per system, else DEFAULT)
+DEFAULT_EXTENSIONS = [".m3u", ".cue", ".chd", ".gdi", ".iso", ".ciso", ".rvz", ".wbfs",
+                      ".gcm", ".cci", ".3ds", ".cia", ".xci", ".nsp", ".wux", ".wud", ".wua",
+                      ".rpx", ".pbp", ".cso", ".zip", ".7z"]
+SYSTEM_EXTENSIONS = {
+    "Flycast": [".m3u", ".gdi", ".chd", ".cue", ".cdi"],
+}
+_EXTRA_RE = re.compile(r"\[(update|dlc)\]", re.IGNORECASE)  # Switch updates/DLC next to the game
+_DISC_RE = re.compile(r"\(Disc (\d+)\)", re.IGNORECASE)
+
+
+def is_emulated(system: str) -> bool:
+    """Every system but Windows (Web Browser games aren't emulated, but have no Setup either)."""
+    return system not in NOT_EMULATED and system != WEB_BROWSER
+
+
+def uses_setup(system: str) -> bool:
+    """Only Windows games (Steam or not) are set up by hand."""
+    return system in NOT_EMULATED
+
+
+def which_wrapper(wrapper: str) -> str | None:
+    """An x86-64_setup wrapper (x86-64-setup-<x>), or the same one under its name
+    from before the repo's rename (arch-setup-<x>), on a machine not rebuilt
+    since. (Drop the old name once every machine is rebuilt.)"""
+    return shutil.which(wrapper) or shutil.which(wrapper.replace("x86-64-setup-", "arch-setup-", 1))
+
+
+def _which(wrapper: str, binary: str) -> str | None:
+    return which_wrapper(wrapper) or shutil.which(binary)
+
+
+def unavailable_reason(system: str) -> str | None:
+    """Why games of this system can't be launched here (None: they can)."""
+    if system in RETROARCH_CORES:
+        if not _which(RETROARCH.wrapper, RETROARCH.binary):
+            return "RetroArch is not installed"
+        if not (LIBRETRO_DIR / RETROARCH_CORES[system]).exists():
+            return f"The {system} RetroArch core is not installed"
+        return None
+    if system in STANDALONE:
+        emu = STANDALONE[system]
+        return None if _which(emu.wrapper, emu.binary) else f"{system} is not installed"
+    return f"No emulator for {system or 'this system'}"
+
+
+def _disc_key(path: Path):
+    m = _DISC_RE.search(path.name)
+    return (int(m.group(1)) if m else 0, path.name.lower())
+
+
+def _write_m3u(folder: Path, discs: list[Path]) -> Path | None:
+    """A playlist of a multi-disc game's discs (RetroArch swaps discs from it),
+    next to them, with relative paths (valid inside the sandbox too)."""
+    m3u = folder / f"{folder.name}.m3u"
+    try:
+        m3u.write_text("".join(f"{d.name}\n" for d in discs), encoding="utf-8")
+        return m3u
+    except OSError:
+        return None
+
+
+def content_path(system: str, path: str) -> str | None:
+    """The file (or folder) to hand the emulator for a scanned game entry."""
+    entry = Path(path)
+    if not entry.is_dir():
+        return path
+    if system == "RPCS3":  # Disc game folder
+        eboot = entry / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
+        return str(eboot) if eboot.exists() else path
+    if system in ("ShadPS4", "shadPS4"):
+        eboot = entry / "eboot.bin"
+        return str(eboot) if eboot.exists() else path
+
+    files = [f for f in entry.iterdir() if f.is_file() and not _EXTRA_RE.search(f.name)]
+    for ext in SYSTEM_EXTENSIONS.get(system, DEFAULT_EXTENSIONS):
+        matches = sorted((f for f in files if f.suffix.lower() == ext), key=_disc_key)
+        if not matches:
+            continue
+        discs = [f for f in matches if _DISC_RE.search(f.name)]
+        if len(discs) > 1 and system in RETROARCH_CORES:
+            m3u = _write_m3u(entry, discs)
+            if m3u:
+                return str(m3u)
+        return str(matches[0])
+    return None
+
+
+def command(system: str, locations: list[tuple[str, str]]) -> tuple[str | None, str | None]:
+    """(shell command, None) to play a game found at locations [(platform, path)],
+    or (None, reason) if it can't be."""
+    reason = unavailable_reason(system)
+    if reason:
+        return None, reason
+    for _, path in locations:
+        content = content_path(system, path)
+        if content is None:
+            continue
+        if system in RETROARCH_CORES:
+            emu, core = RETROARCH, str(LIBRETRO_DIR / RETROARCH_CORES[system])
+        else:
+            emu, core = STANDALONE[system], ""
+        exe = _which(emu.wrapper, emu.binary)
+        args = emu.args.format(content=shlex.quote(content), core=shlex.quote(core))
+        return f"{shlex.quote(exe)} {args}", None
+    return None, "No playable file found in the game's folder"
+
+
+# --- Web Browser games: a tab in Brave ---
+
+
+def is_web_game(game) -> bool:
+    return game.system == WEB_BROWSER and game.source.startswith(("http://", "https://"))
+
+
+def browser_command(url: str) -> list[str] | None:
+    """Opens url in Brave: a new tab if it's running, else a new Brave. x86-64_setup's
+    brave wrapper (/usr/local/bin/brave) shares one Chromium singleton socket
+    between launches, so a second launch hands the URL to the running browser.
+    Started as its own systemd user unit: the wrapper's bwrap --die-with-parent
+    would otherwise close Brave along with the interface."""
+    brave = shutil.which("brave")
+    if brave is None:
+        return None
+    command = [brave, url]
+    if shutil.which("systemd-run"):
+        command = ["systemd-run", "--user", "--quiet", "--collect", *command]
+    return command

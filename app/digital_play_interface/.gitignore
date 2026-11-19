@@ -1,0 +1,16 @@
+__pycache__/
+art/data
+play/launch_*.json
+save/data/
+venv
+dropbox_token
+# Personal data lives in paths.INTERFACE_DATA (Dropbox), never here: this repository is public
+games.tsv
+launch.json
+incompatible.json
+steam_games.json
+steamcmd.json
+alias.json
+art_alias.json
+logo_position.json
+steamgriddb_key

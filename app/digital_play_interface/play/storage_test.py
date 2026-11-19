@@ -1,0 +1,244 @@
+import threading
+from pathlib import Path
+
+import pytest
+
+from play import storage, scan
+from play.storage import Location, JobError, Cancelled
+
+
+def _loc(path: Path) -> Location:
+    return Location(path.name, "", path, path)
+
+
+def _game(root: Path, name="Game") -> Path:
+    game = root / name
+    (game / "bin").mkdir(parents=True)
+    (game / "bin" / "game.exe").write_bytes(b"x" * 1000)
+    (game / "data.pak").write_bytes(b"y" * 5000)
+    (game / "link").symlink_to("data.pak")
+    return game
+
+
+def _progress():
+    calls = []
+    return calls, lambda fraction, text: calls.append((fraction, text))
+
+
+def test_windows_folder(tmp_path):
+    marked = tmp_path / "drive"
+    marked.mkdir()
+    (marked / f"consume#play#digital#content#{scan.WINDOWS}").touch()
+    assert storage._windows_folder(marked) == marked
+
+    other = tmp_path / "ps"
+    other.mkdir()
+    (other / "consume#play#digital#content#19941203 PlayStation").touch()
+    assert storage._windows_folder(other) is None
+
+    holder = tmp_path / "sd"
+    holder.mkdir()
+    (holder / "consume#play#digital#content").touch()
+    assert storage._windows_folder(holder) == holder / scan.WINDOWS  # Made on first use
+    (holder / scan.WINDOWS).mkdir()
+    assert storage._windows_folder(holder) == holder / scan.WINDOWS
+
+    named = tmp_path / f"play#digital#content#{scan.WINDOWS}"
+    named.mkdir()
+    assert storage._windows_folder(named) == named
+
+
+def test_copy_and_move(tmp_path):
+    a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
+    a.mkdir()
+    src = _game(a)
+    calls, progress = _progress()
+
+    dest = storage.copy(src, _loc(b), progress, threading.Event())
+    assert dest == b / "Game"
+    assert storage.tree_stats(src) == storage.tree_stats(dest) == (6000 + len("data.pak"), 3)
+    assert (dest / "link").is_symlink()
+    assert src.exists()
+
+    with pytest.raises(JobError, match="Already there"):
+        storage.copy(src, _loc(b), progress, threading.Event())
+
+    moved = storage.move(dest, _loc(c), progress, threading.Event())  # Same drive: rename
+    assert moved == c / "Game" and not dest.exists()
+    assert storage.tree_stats(moved) == storage.tree_stats(src)
+
+    storage.delete(moved, progress)
+    assert not moved.exists()
+
+
+def test_cancelled_copy_leaves_nothing(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    src = _game(a)
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(Cancelled):
+        storage.copy(src, _loc(b), lambda f, t: None, cancel)
+    assert not (b / "Game").exists() and not storage.partial_path(b / "Game").exists()
+    assert src.exists()
+
+
+def test_copy_is_hidden_until_complete(tmp_path):
+    """Written as .Game.partial (not listed by play.scan); a partial copy left by
+    a crash is completed, without what doesn't belong."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    src = _game(a)
+    partial = storage.partial_path(b / "Game")
+    assert partial.name.startswith(".")
+    partial.mkdir(parents=True)
+    (partial / "stale.tmp").write_bytes(b"old")
+    (partial / "data.pak").write_bytes(b"half")
+    assert scan.scan_root(b) == []
+
+    dest = storage.copy(src, _loc(b), lambda f, t: None, threading.Event())
+    assert not partial.exists() and not (dest / "stale.tmp").exists()
+    assert storage.tree_stats(src) == storage.tree_stats(dest)
+
+
+def test_not_enough_space(tmp_path, monkeypatch):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    src = _game(a)
+
+    class Usage:
+        free = 10
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda p: Usage)
+    with pytest.raises(JobError, match="Not enough space"):
+        storage.copy(src, _loc(b), lambda f, t: None, threading.Event())
+
+
+def test_steam_install_progress(tmp_path, monkeypatch):
+    fake = tmp_path / "steamcmd"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "printf 'Logging in user ...\\n'\n"
+        "printf ' Update state (0x61) downloading, progress: 50.00 (500000 / 1000000)\\n'\n"
+        "printf \"Success! App '413150' fully installed.\\n\"\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    calls, progress = _progress()
+    storage.steam_install(413150, tmp_path / "games" / "Stardew Valley", "user", progress, threading.Event())
+    assert (0.5, "Downloading: 500.0 KB / 1.0 MB") in calls
+
+
+def test_steam_install_needs_login(tmp_path, monkeypatch):
+    fake = tmp_path / "steamcmd"
+    fake.write_text("#!/bin/sh\nprintf 'Cached credentials not found.\\npassword: \\nERROR (Invalid Password)\\n'\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    dest = tmp_path / "games" / "Terraria"
+    with pytest.raises(JobError, match="isn't logged in"):
+        storage.steam_install(105600, dest, "user", lambda f, t: None, threading.Event())
+    assert not dest.exists() and not storage.partial_path(dest).exists()  # Nothing left
+
+
+def test_steam_install_failing_half_way_is_resumed(tmp_path, monkeypatch):
+    fake = tmp_path / "steamcmd"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "touch \"$4/part\"\n"
+        "printf ' Update state (0x61) downloading, progress: 50.00 (500000 / 1000000)\\n'\n"
+        "[ -e \"$4/fail\" ] || { touch \"$4/fail\"; printf 'ERROR! Timeout downloading\\n'; exit 1; }\n"
+        "printf \"Success! App '10' fully installed.\\n\"\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    dest = tmp_path / "games" / "Game"
+    with pytest.raises(JobError, match="Install again to resume"):
+        storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
+    assert not dest.exists() and (storage.partial_path(dest) / "part").exists()
+
+    storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
+    assert (dest / "part").exists() and not storage.partial_path(dest).exists()
+
+
+def test_relocate_configs(tmp_path, monkeypatch):
+    from play import config
+    from play.config import LaunchConfig, LaunchType
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "launch.json")
+    monkeypatch.setattr(config, "_loaded", True)
+    monkeypatch.setattr(config, "_raw", {})
+    monkeypatch.setattr(config, "_configs", {
+        "game": LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(tmp_path / "a/Game/bin/game.exe")),
+        "other": LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(tmp_path / "a/Other/o.exe")),
+    })
+    assert storage.relocate_configs(tmp_path / "a/Game", tmp_path / "b/Game") == 1
+    assert config._configs["game"].executable_path == str(tmp_path / "b/Game/bin/game.exe")
+    assert config._configs["other"].executable_path == str(tmp_path / "a/Other/o.exe")
+
+
+def test_format_size():
+    assert storage.format_size(13_603_581_952) == "13.6 GB"
+    assert storage.format_size(1_967_845_998_592) == "1.97 TB"
+    assert storage.format_size(512) == "512 B"
+
+
+def test_platform_folder_and_rom_files(tmp_path):
+    ps = "19941203 PlayStation"
+    holder = tmp_path / "sd"
+    (holder / ps).mkdir(parents=True)
+    (holder / "consume#play#digital#content").touch()
+    assert storage._platform_folder(holder, ps) == holder / ps
+    assert storage._platform_folder(holder, "19960623 Nintendo 64") == holder / "19960623 Nintendo 64"
+    windows_drive = tmp_path / "drive"
+    windows_drive.mkdir()
+    (windows_drive / f"consume#play#digital#content#{scan.WINDOWS}").touch()
+    assert storage._platform_folder(windows_drive, ps) is None
+    assert storage.game_platform("Beetle PSX HW", [], [scan.WINDOWS, ps]) == ps
+    assert storage.game_platform("Beetle PSX HW", [("19941203 PlayStation", "x")]) == ps
+    assert storage.game_platform("Windows", []) == scan.WINDOWS
+    assert storage.game_platform("Web Browser", [], [ps]) is None
+
+    # A ROM file: copied, measured and deleted like a folder
+    rom = holder / ps / "Game.chd"
+    rom.write_bytes(b"z" * 3000)
+    dest_dir = tmp_path / "hdd" / ps
+    calls, progress = _progress()
+    copy = storage.copy(rom, _loc(dest_dir), progress, threading.Event())
+    assert copy == dest_dir / "Game.chd" and storage.tree_stats(copy) == (3000, 1)
+    storage.delete(copy, progress)
+    assert not copy.exists()
+
+
+def test_every_drive_listed_for_an_emulated_platform(tmp_path, monkeypatch):
+    ps = "19941203 PlayStation"
+    holder = tmp_path / "sd"
+    (holder / ps).mkdir(parents=True)
+    (holder / "consume#play#digital#content").touch()
+    windows_drive = tmp_path / "drive"
+    windows_drive.mkdir()
+    (windows_drive / f"consume#play#digital#content#{scan.WINDOWS}").touch()
+    monkeypatch.setattr(scan, "ROOTS", [windows_drive, holder])
+    locs = storage.locations(ps)
+    assert [l.path for l in locs] == [windows_drive, holder / ps]
+    assert [l.holds for l in locs] == [False, True]
+    assert locs[0].available and not locs[0].usable and locs[1].usable
+    assert storage.space(locs[0]) is not None  # Its space is still shown
+
+
+def test_fetch_dropbox_space(tmp_path, monkeypatch):
+    import io
+    import json
+    import paths
+    token = tmp_path / "token"
+    token.write_text("abc\n")
+    monkeypatch.setattr(paths, "DROPBOX_TOKEN_FILE", token)
+    seen = {}
+
+    def fake_urlopen(req, *args, **kwargs):
+        seen["auth"] = req.get_header("Authorization")
+        return io.BytesIO(json.dumps({"used": 300, "allocation": {".tag": "individual", "allocated": 1000}}).encode())
+    monkeypatch.setattr(storage.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(storage, "_dropbox_space", None)
+    result = storage.fetch_dropbox_space()
+    assert seen["auth"] == "Bearer abc"
+    assert (result.total, result.free) == (1000, 700)
+    token.unlink()  # No credentials: the last value stays
+    assert storage.fetch_dropbox_space() == result

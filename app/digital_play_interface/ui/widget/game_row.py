@@ -1,0 +1,182 @@
+"""A row of the sidebar's game list: rank dots, release date, icon, install
+storage squares, name (GameItemDelegate paints it).
+
+    [dots] 1998-11-21 [icon] [squares] Name of the game
+
+Painted from the row's item: its game (UserRole), icon (DecorationRole), and
+the *_ROLE data below (set by Sidebar._set_item_roles). The text colour tells
+the game's state: incompatible (red) / installed / configured / neither.
+paint() runs for every row on screen at every repaint: keep it cheap.
+"""
+
+from PyQt6.QtCore import Qt, QSize, QRect, QRectF
+from PyQt6.QtGui import QPainter, QColor, QBrush, QLinearGradient
+from PyQt6.QtWidgets import QStyledItemDelegate, QStyleOptionViewItem, QStyle
+
+from ..theme import (
+    SOURCES, get_source_color,
+    TEXT, TEXT_SECONDARY, TEXT_CONFIGURED, TEXT_INCOMPATIBLE,
+    BACKGROUND_HOVER, BACKGROUND_SELECTED, BACKGROUND_SELECTED_UNFOCUSED,
+    SIDEBAR_ICON_SIZE, STORAGE_COLORS,
+)
+
+ICON_SIZE = SIDEBAR_ICON_SIZE
+DOT_SIZE = 3
+DOT_SPACING = 1
+DOT_MARGIN = 4
+DOTS_PER_ROW = 4
+DATE_WIDTH_SAMPLE = "0000-00-00"  # Date column width (YYYY-MM-DD)
+DATE_GAP = 4  # Between the date and the icon (same as squares -> name)
+DOTS_DATE_GAP = 6  # Between the rank dots and the date
+HIGHLIGHT_FADE_START = 0.25  # Row highlights fade out linearly from this fraction of the row...
+HIGHLIGHT_FADE_END = 0.75  # ...to nothing at this one (transparent beyond)
+NAME_GAP = 4  # Between the storage squares and the name
+STORAGE_SQUARE = 3  # Install storage squares, stacked in a column right of the icon...
+STORAGE_SPACING = 1  # ...one fixed slot per storage (7 squares: about the icon's height)
+STORAGE_GAP = 3  # Between the icon and the squares
+MARQUEE_GAP = 40  # px between the end of the name and its next copy
+
+# Item data the row is painted from
+CONFIGURED_ROLE = Qt.ItemDataRole.UserRole + 1
+INSTALLED_ROLE = Qt.ItemDataRole.UserRole + 2
+INCOMPATIBLE_ROLE = Qt.ItemDataRole.UserRole + 3
+STORAGES_ROLE = Qt.ItemDataRole.UserRole + 4  # Storage labels the game is installed on
+
+
+class GameItemDelegate(QStyledItemDelegate):
+    """Draws a game row: source color dots, release date, icon, name."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._source_order = list(SOURCES.keys())
+        self._num_rows = (len(self._source_order) + DOTS_PER_ROW - 1) // DOTS_PER_ROW
+        # Made once: paint() runs for every row on screen, on every repaint
+        self._source_brushes = {s: QBrush(QColor(get_source_color(s))) for s in self._source_order}
+        self._storage_colors = [(label, QColor(color)) for label, color in STORAGE_COLORS.items()]
+        self._sidebar_focused = True
+        # Selected row whose name scrolls (marquee): game id and current scroll offset
+        self.marquee_game_id: int | None = None
+        self.marquee_offset = 0.0  # Fractional px: text is drawn at sub-pixel positions
+
+    def set_sidebar_focused(self, focused: bool):
+        self._sidebar_focused = focused
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index):
+        painter.save()
+
+        if option.state & QStyle.StateFlag.State_Selected:
+            color = BACKGROUND_SELECTED if self._sidebar_focused else BACKGROUND_SELECTED_UNFOCUSED
+            self._fill_highlight(painter, option.rect, QColor(color))
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            self._fill_highlight(painter, option.rect, QColor(BACKGROUND_HOVER))
+
+        game = index.data(Qt.ItemDataRole.UserRole)
+        if not game:
+            painter.restore()
+            return
+
+        rect = option.rect
+        y_center = rect.center().y()
+        source_ids = game.source_ids
+
+        # Draw dots
+        dot_start_x = rect.left() + DOT_MARGIN
+        cell_size = DOT_SIZE + DOT_SPACING
+        grid_height = self._num_rows * cell_size
+        grid_top = y_center - grid_height // 2
+
+        for i, source_id in enumerate(self._source_order):
+            row = i // DOTS_PER_ROW
+            col = i % DOTS_PER_ROW
+            dot_x = dot_start_x + col * cell_size
+            dot_y = grid_top + row * cell_size
+
+            if source_id in source_ids:
+                painter.setBrush(self._source_brushes[source_id])
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(dot_x, int(dot_y), DOT_SIZE, DOT_SIZE)
+
+        dots_width = DOTS_PER_ROW * cell_size + DOT_MARGIN
+
+        # Text color (date and name), by install/config state
+        is_incompatible = index.data(INCOMPATIBLE_ROLE)
+        is_installed = index.data(INSTALLED_ROLE)
+        is_configured = index.data(CONFIGURED_ROLE)
+        if is_incompatible:
+            text_color = TEXT_INCOMPATIBLE
+        elif is_installed:
+            text_color = TEXT
+        elif is_configured:
+            text_color = TEXT_CONFIGURED
+        else:
+            text_color = TEXT_SECONDARY
+        painter.setPen(QColor(text_color))
+
+        # Draw release date (games.tsv Date) in a fixed-width column, so icons line up
+        date_x = rect.left() + dots_width + DOTS_DATE_GAP
+        date_width = painter.fontMetrics().horizontalAdvance(DATE_WIDTH_SAMPLE)
+        if game.release_date:
+            painter.drawText(
+                QRect(date_x, rect.top(), date_width, rect.height()),
+                Qt.AlignmentFlag.AlignVCenter, game.release_date,
+            )
+
+        # Draw icon
+        icon = index.data(Qt.ItemDataRole.DecorationRole)
+        icon_x = date_x + date_width + DATE_GAP
+        icon_y = y_center - ICON_SIZE // 2
+        if icon and not icon.isNull():
+            icon.paint(painter, icon_x, icon_y, ICON_SIZE, ICON_SIZE)
+
+        # Install storage squares: one fixed slot per storage, top to bottom
+        storages = index.data(STORAGES_ROLE) or ()
+        squares_x = icon_x + ICON_SIZE + STORAGE_GAP
+        cell = STORAGE_SQUARE + STORAGE_SPACING
+        squares_top = y_center - (len(self._storage_colors) * cell - STORAGE_SPACING) // 2
+        for i, (label, color) in enumerate(self._storage_colors):
+            if label in storages:
+                painter.fillRect(squares_x, squares_top + i * cell, STORAGE_SQUARE, STORAGE_SQUARE, color)
+
+        # Draw text
+        text = index.data(Qt.ItemDataRole.DisplayRole)
+        text_x = squares_x + STORAGE_SQUARE + NAME_GAP
+        text_rect = QRect(text_x, rect.top(), rect.right() - text_x, rect.height())
+        text_width = painter.fontMetrics().horizontalAdvance(text)
+        if game.id == self.marquee_game_id and text_width > text_rect.width():
+            # Scrolling name: full text shifted left, followed by a copy of itself
+            # (seamless loop), clipped to the name column
+            painter.setClipRect(text_rect)
+            for x in (text_x - self.marquee_offset, text_x - self.marquee_offset + text_width + MARQUEE_GAP):
+                painter.drawText(
+                    QRectF(x, rect.top(), text_width + 1, rect.height()),
+                    Qt.AlignmentFlag.AlignVCenter, text,
+                )
+        else:
+            text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, text_rect.width())
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter, text)
+
+        painter.restore()
+
+    @staticmethod
+    def _fill_highlight(painter: QPainter, rect: QRect, color: QColor):
+        """Row highlight: solid up to HIGHLIGHT_FADE_START, then a linear fade to
+        nothing at HIGHLIGHT_FADE_END (the gradient pads: transparent beyond)."""
+        fade_x = rect.left() + int(rect.width() * HIGHLIGHT_FADE_START)
+        end_x = rect.left() + int(rect.width() * HIGHLIGHT_FADE_END)
+        gradient = QLinearGradient(fade_x, 0, end_x, 0)
+        gradient.setColorAt(0, color)
+        transparent = QColor(color)
+        transparent.setAlpha(0)
+        gradient.setColorAt(1, transparent)
+        painter.fillRect(rect, gradient)
+
+    @staticmethod
+    def name_offset(metrics) -> int:
+        """x of the game name in a row (dots, date and icon come before it)."""
+        dots_width = DOTS_PER_ROW * (DOT_SIZE + DOT_SPACING) + DOT_MARGIN
+        date_width = metrics.horizontalAdvance(DATE_WIDTH_SAMPLE)
+        return (dots_width + DOTS_DATE_GAP + date_width + DATE_GAP + ICON_SIZE
+                + STORAGE_GAP + STORAGE_SQUARE + NAME_GAP)
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:
+        return QSize(option.rect.width(), ICON_SIZE + 8)

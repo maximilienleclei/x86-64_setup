@@ -1,0 +1,283 @@
+"""Controller navigation between the detail panel's button rows."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtWidgets import QApplication, QPushButton
+
+from library.registry import Game, link_series
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def _games():
+    first = Game(id=1, title="A", normalized_title="a", release_date="2000", system="Windows")
+    middle = Game(id=2, title="B", normalized_title="b", release_date="2001", system="Windows", follows="A")
+    last = Game(id=3, title="C", normalized_title="c", release_date="2002", system="Windows", follows="B")
+    alone = Game(id=4, title="D", normalized_title="d", release_date="2003", system="Windows")
+    link_series([first, middle, last, alone])
+    return first, middle, last, alone
+
+
+@pytest.fixture
+def detail(app):
+    from ui.widget.detail import GameDetail
+    d = GameDetail()
+    d.window_btns = [QPushButton(t, d) for t in ("min", "max", "close")]
+    for b in d.window_btns:
+        d.add_nav_button(b, "", "")
+    d.resize(1400, 700)
+    d.show()
+    return d
+
+
+def _start(d, game, playable=True):
+    d.set_game(game)
+    d.set_game_playable(playable)
+    d.reset_button_focus()
+
+
+def test_up_from_main_row_goes_to_minimize_and_down_to_change_art(detail):
+    d = detail
+    _with_tables(d)
+    for btn in (d.play_btn, d.setup_btn, d.change_cover_btn):
+        d._set_focus_button(btn)
+        d.focus_up()
+        assert d._focused_btn is d.window_btns[0]
+    for btn in d.window_btns:
+        d._set_focus_button(btn)
+        d.focus_down()
+        assert d._focused_btn is d.change_cover_btn  # The rank table isn't focusable
+
+
+def test_down_from_window_without_rankings_goes_to_change_art(detail):
+    d = detail
+    _with_tables(d, ranked=False)
+    d._set_focus_button(d.window_btns[1])
+    d.focus_down()
+    assert d._focused_btn is d.change_cover_btn
+
+
+def test_down_into_series_row_prefers_and_skips_greyed(detail):
+    d = detail
+    first, middle, last, alone = _games()
+    _start(d, middle)  # both enabled
+    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    _start(d, first)  # only next
+    d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    _start(d, last)  # only previous
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
+
+
+def test_up_from_series_row(detail):
+    d = detail
+    _start(d, _games()[1])
+    d._set_focus_button(d.prev_title_btn); d.focus_up(); assert d._focused_btn is d.play_btn
+    d._set_focus_button(d.next_title_btn); d.focus_up(); assert d._focused_btn is d.change_cover_btn
+
+
+def test_left_edges_return_false_for_game_list(detail):
+    d = detail
+    _start(d, _games()[1])
+    d._set_focus_button(d.play_btn); assert d.focus_prev_button() is False
+    d._set_focus_button(d.prev_title_btn); assert d.focus_prev_button() is False
+    d._set_focus_button(d.next_title_btn); assert d.focus_prev_button() is True
+    assert d._focused_btn is d.prev_title_btn
+    d._set_focus_button(d.window_btns[0]); assert d.focus_prev_button() is False  # -> game list
+
+
+def test_no_series_down_does_nothing(detail):
+    d = detail
+    # Web Browser game (no storage panel below either); others: see test_down_from_main_row_without_series_goes_to_storage
+    _start(d, Game(id=11, title="E", normalized_title="e", system="Web Browser", source="https://e.example"))
+    d._set_focus_button(d.change_cover_btn)
+    assert d.focus_down() is False
+    assert d._focused_btn is d.change_cover_btn
+    _start(d, _games()[3])
+    d._set_focus_button(d.setup_btn)
+    d.focus_down()
+    assert d._focused_btn is d.storage_panel
+
+
+def test_greyed_out_play_is_skipped(detail):
+    d = detail
+    _start(d, _games()[1], playable=False)
+    assert d._focused_btn is d.setup_btn  # Entering the panel lands on Setup
+    assert d.focus_prev_button() is False  # Left from Setup -> game list
+    d._set_focus_button(d.prev_title_btn)
+    d.focus_up()
+    assert d._focused_btn is d.setup_btn  # Up from Previous Title skips Play
+
+
+def test_focus_leaves_play_when_it_greys_out(detail):
+    d = detail
+    _start(d, _games()[1])
+    assert d._focused_btn is d.play_btn
+    d.set_game_playable(False)
+    assert d._focused_btn is d.setup_btn
+
+
+def test_focus_leaves_greyed_series_button_after_jump(detail):
+    d = detail
+    first, middle, last, _ = _games()
+    _start(d, middle)
+    d._set_focus_button(d.next_title_btn)
+    d.set_game(last)  # Next Title now greyed
+    assert d._focused_btn is d.prev_title_btn
+
+
+def test_hovering_play_animates_like_focus(detail):
+    from PyQt6.QtCore import QEvent, QPointF
+    from PyQt6.QtGui import QEnterEvent
+    d = detail
+    d.set_game(_games()[1])
+    d.set_game_playable(True)
+    d.clear_button_focus()  # Controller/keyboard not on the panel
+    pos = QPointF(5, 5)
+    QApplication.sendEvent(d.play_btn, QEnterEvent(pos, pos, pos))
+    assert d._play_glow.active
+    QApplication.sendEvent(d.play_btn, QEvent(QEvent.Type.Leave))
+    assert not d._play_glow.active
+    d.set_game_playable(False)
+    QApplication.sendEvent(d.play_btn, QEnterEvent(pos, pos, pos))
+    assert not d._play_glow.active  # Greyed out: no animation
+
+
+def _with_tables(d, history_rows=30, ranked=True):
+    from library.registry import Ranking
+    game = Game(id=9, title="R", normalized_title="r", release_date="2000", system="Windows",
+                rankings=[Ranking(f"s{i}", i + 1) for i in range(25)] if ranked else [])
+    d.set_game(game)
+    d.set_game_playable(True)
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")] * history_rows)
+    d.resize(1400, 400)
+    QApplication.processEvents()
+    d.reset_button_focus()
+    return game
+
+
+def test_emulated_game_has_no_setup(detail):
+    """Setup greyed out (emulated games Play straight away); focus skips it."""
+    d = detail
+    game = Game(id=5, title="E", normalized_title="e", release_date="1986", system="Mesen")
+    d.set_game(game)
+    d.set_game_playable(True)
+    d.reset_button_focus()
+    assert not d.setup_btn.isEnabled() and d._focused_btn is d.play_btn
+    assert d.focus_next_button() is True and d._focused_btn is d.change_cover_btn
+    d.set_game_playable(False)  # Not installed: neither Play nor Setup
+    assert d._focused_btn is d.change_cover_btn
+    d.reset_button_focus()
+    assert d._focused_btn is d.change_cover_btn
+
+
+def test_tables_are_never_focused(detail):
+    """Backup and rank tables are information only: Right from a row's end stays put."""
+    d = detail
+    _with_tables(d)
+    for btn in (d.change_cover_btn, d.next_title_btn):
+        if btn.isEnabled():
+            d._set_focus_button(btn)
+            assert d.focus_next_button() is False and d._focused_btn is btn
+
+
+def test_backup_table_fills_and_shows_blank_row(detail):
+    d = detail
+    _start(d, _games()[3])
+    d.backup_section.set_history([])
+    assert d.backup_section.rowCount() == 1 and not d.backup_section.has_content()  # One blank row
+    d.backup_section.set_history([("2026-01-01T10:00:00", "Synced")] * 40)
+    assert d.backup_section.rowCount() == d.backup_section.MAX_ROWS  # The latest ones
+    assert d.backup_section.verticalScrollBar().maximum() == 0  # Never scrolls
+
+
+def test_tables_never_light_up(detail):
+    from PyQt6.QtCore import QEvent, QPointF
+    from PyQt6.QtGui import QEnterEvent
+    from ui.widget.info_table import LIT
+    d = detail
+    _with_tables(d)
+    pos = QPointF(5, 5)
+    for t in (d.rankings_table, d.backup_section):  # Information only
+        QApplication.sendEvent(t, QEnterEvent(pos, pos, pos))
+        assert not t.lit and LIT[0] not in t.styleSheet()
+        QApplication.sendEvent(t, QEvent(QEvent.Type.Leave))
+
+
+def test_dropbox_status_is_the_backup_table_border(detail):
+    from save.dropbox import SyncStatus
+    d = detail
+    border = d.backup_section.dropbox_border
+    d.set_dropbox_status(SyncStatus.OFFLINE)
+    assert border.color() is None  # Not running: no border
+    d.set_dropbox_status(SyncStatus.OK)
+    assert border.color().name() == "#2e7d32"
+    assert d.backup_section.viewport().toolTip() == "Dropbox: Synced"
+    assert border.geometry() == d.backup_section.rect()
+
+
+def test_down_from_series_row_goes_to_storage_and_back_up(detail):
+    d = detail
+    _, middle, _, _ = _games()
+    _start(d, middle)
+    assert d.storage_panel.is_active()
+    d._set_focus_button(d.next_title_btn)
+    d.focus_down()
+    assert d._focused_btn is d.storage_panel
+    d.storage_panel._select(0)
+    d.focus_up()  # Top row: back up to the series row
+    assert d._focused_btn is d.prev_title_btn
+
+
+def test_down_from_main_row_without_series_goes_to_storage(detail):
+    d = detail
+    _, _, _, alone = _games()
+    _start(d, alone)
+    d._set_focus_button(d.change_cover_btn)
+    d.focus_down()
+    assert d._focused_btn is d.storage_panel
+    assert not d.focus_prev_button()  # Left from the rows: back to the game list
+
+
+def test_windows_only_game_greys_out_play_and_setup(detail):
+    d = detail
+    game = Game(id=9, title="Rust", normalized_title="rust", system="Windows", source="Windows Steam (252490)")
+    d.set_game(game)
+    d.set_game_playable(False)
+    d.reset_button_focus()
+    assert not d.setup_btn.isEnabled() and not d.play_btn.isEnabled()
+    assert d._focused_btn is d.change_cover_btn
+    assert d.storage_panel.is_active()  # Copy / move still possible
+
+
+def test_emulated_game_has_storage(detail, monkeypatch):
+    from play import storage
+    monkeypatch.setattr(storage, "platforms", lambda: ["19901121 Super Famicom"])
+    d = detail
+    d.storage_panel.reload_locations()
+    game = Game(id=10, title="Zelda", normalized_title="zelda", system="bsnes")
+    _start(d, game)
+    assert d.storage_panel.is_active()
+    assert d.storage_panel._platform == "19901121 Super Famicom"
+
+
+def test_web_game_has_no_storage(detail):
+    d = detail
+    game = Game(id=12, title="W", normalized_title="w", system="Web Browser", source="https://w.example")
+    _start(d, game)
+    assert not d.storage_panel.is_active()
+    d._set_focus_button(d.change_cover_btn)
+    assert not d.focus_down()
+
+
+def test_main_buttons_equally_wide(detail):
+    d = detail
+    assert d.play_btn.width() == d.setup_btn.width() == d.change_cover_btn.width()

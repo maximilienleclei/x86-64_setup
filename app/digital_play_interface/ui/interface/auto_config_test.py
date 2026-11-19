@@ -1,0 +1,59 @@
+"""AutoConfigJob: a Windows game's usable config, else one from its guessed exe."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtCore import QCoreApplication
+from PyQt6.QtWidgets import QApplication
+
+from library.registry import Game
+from play.config import LaunchConfig, LaunchType
+from ui.interface import auto_config
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def _result(app, game, folders=()):
+    results = []
+    job = auto_config.AutoConfigJob(game, list(folders))
+    job.done.connect(lambda *args: results.append(args))
+    job.start()
+    job.join()
+    QCoreApplication.sendPostedEvents()
+    return results[0]
+
+
+GAME = Game(id=1, title="12 orbits", normalized_title="12 orbits", name="12 orbits")
+
+
+def test_usable_config_is_kept(app, tmp_path, monkeypatch):
+    exe = tmp_path / "game.exe"
+    exe.write_text("")
+    kept = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe))
+    monkeypatch.setattr(auto_config, "get_config", lambda title: kept)
+    assert _result(app, GAME) == (GAME, kept, False)
+
+
+def test_steam_client_config_replaced_by_a_guessed_one(app, monkeypatch):
+    monkeypatch.setattr(auto_config, "get_config", lambda title: LaunchConfig(LaunchType.STEAM, steam_app_id=7))
+    made = LaunchConfig(LaunchType.EXECUTABLE, executable_path="/x/12 orbits.exe")
+    asked = []
+    monkeypatch.setattr(auto_config, "guessed_config",
+                        lambda title, names, steam_id, folders: asked.append((title, names, folders)) or made)
+    assert _result(app, GAME, ["/x"]) == (GAME, made, True)
+    assert asked == [("12 orbits", ["12 orbits", "12 orbits"], ["/x"])]
+
+
+def test_nothing_found_or_a_failure_is_none(app, monkeypatch):
+    monkeypatch.setattr(auto_config, "get_config", lambda title: None)
+    monkeypatch.setattr(auto_config, "guessed_config", lambda *args: None)
+    assert _result(app, GAME) == (GAME, None, False)
+    def fail(*args):
+        raise OSError("drive gone")
+    monkeypatch.setattr(auto_config, "guessed_config", fail)
+    assert _result(app, GAME) == (GAME, None, False)

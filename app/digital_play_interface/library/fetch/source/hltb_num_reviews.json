@@ -1,0 +1,277 @@
+[
+  {
+    "title": "Inside",
+    "curr_rank": -1,
+    "prev_rank": 46
+  },
+  {
+    "title": "Assassin's Creed IV: Black Flag",
+    "curr_rank": -1,
+    "prev_rank": 47
+  },
+  {
+    "title": "The Walking Dead - A Telltale Games Series",
+    "curr_rank": -1,
+    "prev_rank": 48
+  },
+  {
+    "title": "The Elder Scrolls V: Skyrim",
+    "curr_rank": -1,
+    "prev_rank": 49
+  },
+  {
+    "title": "Assassin's Creed",
+    "curr_rank": -1,
+    "prev_rank": 50
+  },
+  {
+    "title": "The Legend of Zelda: Breath of the Wild",
+    "curr_rank": 1,
+    "prev_rank": 1
+  },
+  {
+    "title": "God of War",
+    "curr_rank": 2,
+    "prev_rank": 3
+  },
+  {
+    "title": "Portal",
+    "curr_rank": 3,
+    "prev_rank": 2
+  },
+  {
+    "title": "Grand Theft Auto V",
+    "curr_rank": 4,
+    "prev_rank": 4
+  },
+  {
+    "title": "Portal 2",
+    "curr_rank": 5,
+    "prev_rank": 6
+  },
+  {
+    "title": "Tomb Raider",
+    "curr_rank": 6,
+    "prev_rank": 5
+  },
+  {
+    "title": "Red Dead Redemption 2",
+    "curr_rank": 7,
+    "prev_rank": 7
+  },
+  {
+    "title": "Elden Ring",
+    "curr_rank": 8,
+    "prev_rank": 8
+  },
+  {
+    "title": "Cyberpunk 2077",
+    "curr_rank": 9,
+    "prev_rank": 9
+  },
+  {
+    "title": "The Witcher 3: Wild Hunt",
+    "curr_rank": 10,
+    "prev_rank": 10
+  },
+  {
+    "title": "Hollow Knight",
+    "curr_rank": 11,
+    "prev_rank": 13
+  },
+  {
+    "title": "BioShock",
+    "curr_rank": 12,
+    "prev_rank": 11
+  },
+  {
+    "title": "BioShock Infinite",
+    "curr_rank": 13,
+    "prev_rank": 12
+  },
+  {
+    "title": "Super Mario Odyssey",
+    "curr_rank": 14,
+    "prev_rank": 14
+  },
+  {
+    "title": "Clair Obscur: Expedition 33",
+    "curr_rank": 15,
+    "prev_rank": 24
+  },
+  {
+    "title": "Resident Evil 2",
+    "curr_rank": 16,
+    "prev_rank": 17
+  },
+  {
+    "title": "Star Wars Jedi: Fallen Order",
+    "curr_rank": 17,
+    "prev_rank": 15
+  },
+  {
+    "title": "Doom",
+    "curr_rank": 18,
+    "prev_rank": 16
+  },
+  {
+    "title": "Hades",
+    "curr_rank": 19,
+    "prev_rank": 18
+  },
+  {
+    "title": "Final Fantasy VII Remake",
+    "curr_rank": 20,
+    "prev_rank": 22
+  },
+  {
+    "title": "NieR: Automata",
+    "curr_rank": 21,
+    "prev_rank": 19
+  },
+  {
+    "title": "Ghost of Tsushima",
+    "curr_rank": 22,
+    "prev_rank": 21
+  },
+  {
+    "title": "Marvel's Spider-Man: Miles Morales",
+    "curr_rank": 23,
+    "prev_rank": 23
+  },
+  {
+    "title": "Assassin's Creed II",
+    "curr_rank": 24,
+    "prev_rank": 20
+  },
+  {
+    "title": "Undertale",
+    "curr_rank": 25,
+    "prev_rank": 25
+  },
+  {
+    "title": "Celeste",
+    "curr_rank": 26,
+    "prev_rank": 26
+  },
+  {
+    "title": "Dark Souls III",
+    "curr_rank": 27,
+    "prev_rank": 28
+  },
+  {
+    "title": "Marvel's Spider-Man",
+    "curr_rank": 28,
+    "prev_rank": 27
+  },
+  {
+    "title": "Life Is Strange",
+    "curr_rank": 29,
+    "prev_rank": 29
+  },
+  {
+    "title": "Persona 5 Royal",
+    "curr_rank": 30,
+    "prev_rank": 31
+  },
+  {
+    "title": "Uncharted 4: A Thief's End",
+    "curr_rank": 31,
+    "prev_rank": 30
+  },
+  {
+    "title": "Detroit: Become Human",
+    "curr_rank": 32,
+    "prev_rank": 40
+  },
+  {
+    "title": "Far Cry 3",
+    "curr_rank": 33,
+    "prev_rank": 32
+  },
+  {
+    "title": "God of War: Ragnar\u00f6k",
+    "curr_rank": 34,
+    "prev_rank": 42
+  },
+  {
+    "title": "Firewatch",
+    "curr_rank": 35,
+    "prev_rank": 37
+  },
+  {
+    "title": "Limbo",
+    "curr_rank": 36,
+    "prev_rank": 35
+  },
+  {
+    "title": "The Last of Us Remastered",
+    "curr_rank": 37,
+    "prev_rank": 33
+  },
+  {
+    "title": "The Last of Us Part II",
+    "curr_rank": 38,
+    "prev_rank": 34
+  },
+  {
+    "title": "Dishonored",
+    "curr_rank": 39,
+    "prev_rank": 36
+  },
+  {
+    "title": "Batman: Arkham Asylum GOTY",
+    "curr_rank": 40,
+    "prev_rank": 41
+  },
+  {
+    "title": "Uncharted: Drake's Fortune",
+    "curr_rank": 41,
+    "prev_rank": 38
+  },
+  {
+    "title": "Mass Effect",
+    "curr_rank": 42,
+    "prev_rank": 39
+  },
+  {
+    "title": "Baldur's Gate 3",
+    "curr_rank": 43,
+    "prev_rank": 43
+  },
+  {
+    "title": "Titanfall 2",
+    "curr_rank": 44,
+    "prev_rank": 44
+  },
+  {
+    "title": "Resident Evil 3",
+    "curr_rank": 45,
+    "prev_rank": 45
+  },
+  {
+    "title": "Resident Evil 7: Biohazard",
+    "curr_rank": 46,
+    "prev_rank": 46
+  },
+  {
+    "title": "Half-Life 2",
+    "curr_rank": 47,
+    "prev_rank": 45
+  },
+  {
+    "title": "A Plague Tale: Innocence",
+    "curr_rank": 48,
+    "prev_rank": 48
+  },
+  {
+    "title": "Stray",
+    "curr_rank": 49,
+    "prev_rank": 49
+  },
+  {
+    "title": "Uncharted 2: Among Thieves",
+    "curr_rank": 50,
+    "prev_rank": 43
+  }
+]

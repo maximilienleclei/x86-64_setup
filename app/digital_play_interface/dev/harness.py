@@ -1,0 +1,136 @@
+"""Shared set-up of the dev tools (timing.py, snapshot.py): the real interface,
+offscreen, with everything that has side effects or changes over time turned off.
+
+    window, app = harness.start()
+
+The code under test is the checkout in the current directory (not necessarily
+the one this file is in), so two checkouts can be compared:
+
+    cd /path/to/other/worktree && python /path/to/this/dev/snapshot.py out/
+
+Turned off:
+- Play, Setup, Change Art and every storage job (install / copy / move / delete):
+  pressing them does nothing, so a script may press any button
+- saves: nothing is backed up / restored / written (SavesService stubs)
+- the startup indexing of Ludusavi's manifest (exe guesses: ~10 s of a core)
+- art: nothing is fetched from SteamGridDB (only what's cached shows)
+- Dropbox status polling, the install scan cache, the last played/focused markers
+- animations and clocks, when `still` (snapshots have to come out the same twice):
+  the sidebar marquee, the Play glow, disk space and folder sizes
+"""
+
+import os
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, os.getcwd())
+
+TMP = Path(tempfile.mkdtemp(prefix="vgi-dev-"))
+
+
+def _stub_side_effects():
+    import art.util
+    import ui.window as window
+    from ui.interface.save import SavesService
+    from ui.interface.storage import StorageService
+    from ui.widget.storage_panel import StoragePanel
+    from play import scan, storage
+
+    for name in ("_on_play", "_on_setup", "_on_change_cover", "_start_index_warmup"):
+        setattr(window.MainWindow, name, lambda self, *args, **kwargs: None)
+    StorageService._start = lambda self, *args, **kwargs: False
+    StoragePanel._log_in = lambda self: None
+
+    for name in ("backup_game_async", "restore_and_update_session", "append_status_history",
+                 "record_status", "mark_needs_backup", "resolve_conflict"):
+        setattr(SavesService, name, lambda self, *args, **kwargs: None)
+    art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
+    storage.fetch_dropbox_space = lambda: None  # No network
+    scan.save_cache = lambda *args, **kwargs: None
+    window.LAST_PLAYED_MARKER = TMP / "last_played"
+    window.LAST_FOCUSED_MARKER = TMP / "last_focused"
+
+    class NoPoller:
+        def __init__(self, *args, **kwargs): pass
+        def start(self): pass
+        def stop(self): pass
+    window.DropboxPoller = NoPoller
+
+
+def _stub_time():
+    """Everything that moves by itself, or depends on the disks' state."""
+    from play import storage
+    from ui.widget.play_glow import PlayButtonGlow
+    from ui.widget.sidebar import Sidebar
+
+    Sidebar._step_marquee = lambda self: None
+    glow_start = PlayButtonGlow.start
+
+    def start_frozen(self):
+        glow_start(self)
+        self._pulse.stop()
+        self._sheen.stop()
+    PlayButtonGlow.start = start_frozen
+
+    storage.space = lambda loc: storage.Space(1000 * 10**9, 400 * 10**9) if loc.available else None
+    storage.folder_size = lambda path: 12_345_678_900
+
+
+def start(size=(1280, 720), still=False):
+    """(MainWindow, QApplication), shown, the first install scan done."""
+    _stub_side_effects()
+    if still:
+        _stub_time()
+    from ui.app import create_app
+    from ui.interface.install_watch import InstallWatcher
+    from ui.window import MainWindow
+
+    scanned = threading.Event()
+    scan = InstallWatcher._scan
+
+    def scan_and_tell(self, roots):
+        scan(self, roots)
+        scanned.set()
+    InstallWatcher._scan = scan_and_tell
+
+    app = create_app()
+    window = MainWindow()
+    window.resize(*size)
+    window.show()
+    deadline = time.perf_counter() + 30
+    while not scanned.is_set() and time.perf_counter() < deadline:
+        pump(app, 10)
+    pump(app, 200)  # Its result shown, the first icons loaded
+    return window, app
+
+
+def pump(app, ms=0):
+    """Run the event loop for ms (at least once)."""
+    end = time.perf_counter() + ms / 1000
+    app.processEvents()
+    while time.perf_counter() < end:
+        app.processEvents()
+        time.sleep(0.002)
+
+
+def settle(window, app, ms=200):
+    """Wait for everything delayed to have happened: ms of event loop (longer than
+    the icons' 100 ms after a list rebuild), and the art still being decoded."""
+    pump(app, ms)
+    deadline = time.perf_counter() + 10
+    while getattr(window.art_service, "busy", False) and time.perf_counter() < deadline:
+        pump(app, 10)
+    pump(app)
+
+
+def finish(window):
+    """Close without the "job running" question, and exit right away (daemon
+    threads, SDL)."""
+    window.storage_service.job = None
+    window.close()
+    sys.stdout.flush()
+    os._exit(0)

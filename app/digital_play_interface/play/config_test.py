@@ -1,0 +1,127 @@
+"""Launch configs: the shell commands they make, and how they're stored."""
+
+import json
+import subprocess
+
+import pytest
+
+from play import config
+from play.config import LaunchConfig, LaunchType
+
+AWKWARD = """It's a "game" $HOME `x`"""  # Everything a shell would trip over
+
+
+def _script(folder, name="run game.sh"):
+    folder.mkdir(parents=True)
+    exe = folder / name
+    exe.write_text('#!/bin/sh\necho "ran in $PWD"\n')
+    exe.chmod(0o755)
+    return exe
+
+
+def test_executable_command_survives_any_path(tmp_path):
+    exe = _script(tmp_path / AWKWARD)
+    command = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe), offline=False).get_command()
+    result = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True)
+    assert result.stdout.strip() == f"ran in {exe.parent}"
+
+
+def _proton_game(tmp_path, monkeypatch, **kwargs):
+    """A Proton config whose umu wrappers just print what they were given."""
+    bin_dir = tmp_path / "bin"
+    for name in (config.UMU_OFFLINE, config.UMU_ONLINE):
+        _script(bin_dir / name, name).write_text(
+            f'#!/bin/sh\necho "{name}|$1|$2|$PWD|$PROTONPATH|$WINEPREFIX|$GAMEID"\n')
+    monkeypatch.setattr(config.shutil, "which", lambda name: str(bin_dir / name / name))
+    proton = _script(tmp_path / "Proton 1", "proton")
+    monkeypatch.setattr(LaunchConfig, "_find_proton_path", lambda self: str(proton))
+    exe = _script(tmp_path / AWKWARD / "bin", "game.exe")
+    prefix = str(tmp_path / "prefix" / AWKWARD)
+    cfg = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe), proton_prefix=prefix,
+                       proton_version="Proton 1", **kwargs)
+    return cfg, exe, proton, prefix
+
+
+def _run(command):
+    return subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True).stdout.strip()
+
+
+def test_proton_runs_through_umu_offline(tmp_path, monkeypatch):
+    """umu gets the Proton build's folder, the prefix and the Steam id; the
+    sandbox gets the game's folder, and runs the exe from its own folder."""
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, steam_app_id=42)
+    folder = str(tmp_path / AWKWARD)
+    assert _run(cfg.get_command(folder)) == (
+        f"{config.UMU_OFFLINE}|{folder}|./game.exe|{exe.parent}|{proton.parent}|{prefix}|umu-42")
+
+
+def test_proton_online_and_without_steam_id(tmp_path, monkeypatch):
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, offline=False)
+    assert _run(cfg.get_command()) == (
+        f"{config.UMU_ONLINE}|{exe.parent}|./game.exe|{exe.parent}|{proton.parent}|{prefix}|umu-0")
+
+
+def test_proton_without_umu_says_so(tmp_path, monkeypatch):
+    cfg, *_ = _proton_game(tmp_path, monkeypatch)
+    monkeypatch.setattr(config.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="umu-launcher"):
+        cfg.get_command()
+
+
+def test_game_folder_of(tmp_path):
+    exe = tmp_path / "drive/20250101 Windows/Game/bin/x64/game.exe"
+    assert config.game_folder_of(exe, [str(tmp_path / "other"), str(tmp_path / "drive/20250101 Windows/Game")]) \
+        == str(tmp_path / "drive/20250101 Windows/Game")
+    steam = tmp_path / "lib/steamapps/common/Game/bin/game.exe"
+    assert config.game_folder_of(steam) == str(tmp_path / "lib/steamapps/common/Game")
+    assert config.game_folder_of(exe) == str(exe.parent)
+
+
+def test_offline_wraps_the_whole_command():
+    command = LaunchConfig(LaunchType.CUSTOM, custom_command="echo 'a b'; echo c").get_command()
+    assert command.startswith("unshare --user --net /bin/sh -c ")
+    inner = subprocess.run(["/bin/sh", "-c", "printf %s " + command.split(" -c ", 1)[1]],
+                           capture_output=True, text=True).stdout
+    assert inner == "echo 'a b'; echo c"
+
+
+def test_saved_whole_and_reloaded(tmp_path, monkeypatch):
+    file = tmp_path / "launch.json"
+    file.write_text(json.dumps({"skeleton": {}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", file)
+    monkeypatch.setattr(config, "_loaded", False)
+    monkeypatch.setattr(config, "_configs", {})
+    monkeypatch.setattr(config, "_raw", {})
+    config.set_config("game", LaunchConfig(LaunchType.STEAM, steam_app_id=7))
+    assert json.loads(file.read_text()) == {"skeleton": {}, "game": {"launch_type": "steam", "steam_app_id": 7}}
+    assert [p.name for p in tmp_path.iterdir()] == ["launch.json"]  # No temp file left
+
+
+def test_default_proton_version_is_the_newest_build(tmp_path):
+    for name in ("GE-Proton9-20", "GE-Proton11-2", "GE-Proton11-12", "not-a-build"):
+        (tmp_path / name).mkdir()
+        if name != "not-a-build":
+            (tmp_path / name / "proton").write_text("")
+    assert config.default_proton_version(tmp_path) == "GE-Proton11-12"
+    assert config.default_proton_version(tmp_path / "missing") is None
+
+
+def test_usable_configs(tmp_path):
+    exe = _script(tmp_path / "game", "game.exe")
+    assert not config.is_usable(None)
+    assert not config.is_usable(LaunchConfig(LaunchType.STEAM, steam_app_id=7))  # Steam client: not any more
+    assert config.is_usable(LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe)))
+    assert not config.is_usable(LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(tmp_path / "gone.exe")))
+    assert config.is_usable(LaunchConfig(LaunchType.CUSTOM, custom_command="true"))
+
+
+def test_guessed_config(tmp_path, monkeypatch):
+    exe = _script(tmp_path / "12 orbits", "12 orbits.exe")
+    monkeypatch.setattr(config, "default_proton_version", lambda: "GE-Proton11-12")
+    monkeypatch.setattr(config, "PROTON_PREFIXES", tmp_path / "prefix")
+    made = config.guessed_config("12 orbits", ["12 orbits"], 529950, [str(exe.parent)], {"steam": {}, "name": {}})
+    assert made == LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=529950, executable_path=str(exe),
+                                proton_prefix=str(tmp_path / "prefix" / "12 orbits"), proton_version="GE-Proton11-12")
+    assert config.guessed_config("x", ["x"], None, [str(tmp_path / "empty")], {"steam": {}, "name": {}}) is None
+    monkeypatch.setattr(config, "default_proton_version", lambda: None)
+    assert config.guessed_config("12 orbits", ["12 orbits"], None, [str(exe.parent)], {"steam": {}, "name": {}}) is None

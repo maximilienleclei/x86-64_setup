@@ -1,0 +1,221 @@
+"""Storage panel + service: copy/move/delete a game between (temporary) locations."""
+
+import os
+import time
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication
+
+from library.registry import Game
+from play import storage
+from play.storage import Location
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def setup(app, tmp_path, monkeypatch):
+    from play import config
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    (a / "Game").mkdir()
+    (a / "Game" / "game.exe").write_bytes(b"x" * 100)
+    locs = [Location("A", "nvme", a, a), Location("B", "hdd", b, b)]
+    monkeypatch.setattr(storage, "locations", lambda platform=None: locs)
+    monkeypatch.setattr(config, "_scanned", {"game": [("19851120 Windows", str(a / "Game"))]})
+    monkeypatch.setattr(config, "_configs", {})
+    monkeypatch.setattr(config, "_loaded", True)
+
+    from ui.interface.storage import StorageService
+    from ui.widget.storage_panel import StoragePanel
+    service = StorageService()
+
+    def rescan():  # Where the game is after a job: from the temp folders
+        config._scanned = {"game": [("19851120 Windows", str(p)) for loc in locs for p in loc.path.iterdir()]}
+    service.set_rescan(rescan)
+    panel = StoragePanel(345)
+    panel.set_service(service)
+    panel.show()
+    game = Game(id=1, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
+    panel.set_game(game)
+    return panel, service, a, b
+
+
+def _wait(app, service, timeout=10):
+    end = time.monotonic() + timeout
+    while (service.job is not None or (service._thread and service._thread.is_alive())) and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    app.processEvents()
+
+
+def _texts(panel):
+    return [b.text() for b in panel._buttons]
+
+
+def _enabled(panel):
+    return [b.isEnabled() for b in panel._buttons]
+
+
+def test_move_with_the_mouse(app, setup):
+    panel, service, a, b = setup
+    assert panel.selected_row() == -1  # No default row
+    assert _enabled(panel) == [False, False, False]
+    panel._select(0)
+    assert _texts(panel) == ["Copy To...", "Move To...", "Delete"]
+    assert _enabled(panel) == [False, False, True]   # Where it already is: no copy/move
+    panel._select(1)                                 # Where it isn't: straight from the only copy
+    assert _enabled(panel) == [True, True, False]
+    panel._buttons[1].click()
+    _wait(app, service)
+    assert (b / "Game" / "game.exe").exists() and not (a / "Game").exists()
+    assert panel._message == ("Moved to B", True)
+    panel._select(1)
+    assert _enabled(panel) == [False, False, True]
+
+
+def test_move_from_several_copies_picks_a_destination(app, setup):
+    panel, service, a, b = setup
+    panel._select(1)
+    panel._buttons[0].click()                        # Copy to B
+    _wait(app, service)
+    assert (a / "Game").exists() and (b / "Game").exists()
+    panel._select(0)
+    assert _enabled(panel) == [False, True, True]    # Move keeps the long way
+    panel._buttons[1].click()
+    assert panel._pick is not None and _texts(panel) == ["Move Here", "Cancel"]
+
+
+def test_delete_needs_confirming(app, setup):
+    panel, service, a, b = setup
+    panel._select(0)
+    delete = panel._buttons[2]
+    delete.click()
+    assert delete.text() == "Confirm Delete" and (a / "Game").exists()
+    delete.click()
+    _wait(app, service)
+    assert not (a / "Game").exists()
+    assert _texts(panel)[0] == "Install"  # Nowhere now
+
+
+def test_controller(app, setup):
+    panel, service, a, b = setup
+    panel.set_focused(True)
+    panel._select(1)
+    panel.activate()                    # Row B -> its buttons
+    assert panel._nav.name == "ACTIONS" and panel._button_index == 0
+    panel.activate()                    # Copy To...: straight away
+    _wait(app, service)
+    assert (a / "Game").exists() and (b / "Game" / "game.exe").exists()
+
+    panel._select(0)
+    assert not panel.nav_up()           # Top row: leave upwards
+    assert panel.back() is False        # On the rows: nothing to back out of
+
+
+def test_job_takes_the_buttons_place(app, setup):
+    from ui.interface.storage import Job
+    panel, service, a, b = setup
+    height = panel.sizeHint().height()
+    service.job = Job(panel.game, "Copying to B", 0.42, "Copying: 42 B / 100 B")
+    panel._show_job()
+    try:
+        assert panel._actions_widget.isHidden() and not panel._job_box.isHidden()
+        assert panel.job_bar.format() == "Copying to B (42%)"
+        assert panel.sizeHint().height() == height  # The panel never grows
+    finally:
+        service.job = None
+    panel._message = ("Copied to B", True)
+    panel._show_job()
+    assert not panel.job_label.isHidden() and panel.cancel_job_btn.isHidden()
+    panel._clear_message()  # (After MESSAGE_MS)
+    assert not panel._actions_widget.isHidden() and panel._job_box.isHidden()
+
+
+def test_deleting_a_bundle_says_how_many_games(app, setup, monkeypatch):
+    """A folder holding several games ("DOOM, DOOM II") is deleted as a whole."""
+    from play import config
+    panel, service, a, b = setup
+    path = str(a / "Game")
+    monkeypatch.setattr(config, "_scanned", {t: [("19851120 Windows", path)] for t in ("game", "game 2", "game 3")})
+    panel.refresh()
+    panel._select(0)
+    delete = panel._buttons[2]
+    delete.click()
+    assert delete.text() == "Delete 3 Games" and (a / "Game").exists()
+    delete.click()
+    _wait(app, service)
+    assert not (a / "Game").exists()
+
+
+def test_unusable_rows_cannot_be_selected(app, setup, monkeypatch):
+    panel, service, a, b = setup
+    monkeypatch.setattr(Location, "usable", property(lambda self: self.name == "A"))
+    panel.refresh()
+    panel._on_cell_clicked(1, 0)
+    assert panel.selected_row() == -1
+    assert not panel.table.item(1, 0).flags() & Qt.ItemFlag.ItemIsSelectable
+    panel.nav_down()
+    assert panel.selected_row() == 0   # The first usable row
+    panel.nav_down()
+    assert panel.selected_row() == 0
+
+
+def test_hover_lights_the_whole_row(app, setup):
+    from ui.theme import DARK_THEME
+    panel, service, a, b = setup
+    t = panel.table
+    old = app.styleSheet()
+    app.setStyleSheet(DARK_THEME)  # The app's theme styles table items: it hid a row colour set on the items
+    panel._select(0)
+    t._set_hover_row(1)
+    app.processEvents()
+    img = t.viewport().grab().toImage()
+    row = {img.pixelColor(t.columnViewportPosition(c) + 1, t.rowViewportPosition(1) + 1).name()
+           for c in range(t.columnCount())}
+    assert row == {"#3e3e3e"}
+    t._set_hover_row(-1)
+    img = t.viewport().grab().toImage()
+    assert img.pixelColor(1, t.rowViewportPosition(1) + 1).name() != "#3e3e3e"
+    app.setStyleSheet(old)
+
+
+def test_real_mouse_hover_and_entering(app, setup):
+    from PyQt6.QtCore import QEvent, QPoint, QPointF
+    from PyQt6.QtGui import QMouseEvent
+    panel, service, a, b = setup
+    t = panel.table
+    assert panel.selected_row() == -1
+    pos = QPoint(10, t.rowViewportPosition(1) + 3)
+    move = QMouseEvent(QEvent.Type.MouseMove, QPointF(pos), t.viewport().mapToGlobal(QPointF(pos)),
+                       Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    app.sendEvent(t.viewport(), move)
+    assert t._hover_row == 1
+    panel.set_focused(True)               # Navigated in: first usable row, no extra press
+    assert panel.selected_row() == 0
+
+
+def test_red_game_has_every_row_greyed_out(app, setup):
+    panel, service, a, b = setup
+    panel.game = Game(id=2, title="StarCraft", normalized_title="starcraft", system="Windows", source="Battle.net")
+    assert [panel._can_use(r) for r in range(2)] == [False, False]
+    panel.game = Game(id=3, title="Game", normalized_title="game", system="Windows", source="Steam (10, user)")
+    assert [panel._can_use(r) for r in range(2)] == [True, True]
+
+
+def test_dropbox_row_greyed_out_unless_the_game_is_there(app, setup):
+    panel, service, a, b = setup
+    locs = [Location("D", "dropbox", a, a), Location("B", "hdd", b, b)]
+    panel._locations = locs
+    panel._build_rows()
+    panel._copies = {}
+    assert [panel._can_use(r) for r in range(2)] == [False, True]
+    panel._copies = {0: a / "Game"}
+    assert [panel._can_use(r) for r in range(2)] == [True, True]

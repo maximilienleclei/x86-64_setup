@@ -1,0 +1,642 @@
+[
+  {
+    "title": "Tom Clancy's Rainbow Six\u00ae Siege X",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Eternal Return",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "STALCRAFT: X",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "SCP: Secret Laboratory",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "SMITE 2",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Sky: Children of the Light",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Age of Empires III: Definitive Edition",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "IdleOn",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Highguard",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "MARVEL SNAP",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Muck",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Ultimate Custom Night",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Rec Room",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "EVE Online",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Crossout",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "One-armed cook",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "PROJECT: PLAYTIME",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Banana",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Predecessor",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "AdVenture Capitalist",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Doki Doki Literature Club!",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Crab Game",
+    "curr_rank": -1,
+    "prev_rank": -1
+  },
+  {
+    "title": "Spiral Knights",
+    "curr_rank": -1,
+    "prev_rank": 95
+  },
+  {
+    "title": "Rogue Company",
+    "curr_rank": -1,
+    "prev_rank": 96
+  },
+  {
+    "title": "Blue Protocol: Star Resonance",
+    "curr_rank": -1,
+    "prev_rank": 97
+  },
+  {
+    "title": "Omega Strikers",
+    "curr_rank": -1,
+    "prev_rank": 98
+  },
+  {
+    "title": "A Date with Death",
+    "curr_rank": -1,
+    "prev_rank": 99
+  },
+  {
+    "title": "APB Reloaded",
+    "curr_rank": -1,
+    "prev_rank": 100
+  },
+  {
+    "title": "Counter-Strike 2",
+    "curr_rank": 1,
+    "prev_rank": -1
+  },
+  {
+    "title": "PUBG: BATTLEGROUNDS",
+    "curr_rank": 2,
+    "prev_rank": -1
+  },
+  {
+    "title": "Dota 2",
+    "curr_rank": 3,
+    "prev_rank": 1
+  },
+  {
+    "title": "AION 2",
+    "curr_rank": 4,
+    "prev_rank": 2
+  },
+  {
+    "title": "Call of Duty\u00ae: Warzone\u2122",
+    "curr_rank": 5,
+    "prev_rank": 3
+  },
+  {
+    "title": "Apex Legends\u2122",
+    "curr_rank": 6,
+    "prev_rank": 4
+  },
+  {
+    "title": "Warframe",
+    "curr_rank": 7,
+    "prev_rank": 5
+  },
+  {
+    "title": "Delta Force",
+    "curr_rank": 8,
+    "prev_rank": 6
+  },
+  {
+    "title": "War Thunder",
+    "curr_rank": 9,
+    "prev_rank": 7
+  },
+  {
+    "title": "Aniimo",
+    "curr_rank": 10,
+    "prev_rank": 8
+  },
+  {
+    "title": "Yu-Gi-Oh! Master Duel",
+    "curr_rank": 11,
+    "prev_rank": 9
+  },
+  {
+    "title": "Overwatch\u00ae",
+    "curr_rank": 12,
+    "prev_rank": 10
+  },
+  {
+    "title": "Tom Clancy's Rainbow Six Siege",
+    "curr_rank": 13,
+    "prev_rank": 13
+  },
+  {
+    "title": "Marvel Rivals",
+    "curr_rank": 14,
+    "prev_rank": 11
+  },
+  {
+    "title": "Limbus Company",
+    "curr_rank": 15,
+    "prev_rank": 12
+  },
+  {
+    "title": "VRChat",
+    "curr_rank": 16,
+    "prev_rank": 13
+  },
+  {
+    "title": "NARAKA: BLADEPOINT",
+    "curr_rank": 17,
+    "prev_rank": 14
+  },
+  {
+    "title": "Team Fortress 2",
+    "curr_rank": 18,
+    "prev_rank": 15
+  },
+  {
+    "title": "eFootball\u2122",
+    "curr_rank": 19,
+    "prev_rank": 16
+  },
+  {
+    "title": "Bongo Cat",
+    "curr_rank": 20,
+    "prev_rank": 17
+  },
+  {
+    "title": "The Sims\u2122 4",
+    "curr_rank": 21,
+    "prev_rank": 18
+  },
+  {
+    "title": "Wuthering Waves",
+    "curr_rank": 22,
+    "prev_rank": 19
+  },
+  {
+    "title": "THE FINALS",
+    "curr_rank": 23,
+    "prev_rank": 20
+  },
+  {
+    "title": "Arena Breakout: Infinite",
+    "curr_rank": 24,
+    "prev_rank": 21
+  },
+  {
+    "title": "Destiny 2",
+    "curr_rank": 25,
+    "prev_rank": 22
+  },
+  {
+    "title": "Brawlhalla",
+    "curr_rank": 26,
+    "prev_rank": 23
+  },
+  {
+    "title": "Aimlabs",
+    "curr_rank": 27,
+    "prev_rank": 24
+  },
+  {
+    "title": "Once Human",
+    "curr_rank": 28,
+    "prev_rank": 25
+  },
+  {
+    "title": "Umamusume: Pretty Derby",
+    "curr_rank": 29,
+    "prev_rank": 26
+  },
+  {
+    "title": "Magic: The Gathering Arena",
+    "curr_rank": 30,
+    "prev_rank": 27
+  },
+  {
+    "title": "World of Warships",
+    "curr_rank": 31,
+    "prev_rank": 28
+  },
+  {
+    "title": "Where Winds Meet",
+    "curr_rank": 32,
+    "prev_rank": 29
+  },
+  {
+    "title": "STALZONE",
+    "curr_rank": 33,
+    "prev_rank": 30
+  },
+  {
+    "title": "MapleStory",
+    "curr_rank": 34,
+    "prev_rank": 31
+  },
+  {
+    "title": "skate.",
+    "curr_rank": 35,
+    "prev_rank": 32
+  },
+  {
+    "title": "MY HERO ULTRA RUMBLE",
+    "curr_rank": 36,
+    "prev_rank": 33
+  },
+  {
+    "title": "Supermarket Together",
+    "curr_rank": 37,
+    "prev_rank": 34
+  },
+  {
+    "title": "World of Tanks Blitz",
+    "curr_rank": 38,
+    "prev_rank": 35
+  },
+  {
+    "title": "KARDS - The WW2 Card Game",
+    "curr_rank": 39,
+    "prev_rank": 36
+  },
+  {
+    "title": "World of Tanks",
+    "curr_rank": 40,
+    "prev_rank": 37
+  },
+  {
+    "title": "Stumble Guys",
+    "curr_rank": 41,
+    "prev_rank": 38
+  },
+  {
+    "title": "The First Descendant",
+    "curr_rank": 42,
+    "prev_rank": 39
+  },
+  {
+    "title": "Goose Goose Duck",
+    "curr_rank": 43,
+    "prev_rank": 40
+  },
+  {
+    "title": "Enlisted",
+    "curr_rank": 44,
+    "prev_rank": 41
+  },
+  {
+    "title": "Cell to Singularity - Evolution Never Ends",
+    "curr_rank": 45,
+    "prev_rank": 42
+  },
+  {
+    "title": "Albion Online",
+    "curr_rank": 46,
+    "prev_rank": 43
+  },
+  {
+    "title": "My Singing Monsters",
+    "curr_rank": 47,
+    "prev_rank": 44
+  },
+  {
+    "title": "Path of Exile",
+    "curr_rank": 48,
+    "prev_rank": 45
+  },
+  {
+    "title": "Fallout Shelter",
+    "curr_rank": 49,
+    "prev_rank": 46
+  },
+  {
+    "title": "IdleOn - The Incremental MMO",
+    "curr_rank": 50,
+    "prev_rank": 47
+  },
+  {
+    "title": "Palia",
+    "curr_rank": 51,
+    "prev_rank": 48
+  },
+  {
+    "title": "Fishing Planet",
+    "curr_rank": 52,
+    "prev_rank": 49
+  },
+  {
+    "title": "Unturned",
+    "curr_rank": 53,
+    "prev_rank": 50
+  },
+  {
+    "title": "RISK: Global Domination",
+    "curr_rank": 54,
+    "prev_rank": 51
+  },
+  {
+    "title": "Guild Wars 2\u00ae",
+    "curr_rank": 55,
+    "prev_rank": 52
+  },
+  {
+    "title": "STAR WARS\u2122: The Old Republic\u2122",
+    "curr_rank": 56,
+    "prev_rank": 53
+  },
+  {
+    "title": "Crush Crush",
+    "curr_rank": 57,
+    "prev_rank": 54
+  },
+  {
+    "title": "Combat Master: Season 5",
+    "curr_rank": 58,
+    "prev_rank": 55
+  },
+  {
+    "title": "War Robots",
+    "curr_rank": 59,
+    "prev_rank": 56
+  },
+  {
+    "title": "Yu-Gi-Oh! Duel Links",
+    "curr_rank": 60,
+    "prev_rank": 57
+  },
+  {
+    "title": "Lost Ark",
+    "curr_rank": 61,
+    "prev_rank": 58
+  },
+  {
+    "title": "One-armed robber",
+    "curr_rank": 62,
+    "prev_rank": 59
+  },
+  {
+    "title": "Dark and Darker",
+    "curr_rank": 63,
+    "prev_rank": 60
+  },
+  {
+    "title": "Pixel Gun 3D: PC Edition",
+    "curr_rank": 64,
+    "prev_rank": 61
+  },
+  {
+    "title": "Star Trek Online",
+    "curr_rank": 65,
+    "prev_rank": 62
+  },
+  {
+    "title": "Strinova",
+    "curr_rank": 66,
+    "prev_rank": 63
+  },
+  {
+    "title": "RaceRoom Racing Experience",
+    "curr_rank": 67,
+    "prev_rank": 64
+  },
+  {
+    "title": "Halo Infinite",
+    "curr_rank": 68,
+    "prev_rank": 65
+  },
+  {
+    "title": "Crossout Remastered",
+    "curr_rank": 69,
+    "prev_rank": 66
+  },
+  {
+    "title": "RuneScape \u00ae",
+    "curr_rank": 70,
+    "prev_rank": 67
+  },
+  {
+    "title": "Throne and Liberty",
+    "curr_rank": 71,
+    "prev_rank": -1
+  },
+  {
+    "title": "Business Tour - Board Game with Online Multiplayer",
+    "curr_rank": 72,
+    "prev_rank": 68
+  },
+  {
+    "title": "DCS World Steam Edition",
+    "curr_rank": 73,
+    "prev_rank": 69
+  },
+  {
+    "title": "Paladins\u00ae",
+    "curr_rank": 74,
+    "prev_rank": 70
+  },
+  {
+    "title": "SMITE\u00ae",
+    "curr_rank": 75,
+    "prev_rank": 71
+  },
+  {
+    "title": "Crusader Kings II",
+    "curr_rank": 76,
+    "prev_rank": 72
+  },
+  {
+    "title": "FPS Chess",
+    "curr_rank": 77,
+    "prev_rank": 73
+  },
+  {
+    "title": "Realm of the Mad God Exalt",
+    "curr_rank": 78,
+    "prev_rank": 74
+  },
+  {
+    "title": "Super Animal Royale",
+    "curr_rank": 79,
+    "prev_rank": 75
+  },
+  {
+    "title": "Mecha BREAK",
+    "curr_rank": 80,
+    "prev_rank": 76
+  },
+  {
+    "title": "Clicker Heroes",
+    "curr_rank": 81,
+    "prev_rank": 77
+  },
+  {
+    "title": "FragPunk",
+    "curr_rank": 82,
+    "prev_rank": 78
+  },
+  {
+    "title": "DC Universe\u2122 Online",
+    "curr_rank": 83,
+    "prev_rank": 79
+  },
+  {
+    "title": "Old School RuneScape",
+    "curr_rank": 84,
+    "prev_rank": 80
+  },
+  {
+    "title": "NGU IDLE",
+    "curr_rank": 85,
+    "prev_rank": 81
+  },
+  {
+    "title": "Super Auto Pets",
+    "curr_rank": 86,
+    "prev_rank": 82
+  },
+  {
+    "title": "The Lord of the Rings Online\u2122",
+    "curr_rank": 87,
+    "prev_rank": 83
+  },
+  {
+    "title": "Bloons TD Battles 2",
+    "curr_rank": 88,
+    "prev_rank": 84
+  },
+  {
+    "title": "Dead Frontier 2",
+    "curr_rank": 89,
+    "prev_rank": 85
+  },
+  {
+    "title": "Phantasy Star Online 2 New Genesis",
+    "curr_rank": 90,
+    "prev_rank": 86
+  },
+  {
+    "title": "Farlight 84",
+    "curr_rank": 91,
+    "prev_rank": 87
+  },
+  {
+    "title": "Leaf Blower Revolution - Idle Game",
+    "curr_rank": 92,
+    "prev_rank": 88
+  },
+  {
+    "title": "PlanetSide 2",
+    "curr_rank": 93,
+    "prev_rank": 89
+  },
+  {
+    "title": "Neverwinter",
+    "curr_rank": 94,
+    "prev_rank": 90
+  },
+  {
+    "title": "Trove",
+    "curr_rank": 95,
+    "prev_rank": 91
+  },
+  {
+    "title": "Bloons TD Battles",
+    "curr_rank": 96,
+    "prev_rank": 92
+  },
+  {
+    "title": "MechWarrior Online\u2122 Legends",
+    "curr_rank": 97,
+    "prev_rank": 93
+  },
+  {
+    "title": "Totally Accurate Battlegrounds",
+    "curr_rank": 98,
+    "prev_rank": 98
+  },
+  {
+    "title": "Black Squad",
+    "curr_rank": 99,
+    "prev_rank": 94
+  },
+  {
+    "title": "Rhythm Doctor",
+    "curr_rank": 100,
+    "prev_rank": 100
+  }
+]
