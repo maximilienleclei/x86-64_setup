@@ -13,9 +13,20 @@ _MAX_AGE = 30 * 24 * 60 * 60
 logger = logging.getLogger(__name__)
 
 
+def _renamed_state(cache: Path, name: str) -> Path:
+    """The cache's state file x86-64-setup-<name>; one written before the repo's
+    rename (arch-setup-<name>) is renamed first, so the cache is still a hit.
+    (Remove once every machine has built after the rename.)"""
+    state = cache / f"x86-64-setup-{name}"
+    old = cache / f"arch-setup-{name}"
+    if not state.exists() and old.exists():
+        old.replace(state)
+    return state
+
+
 def _cached_paths(cache: Path, now: float) -> list[Path] | None:
     try:
-        state = json.loads((cache / "arch-setup-monthly.json").read_text())
+        state = json.loads(_renamed_state(cache, "monthly.json").read_text())
         age = now - state["checked_at"]
         if not 0 <= age < _MAX_AGE:
             return None
@@ -71,6 +82,6 @@ def install_azahar(username: str, paru_install) -> None:
         packages[package] = candidates[0].name
 
     state = {"checked_at": time.time(), "packages": packages}
-    temporary = cache / "arch-setup-monthly.json.tmp"
+    temporary = cache / "x86-64-setup-monthly.json.tmp"
     temporary.write_text(json.dumps(state) + "\n")
-    temporary.replace(cache / "arch-setup-monthly.json")
+    temporary.replace(cache / "x86-64-setup-monthly.json")

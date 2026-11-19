@@ -33,7 +33,7 @@ class PackageInstallTests(unittest.TestCase):
     def test_makepkg_retries_every_download_error(self) -> None:
         with fake_build() as build:
             h_install_packages._install_makepkg_download_retry()
-            path = build.path("/etc/makepkg.conf.d/arch-setup-download-retry.conf")
+            path = build.path("/etc/makepkg.conf.d/x86-64-setup-download-retry.conf")
             result = subprocess.run(
                 ["bash", "-c", 'source "$1"; printf "%s\\n" "${DLAGENTS[@]}"', "bash", str(path)],
                 check=True, capture_output=True, text=True,
@@ -206,16 +206,16 @@ class PackageInstallTests(unittest.TestCase):
             ):
                 h_install_packages._install_qca_openssl_compatibility_package("max")
 
-            target = build_root / "var/tmp/arch-setup-qca-qt6"
+            target = build_root / "var/tmp/x86-64-setup-qca-qt6"
             self.assertEqual((target / "PKGBUILD").read_text(), "pkgname=qca-qt6\n")
-            chroot.assert_any_call("chown -R max:max /var/tmp/arch-setup-qca-qt6")
+            chroot.assert_any_call("chown -R max:max /var/tmp/x86-64-setup-qca-qt6")
             chroot.assert_any_call(
                 "sh -c 'pacman -U --noconfirm "
-                "/var/tmp/arch-setup-qca-qt6/qca-qt6-*.pkg.tar.zst'"
+                "/var/tmp/x86-64-setup-qca-qt6/qca-qt6-*.pkg.tar.zst'"
             )
             rmtree.assert_called_once_with(target, ignore_errors=True)
             chroot_user.assert_called_once_with(
-                "cd /var/tmp/arch-setup-qca-qt6 && "
+                "cd /var/tmp/x86-64-setup-qca-qt6 && "
                 "makepkg --cleanbuild --syncdeps --noconfirm",
                 "max",
             )
@@ -236,13 +236,13 @@ class PackageInstallTests(unittest.TestCase):
         patch_text = (
             package_dir / "plasma-nm-ignore-dummy-killswitch.patch"
         ).read_text()
-        hook_text = (package_dir / "90-arch-setup-plasma-nm.hook").read_text()
+        hook_text = (package_dir / "90-x86-64-setup-plasma-nm.hook").read_text()
         pkgbuild = (package_dir / "PKGBUILD.in").read_text()
 
         self.assertIn("NetworkManager::Device::Dummy", patch_text)
         self.assertIn("NetworkManager::ActiveConnection::Activated", patch_text)
         self.assertIn("Target = plasma-nm", hook_text)
-        self.assertIn("arch-setup-patch-plasma-nm --hook", hook_text)
+        self.assertIn("x86-64-setup-patch-plasma-nm --hook", hook_text)
         self.assertIn("@SOURCE_SHA256@", pkgbuild)
         self.assertIn("-DBUILD_OPENCONNECT=OFF", pkgbuild)
 
@@ -253,9 +253,9 @@ class PackageInstallTests(unittest.TestCase):
             source.mkdir()
             for name in (
                 "PKGBUILD.in",
-                "arch-setup-patch-plasma-nm",
+                "x86-64-setup-patch-plasma-nm",
                 "plasma-nm-ignore-dummy-killswitch.patch",
-                "90-arch-setup-plasma-nm.hook",
+                "90-x86-64-setup-plasma-nm.hook",
             ):
                 (source / name).write_text(name)
             build_root = root / "build"
@@ -274,20 +274,20 @@ class PackageInstallTests(unittest.TestCase):
                 )
 
             self.assertEqual(
-                (build_root / "usr/share/arch-setup/plasma-nm/PKGBUILD.in").read_text(),
+                (build_root / "usr/share/x86-64-setup/plasma-nm/PKGBUILD.in").read_text(),
                 "PKGBUILD.in",
             )
             self.assertEqual(
-                (build_root / "etc/arch-setup/plasma-nm.conf").read_text(),
+                (build_root / "etc/x86-64-setup/plasma-nm.conf").read_text(),
                 "BUILD_USER=max\n",
             )
             self.assertEqual(
-                (build_root / "usr/local/sbin/arch-setup-patch-plasma-nm").read_text(),
-                "arch-setup-patch-plasma-nm",
+                (build_root / "usr/local/sbin/x86-64-setup-patch-plasma-nm").read_text(),
+                "x86-64-setup-patch-plasma-nm",
             )
             self.assertEqual(
                 (
-                    build_root / "usr/local/sbin/arch-setup-patch-plasma-nm"
+                    build_root / "usr/local/sbin/x86-64-setup-patch-plasma-nm"
                 ).stat().st_mode
                 & 0o777,
                 0o755,
@@ -296,14 +296,14 @@ class PackageInstallTests(unittest.TestCase):
                 "pacman -S --needed --noconfirm extra-cmake-modules"
             )
             chroot.assert_any_call(
-                "/usr/local/sbin/arch-setup-patch-plasma-nm --initial"
+                "/usr/local/sbin/x86-64-setup-patch-plasma-nm --initial"
             )
 
     def test_kio_capacity_bar_patch_and_upgrade_hook_are_setup_assets(self) -> None:
         package_dir = Path(__file__).parent.parent / "package/kio"
         patch_text = (package_dir / "kio-capacitybar-blue.patch").read_text()
-        hook_text = (package_dir / "90-arch-setup-kio.hook").read_text()
-        helper_text = (package_dir / "arch-setup-patch-kio").read_text()
+        hook_text = (package_dir / "90-x86-64-setup-kio.hook").read_text()
+        helper_text = (package_dir / "x86-64-setup-patch-kio").read_text()
         pkgbuild = (package_dir / "PKGBUILD.in").read_text()
 
         self.assertIn("QPalette::HighlightedText", patch_text)
@@ -312,7 +312,7 @@ class PackageInstallTests(unittest.TestCase):
             patch_text,
         )
         self.assertIn("Target = kio", hook_text)
-        self.assertIn("arch-setup-patch-kio --hook", hook_text)
+        self.assertIn("x86-64-setup-patch-kio --hook", hook_text)
         self.assertIn("plasma-xdg-desktop-portal-kde.service", helper_text)
         self.assertIn("systemctl --user restart", helper_text)
         self.assertIn("@KDE_DIRVER@", pkgbuild)
@@ -325,9 +325,9 @@ class PackageInstallTests(unittest.TestCase):
             source.mkdir()
             for name in (
                 "PKGBUILD.in",
-                "arch-setup-patch-kio",
+                "x86-64-setup-patch-kio",
                 "kio-capacitybar-blue.patch",
-                "90-arch-setup-kio.hook",
+                "90-x86-64-setup-kio.hook",
             ):
                 (source / name).write_text(name)
             build_root = root / "build"
@@ -346,19 +346,19 @@ class PackageInstallTests(unittest.TestCase):
                 )
 
             self.assertEqual(
-                (build_root / "usr/share/arch-setup/kio/PKGBUILD.in").read_text(),
+                (build_root / "usr/share/x86-64-setup/kio/PKGBUILD.in").read_text(),
                 "PKGBUILD.in",
             )
             self.assertEqual(
-                (build_root / "etc/arch-setup/kio.conf").read_text(),
+                (build_root / "etc/x86-64-setup/kio.conf").read_text(),
                 "BUILD_USER=max\n",
             )
             self.assertEqual(
-                (build_root / "usr/local/sbin/arch-setup-patch-kio").read_text(),
-                "arch-setup-patch-kio",
+                (build_root / "usr/local/sbin/x86-64-setup-patch-kio").read_text(),
+                "x86-64-setup-patch-kio",
             )
             self.assertEqual(
-                (build_root / "usr/local/sbin/arch-setup-patch-kio").stat().st_mode
+                (build_root / "usr/local/sbin/x86-64-setup-patch-kio").stat().st_mode
                 & 0o777,
                 0o755,
             )
@@ -366,16 +366,16 @@ class PackageInstallTests(unittest.TestCase):
                 "pacman -S --needed --noconfirm "
                 "doxygen extra-cmake-modules kdoctools qt6-tools"
             )
-            chroot.assert_any_call("/usr/local/sbin/arch-setup-patch-kio --initial")
+            chroot.assert_any_call("/usr/local/sbin/x86-64-setup-patch-kio --initial")
 
     def test_envcan_patch_and_upgrade_hook_are_setup_assets(self) -> None:
         package_dir = Path(__file__).parent.parent / "package/kdeplasma-addons"
         patch_text = (package_dir / "envcan-weather-crash-guard.patch").read_text()
         hook_text = (
-            package_dir / "90-arch-setup-kdeplasma-addons.hook"
+            package_dir / "90-x86-64-setup-kdeplasma-addons.hook"
         ).read_text()
         helper_text = (
-            package_dir / "arch-setup-patch-kdeplasma-addons"
+            package_dir / "x86-64-setup-patch-kdeplasma-addons"
         ).read_text()
         pkgbuild = (package_dir / "PKGBUILD.in").read_text()
 
@@ -384,7 +384,7 @@ class PackageInstallTests(unittest.TestCase):
         self.assertIn("target_compile_options(envcan PRIVATE -fexceptions)", patch_text)
         self.assertIn("Target = kdeplasma-addons", hook_text)
         self.assertIn(
-            "arch-setup-patch-kdeplasma-addons --hook",
+            "x86-64-setup-patch-kdeplasma-addons --hook",
             hook_text,
         )
         self.assertIn("plasma-plasmashell.service", helper_text)
@@ -399,9 +399,9 @@ class PackageInstallTests(unittest.TestCase):
             source.mkdir()
             for name in (
                 "PKGBUILD.in",
-                "arch-setup-patch-kdeplasma-addons",
+                "x86-64-setup-patch-kdeplasma-addons",
                 "envcan-weather-crash-guard.patch",
-                "90-arch-setup-kdeplasma-addons.hook",
+                "90-x86-64-setup-kdeplasma-addons.hook",
             ):
                 (source / name).write_text(name)
             build_root = root / "build"
@@ -422,42 +422,42 @@ class PackageInstallTests(unittest.TestCase):
             self.assertEqual(
                 (
                     build_root
-                    / "usr/share/arch-setup/kdeplasma-addons/PKGBUILD.in"
+                    / "usr/share/x86-64-setup/kdeplasma-addons/PKGBUILD.in"
                 ).read_text(),
                 "PKGBUILD.in",
             )
             self.assertEqual(
                 (
                     build_root
-                    / "etc/arch-setup/kdeplasma-addons.conf"
+                    / "etc/x86-64-setup/kdeplasma-addons.conf"
                 ).read_text(),
                 "BUILD_USER=max\n",
             )
             helper = (
                 build_root
-                / "usr/local/sbin/arch-setup-patch-kdeplasma-addons"
+                / "usr/local/sbin/x86-64-setup-patch-kdeplasma-addons"
             )
-            self.assertEqual(helper.read_text(), "arch-setup-patch-kdeplasma-addons")
+            self.assertEqual(helper.read_text(), "x86-64-setup-patch-kdeplasma-addons")
             self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
             chroot.assert_any_call(
                 "pacman -S --needed --noconfirm "
                 "corrosion extra-cmake-modules networkmanager-qt qt6-webengine"
             )
             chroot.assert_any_call(
-                "/usr/local/sbin/arch-setup-patch-kdeplasma-addons --initial"
+                "/usr/local/sbin/x86-64-setup-patch-kdeplasma-addons --initial"
             )
 
     def test_kwin_patch_and_upgrade_hook_are_setup_assets(self) -> None:
         package_dir = Path(__file__).parent.parent / "package/kwin"
         patch_text = (package_dir / "kwin-tablet-startup-crash.patch").read_text()
-        hook_text = (package_dir / "90-arch-setup-kwin.hook").read_text()
-        helper_text = (package_dir / "arch-setup-patch-kwin").read_text()
+        hook_text = (package_dir / "90-x86-64-setup-kwin.hook").read_text()
+        helper_text = (package_dir / "x86-64-setup-patch-kwin").read_text()
         pkgbuild = (package_dir / "PKGBUILD.in").read_text()
 
         self.assertIn("+    if (!workspace()) {", patch_text)
         self.assertIn("+        if (!activeOutput) {", patch_text)
         self.assertIn("Target = kwin", hook_text)
-        self.assertIn("arch-setup-patch-kwin --hook", hook_text)
+        self.assertIn("x86-64-setup-patch-kwin --hook", hook_text)
         # Restarting the compositor from the hook would end the session.
         self.assertNotIn("systemctl", helper_text)
         self.assertIn("plasma-wayland-protocols", pkgbuild)

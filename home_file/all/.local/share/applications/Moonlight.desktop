@@ -2,7 +2,7 @@
 Type=Application
 Name=Moonlight
 Comment=Stream games and other applications from another PC running Sunshine or GeForce Experience
-Exec=/usr/local/bin/arch-setup-moonlight
+Exec=/usr/local/bin/x86-64-setup-moonlight
 Icon=moonlight
 Terminal=false
 Categories=Qt;Game;Network;RemoteAccess;

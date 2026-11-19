@@ -91,7 +91,7 @@ class LiveNetworkTests(unittest.TestCase):
                 "ifname",
                 "wlp1s0",
                 "name",
-                "arch-setup-live-wlp1s0",
+                "x86-64-setup-live-wlp1s0",
             ],
         )
 

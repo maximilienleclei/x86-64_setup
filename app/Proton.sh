@@ -4,13 +4,13 @@ set -euo pipefail
 
 # Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
 # shellcheck source=app/lib/sandbox.sh
-source /usr/local/lib/arch-setup/sandbox.sh
+source /usr/local/lib/x86-64-setup/sandbox.sh
 
 # Windows games through Proton, without the Steam client: umu-launcher runs
 # Proton inside the Steam Linux Runtime (it downloads the runtime itself).
 #
-#   arch-setup-umu        <game folder> <program> [args...]   no network
-#   arch-setup-umu-online <game folder> <program> [args...]   with network
+#   x86-64-setup-umu        <game folder> <program> [args...]   no network
+#   x86-64-setup-umu-online <game folder> <program> [args...]   with network
 #
 # The game folder is the only part of the real home the game sees, read-write
 # (games write settings and saves next to themselves). Everything else of
@@ -21,11 +21,11 @@ source /usr/local/lib/arch-setup/sandbox.sh
 #   /home/max/app/Proton/.local/share/umu  the runtime (umu's own)
 # The Digital Play Interface starts games this way (play/config.py).
 case "$(basename "$0")" in
-  arch-setup-umu)        network_args=(--unshare-net) ;;
-  arch-setup-umu-online) network_args=() ;;
+  x86-64-setup-umu)        network_args=(--unshare-net) ;;
+  x86-64-setup-umu-online) network_args=() ;;
   *)
     echo "Proton.sh must be started through one of its installed names," >&2
-    echo "for example /usr/local/bin/arch-setup-umu." >&2
+    echo "for example /usr/local/bin/x86-64-setup-umu." >&2
     exit 1
     ;;
 esac

@@ -32,7 +32,7 @@ Environment=XDG_DATA_HOME=/home/{username}/app/Dropbox/.local/share
 Environment=XDG_CACHE_HOME=/home/{username}/app/Dropbox/.cache
 Environment=XDG_STATE_HOME=/home/{username}/app/Dropbox/.local/state
 Environment=XDG_CURRENT_DESKTOP=X-Generic
-Environment=BROWSER=/usr/local/bin/arch-setup-dropbox-browser
+Environment=BROWSER=/usr/local/bin/x86-64-setup-dropbox-browser
 ExecStart=/usr/local/bin/dropbox
 ExecReload=/bin/kill -HUP $MAINPID
 KillMode=control-group
@@ -70,7 +70,7 @@ def _setup_dropbox_browser_handler(username: str) -> None:
     desktop_content = """[Desktop Entry]
 Type=Application
 Name=Brave
-Exec=/usr/local/bin/arch-setup-dropbox-browser %U
+Exec=/usr/local/bin/x86-64-setup-dropbox-browser %U
 Terminal=false
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 """

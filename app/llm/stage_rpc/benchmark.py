@@ -18,7 +18,7 @@ spec.loader.exec_module(probe)
 def runtime():
     pid=subprocess.check_output(['systemctl','--user','show',probe.SERVER_UNIT,
         '-p','MainPID','--value'],text=True).strip()
-    if probe.SERVER_UNIT == 'arch-setup-llm-server.service':
+    if probe.SERVER_UNIT == 'x86-64-setup-llm-server.service':
         pid=str(json.loads(Path('/home/max/app/llm/server-process.json').read_text())['pid'])
     proc=Path('/proc')/pid
     args=proc.joinpath('cmdline').read_bytes().decode().strip('\0').split('\0')

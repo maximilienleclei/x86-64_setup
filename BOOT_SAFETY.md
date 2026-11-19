@@ -66,14 +66,14 @@ hook (`config/initcpio/impermanence/hook`) reads. The hook accepts only
 1. Reboot and choose **Arch (previous build)** in the boot menu (it is shown
    for 10 seconds). The system that comes up is the one from before the
    update; persisted data (`~/app`, `~/cloud`, ...) is the same as always.
-2. Run `sudo arch-setup-failed-boot`. It lists and prepares the evidence:
+2. Run `sudo x86-64-setup-failed-boot`. It lists and prepares the evidence:
 
    | Evidence | Where | Covers |
    | --- | --- | --- |
    | Journal of the failed boot | `journalctl -b -1` | everything after the persisted directories were mounted: services, SDDM, Plasma |
    | Initramfs log | `/var/log/boot/boot-<id>.initramfs*.log` | LUKS, Btrfs, restoring the root |
    | The same, on the ESP | `/boot/EFI/ARCH-BOOTLOG/` | boots that never unlocked the disk |
-   | Root of the failed boot | `/run/arch-setup/failed-root` (subvolume `@failed`, mounted read-only by the command) | files outside persisted directories: `/var/log`, SDDM logs in the home directory, core dumps, the generated `/etc` |
+   | Root of the failed boot | `/run/x86-64-setup/failed-root` (subvolume `@failed`, mounted read-only by the command) | files outside persisted directories: `/var/log`, SDDM logs in the home directory, core dumps, the generated `/etc` |
    | Build log | `/var/log/boot/arch-setup/` | what the build did |
 
    `@failed` exists because the hook, when it starts the previous build,
@@ -89,8 +89,8 @@ hook (`config/initcpio/impermanence/hook`) reads. The hook accepts only
 Without the helper (for example on a previous build that predates it):
 
 ```
-sudo mkdir -p /run/arch-setup/failed-root
-sudo mount -o ro,subvol=@failed /dev/mapper/root /run/arch-setup/failed-root
+sudo mkdir -p /run/x86-64-setup/failed-root
+sudo mount -o ro,subvol=@failed /dev/mapper/root /run/x86-64-setup/failed-root
 ```
 
 ## The disk does not accept the password
@@ -105,7 +105,7 @@ At the boot prompt, try the old password, then the new one. Avoid the numpad
 (the desktop layout changes it; the boot prompt does not). Once booted:
 
 ```
-journalctl -t arch-setup | grep -i 'disk password'     # what the build did
+journalctl -t x86-64-setup | grep -i 'disk password'     # what the build did
 sudo ls /var/lib/arch-setup-disk-password/              # header-*.img backups
 sudo cryptsetup luksHeaderRestore /dev/<partition> \
     --header-backup-file /var/lib/arch-setup-disk-password/header-<date>.img

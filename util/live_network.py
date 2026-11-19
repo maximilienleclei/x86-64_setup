@@ -19,7 +19,7 @@ _NETWORK_TEST_URLS = (
     "https://archlinux.org/",
 )
 _RTW89_BAD_FIRMWARE = Path("/lib/firmware/rtw89/rtw8852c_fw-1.bin.zst")
-_NETWORKMANAGER_CONNECTION_PREFIX = "arch-setup-live-"
+_NETWORKMANAGER_CONNECTION_PREFIX = "x86-64-setup-live-"
 
 
 def _run_quiet(command: Sequence[str]) -> subprocess.CompletedProcess[str]:

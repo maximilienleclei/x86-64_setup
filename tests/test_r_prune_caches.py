@@ -69,7 +69,7 @@ class AurCheckoutPruneTests(unittest.TestCase):
             }
             for name in files:
                 (checkout / name).write_text(name)
-            (checkout / "arch-setup-proton-ge-custom-bin.json").write_text(
+            (checkout / "x86-64-setup-proton-ge-custom-bin.json").write_text(
                 json.dumps({"archive": "proton-ge-custom-bin-1:10.0-1-x86_64.pkg.tar.zst"})
             )
 
@@ -82,7 +82,7 @@ class AurCheckoutPruneTests(unittest.TestCase):
             for name, kept in files.items():
                 with self.subTest(name=name):
                     self.assertEqual((checkout / name).exists(), kept)
-            self.assertTrue((checkout / "arch-setup-proton-ge-custom-bin.json").exists())
+            self.assertTrue((checkout / "x86-64-setup-proton-ge-custom-bin.json").exists())
             self.assertTrue((checkout / "vcs-mirror").is_dir())
             self.assertFalse((checkout / "src").exists())
 
@@ -93,7 +93,7 @@ class AurCheckoutPruneTests(unittest.TestCase):
             (checkout / ".SRCINFO").write_text("pkgbase = azahar-git\n")
             archive = "azahar-git-2.0.r1-1-x86_64.pkg.tar.zst"
             (checkout / archive).write_text("archive")
-            (checkout / "arch-setup-monthly.json").write_text(
+            (checkout / "x86-64-setup-monthly.json").write_text(
                 json.dumps({"checked_at": 0, "packages": {"azahar-git": archive}})
             )
             with (
@@ -126,3 +126,18 @@ class BestEffortTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StateFileRenameTests(unittest.TestCase):
+    def test_state_written_before_the_rename_is_still_a_hit(self) -> None:
+        import importlib
+        import tempfile
+        from pathlib import Path
+        for module, name in (("step.hb_aur_cache", "cemu-bin.json"), ("step.ha_azahar_cache", "monthly.json")):
+            with self.subTest(module=module), tempfile.TemporaryDirectory() as directory:
+                cache = Path(directory)
+                (cache / f"arch-setup-{name}").write_text("{}")
+                state = importlib.import_module(module)._renamed_state(cache, name)
+                self.assertEqual(state, cache / f"x86-64-setup-{name}")
+                self.assertEqual(state.read_text(), "{}")
+                self.assertFalse((cache / f"arch-setup-{name}").exists())

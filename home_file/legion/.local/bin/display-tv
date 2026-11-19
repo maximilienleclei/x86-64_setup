@@ -23,7 +23,7 @@ from typing import TextIO
 
 HDMI_PREFIX = "HDMI-A-"
 PANEL_PREFIX = "eDP-"
-PANEL_REPAIR_SERVICE = "arch-setup-plasma-panel.service"
+PANEL_REPAIR_SERVICE = "x86-64-setup-plasma-panel.service"
 HOTPLUG_SETTLE_SECONDS = 1
 WATCH_RETRY_SECONDS = 5
 

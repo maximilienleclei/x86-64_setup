@@ -26,7 +26,7 @@ CONTAINER = os.environ.get('PI_CONTAINER', 'pi-searxng')
 SEARCH_PORT = int(os.environ.get('PI_SEARCH_PORT', '18088'))
 UNIT = os.environ.get('PI_UNIT', 'pi-gateway')
 UNIT_DIR = Path('/home/max/.config/systemd/user')
-LLM_SCRIPT = Path(os.environ.get('PI_LLM', '/usr/local/lib/arch-setup-llm/llm.py'))
+LLM_SCRIPT = Path(os.environ.get('PI_LLM', '/usr/local/lib/x86-64-setup-llm/llm.py'))
 DEFAULT_PRESET = 'legtop-flash-q4-100k'
 
 

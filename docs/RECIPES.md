@@ -50,8 +50,8 @@ The currently running system is not modified by it. Never run
 Run the build from a clean, committed checkout and keep the log:
 
 ```
-sudo python build.py update > /tmp/arch-setup-update.log 2>&1
-grep -n "build complete\|✗" /tmp/arch-setup-update.log
+sudo python build.py update > /tmp/x86-64-setup-update.log 2>&1
+grep -n "build complete\|✗" /tmp/x86-64-setup-update.log
 ```
 
 "Arch update build complete" means every step succeeded and the image was
@@ -85,12 +85,12 @@ sudo lsinitcpio /boot/initramfs-*.img | grep hooks/
 ## Recover from a build that does not work
 
 Choose **Arch (previous build)** in the boot menu, then run
-`sudo arch-setup-failed-boot`. The full procedure, and what each log covers,
+`sudo x86-64-setup-failed-boot`. The full procedure, and what each log covers,
 is in [BOOT_SAFETY.md](../BOOT_SAFETY.md), "When a new build does not work".
 
 To try something on the running system first, the user (or you, when asked)
 may edit the live file with sudo, for example
-`/usr/local/bin/arch-setup-steam`. Such an edit is lost at the next reboot,
+`/usr/local/bin/x86-64-setup-steam`. Such an edit is lost at the next reboot,
 so the repository must receive the same change.
 
 ## Change the password
@@ -219,7 +219,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    App(
        "Foo",
        package="foo-bin",
-       wrappers={"arch-setup-foo": "app/Foo.sh"},
+       wrappers={"x86-64-setup-foo": "app/Foo.sh"},
        launcher="Foo",                       # only if not installed on every host
        vendor_desktop_files=("foo.desktop",),
    ),
@@ -230,7 +230,7 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
    is installed). They are deleted so that only our launcher shows up.
 4. **Menu entry** `home_file/all/.local/share/applications/Foo.desktop`.
    Copy an existing one (for example `Cemu.desktop`) and set `Name`, `Icon`
-   and `Exec=/usr/local/bin/arch-setup-foo`. Use `home_file/<host>/...`
+   and `Exec=/usr/local/bin/x86-64-setup-foo`. Use `home_file/<host>/...`
    instead of `all` if only one host should show it.
 5. Optional:
    - start at login: `home_file/all/.config/autostart/foo.desktop`
@@ -265,7 +265,7 @@ saved login, a button without effect) is often a refused bus name.
    feature, and quit:
 
    ```
-   X86_64_SETUP_BUS_LOG=/tmp/bus.log arch-setup-foo
+   X86_64_SETUP_BUS_LOG=/tmp/bus.log x86-64-setup-foo
    grep -n "HIDDEN\|Filtering" /tmp/bus.log
    ```
 
@@ -338,8 +338,8 @@ For a package that needs a small source patch which upstream does not ship
 yet (existing examples: `package/kio/`, `package/plasma-nm/`):
 
 1. Copy an existing `package/<name>/` directory and adapt its four files:
-   `PKGBUILD.in`, the `.patch`, the helper `arch-setup-patch-<name>` and the
-   pacman hook `90-arch-setup-<name>.hook`. The file names must follow this
+   `PKGBUILD.in`, the `.patch`, the helper `x86-64-setup-patch-<name>` and the
+   pacman hook `90-x86-64-setup-<name>.hook`. The file names must follow this
    pattern.
 2. Add a `PatchedPackage("<name>", "<file>.patch", (<build dependencies>))`
    entry, with a comment explaining the patch, to `_PATCHED_PACKAGES` in
@@ -385,12 +385,12 @@ Find the file name with `ls /usr/share/applications | grep -i <name>`.
 
    def setup_foo() -> None:
        """One sentence: what this achieves and why."""
-       write_file(build_path("/etc/foo.d/10-arch-setup.conf"), "key=value\n")
+       write_file(build_path("/etc/foo.d/10-x86-64-setup.conf"), "key=value\n")
    ```
 
    Anything longer than a few lines, and every script, is stored as a real
    file under `config/<topic>/` and copied:
-   `copy_project_file("config/foo/10-arch-setup.conf", build_path("/etc/foo.d/10-arch-setup.conf"))`
+   `copy_project_file("config/foo/10-x86-64-setup.conf", build_path("/etc/foo.d/10-x86-64-setup.conf"))`
    (add `mode=0o755` for scripts).
 3. Prefer a drop-in file (`/etc/foo.d/…`, `/etc/systemd/system/x.service.d/…`)
    over editing a file owned by a package.
@@ -404,18 +404,18 @@ paths (`/etc/...`, not `/mnt/build/etc/...`).
 System service (runs as root, at boot):
 
 ```python
-write_file(build_path("/etc/systemd/system/arch-setup-foo.service"), unit_text)
-chroot("systemctl enable arch-setup-foo.service")
+write_file(build_path("/etc/systemd/system/x86-64-setup-foo.service"), unit_text)
+chroot("systemctl enable x86-64-setup-foo.service")
 ```
 
 User service (runs in the desktop session):
 
 ```python
-write_file(build_path("/etc/systemd/user/arch-setup-foo.service"), unit_text)
+write_file(build_path("/etc/systemd/user/x86-64-setup-foo.service"), unit_text)
 enable_unit(
     build_path("/etc/systemd/user"),
     "graphical-session.target",        # must equal WantedBy= in the unit
-    "arch-setup-foo.service",
+    "x86-64-setup-foo.service",
 )
 ```
 
@@ -508,10 +508,10 @@ class FooTests(unittest.TestCase):
         with fake_build() as build:
             desktop_io.setup_foo()
 
-            self.assertIn("key=value", build.read("/etc/foo.d/10-arch-setup.conf"))
+            self.assertIn("key=value", build.read("/etc/foo.d/10-x86-64-setup.conf"))
             self.assertEqual(
                 build.chroot_commands,
-                ["systemctl enable arch-setup-foo.service"],
+                ["systemctl enable x86-64-setup-foo.service"],
             )
 
 

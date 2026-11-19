@@ -2,14 +2,14 @@
 # After a boot failed and "Arch (previous build)" was started instead: show
 # where the evidence of the failed boot is and mount the root it left behind.
 #
-#   sudo arch-setup-failed-boot            # report, and mount the failed root
-#   sudo arch-setup-failed-boot --unmount  # unmount it again
+#   sudo x86-64-setup-failed-boot            # report, and mount the failed root
+#   sudo x86-64-setup-failed-boot --unmount  # unmount it again
 #
 # Installed by step/j_configure_system.py. Background: BOOT_SAFETY.md.
 
 set -euo pipefail
 
-mount_point=/run/arch-setup/failed-root
+mount_point=/run/x86-64-setup/failed-root
 device=/dev/mapper/root
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -75,4 +75,4 @@ echo "  $mount_point/home/max/.local/share/sddm/  session start errors"
 echo "  $mount_point/var/lib/systemd/coredump/    crash dumps"
 echo "  $mount_point/etc/                         the configuration that was booted"
 echo "Persisted directories (~/app, ~/cloud, ...) are empty there; they are"
-echo "the live ones. Unmount with:   sudo arch-setup-failed-boot --unmount"
+echo "the live ones. Unmount with:   sudo x86-64-setup-failed-boot --unmount"

@@ -34,7 +34,7 @@ def install_apollo_service(
 ExecStart=
 {output_environment}# KMS capture needs the host namespace; the Apollo executable owns only the
 # cap_sys_admin file capability required by its DRM capture path.
-ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo
+ExecStart=/usr/bin/newgrp input -c /usr/local/bin/x86-64-setup-apollo
 """
     write_file(dropin_path, dropin)
 
@@ -63,9 +63,9 @@ def disable_forticlient_autostart(hostname: HostName) -> None:
 
 def install_forticlient_wrapper(hostname: HostName) -> None:
     """Install the manual launcher and its sandbox pkexec bridge."""
-    wrapper_path = build_path("/usr/local/bin/arch-setup-forticlient")
+    wrapper_path = build_path("/usr/local/bin/x86-64-setup-forticlient")
     pkexec_bridge_path = build_path(
-        "/usr/local/bin/arch-setup-forticlient-pkexec"
+        "/usr/local/bin/x86-64-setup-forticlient-pkexec"
     )
     if hostname not in FORTICLIENT_HOSTS:
         remove_path(wrapper_path, pkexec_bridge_path)
@@ -79,7 +79,7 @@ def install_forticlient_wrapper(hostname: HostName) -> None:
 
 def install_tailscaled_wrapper(hostname: HostName) -> None:
     """Install the Tailscale bubblewrap launcher and service drop-in."""
-    wrapper_path = build_path("/usr/local/bin/arch-setup-tailscaled")
+    wrapper_path = build_path("/usr/local/bin/x86-64-setup-tailscaled")
     dropin_path = build_path(
         "/etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
     )
@@ -96,7 +96,7 @@ def install_tailscaled_wrapper(hostname: HostName) -> None:
     # wrapper drops every other capability from the daemon itself.
     dropin = """[Service]
 ExecStart=
-ExecStart=/usr/local/bin/arch-setup-tailscaled
+ExecStart=/usr/local/bin/x86-64-setup-tailscaled
 NotifyAccess=all
 NoNewPrivileges=true
 ProtectHome=true
@@ -114,7 +114,7 @@ SystemCallFilter=@system-service @chown @mount @process
 def install_tailscale_systray(username: str, hostname: HostName) -> None:
     """Install the Tailscale tray after the graphical session starts."""
     home = user_home(username)
-    wrapper_path = build_path("/usr/local/bin/arch-setup-tailscale-systray")
+    wrapper_path = build_path("/usr/local/bin/x86-64-setup-tailscale-systray")
     service_path = build_path("/etc/systemd/user/tailscale-systray.service")
     wants_path = build_path(
         "/etc/systemd/user/graphical-session.target.wants/"
@@ -171,7 +171,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/arch-setup-jellyfin
+ExecStart=/usr/local/bin/x86-64-setup-jellyfin
 ExecStop=podman stop jellyfin
 Restart=on-failure
 RestartSec=5

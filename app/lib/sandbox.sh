@@ -3,8 +3,8 @@
 # shellcheck disable=SC2034
 # Shared building blocks for the sandboxed app launchers in app/*.sh.
 #
-# Installed as /usr/local/lib/arch-setup/sandbox.sh and loaded by launchers
-# with:   source /usr/local/lib/arch-setup/sandbox.sh
+# Installed as /usr/local/lib/x86-64-setup/sandbox.sh and loaded by launchers
+# with:   source /usr/local/lib/x86-64-setup/sandbox.sh
 #
 # Each function fills one bash array with bubblewrap arguments. A launcher
 # gets a capability only if it calls the function AND passes the array to
@@ -335,7 +335,7 @@ sandbox_session_bus() {
 
     # Remove directories left by proxies that were killed together with
     # their cleanup (SIGKILL, or the whole session stopping).
-    for stale in "$XDG_RUNTIME_DIR"/arch-setup-bus.*; do
+    for stale in "$XDG_RUNTIME_DIR"/x86-64-setup-bus.*; do
         [ -d "$stale" ] || continue
         [ -n "$(find "$stale" -maxdepth 0 -mmin +1 2>/dev/null)" ] || continue
         proxy_pid=$(cat "$stale/pid" 2>/dev/null || true)
@@ -344,7 +344,7 @@ sandbox_session_bus() {
         fi
     done
 
-    if ! proxy_dir=$(mktemp -d "$XDG_RUNTIME_DIR/arch-setup-bus.XXXXXX"); then
+    if ! proxy_dir=$(mktemp -d "$XDG_RUNTIME_DIR/x86-64-setup-bus.XXXXXX"); then
         echo "$app_name: cannot create the D-Bus proxy directory." >&2
         exit 1
     fi
@@ -416,7 +416,7 @@ sandbox_private_runtime_dir() {
 # inside the sandbox, and --talk=org.freedesktop.portal.Desktop (part of
 # sandbox_bus_desktop_rules).
 sandbox_url_opener_binds() {
-    local opener=/usr/local/bin/arch-setup-open-url
+    local opener=/usr/local/bin/x86-64-setup-open-url
     url_opener_binds=()
     if [ -x "$opener" ]; then
         url_opener_binds+=(

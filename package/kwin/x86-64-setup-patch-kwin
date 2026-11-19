@@ -2,16 +2,16 @@
 set -euo pipefail
 
 mode="${1:---hook}"
-patch_root=/usr/share/arch-setup/kio
-config_file=/etc/arch-setup/kio.conf
-state_file=/var/lib/arch-setup/kio.state
-lock_file=/run/lock/arch-setup-kio.lock
-patch_file="$patch_root/kio-capacitybar-blue.patch"
+patch_root=/usr/share/x86-64-setup/kwin
+config_file=/etc/x86-64-setup/kwin.conf
+state_file=/var/lib/arch-setup/kwin.state
+lock_file=/run/lock/x86-64-setup-kwin.lock
+patch_file="$patch_root/kwin-tablet-startup-crash.patch"
 pkgbuild_template="$patch_root/PKGBUILD.in"
 
 log() {
-    /usr/bin/logger -t arch-setup-kio -- "$*" 2>/dev/null || true
-    /usr/bin/printf 'arch-setup-kio: %s\n' "$*" >&2
+    /usr/bin/logger -t x86-64-setup-kwin -- "$*" 2>/dev/null || true
+    /usr/bin/printf 'x86-64-setup-kwin: %s\n' "$*" >&2
 }
 
 fail() {
@@ -33,27 +33,12 @@ handle_error() {
 
 trap 'handle_error "$LINENO"' ERR
 
-restart_kde_portal() {
-    local user_id
-    user_id=$(/usr/bin/id -u "$build_user")
-    if [[ ! -S "/run/user/$user_id/bus" ]]; then
-        return 0
-    fi
-
-    if ! /usr/bin/runuser -u "$build_user" -- /usr/bin/env \
-        XDG_RUNTIME_DIR="/run/user/$user_id" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$user_id/bus" \
-        /usr/bin/systemctl --user restart plasma-xdg-desktop-portal-kde.service; then
-        log "could not restart KDE desktop portal after installing patched kio"
-    fi
-}
-
 /usr/bin/install -d -m 0755 /run/lock /var/lib/arch-setup
 exec 9>"$lock_file"
 /usr/bin/flock -n 9 || exit 0
 
 if [[ ! -r "$config_file" || ! -r "$patch_file" || ! -r "$pkgbuild_template" ]]; then
-    fail "patch assets are missing; leaving the distribution kio package unchanged"
+    fail "patch assets are missing; leaving the distribution kwin package unchanged"
 fi
 
 build_user=$(/usr/bin/sed -n 's/^BUILD_USER=//p' "$config_file" | /usr/bin/head -n 1)
@@ -61,9 +46,9 @@ if [[ -z "$build_user" ]] || ! /usr/bin/id "$build_user" >/dev/null 2>&1; then
     fail "configured build user is unavailable"
 fi
 
-installed_version=$(/usr/bin/pacman -Q kio 2>/dev/null | /usr/bin/awk '{print $2}')
+installed_version=$(/usr/bin/pacman -Q kwin 2>/dev/null | /usr/bin/awk '{print $2}')
 if [[ -z "$installed_version" ]]; then
-    fail "kio is not installed"
+    fail "kwin is not installed"
 fi
 
 patch_hash=$(/usr/bin/sha256sum "$patch_file" | /usr/bin/awk '{print $1}')
@@ -87,13 +72,13 @@ else
 fi
 
 if [[ "$source_version" != *-* ]]; then
-    fail "cannot parse kio package version: $source_version"
+    fail "cannot parse kwin package version: $source_version"
 fi
 
 source_pkgver="${source_version%-*}"
 source_pkgrel="${source_version##*-}"
 if [[ ! "$source_pkgrel" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-    fail "cannot parse kio package release: $source_pkgrel"
+    fail "cannot parse kwin package release: $source_pkgrel"
 fi
 if [[ "$source_pkgrel" == *.* ]]; then
     release_epoch="${source_pkgrel%%.*}"
@@ -103,17 +88,18 @@ else
     target_pkgrel="${source_pkgrel}.1"
 fi
 target_version="${source_pkgver}-${target_pkgrel}"
-kde_dirver=$(/usr/bin/printf '%s\n' "$source_pkgver" | /usr/bin/cut -d. -f1-2)
-source_url="https://download.kde.org/stable/frameworks/${kde_dirver}/kio-${source_pkgver}.tar.xz"
+kde_dirver=$(/usr/bin/printf '%s\n' "$source_pkgver" | /usr/bin/cut -d. -f1-3)
+source_url="https://download.kde.org/stable/plasma/${kde_dirver}/kwin-${source_pkgver}.tar.xz"
 
-for build_dependency in doxygen extra-cmake-modules kdoctools qt6-tools; do
+for build_dependency in extra-cmake-modules kdoctools krunner plasma-wayland-protocols \
+    python vulkan-headers wayland-protocols xorg-xwayland; do
     if ! /usr/bin/pacman -Q "$build_dependency" >/dev/null 2>&1; then
-        fail "$build_dependency is missing; cannot rebuild kio safely"
+        fail "$build_dependency is missing; cannot rebuild kwin safely"
     fi
 done
 
-source /usr/share/arch-setup/patched-cache.sh
-cache_package=kio
+source /usr/share/x86-64-setup/patched-cache.sh
+cache_package=kwin
 cache_root="/var/cache/pacman/pkg/arch-setup-patched/$cache_package"
 cache_key=$(patched_cache_key)
 cache_entry="$cache_root/$cache_key"
@@ -124,25 +110,24 @@ fi
 if patched_cache_restore; then
     /usr/bin/pacman -U --noconfirm "$cache_entry/package.pkg.tar"
     patched_cache_state
-    restart_kde_portal
     exit 0
 fi
 
 source_hash=$(/usr/bin/curl --fail --silent --show-error --location --retry 3 \
     "${source_url}.sha256" | /usr/bin/awk 'NF { print $1; exit }') || \
-    fail "could not retrieve the KDE checksum for kio ${source_pkgver}"
+    fail "could not retrieve the KDE checksum for kwin ${source_pkgver}"
 if [[ ! "$source_hash" =~ ^[[:xdigit:]]{64}$ ]]; then
-    fail "KDE returned an invalid checksum for kio ${source_pkgver}"
+    fail "KDE returned an invalid checksum for kwin ${source_pkgver}"
 fi
 
-workdir="/var/tmp/arch-setup-kio-${target_version//[^[:alnum:].-]/_}-$$"
+workdir="/var/tmp/x86-64-setup-kwin-${target_version//[^[:alnum:].-]/_}-$$"
 cleanup() {
     /usr/bin/rm -rf "$workdir"
 }
 trap cleanup EXIT
 
 /usr/bin/install -d -m 0755 "$workdir"
-/usr/bin/install -m 0644 "$patch_file" "$workdir/kio-capacitybar-blue.patch"
+/usr/bin/install -m 0644 "$patch_file" "$workdir/kwin-tablet-startup-crash.patch"
 /usr/bin/sed \
     -e "s/@PKGVER@/$source_pkgver/g" \
     -e "s/@PKGREL@/$target_pkgrel/g" \
@@ -152,18 +137,19 @@ trap cleanup EXIT
     "$pkgbuild_template" > "$workdir/PKGBUILD"
 /usr/bin/chown -R "$build_user:$build_user" "$workdir"
 
-log "building patched kio ${target_version} from KDE ${source_pkgver}"
+log "building patched kwin ${target_version} from KDE ${source_pkgver}"
 /usr/bin/runuser -u "$build_user" -- /usr/bin/makepkg \
     --dir "$workdir" --cleanbuild --noconfirm
 
 package_file=$(/usr/bin/find "$workdir" -maxdepth 1 -type f \
-    -name "kio-${source_pkgver}-*.pkg.tar.*" -print -quit)
+    -name "kwin-${source_pkgver}-*.pkg.tar.*" -print -quit)
 if [[ -z "$package_file" ]]; then
-    fail "makepkg produced no kio package"
+    fail "makepkg produced no kwin package"
 fi
 
 /usr/bin/pacman -U --noconfirm "$package_file"
 patched_cache_store
 patched_cache_state
-restart_kde_portal
-log "installed patched kio ${target_version}"
+# The running compositor keeps the old binary; the patch is used from the
+# next login. Restarting kwin_wayland here would end the session.
+log "installed patched kwin ${target_version}"

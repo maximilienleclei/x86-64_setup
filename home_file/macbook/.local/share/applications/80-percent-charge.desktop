@@ -2,7 +2,7 @@
 Type=Application
 Name=80% Charge
 Comment=Protect the battery by stopping charge at 80%
-Exec=/usr/local/bin/arch-setup-battery-charge 80
+Exec=/usr/local/bin/x86-64-setup-battery-charge 80
 Icon=battery-080
 Terminal=false
 Categories=Settings;

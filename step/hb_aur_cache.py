@@ -18,7 +18,7 @@ _RELEASES = {
 
 
 def _json(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "arch-setup-cache"})
+    request = urllib.request.Request(url, headers={"User-Agent": "x86-64-setup-cache"})
     with urllib.request.urlopen(request, timeout=20) as response:
         return json.load(response)
 
@@ -48,9 +48,20 @@ def _digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _renamed_state(cache: Path, name: str) -> Path:
+    """The cache's state file x86-64-setup-<name>; one written before the repo's
+    rename (arch-setup-<name>) is renamed first, so the cache is still a hit.
+    (Remove once every machine has built after the rename.)"""
+    state = cache / f"x86-64-setup-{name}"
+    old = cache / f"arch-setup-{name}"
+    if not state.exists() and old.exists():
+        old.replace(state)
+    return state
+
+
 def _hit(cache, fingerprint, name):
     try:
-        state = json.loads((cache / f"arch-setup-{name}.json").read_text())
+        state = json.loads(_renamed_state(cache, f"{name}.json").read_text())
         filename = state["archive"]
         if Path(filename).name != filename or state["fingerprint"] != fingerprint:
             return None
@@ -139,8 +150,8 @@ def install_with_cache(packages, username, install):
             continue
         try:
             state = {"fingerprint": fingerprint, "archive": archive.name, "sha256": _digest(archive)}
-            temporary = cache / f"arch-setup-{name}.json.tmp"
+            temporary = cache / f"x86-64-setup-{name}.json.tmp"
             temporary.write_text(json.dumps(state) + "\n")
-            temporary.replace(cache / f"arch-setup-{name}.json")
+            temporary.replace(cache / f"x86-64-setup-{name}.json")
         except OSError:
             logger.warning("Could not record %s cache; installation succeeded", name)

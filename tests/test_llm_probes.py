@@ -22,8 +22,8 @@ class ProbeRoutingTests(unittest.TestCase):
     def test_managed_rpc_uses_the_managed_worker_unit(self):
         with tempfile.TemporaryDirectory() as folder:
             record=Path(folder)/'process.json';record.write_text(json.dumps({'command':['server','--rpc','peer']}))
-            with patch.object(probe,'SERVER_UNIT','arch-setup-llm-server.service'), patch.dict(
+            with patch.object(probe,'SERVER_UNIT','x86-64-setup-llm-server.service'), patch.dict(
                     os.environ,{'LLM_PROCESS_FILE':str(record)}), patch.object(
                     probe.trial,'remote_runtime',return_value={'pid':123}) as remote:
                 self.assertEqual(probe.rpc_runtime(),{'pid':123})
-                remote.assert_called_once_with('arch-setup-llm-rpc.service')
+                remote.assert_called_once_with('x86-64-setup-llm-rpc.service')

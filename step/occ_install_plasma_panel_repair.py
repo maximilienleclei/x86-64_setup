@@ -8,13 +8,13 @@ def install_plasma_panel_repair(hostname: HostName) -> None:
     # The shell script embeds two Plasma scripts: one that creates or moves
     # the panel and one that reports whether the panel is healthy.
     repair_script = (
-        read_project_file("config/plasma/arch-setup-plasma-panel.sh")
+        read_project_file("config/plasma/x86-64-setup-plasma-panel.sh")
         .replace("@TARGET_OUTPUT@", target_output)
         .replace("@PANEL_SETUP_SCRIPT@", read_project_file("config/plasma/panel-setup.js"))
         .replace("@PANEL_HEALTH_SCRIPT@", read_project_file("config/plasma/panel-health.js"))
     )
     write_file(
-        build_path("/usr/local/bin/arch-setup-plasma-panel"),
+        build_path("/usr/local/bin/x86-64-setup-plasma-panel"),
         repair_script,
         mode=0o755,
     )

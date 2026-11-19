@@ -70,12 +70,12 @@ class AppSetupWrapperTests(unittest.TestCase):
 
     def test_proton_is_offline_unless_started_as_online(self) -> None:
         wrapper = (self.project_root / "app/Proton.sh").read_text()
-        self.assertIn("arch-setup-umu)        network_args=(--unshare-net) ;;", wrapper)
-        self.assertIn("arch-setup-umu-online) network_args=() ;;", wrapper)
+        self.assertIn("x86-64-setup-umu)        network_args=(--unshare-net) ;;", wrapper)
+        self.assertIn("x86-64-setup-umu-online) network_args=() ;;", wrapper)
         self.assertIn('"${network_args[@]}"', wrapper)
         self.assertEqual(
             {c: s for c, s in registered_wrappers().items() if s == "app/Proton.sh"},
-            {"arch-setup-umu": "app/Proton.sh", "arch-setup-umu-online": "app/Proton.sh"},
+            {"x86-64-setup-umu": "app/Proton.sh", "x86-64-setup-umu-online": "app/Proton.sh"},
         )
 
     def test_retroarch_binds_shared_dropbox_data(self) -> None:
@@ -207,7 +207,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("WebUI\\\\Enabled=false", source)
         self.assertNotIn("_setup_qbittorrent_service", source)
         self.assertEqual(
-            registered_wrappers()["arch-setup-qbittorrent"], "app/qBittorrent.sh"
+            registered_wrappers()["x86-64-setup-qbittorrent"], "app/qBittorrent.sh"
         )
 
         wrapper = (self.project_root / "app/qBittorrent.sh").read_text()
@@ -342,13 +342,13 @@ class AppSetupWrapperTests(unittest.TestCase):
             'XDG_CACHE_HOME="$CLAUDE_XDG_CACHE_HOME"',
         ):
             self.assertIn(setting, wrapper)
-        self.assertIn('BROWSER=/usr/local/bin/arch-setup-claude-browser', wrapper)
+        self.assertIn('BROWSER=/usr/local/bin/x86-64-setup-claude-browser', wrapper)
         self.assertNotIn('HOST_XDG_CONFIG_HOME', wrapper)
         self.assertNotIn('HOST_XDG_DATA_HOME', wrapper)
 
     def test_generated_services_use_installed_wrappers(self) -> None:
         source = (self.project_root / "step/nb_setup_app_services.py").read_text()
-        self.assertIn("ExecStart=/usr/local/bin/arch-setup-jellyfin", source)
+        self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
     def test_jellyfin_exposes_watch_content_read_write(self) -> None:
@@ -372,11 +372,11 @@ class AppSetupWrapperTests(unittest.TestCase):
 
         self.assertIn('export XDG_CONFIG_HOME="$apollo_home/.config"', wrapper)
         self.assertIn(
-            'ln -sfn /usr/local/bin/arch-setup-steam "$apollo_bin/steam"',
+            'ln -sfn /usr/local/bin/x86-64-setup-steam "$apollo_bin/steam"',
             wrapper,
         )
         self.assertIn(
-            'ln -sfn /usr/local/bin/arch-setup-open-url "$apollo_bin/xdg-open"',
+            'ln -sfn /usr/local/bin/x86-64-setup-open-url "$apollo_bin/xdg-open"',
             wrapper,
         )
         self.assertIn("capture_args=(capture=kms)", wrapper)
@@ -413,7 +413,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             self.assertIn("ExecStart=\n", dropin)
             self.assertIn("Environment=APOLLO_OUTPUT_NAME=2\n", dropin)
             self.assertIn(
-                "ExecStart=/usr/bin/newgrp input -c /usr/local/bin/arch-setup-apollo",
+                "ExecStart=/usr/bin/newgrp input -c /usr/local/bin/x86-64-setup-apollo",
                 dropin,
             )
             self.assertIn("cap_sys_admin", dropin)

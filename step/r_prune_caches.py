@@ -111,7 +111,7 @@ def _prune_aur_checkouts(username: str) -> None:
             if _is_package_archive(path.name):
                 if _archive_is_installed(path.name, installed):
                     continue
-            elif path.name.startswith("arch-setup-"):
+            elif path.name.startswith("x86-64-setup-"):
                 continue  # cache state of step/ha_azahar_cache.py, step/hb_aur_cache.py
             path.unlink()
 
@@ -159,7 +159,7 @@ def _source_filename(source: str) -> str:
 def _state_archives(checkout: Path) -> set[str]:
     """Archives the AUR and Azahar caches will install without rebuilding."""
     names = set()
-    for state_file in checkout.glob("arch-setup-*.json"):
+    for state_file in checkout.glob("x86-64-setup-*.json"):
         try:
             state = json.loads(state_file.read_text())
         except (OSError, ValueError):

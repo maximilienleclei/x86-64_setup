@@ -91,7 +91,7 @@ class BootstrapTests(unittest.TestCase):
         with patch.object(wrappers, 'build_path', side_effect=lambda p:p), patch.object(wrappers, 'write_file', side_effect=lambda p,t,mode:writes.update({p:(t,mode)})):
             wrappers.install_pi_wrapper()
         for name in ('pi.py','gateway.py','gateway.service','web.ts','llm.ts','inside.sh','settings.json','models.json','searxng.yml'):
-            self.assertIn('/usr/local/lib/arch-setup-pi/'+name,writes)
+            self.assertIn('/usr/local/lib/x86-64-setup-pi/'+name,writes)
         self.assertEqual(writes['/usr/local/bin/pi'][1],0o755)
 
     def test_host_filesystem_is_available_at_real_paths(self):
@@ -207,7 +207,7 @@ class BootstrapTests(unittest.TestCase):
         from step import ne_setup_app_data as data
         with patch.object(data,'chroot_user') as chroot, patch.object(data,'_remove_codex_installer_path'):
             data.install_native_cli_tools('max')
-        chroot.assert_any_call('python3 /usr/local/lib/arch-setup-pi/pi.py --install-runtime','max')
+        chroot.assert_any_call('python3 /usr/local/lib/x86-64-setup-pi/pi.py --install-runtime','max')
 
     def test_launch_recreates_home_and_lists_every_preset_without_a_running_server(self):
         import shutil

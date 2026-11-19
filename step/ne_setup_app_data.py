@@ -229,10 +229,10 @@ def install_native_cli_tools(username: str) -> None:
         username,
     )
     _remove_codex_installer_path(username)
-    chroot_user("python3 /usr/local/lib/arch-setup-pi/pi.py --install-runtime", username)
+    chroot_user("python3 /usr/local/lib/x86-64-setup-pi/pi.py --install-runtime", username)
 
 
-_PROTON_SETUP = "/usr/local/lib/arch-setup-proton/setup.sh"
+_PROTON_SETUP = "/usr/local/lib/x86-64-setup-proton/setup.sh"
 
 
 def setup_proton(username: str) -> None:

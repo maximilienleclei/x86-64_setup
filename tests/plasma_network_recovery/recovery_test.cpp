@@ -72,7 +72,7 @@ private Q_SLOTS:
     {
         // Missing metadata deterministically fails plugin creation on initial load.
         PotdClient client(KPluginMetaData{}, {});
-        client.m_identifier = "arch-setup-recovery-test-missing";
+        client.m_identifier = "x86-64-setup-recovery-test-missing";
         client.updateSource();
         QVERIFY(!client.m_loading);
         QVERIFY(client.m_retryTimer.isActive());

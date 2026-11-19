@@ -115,7 +115,7 @@ for command in \
     [ -x "$command_path" ] && command_binds+=(--ro-bind "$command_path" "$command_path")
 done
 
-pkexec_bridge="/usr/local/bin/arch-setup-forticlient-pkexec"
+pkexec_bridge="/usr/local/bin/x86-64-setup-forticlient-pkexec"
 if [ -x "$pkexec_bridge" ]; then
     command_binds+=(--ro-bind "$pkexec_bridge" /usr/bin/pkexec)
 elif [ -x /usr/bin/pkexec ]; then

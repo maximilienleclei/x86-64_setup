@@ -132,7 +132,7 @@ def _send_session_environment(
 
 def _start_pam_mode(key: bytes) -> subprocess.Popen[str]:
     """Start ksecretd using the same startup protocol as kwallet-pam."""
-    with tempfile.TemporaryDirectory(prefix="arch-setup-kwallet-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="x86-64-setup-kwallet-") as temporary:
         socket_path = Path(temporary) / "pam.socket"
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(str(socket_path))

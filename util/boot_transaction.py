@@ -81,7 +81,7 @@ def validate_boot(build: Path) -> None:
 
 def _replace_file(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".arch-setup-new")
+    temporary = target.with_name(target.name + ".x86-64-setup-new")
     try:
         shutil.copyfile(source, temporary)
         with temporary.open("rb") as stream:
@@ -93,7 +93,7 @@ def _replace_file(source: Path, target: Path) -> None:
 
 def _replace_text(text: str, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".arch-setup-new")
+    temporary = target.with_name(target.name + ".x86-64-setup-new")
     try:
         with temporary.open("w") as stream:
             stream.write(text)
@@ -279,7 +279,7 @@ def boot_transaction(btrfs_root: Path, main_disk: str, rotate_previous: bool = F
     backup = btrfs_root / BACKUP_NAME
     # Never use TemporaryDirectory for a mountpoint: automatic rmtree after
     # a failed unmount would delete the real boot partition's contents.
-    esp = Path(tempfile.mkdtemp(prefix="arch-setup-esp-", dir="/mnt"))
+    esp = Path(tempfile.mkdtemp(prefix="x86-64-setup-esp-", dir="/mnt"))
     run_cmd(f"mount {shlex.quote(get_partition(main_disk, 1))} {shlex.quote(str(esp))}")
     try:
         with boot_files_transaction(

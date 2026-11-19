@@ -5,7 +5,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 
 output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
-image_name="${X86_64_SETUP_ISO_BUILDER_IMAGE:-arch-setup-iso-builder:local}"
+image_name="${X86_64_SETUP_ISO_BUILDER_IMAGE:-x86-64-setup-iso-builder:local}"
 host_uid="$(id -u)"
 host_gid="$(id -g)"
 

@@ -29,7 +29,7 @@ if [[ ! -f "$repo_root/install" ]]; then
     exit 1
 fi
 
-temp_root="$(mktemp -d "${TMPDIR:-/tmp}/arch-setup-iso.XXXXXX")"
+temp_root="$(mktemp -d "${TMPDIR:-/tmp}/x86-64-setup-iso.XXXXXX")"
 trap 'rm -rf -- "$temp_root"' EXIT
 
 staged_profile="$temp_root/profile"
@@ -52,7 +52,7 @@ fi
 # Git checkouts on filesystems without symlink support can materialize these
 # tracked repository links as text files containing their target names. Recreate
 # the links in the temporary profile so pacman reads the compressed databases.
-for repository_link in arch-setup-live.db arch-setup-live.files; do
+for repository_link in x86-64-setup-live.db x86-64-setup-live.files; do
     repository_archive="$localrepo/${repository_link}.tar.gz"
     if [[ ! -f "$repository_archive" ]]; then
         echo "Missing local repository database archive: $repository_archive" >&2

@@ -53,7 +53,7 @@ class CommunicationServiceTests(unittest.TestCase):
             "XDG_CONFIG_HOME=/home/max/.config "
             "XDG_DATA_HOME=/home/max/.local/share "
             "QT_QPA_PLATFORM=offscreen "
-            "dbus-run-session -- /usr/local/libexec/arch-setup-kwallet --initialize",
+            "dbus-run-session -- /usr/local/libexec/x86-64-setup-kwallet --initialize",
             commands,
         )
 
@@ -74,7 +74,7 @@ class CommunicationServiceTests(unittest.TestCase):
             call
             for call in write_file.call_args_list
             if call.args
-            and str(call.args[0]).endswith("/usr/local/libexec/arch-setup-kwallet")
+            and str(call.args[0]).endswith("/usr/local/libexec/x86-64-setup-kwallet")
         )
         self.assertEqual(initializer_write.kwargs["mode"], 0o755)
 
@@ -120,9 +120,9 @@ class CommunicationServiceTests(unittest.TestCase):
     def test_managed_desktop_entries_use_the_isolated_launchers(self) -> None:
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
         expected = {
-            "Signal.desktop": ("arch-setup-signal", "signal-desktop"),
-            "WeChat.desktop": ("arch-setup-wechat", "wechat"),
-            "KDEConnect.desktop": ("arch-setup-kdeconnect", "kdeconnect"),
+            "Signal.desktop": ("x86-64-setup-signal", "signal-desktop"),
+            "WeChat.desktop": ("x86-64-setup-wechat", "wechat"),
+            "KDEConnect.desktop": ("x86-64-setup-kdeconnect", "kdeconnect"),
         }
 
         for filename, (launcher, icon) in expected.items():
@@ -152,11 +152,11 @@ class CommunicationServiceTests(unittest.TestCase):
         )
 
         self.assertIn(
-            "Exec=/usr/local/bin/arch-setup-kdeconnectd",
+            "Exec=/usr/local/bin/x86-64-setup-kdeconnectd",
             autostart.read_text(),
         )
         self.assertIn(
-            "Exec=/usr/local/bin/arch-setup-kdeconnectd",
+            "Exec=/usr/local/bin/x86-64-setup-kdeconnectd",
             dbus_service.read_text(),
         )
 

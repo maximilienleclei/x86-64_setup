@@ -35,7 +35,7 @@ class ProtonPassTests(unittest.TestCase):
         ).read_text()
 
         self.assertIn("proton-pass.desktop", vendor_desktop_files())
-        self.assertIn("Exec=/usr/local/bin/arch-setup-proton-pass %U", desktop)
+        self.assertIn("Exec=/usr/local/bin/x86-64-setup-proton-pass %U", desktop)
         self.assertIn("Icon=proton-pass", desktop)
 
     def test_proton_pass_autostarts_from_the_common_home_files(self) -> None:
@@ -44,7 +44,7 @@ class ProtonPassTests(unittest.TestCase):
         ).read_text()
 
         self.assertIn("Type=Application", autostart)
-        self.assertIn("Exec=/usr/local/bin/arch-setup-proton-pass", autostart)
+        self.assertIn("Exec=/usr/local/bin/x86-64-setup-proton-pass", autostart)
         self.assertIn("X-KDE-autostart-phase=2", autostart)
 
     def test_proton_pass_home_is_created_with_other_persistent_app_homes(self) -> None:

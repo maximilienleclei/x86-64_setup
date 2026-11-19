@@ -13,7 +13,7 @@ spec=importlib.util.spec_from_file_location('stage_build',HERE/'build.py')
 build=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 trial=build.trial
-UNIT='arch-setup-flash-next-stage-smoke'
+UNIT='x86-64-setup-flash-next-stage-smoke'
 
 
 def main():

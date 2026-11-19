@@ -78,7 +78,7 @@ class AurCacheTests(unittest.TestCase):
         self.install.side_effect = CommandError("paru", 1)
         with self.assertRaises(CommandError):
             module.install_with_cache(["apollo"], "max", self.install)
-        self.assertFalse((self.cache / "arch-setup-apollo.json").exists())
+        self.assertFalse((self.cache / "x86-64-setup-apollo.json").exists())
 
     def test_manifest_write_failure_does_not_fail_install(self):
         with patch.object(Path, "write_text", side_effect=OSError("disk full")):

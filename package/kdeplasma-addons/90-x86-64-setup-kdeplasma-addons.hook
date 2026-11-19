@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = kdeplasma-addons
+
+[Action]
+Description = Reapplying x86-64_setup Environment Canada weather crash guard...
+When = PostTransaction
+Exec = /usr/local/sbin/x86-64-setup-patch-kdeplasma-addons --hook

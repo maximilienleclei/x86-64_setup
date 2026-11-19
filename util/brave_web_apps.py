@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
 
-BRAVE_WEB_APP_DESKTOP_PREFIX = "arch-setup-brave-"
-BRAVE_WEB_APP_ICON_DIR = ".local/share/icons/arch-setup/brave-web-apps"
+BRAVE_WEB_APP_DESKTOP_PREFIX = "x86-64-setup-brave-"
+BRAVE_WEB_APP_ICON_DIR = ".local/share/icons/x86-64-setup/brave-web-apps"
 BRAVE_WEB_APP_ICON_THEME_DIR = ".local/share/icons/hicolor/128x128/apps"
 BRAVE_FAVICON_SERVICE = "https://www.google.com/s2/favicons"
 

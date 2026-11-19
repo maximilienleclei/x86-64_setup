@@ -25,7 +25,7 @@ _PROTON_VPN_PACKAGES = (
     "python-proton-vpn-api-core",
 )
 
-_AUR_GPG_HOME = "/var/tmp/arch-setup-aur-gnupg"
+_AUR_GPG_HOME = "/var/tmp/x86-64-setup-aur-gnupg"
 _KEYSERVER_FAILURE_MARKERS = (
     "gpg: keyserver",
     "keyserver receive failed",
@@ -37,7 +37,7 @@ _KEYSERVER_FAILURE_MARKERS = (
     "unknown trust",
 )
 _QCA_PACKAGE_SOURCE = PROJECT_ROOT / "package/qca-qt6"
-_QCA_PACKAGE_TARGET = "/var/tmp/arch-setup-qca-qt6"
+_QCA_PACKAGE_TARGET = "/var/tmp/x86-64-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
 _PATCHED_PACKAGE_ROOT = PROJECT_ROOT / "package"
 
@@ -47,8 +47,8 @@ class PatchedPackage:
     """A repository package that is rebuilt locally with one source patch.
 
     ``package/<name>/`` must contain ``PKGBUILD.in``, the patch,
-    ``arch-setup-patch-<name>`` (rebuilds and installs the package) and
-    ``90-arch-setup-<name>.hook`` (re-runs the helper after each upgrade).
+    ``x86-64-setup-patch-<name>`` (rebuilds and installs the package) and
+    ``90-x86-64-setup-<name>.hook`` (re-runs the helper after each upgrade).
     """
 
     name: str
@@ -134,8 +134,8 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
 def _install_makepkg_download_retry() -> None:
     """Make every makepkg build (AUR, patched packages) retry failed downloads."""
     copy_project_file(
-        "config/makepkg/arch-setup-download-retry.conf",
-        build_path("/etc/makepkg.conf.d/arch-setup-download-retry.conf"),
+        "config/makepkg/x86-64-setup-download-retry.conf",
+        build_path("/etc/makepkg.conf.d/x86-64-setup-download-retry.conf"),
     )
 
 
@@ -350,8 +350,8 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
     """
     name = package.name
     source = _PATCHED_PACKAGE_ROOT / name
-    helper_name = f"arch-setup-patch-{name}"
-    hook_name = f"90-arch-setup-{name}.hook"
+    helper_name = f"x86-64-setup-patch-{name}"
+    hook_name = f"90-x86-64-setup-{name}.hook"
     helper_target = f"/usr/local/sbin/{helper_name}"
 
     _install_patched_package_cache()
@@ -367,7 +367,7 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
             f"Missing {name} patch assets: " + ", ".join(missing_files)
         )
 
-    asset_target = build_path(f"/usr/share/arch-setup/{name}")
+    asset_target = build_path(f"/usr/share/x86-64-setup/{name}")
     asset_target.mkdir(parents=True, exist_ok=True)
     for file_name in ("PKGBUILD.in", package.patch):
         shutil.copy2(source / file_name, asset_target / file_name)
@@ -382,7 +382,7 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
     shutil.copy2(source / hook_name, hook_path)
 
     write_file(
-        build_path(f"/etc/arch-setup/{name}.conf"),
+        build_path(f"/etc/x86-64-setup/{name}.conf"),
         f"BUILD_USER={username}\n",
     )
     chroot(
@@ -394,4 +394,4 @@ def _install_patched_package(package: PatchedPackage, username: str) -> None:
 def _install_patched_package_cache() -> None:
     """Share cache helpers; archives live under the persistent pacman cache."""
     source = PROJECT_ROOT / "package/patched-cache.sh"
-    write_file(build_path("/usr/share/arch-setup/patched-cache.sh"), source.read_text())
+    write_file(build_path("/usr/share/x86-64-setup/patched-cache.sh"), source.read_text())

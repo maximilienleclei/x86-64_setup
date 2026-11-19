@@ -44,7 +44,7 @@ class _JournalClient:
             fields = (
                 f"MESSAGE={line}",
                 f"PRIORITY={priority}",
-                "SYSLOG_IDENTIFIER=arch-setup",
+                "SYSLOG_IDENTIFIER=x86-64-setup",
                 f"X86_64_SETUP_MODE={self.mode}",
                 f"X86_64_SETUP_KIND={kind}",
             )
@@ -96,7 +96,7 @@ class BuildLogManager:
         self.journal = _JournalClient(mode)
         self.temp_path = (
             Path(tempfile.gettempdir())
-            / f"arch-setup-{mode}-{timestamp}-{os.getpid()}.log"
+            / f"x86-64-setup-{mode}-{timestamp}-{os.getpid()}.log"
         )
         self.transcript_path = self.temp_path
         self._formatter = logging.Formatter(

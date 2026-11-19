@@ -36,7 +36,7 @@ class FortiClientTests(unittest.TestCase):
         self.assertIn("/opt/forticlient/fortitray", wrapper)
         self.assertIn("systemd-run", wrapper)
         self.assertIn(
-            'pkexec_bridge="/usr/local/bin/arch-setup-forticlient-pkexec"',
+            'pkexec_bridge="/usr/local/bin/x86-64-setup-forticlient-pkexec"',
             wrapper,
         )
         self.assertIn("exec bwrap", wrapper)
@@ -105,7 +105,7 @@ class FortiClientTests(unittest.TestCase):
             root = build.root
             setup_apps.install_forticlient_wrapper("desktop")
 
-            bridge_path = root / "usr/local/bin/arch-setup-forticlient-pkexec"
+            bridge_path = root / "usr/local/bin/x86-64-setup-forticlient-pkexec"
             self.assertEqual(
                 bridge_path.read_text(),
                 (self.project_root / "app/FortiClientPkexec.sh").read_text(),
@@ -117,8 +117,8 @@ class FortiClientTests(unittest.TestCase):
             root = build.root
             bin_dir = root / "usr/local/bin"
             bin_dir.mkdir(parents=True)
-            wrapper_path = bin_dir / "arch-setup-forticlient"
-            bridge_path = bin_dir / "arch-setup-forticlient-pkexec"
+            wrapper_path = bin_dir / "x86-64-setup-forticlient"
+            bridge_path = bin_dir / "x86-64-setup-forticlient-pkexec"
             wrapper_path.write_text("old wrapper\n")
             bridge_path.write_text("old bridge\n")
 
@@ -133,7 +133,7 @@ class FortiClientTests(unittest.TestCase):
             / "home_file/all/.local/share/applications/forticlient.desktop"
         ).read_text()
 
-        self.assertIn("Exec=/usr/local/bin/arch-setup-forticlient %U", desktop)
+        self.assertIn("Exec=/usr/local/bin/x86-64-setup-forticlient %U", desktop)
         self.assertIn("Icon=forticlient", desktop)
 
     def test_tray_autostart_removal_preserves_vendor_target(self) -> None:

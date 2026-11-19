@@ -35,7 +35,7 @@ bwrap_args=(
     --setenv XDG_CACHE_HOME "$dropbox_home/.cache"
     --setenv XDG_STATE_HOME "$dropbox_home/.local/state"
     --setenv XDG_CURRENT_DESKTOP X-Generic
-    --setenv BROWSER /usr/local/bin/arch-setup-dropbox-browser
+    --setenv BROWSER /usr/local/bin/x86-64-setup-dropbox-browser
     --chdir "$dropbox_home"
     --die-with-parent
     --new-session

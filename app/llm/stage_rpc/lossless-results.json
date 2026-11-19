@@ -401,7 +401,7 @@
           "local": {
             "ActiveState": "active",
             "MainPID": "523171",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-trial.service",
             "MemoryCurrent": "15421190144",
             "MemoryPeak": "24988811264",
             "MemorySwapCurrent": "0",
@@ -434,7 +434,7 @@
           "remote": {
             "ActiveState": "active",
             "MainPID": "380862",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-rpc-trial.service",
             "MemoryCurrent": "28773937152",
             "MemoryPeak": "29500063744",
             "MemorySwapCurrent": "0",
@@ -455,7 +455,7 @@
           "local": {
             "ActiveState": "active",
             "MainPID": "523171",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-trial.service",
             "MemoryCurrent": "27310534656",
             "MemoryPeak": "27980722176",
             "MemorySwapCurrent": "0",
@@ -488,7 +488,7 @@
           "remote": {
             "ActiveState": "active",
             "MainPID": "380862",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-rpc-trial.service",
             "MemoryCurrent": "29003976704",
             "MemoryPeak": "29500063744",
             "MemorySwapCurrent": "0",
@@ -905,7 +905,7 @@
           "local": {
             "ActiveState": "active",
             "MainPID": "523805",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-trial.service",
             "MemoryCurrent": "17572188160",
             "MemoryPeak": "19856064512",
             "MemorySwapCurrent": "0",
@@ -938,7 +938,7 @@
           "remote": {
             "ActiveState": "active",
             "MainPID": "381238",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-rpc-trial.service",
             "MemoryCurrent": "28538093568",
             "MemoryPeak": "29480439808",
             "MemorySwapCurrent": "0",
@@ -959,7 +959,7 @@
           "local": {
             "ActiveState": "active",
             "MainPID": "523805",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-trial.service",
             "MemoryCurrent": "27431776256",
             "MemoryPeak": "28000399360",
             "MemorySwapCurrent": "0",
@@ -992,7 +992,7 @@
           "remote": {
             "ActiveState": "active",
             "MainPID": "381238",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-rpc-trial.service",
             "MemoryCurrent": "29030244352",
             "MemoryPeak": "29480439808",
             "MemorySwapCurrent": "0",
@@ -1409,7 +1409,7 @@
           "local": {
             "ActiveState": "active",
             "MainPID": "524452",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-trial.service",
             "MemoryCurrent": "18915639296",
             "MemoryPeak": "21039779840",
             "MemorySwapCurrent": "0",
@@ -1442,7 +1442,7 @@
           "remote": {
             "ActiveState": "active",
             "MainPID": "381627",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-rpc-trial.service",
             "MemoryCurrent": "28530413568",
             "MemoryPeak": "29133262848",
             "MemorySwapCurrent": "0",
@@ -1463,7 +1463,7 @@
           "local": {
             "ActiveState": "active",
             "MainPID": "524452",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-trial.service",
             "MemoryCurrent": "27615010816",
             "MemoryPeak": "27988570112",
             "MemorySwapCurrent": "0",
@@ -1496,7 +1496,7 @@
           "remote": {
             "ActiveState": "active",
             "MainPID": "381627",
-            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/arch-setup-flash-next-rpc-trial.service",
+            "ControlGroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/x86-64-setup-flash-next-rpc-trial.service",
             "MemoryCurrent": "29021278208",
             "MemoryPeak": "29133262848",
             "MemorySwapCurrent": "0",

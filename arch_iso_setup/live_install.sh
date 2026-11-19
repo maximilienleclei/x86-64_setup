@@ -4,7 +4,7 @@ set -euo pipefail
 # The live launcher can itself be started from a Dropbox checkout. Keep all
 # Python caches and temporary data in the live system instead of beside the
 # payload.
-live_runtime_root="/var/tmp/arch-setup"
+live_runtime_root="/var/tmp/x86-64-setup"
 export PYTHONPYCACHEPREFIX="$live_runtime_root/python"
 export XDG_CACHE_HOME="$live_runtime_root/cache"
 export TMPDIR=/tmp
@@ -74,5 +74,5 @@ else
     echo "Could not write to $log_dir; install transcript will use temporary storage" >&2
 fi
 
-echo "Codex installed at $codex_bin; live wrapper is $(command -v codex). Starting the Arch setup..."
+echo "Codex installed at $codex_bin; live wrapper is $(command -v codex). Starting the x86-64_setup..."
 exec /usr/bin/python build.py install

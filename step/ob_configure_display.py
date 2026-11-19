@@ -7,8 +7,8 @@ def setup_aoc_brightness(hostname: HostName) -> None:
         return
 
     copy_project_file(
-        "config/desktop/arch-setup-aoc-brightness.sh",
-        build_path("/usr/local/bin/arch-setup-aoc-brightness"),
+        "config/desktop/x86-64-setup-aoc-brightness.sh",
+        build_path("/usr/local/bin/x86-64-setup-aoc-brightness"),
         mode=0o755,
     )
 
@@ -20,7 +20,7 @@ PartOf=graphical-session.target
 [Service]
 Type=oneshot
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
-ExecStart=/usr/local/bin/arch-setup-aoc-brightness
+ExecStart=/usr/local/bin/x86-64-setup-aoc-brightness
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=10
@@ -30,7 +30,7 @@ TimeoutStartSec=90
 WantedBy=graphical-session.target
 """
     service_path = build_path(
-        "/etc/systemd/user/arch-setup-aoc-brightness.service"
+        "/etc/systemd/user/x86-64-setup-aoc-brightness.service"
     )
     write_file(service_path, service_content)
 
@@ -40,5 +40,5 @@ WantedBy=graphical-session.target
     enable_unit(
         build_path("/etc/systemd/user"),
         "graphical-session.target",
-        "arch-setup-aoc-brightness.service",
+        "x86-64-setup-aoc-brightness.service",
     )

@@ -4,7 +4,7 @@ set -euo pipefail
 
 # Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
 # shellcheck source=app/lib/sandbox.sh
-source /usr/local/lib/arch-setup/sandbox.sh
+source /usr/local/lib/x86-64-setup/sandbox.sh
 
 app_home="/home/max/app/RetroArch"
 retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"

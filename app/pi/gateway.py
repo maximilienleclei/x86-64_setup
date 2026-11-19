@@ -6,7 +6,7 @@ from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
 from provider_config import read_key,session_provider
 R=Path(os.environ.get('PI_HOME','/home/max/app/pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock(); cloud_approved=set()
-LLM=os.environ.get('PI_LLM','/usr/local/lib/arch-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}; catalogue=None
+LLM=os.environ.get('PI_LLM','/usr/local/lib/x86-64-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}; catalogue=None
 
 def authorise(req,cloud=False):
  token=req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')

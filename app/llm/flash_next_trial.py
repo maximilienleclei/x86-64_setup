@@ -14,8 +14,8 @@ import urllib.request
 
 ROOT = Path('/home/max/app/llm/flash-next')
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'HostName=10.42.0.2', 'legion']
-SERVER = 'arch-setup-flash-next-trial'
-RPC = 'arch-setup-flash-next-rpc-trial'
+SERVER = 'x86-64-setup-flash-next-trial'
+RPC = 'x86-64-setup-flash-next-rpc-trial'
 SOURCE_REVISION = '6fcaa16f4b360649933a54d1f91ad40ed35c0e11'
 MODEL_REVISION = 'd96201194f103c906994f283f504209dc8d2a10c'
 MODEL_REPOSITORY = 'unsloth/Qwen3.8-Flash-Next-GGUF'
@@ -137,7 +137,7 @@ def remote(args, **kwargs):
 def remote_runtime(unit=None):
     code='''import json,subprocess
 from pathlib import Path
-pid=subprocess.check_output(['systemctl','--user','show','arch-setup-flash-next-rpc-trial.service','-p','MainPID','--value'],text=True).strip()
+pid=subprocess.check_output(['systemctl','--user','show','x86-64-setup-flash-next-rpc-trial.service','-p','MainPID','--value'],text=True).strip()
 p=Path('/proc')/pid
 env=dict(item.split('=',1) for item in (p/'environ').read_bytes().decode().split('\\0') if '=' in item)
 print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().strip('\\0').split('\\0'),
@@ -145,7 +145,7 @@ print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().s
 'cpu_allowed_list':[line.split(':',1)[1].strip() for line in (p/'status').read_text().splitlines() if line.startswith('Cpus_allowed_list:')][0]}))'''
     chosen=unit or RPC+'.service'
     code=code.replace(repr(RPC+'.service'),repr(chosen))
-    if chosen=='arch-setup-llm-rpc.service':
+    if chosen=='x86-64-setup-llm-rpc.service':
         code=code.replace("p=Path('/proc')/pid","pid=str(json.loads(Path('/home/max/app/llm/rpc-process.json').read_text())['pid'])\np=Path('/proc')/pid")
     return json.loads(remote(['python3','-c',code],capture_output=True,text=True).stdout)
 
@@ -248,7 +248,7 @@ def start(context, draft_tokens=2, output_device='Vulkan0', cpu_ops=False, rpc_t
                 or json.loads(receipt.read_text()).get('sha256')!=entry['lfs']['sha256']
                 or json.loads(receipt.read_text()).get('mtime_ns')!=path.stat().st_mtime_ns):
             raise RuntimeError('Model file not yet downloaded/verified: '+entry['rfilename'])
-    units=['arch-setup-llm-server.service','arch-setup-llm-rpc.service']
+    units=['x86-64-setup-llm-server.service','x86-64-setup-llm-rpc.service']
     local=subprocess.run(['systemctl','--user','show',*units,'-p','ActiveState','--value'],
         capture_output=True,text=True,check=True).stdout
     peer=remote(['systemctl','--user','show',*units,'-p','ActiveState','--value'],

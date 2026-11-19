@@ -40,8 +40,8 @@ class BuildLoggingTests(unittest.TestCase):
                     manager.close()
 
             self.assertIsNotNone(persisted)
-            usb_transcript = next(usb_logs.glob("arch-setup-install-*.log"))
-            target_transcript = next(target_logs.glob("arch-setup-install-*.log"))
+            usb_transcript = next(usb_logs.glob("x86-64-setup-install-*.log"))
+            target_transcript = next(target_logs.glob("x86-64-setup-install-*.log"))
             self.assertIn("before target mount", usb_transcript.read_text())
             self.assertIn("after target mount", usb_transcript.read_text())
             self.assertIn("before target mount", target_transcript.read_text())

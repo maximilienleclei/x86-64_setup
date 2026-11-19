@@ -7,7 +7,7 @@ from pathlib import Path
 
 _DROPBOX_ROOT = Path("/home/max/cloud/Dropbox").resolve()
 _USER_RUNTIME_ROOT = Path("/home/max/.cache")
-_ROOT_RUNTIME_ROOT = Path("/var/tmp/arch-setup")
+_ROOT_RUNTIME_ROOT = Path("/var/tmp/x86-64-setup")
 
 
 def _is_inside_dropbox(path: Path) -> bool:

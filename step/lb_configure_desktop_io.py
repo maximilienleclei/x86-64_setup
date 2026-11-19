@@ -37,10 +37,10 @@ def setup_ananicy_qbittorrent() -> None:
     """
     source_path = (
         PROJECT_ROOT
-        / "config/ananicy/99-arch-setup-qbittorrent.rules"
+        / "config/ananicy/99-x86-64-setup-qbittorrent.rules"
     )
     target_path = build_path(
-        "/etc/ananicy.d/99-arch-setup-qbittorrent.rules"
+        "/etc/ananicy.d/99-x86-64-setup-qbittorrent.rules"
     )
     write_file(target_path, source_path.read_text())
 

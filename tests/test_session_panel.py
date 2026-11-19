@@ -17,34 +17,34 @@ class PlasmaPanelRepairTests(unittest.TestCase):
                 build_root / "etc/systemd/user/default.target.wants"
             )
             legacy_wants_dir.mkdir(parents=True)
-            legacy_link = legacy_wants_dir / "arch-setup-plasma-panel.service"
-            legacy_link.symlink_to("../arch-setup-plasma-panel.service")
+            legacy_link = legacy_wants_dir / "x86-64-setup-plasma-panel.service"
+            legacy_link.symlink_to("../x86-64-setup-plasma-panel.service")
             plasma_panel.setup_plasma_panel_repair("desktop")
 
             display_ready_script = (
-                build_root / "usr/local/bin/arch-setup-plasma-display-ready"
+                build_root / "usr/local/bin/x86-64-setup-plasma-display-ready"
             )
             repair_script = (
-                build_root / "usr/local/bin/arch-setup-plasma-panel"
+                build_root / "usr/local/bin/x86-64-setup-plasma-panel"
             )
             kscreen_dropin = (
                 build_root
                 / "etc/systemd/user/plasma-kscreen.service.d/"
-                "arch-setup-display-order.conf"
+                "x86-64-setup-display-order.conf"
             ).read_text()
             plasmashell_dropin = (
                 build_root
                 / "etc/systemd/user/plasma-plasmashell.service.d/"
-                "arch-setup-display-order.conf"
+                "x86-64-setup-display-order.conf"
             ).read_text()
             service = (
                 build_root
-                / "etc/systemd/user/arch-setup-plasma-panel.service"
+                / "etc/systemd/user/x86-64-setup-plasma-panel.service"
             ).read_text()
             wants_link = (
                 build_root
                 / "etc/systemd/user/graphical-session.target.wants/"
-                "arch-setup-plasma-panel.service"
+                "x86-64-setup-plasma-panel.service"
             )
             wants_target = os.readlink(wants_link)
             subprocess.run(["bash", "-n", str(display_ready_script)], check=True)
@@ -73,10 +73,10 @@ class PlasmaPanelRepairTests(unittest.TestCase):
         )
         self.assertNotIn("After=graphical-session.target", service)
         self.assertIn(
-            "ExecStart=/usr/local/bin/arch-setup-plasma-panel", service
+            "ExecStart=/usr/local/bin/x86-64-setup-plasma-panel", service
         )
         self.assertIn("TimeoutStartSec=150", service)
-        self.assertEqual(wants_target, "../arch-setup-plasma-panel.service")
+        self.assertEqual(wants_target, "../x86-64-setup-plasma-panel.service")
         self.assertFalse(legacy_link_remaining)
         self.assertIn("After=plasma-kwin_wayland.service", kscreen_dropin)
         self.assertIn(
@@ -84,7 +84,7 @@ class PlasmaPanelRepairTests(unittest.TestCase):
             plasmashell_dropin,
         )
         self.assertIn(
-            "ExecStartPre=/usr/local/bin/arch-setup-plasma-display-ready",
+            "ExecStartPre=/usr/local/bin/x86-64-setup-plasma-display-ready",
             plasmashell_dropin,
         )
 
@@ -94,9 +94,9 @@ class PlasmaPanelRepairTests(unittest.TestCase):
             plasma_panel.setup_plasma_panel_repair("deck")
 
             display_ready_script = (
-                build_root / "usr/local/bin/arch-setup-plasma-display-ready"
+                build_root / "usr/local/bin/x86-64-setup-plasma-display-ready"
             )
-            repair_script = build_root / "usr/local/bin/arch-setup-plasma-panel"
+            repair_script = build_root / "usr/local/bin/x86-64-setup-plasma-panel"
             self.assertTrue(display_ready_script.exists())
             self.assertTrue(repair_script.exists())
             self.assertIn('readonly target_output=""', repair_script.read_text())

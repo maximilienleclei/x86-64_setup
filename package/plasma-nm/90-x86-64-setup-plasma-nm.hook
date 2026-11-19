@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = plasma-nm
+
+[Action]
+Description = Reapplying x86-64_setup plasma-nm kill-switch icon patch...
+When = PostTransaction
+Exec = /usr/local/sbin/x86-64-setup-patch-plasma-nm --hook

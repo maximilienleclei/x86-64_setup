@@ -74,7 +74,7 @@ class RetroArchDesktopTests(unittest.TestCase):
             / "home_file/all/.local/share/applications/"
             "org.qbittorrent.qBittorrent.desktop"
         ).read_text()
-        self.assertIn("Exec=/usr/local/bin/arch-setup-qbittorrent %U", desktop)
+        self.assertIn("Exec=/usr/local/bin/x86-64-setup-qbittorrent %U", desktop)
         self.assertIn("Icon=qbittorrent", desktop)
 
         start_menu_restart = (
@@ -89,7 +89,7 @@ class RetroArchDesktopTests(unittest.TestCase):
         autostart = (
             project_root / "home_file/all/.config/autostart/qBittorrent.desktop"
         ).read_text()
-        self.assertIn("Exec=/usr/local/bin/arch-setup-qbittorrent", autostart)
+        self.assertIn("Exec=/usr/local/bin/x86-64-setup-qbittorrent", autostart)
         self.assertIn("X-KDE-autostart-phase=2", autostart)
 
 

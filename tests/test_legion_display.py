@@ -164,7 +164,7 @@ class LegionDisplayTests(unittest.TestCase):
                 "systemctl",
                 "--user",
                 "restart",
-                "arch-setup-plasma-panel.service",
+                "x86-64-setup-plasma-panel.service",
             ],
             check=True,
         )

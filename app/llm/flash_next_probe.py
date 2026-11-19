@@ -12,7 +12,7 @@ import urllib.request
 
 ROOT=Path('/home/max/app/llm/flash-next')
 API_URL=os.environ.get('LLM_API_URL','http://127.0.0.1:8081').rstrip('/')
-SERVER_UNIT=os.environ.get('LLM_SERVER_UNIT','arch-setup-flash-next-trial.service')
+SERVER_UNIT=os.environ.get('LLM_SERVER_UNIT','x86-64-setup-flash-next-trial.service')
 LOG_PATH=Path(os.environ.get('LLM_LOG_FILE',str(ROOT/'server.log')))
 spec=importlib.util.spec_from_file_location('trial',Path(__file__).with_name('flash_next_trial.py'))
 trial=importlib.util.module_from_spec(spec)
@@ -26,11 +26,11 @@ def api(path,data=None,timeout=21600):
 
 
 def rpc_runtime():
-    if SERVER_UNIT=='arch-setup-llm-server.service':
+    if SERVER_UNIT=='x86-64-setup-llm-server.service':
         record=Path(os.environ.get('LLM_PROCESS_FILE',str(ROOT.parent/'server-process.json')))
         if not record.exists() or '--rpc' not in json.loads(record.read_text()).get('command',[]):
             return None
-        return trial.remote_runtime('arch-setup-llm-rpc.service')
+        return trial.remote_runtime('x86-64-setup-llm-rpc.service')
     pid=subprocess.check_output(['systemctl','--user','show',SERVER_UNIT,'-p','MainPID','--value'],text=True).strip()
     if not pid.isdigit() or pid=='0':
         return None
@@ -66,7 +66,7 @@ def main():
     configuration['amd_performance_level']=trial.AMD_POWER_PATH.read_text().strip() if trial.AMD_POWER_PATH.exists() else None
     pid=subprocess.check_output(['systemctl','--user','show',SERVER_UNIT,'-p','MainPID','--value'],text=True).strip()
     process_file=Path(os.environ.get('LLM_PROCESS_FILE',str(ROOT.parent/'server-process.json')))
-    if pid not in ('','0') and SERVER_UNIT=='arch-setup-llm-server.service' and process_file.exists():
+    if pid not in ('','0') and SERVER_UNIT=='x86-64-setup-llm-server.service' and process_file.exists():
         pid=str(json.loads(process_file.read_text())['pid'])
     if pid.isdigit() and pid!='0':
         arguments=(Path('/proc')/pid/'cmdline').read_bytes().decode().split('\0')

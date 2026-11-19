@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = kwin
+
+[Action]
+Description = Reapplying x86-64_setup kwin tablet startup crash guard...
+When = PostTransaction
+Exec = /usr/local/sbin/x86-64-setup-patch-kwin --hook

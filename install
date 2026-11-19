@@ -32,7 +32,7 @@ remount_boot_media_rw() {
 
 remount_boot_media_rw
 
-writable_data_mount="/run/arch-setup-data"
+writable_data_mount="/run/x86-64-setup-data"
 
 mount_writable_data_partition() {
     local data_device

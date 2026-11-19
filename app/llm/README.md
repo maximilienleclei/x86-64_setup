@@ -2,7 +2,7 @@
 
 > The `llm` shell command is gone. Pi loads a preset when you select it in `/model` and stops it when the
 > last local session closes (see `app/pi/README.md`). Commands below show what each operation does; run them
-> as `python3 /usr/local/lib/arch-setup-llm/llm.py ...`.
+> as `python3 /usr/local/lib/x86-64-setup-llm/llm.py ...`.
 
 `llm start legtop-flash-q4-100k` runs Qwen3.8-Flash-Next across desktop and Legion.
 This selects the restored Q4_K_XL 100K / MTP3 setup. The API is `http://127.0.0.1:8080/v1`.
@@ -154,8 +154,8 @@ Check `ssh -o BatchMode=yes max@10.42.0.2 hostnamectl --static` from desktop and
 
 ## Processes, Pi and diagnostics
 
-Services are `arch-setup-llm-server`, `arch-setup-llm-rpc` and
-`arch-setup-llm-tunnel`. Client-host tunnels preserve the local port-8080 API
+Services are `x86-64-setup-llm-server`, `x86-64-setup-llm-rpc` and
+`x86-64-setup-llm-tunnel`. Client-host tunnels preserve the local port-8080 API
 when the server is elsewhere. A legtop start also retires owned disposable
 Flash-Next trial services on 8081/50053 after waiting for their requests.
 
@@ -168,7 +168,7 @@ configuration.
 ## Installation and verification
 
 Machine setup installs the controller and supporting source assets under
-`/usr/local/lib/arch-setup-llm`, with `/usr/local/bin/llm` as its launcher.
+`/usr/local/lib/x86-64-setup-llm`, with `/usr/local/bin/llm` as its launcher.
 `python3 app/llm/llm.py` runs the same controller from the checkout. Missing
 artifacts are prepared using pinned source/model revisions; existing verified
 builds are reused. Personal sessions deleted from runtime storage are not

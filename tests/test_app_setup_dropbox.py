@@ -74,7 +74,7 @@ class DropboxSetupPathTests(unittest.TestCase):
             self.assertFalse(user_wants_path.is_symlink())
 
             browser_wrapper = (
-                root / "usr/local/bin/arch-setup-dropbox-browser"
+                root / "usr/local/bin/x86-64-setup-dropbox-browser"
             ).read_text()
             self.assertIn('export HOME="/home/max"', browser_wrapper)
             self.assertIn('exec /usr/local/bin/brave "$@"', browser_wrapper)
@@ -83,7 +83,7 @@ class DropboxSetupPathTests(unittest.TestCase):
                 home / "app/Dropbox/.local/share/applications/dropbox-brave.desktop"
             ).read_text()
             self.assertIn(
-                "Exec=/usr/local/bin/arch-setup-dropbox-browser %U", browser_desktop
+                "Exec=/usr/local/bin/x86-64-setup-dropbox-browser %U", browser_desktop
             )
             mimeapps = (home / "app/Dropbox/.config/mimeapps.list").read_text()
             self.assertIn(

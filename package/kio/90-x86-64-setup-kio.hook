@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = kio
+
+[Action]
+Description = Reapplying x86-64_setup KIO capacity bar patch...
+When = PostTransaction
+Exec = /usr/local/sbin/x86-64-setup-patch-kio --hook

@@ -28,7 +28,7 @@ class SystemConfigurationTests(unittest.TestCase):
 
         with fake_build() as build:
             j_configure_system._install_failed_boot_command()
-            command = build.path("/usr/local/bin/arch-setup-failed-boot")
+            command = build.path("/usr/local/bin/x86-64-setup-failed-boot")
             self.assertTrue(command.stat().st_mode & 0o111)
             text = command.read_text()
         # It must look for exactly what the initramfs hook and the boot

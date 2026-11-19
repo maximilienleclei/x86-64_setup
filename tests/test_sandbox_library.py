@@ -7,7 +7,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = PROJECT_ROOT / "app/lib/sandbox.sh"
-INSTALLED_LIBRARY = "/usr/local/lib/arch-setup/sandbox.sh"
+INSTALLED_LIBRARY = "/usr/local/lib/x86-64-setup/sandbox.sh"
 BASH = shutil.which("bash")
 
 
@@ -68,7 +68,7 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
 
     def test_command_binds_skip_missing_commands(self) -> None:
         result = self._run(
-            "sandbox_command_binds bash arch-setup-no-such-command\n"
+            "sandbox_command_binds bash x86-64-setup-no-such-command\n"
             'printf "%s\\n" "${command_binds[@]}"'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -78,7 +78,7 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
 
     def test_share_binds_skip_missing_paths(self) -> None:
         result = self._run(
-            "sandbox_share_binds /usr /arch-setup-no-such-path\n"
+            "sandbox_share_binds /usr /x86-64-setup-no-such-path\n"
             'printf "%s\\n" "${share_binds[@]}"'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -98,7 +98,7 @@ class SandboxLibraryBehaviourTests(unittest.TestCase):
             '    declare -p "$name" >/dev/null\n'
             "done\n"
             "echo ok",
-            env={"XDG_RUNTIME_DIR": "/arch-setup-no-such-runtime-dir"},
+            env={"XDG_RUNTIME_DIR": "/x86-64-setup-no-such-runtime-dir"},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "ok")
@@ -145,7 +145,7 @@ class SessionBusProxyTests(unittest.TestCase):
     def setUp(self) -> None:
         import tempfile
 
-        self.runtime = tempfile.TemporaryDirectory(prefix="arch-setup-test-")
+        self.runtime = tempfile.TemporaryDirectory(prefix="x86-64-setup-test-")
         self.addCleanup(self.runtime.cleanup)
         self.runtime_dir = Path(self.runtime.name)
         address = f"unix:path={self.runtime_dir}/bus"
@@ -252,14 +252,14 @@ class SessionBusProxyTests(unittest.TestCase):
             lambda: not Path(f"/proc/{proxy_pid}").exists(), "the proxy to exit"
         )
         self._wait_for(
-            lambda: not list(self.runtime_dir.glob("arch-setup-bus.*")),
+            lambda: not list(self.runtime_dir.glob("x86-64-setup-bus.*")),
             "the proxy directory to be removed",
         )
 
     def test_launcher_stops_without_a_session_bus(self) -> None:
         result = subprocess.run(
             [BASH, "-c", f'source "{LIBRARY}"\nsandbox_session_bus "Example"\necho reached'],
-            env={"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": "/arch-setup-no-such-dir"},
+            env={"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": "/x86-64-setup-no-such-dir"},
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 1)

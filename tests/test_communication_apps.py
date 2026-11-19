@@ -46,7 +46,7 @@ class CommunicationAppTests(unittest.TestCase):
                 ):
                     setup_apps.install_tailscaled_wrapper(hostname)
 
-                wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
+                wrapper_path = root / "usr/local/bin/x86-64-setup-tailscaled"
                 dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
                 self.assertEqual(
                     wrapper_path.read_text(),
@@ -56,7 +56,7 @@ class CommunicationAppTests(unittest.TestCase):
 
                 dropin = dropin_path.read_text()
                 self.assertIn(
-                    "ExecStart=\nExecStart=/usr/local/bin/arch-setup-tailscaled",
+                    "ExecStart=\nExecStart=/usr/local/bin/x86-64-setup-tailscaled",
                     dropin,
                 )
                 self.assertIn("NotifyAccess=all", dropin)
@@ -140,7 +140,7 @@ class CommunicationAppTests(unittest.TestCase):
             ):
                 setup_apps.install_tailscale_systray("max", "desktop")
 
-            wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
+            wrapper_path = root / "usr/local/bin/x86-64-setup-tailscale-systray"
             service_path = root / "etc/systemd/user/tailscale-systray.service"
             self.assertEqual(
                 wrapper_path.read_text(),
@@ -149,7 +149,7 @@ class CommunicationAppTests(unittest.TestCase):
             self.assertTrue(wrapper_path.stat().st_mode & 0o111)
             service = service_path.read_text()
             self.assertIn(
-                "ExecStart=/usr/local/bin/arch-setup-tailscale-systray",
+                "ExecStart=/usr/local/bin/x86-64-setup-tailscale-systray",
                 service,
             )
             self.assertNotIn("ExecStart=/usr/bin/tailscale systray", service)
@@ -157,7 +157,7 @@ class CommunicationAppTests(unittest.TestCase):
     def test_tailscaled_wrapper_is_removed_from_unsupported_builds(self) -> None:
         with fake_build() as build:
             root = build.root
-            wrapper_path = root / "usr/local/bin/arch-setup-tailscaled"
+            wrapper_path = root / "usr/local/bin/x86-64-setup-tailscaled"
             dropin_path = root / "etc/systemd/system/tailscaled.service.d/10-bwrap.conf"
             wrapper_path.parent.mkdir(parents=True)
             dropin_path.parent.mkdir(parents=True)

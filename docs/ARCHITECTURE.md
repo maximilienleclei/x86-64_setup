@@ -33,7 +33,7 @@ Consequences that every change must respect:
   run in a bubblewrap sandbox (`app/<Name>.sh`) whose home directory is
   `~/app/<Name>`; they cannot see the rest of the home directory. Blocks
   shared by several launchers are shell functions in `app/lib/sandbox.sh`
-  (installed as `/usr/local/lib/arch-setup/sandbox.sh`). A sandbox never gets
+  (installed as `/usr/local/lib/x86-64-setup/sandbox.sh`). A sandbox never gets
   the session D-Bus socket itself, only a filtered proxy of it
   (`sandbox_session_bus`); the reason and the rules are at the top of the
   D-Bus section of that file.
@@ -51,7 +51,7 @@ sudo python build.py update    # running system: build a new @clean
 running system is unchanged until the next reboot. If any step fails, `@clean`
 and the boot files stay as they were. If the build succeeds but the new
 system does not work, the boot menu entry "Arch (previous build)" starts the
-image from before the update, and `sudo arch-setup-failed-boot` shows the
+image from before the update, and `sudo x86-64-setup-failed-boot` shows the
 logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 
 `build.py` detects the host (`config/util.py`), loads its configuration

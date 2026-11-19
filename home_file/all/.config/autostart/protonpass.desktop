@@ -2,7 +2,7 @@
 Type=Application
 Name=Proton Pass
 Comment=Proton Pass password manager
-Exec=/usr/local/bin/arch-setup-proton-pass
+Exec=/usr/local/bin/x86-64-setup-proton-pass
 Icon=proton-pass
 Terminal=false
 X-KDE-autostart-phase=2

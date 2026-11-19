@@ -3,7 +3,7 @@ from util.shell import PROJECT_ROOT, chroot, remove_path, user_home, write_file,
 
 
 _KWALLET_INITIALIZER_SOURCE = PROJECT_ROOT / "config/kwallet/initialize.py"
-_KWALLET_INITIALIZER_TARGET = "/usr/local/libexec/arch-setup-kwallet"
+_KWALLET_INITIALIZER_TARGET = "/usr/local/libexec/x86-64-setup-kwallet"
 _KWALLET_CONFIG = """[Wallet]
 First Use=false
 Launch Manager=false

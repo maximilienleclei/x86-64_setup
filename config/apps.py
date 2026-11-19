@@ -63,7 +63,7 @@ APPS: tuple[App, ...] = (
     App(
         "Apollo",
         package="apollo",
-        wrappers={"arch-setup-apollo": "app/Apollo.sh"},
+        wrappers={"x86-64-setup-apollo": "app/Apollo.sh"},
         launcher="Apollo",
         vendor_desktop_files=("apollo.desktop",),
     ),
@@ -77,7 +77,7 @@ APPS: tuple[App, ...] = (
     App(
         "Cemu",
         package="cemu-bin",
-        wrappers={"arch-setup-cemu": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-cemu": "app/Emulator.sh"},
         launcher="Cemu",
         vendor_desktop_files=("Cemu.desktop", "info.cemu.Cemu.desktop"),
     ),
@@ -89,7 +89,7 @@ APPS: tuple[App, ...] = (
         "claude",
         wrappers={
             "claude": "app/claude.sh",
-            "arch-setup-claude-browser": "app/DropboxBrowser.sh",
+            "x86-64-setup-claude-browser": "app/DropboxBrowser.sh",
         },
         app_home=False,
     ),
@@ -101,7 +101,7 @@ APPS: tuple[App, ...] = (
         package="dropbox",
         wrappers={
             "dropbox": "app/Dropbox.sh",
-            "arch-setup-dropbox-browser": "app/DropboxBrowser.sh",
+            "x86-64-setup-dropbox-browser": "app/DropboxBrowser.sh",
         },
     ),
     # Only on FORTICLIENT_HOSTS; its launchers are installed by
@@ -111,16 +111,16 @@ APPS: tuple[App, ...] = (
     # (step/nb_setup_app_services.py).
     App(
         "Jellyfin",
-        wrappers={"arch-setup-jellyfin": "app/Jellyfin.sh"},
+        wrappers={"x86-64-setup-jellyfin": "app/Jellyfin.sh"},
         app_home=False,
     ),
     App(
         "KDEConnect",
         package="kdeconnect",
         wrappers={
-            "arch-setup-kdeconnect": "app/KDEConnect.sh",
+            "x86-64-setup-kdeconnect": "app/KDEConnect.sh",
             "kdeconnect-app": "app/KDEConnect.sh",
-            "arch-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
+            "x86-64-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
         },
         launcher="KDEConnect",
         vendor_desktop_files=("org.kde.kdeconnect.app.desktop",),
@@ -129,7 +129,7 @@ APPS: tuple[App, ...] = (
     App(
         "Ludusavi",
         package="ludusavi-bin",
-        wrappers={"arch-setup-ludusavi": "app/Ludusavi.sh"},
+        wrappers={"x86-64-setup-ludusavi": "app/Ludusavi.sh"},
         launcher="Ludusavi",
         vendor_desktop_files=("com.mtkennerly.ludusavi.desktop",),
     ),
@@ -137,7 +137,7 @@ APPS: tuple[App, ...] = (
         "Moonlight",
         package="moonlight-qt",
         wrappers={
-            "arch-setup-moonlight": "app/Moonlight.sh",
+            "x86-64-setup-moonlight": "app/Moonlight.sh",
             "moonlight": "app/Moonlight.sh",
         },
         launcher="Moonlight",
@@ -151,7 +151,7 @@ APPS: tuple[App, ...] = (
             # Portal URL/file opener: xdg-open inside the sandboxes
             # (sandbox_url_opener_binds) and for Apollo.
             "nextcloud-open-url": "app/OpenURL.sh",
-            "arch-setup-open-url": "app/OpenURL.sh",
+            "x86-64-setup-open-url": "app/OpenURL.sh",
         },
         launcher="Nextcloud",
         vendor_desktop_files=("com.nextcloud.desktopclient.nextcloud.desktop",),
@@ -165,14 +165,14 @@ APPS: tuple[App, ...] = (
         "Proton",
         package="umu-launcher",
         wrappers={
-            "arch-setup-umu": "app/Proton.sh",
-            "arch-setup-umu-online": "app/Proton.sh",
+            "x86-64-setup-umu": "app/Proton.sh",
+            "x86-64-setup-umu-online": "app/Proton.sh",
         },
     ),
     App(
         "ProtonPass",
         package="proton-pass-bin",
-        wrappers={"arch-setup-proton-pass": "app/ProtonPass.sh"},
+        wrappers={"x86-64-setup-proton-pass": "app/ProtonPass.sh"},
         launcher="ProtonPass",
         vendor_desktop_files=("proton-pass.desktop",),
     ),
@@ -188,14 +188,14 @@ APPS: tuple[App, ...] = (
     App(
         "qBittorrent",
         package="qbittorrent",
-        wrappers={"arch-setup-qbittorrent": "app/qBittorrent.sh"},
+        wrappers={"x86-64-setup-qbittorrent": "app/qBittorrent.sh"},
         app_home=False,
         qt_dark_theme=True,
     ),
     App(
         "RetroArch",
         package="retroarch",
-        wrappers={"arch-setup-retroarch": "app/RetroArch.sh"},
+        wrappers={"x86-64-setup-retroarch": "app/RetroArch.sh"},
         launcher="RetroArch",
         vendor_desktop_files=(
             "retroarch.desktop",
@@ -205,21 +205,21 @@ APPS: tuple[App, ...] = (
     App(
         "RPCS3",
         package="rpcs3-bin",
-        wrappers={"arch-setup-rpcs3": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-rpcs3": "app/Emulator.sh"},
         launcher="RPCS3",
         vendor_desktop_files=("rpcs3.desktop",),
     ),
     App(
         "Ryujinx",
         package="ryujinx",
-        wrappers={"arch-setup-ryujinx": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-ryujinx": "app/Emulator.sh"},
         launcher="Ryujinx",
         vendor_desktop_files=("ryujinx.desktop",),
     ),
     App(
         "ShadPS4",
         package="shadps4-qtlauncher-pre-release-bin",
-        wrappers={"arch-setup-shadps4": "app/Emulator.sh"},
+        wrappers={"x86-64-setup-shadps4": "app/Emulator.sh"},
         launcher="ShadPS4",
         vendor_desktop_files=("shadps4-qtlauncher.desktop",),
     ),
@@ -227,7 +227,7 @@ APPS: tuple[App, ...] = (
         "Signal",
         package="signal-desktop",
         wrappers={
-            "arch-setup-signal": "app/Signal.sh",
+            "x86-64-setup-signal": "app/Signal.sh",
             "signal-desktop": "app/Signal.sh",
         },
         launcher="Signal",
@@ -237,7 +237,7 @@ APPS: tuple[App, ...] = (
     App(
         "Steam",
         package="steam",
-        wrappers={"arch-setup-steam": "app/Steam.sh"},
+        wrappers={"x86-64-setup-steam": "app/Steam.sh"},
         launcher="Steam",
         vendor_desktop_files=("steam.desktop",),
         qt_dark_theme=True,
@@ -255,7 +255,7 @@ APPS: tuple[App, ...] = (
         "WeChat",
         package="wechat-bin",
         wrappers={
-            "arch-setup-wechat": "app/WeChat.sh",
+            "x86-64-setup-wechat": "app/WeChat.sh",
             "wechat": "app/WeChat.sh",
         },
         launcher="WeChat",

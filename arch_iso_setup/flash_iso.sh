@@ -9,7 +9,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
 
-# This is the dedicated Arch setup USB. Keep this as a stable by-id path;
+# This is the dedicated x86-64_setup USB. Keep this as a stable by-id path;
 # /dev/sdX assignments are not persistent across boots or USB reconnects.
 usb_device="/dev/disk/by-id/usb-SanDisk_Cruzer_4C530001260517123301-0:0"
 expected_model="Cruzer"
@@ -169,7 +169,7 @@ fi
 
 mkfs.ext4 -F -L X86_64_SETUP "$data_partition"
 
-data_mount="$(mktemp -d /run/arch-setup-data.XXXXXX)"
+data_mount="$(mktemp -d /run/x86-64-setup-data.XXXXXX)"
 cleanup_data_mount() {
     if mountpoint -q "$data_mount"; then
         umount "$data_mount" || true

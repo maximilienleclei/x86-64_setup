@@ -2,7 +2,7 @@
 # xdg-open replacement for sandboxed apps: asks the desktop portal to open a
 # link or a file with the user's default application, outside the sandbox.
 #
-# Installed as /usr/local/bin/arch-setup-open-url; launchers bind it over
+# Installed as /usr/local/bin/x86-64-setup-open-url; launchers bind it over
 # /usr/bin/xdg-open (sandbox_url_opener_binds in app/lib/sandbox.sh). The
 # sandbox needs /usr/bin/gdbus and may talk to org.freedesktop.portal.Desktop.
 

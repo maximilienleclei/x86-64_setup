@@ -115,7 +115,7 @@ builds the modules for the kernel selected by the current Archiso profile;
 precompiled modules from an older ISO are not reused.
 
 If the driver package is updated, replace the package in
-`profile/localrepo/` and regenerate the `arch-setup-live` repository database
+`profile/localrepo/` and regenerate the `x86-64-setup-live` repository database
 before building.
 
 The installed target system separately receives its host-specific CachyOS

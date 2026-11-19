@@ -22,13 +22,13 @@ if [ -z "$apollo_binary" ] || [ ! -x "$apollo_binary" ]; then
     exit 1
 fi
 
-if [ ! -x /usr/local/bin/arch-setup-steam ]; then
-    echo "Apollo's Steam launcher is not installed at /usr/local/bin/arch-setup-steam." >&2
+if [ ! -x /usr/local/bin/x86-64-setup-steam ]; then
+    echo "Apollo's Steam launcher is not installed at /usr/local/bin/x86-64-setup-steam." >&2
     exit 1
 fi
 
-if [ ! -x /usr/local/bin/arch-setup-open-url ]; then
-    echo "Apollo's URL launcher is not installed at /usr/local/bin/arch-setup-open-url." >&2
+if [ ! -x /usr/local/bin/x86-64-setup-open-url ]; then
+    echo "Apollo's URL launcher is not installed at /usr/local/bin/x86-64-setup-open-url." >&2
     exit 1
 fi
 
@@ -42,8 +42,8 @@ export XDG_CONFIG_HOME="$apollo_home/.config"
 
 # Keep Apollo's configured helper commands sandboxed even though Apollo itself
 # must be host-native for KMS. These private aliases are found before /usr/bin.
-ln -sfn /usr/local/bin/arch-setup-steam "$apollo_bin/steam"
-ln -sfn /usr/local/bin/arch-setup-open-url "$apollo_bin/xdg-open"
+ln -sfn /usr/local/bin/x86-64-setup-steam "$apollo_bin/steam"
+ln -sfn /usr/local/bin/x86-64-setup-open-url "$apollo_bin/xdg-open"
 export PATH="$apollo_bin:${PATH:-/usr/bin:/usr/local/bin}"
 
 # KMS captures the complete Wayland desktop, including native Plasma windows.

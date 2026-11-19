@@ -46,8 +46,8 @@ def _install_failed_boot_command() -> None:
     It is used from the "Arch (previous build)" boot entry (BOOT_SAFETY.md).
     """
     copy_project_file(
-        "config/boot/arch-setup-failed-boot",
-        build_path("/usr/local/bin/arch-setup-failed-boot"),
+        "config/boot/x86-64-setup-failed-boot",
+        build_path("/usr/local/bin/x86-64-setup-failed-boot"),
         mode=0o755,
     )
 

@@ -14,8 +14,8 @@ class ProtonSetupTests(unittest.TestCase):
                 patch.object(data, "build_path", side_effect=lambda path: Path("/mnt/build") / path.lstrip("/")):
             data.setup_proton("max")
         copy.assert_called_once_with(
-            "config/proton/setup.sh", Path("/mnt/build/usr/local/lib/arch-setup-proton/setup.sh"), mode=0o755)
-        chroot.assert_called_once_with("/usr/local/lib/arch-setup-proton/setup.sh", "max")
+            "config/proton/setup.sh", Path("/mnt/build/usr/local/lib/x86-64-setup-proton/setup.sh"), mode=0o755)
+        chroot.assert_called_once_with("/usr/local/lib/x86-64-setup-proton/setup.sh", "max")
 
     def test_every_download_is_pinned_with_a_checksum(self) -> None:
         script = SCRIPT.read_text()

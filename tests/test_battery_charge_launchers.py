@@ -23,7 +23,7 @@ class BatteryChargeLauncherTests(unittest.TestCase):
                 ).read_text()
                 self.assertIn(f"Name={limit}% Charge", desktop)
                 self.assertIn(
-                    f"Exec=/usr/local/bin/arch-setup-battery-charge {limit}",
+                    f"Exec=/usr/local/bin/x86-64-setup-battery-charge {limit}",
                     desktop,
                 )
                 self.assertIn("Terminal=false", desktop)
@@ -37,7 +37,7 @@ class BatteryChargeLauncherTests(unittest.TestCase):
         with fake_build() as build:
             hardware.install_battery_charge_launcher()
 
-            launcher = build.path("/usr/local/bin/arch-setup-battery-charge")
+            launcher = build.path("/usr/local/bin/x86-64-setup-battery-charge")
             self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
             content = launcher.read_text()
             for required in (

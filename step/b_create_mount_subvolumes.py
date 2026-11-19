@@ -108,7 +108,7 @@ def _preserve_machine_identity(root: Path, mode: SubvolumeMode) -> None:
         persistent.chmod(0o444)
     build_identity = root / "@build/etc/machine-id"
     build_identity.parent.mkdir(parents=True, exist_ok=True)
-    staged = build_identity.with_name("machine-id.arch-setup")
+    staged = build_identity.with_name("machine-id.x86-64-setup")
     staged.write_text(identity + "\n")
     staged.chmod(0o444)
     staged.replace(build_identity)

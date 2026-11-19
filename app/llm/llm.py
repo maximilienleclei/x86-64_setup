@@ -352,7 +352,7 @@ def server_command(profile):
     return command
 
 
-UNITS = {role: f'arch-setup-llm-{role}.service' for role in ('server', 'rpc', 'tunnel')}
+UNITS = {role: f'x86-64-setup-llm-{role}.service' for role in ('server', 'rpc', 'tunnel')}
 SELF = Path(__file__).resolve()
 
 
@@ -657,7 +657,7 @@ def agent(action, data):
             managed = any(unit_state(r).get('ActiveState') in ('active', 'activating') for r in managed_roles)
             if role == 'rpc' and profile.get('engine') == 'flash-next':
                 managed = managed or subprocess.run(['systemctl', '--user', 'is-active', '--quiet',
-                    'arch-setup-flash-next-rpc-trial.service']).returncode == 0
+                    'x86-64-setup-flash-next-rpc-trial.service']).returncode == 0
             if port_busy(port, address) and not managed:
                 raise RuntimeError(f'Port {address}:{port} belongs to an unmanaged process. Stop it explicitly before starting llm.')
         return True
@@ -668,7 +668,7 @@ def agent(action, data):
         return prepare_model(spec)
     if action == 'idle':
         if data.get('include_trial') and subprocess.run(['systemctl', '--user', 'is-active', '--quiet',
-                'arch-setup-flash-next-trial.service']).returncode == 0:
+                'x86-64-setup-flash-next-trial.service']).returncode == 0:
             with urllib.request.urlopen('http://127.0.0.1:8081/slots', timeout=5) as response:
                 if any(slot.get('is_processing') for slot in json.load(response)):
                     return False
@@ -696,7 +696,7 @@ def agent(action, data):
         return True
     if action == 'stop':
         if data.get('include_trial'):
-            for unit in ('arch-setup-flash-next-trial.service', 'arch-setup-flash-next-rpc-trial.service'):
+            for unit in ('x86-64-setup-flash-next-trial.service', 'x86-64-setup-flash-next-rpc-trial.service'):
                 if subprocess.run(['systemctl', '--user', 'is-active', '--quiet', unit]).returncode == 0:
                     subprocess.run(['systemctl', '--user', 'stop', unit], check=True, stdout=sys.stderr)
         for role in ('tunnel', 'server', 'rpc'):

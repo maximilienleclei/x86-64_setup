@@ -36,7 +36,7 @@ def remove_uninstalled_desktop_files(
 
 
 # Relative to the home directory.
-HIDDEN_MENU_PATH = ".config/menus/applications-merged/arch-setup-hidden.menu"
+HIDDEN_MENU_PATH = ".config/menus/applications-merged/x86-64-setup-hidden.menu"
 
 # Every submenu of the KDE application menu. An exclusion only works inside
 # the submenu that would show the entry, so the same list goes into each one.

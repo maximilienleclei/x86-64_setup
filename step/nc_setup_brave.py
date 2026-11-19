@@ -204,7 +204,7 @@ def _download_brave_web_app_icon(app: BraveWebApp, icon_path: Path) -> bool:
     """
     favicon = web_app_icon_url(app)
     try:
-        request = Request(favicon, headers={"User-Agent": "arch-setup"})
+        request = Request(favicon, headers={"User-Agent": "x86-64-setup"})
         with urlopen(request, timeout=5) as response:
             content = response.read()
             content_type = response.headers.get_content_type()

@@ -52,7 +52,7 @@ class ArchIsoSetupTests(unittest.TestCase):
         self.assertNotIn('-map "$payload" /arch_setup', build_script)
         self.assertIn('cp "$base_iso" "$final_iso"', build_script)
         self.assertIn("findfs LABEL=X86_64_SETUP", install_script)
-        self.assertIn('writable_data_mount="/run/arch-setup-data"', install_script)
+        self.assertIn('writable_data_mount="/run/x86-64-setup-data"', install_script)
         self.assertIn(
             'findmnt -rn --mountpoint "$writable_data_mount"',
             install_script,

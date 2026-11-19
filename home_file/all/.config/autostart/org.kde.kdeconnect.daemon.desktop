@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Exec=/usr/local/bin/arch-setup-kdeconnectd
+Exec=/usr/local/bin/x86-64-setup-kdeconnectd
 StartupNotify=false
 X-KDE-autostart-phase=1
 X-GNOME-Autostart-enabled=true

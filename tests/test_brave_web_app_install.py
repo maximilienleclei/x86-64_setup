@@ -19,14 +19,14 @@ class BraveWebAppInstallTests(unittest.TestCase):
             applications_dir.mkdir(parents=True)
             icon_dir.mkdir(parents=True)
             icon_theme_dir.mkdir(parents=True)
-            (applications_dir / "arch-setup-brave-old.desktop").write_text("old\n")
+            (applications_dir / "x86-64-setup-brave-old.desktop").write_text("old\n")
             (applications_dir / "brave-old.example__-Default.desktop").write_text(
                 "[Desktop Entry]\n"
                 "Icon=old\n"
                 "X-Arch-Setup-Brave-WebApp=old\n"
             )
             (icon_dir / "old.png").write_bytes(b"old")
-            (icon_theme_dir / "arch-setup-brave-old.png").write_bytes(b"old")
+            (icon_theme_dir / "x86-64-setup-brave-old.png").write_bytes(b"old")
 
             def download_icon(app, icon_path):
                 icon_path.write_bytes(f"icon:{app.app_id}".encode())
@@ -42,12 +42,12 @@ class BraveWebAppInstallTests(unittest.TestCase):
             ):
                 setup_apps.install_brave_web_apps("max", "desktop")
 
-            self.assertFalse((applications_dir / "arch-setup-brave-old.desktop").exists())
+            self.assertFalse((applications_dir / "x86-64-setup-brave-old.desktop").exists())
             self.assertFalse(
                 (applications_dir / "brave-old.example__-Default.desktop").exists()
             )
             self.assertFalse((icon_dir / "old.png").exists())
-            self.assertFalse((icon_theme_dir / "arch-setup-brave-old.png").exists())
+            self.assertFalse((icon_theme_dir / "x86-64-setup-brave-old.png").exists())
 
             for app in brave_web_apps.BRAVE_WEB_APPS:
                 desktop_path = applications_dir / brave_web_apps.desktop_filename(app)
@@ -176,7 +176,7 @@ class BraveWebAppInstallTests(unittest.TestCase):
                 app for app in brave_web_apps.BRAVE_WEB_APPS if app.app_id == "bmo"
             )
             old_icon_path = icon_dir / "bmo.png"
-            old_theme_path = icon_theme_dir / "arch-setup-brave-bmo.png"
+            old_theme_path = icon_theme_dir / "x86-64-setup-brave-bmo.png"
             old_icon_path.write_bytes(b"old favicon")
             old_theme_path.write_bytes(b"old favicon")
 

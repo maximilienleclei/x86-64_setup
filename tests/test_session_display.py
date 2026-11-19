@@ -18,23 +18,23 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             display.setup_aoc_brightness("desktop")
 
             script = (
-                build_root / "usr/local/bin/arch-setup-aoc-brightness"
+                build_root / "usr/local/bin/x86-64-setup-aoc-brightness"
             ).read_text()
             service = (
                 build_root
-                / "etc/systemd/user/arch-setup-aoc-brightness.service"
+                / "etc/systemd/user/x86-64-setup-aoc-brightness.service"
             ).read_text()
             wants_link = (
                 build_root
                 / "etc/systemd/user/graphical-session.target.wants/"
-                "arch-setup-aoc-brightness.service"
+                "x86-64-setup-aoc-brightness.service"
             )
             wants_target = os.readlink(wants_link)
             subprocess.run(
                 [
                     "bash",
                     "-n",
-                    str(build_root / "usr/local/bin/arch-setup-aoc-brightness"),
+                    str(build_root / "usr/local/bin/x86-64-setup-aoc-brightness"),
                 ],
                 check=True,
             )
@@ -47,9 +47,9 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         self.assertNotIn("Wants=plasma-powerdevil.service", service)
         self.assertIn("WantedBy=graphical-session.target", service)
         self.assertIn(
-            "ExecStart=/usr/local/bin/arch-setup-aoc-brightness", service
+            "ExecStart=/usr/local/bin/x86-64-setup-aoc-brightness", service
         )
-        self.assertEqual(wants_target, "../arch-setup-aoc-brightness.service")
+        self.assertEqual(wants_target, "../x86-64-setup-aoc-brightness.service")
 
     def test_does_not_install_aoc_brightness_service_on_other_hosts(self) -> None:
         with fake_build() as build:
@@ -57,7 +57,7 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             display.setup_aoc_brightness("macbook")
 
             self.assertFalse(
-                (build_root / "usr/local/bin/arch-setup-aoc-brightness").exists()
+                (build_root / "usr/local/bin/x86-64-setup-aoc-brightness").exists()
             )
 
     def test_configures_toronto_weather_widget(self) -> None:
@@ -83,16 +83,16 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
                 / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/setup_weather_widget_v4.js"
             ).read_text()
             weather_repair_script = (
-                build_root / "usr/local/bin/arch-setup-weather-widget"
+                build_root / "usr/local/bin/x86-64-setup-weather-widget"
             )
             weather_service = (
                 build_root
-                / "etc/systemd/user/arch-setup-weather-widget.service"
+                / "etc/systemd/user/x86-64-setup-weather-widget.service"
             ).read_text()
             weather_wants_link = (
                 build_root
                 / "etc/systemd/user/graphical-session.target.wants/"
-                "arch-setup-weather-widget.service"
+                "x86-64-setup-weather-widget.service"
             )
             weather_wants_target = os.readlink(weather_wants_link)
             subprocess.run(["bash", "-n", str(weather_repair_script)], check=True)
@@ -142,12 +142,12 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
         )
         self.assertIn("for _ in {1..30}", weather_repair_script)
         self.assertIn(
-            "ExecStart=/usr/local/bin/arch-setup-weather-widget",
+            "ExecStart=/usr/local/bin/x86-64-setup-weather-widget",
             weather_service,
         )
         self.assertIn("TimeoutStartSec=150", weather_service)
         self.assertEqual(
-            weather_wants_target, "../arch-setup-weather-widget.service"
+            weather_wants_target, "../x86-64-setup-weather-widget.service"
         )
 
     def test_installs_weather_repair_for_deck(self) -> None:
@@ -155,10 +155,10 @@ class SessionDisplayConfigurationTests(unittest.TestCase):
             build_root = build.root
             plasma_weather.setup_weather_widget_repair("deck")
 
-            weather_script = build_root / "usr/local/bin/arch-setup-weather-widget"
+            weather_script = build_root / "usr/local/bin/x86-64-setup-weather-widget"
             weather_service = (
                 build_root
-                / "etc/systemd/user/arch-setup-weather-widget.service"
+                / "etc/systemd/user/x86-64-setup-weather-widget.service"
             )
             self.assertTrue(weather_script.exists())
             self.assertTrue(weather_service.exists())

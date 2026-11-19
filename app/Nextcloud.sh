@@ -2,7 +2,7 @@
 
 # Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
 # shellcheck source=app/lib/sandbox.sh
-source /usr/local/lib/arch-setup/sandbox.sh
+source /usr/local/lib/x86-64-setup/sandbox.sh
 
 mkdir -p ~/app/Nextcloud/.socket
 

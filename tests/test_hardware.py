@@ -160,9 +160,9 @@ class HardwareTests(unittest.TestCase):
         with fake_build() as build:
             hardware.setup_battery_charge_limit("deck")
 
-            helper = build.path("/usr/local/libexec/arch-setup-battery-limit")
+            helper = build.path("/usr/local/libexec/x86-64-setup-battery-limit")
             service = build.path(
-                "/etc/systemd/system/arch-setup-battery-limit.service"
+                "/etc/systemd/system/x86-64-setup-battery-limit.service"
             )
             self.assertIn("steamdeck_hwmon", helper.read_text())
             self.assertIn("max_battery_charge_level", helper.read_text())
@@ -170,7 +170,7 @@ class HardwareTests(unittest.TestCase):
             self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
             self.assertEqual(
                 build.chroot_commands,
-                ["systemctl enable arch-setup-battery-limit.service"],
+                ["systemctl enable x86-64-setup-battery-limit.service"],
             )
 
     def test_legion_battery_limit_prefers_standard_abi_and_has_ideapad_fallback(
@@ -179,7 +179,7 @@ class HardwareTests(unittest.TestCase):
         with fake_build() as build:
             hardware.setup_battery_charge_limit("legion")
 
-            helper = build.read("/usr/local/libexec/arch-setup-battery-limit")
+            helper = build.read("/usr/local/libexec/x86-64-setup-battery-limit")
             self.assertIn("charge_control_end_threshold", helper)
             self.assertIn("charge_types", helper)
             self.assertIn("charge_type", helper)
@@ -220,7 +220,7 @@ class HardwareTests(unittest.TestCase):
             desktop_io.setup_ananicy_qbittorrent()
 
             rule = (
-                root / "etc/ananicy.d/99-arch-setup-qbittorrent.rules"
+                root / "etc/ananicy.d/99-x86-64-setup-qbittorrent.rules"
             ).read_text()
 
         self.assertIn(

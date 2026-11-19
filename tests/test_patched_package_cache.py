@@ -134,7 +134,7 @@ cache_entry="$cache_root/$cache_key"
     def test_both_helper_cache_hit_branches_exit_successfully(self):
         for package in ("kio", "plasma-nm", "kdeplasma-addons", "kwin"):
             with self.subTest(package=package):
-                helper = self.helper.parent / package / f"arch-setup-patch-{package}"
+                helper = self.helper.parent / package / f"x86-64-setup-patch-{package}"
                 text = helper.read_text()
                 branch = text[text.index("if patched_cache_restore; then"):text.index("source_hash=$")]
                 branch = branch.replace("/usr/bin/pacman", "mock_pacman")

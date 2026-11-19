@@ -67,7 +67,7 @@ def bootstrap_cachyos_packages() -> None:
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
-            prefix="arch-setup-cachyos-",
+            prefix="x86-64-setup-cachyos-",
             suffix=".conf",
             delete=False,
         ) as config_file:

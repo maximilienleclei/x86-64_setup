@@ -32,7 +32,7 @@ class AzaharCacheTests(unittest.TestCase):
         self.enterContext(patch.object(cache_module.time, "time", return_value=self.now))
 
     def state(self, age):
-        self.manifest = self.cache / "arch-setup-monthly.json"
+        self.manifest = self.cache / "x86-64-setup-monthly.json"
         self.manifest.write_text(json.dumps({
             "checked_at": self.now - age, "packages": self.names,
         }))
@@ -70,7 +70,7 @@ class AzaharCacheTests(unittest.TestCase):
 
     def test_no_state_bootstraps_from_successful_refresh(self):
         cache_module.install_azahar("max", self.paru)
-        state = json.loads((self.cache / "arch-setup-monthly.json").read_text())
+        state = json.loads((self.cache / "x86-64-setup-monthly.json").read_text())
         self.assertEqual(state["packages"], self.names)
 
     def test_corrupt_state_and_future_timestamp_require_refresh(self):

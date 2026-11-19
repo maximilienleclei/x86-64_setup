@@ -24,7 +24,7 @@ def main():
     props=probe.api('/props');alias=props['model_alias']
     if not 1024<=args.tokens<=100000:parser.error('Use 1024–100000 tokens.')
     pid=subprocess.check_output(['systemctl','--user','show',probe.SERVER_UNIT,'-p','MainPID','--value'],text=True).strip()
-    if probe.SERVER_UNIT=='arch-setup-llm-server.service':
+    if probe.SERVER_UNIT=='x86-64-setup-llm-server.service':
         record=Path('/home/max/app/llm/server-process.json')
         if record.exists():pid=str(json.loads(record.read_text())['pid'])
     command=(Path('/proc')/pid/'cmdline').read_bytes().decode().strip('\0').split('\0')

@@ -14,7 +14,7 @@ provider in `/model`, with its context size, MTP depth and measured speed.
   under `run/local-sessions`, so a second tab keeps the model alive). A killed or crashed `pi` is covered by
   the next session's exit. The server stops when the last Pi session closes, whichever model that session used.
 - Presets are rediscovered at each `pi` launch. There is no `llm` shell command and no `/llm` command. The
-  controller `/usr/local/lib/arch-setup-llm/llm.py` remains the engine; run `python3` on it directly for
+  controller `/usr/local/lib/x86-64-setup-llm/llm.py` remains the engine; run `python3` on it directly for
   `status`, `update [--models]` or `start PRESET --dry-run`.
 
 The sandbox reaches the controller only through the gateway's `/llm/start`, which accepts preset names from

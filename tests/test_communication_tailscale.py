@@ -63,7 +63,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
                 setup_apps.install_tailscale_systray("max", "macbook")
 
             service_path = root / "etc/systemd/user/tailscale-systray.service"
-            wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
+            wrapper_path = root / "usr/local/bin/x86-64-setup-tailscale-systray"
             wants_path = root / (
                 "etc/systemd/user/graphical-session.target.wants/"
                 "tailscale-systray.service"
@@ -72,7 +72,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
 
             self.assertIn("ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u", service)
             self.assertIn(
-                "ExecStart=/usr/local/bin/arch-setup-tailscale-systray", service
+                "ExecStart=/usr/local/bin/x86-64-setup-tailscale-systray", service
             )
             self.assertIn("After=graphical-session.target dbus.service", service)
             self.assertIn("PartOf=graphical-session.target", service)
@@ -102,7 +102,7 @@ class CommunicationTailscaleTests(unittest.TestCase):
             root = Path(temporary)
             home = root / "home/max"
             global_service_path = root / "etc/systemd/user/tailscale-systray.service"
-            wrapper_path = root / "usr/local/bin/arch-setup-tailscale-systray"
+            wrapper_path = root / "usr/local/bin/x86-64-setup-tailscale-systray"
             global_wants_path = root / (
                 "etc/systemd/user/graphical-session.target.wants/"
                 "tailscale-systray.service"

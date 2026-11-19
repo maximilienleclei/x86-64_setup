@@ -14,7 +14,7 @@ PartOf=graphical-session.target
 [Service]
 Type=oneshot
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
-ExecStart=/usr/local/bin/arch-setup-plasma-panel
+ExecStart=/usr/local/bin/x86-64-setup-plasma-panel
 RemainAfterExit=yes
 Restart=on-failure
 RestartSec=5
@@ -24,14 +24,14 @@ TimeoutStartSec=150
 WantedBy=graphical-session.target
 """
     service_path = build_path(
-        "/etc/systemd/user/arch-setup-plasma-panel.service"
+        "/etc/systemd/user/x86-64-setup-plasma-panel.service"
     )
     write_file(service_path, service_content)
 
     enable_unit(
         build_path("/etc/systemd/user"),
         "graphical-session.target",
-        "arch-setup-plasma-panel.service",
+        "x86-64-setup-plasma-panel.service",
     )
 
     # Older images started this service from default.target, before the
@@ -39,6 +39,6 @@ WantedBy=graphical-session.target
     # early-start link when updating an existing installation.
     remove_path(
         build_path(
-            "/etc/systemd/user/default.target.wants/arch-setup-plasma-panel.service"
+            "/etc/systemd/user/default.target.wants/x86-64-setup-plasma-panel.service"
         )
     )

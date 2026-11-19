@@ -22,7 +22,7 @@ fi
 # application home. Those private XDG directories hide the default-browser
 # setting from xdg-open, so login links go to Brave through $BROWSER.
 exec env \
-    BROWSER=/usr/local/bin/arch-setup-claude-browser \
+    BROWSER=/usr/local/bin/x86-64-setup-claude-browser \
     HOME="$CLAUDE_HOME" \
     XDG_CONFIG_HOME="$CLAUDE_XDG_CONFIG_HOME" \
     XDG_DATA_HOME="$CLAUDE_XDG_DATA_HOME" \

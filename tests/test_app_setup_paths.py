@@ -19,26 +19,26 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_sandboxed_wrappers_have_stable_install_commands(self) -> None:
         expected = {
-            "arch-setup-proton-pass": "app/ProtonPass.sh",
-            "arch-setup-signal": "app/Signal.sh",
+            "x86-64-setup-proton-pass": "app/ProtonPass.sh",
+            "x86-64-setup-signal": "app/Signal.sh",
             "signal-desktop": "app/Signal.sh",
-            "arch-setup-wechat": "app/WeChat.sh",
+            "x86-64-setup-wechat": "app/WeChat.sh",
             "wechat": "app/WeChat.sh",
-            "arch-setup-kdeconnect": "app/KDEConnect.sh",
+            "x86-64-setup-kdeconnect": "app/KDEConnect.sh",
             "kdeconnect-app": "app/KDEConnect.sh",
-            "arch-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
-            "arch-setup-steam": "app/Steam.sh",
-            "arch-setup-cemu": "app/Emulator.sh",
-            "arch-setup-rpcs3": "app/Emulator.sh",
-            "arch-setup-retroarch": "app/RetroArch.sh",
-            "arch-setup-ryujinx": "app/Emulator.sh",
-            "arch-setup-shadps4": "app/Emulator.sh",
-            "arch-setup-qbittorrent": "app/qBittorrent.sh",
-            "arch-setup-jellyfin": "app/Jellyfin.sh",
-            "arch-setup-apollo": "app/Apollo.sh",
-            "arch-setup-moonlight": "app/Moonlight.sh",
+            "x86-64-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
+            "x86-64-setup-steam": "app/Steam.sh",
+            "x86-64-setup-cemu": "app/Emulator.sh",
+            "x86-64-setup-rpcs3": "app/Emulator.sh",
+            "x86-64-setup-retroarch": "app/RetroArch.sh",
+            "x86-64-setup-ryujinx": "app/Emulator.sh",
+            "x86-64-setup-shadps4": "app/Emulator.sh",
+            "x86-64-setup-qbittorrent": "app/qBittorrent.sh",
+            "x86-64-setup-jellyfin": "app/Jellyfin.sh",
+            "x86-64-setup-apollo": "app/Apollo.sh",
+            "x86-64-setup-moonlight": "app/Moonlight.sh",
             "moonlight": "app/Moonlight.sh",
-            "arch-setup-ludusavi": "app/Ludusavi.sh",
+            "x86-64-setup-ludusavi": "app/Ludusavi.sh",
         }
 
         # Desktop entries, autostart files and other scripts call these
@@ -65,7 +65,7 @@ class AppSetupPathTests(unittest.TestCase):
             expected = (
                 self.project_root / "app/OpenURL.sh"
             ).read_text()
-            for command in ("nextcloud-open-url", "arch-setup-open-url"):
+            for command in ("nextcloud-open-url", "x86-64-setup-open-url"):
                 wrapper = (root / f"usr/local/bin/{command}").read_text()
                 self.assertEqual(wrapper, expected)
                 self.assertTrue(
@@ -74,21 +74,21 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
-            "Cemu.desktop": "/usr/local/bin/arch-setup-cemu",
-            "forticlient.desktop": "/usr/local/bin/arch-setup-forticlient %U",
-            "KDEConnect.desktop": "/usr/local/bin/arch-setup-kdeconnect %U",
-            "ProtonPass.desktop": "/usr/local/bin/arch-setup-proton-pass %U",
-            "RPCS3.desktop": "/usr/local/bin/arch-setup-rpcs3",
-            "RetroArch.desktop": "/usr/local/bin/arch-setup-retroarch",
-            "Ryujinx.desktop": "/usr/local/bin/arch-setup-ryujinx",
-            "ShadPS4.desktop": "/usr/local/bin/arch-setup-shadps4",
-            "Signal.desktop": "/usr/local/bin/arch-setup-signal %U",
-            "Steam.desktop": "/usr/local/bin/arch-setup-steam %U",
+            "Cemu.desktop": "/usr/local/bin/x86-64-setup-cemu",
+            "forticlient.desktop": "/usr/local/bin/x86-64-setup-forticlient %U",
+            "KDEConnect.desktop": "/usr/local/bin/x86-64-setup-kdeconnect %U",
+            "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
+            "RPCS3.desktop": "/usr/local/bin/x86-64-setup-rpcs3",
+            "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",
+            "Ryujinx.desktop": "/usr/local/bin/x86-64-setup-ryujinx",
+            "ShadPS4.desktop": "/usr/local/bin/x86-64-setup-shadps4",
+            "Signal.desktop": "/usr/local/bin/x86-64-setup-signal %U",
+            "Steam.desktop": "/usr/local/bin/x86-64-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
-            "WeChat.desktop": "/usr/local/bin/arch-setup-wechat %U",
+            "WeChat.desktop": "/usr/local/bin/x86-64-setup-wechat %U",
             "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
-            "Moonlight.desktop": "/usr/local/bin/arch-setup-moonlight",
-            "Ludusavi.desktop": "/usr/local/bin/arch-setup-ludusavi",
+            "Moonlight.desktop": "/usr/local/bin/x86-64-setup-moonlight",
+            "Ludusavi.desktop": "/usr/local/bin/x86-64-setup-ludusavi",
         }
 
         desktop_root = self.project_root / "home_file/all/.local/share/applications"
