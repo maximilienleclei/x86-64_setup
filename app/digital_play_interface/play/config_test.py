@@ -126,3 +126,17 @@ def test_guessed_config(tmp_path, monkeypatch):
     assert config.guessed_config("x", ["x"], None, [str(tmp_path / "empty")], {"steam": {}, "name": {}}) is None
     monkeypatch.setattr(config, "default_proton_version", lambda: None)
     assert config.guessed_config("12 orbits", ["12 orbits"], None, [str(exe.parent)], {"steam": {}, "name": {}}) is None
+
+
+def test_online_through_steam_starts_steam_and_proton_as_steam_would(tmp_path, monkeypatch):
+    cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, steam_app_id=42)
+    folder = str(tmp_path / AWKWARD)
+    command = cfg.get_command(folder, online=True, steam=True)
+    session = f"{config.STEAM_SESSION}"
+    assert f"{session} start " in command and f"{session} stop " in command
+    assert f"STEAM_COMPAT_CLIENT_INSTALL_PATH={config.STEAM_IN_SANDBOX}" in command
+    assert "SteamAppId=42 SteamGameId=42" in command
+    assert f"STEAM_COMPAT_SHADER_PATH={prefix}/shadercache" in command or "shadercache" in command  # Not Steam's (read-only)
+    assert f"{config.PROTON_STEAM}" in command and "waitforexitandrun ./game.exe" in command
+    assert command.index(" start ") < command.index("waitforexitandrun") < command.index(" stop ")
+    assert cfg.get_command(folder, online=False, steam=True) == cfg.get_command(folder)  # Offline: never Steam

@@ -36,7 +36,7 @@ def test_usable_config_is_kept(app, tmp_path, monkeypatch):
     exe.write_text("")
     kept = LaunchConfig(LaunchType.EXECUTABLE, executable_path=str(exe))
     monkeypatch.setattr(auto_config, "get_config", lambda title: kept)
-    assert _result(app, GAME) == (GAME, kept, False)
+    assert _result(app, GAME) == (GAME, kept, False, False)  # (Offline: no Steam)
 
 
 def test_steam_client_config_replaced_by_a_guessed_one(app, monkeypatch):
@@ -45,15 +45,28 @@ def test_steam_client_config_replaced_by_a_guessed_one(app, monkeypatch):
     asked = []
     monkeypatch.setattr(auto_config, "guessed_config",
                         lambda title, names, steam_id, folders: asked.append((title, names, folders)) or made)
-    assert _result(app, GAME, ["/x"]) == (GAME, made, True)
+    assert _result(app, GAME, ["/x"]) == (GAME, made, True, False)
     assert asked == [("12 orbits", ["12 orbits", "12 orbits"], ["/x"])]
 
 
 def test_nothing_found_or_a_failure_is_none(app, monkeypatch):
     monkeypatch.setattr(auto_config, "get_config", lambda title: None)
     monkeypatch.setattr(auto_config, "guessed_config", lambda *args: None)
-    assert _result(app, GAME) == (GAME, None, False)
+    assert _result(app, GAME) == (GAME, None, False, False)
     def fail(*args):
         raise OSError("drive gone")
     monkeypatch.setattr(auto_config, "guessed_config", fail)
-    assert _result(app, GAME) == (GAME, None, False)
+    assert _result(app, GAME) == (GAME, None, False, False)
+
+
+def test_an_online_steam_game_is_told_to_go_through_steam(app, monkeypatch):
+    kept = LaunchConfig(LaunchType.EXECUTABLE, steam_app_id=42, executable_path="/x/g.exe")
+    monkeypatch.setattr(auto_config, "get_config", lambda title: kept)
+    monkeypatch.setattr(auto_config, "is_usable", lambda config: True)
+    monkeypatch.setattr(auto_config, "plays_online", lambda game: True)
+    asked = []
+    monkeypatch.setattr(auto_config, "through_steam", lambda app_id, folders: asked.append((app_id, folders)) or True)
+    assert _result(app, GAME, ["/x"]) == (GAME, kept, False, True)
+    assert asked == [(42, ["/x"])]
+    monkeypatch.setattr(auto_config, "plays_online", lambda game: False)
+    assert _result(app, GAME, ["/x"]) == (GAME, kept, False, False)

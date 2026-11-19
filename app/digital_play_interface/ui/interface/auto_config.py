@@ -9,6 +9,7 @@ from PyQt6.QtCore import pyqtSignal
 from library.registry import Game
 from play.config import LaunchConfig, get_config, guessed_config, is_usable
 from play.exe_guess import load_index
+from play.online import plays_online, through_steam
 
 from .background import BackgroundWorker
 
@@ -16,10 +17,11 @@ log = logging.getLogger("ui.interface.auto_config")
 
 
 class AutoConfigJob(BackgroundWorker):
-    """done(game, config, made): its usable config (made False), a new one from
-    the guessed exe (made True: not saved yet), or None if there's none."""
+    """done(game, config, made, steam): its usable config (made False), a new one
+    from the guessed exe (made True: not saved yet), or None if there's none; steam:
+    the game plays online through the Steam client (play/online.py through_steam())."""
 
-    done = pyqtSignal(object, object, bool)
+    done = pyqtSignal(object, object, bool, bool)
 
     def __init__(self, game: Game, folders: list[str]):
         super().__init__()
@@ -30,7 +32,7 @@ class AutoConfigJob(BackgroundWorker):
         game = self._game
         config = get_config(game.normalized_title)
         if is_usable(config):
-            self.done.emit(game, config, False)
+            self.done.emit(game, config, False, self._through_steam(config))
             return
         made: LaunchConfig | None = None
         try:
@@ -38,7 +40,18 @@ class AutoConfigJob(BackgroundWorker):
         except Exception:  # (Never leave Play waiting on it)
             log.exception(f"Guessing how to start '{game.name}' failed")
         log.info(f"Guessed launch config for '{game.name}': {made}")
-        self.done.emit(game, made, made is not None)
+        self.done.emit(game, made, made is not None, self._through_steam(made))
+
+    def _through_steam(self, config: LaunchConfig | None) -> bool:
+        if config is None or not plays_online(self._game):
+            return False
+        try:
+            steam = through_steam(config.steam_app_id, self._folders)
+        except Exception:  # (Never leave Play waiting on it)
+            log.exception(f"Deciding whether '{self._game.name}' needs Steam failed")
+            return False
+        log.info(f"'{self._game.name}' plays online {'through Steam' if steam else 'without Steam'}")
+        return steam
 
 
 class IndexWarmup(BackgroundWorker):

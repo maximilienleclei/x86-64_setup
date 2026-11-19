@@ -60,7 +60,7 @@ IMPORTANT! Update this file whenever:
 ~/cloud/Dropbox/consume/play/digital/games.tsv  # OUTSIDE the repo (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ~/cloud/Dropbox/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
 app/digital_play_interface/
-├── data/                                # Gitignored (personal; the repo is public), synced by Dropbox, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key, dropbox_token
+├── data/                                # Gitignored (personal; the repo is public), synced by Dropbox, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), steamworks_files.txt (the file names of Steam's API in a game), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key, dropbox_token
 ├── conftest.py                          # For every test: no personal hook (data/hooks/) runs, the online list is a temporary file
 ├── log_files.py                         # Log files in ~/.local/state/digital_play_interface/logs (run from the menu, output goes nowhere otherwise): interface-YYYY-MM-DD.log (14 days kept), games/<normalized title>.log (all a game's command printed: hooks, install scripts, Proton, the game; last run)
 ├── log_files_test.py
@@ -94,7 +94,9 @@ app/digital_play_interface/
 │   ├── launch_test.py
 │   ├── install_scripts.py               # What Steam does before a first launch, for Proton games: the game's install scripts (installscript.vdf, also in _CommonRedist/) in its prefix: registry entries, redistributables (VC++, DirectX, PhysX...) run silently in one session through the same sandbox; HasRunKey / OS requirements honoured as Steam does; done scripts remembered in the prefix (installscripts.json, by content). Run by the Proton command before the game (standard library only)
 │   ├── install_scripts_test.py
-│   ├── online.py                        # Online or offline, per game (the wifi button under Play): data/online.json lists the online ones, every other game is offline; can_go_online(): Windows games, but not Windows Steam / Battle.net ones nor those whose games.tsv Source is a 40-hex-digit ID (always offline)
+│   ├── steam_session.py                 # The Steam client around a game that plays online through it: start (silently, waits until logged on; under a shell that outlives the script, as Steam's sandbox dies with its parent), stop (only if start opened it). Standard library only: runs in the game's command
+│   ├── steam_session_test.py
+│   ├── online.py                        # Online or offline, per game (the wifi button under Play): data/online.json lists the online ones, every other game is offline; through_steam(): an online game goes through the Steam client if it comes from Steam, uses Steam's API (one of the files listed in data/steamworks_files.txt) and Steam's store names no account of its own (asked once, cached), else online without Steam (Steam stays closed); can_go_online(): Windows games, but not Windows Steam / Battle.net ones nor those whose games.tsv Source is a 40-hex-digit ID (always offline)
 │   ├── online_test.py
 │   ├── hooks.py                         # Optional personal hooks in data/hooks/: before_launch <online|offline> <appid> <folder>... (in a Windows game's command, before it), after_install <appid> <folder> (after a steamcmd install); none needed, a failing one stops nothing
 │   ├── hooks_test.py
@@ -149,6 +151,7 @@ app/digital_play_interface/
 ## Launching
 
 ### Key Proton commands
+- Online through Steam (play/online.py through_steam(), decided by ui/interface/auto_config.py on Play): steam_session.py start, then Proton itself (not umu, which empties STEAM_COMPAT_CLIENT_INSTALL_PATH) in x86-64-setup-proton-steam with the variables Steam would set (STEAM_COMPAT_*, SteamAppId), same prefix; steam_session.py stop after. Steam gets no library entry: it sees the game only while it runs
 - Proton runs without the Steam client, through umu-launcher in x86-64_setup's sandbox (app/Proton.sh): `cd <exe folder> && PROTONPATH=<build> WINEPREFIX=<prefix> GAMEID=umu-APPID x86-64-setup-umu <game folder> ./game.exe` (`x86-64-setup-umu-online` when the game is online: play/online.py, the wifi button under Play)
 - Before the game, the same command runs play/install_scripts.py: the install scripts not run yet in that prefix (a first launch, or after an update changed one), as Steam would; nothing new: a few file reads
 - Everything Proton is in ~/app/Proton (the sandbox's home): version/ (Proton builds, e.g. GE-Proton), prefix/<Game.title>, umu's runtime (downloaded on its first, online, run)

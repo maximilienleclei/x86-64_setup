@@ -29,3 +29,32 @@ def test_which_games_can_go_online(monkeypatch):
                    game("Windows", "Windows Steam (10)"), game("Windows", "Battle.net"),
                    game("Super Nintendo Entertainment System"), game("Web Browser", "https://x.example")):
         assert not online.can_go_online(cannot) and not online.plays_online(cannot)
+
+
+def test_through_steam_only_for_steamworks_games_without_their_own_account(tmp_path, monkeypatch):
+    monkeypatch.setattr(online, "STEAM_ACCOUNT_NOTICES", tmp_path / "notices.json")
+    (tmp_path / "files.txt").write_text("Api_A.dll\napi_b.dll\n")
+    monkeypatch.setattr(online, "STEAMWORKS_FILES", tmp_path / "files.txt")
+    uses = tmp_path / "Uses/bin"
+    uses.mkdir(parents=True)
+    (uses / "API_B.dll").write_text("")
+    plain = tmp_path / "Plain"
+    plain.mkdir()
+    asked = []
+
+    class Response:
+        def __init__(self, notice): self.notice = notice
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return json.dumps({"7": {"data": {"ext_user_account_notice": self.notice}}}).encode()
+
+    notice = {"text": ""}
+    monkeypatch.setattr(online.urllib.request, "urlopen",
+                        lambda request, timeout: asked.append(request.full_url) or Response(notice["text"]))
+    assert online.through_steam(7, [str(uses)])
+    assert not online.through_steam(7, [str(plain)])        # Doesn't use Steam's API
+    assert not online.through_steam(None, [str(uses)])      # Not from Steam
+    assert len(asked) == 1                                   # The store asked once, then kept
+    (tmp_path / "notices.json").unlink()
+    notice["text"] = "<b>Warframe Account</b>"
+    assert not online.through_steam(7, [str(uses)])         # Its own account: no Steam

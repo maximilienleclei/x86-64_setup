@@ -514,7 +514,7 @@ class MainWindow(QMainWindow):
         self._index_warmup = IndexWarmup()
         self._index_warmup.start()
 
-    def _on_auto_config(self, game: Game, config, made: bool):
+    def _on_auto_config(self, game: Game, config, made: bool, steam: bool = False):
         self._auto_config_job = None
         if config is None:
             # No exe found (or no Proton build): set it up by hand
@@ -523,9 +523,9 @@ class MainWindow(QMainWindow):
         if made:
             set_config(game.normalized_title, config)
             self._on_config_saved(game.normalized_title, config)
-        self._start_game(game, None)
+        self._start_game(game, None, steam)
 
-    def _start_game(self, game: Game, command: str | None):
+    def _start_game(self, game: Game, command: str | None, steam: bool = False):
         """Start an installed game: command (an emulator's), or its launch config's."""
         if self._tracks_saves(game):
             if self.saves_service.busy_job(game.save_name):
@@ -540,7 +540,7 @@ class MainWindow(QMainWindow):
             self.saves_service.mark_needs_backup(game.save_name)
             _write_marker(LAST_PLAYED_MARKER, game.save_name)
 
-        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game))
+        error = self.game_runner.start(game.normalized_title, command, online=plays_online(game), steam=steam)
         if error:
             QMessageBox.warning(self, "Launch Error", f"Failed to launch '{game.name}':\n\n{error}")
 

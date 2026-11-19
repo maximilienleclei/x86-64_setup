@@ -27,7 +27,7 @@ PROTON_PREFIXES = PROTON / "prefix"         # One Proton prefix per game, named 
 PROTON_DIRS = [PROTON_VERSIONS]             # Folders holding Proton versions
 
 # --- Steam: installed natively, or sandboxed with its HOME remapped ---
-STEAM_SANDBOX_HOME = HOME / "local/app/Steam"
+STEAM_SANDBOX_HOME = HOME / "app/Steam"         # x86-64_setup's Steam sandbox (app/Steam.sh) keeps its home here
 STEAM_NATIVE = HOME / ".local/share/Steam"
 STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
 
@@ -36,6 +36,7 @@ LUDUSAVI_MANIFEST = HOME / ".config/ludusavi/manifest.yaml"
 
 # --- This interface's own files outside the repo ---
 CACHE_DIR = HOME / ".cache/digital_play_interface"
+STEAM_ACCOUNT_NOTICES = CACHE_DIR / "steam_account_notices.json"  # play/online.py: a game's own-account notice on Steam's store
 # What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
 STATE_DIR = HOME / ".local/state/digital_play_interface"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
@@ -52,6 +53,7 @@ STEAM_GAMES_LIST = INTERFACE_DATA / "steam_games.json"     # play/list_steam_gam
 EXE_GUESS_SKIP_DIRS = INTERFACE_DATA / "exe_guess_skip_dirs.txt"  # More folders play/exe_guess.py skips, one per line
 ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online (play/online.py): the rest offline
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
+STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)
 # SteamGridDB API key (art/util.py), the key alone
 STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"
 # Dropbox web API credentials (play/storage.py: the account's space, for the storage panel): the

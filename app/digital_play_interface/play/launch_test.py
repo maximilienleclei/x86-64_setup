@@ -14,7 +14,7 @@ def _setup(monkeypatch, tmp_path, config, installs=()):
     monkeypatch.setattr(launch, "get_install_locations", lambda title: [("19851120 Windows", p) for p in installs])
     seen = {}
     monkeypatch.setattr(LaunchConfig, "get_command",
-                        lambda self, folder=None, online=False: seen.update(folder=folder, online=online) or "GAME")
+                        lambda self, folder=None, online=False, steam=False: seen.update(folder=folder, online=online) or "GAME")
     return hooks_dir / "before_launch", seen
 
 

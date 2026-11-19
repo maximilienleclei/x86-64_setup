@@ -29,6 +29,11 @@ _q = shlex.quote
 # x86-64_setup's sandboxed umu-launcher (app/Proton.sh): <game folder> <program> [args]
 UMU_OFFLINE = "x86-64-setup-umu"
 UMU_ONLINE = "x86-64-setup-umu-online"
+# The same sandbox for a game that plays online through the running Steam client:
+# <game folder> <proton> waitforexitandrun <exe> (Proton itself, not umu)
+PROTON_STEAM = "x86-64-setup-proton-steam"
+STEAM_CLIENT = "x86-64-setup-steam"                    # x86-64_setup's sandboxed Steam (app/Steam.sh)
+STEAM_IN_SANDBOX = "/home/max/.local/share/Steam"      # Where Steam's files are, as its links name them
 
 
 def game_folder_of(exe: Path, install_folders: list[str] = ()) -> str:
@@ -44,6 +49,7 @@ def game_folder_of(exe: Path, install_folders: list[str] = ()) -> str:
 
 
 INSTALL_SCRIPTS = Path(__file__).with_name("install_scripts.py")
+STEAM_SESSION = Path(__file__).with_name("steam_session.py")
 
 
 class LaunchType(Enum):
@@ -84,10 +90,12 @@ class LaunchConfig:
                 data[key] = _expand(data[key])
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
-    def get_command(self, game_folder: str | None = None, online: bool = False) -> str:
+    def get_command(self, game_folder: str | None = None, online: bool = False, steam: bool = False) -> str:
         """The shell command that plays the game. game_folder: the folder a Proton
         game may see and write to (its install folder; default: game_folder_of()).
-        online: with network (play/online.py); offline, a game started here has none."""
+        online: with network (play/online.py); offline, a game started here has none.
+        steam (online Proton games): through the running Steam client, which is
+        started first if needed (and closed after, then)."""
         if self.launch_type == LaunchType.STEAM:
             if not self.steam_app_id:
                 raise ValueError("Steam app ID not set")
@@ -133,6 +141,8 @@ class LaunchConfig:
                 # First what Steam would do before a first launch: the game's install
                 # scripts (redistributables...), once each, in the same sandbox
                 install = f'{_q(sys.executable)} {_q(str(INSTALL_SCRIPTS))} {_q(wrapper)} {_q(folder)}; '
+                if online and steam:
+                    return f'{cd}{env}{install}{self._through_steam(folder, proton_path, exe)}'
                 return f'{cd}{env}{install}{_q(wrapper)} {_q(folder)} {exe}'
             return self._wrap_offline(f'{cd}{exe}', online)
 
@@ -142,6 +152,27 @@ class LaunchConfig:
             return self._wrap_offline(self.custom_command, online)
 
         raise ValueError(f"Unknown launch type: {self.launch_type}")
+
+    def _through_steam(self, folder: str, proton_path: str, exe: str) -> str:
+        """Steam up, the game through Proton as Steam would start it (the variables
+        it would set), Steam closed after if it was opened for the game."""
+        from play.emulator import which_wrapper
+        sandbox, client = which_wrapper(PROTON_STEAM), which_wrapper(STEAM_CLIENT)
+        if not sandbox or not client:
+            raise ValueError("Playing online through Steam needs x86-64_setup's Proton sandbox for Steam"
+                             " (rebuild the system) and its Steam")
+        if not self.steam_app_id:
+            raise ValueError("Steam app ID not set")
+        app_id = self.steam_app_id
+        session = f'{_q(sys.executable)} {_q(str(STEAM_SESSION))} '
+        steam_env = (f'export STEAM_COMPAT_DATA_PATH={_q(self.proton_prefix)} '
+                     f'STEAM_COMPAT_SHADER_PATH={_q(str(Path(self.proton_prefix) / "shadercache"))} '
+                     f'STEAM_COMPAT_CLIENT_INSTALL_PATH={_q(STEAM_IN_SANDBOX)} '
+                     f'STEAM_COMPAT_INSTALL_PATH={_q(folder)} STEAM_COMPAT_APP_ID={app_id} '
+                     f'SteamAppId={app_id} SteamGameId={app_id} && ')
+        return (f'{session}start {_q(client)} && {steam_env}'
+                f'{_q(sandbox)} {_q(folder)} {_q(proton_path)} waitforexitandrun {exe}; '
+                f'{session}stop {_q(client)}')
 
     @staticmethod
     def _wrap_offline(command: str, online: bool) -> str:
