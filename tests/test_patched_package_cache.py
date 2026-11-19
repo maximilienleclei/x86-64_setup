@@ -2,6 +2,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 
@@ -60,7 +61,11 @@ pactree() {
         base-devel) printf 'gcc\n' ;;
     esac
 }
-gcc() { printf '%s\n' "$TEST_CPU"; }
+gcc() {
+    # Like GCC's --help, the output follows the terminal width.
+    printf '%s %s\n' "$TEST_CPU" "${COLUMNS:-unset}"
+    if [[ -t 0 ]]; then printf 'tty\n'; fi
+}
 log() { :; }
 cache_key=$(patched_cache_key)
 cache_entry="$cache_root/$cache_key"
@@ -87,6 +92,13 @@ cache_entry="$cache_root/$cache_key"
         (self.root / "recipe").write_text("depends=(qt6-base)\nmakedepends=(extra-cmake-modules)\n# recipe two\n")
         self.assertNotEqual(changed_patch, self.run_shell('printf "%s" "$cache_key"'))
         self.assertNotEqual(first, self.run_shell('source_version=6.31.0-1; patched_cache_key'))
+
+    def test_key_ignores_terminal_width(self):
+        narrow = self.run_shell('printf "%s" "$cache_key"', COLUMNS="80")
+        self.assertEqual(narrow, self.run_shell('printf "%s" "$cache_key"', COLUMNS="110"))
+        environment = {key: value for key, value in os.environ.items() if key != "COLUMNS"}
+        with unittest.mock.patch.dict(os.environ, environment, clear=True):
+            self.assertEqual(narrow, self.run_shell('printf "%s" "$cache_key"'))
 
     def test_corrupt_archive_rejected_and_replaced(self):
         self.run_shell('patched_cache_store; printf broken > "$cache_entry/package.pkg.tar"; ! patched_cache_restore')

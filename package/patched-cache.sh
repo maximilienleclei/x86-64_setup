@@ -30,8 +30,10 @@ patched_cache_key() {
         printf '%s\n' "$cache_package" "$source_version"
         sha256sum "$patch_file" "$pkgbuild_template" "$0" "${BASH_SOURCE[0]}" || return 1
         uname -m || return 1
-        # Native compiler flags can produce host-specific binaries.
-        gcc -march=native -Q --help=target || return 1
+        # Native compiler flags can produce host-specific binaries. GCC wraps
+        # --help to the terminal width (COLUMNS, else the terminal on stdin),
+        # so pin both: the key must not depend on the window the build ran in.
+        COLUMNS=80 gcc -march=native -Q --help=target < /dev/null || return 1
         for config in /etc/makepkg.conf /etc/makepkg.conf.d/*.conf \
             "/home/$build_user/.makepkg.conf"; do
             if [[ -f "$config" ]]; then
