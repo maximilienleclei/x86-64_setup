@@ -65,9 +65,9 @@ class StorageService(QObject):
                 try:
                     storage.steam_install(game.steam_app_id, dest, account, p, c)
                 except storage.NotLoggedIn as e:
-                    raise storage.JobError(f"{e}: Install again to log in")
+                    raise storage.JobError(f"{e}: Download again to log in")
             return dest
-        return self._start(game, f"Installing to {loc.name}", run, done=f"Installed to {loc.name}")
+        return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}")
 
     def copy(self, game: Game, src: Path, loc: storage.Location) -> bool:
         return self._start(game, f"Copying to {loc.name}",

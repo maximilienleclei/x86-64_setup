@@ -426,8 +426,8 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
     except JobError as e:
         if target != dest:
             if state["downloaded"] and not isinstance(e, (Cancelled, NotLoggedIn)):
-                # Failed half-way (network...): Install again picks up from here
-                raise JobError(f"{e} (what was downloaded is kept: Install again to resume)")
+                # Failed half-way (network...): Download again picks up from here
+                raise JobError(f"{e} (what was downloaded is kept: Download again to resume)")
             shutil.rmtree(target, ignore_errors=True)
         raise
 

@@ -9,7 +9,7 @@ as the sidebar's squares), the space left, and the size of this game's copy ther
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
 A Steam game that is nowhere (games.tsv "Steam (APPID, account)") is installed from
-the detail page's Play button, which reads Install then: to the selected row
+the detail page's Play button, which reads Download then: to the selected row
 (install_location()), logging in to the game's own account first if needed.
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
 one place) go there directly, from the fastest source. On a row with it, they ask for the destination: pick a row (A/Enter or
@@ -350,13 +350,13 @@ class StoragePanel(QWidget):
 
     def needs_install(self) -> bool:
         """A games.tsv "Steam (APPID, account)" Windows game that is nowhere: Play
-        reads Install."""
+        reads Download."""
         return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
                     and self.game.system == "Windows" and not self._copies)
 
     def install_location(self) -> "storage.Location | None":
-        """Where Install puts the game: the selected row, if it can hold it (none
-        selected: Install is greyed out)."""
+        """Where Download puts the game: the selected row, if it can hold it (none
+        selected: Download is greyed out)."""
         row = self.selected_row()
         if not self.needs_install() or not self._selectable(row):
             return None

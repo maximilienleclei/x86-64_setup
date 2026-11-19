@@ -32,7 +32,7 @@ STORAGE_COLORS = {
 # Button colors (matching old detail_buttons.py)
 PLAY_BUTTON_GREEN = "#2e7d32"
 PLAY_BUTTON_GREEN_HOVER = "#388e3c"
-# Play reading Install (a Steam game that is nowhere): Steam's blue
+# Play reading Download (a Steam game that is nowhere): Steam's blue
 INSTALL_BUTTON_BLUE = "#1a7fd4"
 INSTALL_BUTTON_BLUE_HOVER = "#2a8fe6"
 # The wifi button under Play (play/online.py): online / offline
@@ -59,7 +59,7 @@ PLAY_BTN_STYLE = f"""
 
 INSTALL_BTN_STYLE = PLAY_BTN_STYLE.replace(PLAY_BUTTON_GREEN_HOVER, INSTALL_BUTTON_BLUE_HOVER).replace(
     PLAY_BUTTON_GREEN, INSTALL_BUTTON_BLUE)
-# Install with controller/keyboard focus: its hover colour (no animated glow, unlike Play)
+# Download with controller/keyboard focus: its hover colour (no animated glow, unlike Play)
 INSTALL_BTN_STYLE_FOCUSED = INSTALL_BTN_STYLE.replace(
     f"background-color: {INSTALL_BUTTON_BLUE};", f"background-color: {INSTALL_BUTTON_BLUE_HOVER};", 1)
 
@@ -138,7 +138,7 @@ def set_style(widget, style: str):
 
 
 def get_play_button_style(configured: bool, install: bool = False) -> str:
-    """install: Play reads Install (blue, not green)."""
+    """install: Play reads Download (blue, not green)."""
     if not configured:
         return PLAY_BTN_STYLE_DISABLED
     return INSTALL_BTN_STYLE if install else PLAY_BTN_STYLE

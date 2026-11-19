@@ -102,12 +102,12 @@ def test_delete_needs_confirming(app, setup):
     delete.click()
     _wait(app, service)
     assert not (a / "Game").exists()
-    # Nowhere now: Install is Play's (to the selected row), the panel only says where
+    # Nowhere now: Download is Play's (to the selected row), the panel only says where
     assert _texts(panel) == ["Copy To...", "Move To...", "Delete"] and not any(_enabled(panel))
     assert panel.needs_install()
     assert panel.install_location() is panel._locations[0]
     panel.table.clearSelection()
-    assert panel.install_location() is None   # No row picked: Install greyed out
+    assert panel.install_location() is None   # No row picked: Download greyed out
 
 
 def test_install_logs_in_first_when_needed(app, setup, monkeypatch):
@@ -135,7 +135,7 @@ def test_install_still_not_logged_in(app, setup, monkeypatch):
     monkeypatch.setattr(storage, "steam_login", lambda account, p, c: None)
     service.install(panel.game, panel._locations[1])
     _wait(app, service)
-    assert panel._message == ("Steam account user isn't logged in: Install again to log in", False)
+    assert panel._message == ("Steam account user isn't logged in: Download again to log in", False)
 
 
 def test_controller(app, setup):

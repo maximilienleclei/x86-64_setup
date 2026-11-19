@@ -240,7 +240,7 @@ class MainWindow(QMainWindow):
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
         self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.storage_panel.set_service(self.storage_service)
-        # Play reads Install for a Steam game that is nowhere: to the selected row
+        # Play reads Download for a Steam game that is nowhere: to the selected row
         self.game_detail.storage_panel.actions_changed.connect(self._refresh_play_button)
         self.game_detail.change_cover_requested.connect(self._on_change_cover)
         self.game_detail.go_to_game_requested.connect(self._go_to_game)
@@ -470,7 +470,7 @@ class MainWindow(QMainWindow):
             return
         panel = self.game_detail.storage_panel
         if panel.game is game and panel.needs_install():
-            # Install, to the storage panel's selected row (one job at a time)
+            # Download, to the storage panel's selected row (one job at a time)
             self.game_detail.set_game_playable(
                 panel.install_location() is not None and self.storage_service.job is None, install=True)
             return
@@ -485,7 +485,7 @@ class MainWindow(QMainWindow):
         )
 
     def _on_install(self, game: Game):
-        """Play reading Install: steamcmd, logging in to the game's account first if needed."""
+        """Play reading Download: steamcmd, logging in to the game's account first if needed."""
         loc = self.game_detail.storage_panel.install_location()
         if loc is not None and game is self.game_detail.storage_panel.game:
             self.storage_service.install(game, loc)

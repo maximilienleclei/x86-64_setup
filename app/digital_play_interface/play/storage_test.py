@@ -151,7 +151,7 @@ def test_steam_install_failing_half_way_is_resumed(tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
     dest = tmp_path / "games" / "Game"
-    with pytest.raises(JobError, match="Install again to resume"):
+    with pytest.raises(JobError, match="Download again to resume"):
         storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
     assert not dest.exists() and (storage.partial_path(dest) / "part").exists()
 
