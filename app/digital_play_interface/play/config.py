@@ -8,7 +8,7 @@ from dataclasses import dataclass, asdict
 from enum import Enum
 from pathlib import Path
 
-from paths import HOME, PROTON_DIRS, PROTON_PREFIXES, PROTON_VERSIONS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
+from paths import HOME, INCOMPATIBLE_GAMES, LAUNCH_CONFIGS, PROTON_DIRS, PROTON_PREFIXES, PROTON_VERSIONS, STEAM_NATIVE, STEAM_SANDBOXED, STEAM_SANDBOX_HOME
 
 
 def _expand(path: str | None) -> str | None:
@@ -22,7 +22,7 @@ def _contract(path: str | None) -> str | None:
         return "~" + path[len(str(HOME)):]
     return path
 
-CONFIG_FILE = Path(__file__).parent / "launch.json"
+CONFIG_FILE = LAUNCH_CONFIGS
 
 _q = shlex.quote
 
@@ -378,7 +378,7 @@ def install_storages(normalized_title: str) -> list[str]:
 
 # --- Linux incompatibility ---
 
-_INCOMPATIBLE_FILE = Path(__file__).parent / "incompatible.json"
+_INCOMPATIBLE_FILE = INCOMPATIBLE_GAMES
 
 
 def get_incompatible_games() -> set[str]:

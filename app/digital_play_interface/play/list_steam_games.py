@@ -80,7 +80,8 @@ def scan_steam_manifests() -> dict[str, dict]:
     return games
 
 def main() -> None:
-    output_file = Path(__file__).parent / "steam_games.json"
+    from paths import STEAM_GAMES_LIST
+    output_file = STEAM_GAMES_LIST
 
     print("Scanning Steam directories...\n")
     games = scan_steam_manifests()

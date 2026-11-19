@@ -188,8 +188,9 @@ def apply_collections(games: list[Game], merged: dict, collections: dict[str, li
 
 
 def _read_steam_ids() -> dict[str, int]:
-    """normalized_title -> Steam app id from play/launch.json (to tell same-named games apart)."""
-    launch_file = Path(__file__).parent.parent / "play" / "launch.json"
+    """normalized_title -> Steam app id from the launch configs (to tell same-named games apart)."""
+    from paths import LAUNCH_CONFIGS
+    launch_file = LAUNCH_CONFIGS
     try:
         with open(launch_file, "r", encoding="utf-8") as f:
             data = json.load(f)

@@ -39,7 +39,16 @@ CACHE_DIR = HOME / ".cache/digital_play_interface"
 # What has to outlive a reboot (/tmp doesn't): the game being played, the last one shown
 STATE_DIR = HOME / ".local/state/digital_play_interface"
 
+# --- The interface's own data: personal, so outside the (public) repository; synced by Dropbox ---
+INTERFACE_DATA = DIGITAL / "self/interface"
+LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
+INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
+ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)
+ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for art lookup
+LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
+STEAM_GAMES_LIST = INTERFACE_DATA / "steam_games.json"     # play/list_steam_games.py's output
+# SteamGridDB API key (art/util.py), the key alone
+STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"
 # Dropbox web API credentials (play/storage.py: the account's space, for the storage panel): the
-# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires). In the repo
-# folder (gitignored; absolute path so worktrees find it too)
-DROPBOX_TOKEN_FILE = DIGITAL / "interface/dropbox_token"
+# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires)
+DROPBOX_TOKEN_FILE = INTERFACE_DATA / "dropbox_token"

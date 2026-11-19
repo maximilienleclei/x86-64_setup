@@ -7,7 +7,7 @@ Make sure to merge your changes into main at the end.
 
 ## Working on this codebase (read this first)
 
-Run everything from the repo folder with the venv's Python (`venv/bin/python`, or `source venv/bin/activate`). A git worktree has no venv and no art (both are gitignored): use the main checkout's Python (`/path/to/main/venv/bin/python`), and for snapshots with art in them, `ln -s /path/to/main/art/data art/data` and copy `art/logo_position.json` over.
+Run everything from this folder with the venv's Python: `/home/max/app/DigitalPlayInterface/venv/bin/python` (outside the repository, made by `run.sh`; worktrees use the same one). Personal data is not in the repository, which is public: launch configs, art and its aliases, logo positions, API keys are in `/home/max/cloud/Dropbox/consume/play/digital/self/interface/` (`paths.py`, `INTERFACE_DATA`), so a worktree sees them too.
 
 **Before committing a change, run these three** (all offscreen: no window opens, no game is launched, no save or game folder is touched):
 
@@ -57,16 +57,14 @@ IMPORTANT! Update this file whenever:
 ```
 ../games.tsv                             # OUTSIDE the repo (~/cloud/Dropbox/consume/play/digital/games.tsv, absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ../steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
+../self/interface/                       # OUTSIDE the repo (personal; the repo is public): launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), steam_games.json, steamgriddb_key, dropbox_token
 digital_play_interface/
 ├── paths.py                             # Every folder outside the repo (games.tsv, save backups, Steam, Proton: ~/app/Proton (version/ = Proton builds, prefix/ = one prefix per game), drives' mount point, cache, state: last played / last shown game, kept across reboots)
 ├── dev/                                 # Tools for working on the code (nothing the interface itself uses)
 │   ├── harness.py                       # Starts the real interface offscreen with every side effect off (no play, no saves, no network, no storage jobs)
 │   ├── snapshot.py                      # Pictures of the interface in ~200 states, and --compare of two runs: proves a change didn't alter how anything looks
 │   └── timing.py                        # How long the UI thread is busy for each user action (startup, showing a game, scrolling, searching...); --calls: where the time goes
-├── art/
-│   ├── data/                            # Cached artwork files (hashed filenames, gitignored)
-│   ├── alias.json                       # Title aliases for art lookup
-│   ├── logo_position.json               # User logo placement per game (drag/scroll on logo; fractions of hero)
+├── art/                                 # (its data: art/, art_alias.json, logo_position.json in INTERFACE_DATA)
 │   ├── util.py                          # Fetches and caches artwork from SteamGridDB (art types "hero" / "icon" / "logo": fetch_art, get_art_path; what it has nothing for isn't asked again until restart); search_url(); search aliases; logo positions
 │   └── util_test.py
 ├── library/                             # Game loading (registry.py) and ranking aggregation (merge.json)
@@ -97,8 +95,6 @@ digital_play_interface/
 │   ├── scan_test.py
 │   ├── storage.py                       # Game locations (a platform folder of each scan root: Windows, or the emulated game's platform via game_platform() (where its copies are, else the oldest platform folder of its System); unplugged drives listed greyed out); ROM files handled like folders, free space, steamcmd install (Windows build, cached login), copy (rsync, verified by size + file count) / move (copy, verify, delete original; rename on the same drive) / delete; copies and installs are written as hidden `.<game>.partial` (not scanned) and renamed once complete; relocate_configs() rewrites launch.json paths after a move
 │   ├── storage_test.py
-│   ├── launch.json                      # All launch configs (single file)
-│   └── incompatible.json                # Games that cannot run on Linux (shown red in sidebar)
 ├── save/                                # Save backup/restore and cross-machine sync (Windows games only: emulated games' saves are in the emulators' own Dropbox folders, untouched here)
 │   ├── retroarch.py                      # Read-only per-ROM saves/states discovery in Dropbox (retroarch_test.py); excludes thumbnails and shared memory cards
 │   ├── ludusavi.py                      # Ludusavi CLI wrapper (games named as Ludusavi knows them: find_name(), by Steam ID, else games.tsv name / title with case and punctuation ignored); ludusavi_test.py
@@ -165,4 +161,4 @@ digital_play_interface/
 - A folder bundling several games ("DOOM, DOOM II, Final DOOM") is deleted as a whole: the confirmation says "Delete N Games"
 
 ### Launch config location
-- All configs in `play/launch.json` (single file)
+- All configs in one file: `paths.LAUNCH_CONFIGS` (`self/interface/launch.json` in Dropbox, next to the other personal data)

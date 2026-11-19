@@ -1,7 +1,7 @@
 """SteamGridDB artwork fetching and caching.
 
 Art types: "hero" (wide banner), "icon", "logo" (see _ART_CONFIG). Each game's
-art is cached in art/data/<cover|icon|logo>/<md5 of its normalized title>.<ext>.
+art is cached in paths.ART_DIR/<cover|icon|logo>/<md5 of its normalized title>.<ext>.
 
 `requests` is imported where it's used: importing it takes a noticeable part
 of the interface's startup, and it's only needed for art that isn't cached.
@@ -13,19 +13,33 @@ import logging
 from pathlib import Path
 from urllib.parse import quote
 
+from paths import ART_ALIASES, ART_DIR, LOGO_POSITIONS, STEAMGRIDDB_KEY_FILE
 from save.session import atomic_write
 
 log = logging.getLogger("art.util")
 
 STEAMGRIDDB_API = "https://www.steamgriddb.com/api/v2"
-API_KEY = ""
+_api_key: str | None = None
 
-DATA_DIR = Path(__file__).parent / "data"
+
+def api_key() -> str:
+    """The SteamGridDB API key (paths.STEAMGRIDDB_KEY_FILE; "" if there's none)."""
+    global _api_key
+    if _api_key is None:
+        try:
+            _api_key = STEAMGRIDDB_KEY_FILE.read_text().strip()
+        except OSError:
+            log.warning(f"No SteamGridDB API key in {STEAMGRIDDB_KEY_FILE}: art isn't downloaded")
+            _api_key = ""
+    return _api_key
+
+
+DATA_DIR = ART_DIR
 COVERS_DIR = DATA_DIR / "cover"
 ICONS_DIR = DATA_DIR / "icon"
 LOGOS_DIR = DATA_DIR / "logo"
-ALIASES_FILE = Path(__file__).parent / "alias.json"
-LOGO_POSITIONS_FILE = Path(__file__).parent / "logo_position.json"
+ALIASES_FILE = ART_ALIASES
+LOGO_POSITIONS_FILE = LOGO_POSITIONS
 
 
 def _get_hash_name(normalized_title: str) -> str:
@@ -106,7 +120,7 @@ def _api(url: str, params: dict | None = None) -> list:
     """The data of a SteamGridDB answer ([]: it has nothing). _NoAnswer: no answer."""
     import requests
     try:
-        resp = requests.get(url, headers={"Authorization": f"Bearer {API_KEY}"}, params=params, timeout=10)
+        resp = requests.get(url, headers={"Authorization": f"Bearer {api_key()}"}, params=params, timeout=10)
     except requests.RequestException as e:
         log.warning(f"SteamGridDB request failed ({url}): {e}")
         raise _NoAnswer() from e

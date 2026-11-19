@@ -22,7 +22,7 @@ from ...input.gamepad import GamepadAction
 from ..scaled_host import take_keys, focus_in_dialog
 from ...interface.background import BackgroundWorker
 from ...interface.image import icon_pixel_size, load_pixmap_from_data, open_reader
-from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, API_KEY, set_alias, get_alias, search_url as art_search_url
+from art.util import COVERS_DIR, ICONS_DIR, LOGOS_DIR, api_key, set_alias, get_alias, search_url as art_search_url
 from ...theme import (
     BACKGROUND, BACKGROUND_LIGHT, BACKGROUND_HOVER,
     BACKGROUND_SELECTED, TEXT, TEXT_SECONDARY, ACCENT, BORDER,
@@ -80,7 +80,7 @@ class ArtFetchThread(BackgroundWorker):
         import requests
 
         try:
-            headers = {"Authorization": f"Bearer {API_KEY}"}
+            headers = {"Authorization": f"Bearer {api_key()}"}
 
             # Search for game
             search_url = art_search_url(self.game_title)
