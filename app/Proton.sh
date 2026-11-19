@@ -76,8 +76,13 @@ if [ "${#network_args[@]}" -gt 0 ]; then
 fi
 
 # A private /dev/shm and process list, and umu, unless the game talks to Steam.
+# Without Steam, the game still gets Steam's per-user save folder (userdata),
+# read-write: a game saving through Steam's storage keeps one save, whether it
+# plays with Steam or without.
 isolation_args=(--tmpfs /dev/shm --unshare-pid)
+steam_userdata="/home/max/app/Steam/.local/share/Steam/userdata"
 steam_binds=()
+[ -d "$steam_userdata" ] && steam_binds=(--bind "$steam_userdata" "$steam_userdata")
 runner=(/usr/bin/umu-run)
 if [ "$steam" = 1 ]; then
   steam_home="/home/max/app/Steam"

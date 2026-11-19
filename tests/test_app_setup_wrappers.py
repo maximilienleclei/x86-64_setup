@@ -90,6 +90,9 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn('--bind "$steam_home/.steam" "$app_home/.steam"', wrapper)
         self.assertIn("isolation_args=(--bind /dev/shm /dev/shm)", wrapper)
         self.assertIn('-- "${runner[@]}" "$@"', wrapper)
+        # Without Steam: Steam's save folder (userdata) only, read-write
+        self.assertIn('steam_userdata="/home/max/app/Steam/.local/share/Steam/userdata"', wrapper)
+        self.assertIn('steam_binds=(--bind "$steam_userdata" "$steam_userdata")', wrapper)
 
     def test_retroarch_binds_shared_dropbox_data(self) -> None:
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()
