@@ -55,5 +55,5 @@ STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Stea
 # SteamGridDB API key (art/util.py), the key alone
 STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"
 # Dropbox web API credentials (play/storage.py: the account's space, for the storage panel): the
-# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires)
+# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires); made by dev/dropbox_auth.py
 DROPBOX_TOKEN_FILE = INTERFACE_DATA / "dropbox_token"
