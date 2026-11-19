@@ -470,7 +470,7 @@ class MainWindow(QMainWindow):
             return
         panel = self.game_detail.storage_panel
         if panel.game is game and panel.needs_install():
-            # Download, to the storage panel's selected row (one job at a time)
+            # Download: from Dropbox, or to the storage panel's selected row (one job at a time)
             self.game_detail.set_game_playable(
                 panel.install_location() is not None and self.storage_service.job is None, install=True)
             return
@@ -485,10 +485,10 @@ class MainWindow(QMainWindow):
         )
 
     def _on_install(self, game: Game):
-        """Play reading Download: steamcmd, logging in to the game's account first if needed."""
-        loc = self.game_detail.storage_panel.install_location()
-        if loc is not None and game is self.game_detail.storage_panel.game:
-            self.storage_service.install(game, loc)
+        """Play reading Download: Dropbox syncs it again (a game in Dropbox, not synced
+        here), or steamcmd, logging in to the game's account first if needed."""
+        if game is self.game_detail.storage_panel.game:
+            self.game_detail.storage_panel.install()
 
     def _open_in_browser(self, game: Game):
         """Web Browser game: a Brave tab; the interface stays open."""

@@ -14,7 +14,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
-from play import storage
+from play import dropbox_sync, storage
 from play.config import get_install_locations
 
 log = logging.getLogger("ui.interface.storage")
@@ -68,6 +68,16 @@ class StorageService(QObject):
                     raise storage.JobError(f"{e}: Download again to log in")
             return dest
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}")
+
+    def dropbox_download(self, game: Game, path: Path) -> bool:
+        """A cloud-only Dropbox game (play.dropbox_sync): synced to this machine again."""
+        return self._start(game, "Downloading from Dropbox",
+                           lambda p, c: dropbox_sync.download(path, p, c), done="Downloaded from Dropbox")
+
+    def unsync(self, game: Game, path: Path) -> bool:
+        """A game in Dropbox: off this machine, still in Dropbox (and on the others)."""
+        return self._start(game, "Unsyncing", lambda p, c: dropbox_sync.unsync(path, p, c),
+                           done="Unsynced: still in Dropbox")
 
     def copy(self, game: Game, src: Path, loc: storage.Location) -> bool:
         return self._start(game, f"Copying to {loc.name}",

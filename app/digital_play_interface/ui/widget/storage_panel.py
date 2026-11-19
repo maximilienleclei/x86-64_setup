@@ -8,9 +8,13 @@ that can't hold the platform greyed out (space shown, never a destination): its 
 as the sidebar's squares), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
-A Steam game that is nowhere (games.tsv "Steam (APPID, account)") is installed from
-the detail page's Play button, which reads Download then: to the selected row
-(install_location()), logging in to the game's own account first if needed.
+                  (on the Dropbox row: Unsync, which takes it off this machine only)
+A game that is nowhere here is downloaded from the detail page's Play button, which
+reads Download then (needs_install(), install()):
+  - one in Dropbox but not synced to this machine (play.dropbox_sync; its size on
+    the Dropbox row reads "in cloud"): Dropbox syncs it again
+  - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row
+    (install_location()), logging in to the game's own account first if needed.
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
 one place) go there directly, from the fastest source. On a row with it, they ask for the destination: pick a row (A/Enter or
 Copy Here / Move Here); B/Escape or Cancel goes back. A running job takes the
@@ -38,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from play import scan, storage
+from play import dropbox_sync, scan, storage
 from play.config import games_at, get_install_locations
 from ..interface.storage import StorageService, Job
 from ..theme import (
@@ -348,19 +352,37 @@ class StoragePanel(QWidget):
         self.refresh()
         self.table.verticalScrollBar().setValue(0)
 
+    def _cloud_path(self) -> Path | None:
+        """The game's folder in Dropbox, if it's nowhere here and not synced to this machine."""
+        return dropbox_sync.cloud_path(self.game.normalized_title) if self.game and not self._copies else None
+
     def needs_install(self) -> bool:
-        """A games.tsv "Steam (APPID, account)" Windows game that is nowhere: Play
-        reads Download."""
-        return bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
-                    and self.game.system == "Windows" and not self._copies)
+        """Nowhere here, but in Dropbox (not synced to this machine) or a games.tsv
+        "Steam (APPID, account)" Windows game: Play reads Download."""
+        steam = bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
+                     and self.game.system == "Windows")
+        return bool(self.game and not self._copies and (self._cloud_path() or steam))
 
     def install_location(self) -> "storage.Location | None":
-        """Where Download puts the game: the selected row, if it can hold it (none
-        selected: Download is greyed out)."""
-        row = self.selected_row()
-        if not self.needs_install() or not self._selectable(row):
+        """Where Download puts the game: Dropbox for a game in it, else the selected
+        row, if it can hold it (none selected: Download is greyed out)."""
+        if not self.needs_install():
             return None
-        return self._locations[row]
+        if self._cloud_path() is not None:
+            return next((loc for loc in self._locations if loc.storage == "dropbox"), None)
+        row = self.selected_row()
+        return self._locations[row] if self._selectable(row) else None
+
+    def install(self):
+        """Play reading Download: Dropbox syncs the game again, or steamcmd installs it."""
+        loc = self.install_location()
+        if loc is None or self.service is None:
+            return
+        cloud = self._cloud_path()
+        if cloud is not None:
+            self.service.dropbox_download(self.game, cloud)
+        else:
+            self.service.install(self.game, loc)
 
     def selected_row(self) -> int:
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
@@ -414,7 +436,9 @@ class StoragePanel(QWidget):
                 if item is not None:
                     item.setFlags(item.flags() | _SELECTABLE if self._can_use(row) else item.flags() & ~_SELECTABLE)
             size = self.table.item(row, StorageTable.SIZE)
-            size.setText(self._size_text(copy) if copy is not None else "")
+            # In Dropbox, not synced to this machine (whether or not it's on another drive here)
+            cloud = loc.storage == "dropbox" and dropbox_sync.cloud_path(self.game.normalized_title) is not None
+            size.setText(self._size_text(copy) if copy is not None else "in cloud" if cloud else "")
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for c in self._copies.values() if c not in self._sizes])
         self._rebuild_actions()
@@ -492,7 +516,9 @@ class StoragePanel(QWidget):
                       free),
                      ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
                       (free and len(self._copies) == 1) or (there and len(self._copies) > 1)),
-                     ("Delete", self._delete, there)]
+                     # Dropbox: off this machine only (deleting it there deletes it everywhere)
+                     ("Unsync", self._unsync, there) if loc is not None and loc.storage == "dropbox"
+                     else ("Delete", self._delete, there)]
 
         for btn in self._buttons:
             self._actions_box.removeWidget(btn)
@@ -593,6 +619,10 @@ class StoragePanel(QWidget):
         self._confirm_delete = None
         if self.service:
             self.service.delete(self.game, self._copies[self.selected_row()])
+
+    def _unsync(self):
+        if self.service and self.selected_row() in self._copies:
+            self.service.unsync(self.game, self._copies[self.selected_row()])
 
     def _reset_confirm(self):
         if self._confirm_delete is not None:

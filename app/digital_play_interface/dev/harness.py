@@ -14,7 +14,8 @@ Turned off:
 - saves: nothing is backed up / restored / written (SavesService stubs)
 - the startup indexing of Ludusavi's manifest (exe guesses: ~10 s of a core)
 - art: nothing is fetched from SteamGridDB (only what's cached shows)
-- Dropbox status polling, the install scan cache, the last played/focused markers
+- Dropbox status polling and every other question to the Dropbox daemon (its selective
+  sync: no game is cloud-only), the install scan cache, the last played/focused markers
 - animations and clocks, when `still` (snapshots have to come out the same twice):
   the sidebar marquee, the Play glow, disk space and folder sizes
 """
@@ -48,6 +49,11 @@ def _stub_side_effects():
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
     storage.fetch_dropbox_space = lambda: None  # No network
+    from save import dropbox
+
+    def no_dropbox(*args, **kwargs):
+        raise dropbox.DropboxError("Not from the dev tools")
+    dropbox.command = no_dropbox
     scan.save_cache = lambda *args, **kwargs: None
     hooks.HOOKS_DIR = TMP / "no-hooks"  # None of the personal hooks in data/hooks/ runs
     window.LAST_PLAYED_MARKER = TMP / "last_played"

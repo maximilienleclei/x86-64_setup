@@ -252,3 +252,62 @@ def test_dropbox_row_greyed_out_unless_the_game_is_there(app, setup):
     assert [panel._can_use(r) for r in range(2)] == [False, True]
     panel._copies = {0: a / "Game"}
     assert [panel._can_use(r) for r in range(2)] == [True, True]
+
+
+@pytest.fixture
+def dropbox_setup(app, setup, monkeypatch):
+    """Location B is the Dropbox content folder; the game is in Dropbox, not synced here."""
+    from play import config, dropbox_sync
+    panel, service, a, b = setup
+    locs = [Location("A", "nvme", a, a), Location("Dropbox", "dropbox", b, b)]
+    monkeypatch.setattr(storage, "locations", lambda platform=None: locs)
+    panel.reload_locations()
+    (a / "Game").rename(a.parent / "elsewhere")  # Nowhere here
+    config._scanned = {}
+    cloud = b / "Game"
+    monkeypatch.setattr(dropbox_sync, "_cloud_only", {"game": cloud})
+    calls = []
+
+    def download(path, p, c):
+        calls.append(("download", path))
+        (path / "game.exe").parent.mkdir(parents=True)
+        (path / "game.exe").write_bytes(b"x")
+
+    def unsync(path, p, c):
+        calls.append(("unsync", path))
+        import shutil
+        shutil.rmtree(path)
+    monkeypatch.setattr(dropbox_sync, "download", download)
+    monkeypatch.setattr(dropbox_sync, "unsync", unsync)
+    panel.set_game(panel.game)
+    return panel, service, a, b, calls
+
+
+def test_a_game_in_dropbox_downloads_there(app, dropbox_setup, monkeypatch):
+    from play import dropbox_sync
+    panel, service, a, b, calls = dropbox_setup
+    assert panel.needs_install()
+    assert panel.install_location().storage == "dropbox"   # No row to pick
+    assert panel.table.item(1, 3).text() == "in cloud"
+    panel.install()
+    _wait(app, service)
+    assert calls == [("download", b / "Game")] and panel._message == ("Downloaded from Dropbox", True)
+    monkeypatch.setattr(dropbox_sync, "_cloud_only", {})
+    panel.refresh()
+    assert not panel.needs_install()
+
+
+def test_unsync_on_the_dropbox_row(app, dropbox_setup, monkeypatch):
+    from play import config, dropbox_sync
+    panel, service, a, b, calls = dropbox_setup
+    (b / "Game").mkdir()
+    config._scanned = {"game": [("19851120 Windows", str(b / "Game"))]}
+    monkeypatch.setattr(dropbox_sync, "_cloud_only", {})
+    panel.refresh()
+    panel._select(1)
+    assert _texts(panel) == ["Copy To...", "Move To...", "Unsync"]
+    panel._buttons[2].click()           # Once: it stays in Dropbox
+    _wait(app, service)
+    assert calls == [("unsync", b / "Game")] and not (b / "Game").exists()
+    panel._select(0)
+    assert _texts(panel)[2] == "Delete"  # Other drives: Delete

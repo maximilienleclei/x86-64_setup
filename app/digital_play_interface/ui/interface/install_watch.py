@@ -9,6 +9,9 @@ Nothing is polled: idle drives aren't woken up.
 
 Scans run in a daemon thread; each root's listing is kept, so a rescan only
 lists the roots that changed. `updated` carries installed games -> storages.
+A scan of the Dropbox content folder also asks Dropbox which game folders aren't
+synced to this machine (play.dropbox_sync: cloud-only games, which Play downloads);
+excluding or including one removes or makes its folder, which rescans it.
 """
 
 import logging
@@ -18,7 +21,8 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QFileSystemWatcher, QSocketNotifier, QTimer, pyqtSignal
 
-from play import scan
+from paths import DROPBOX_CONTENT
+from play import dropbox_sync, scan
 from play.config import install_storages, is_installed, set_scanned
 from play.emulator import is_web_game
 
@@ -183,6 +187,10 @@ class InstallWatcher(QObject):
                 if self._matcher is None:
                     self._matcher = scan.Matcher(self._games)
                 found = self._matcher.match_all([g for games in self._by_root.values() for g in games])
+                if DROPBOX_CONTENT in roots:
+                    excluded = dropbox_sync.excluded_entries()
+                    if excluded is not None:  # (Dropbox not answering: the last list stays)
+                        dropbox_sync.set_cloud_only(self._matcher.match_all(excluded))
                 set_scanned(found)
                 scan.save_cache(found)
                 result = installed_storages(self._games)

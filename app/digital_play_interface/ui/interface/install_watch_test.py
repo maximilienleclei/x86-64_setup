@@ -88,3 +88,20 @@ def test_new_platform_folder_gets_watched(app, roots):
         assert _wait_for(app, updates, lambda u: "undertale" in u)
     finally:
         watcher.stop()
+
+
+def test_dropbox_folder_scan_finds_games_not_synced_here(app, roots, monkeypatch):
+    """Scanning the Dropbox content folder asks Dropbox which game folders it keeps off this machine."""
+    from play import dropbox_sync
+    from save import dropbox
+    from ui.interface import install_watch
+    windows, holder = roots
+    monkeypatch.setattr(install_watch, "DROPBOX_CONTENT", holder)
+    monkeypatch.setattr(dropbox_sync.paths, "DROPBOX_CONTENT", holder)
+    excluded = str(holder / "19941203 PlayStation" / "Crash Bandicoot")
+    monkeypatch.setattr(dropbox, "command", lambda name, args=None, timeout=5: {"ignore_set": [excluded]})
+    watcher = install_watch.InstallWatcher(_games())
+    watcher.rescan(wait=True)
+    assert dropbox_sync.cloud_path("crash bandicoot") == holder / "19941203 PlayStation" / "Crash Bandicoot"
+    assert dropbox_sync.cloud_path("undertale") is None
+    watcher.stop()

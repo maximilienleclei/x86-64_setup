@@ -38,6 +38,42 @@ def is_available() -> bool:
     return _socket_path() is not None
 
 
+class DropboxError(Exception):
+    """The daemon isn't running, or refused a command."""
+
+
+def command(name: str, args: dict[str, list[str]] | None = None, timeout: float = 5) -> dict[str, list[str]]:
+    """One command to the daemon (the protocol of its own `dropbox` CLI): "name",
+    then "key\tvalue\tvalue..." per argument, then "done". Its reply: "ok" (or
+    "notok" and why), its "key\tvalues..." lines, "done". Blocking: not on the UI thread."""
+    socket_path = _socket_path()
+    if socket_path is None:
+        raise DropboxError("Dropbox isn't running")
+    message = name + "\n" + "".join(k + "\t" + "\t".join(v) + "\n" for k, v in (args or {}).items()) + "done\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect(str(socket_path))
+            sock.sendall(message.encode())
+            data = b""
+            while not data.endswith(b"done\n"):
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+    except OSError as e:  # (socket.timeout too)
+        raise DropboxError(f"Dropbox didn't answer: {e}")
+    lines = data.decode(errors="replace").split("\n")
+    if not lines or lines[0] != "ok":
+        raise DropboxError(" ".join(line for line in lines[1:] if line and line != "done") or "Dropbox refused")
+    reply = {}
+    for line in lines[1:]:
+        if line and line != "done":
+            key, *values = line.split("\t")
+            reply[key] = values
+    return reply
+
+
 def _parse_status(text: str) -> SyncStatus:
     text = text.strip().lower()
     if not text:
