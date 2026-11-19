@@ -144,7 +144,7 @@ def request_panel_repair() -> bool:
         )
     except (OSError, subprocess.CalledProcessError) as error:
         # Older installations may not have the panel service until the next
-        # arch_setup update. The display profile should still work without it.
+        # x86-64_setup update. The display profile should still work without it.
         log.warning("Could not request the Plasma panel repair: %s", error)
         return False
     return True

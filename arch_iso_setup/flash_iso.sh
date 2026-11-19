@@ -7,7 +7,7 @@ fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
-output_dir="${ARCH_SETUP_ISO_OUTPUT_DIR:-$repo_root/../arch_setup_iso_output}"
+output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
 
 # This is the dedicated Arch setup USB. Keep this as a stable by-id path;
 # /dev/sdX assignments are not persistent across boots or USB reconnects.
@@ -149,7 +149,7 @@ sync
 
 # The ISO occupies the first partitions of the hybrid image and is mounted
 # read-only by design. Add a normal writable filesystem after it so users can
-# replace arch_setup/ without rebuilding the boot image. The ISO currently has
+# replace x86-64_setup/ without rebuilding the boot image. The ISO currently has
 # two partition slots, so sfdisk appends this as partition 3.
 printf ',,83\n' | sfdisk --append "$usb_device"
 partprobe "$usb_device"
@@ -167,7 +167,7 @@ if (( data_partition_bytes < minimum_data_bytes )); then
     exit 1
 fi
 
-mkfs.ext4 -F -L ARCH_SETUP_DATA "$data_partition"
+mkfs.ext4 -F -L X86_64_SETUP "$data_partition"
 
 data_mount="$(mktemp -d /run/arch-setup-data.XXXXXX)"
 cleanup_data_mount() {
@@ -179,8 +179,8 @@ cleanup_data_mount() {
 trap cleanup_data_mount EXIT
 
 mount "$data_partition" "$data_mount"
-mkdir -p "$data_mount/arch_setup"
-rsync -a --delete "$repo_root/" "$data_mount/arch_setup/"
+mkdir -p "$data_mount/x86-64_setup"
+rsync -a --delete "$repo_root/" "$data_mount/x86-64_setup/"
 
 # ext4 keeps normal Unix ownership, unlike a FAT volume. Give the copied
 # checkout to the user who owns the source checkout so the GUI can edit it.
@@ -190,7 +190,7 @@ if [[ -n "${SUDO_USER:-}" ]] && id -u "$SUDO_USER" >/dev/null 2>&1; then
     data_owner_uid="$(id -u "$SUDO_USER")"
     data_owner_gid="$(id -g "$SUDO_USER")"
 fi
-chown -R "$data_owner_uid:$data_owner_gid" "$data_mount/arch_setup"
+chown -R "$data_owner_uid:$data_owner_gid" "$data_mount/x86-64_setup"
 chown "$data_owner_uid:$data_owner_gid" "$data_mount"
 sync
 

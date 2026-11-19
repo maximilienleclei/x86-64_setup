@@ -1,7 +1,7 @@
 # Custom Arch ISO setup
 
 This directory contains every custom input needed to build the Arch live ISO
-used by `arch_setup`.
+used by `x86-64_setup`.
 
 ## Layout
 
@@ -10,15 +10,15 @@ used by `arch_setup`.
 - `../install` is the source for the executable live launcher.
 - `live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
 - `flash_iso.sh` writes the latest verified build to the dedicated setup USB
-  and initializes its writable `ARCH_SETUP_DATA` partition.
+  and initializes its writable `X86_64_SETUP` partition.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 - `logs/` stores live-install transcripts on the writable USB copy and is
   ignored by Git.
 
 The ISO contains the live environment and a small bootstrap launcher, but no
-`arch_setup/` repository payload. When the ISO is flashed by `flash_iso.sh`,
+`x86-64_setup/` repository payload. When the ISO is flashed by `flash_iso.sh`,
 the remaining USB space is formatted as an ext4 volume labeled
-`ARCH_SETUP_DATA` and initialized with the one writable copy of the repository.
+`X86_64_SETUP` and initialized with the one writable copy of the repository.
 This is the copy to edit, replace, and commit from the live environment.
 Generated ISO files and mkarchiso work directories are kept outside this
 repository.
@@ -32,8 +32,8 @@ Build from an Arch or CachyOS environment with `archiso`, `xorriso`, and
 bash arch_iso_setup/build_iso.sh
 ```
 
-By default, output goes to `../arch_setup_iso_output`. Set
-`ARCH_SETUP_ISO_OUTPUT_DIR` to choose another output directory.
+By default, output goes to `../x86-64_setup_iso_output`. Set
+`X86_64_SETUP_ISO_OUTPUT_DIR` to choose another output directory.
 
 If the host does not have Archiso installed, use Docker or Podman instead:
 
@@ -52,14 +52,14 @@ launcher, builds the live filesystem with `mkarchiso`, and writes a SHA-256
 checksum beside the ISO.
 
 At runtime, the launcher first looks for a writable GUI-mounted
-`arch_setup/` copy. If the data volume has not been auto-mounted, it locates
-`ARCH_SETUP_DATA` by filesystem label and mounts it before selecting the
+`x86-64_setup/` copy. If the data volume has not been auto-mounted, it locates
+`X86_64_SETUP` by filesystem label and mounts it before selecting the
 checkout. The boot entries use `copytoram=n` so the boot medium remains
 mounted, while the project checkout and live-install transcript stay on the
 writable data volume.
 
 After flashing, the writable copy normally appears in the file manager as
-`ARCH_SETUP_DATA`. Copy or replace its `arch_setup/` directory as needed; the
+`X86_64_SETUP`. Copy or replace its `x86-64_setup/` directory as needed; the
 launcher will prefer that writable copy automatically. The ISO volume itself
 will still appear as `ARCH_YYYYMM` and remains read-only; it contains no
 second repository copy.
@@ -68,7 +68,7 @@ The boot entries set `cow_spacesize=8G`, giving the live session headroom for
 the Codex installer and temporary package files. This is a tmpfs ceiling, not
 an 8 GB allocation at boot.
 
-Live installs write their transcript to `arch_setup/logs/` on the USB when
+Live installs write their transcript to `x86-64_setup/logs/` on the USB when
 that folder is writable. The same transcript is also copied to the installed
 system under `/var/log/boot/arch-setup/` after the target filesystem is ready.
 
@@ -82,7 +82,7 @@ sudo bash arch_iso_setup/flash_iso.sh --yes
 ```
 
 The flash helper selects the newest
-`archlinux-mt7927-setup-*.iso` from `../arch_setup_iso_output`, verifies its
+`archlinux-mt7927-setup-*.iso` from `../x86-64_setup_iso_output`, verifies its
 adjacent `.sha256` file, confirms the USB model and serial, and refuses to
 continue if any partition is mounted. It writes to the dedicated whole-device
 path:

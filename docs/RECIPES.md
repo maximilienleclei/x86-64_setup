@@ -265,7 +265,7 @@ saved login, a button without effect) is often a refused bus name.
    feature, and quit:
 
    ```
-   ARCH_SETUP_BUS_LOG=/tmp/bus.log arch-setup-foo
+   X86_64_SETUP_BUS_LOG=/tmp/bus.log arch-setup-foo
    grep -n "HIDDEN\|Filtering" /tmp/bus.log
    ```
 

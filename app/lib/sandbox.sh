@@ -250,7 +250,7 @@ sandbox_namespace_args() {
 # org.kde.krunner, org.kde.klauncher*, org.kde.kded6 or org.freedesktop.Flatpak.
 #
 # To see what an app is being refused, start it from a terminal with
-#   ARCH_SETUP_BUS_LOG=/tmp/bus.log <launcher command>
+#   X86_64_SETUP_BUS_LOG=/tmp/bus.log <launcher command>
 # and search that file for "HIDDEN" and "Filtering"
 # (docs/RECIPES.md, "Give a sandboxed app access to a D-Bus service").
 
@@ -324,7 +324,7 @@ sandbox_bus_secret_rules=(
 sandbox_session_bus() {
     local app_name="$1"
     shift
-    local proxy_dir stale proxy_pid log_file="${ARCH_SETUP_BUS_LOG:-}"
+    local proxy_dir stale proxy_pid log_file="${X86_64_SETUP_BUS_LOG:-}"
     local -a log_args=()
 
     session_bus_binds=()

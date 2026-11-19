@@ -5,7 +5,7 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 profile_source="$script_dir/profile"
 
-output_dir="${ARCH_SETUP_ISO_OUTPUT_DIR:-$repo_root/../arch_setup_iso_output}"
+output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
 mkdir -p "$output_dir"
 
 require_command() {
@@ -67,7 +67,7 @@ done
 localrepo_path="$(cd "$localrepo" && pwd)"
 localrepo_replacement="${localrepo_path//&/\\&}"
 sed -i \
-    "s|__ARCH_SETUP_LOCALREPO__|$localrepo_replacement|g" \
+    "s|__X86_64_SETUP_LOCALREPO__|$localrepo_replacement|g" \
     "$staged_profile/pacman.conf"
 
 mkdir -p "$staged_output"
@@ -84,7 +84,7 @@ iso_name="archlinux-mt7927-setup-${date_tag}.iso"
 final_iso="$output_dir/$iso_name"
 
 # Keep the repository out of the ISO. flash_iso.sh puts the single writable
-# checkout on ARCH_SETUP_DATA, and the live bootstrap finds it by label.
+# checkout on X86_64_SETUP, and the live bootstrap finds it by label.
 cp "$base_iso" "$final_iso"
 
 package_list="$(find "$temp_root/work" -path '*/iso/arch/pkglist.x86_64.txt' -type f -print -quit)"

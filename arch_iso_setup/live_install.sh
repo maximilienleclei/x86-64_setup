@@ -10,10 +10,10 @@ export XDG_CACHE_HOME="$live_runtime_root/cache"
 export TMPDIR=/tmp
 unset PYTHONDONTWRITEBYTECODE
 
-payload_dir="${1:-/run/archiso/bootmnt/arch_setup}"
+payload_dir="${1:-/run/archiso/bootmnt/x86-64_setup}"
 
 if [[ ! -f "$payload_dir/build.py" ]]; then
-    echo "Could not find arch_setup at $payload_dir" >&2
+    echo "Could not find x86-64_setup at $payload_dir" >&2
     exit 1
 fi
 
@@ -68,7 +68,7 @@ fi
 
 log_dir="$payload_dir/logs"
 if mkdir -p "$log_dir"; then
-    export ARCH_SETUP_LOG_DIR="$log_dir"
+    export X86_64_SETUP_LOG_DIR="$log_dir"
     echo "Install transcript will be saved to $log_dir"
 else
     echo "Could not write to $log_dir; install transcript will use temporary storage" >&2

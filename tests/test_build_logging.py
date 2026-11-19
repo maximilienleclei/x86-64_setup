@@ -12,7 +12,7 @@ from util.build_logging import BuildLogManager, run_logged_command
 class BuildLoggingTests(unittest.TestCase):
     def test_logged_command_returns_combined_output(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            with patch.dict(os.environ, {"ARCH_SETUP_LOG_DIR": temporary}):
+            with patch.dict(os.environ, {"X86_64_SETUP_LOG_DIR": temporary}):
                 manager = BuildLogManager("install")
                 with patch.object(build_logging, "_manager", manager):
                     try:
@@ -30,7 +30,7 @@ class BuildLoggingTests(unittest.TestCase):
             target_logs = root / "target" / "var/log/boot/arch-setup"
             logger = logging.getLogger("build-logging-test")
 
-            with patch.dict(os.environ, {"ARCH_SETUP_LOG_DIR": str(usb_logs)}):
+            with patch.dict(os.environ, {"X86_64_SETUP_LOG_DIR": str(usb_logs)}):
                 manager = BuildLogManager("install")
                 try:
                     logger.warning("before target mount")

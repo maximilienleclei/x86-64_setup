@@ -45,8 +45,8 @@ class _JournalClient:
                 f"MESSAGE={line}",
                 f"PRIORITY={priority}",
                 "SYSLOG_IDENTIFIER=arch-setup",
-                f"ARCH_SETUP_MODE={self.mode}",
-                f"ARCH_SETUP_KIND={kind}",
+                f"X86_64_SETUP_MODE={self.mode}",
+                f"X86_64_SETUP_KIND={kind}",
             )
             payload = ("\n".join(fields) + "\n").encode("utf-8", errors="replace")
             try:
@@ -105,7 +105,7 @@ class BuildLogManager:
         self._file_handlers: list[logging.FileHandler] = []
         self._journal_handler = _JournalHandler(self.journal)
         self._journal_handler.setFormatter(self._formatter)
-        usb_log_dir = os.environ.get("ARCH_SETUP_LOG_DIR")
+        usb_log_dir = os.environ.get("X86_64_SETUP_LOG_DIR")
         if usb_log_dir:
             usb_path = Path(usb_log_dir) / self.temp_path.name
             try:

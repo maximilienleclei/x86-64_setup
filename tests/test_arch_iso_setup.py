@@ -35,13 +35,13 @@ class ArchIsoSetupTests(unittest.TestCase):
         for expected in (
             "sfdisk --append",
             "partprobe",
-            "mkfs.ext4 -F -L ARCH_SETUP_DATA",
+            "mkfs.ext4 -F -L X86_64_SETUP",
             "rsync -a --delete",
             "chown -R",
         ):
             self.assertIn(expected, flash_script)
 
-        self.assertIn("ARCH_SETUP_DATA", readme)
+        self.assertIn("X86_64_SETUP", readme)
         self.assertIn("writable copy", readme)
 
     def test_new_iso_keeps_repository_payload_out_of_boot_image(self) -> None:
@@ -51,7 +51,7 @@ class ArchIsoSetupTests(unittest.TestCase):
         self.assertNotIn('"$repo_root/" "$payload/"', build_script)
         self.assertNotIn('-map "$payload" /arch_setup', build_script)
         self.assertIn('cp "$base_iso" "$final_iso"', build_script)
-        self.assertIn("findfs LABEL=ARCH_SETUP_DATA", install_script)
+        self.assertIn("findfs LABEL=X86_64_SETUP", install_script)
         self.assertIn('writable_data_mount="/run/arch-setup-data"', install_script)
         self.assertIn(
             'findmnt -rn --mountpoint "$writable_data_mount"',

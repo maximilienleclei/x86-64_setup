@@ -4,8 +4,8 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 
-output_dir="${ARCH_SETUP_ISO_OUTPUT_DIR:-$repo_root/../arch_setup_iso_output}"
-image_name="${ARCH_SETUP_ISO_BUILDER_IMAGE:-arch-setup-iso-builder:local}"
+output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
+image_name="${X86_64_SETUP_ISO_BUILDER_IMAGE:-arch-setup-iso-builder:local}"
 host_uid="$(id -u)"
 host_gid="$(id -g)"
 
@@ -45,8 +45,8 @@ else
 fi
 
 "${container_runtime[@]}" run --rm --privileged \
-    -e ARCH_SETUP_ISO_OUTPUT_DIR=/work/output \
-    -v "$repo_root:/work/arch_setup:ro" \
+    -e X86_64_SETUP_ISO_OUTPUT_DIR=/work/output \
+    -v "$repo_root:/work/x86-64_setup:ro" \
     -v "$output_dir:/work/output" \
     "$image_name"
 

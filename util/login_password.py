@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 SECRET_RELATIVE_PATH = Path("secrets/login_password_hash")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MAIN_CHECKOUT = Path("/home/max/cloud/Dropbox/produce/arch_setup")
+MAIN_CHECKOUT = Path("/home/max/cloud/Dropbox/produce/x86-64_setup")
 # Where change_password.py writes; build.py reads the first one that exists.
 SYNCED_HASH_PATH = PROJECT_ROOT / SECRET_RELATIVE_PATH
 SYNCED_HASH_PATHS = (SYNCED_HASH_PATH, MAIN_CHECKOUT / SECRET_RELATIVE_PATH)

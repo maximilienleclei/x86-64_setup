@@ -2,7 +2,7 @@
 set -u
 
 readonly target_output="@TARGET_OUTPUT@"
-export ARCH_SETUP_PANEL_TARGET="$target_output"
+export X86_64_SETUP_PANEL_TARGET="$target_output"
 
 load_display_environment() {
     local runtime_dir socket_path
@@ -56,7 +56,7 @@ for x, y, _, _ in active:
     if (x, y) not in positions:
         positions.append((x, y))
 
-target = os.environ.get("ARCH_SETUP_PANEL_TARGET", "")
+target = os.environ.get("X86_64_SETUP_PANEL_TARGET", "")
 target_present = not target or any(name == target for *_, name in active)
 signature = ";".join(f"{x},{y}" for x, y in positions)
 print(("yes" if target_present else "no") + "|" + signature)
