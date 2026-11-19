@@ -1,4 +1,5 @@
 import importlib
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import call, patch
 
 from util.shell import CommandError
+from util.testing import fake_build
 
 
 h_install_packages = importlib.import_module("step.h_install_packages")
@@ -21,7 +23,6 @@ def _patched_package(name: str):
 
 class PackageInstallTests(unittest.TestCase):
     def test_kio_disables_global_lto_for_jobserver_crash(self) -> None:
-        import subprocess
         recipe = Path(__file__).parents[1] / "package/kio/PKGBUILD.in"
         result = subprocess.run(
             ["bash", "-c", 'source "$1"; printf "%s\\n" "${options[@]}"', "bash", str(recipe)],
@@ -29,8 +30,32 @@ class PackageInstallTests(unittest.TestCase):
         )
         self.assertIn("!lto", result.stdout.splitlines())
 
+    def test_makepkg_retries_every_download_error(self) -> None:
+        with fake_build() as build:
+            h_install_packages._install_makepkg_download_retry()
+            path = build.path("/etc/makepkg.conf.d/arch-setup-download-retry.conf")
+            result = subprocess.run(
+                ["bash", "-c", 'source "$1"; printf "%s\\n" "${DLAGENTS[@]}"', "bash", str(path)],
+                check=True, capture_output=True, text=True,
+            )
+        agents = dict(line.split("::", 1) for line in result.stdout.splitlines())
+        self.assertEqual(set(agents), {"file", "ftp", "http", "https", "rsync", "scp"})
+        for protocol in ("ftp", "http", "https"):
+            self.assertIn("--retry-all-errors", agents[protocol])
+            self.assertIn("-o %o %u", agents[protocol])
+
+    def test_download_retry_is_installed_before_any_build(self) -> None:
+        with (
+            patch.object(h_install_packages, "_install_makepkg_download_retry") as retry,
+            patch.object(h_install_packages, "_mount_cache_dirs", side_effect=RuntimeError("stop")),
+        ):
+            with self.assertRaises(RuntimeError):
+                h_install_packages.h_install_packages([], "max")
+        retry.assert_called_once_with()
+
     def test_azahar_is_excluded_from_normal_paru_install(self) -> None:
         with (
+            patch.object(h_install_packages, "_install_makepkg_download_retry"),
             patch.object(h_install_packages, "_mount_cache_dirs"),
             patch.object(h_install_packages, "chroot"),
             patch.object(h_install_packages, "_install_azahar_build_toolchain"),
@@ -123,6 +148,7 @@ class PackageInstallTests(unittest.TestCase):
 
     def test_package_install_prepares_paru_state_directory(self) -> None:
         with (
+            patch.object(h_install_packages, "_install_makepkg_download_retry"),
             patch.object(h_install_packages, "_mount_cache_dirs"),
             patch.object(h_install_packages, "chroot") as chroot,
             patch.object(h_install_packages, "_paru_install"),

@@ -2,7 +2,10 @@ import logging
 import shutil
 from dataclasses import dataclass
 
-from util.shell import CommandError, run_cmd, chroot, chroot_user, write_file, build_path, BUILD_ROOT, PROJECT_ROOT
+from util.shell import (
+    CommandError, run_cmd, chroot, chroot_user, copy_project_file, write_file,
+    build_path, BUILD_ROOT, PROJECT_ROOT,
+)
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 from step.hb_aur_cache import install_with_cache
@@ -106,6 +109,7 @@ _PATCHED_PACKAGES = (
 
 def h_install_packages(extra_packages: list[str], username: str) -> None:
     """Install extra packages via paru (AUR helper)."""
+    _install_makepkg_download_retry()
     _mount_cache_dirs(username)
     chroot(f"mkdir -p /home/{username}/.local/state")
     chroot(
@@ -125,6 +129,14 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
     _install_patched_packages(username)
+
+
+def _install_makepkg_download_retry() -> None:
+    """Make every makepkg build (AUR, patched packages) retry failed downloads."""
+    copy_project_file(
+        "config/makepkg/arch-setup-download-retry.conf",
+        build_path("/etc/makepkg.conf.d/arch-setup-download-retry.conf"),
+    )
 
 
 def _install_azahar_build_toolchain() -> None:
