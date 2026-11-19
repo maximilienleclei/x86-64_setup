@@ -93,6 +93,9 @@ sandbox_session_bus "Steam" \
   '--own=com.steampowered.*' \
   --talk=com.feralinteractive.GameMode
 
+# STEAM_FORCE_CLIENT=scout: Steam's own switch for its previous client. The
+# newer one (Steam Runtime 3 client container) hangs at startup in this sandbox
+# (its steam-runtime-launch-client never gets an answer), with no window at all.
 exec bwrap \
   --clearenv \
   --setenv PATH /usr/bin \
@@ -103,6 +106,7 @@ exec bwrap \
   "${x11_binds[@]}" \
   --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$XDG_RUNTIME_DIR/bus" \
   --setenv LANG en_US.UTF-8 \
+  --setenv STEAM_FORCE_CLIENT scout \
   --setenv LC_ALL en_US.UTF-8 \
   --ro-bind /usr/lib /usr/lib \
   --ro-bind /usr/lib32 /usr/lib32 \
