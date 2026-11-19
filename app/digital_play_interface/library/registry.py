@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import threading
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,8 +50,11 @@ class Game:
     title: str
     normalized_title: str
     rankings: list[Ranking] = field(default_factory=list)
-    # Name shown in the UI (games.tsv spelling). `title` stays the identity for saves/prefixes.
+    # Name shown in the UI (games.tsv spelling). `title` stays the identity for prefixes.
     name: str = ""
+    # Key of its save backups (their folder's name): `name`, plus " (YEAR)" when
+    # several games share that name (DOOM 1993 and 2016); set by build_games
+    save_name: str = ""
     system: str = ""        # games.tsv System column (emulator/platform)
     release_date: str = ""  # games.tsv Date column (YYYY-MM-DD)
     follows: str = ""       # games.tsv Follows column: name of the previous title in the series
@@ -62,6 +66,8 @@ class Game:
     def __post_init__(self):
         if not self.name:
             self.name = self.title
+        if not self.save_name:
+            self.save_name = self.name
 
     @property
     def steam_app_id(self) -> int | None:
@@ -312,6 +318,11 @@ def build_games(
             follows=(row.get("Follows") or "").strip(),
             source=(row.get("Source") or "").strip(),
         ))
+
+    shared = {n for n, count in Counter(g.name for g in games).items() if count > 1}
+    for g in games:
+        year = g.release_date[:4]
+        g.save_name = f"{g.name} ({year})" if g.name in shared and year else g.name
     return games
 
 

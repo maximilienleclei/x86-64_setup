@@ -298,7 +298,10 @@ class MainWindow(QMainWindow):
         if last_title:
             log.info(f"Post-game backup for '{last_title}'")
             self._record_save_status(last_title, LudusaviStatus.BACKING_UP)
-            game = next((g for g in self.games if g.title == last_title), None)
+            # (Marked by its title before saves were keyed by save_name)
+            game = next((g for g in self.games if last_title in (g.save_name, g.title)), None)
+            if game:
+                last_title = game.save_name
             self.saves_service.backup_game_async(
                 last_title, game.steam_app_id if game else None, game.name if game else None)
             self._refresh_play_button()
@@ -313,7 +316,7 @@ class MainWindow(QMainWindow):
     def _record_save_status(self, game_title: str, status: LudusaviStatus):
         """A save event of a game: in its history, and on its page if that's the one shown."""
         shown = self._selected_game
-        if shown and shown.title == game_title and self._tracks_saves(shown):
+        if shown and shown.save_name == game_title and self._tracks_saves(shown):
             self._set_ludusavi_status(status, game_title)
         else:
             self.saves_service.record_status(game_title, STATUS_STYLES[status][1])
@@ -369,25 +372,25 @@ class MainWindow(QMainWindow):
             self.game_detail.set_ludusavi_status(LudusaviStatus.NO_BACKUP)
             return
 
-        self.game_detail.backup_section.set_history(self.saves_service.load_status_history(game.title))
-        job = self.saves_service.busy_job(game.title)
+        self.game_detail.backup_section.set_history(self.saves_service.load_status_history(game.save_name))
+        job = self.saves_service.busy_job(game.save_name)
         if job:  # Its result will show (_on_backup_finished / _on_restore_finished)
             status = LudusaviStatus.BACKING_UP if job == "backup" else LudusaviStatus.RESTORING
-            self._set_ludusavi_status(status, game.title)
+            self._set_ludusavi_status(status, game.save_name)
             return
-        sync_state, self._conflict_info = self.saves_service.get_sync_state(game.title)
+        sync_state, self._conflict_info = self.saves_service.get_sync_state(game.save_name)
         if sync_state == SyncState.BACKUP_AHEAD:
             if self._dropbox_status in (None, SyncStatus.SYNC):
                 self._restore_deferred = True  # -> _on_dropbox_status
             else:
-                session_id = self.saves_service.get_backup_session_id(game.title)
+                session_id = self.saves_service.get_backup_session_id(game.save_name)
                 if session_id:
-                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.title)
+                    self._set_ludusavi_status(LudusaviStatus.RESTORING, game.save_name)
                     self.saves_service.restore_and_update_session(
-                        game.title, session_id, game.steam_app_id, game.name)
+                        game.save_name, session_id, game.steam_app_id, game.name)
                     self._refresh_play_button()
                     return
-        self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.title)
+        self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.save_name)
 
     def _on_dropbox_status(self, status: SyncStatus):
         self._dropbox_status = status
@@ -458,7 +461,7 @@ class MainWindow(QMainWindow):
         # Not while it's being installed / moved / deleted, nor while its saves
         # are being backed up / restored (it would start on half of them)
         storage_busy = self.storage_service.busy_title == game.normalized_title
-        saves_busy = self.saves_service.busy_job(game.title) is not None
+        saves_busy = self.saves_service.busy_job(game.save_name) is not None
         self.game_detail.set_game_playable(
             self._playable(game) and running is None and not storage_busy and not saves_busy,
             running=running == game.normalized_title,
@@ -493,7 +496,7 @@ class MainWindow(QMainWindow):
             self._on_setup(game)
             return
         if self._tracks_saves(game):
-            if self.saves_service.busy_job(game.title):
+            if self.saves_service.busy_job(game.save_name):
                 return  # (Play is greyed out meanwhile)
             if self._conflict_info and self._selected_game and self._selected_game.normalized_title == game.normalized_title:
                 # Local and backed-up saves both changed: pick one before playing. Resolving
@@ -502,8 +505,8 @@ class MainWindow(QMainWindow):
                 return
             # Mark dirty + write marker: its saves are backed up once it exits (or, if
             # the interface is closed or the machine shut down meanwhile, when it next starts)
-            self.saves_service.mark_needs_backup(game.title)
-            _write_marker(LAST_PLAYED_MARKER, game.title)
+            self.saves_service.mark_needs_backup(game.save_name)
+            _write_marker(LAST_PLAYED_MARKER, game.save_name)
 
         error = self.game_runner.start(game.normalized_title, command)
         if error:
@@ -548,7 +551,7 @@ class MainWindow(QMainWindow):
     def _resolve_conflict(self):
         if not self._selected_game or not self._conflict_info:
             return
-        dialog = ConflictDialog(self._selected_game.title, self._conflict_info, self)
+        dialog = ConflictDialog(self._selected_game.name, self._conflict_info, self)
         scale_dialog(dialog, self.scaled_host.scales)
         dialog.conflict_resolved.connect(self._on_conflict_resolved)
         dialog.exec()
@@ -557,7 +560,7 @@ class MainWindow(QMainWindow):
         if not self._selected_game:
             return
         game = self._selected_game
-        title = game.title
+        title = game.save_name
         self.saves_service.resolve_conflict(title, chosen_id, discarded_id)
 
         if chosen_id == self._conflict_info.backup_session.session_id:

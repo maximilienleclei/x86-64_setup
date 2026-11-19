@@ -87,6 +87,15 @@ def test_same_name_twice_without_year_hint_first_gets_ranks():
     assert (second.normalized_title, second.title, second.source_count) == ("doom 2016", "DOOM (2016)", 0)
 
 
+def test_save_name_is_the_tsv_name_with_the_year_only_when_shared():
+    """Save backup folders are named after games.tsv (colons kept)."""
+    doom, doom_2016, clair = build_games(
+        [_row("DOOM", "1993-12-10"), _row("DOOM", "2016-05-13"), _row("Clair Obscur: Expedition 33", "2025-04-24")],
+        {"doom": _entry("Doom")}, {})
+    assert (doom.save_name, doom_2016.save_name) == ("DOOM (1993)", "DOOM (2016)")
+    assert clair.save_name == "Clair Obscur: Expedition 33"
+
+
 def test_year_suffixed_entry_matches_row_of_that_year():
     merged = {"star wars: battlefront 2": _entry("Star Wars: Battlefront II (2017)"),
               "star wars: battlefront 2 2005": _entry("Star Wars: Battlefront II (2005)")}
