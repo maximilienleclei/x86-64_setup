@@ -389,8 +389,9 @@ class GameDetail(QScrollArea):
         if install:
             where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
             # The size's room kept (the font is monospaced, the text centered): "Download"
-            # stays where it is when the size arrives
-            text = f"Download {format_size(size) if size is not None else '':<{_SIZE_CHARS}}"
+            # stays where it is when the size arrives. A space before it: a wider gap
+            # after the Dropbox / Steam logo
+            text = f" Download {format_size(size) if size is not None else '':<{_SIZE_CHARS}}"
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download")
         else:
