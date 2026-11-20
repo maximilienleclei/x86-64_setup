@@ -32,7 +32,7 @@ from .hero import (
 )
 from .download_label import DownloadLabel
 from .icon import (
-    SVG_DOWNLOAD, SVG_DROPBOX, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_DROPBOX, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -378,17 +378,17 @@ class GameDetail(QScrollArea):
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
         downloaded now), with where it comes from (source "dropbox" / "steam": its logo)
-        "Download", then its size once known (size_loading: being asked, a ring spins
-        where it will be): download_label.DownloadLabel, painted over the button."""
+        and "Download" on the left, its size on the right once known (size_loading:
+        being asked, a ring spins there): download_label.DownloadLabel, painted over it."""
         self._game_playable = playable and not running
         self._game_running = running
         self._install = install
         if install:
             # Its own label (text, logo on the right, the ring) painted over it: no text nor icon of its own
-            icon = {"dropbox": SVG_DROPBOX, "steam": SVG_STEAM}.get(source, SVG_DOWNLOAD)
+            icon = {"dropbox": SVG_DROPBOX, "steam": SVG_STEAM}.get(source)
             if icon != self._download_icon:
                 self._download_icon = icon
-                self._download_qicon = svg_icon(icon)
+                self._download_qicon = svg_icon(icon) if icon else QIcon()
             self.download_label.set_content(self._download_qicon, size, size_loading)
             self.download_label.show()
             self.play_btn.setIcon(QIcon())

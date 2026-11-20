@@ -293,7 +293,11 @@ def test_main_buttons_share_the_span(detail):
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
     d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
     label = d.download_label
-    assert d.play_btn.fontMetrics().horizontalAdvance(label.text() + " ") + 16 + 24 < d.play_btn.width()  # Fits
+    from PyQt6.QtGui import QFontDatabase
+    d.play_btn.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))  # As the interface's (Hack)
+    size_x, _, logo, word, _ = label._layout()
+    assert logo.left() == 12 and word > logo.right()  # The logo, then "Download", on the left
+    assert word + d.play_btn.fontMetrics().horizontalAdvance("Download") < size_x  # The size apart, on the right
 
 
 def test_wifi_button_online_per_game(detail, monkeypatch):
@@ -340,7 +344,7 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     d.play_requested.connect(played.append)
     d.install_requested.connect(installed.append)
     d.set_game_playable(True, install=True)
-    assert d.download_label.text().strip() == "Download" and d.play_btn.isEnabled()
+    assert d.download_label.isVisible() and d.play_btn.isEnabled()
     from ui.theme import INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER
     d._clear_button_highlight()
     assert INSTALL_BUTTON_BLUE in d.play_btn.styleSheet()        # Steam's blue
@@ -350,7 +354,7 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     d.play_btn.click()
     assert installed == [first] and played == []
     d.set_game_playable(False, install=True)   # No row picked yet
-    assert d.download_label.text().strip() == "Download" and not d.play_btn.isEnabled()
+    assert d.download_label.isVisible() and not d.play_btn.isEnabled()
     d.set_game_playable(True)                  # Installed
     assert d.play_btn.text() == "Play"
     d.play_btn.click()
@@ -363,13 +367,13 @@ def test_download_shows_where_from_and_its_size(detail):
     label = d.download_label
     d.set_game_playable(True, install=True, source="dropbox")
     assert label.isVisible() and d.play_btn.text() == "" and d.play_btn.icon().isNull()  # The label is its
-    assert label.text().strip() == "Download" and d.play_btn.toolTip() == "Download from Dropbox"
+    assert label.text().strip() == "" and d.play_btn.toolTip() == "Download from Dropbox"
     without = label.text()
     d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
-    assert label.text() == "Download  33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
-    assert len(label.text()) == len(without)  # Same width: "Download" doesn't move
+    assert label.text() == " 33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    assert len(label.text()) == len(without)  # Same room: nothing moves
     d.set_game_playable(True, install=True, source="steam", size=691_846_347)
-    assert label.text() == "Download 691.8 MB" and "Steam" in d.play_btn.toolTip()
+    assert label.text() == "691.8 MB" and "Steam" in d.play_btn.toolTip()
     d.set_game_playable(True)
     assert not label.isVisible() and d.play_btn.text() == "Play" and not d.play_btn.icon().isNull()
     assert d.play_btn.toolTip() == ""
@@ -382,15 +386,16 @@ def test_ring_spins_where_the_space_of_the_size_will_be(detail):
     d.play_btn.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))  # As the interface's (Hack)
     label = d.download_label
     d.set_game_playable(True, install=True, source="steam", size_loading=True)
-    assert label.spinning() and label.text().strip() == "Download"
+    assert label.spinning() and label.text().strip() == ""
     # Its centre: the middle of the space between the number and the unit, once there
     fm = d.play_btn.fontMetrics()
-    x, _, _, centre = label._layout()
-    before = fm.horizontalAdvance("Download  33.6")
+    x, _, _, _, centre = label._layout()
+    assert x == label.width() - 12 - fm.horizontalAdvance("99999999")  # On the right, in the padding
+    before = fm.horizontalAdvance(" 33.6")
     assert centre.x() == x + before + fm.horizontalAdvance(" ") / 2
-    assert centre.y() == label.height() / 2
+    assert centre.y() == d.play_btn.height() / 2
     d.set_game_playable(True, install=True, source="steam", size=691_846_347)
-    assert label.text() == "Download 691.8 MB" and not label.spinning()
+    assert label.text() == "691.8 MB" and not label.spinning()
     assert label._layout()[0] == x  # Nothing moved
     d.set_game_playable(True, install=True, source="steam", size_loading=True)
     d.set_game_playable(True, install=True, source="steam")  # Couldn't be asked: no ring

@@ -1,12 +1,14 @@
-"""The Download button's label: "Download", the size of what it gets, and the logo of
-where it comes from on the right; while the size is being asked, a spinning ring.
+"""The Download button's label: on the left, the logo of where the game comes from
+(Dropbox, Steam) and "Download"; on the right, the size of what it gets, or while it's
+being asked, a spinning ring.
 
 Painted over the Play button (a child covering it, transparent to the mouse) instead
-of being the button's own text and icon: every position is ours, so the text never
-moves when the size arrives and the ring's centre is exactly the middle of the space
-between the number and the unit ("33.6 MB"). The font is the button's (monospaced).
+of being the button's own text and icon: every position is ours, so nothing moves when
+the size arrives and the ring's centre is exactly the middle of the space between the
+number and the unit ("33.6 MB"). The font is the button's (monospaced).
 
-    "Download" " " [size: 8 characters, right-aligned] " " [logo]
+    | [logo] Download            [size: 8 characters, right-aligned] |
+      <- the button's padding                    the button's padding ->
 """
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QVariantAnimation
@@ -16,6 +18,8 @@ from PyQt6.QtWidgets import QPushButton, QWidget
 SIZE_CHARS = 8          # The longest button_size() ("999.9 GB")
 SPACE_IN_SIZE = 5       # The space's place in it ("999.9| GB")
 SPIN_MS = 900           # One turn of the ring
+PADDING = 12            # From the button's edges (as its style's: padding 6px 12px)
+ICON_GAP = 6            # Between the logo and "Download"
 DISABLED_TEXT = "#666666"  # As the greyed-out Play button's (theme.PLAY_BTN_STYLE_DISABLED)
 
 
@@ -34,7 +38,7 @@ class DownloadLabel(QWidget):
     def __init__(self, button: QPushButton):
         super().__init__(button)
         self._button = button
-        self._icon = QIcon()
+        self._icon = QIcon()  # Where the game comes from
         self._size: int | None = None
         self._loading = False
         self._angle = 0.0
@@ -62,9 +66,9 @@ class DownloadLabel(QWidget):
         self.update()
 
     def text(self) -> str:
-        """What it reads ("Download  33.6 MB"; the size's room blank until it's known)."""
+        """What it reads on the right: the size ("  33.6 MB", 8 characters; blank until known)."""
         slot = button_size(self._size) if self._size is not None else ""
-        return f"Download {slot:>{SIZE_CHARS}}"
+        return f"{slot:>{SIZE_CHARS}}"
 
     def spinning(self) -> bool:
         return self._spin.state() == QVariantAnimation.State.Running
@@ -74,6 +78,7 @@ class DownloadLabel(QWidget):
         super().hideEvent(event)
 
     def showEvent(self, event):
+        self.setGeometry(self._button.rect())
         if self._loading:
             self._spin.start()
         super().showEvent(event)
@@ -89,35 +94,36 @@ class DownloadLabel(QWidget):
 
     # --- layout and painting ---
 
-    def _layout(self) -> tuple[float, float, QRectF, QPointF]:
-        """(text x, baseline y, logo rect, ring centre), the whole centred in the button."""
+    def _layout(self) -> tuple[float, float, QRectF, float, QPointF]:
+        """(size text x, baseline y, logo rect, "Download" x, ring centre)."""
         fm = self._button.fontMetrics()
         icon = self._button.iconSize()
-        text_w = fm.horizontalAdvance(self.text())
-        space_w = fm.horizontalAdvance(" ")
-        total = text_w + space_w + icon.width()
-        x = (self.width() - total) / 2
-        mid = self.height() / 2
+        width, height = self._button.width(), self._button.height()  # (Ours may not have followed yet)
+        mid = height / 2
+        logo = QRectF(PADDING, mid - icon.height() / 2, icon.width(), icon.height())
+        word = logo.right() + ICON_GAP
+        x = width - PADDING - fm.horizontalAdvance("9" * SIZE_CHARS)  # The size's room, on the right
         baseline = mid + (fm.ascent() - fm.descent()) / 2
-        logo = QRectF(x + text_w + space_w, mid - icon.height() / 2, icon.width(), icon.height())
-        space_x = x + fm.horizontalAdvance(f"Download {'9' * SPACE_IN_SIZE}")
-        ring = QPointF(space_x + space_w / 2, mid)
-        return x, baseline, logo, ring
+        space_x = x + fm.horizontalAdvance("9" * SPACE_IN_SIZE)
+        ring = QPointF(space_x + fm.horizontalAdvance(" ") / 2, mid)
+        return x, baseline, logo, word, ring
 
     def ring_centre(self) -> QPointF:
-        return self._layout()[3]
+        return self._layout()[4]
 
     def paintEvent(self, event):
         enabled = self._button.isEnabled()
         color = QColor("white" if enabled else DISABLED_TEXT)
-        x, baseline, logo, ring = self._layout()
+        x, baseline, logo, word, ring = self._layout()
         with QPainter(self) as p:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setFont(self._button.font())
             p.setPen(color)
+            p.drawText(QPointF(word, baseline), "Download")
             p.drawText(QPointF(x, baseline), self.text())
             mode = QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled
-            p.drawPixmap(logo.toRect(), self._icon.pixmap(QSize(int(logo.width()), int(logo.height())), mode))
+            if not self._icon.isNull():
+                p.drawPixmap(logo.toRect(), self._icon.pixmap(QSize(int(logo.width()), int(logo.height())), mode))
             if self._loading:
                 r = self._button.fontMetrics().ascent() * 0.42
                 pen = QPen(color, max(1.5, r / 3))
