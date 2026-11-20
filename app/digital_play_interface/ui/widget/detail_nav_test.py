@@ -45,7 +45,7 @@ def _start(d, game, playable=True):
 def test_up_from_main_row_goes_to_minimize_and_down_to_change_art(detail):
     d = detail
     _with_tables(d)
-    for btn in (d.play_btn, d.setup_btn, d.change_cover_btn):
+    for btn in (d.play_btn, d.change_cover_btn):
         d._set_focus_button(btn)
         d.focus_up()
         assert d._focused_btn is d.window_btns[0]
@@ -68,11 +68,10 @@ def test_down_into_series_row_prefers_and_skips_greyed(detail):
     first, middle, last, alone = _games()
     _start(d, middle)  # both enabled
     d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.online_btn  # Under Play
-    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.prev_title_btn
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
     _start(d, first)  # only next
     d._set_focus_button(d.play_btn); d.focus_down(); assert d._focused_btn is d.online_btn
-    d._set_focus_button(d.setup_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
+    d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.next_title_btn
     _start(d, alone)  # no titles: the wifi button
     d._set_focus_button(d.change_cover_btn); d.focus_down(); assert d._focused_btn is d.online_btn
     _start(d, last)  # only previous
@@ -106,7 +105,7 @@ def test_no_series_down_does_nothing(detail):
     assert d.focus_down() is False
     assert d._focused_btn is d.change_cover_btn
     _start(d, _games()[3])  # Windows, no titles: the wifi button, then the storage panel
-    d._set_focus_button(d.setup_btn)
+    d._set_focus_button(d.change_cover_btn)
     d.focus_down()
     assert d._focused_btn is d.online_btn
     d.focus_down()
@@ -116,11 +115,11 @@ def test_no_series_down_does_nothing(detail):
 def test_greyed_out_play_is_skipped(detail):
     d = detail
     _start(d, _games()[1], playable=False)
-    assert d._focused_btn is d.setup_btn  # Entering the panel lands on Setup
-    assert d.focus_prev_button() is False  # Left from Setup -> game list
+    assert d._focused_btn is d.change_cover_btn  # Entering the panel lands on Change Art
+    assert d.focus_prev_button() is False  # Left from it (Play greyed out) -> game list
     d._set_focus_button(d.prev_title_btn)
     d.focus_up()
-    assert d._focused_btn is d.setup_btn  # Up from Previous Title skips Play
+    assert d._focused_btn is d.change_cover_btn  # Up from Previous Title skips Play
 
 
 def test_focus_leaves_play_when_it_greys_out(detail):
@@ -128,7 +127,7 @@ def test_focus_leaves_play_when_it_greys_out(detail):
     _start(d, _games()[1])
     assert d._focused_btn is d.play_btn
     d.set_game_playable(False)
-    assert d._focused_btn is d.setup_btn
+    assert d._focused_btn is d.change_cover_btn
 
 
 def test_focus_leaves_greyed_series_button_after_jump(detail):
@@ -170,16 +169,16 @@ def _with_tables(d, history_rows=30, ranked=True):
     return game
 
 
-def test_emulated_game_has_no_setup(detail):
-    """Setup greyed out (emulated games Play straight away); focus skips it."""
+def test_main_row_is_play_and_change_art(detail):
     d = detail
     game = Game(id=5, title="E", normalized_title="e", release_date="1986", system="Mesen")
     d.set_game(game)
     d.set_game_playable(True)
     d.reset_button_focus()
-    assert not d.setup_btn.isEnabled() and d._focused_btn is d.play_btn
+    assert d._focused_btn is d.play_btn and not hasattr(d, "setup_btn")
     assert d.focus_next_button() is True and d._focused_btn is d.change_cover_btn
-    d.set_game_playable(False)  # Not installed: neither Play nor Setup
+    assert d.focus_next_button() is False
+    d.set_game_playable(False)  # Not installed
     assert d._focused_btn is d.change_cover_btn
     d.reset_button_focus()
     assert d._focused_btn is d.change_cover_btn
@@ -255,13 +254,13 @@ def test_down_from_main_row_without_series_goes_to_storage(detail):
     assert not d.focus_prev_button()  # Left from the rows: back to the game list
 
 
-def test_windows_only_game_greys_out_play_and_setup(detail):
+def test_windows_only_game_greys_out_play(detail):
     d = detail
     game = Game(id=9, title="Rust", normalized_title="rust", system="Windows", source="Windows Steam (252490)")
     d.set_game(game)
     d.set_game_playable(False)
     d.reset_button_focus()
-    assert not d.setup_btn.isEnabled() and not d.play_btn.isEnabled()
+    assert not d.play_btn.isEnabled()
     assert d._focused_btn is d.change_cover_btn
     assert d.storage_panel.is_active()  # Copy / move still possible
 
@@ -286,9 +285,14 @@ def test_web_game_has_no_storage(detail):
     assert not d.focus_down()
 
 
-def test_main_buttons_equally_wide(detail):
+def test_main_buttons_share_the_span(detail):
+    """Play and Change Art equally wide (to a pixel), spanning what the rows below span."""
+    from ui.widget.detail import BUTTON_SPACING
     d = detail
-    assert d.play_btn.width() == d.setup_btn.width() == d.change_cover_btn.width()
+    assert abs(d.play_btn.width() - d.change_cover_btn.width()) <= 1
+    assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
+    d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
+    assert d.play_btn.fontMetrics().horizontalAdvance(d.play_btn.text()) + 16 + 24 < d.play_btn.width()  # Fits
 
 
 def test_wifi_button_online_per_game(detail, monkeypatch):
@@ -358,8 +362,8 @@ def test_download_shows_where_from_and_its_size(detail):
     d.set_game_playable(True, install=True, source="dropbox")
     assert d.play_btn.text() == "Download" and d.play_btn.toolTip() == "Download from Dropbox"
     d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
-    assert d.play_btn.text() == "33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    assert d.play_btn.text() == "Download 33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
     d.set_game_playable(True, install=True, source="steam", size=691_846_347)
-    assert d.play_btn.text() == "691.8 MB" and "Steam" in d.play_btn.toolTip()
+    assert d.play_btn.text() == "Download 691.8 MB" and "Steam" in d.play_btn.toolTip()
     d.set_game_playable(True)
     assert d.play_btn.text() == "Play" and d.play_btn.toolTip() == ""

@@ -9,7 +9,7 @@ the one this file is in), so two checkouts can be compared:
     cd /path/to/other/worktree && python /path/to/this/dev/snapshot.py out/
 
 Turned off:
-- Play, Setup, Change Art and every storage job (install / copy / move / delete):
+- Play (and the Setup dialog it may open), Change Art and every storage job (install / copy / move / delete):
   pressing them does nothing, so a script may press any button
 - saves: nothing is backed up / restored / written (SavesService stubs)
 - the startup indexing of Ludusavi's manifest (exe guesses: ~10 s of a core)

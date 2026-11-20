@@ -70,7 +70,7 @@ def test_arrows_move_list_and_into_detail_rows(ui):
     _key(win, Qt.Key.Key_Right)
     assert nav.current_focus == FocusPanel.DETAIL and detail._focused_btn is detail.play_btn
     _key(win, Qt.Key.Key_Right)
-    assert detail._focused_btn is detail.setup_btn
+    assert detail._focused_btn is detail.change_cover_btn
     _key(win, Qt.Key.Key_Down)
     assert detail._focused_btn is detail.prev_title_btn  # B: only Previous enabled
     _key(win, Qt.Key.Key_Left)

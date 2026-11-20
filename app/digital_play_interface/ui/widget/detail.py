@@ -3,7 +3,7 @@ over the hero (which the window-wide HeroBackdrop paints behind it).
 
 Layout (one grid, laid out for the 1280x720 reference size, see ScaledHost):
 
-    [Play] [Setup] [Change Art]      | backup table |      | rank table |
+    [  Play   ] [ Change Art  ]      | backup table |      | rank table |
     [Previous Title] [Next Title]    |              |      |            |
     [ storage panel              ]   |              |      |            |
 
@@ -19,7 +19,6 @@ from PyQt6.QtWidgets import (
 
 from art.util import get_logo_position, set_logo_position
 from library import Game
-from play.emulator import uses_setup
 from play.online import can_go_online, plays_online
 from play.storage import format_size
 from save.dropbox import SyncStatus
@@ -32,7 +31,7 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .icon import (
-    SVG_DOWNLOAD, SVG_DROPBOX, SVG_STEAM, SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_DOWNLOAD, SVG_DROPBOX, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -73,7 +72,6 @@ class GameDetail(QScrollArea):
     play_requested = pyqtSignal(Game)
     install_requested = pyqtSignal(Game)  # Play reading Download (a Steam game that is nowhere)
     online_changed = pyqtSignal(Game, bool)  # The wifi button under Play (play/online.py)
-    setup_requested = pyqtSignal(Game)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -139,9 +137,8 @@ class GameDetail(QScrollArea):
         self._play_hovered = False
         self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
         self.play_btn.installEventFilter(self._play_hover_filter)
-        self.setup_btn = self._make_button("Setup", SVG_SETTINGS, self._on_setup_clicked)
         self.change_cover_btn = self._make_button("Change Art", SVG_PAINTBRUSH, self._on_change_cover_clicked)
-        for btn in (self.play_btn, self.setup_btn, self.change_cover_btn):
+        for btn in (self.play_btn, self.change_cover_btn):
             btn_row.addWidget(btn)
         btn_row.addStretch()
 
@@ -163,17 +160,18 @@ class GameDetail(QScrollArea):
         series_row.addWidget(self.next_title_btn)
         series_row.addStretch()
 
-        # Play/Setup/Change Art equally wide, as wide as the widest icon and text
-        # (no gaps to spare in a 1280px-wide window with the monospace font);
-        # Previous/Next Title split that row's span between them
-        main_row = (self.play_btn, self.setup_btn, self.change_cover_btn)
+        # The buttons' span: three of the widest of Play / Change Art (what fits next to
+        # the tables in a 1280px-wide window with the monospace font), shared equally by
+        # Play and Change Art (Play: room for "Download 33.6 MB"); Previous/Next Title
+        # split that span between them, under them
+        main_row = (self.play_btn, self.change_cover_btn)
         series = (self.prev_title_btn, self.next_title_btn)
         for btn in main_row + series + (self.online_btn,):
             btn.ensurePolished()
-        width = max(btn.sizeHint().width() for btn in main_row)
-        for btn in main_row:
-            btn.setFixedWidth(width)
-        span = len(main_row) * width + (len(main_row) - 1) * BUTTON_SPACING
+        span = 3 * max(btn.sizeHint().width() for btn in main_row) + 2 * BUTTON_SPACING
+        width = (span - BUTTON_SPACING) // 2
+        self.play_btn.setFixedWidth(width)
+        self.change_cover_btn.setFixedWidth(span - BUTTON_SPACING - width)  # (Odd span: the extra pixel)
         # The wifi button square, Previous/Next Title sharing the rest of the row
         online_size = self.prev_title_btn.sizeHint().height()
         self.online_btn.setFixedSize(online_size, online_size)
@@ -216,7 +214,7 @@ class GameDetail(QScrollArea):
 
         # One row, always this layout (sized to fit a 1280px-wide window next to the
         # sidebar): buttons on the left, the backup table centered, the rank table
-        # far right, all three tops level with Play/Setup/Change Art.
+        # far right, all three tops level with Play / Change Art.
         # Previous/Next Title sit under the buttons.
         top = Qt.AlignmentFlag.AlignTop
         left = Qt.AlignmentFlag.AlignLeft
@@ -329,7 +327,6 @@ class GameDetail(QScrollArea):
             self.play_btn.hide()
             self._online_applies = False
             self.online_btn.hide()
-            self.setup_btn.hide()
             self.storage_panel.hide()
             self.change_cover_btn.hide()
             self.prev_title_btn.hide()
@@ -339,10 +336,6 @@ class GameDetail(QScrollArea):
         self.rankings_table.set_game(game)
 
         self.play_btn.show()
-        self.setup_btn.show()
-        # Only Windows games are set up by hand; emulated ones Play straight away.
-        # games.tsv "Windows Steam" and "Battle.net" games don't run here: no Setup (nor Play)
-        self.setup_btn.setEnabled(uses_setup(game.system) and not game.windows_only)
         # Online or not (play/online.py); the games that can't always play offline (greyed out)
         self._online_applies = can_go_online(game)
         self.online_btn.setEnabled(self._online_applies)
@@ -392,7 +385,7 @@ class GameDetail(QScrollArea):
             self.play_btn.setIcon(svg_icon(icon))
         if install:
             where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
-            text = format_size(size) if size is not None else "Download"
+            text = f"Download {format_size(size)}" if size is not None else "Download"
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download")
         else:
@@ -457,10 +450,6 @@ class GameDetail(QScrollArea):
         if self.current_game:
             self.online_changed.emit(self.current_game, online)
 
-    def _on_setup_clicked(self):
-        if self.current_game:
-            self.setup_requested.emit(self.current_game)
-
     def _on_change_cover_clicked(self):
         if self.current_game:
             self.change_cover_requested.emit(self.current_game)
@@ -478,21 +467,19 @@ class GameDetail(QScrollArea):
     #
     # Three rows of buttons, then the storage panel:
     #   window:  Minimize  Fullscreen  Close        (top-right corner, via add_nav_button)
-    #   main:    Play  Setup  Change Art
+    #   main:    Play  Change Art
     #   series:  [wifi]  Previous Title  Next Title   (wifi: online / offline; greyed out but for Windows games)
     #   storage panel (moves its own focus inside: nav_up/down/left/right, activate, back)
     # Left / Right: along the row; Left from the leftmost button of any row -> back
     #   to the game list (from Minimize: to its search box; Right from the search
     #   box / filter comes back to Minimize).
     # Down: window row -> Change Art; Play -> wifi (else Previous Title, else Next
-    #   Title); Setup -> Previous Title (else Next Title, else wifi); Change Art ->
-    #   Next Title (else Previous Title, else wifi); series row (or the main row
-    #   when it has nothing) -> storage panel.
+    #   Title); Change Art -> Next Title (else Previous Title, else wifi); series
+    #   row (or the main row when it has nothing) -> storage panel.
     # Up: storage panel's top row -> series row (else main row); wifi, Previous
     #   Title -> Play; Next Title -> Change Art; main row -> Minimize.
     # Greyed-out buttons (Play when not installed, missing titles) are skipped:
-    #   with Play greyed out, Setup takes its place (Change Art when Setup is greyed
-    #   out too: emulated games have no Setup).
+    #   with Play greyed out, Change Art takes its place.
     # The backup and rank tables are never focused (information only).
     #
     # self._focused_btn is the focused button, or self.storage_panel.
@@ -514,7 +501,7 @@ class GameDetail(QScrollArea):
         return (self.online_btn, self.prev_title_btn, self.next_title_btn)
 
     def _main_buttons(self) -> tuple[QPushButton, ...]:
-        return (self.play_btn, self.setup_btn, self.change_cover_btn)
+        return (self.play_btn, self.change_cover_btn)
 
     def _row_of(self, btn: QPushButton | None) -> list[QPushButton]:
         for row in self._rows():
@@ -573,11 +560,8 @@ class GameDetail(QScrollArea):
         self._buttons_active = saved
 
     def _first_main_button(self) -> QPushButton:
-        """The first of Play / Setup / Change Art that isn't greyed out."""
-        for btn in (self.play_btn, self.setup_btn):
-            if btn.isEnabled():
-                return btn
-        return self.change_cover_btn
+        """Play, unless it's greyed out: Change Art."""
+        return self.play_btn if self.play_btn.isEnabled() else self.change_cover_btn
 
     def _last_or_first_main_button(self) -> QPushButton:
         """The main row button last focused, if it can still be."""
@@ -604,7 +588,7 @@ class GameDetail(QScrollArea):
             _, _, series = self._rows()
             series.sort(key=lambda b: b is self.online_btn)
             self._set_focus_button(series[0] if series else self._last_or_first_main_button())
-        elif btn in (self.play_btn, self.setup_btn) and not btn.isEnabled():
+        elif btn is self.play_btn and not btn.isEnabled():
             self._set_focus_button(self._first_main_button())
 
 

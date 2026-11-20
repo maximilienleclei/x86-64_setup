@@ -2,7 +2,8 @@
 between them. It holds no logic of its own beyond "when X happens, tell Y".
 
     Sidebar (game list)  --game_selected-->  _load_game_detail  --> GameDetail, ArtService, SavesService
-    GameDetail buttons   --play/setup/change art-->  GameRunner / SetupDialog / ArtPickerDialog
+    GameDetail buttons   --play/download/change art-->  GameRunner / StoragePanel / ArtPickerDialog
+                         (SetupDialog: on Play, when no executable can be guessed)
     InstallWatcher       --updated-->  which games are installed (sidebar colours, Play enabled)
     NavigationManager    controller / keyboard -> focus in the sidebar and the detail panel
 
@@ -238,7 +239,6 @@ class MainWindow(QMainWindow):
         self.game_detail.play_requested.connect(self._on_play)
         self.game_detail.install_requested.connect(self._on_install)
         self.game_detail.online_changed.connect(lambda game, online: set_online(game.normalized_title, online))
-        self.game_detail.setup_requested.connect(self._on_setup)
         self.game_detail.storage_panel.set_service(self.storage_service)
         # Play reads Download for a Steam game that is nowhere: to the selected row
         self.game_detail.storage_panel.actions_changed.connect(self._refresh_play_button)
@@ -579,6 +579,8 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _on_setup(self, game: Game):
+        """The launch settings, by hand: on Play when no usable config could be made
+        (no exe found, no Proton build). There's no button for it."""
         dialog = SetupDialog(game, self)
         dialog.config_saved.connect(self._on_config_saved)
         self._exec_blurred(dialog)
