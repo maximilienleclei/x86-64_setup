@@ -16,6 +16,8 @@ class PatchedPackageCacheTests(unittest.TestCase):
         (self.root / "patch").write_text("patch one")
         (self.root / "recipe").write_text("depends=(qt6-base)\nmakedepends=(extra-cmake-modules)\n")
         (self.root / "archive").write_bytes(b"test package archive")
+        (self.root / "makepkg.conf").write_text('CFLAGS="-O2"\nMAKEFLAGS="-j4"\nOPTIONS=(strip !debug)\n')
+        (self.root / "retry.conf").write_text("DLAGENTS=(curl)\n")
 
     def run_shell(self, body, **changes):
         env = dict(os.environ, TEST_ROOT=str(self.root), CACHE_HELPER=str(self.helper),
@@ -31,6 +33,7 @@ target_version=6.30.0-1.2
 build_user=nonexistent-cache-test-user
 patch_file="$TEST_ROOT/patch"
 pkgbuild_template="$TEST_ROOT/recipe"
+patched_cache_configs=("$TEST_ROOT/makepkg.conf" "$TEST_ROOT/retry.conf")
 patch_hash=testhash
 state_file="$TEST_ROOT/state"
 cache_root="$TEST_ROOT/cache"
@@ -89,6 +92,21 @@ cache_entry="$cache_root/$cache_key"
         with unittest.mock.patch.dict(os.environ, environment, clear=True):
             self.assertEqual(narrow, self.run_shell('printf "%s" "$cache_key"'))
 
+    def test_key_follows_compiler_flags_not_other_settings(self):
+        key = self.run_shell('printf "%s" "$cache_key"')
+        conf = self.root / "makepkg.conf"
+        conf.write_text('# comment\nCFLAGS="-O2"\nMAKEFLAGS="-j16"\nOPTIONS=(strip !debug)\n')
+        (self.root / "retry.conf").write_text("DLAGENTS=(wget)\n")
+        self.assertEqual(key, self.run_shell('printf "%s" "$cache_key"'))
+        for text in ('CFLAGS="-O3"\n', 'CFLAGS="-O2"\nOPTIONS=(strip debug)\n'):
+            conf.write_text(text if "OPTIONS" in text else text + "OPTIONS=(strip !debug)\n")
+            self.assertNotEqual(key, self.run_shell('printf "%s" "$cache_key"'))
+
+    def test_key_ignores_file_names(self):
+        key = self.run_shell('printf "%s" "$cache_key"')
+        (self.root / "renamed-patch").write_text((self.root / "patch").read_text())
+        self.assertEqual(key, self.run_shell('patch_file="$TEST_ROOT/renamed-patch"; patched_cache_key'))
+
     def test_corrupt_archive_rejected_and_replaced(self):
         self.run_shell('patched_cache_store; printf broken > "$cache_entry/package.pkg.tar"; ! patched_cache_restore')
         self.run_shell('patched_cache_store; patched_cache_restore')
@@ -101,7 +119,7 @@ cache_entry="$cache_root/$cache_key"
         # The recipe's depends and makedepends, the package and the toolchain;
         # indirect dependencies are not queried at all.
         self.assertEqual(sorted(name.split()[0] for name in dependencies), [
-            "binutils", "cmake", "extra-cmake-modules", "gcc", "gcc-libs",
+            "binutils", "extra-cmake-modules", "gcc", "gcc-libs",
             "glibc", "kio", "qt6-base",
         ])
 

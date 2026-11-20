@@ -16,8 +16,9 @@ patched_cache_dependencies() {
     # compiled against. Indirect dependencies are left out, because they
     # change almost daily without affecting the compiled code; when a library
     # under a direct dependency changes its ABI, Arch republishes that direct
-    # dependency with a new release number, which changes the key.
-    for dependency in "$cache_package" gcc gcc-libs binutils glibc cmake $roots; do
+    # dependency with a new release number, which changes the key. CMake is
+    # left out too: it writes the build files but not the compiled code.
+    for dependency in "$cache_package" gcc gcc-libs binutils glibc $roots; do
         packages+=("${dependency%%[<>=]*}")
     done
     # pacman -Q resolves virtual names (sh, libgl, ...) to the installed
@@ -26,21 +27,45 @@ patched_cache_dependencies() {
     printf '%s\n' "$listing" | LC_ALL=C sort -u
 }
 
+# The makepkg settings that shape the compiled package, as makepkg reads
+# them. Whole configuration files are not hashed: a download retry setting,
+# a comment or a new pacman release would otherwise force a recompile.
+# MAKEFLAGS is left out, it only sets the number of parallel jobs.
+patched_cache_build_flags() {
+    local -a configs
+    if [[ -v patched_cache_configs ]]; then
+        configs=("${patched_cache_configs[@]}")
+    else
+        configs=(/etc/makepkg.conf /etc/makepkg.conf.d/*.conf "/home/$build_user/.makepkg.conf")
+    fi
+    bash -c '
+        for config in "$@"; do
+            if [[ -f "$config" ]]; then
+                source "$config" || exit 1
+            fi
+        done
+        for name in CARCH CHOST CPPFLAGS CFLAGS CXXFLAGS LDFLAGS LTOFLAGS \
+            RUSTFLAGS FFLAGS FCFLAGS DEBUG_CFLAGS DEBUG_CXXFLAGS \
+            DEBUG_RUSTFLAGS DEBUG_FFLAGS BUILDENV OPTIONS; do
+            declare -p "$name" 2>/dev/null || printf "%s unset\n" "$name"
+        done
+    ' bash "${configs[@]}"
+}
+
 patched_cache_key() {
     {
         printf '%s\n' "$cache_package" "$source_version"
-        sha256sum "$patch_file" "$pkgbuild_template" "$0" "${BASH_SOURCE[0]}" || return 1
+        # Contents only: sha256sum prints the file name next to a named
+        # file's hash, so renaming a helper would change the key.
+        for file in "$patch_file" "$pkgbuild_template" "$0" "${BASH_SOURCE[0]}"; do
+            sha256sum < "$file" || return 1
+        done
         uname -m || return 1
         # Native compiler flags can produce host-specific binaries. GCC wraps
         # --help to the terminal width (COLUMNS, else the terminal on stdin),
         # so pin both: the key must not depend on the window the build ran in.
         COLUMNS=80 gcc -march=native -Q --help=target < /dev/null || return 1
-        for config in /etc/makepkg.conf /etc/makepkg.conf.d/*.conf \
-            "/home/$build_user/.makepkg.conf"; do
-            if [[ -f "$config" ]]; then
-                sha256sum "$config" || return 1
-            fi
-        done
+        patched_cache_build_flags || return 1
         # Include the runtime/build dependency closure and build toolchain,
         # rather than unrelated applications installed in the build root.
         # Normalize our patched versions to upstream versions so a cache key
