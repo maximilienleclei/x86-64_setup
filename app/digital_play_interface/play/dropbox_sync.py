@@ -26,7 +26,6 @@ renamed once complete; an interrupted one is resumed by the next download_to().
 Standard library only (no Qt); blocking: off the UI thread.
 """
 
-import json
 import logging
 import os
 import re
@@ -116,33 +115,7 @@ def listings(folders: list[Path]):
         _listings[folder] = (time.monotonic(), names)
 
 
-SIZE_TTL_S = 7 * 24 * 3600  # A game's size in Dropbox is asked again after this
-SIZES_FILE = paths.CACHE_DIR / "dropbox_sizes.json"  # Kept across restarts: a big folder takes ~1 min to measure
-_sizes: dict[Path, tuple[int, float]] | None = None  # Cloud-only game -> (size in Dropbox, time.time() asked)
-_sizes_lock = threading.Lock()
-
-
-def _load_sizes() -> dict[Path, tuple[int, float]]:
-    global _sizes
-    with _sizes_lock:
-        if _sizes is None:
-            try:
-                _sizes = {Path(k): (v[0], v[1]) for k, v in json.loads(SIZES_FILE.read_text()).items()}
-            except (OSError, ValueError, TypeError, IndexError, AttributeError):
-                _sizes = {}
-        return _sizes
-
-
-def _save_sizes():
-    with _sizes_lock:
-        data = {str(k): list(v) for k, v in (_sizes or {}).items()}
-    try:
-        SIZES_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = SIZES_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False))
-        tmp.replace(SIZES_FILE)
-    except OSError as e:
-        log.warning(f"Can't keep Dropbox sizes: {e}")
+SIZES = storage.SizeCache(paths.CACHE_DIR / "dropbox_sizes.json")  # A big folder takes ~1 min to measure
 
 
 def fetch_size(path: Path) -> int | None:
@@ -163,21 +136,18 @@ def fetch_size(path: Path) -> int | None:
     except (OSError, ValueError, KeyError) as e:
         log.warning(f"Can't get the size of {path} in Dropbox: {e}")
         return None
-    _load_sizes()[path] = (size, time.time())
-    _save_sizes()
+    SIZES.set(str(path), size)
     return size
 
 
 def cloud_size(path: Path) -> int | None:
     """fetch_size()'s last answer, even an old one (None: never asked, or couldn't)."""
-    known = _load_sizes().get(path)
-    return known[0] if known else None
+    return SIZES.get(str(path))
 
 
 def size_is_fresh(path: Path) -> bool:
-    """Its size was asked less than SIZE_TTL_S ago (no need to ask again)."""
-    known = _load_sizes().get(path)
-    return known is not None and time.time() - known[1] < SIZE_TTL_S
+    """Its size was asked less than a week ago (no need to ask again)."""
+    return SIZES.fresh(str(path))
 
 
 def set_cloud_only(found: dict[str, list[tuple[str, str]]]):

@@ -470,9 +470,11 @@ class MainWindow(QMainWindow):
             return
         panel = self.game_detail.storage_panel
         if panel.game is game and panel.needs_install():
-            # Download: from Dropbox, or to the storage panel's selected row (one job at a time)
+            # Download: from Dropbox, or to the storage panel's selected row (one job at a time),
+            # with where it comes from and its size
             self.game_detail.set_game_playable(
-                panel.install_location() is not None and self.storage_service.job is None, install=True)
+                panel.install_location() is not None and self.storage_service.job is None, install=True,
+                source=panel.install_source(), size=panel.install_size())
             return
         running = self.game_runner.running_title
         # Not while it's being installed / moved / deleted, nor while its saves

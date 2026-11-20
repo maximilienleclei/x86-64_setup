@@ -287,3 +287,31 @@ def test_steamcmd_runs_with_its_kept_home(tmp_path, monkeypatch):
     storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
     assert (dest / "home").read_text().strip() == f"home {paths.STEAMCMD_HOME}"
     assert f"HOME={paths.STEAMCMD_HOME}" in storage.login_command("user")[-1]
+
+
+def test_steam_size_from_app_info():
+    """Stardew Valley: its Windows depot only (not macOS / Linux ones, not the shared redistributables)."""
+    info = (Path(__file__).parent / "testdata" / "steamcmd_app_info_413150.txt").read_text()
+    assert storage.steam_app_size(info, 413150) == 691846347
+    assert storage.steam_app_size(info, 1) is None
+
+
+def test_steam_size_skips_other_languages_and_dlc():
+    info = '''"5"
+{
+	"depots"
+	{
+		"6" { "config" { "oslist" "windows" } "manifests" { "public" { "size" "100" } } }
+		"7" { "config" { "oslist" "windows" "language" "french" } "manifests" { "public" { "size" "50" } } }
+		"8" { "dlcappid" "9" "manifests" { "public" { "size" "20" } } }
+		"10" { "manifests" { "public" "123456" } "maxsize" "30" }
+	}
+}'''
+    assert storage.steam_app_size(info, 5) == 130
+
+
+def test_size_cache_kept_across_restarts(tmp_path):
+    cache = storage.SizeCache(tmp_path / "sizes.json")
+    cache.set("a", 5)
+    again = storage.SizeCache(tmp_path / "sizes.json")
+    assert again.get("a") == 5 and again.fresh("a") and again.get("b") is None

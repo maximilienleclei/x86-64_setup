@@ -21,6 +21,7 @@ from art.util import get_logo_position, set_logo_position
 from library import Game
 from play.emulator import uses_setup
 from play.online import can_go_online, plays_online
+from play.storage import format_size
 from save.dropbox import SyncStatus
 from ..theme import (
     SECONDARY_BTN_STYLE, SECONDARY_BTN_STYLE_FOCUSED, PLAY_BTN_STYLE_RUNNING, ONLINE_GREEN, OFFLINE_RED,
@@ -31,7 +32,7 @@ from .hero import (
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
 from .icon import (
-    SVG_DOWNLOAD, SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
+    SVG_DOWNLOAD, SVG_DROPBOX, SVG_STEAM, SVG_PLAY, SVG_SETTINGS, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
 from .ludusavi_status import BackupSection, LudusaviStatus
 from .play_glow import PlayButtonGlow
@@ -84,6 +85,7 @@ class GameDetail(QScrollArea):
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
+        self._play_icon = SVG_PLAY  # Play's icon (SVG): Download's is where the game comes from
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -374,17 +376,29 @@ class GameDetail(QScrollArea):
             btn.show()
         self._ensure_focus_valid()
 
-    def set_game_playable(self, playable: bool, running: bool = False, install: bool = False):
+    def set_game_playable(self, playable: bool, running: bool = False, install: bool = False,
+                          source: str | None = None, size: int | None = None):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
-        install: a Steam game that is nowhere: Play reads Download (playable: it can
-        be installed now, to the storage panel's selected row)."""
+        install: a game that is nowhere: Play is a Download button (playable: it can be
+        downloaded now), with where it comes from (source "dropbox" / "steam": its logo)
+        and, once known, its size instead of the word Download (both don't fit)."""
         self._game_playable = playable and not running
         self._game_running = running
-        if install != self._install:
-            self._install = install
-            self.play_btn.setIcon(svg_icon(SVG_DOWNLOAD if install else SVG_PLAY))
-        self.play_btn.setText("Download" if install else "Playing" if running else "Play")
+        self._install = install
+        icon = {"dropbox": SVG_DROPBOX, "steam": SVG_STEAM}.get(source, SVG_DOWNLOAD) if install else SVG_PLAY
+        if icon != self._play_icon:
+            self._play_icon = icon
+            self.play_btn.setIcon(svg_icon(icon))
+        if install:
+            where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
+            text = format_size(size) if size is not None else "Download"
+            self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
+                                     if where else "Download")
+        else:
+            text = "Playing" if running else "Play"
+            self.play_btn.setToolTip("")
+        self.play_btn.setText(text)
         self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
             set_style(self.play_btn, self._play_style())

@@ -178,7 +178,7 @@ def test_size_in_dropbox(cloud, monkeypatch):
     assert dropbox_sync.cloud_size(content / "Other") is None
     assert dropbox_sync.size_is_fresh(content / "Game")
     # Kept across restarts
-    monkeypatch.setattr(dropbox_sync, "_sizes", None)
+    monkeypatch.setattr(dropbox_sync, "SIZES", storage.SizeCache(dropbox_sync.SIZES.file))
     assert dropbox_sync.cloud_size(content / "Game") == 15 and dropbox_sync.size_is_fresh(content / "Game")
 
 

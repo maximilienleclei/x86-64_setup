@@ -401,6 +401,126 @@ def steamcmd_env() -> dict:
     return {**os.environ, "HOME": str(paths.STEAMCMD_HOME)}
 
 
+class SizeCache:
+    """Sizes of games not here yet (in Dropbox, on Steam), kept in a JSON file across
+    restarts (asking takes from a second to a minute): key -> (size, time.time() asked).
+    Thread-safe; get() reads the file once."""
+
+    def __init__(self, file: Path, ttl_s: float = 7 * 24 * 3600):
+        self.file, self.ttl_s = file, ttl_s
+        self._sizes: dict[str, tuple[int, float]] | None = None
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict[str, tuple[int, float]]:
+        with self._lock:
+            if self._sizes is None:
+                try:
+                    self._sizes = {k: (int(v[0]), float(v[1])) for k, v in json.loads(self.file.read_text()).items()}
+                except (OSError, ValueError, TypeError, IndexError, AttributeError):
+                    self._sizes = {}
+            return self._sizes
+
+    def get(self, key: str) -> int | None:
+        """The last size known (even an old one)."""
+        known = self._load().get(key)
+        return known[0] if known else None
+
+    def fresh(self, key: str) -> bool:
+        """Known, and asked less than ttl_s ago."""
+        known = self._load().get(key)
+        return known is not None and time.time() - known[1] < self.ttl_s
+
+    def set(self, key: str, size: int):
+        sizes = self._load()
+        with self._lock:
+            sizes[key] = (size, time.time())
+            data = {k: list(v) for k, v in sizes.items()}
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.file.with_suffix(f".{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False))
+            tmp.replace(self.file)
+        except OSError as e:
+            log.warning(f"Can't keep sizes in {self.file}: {e}")
+
+
+STEAM_SIZES = SizeCache(paths.CACHE_DIR / "steam_sizes.json")
+STEAMCMD_LOCK = threading.Lock()  # One steamcmd at a time (install, login, size): they share its home
+_VDF_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])')
+
+
+def _parse_vdf(text: str) -> dict:
+    """Valve's KeyValues text ("key" "value" / "key" { ... }) -> nested dicts."""
+    root: dict = {}
+    stack, key = [root], None
+    for m in _VDF_TOKEN.finditer(text):
+        string, brace = m.groups()
+        if brace == "{":
+            child: dict = {}
+            stack[-1][key] = child
+            stack.append(child)
+            key = None
+        elif brace == "}":
+            if len(stack) > 1:
+                stack.pop()
+            key = None
+        elif key is None:
+            key = string
+        else:
+            stack[-1][key] = string
+            key = None
+    return root
+
+
+def steam_app_size(info: str, app_id: int) -> int | None:
+    """A game's download size from steamcmd's `app_info_print` output: its Windows depots'
+    current (public) manifests, without other languages, low-violence versions or DLC
+    (None: no such depot listed)."""
+    m = re.search(rf'^"{app_id}"\s*$', info, re.MULTILINE)
+    if m is None:
+        return None
+    app = _parse_vdf(info[m.start():]).get(str(app_id), {})
+    depots = app.get("depots", {}) if isinstance(app, dict) else {}
+    total, found = 0, False
+    for depot_id, depot in depots.items():
+        if not depot_id.isdigit() or not isinstance(depot, dict) or depot.get("dlcappid"):
+            continue
+        config = depot.get("config", {}) if isinstance(depot.get("config"), dict) else {}
+        if config.get("oslist") and "windows" not in config["oslist"].split(","):
+            continue
+        if config.get("language", "english") not in ("", "english") or config.get("lowviolence") == "1":
+            continue
+        public = depot.get("manifests", {}).get("public") if isinstance(depot.get("manifests"), dict) else None
+        size = public.get("size") if isinstance(public, dict) else depot.get("maxsize") if public else None
+        if size and str(size).isdigit():
+            total += int(size)
+            found = True
+    return total if found else None
+
+
+def fetch_steam_size(app_id: int) -> int | None:
+    """A Steam game's size, asked of Steam through steamcmd (anonymous: no account; a few
+    seconds, up to a minute when steamcmd updates itself): off the UI thread. Kept in
+    STEAM_SIZES. None: couldn't."""
+    exe = steamcmd()
+    if not exe:
+        return None
+    try:
+        with STEAMCMD_LOCK:
+            result = subprocess.run([exe, "+login", "anonymous", "+app_info_update", "1", "+app_info_print",
+                                     str(app_id), "+quit"], env=steamcmd_env(), stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, errors="replace", timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.warning(f"steamcmd app info for {app_id}: {e}")
+        return None
+    size = steam_app_size(result.stdout, app_id)
+    if size is None:
+        log.warning(f"No Windows depot size for Steam app {app_id}")
+    else:
+        STEAM_SIZES.set(str(app_id), size)
+    return size
+
+
 class NotLoggedIn(JobError):
     """steamcmd has no cached credentials for the account: log in (steam_login) first."""
 
@@ -418,19 +538,20 @@ def login_command(account: str) -> list[str]:
 def steam_login(account: str, on_progress: Progress, cancel: threading.Event):
     """Open the login terminal and wait until it's closed (cancel: close it)."""
     on_progress(None, f"Log in to {account} in the terminal...")
-    try:
-        proc = subprocess.Popen(login_command(account), start_new_session=True, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError as e:
-        raise JobError(f"Couldn't open a terminal: {e}")
-    while True:
+    with STEAMCMD_LOCK:
         try:
-            proc.wait(0.2)
-            return
-        except subprocess.TimeoutExpired:
-            if cancel.is_set():
-                _kill(proc)
-                raise Cancelled()
+            proc = subprocess.Popen(login_command(account), start_new_session=True, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            raise JobError(f"Couldn't open a terminal: {e}")
+        while True:
+            try:
+                proc.wait(0.2)
+                return
+            except subprocess.TimeoutExpired:
+                if cancel.is_set():
+                    _kill(proc)
+                    raise Cancelled()
 
 
 _STEAM_PROGRESS = re.compile(r"Update state \(0x[0-9a-fA-F]+\) ([^,]+), progress: ([\d.]+) \((\d+) / (\d+)\)")
@@ -471,7 +592,8 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
     ]
     try:
         on_progress(None, f"Logging in as {account}...")
-        _run(cmd, on_line, cancel, use_pty=True, env=steamcmd_env())
+        with STEAMCMD_LOCK:
+            _run(cmd, on_line, cancel, use_pty=True, env=steamcmd_env())
         if state["login"]:
             raise NotLoggedIn(f"Steam account {account} isn't logged in")
         if not state["success"]:

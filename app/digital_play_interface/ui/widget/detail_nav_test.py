@@ -350,3 +350,16 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     assert d.play_btn.text() == "Play"
     d.play_btn.click()
     assert played == [first] and installed == [first]
+
+
+def test_download_shows_where_from_and_its_size(detail):
+    d = detail
+    _start(d, _games()[0])
+    d.set_game_playable(True, install=True, source="dropbox")
+    assert d.play_btn.text() == "Download" and d.play_btn.toolTip() == "Download from Dropbox"
+    d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
+    assert d.play_btn.text() == "33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    d.set_game_playable(True, install=True, source="steam", size=691_846_347)
+    assert d.play_btn.text() == "691.8 MB" and "Steam" in d.play_btn.toolTip()
+    d.set_game_playable(True)
+    assert d.play_btn.text() == "Play" and d.play_btn.toolTip() == ""

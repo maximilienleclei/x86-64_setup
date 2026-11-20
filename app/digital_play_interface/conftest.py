@@ -21,8 +21,9 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("save.dropbox.command", no_dropbox)
     monkeypatch.setattr("play.dropbox_sync._cloud_only", {})
     monkeypatch.setattr("play.dropbox_sync._listings", {})
-    monkeypatch.setattr("play.dropbox_sync._sizes", {})
-    monkeypatch.setattr("play.dropbox_sync.SIZES_FILE", tmp_path / "dropbox_sizes.json")
+    from play.storage import SizeCache
+    monkeypatch.setattr("play.dropbox_sync.SIZES", SizeCache(tmp_path / "dropbox_sizes.json"))
+    monkeypatch.setattr("play.storage.STEAM_SIZES", SizeCache(tmp_path / "steam_sizes.json"))
     monkeypatch.setattr("play.storage._api_token", None)
     monkeypatch.setattr("paths.DROPBOX_TOKEN_FILE", tmp_path / "no-dropbox-token")  # No web API
     monkeypatch.setattr("paths.STEAMCMD_HOME", tmp_path / "steamcmd-home")  # Not the real logins
