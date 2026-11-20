@@ -21,6 +21,7 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("save.dropbox.command", no_dropbox)
     monkeypatch.setattr("play.dropbox_sync._cloud_only", {})
     monkeypatch.setattr("play.dropbox_sync._listings", {})
+    monkeypatch.setattr("play.dropbox_sync.LISTINGS_FILE", tmp_path / "dropbox_listings.json")
     from play.storage import SizeCache
     monkeypatch.setattr("play.dropbox_sync.SIZES", SizeCache(tmp_path / "dropbox_sizes.json"))
     monkeypatch.setattr("play.storage.STEAM_SIZES", SizeCache(tmp_path / "steam_sizes.json"))

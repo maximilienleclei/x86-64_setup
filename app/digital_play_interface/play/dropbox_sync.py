@@ -5,7 +5,9 @@ Each machine picks which Dropbox folders and files it keeps. A game (folder or R
 file) excluded here is in Dropbox but not on this machine: "cloud-only". Either it
 is excluded by itself, or its whole platform folder is (all of PlayStation): then
 what's in it is only known from the Dropbox web API (play.storage.dropbox_api,
-files.metadata.read), listed in the background (listings(), cached LISTING_TTL_S).
+files.metadata.read), listed in the background (listings(), several at a time), kept
+on disk (LISTINGS_FILE: known at once at the next start) and listed again after
+LISTING_TTL_S.
 
 download() brings one game here. Excluded by itself: it's included again. Inside an
 excluded platform folder: the folder is included and every other game in it excluded
@@ -26,12 +28,14 @@ renamed once complete; an interrupted one is resumed by the next download_to().
 Standard library only (no Qt); blocking: off the UI thread.
 """
 
+import json
 import logging
 import os
 import re
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import paths
@@ -47,7 +51,35 @@ RECOGNIZE_TIMEOUT_S = 60  # For Dropbox to know a just-included platform folder'
 LISTING_TTL_S = 30 * 60   # A platform folder's web API listing is asked again after this
 
 _cloud_only: dict[str, Path] = {}  # normalized_title -> its excluded folder or file (set_cloud_only)
-_listings: dict[Path, tuple[float, list[str]]] = {}  # Excluded platform folder -> (time.monotonic(), names)
+LISTINGS_FILE = paths.CACHE_DIR / "dropbox_listings.json"
+LISTING_WORKERS = 8       # Platform folders listed at once
+_listings: dict[Path, tuple[float, list[str]]] | None = None  # Excluded platform folder -> (time.time(), names)
+_listings_lock = threading.Lock()
+
+
+def _known_listings() -> dict[Path, tuple[float, list[str]]]:
+    """The listings, from LISTINGS_FILE the first time (the last run's)."""
+    global _listings
+    with _listings_lock:
+        if _listings is None:
+            try:
+                _listings = {Path(k): (float(v[0]), [str(n) for n in v[1]])
+                             for k, v in json.loads(LISTINGS_FILE.read_text()).items()}
+            except (OSError, ValueError, TypeError, IndexError, AttributeError):
+                _listings = {}
+        return _listings
+
+
+def _save_listings():
+    with _listings_lock:
+        data = {str(k): [v[0], v[1]] for k, v in (_listings or {}).items()}
+    try:
+        LISTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = LISTINGS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False))
+        tmp.replace(LISTINGS_FILE)
+    except OSError as e:
+        log.warning(f"Can't keep the Dropbox listings: {e}")
 _FILE_SUFFIX = re.compile(r"\.(?=[^.\s]*[A-Za-z])[A-Za-z0-9]{1,5}$")  # ".nes", ".3ds", not ".2" nor ". Mario"
 
 
@@ -82,8 +114,8 @@ def excluded_entries(content: Path | None = None) -> tuple[list[tuple[str, str, 
     for path in sorted(excluded):
         if path.parent == content and (platform := scan._platform_of(path.name)):
             # A whole platform folder: its games as the web API last listed them
-            listed = _listings.get(path)
-            if listed is None or time.monotonic() - listed[0] > LISTING_TTL_S:
+            listed = _known_listings().get(path)
+            if listed is None or time.time() - listed[0] > LISTING_TTL_S:
                 stale.append(path)
             for name in listed[1] if listed else []:
                 entries.append((platform, _game_name(name), str(path / name)))
@@ -104,15 +136,22 @@ def _list_folder(folder: Path) -> list[str]:
 
 
 def listings(folders: list[Path]):
-    """List these (excluded) platform folders through the web API (slow: network). One
-    that can't be listed (no network, no credentials) is tried again after LISTING_TTL_S."""
-    for folder in folders:
+    """List these (excluded) platform folders through the web API (network: LISTING_WORKERS
+    at a time), and keep them on disk. One that can't be listed (no network, no
+    credentials) keeps its last listing and is tried again after LISTING_TTL_S."""
+    known = _known_listings()
+
+    def one(folder: Path):
         try:
             names = _list_folder(folder)
         except (OSError, ValueError, KeyError) as e:
             log.warning(f"Can't list {folder} in Dropbox: {e}")
-            names = _listings.get(folder, (0, []))[1]
-        _listings[folder] = (time.monotonic(), names)
+            names = known.get(folder, (0, []))[1]
+        with _listings_lock:
+            known[folder] = (time.time(), names)
+    with ThreadPoolExecutor(max_workers=LISTING_WORKERS) as pool:
+        list(pool.map(one, folders))
+    _save_listings()
 
 
 SIZES = storage.SizeCache(paths.CACHE_DIR / "dropbox_sizes.json")  # A big folder takes ~1 min to measure

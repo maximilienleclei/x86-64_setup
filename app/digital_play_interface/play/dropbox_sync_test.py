@@ -260,3 +260,19 @@ def test_direct_download_needs_room(web, monkeypatch):
     monkeypatch.setattr(dropbox_sync.shutil, "disk_usage", lambda p: type("U", (), {"free": 50})())
     with pytest.raises(JobError, match="Not enough space"):
         dropbox_sync.download_to(root / "content/x/Big.iso", sd, lambda f, t: None, threading.Event())
+
+
+def test_listings_kept_for_the_next_start(cloud, monkeypatch):
+    """What's in an excluded platform folder is known at once at the next start (listed again after a while)."""
+    fake, content = cloud({f"{NES}/Tetris.nes": b"x"}, [NES])
+    entries, stale = dropbox_sync.excluded_entries()
+    dropbox_sync.listings(stale)
+    monkeypatch.setattr(dropbox_sync, "_listings", None)  # A new start
+    monkeypatch.setattr(storage, "dropbox_api", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    entries, stale = dropbox_sync.excluded_entries()
+    assert [n for _, n, _ in entries] == ["Tetris"] and stale == []
+    monkeypatch.setattr(dropbox_sync, "LISTING_TTL_S", -1)  # Old: still used, listed again
+    entries, stale = dropbox_sync.excluded_entries()
+    assert [n for _, n, _ in entries] == ["Tetris"] and stale == [content / "19830715 Family Computer"]
+    dropbox_sync.listings(stale)  # Offline: the last listing stays
+    assert [n for _, n, _ in dropbox_sync.excluded_entries()[0]] == ["Tetris"]
