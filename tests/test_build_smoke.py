@@ -140,10 +140,7 @@ class BuildSmokeTests(unittest.TestCase):
                 self.assertTrue((build.home(config.username) / (
                     ".local/share/wireplumber/scripts/bose-stereo.lua"
                 )).is_file())
-                if host == "desktop":
-                    self.assertIn("ControllerMode = bredr", bluetooth.read_text())
-                else:
-                    self.assertFalse(bluetooth.exists())
+                self.assertFalse(bluetooth.exists())
 
     def test_files_sourced_by_installed_commands_are_installed(self) -> None:
         """A launcher that loads a shared shell library must find it."""

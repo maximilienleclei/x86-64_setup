@@ -1,3 +1,0 @@
-# Keep the Edimax EW-7611ULB awake for reliable Bluetooth audio.
-# This targets only the combo dongle; USB storage devices keep their own policy.
-ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="7392", ATTR{idProduct}=="a611", TEST=="power/control", ATTR{power/control}="on"

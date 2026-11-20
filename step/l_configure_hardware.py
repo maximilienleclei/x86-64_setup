@@ -17,9 +17,6 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
 
     if hostname == "desktop":
         desktop_io.disable_internal_bt()
-        desktop_io.disable_external_wifi()
-        desktop_io.disable_external_autosuspend()
-        desktop_io.setup_classic_bluetooth()
         desktop_io.setup_rtw89_fw_fix()
         logind.setup_power_button_logind()
 

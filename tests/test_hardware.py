@@ -186,20 +186,6 @@ class HardwareTests(unittest.TestCase):
             self.assertIn("Long_Life", helper)
             self.assertIn("conservation_mode", helper)
 
-    def test_external_wifi_rule_is_written_to_the_build_root(self) -> None:
-        with fake_build() as build:
-            root = build.root
-            desktop_io.disable_external_wifi()
-
-            config = (
-                root / "etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
-            ).read_text()
-            self.assertIn("[keyfile]", config)
-            self.assertIn(
-                "unmanaged-devices=mac:74:DA:38:F6:C9:1A;",
-                config,
-            )
-
     def test_tailscale_proton_route_dispatcher_is_installed_executable(self) -> None:
         with fake_build() as build:
             root = build.root
@@ -230,21 +216,6 @@ class HardwareTests(unittest.TestCase):
         )
         self.assertIn('"name": "qbittorrent-nox"', rule)
 
-    def test_external_autosuspend_rule_is_written_to_the_build_root(self) -> None:
-        with fake_build() as build:
-            root = build.root
-            desktop_io.disable_external_autosuspend()
-
-            rule = (
-                root / "etc/udev/rules.d/63-disable-edimax-autosuspend.rules"
-            ).read_text()
-            self.assertIn('ATTR{idVendor}=="7392"', rule)
-            self.assertIn('ATTR{idProduct}=="a611"', rule)
-            self.assertIn('ATTR{power/control}="on"', rule)
-            options = (
-                root / "etc/modprobe.d/63-edimax-bluetooth.conf"
-            ).read_text()
-            self.assertIn("options btusb enable_autosuspend=0\n", options)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import logging
 
-from util.shell import build_path, copy_project_file, write_file, PROJECT_ROOT
+from util.shell import build_path, write_file, PROJECT_ROOT
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ def disable_internal_bt() -> None:
 
     The combo card shares its PCIe bus between WiFi and BT. Heavy WiFi
     traffic (e.g. game downloads) starves the BT controller, causing audio
-    drops. An external USB BT dongle is used instead.
+    drops. An external USB BT dongle (TP-Link UB500, RTL8761BU) is used instead.
 
     This deauthorizes the card's USB BT interface (0bda:0852), preventing
     the kernel from initializing it. WiFi (PCIe) is unaffected.
@@ -61,23 +61,6 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0852"
 """
     udev_path = build_path("/etc/udev/rules.d/61-disable-internal-bt.rules")
     write_file(udev_path, udev_rule)
-
-
-def disable_external_wifi() -> None:
-    """Keep Wi-Fi on the Edimax combo dongle unmanaged while retaining Bluetooth.
-
-    The EW-7611ULB's permanent Wi-Fi MAC identifies only its Wi-Fi interface.
-    NetworkManager leaves that interface down and does not scan with it,
-    while the separate Bluetooth interfaces remain available and managed.
-    """
-    source_path = (
-        PROJECT_ROOT
-        / "config/desktop/NetworkManager/61-disable-edimax-wifi.conf"
-    )
-    config_path = build_path(
-        "/etc/NetworkManager/conf.d/61-disable-edimax-wifi.conf"
-    )
-    write_file(config_path, source_path.read_text())
 
 
 def setup_tailscale_proton_route() -> None:
@@ -95,38 +78,6 @@ def setup_tailscale_proton_route() -> None:
         "/etc/NetworkManager/dispatcher.d/90-tailscale-proton-route"
     )
     write_file(target_path, source_path.read_text(), mode=0o755)
-
-
-def disable_external_autosuspend() -> None:
-    """Keep the Edimax Bluetooth/Wi-Fi USB device awake on the desktop.
-
-    USB runtime autosuspend is disabled for this exact adapter only. The
-    Wi-Fi interface remains unmanaged, while Bluetooth stays responsive;
-    other USB devices, including removable storage, keep their own policy.
-    On this desktop, btusb must also stop enabling autosuspend at probe:
-    its USB interface binds after the parent device's add rule has run.
-    """
-    source_path = (
-        PROJECT_ROOT
-        / "config/desktop/udev/63-disable-edimax-autosuspend.rules"
-    )
-    udev_path = build_path(
-        "/etc/udev/rules.d/63-disable-edimax-autosuspend.rules"
-    )
-    write_file(udev_path, source_path.read_text())
-    write_file(
-        build_path("/etc/modprobe.d/63-edimax-bluetooth.conf"),
-        "# Keep btusb probe from overriding the Edimax USB power rule.\n"
-        "options btusb enable_autosuspend=0\n",
-    )
-
-
-def setup_classic_bluetooth() -> None:
-    """Avoid the Edimax LE scan firmware hang on this headphone-only desktop."""
-    copy_project_file(
-        "config/desktop/bluetooth/main.conf",
-        build_path("/etc/bluetooth/main.conf"),
-    )
 
 
 def setup_rtw89_fw_fix() -> None:
