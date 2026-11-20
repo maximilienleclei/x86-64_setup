@@ -370,3 +370,20 @@ def test_download_shows_where_from_and_its_size(detail):
     assert len(d.play_btn.text()) == len(without)
     d.set_game_playable(True)
     assert d.play_btn.text() == "Play" and d.play_btn.toolTip() == ""
+
+
+def test_dots_go_round_where_the_size_will_be(detail):
+    d = detail
+    _start(d, _games()[0])
+    d.set_game_playable(True, install=True, source="steam", size_loading=True)
+    texts = [d.play_btn.text()]
+    for _ in range(3):
+        d._step_dots()
+        texts.append(d.play_btn.text())
+    assert [t.strip() for t in texts] == ["Download .", "Download ..", "Download ...", "Download ."]
+    assert len({len(t) for t in texts}) == 1  # Nothing moves
+    d.set_game_playable(True, install=True, source="steam", size=691_846_347)
+    assert d.play_btn.text().strip() == "Download 691.8 MB" and not d._dots_timer.isActive()
+    d.set_game_playable(True, install=True, source="steam", size_loading=True)
+    d.set_game_playable(True, install=True, source="steam")  # Couldn't be asked: no dots
+    assert d.play_btn.text().strip() == "Download" and not d._dots_timer.isActive()

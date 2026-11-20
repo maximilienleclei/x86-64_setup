@@ -383,10 +383,12 @@ def test_a_steam_game_s_size_for_the_download_button(app, setup, monkeypatch):
     config._scanned = {}
     panel.refresh()
     assert panel.install_source() == "steam"
+    assert panel.install_size_loading() or panel.install_size() is not None  # (It may already be back)
     end = time.monotonic() + 5
     while panel.install_size() is None and time.monotonic() < end:
         app.processEvents()
         time.sleep(0.01)
     assert asked == [10] and panel.install_size() == 700_000_000
+    assert not panel.install_size_loading()
     panel.refresh()
     assert asked == [10]   # Known: not asked again

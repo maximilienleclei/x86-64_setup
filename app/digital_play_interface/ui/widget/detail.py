@@ -65,6 +65,7 @@ class _HoverFilter(QObject):
 
 
 _SIZE_CHARS = 8  # The longest play.storage.format_size() ("999.9 GB")
+DOTS_MS = 400  # Download's size being asked: one more dot every this
 
 
 class GameDetail(QScrollArea):
@@ -87,6 +88,11 @@ class GameDetail(QScrollArea):
         self._game_running = False  # This game is being played (Play reads "Playing")
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
         self._play_icon = SVG_PLAY  # Play's icon (SVG): Download's is where the game comes from
+        self._download_size: int | None = None
+        self._dots = 0  # Download's size being asked: dots going round where it will be
+        self._dots_timer = QTimer(self)
+        self._dots_timer.setInterval(DOTS_MS)
+        self._dots_timer.timeout.connect(self._step_dots)
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -373,12 +379,13 @@ class GameDetail(QScrollArea):
         self._ensure_focus_valid()
 
     def set_game_playable(self, playable: bool, running: bool = False, install: bool = False,
-                          source: str | None = None, size: int | None = None):
+                          source: str | None = None, size: int | None = None, size_loading: bool = False):
         """Play is only enabled for installed games (and not while a game runs).
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
         downloaded now), with where it comes from (source "dropbox" / "steam": its logo)
-        and, once known, its size instead of the word Download (both don't fit)."""
+        "Download", then its size once known (size_loading: being asked, dots go round
+        where it will be)."""
         self._game_playable = playable and not running
         self._game_running = running
         self._install = install
@@ -388,13 +395,18 @@ class GameDetail(QScrollArea):
             self.play_btn.setIcon(svg_icon(icon))
         if install:
             where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
-            # The size's room kept (the font is monospaced, the text centered): "Download"
-            # stays where it is when the size arrives. A space before it: a wider gap
-            # after the Dropbox / Steam logo
-            text = f" Download {format_size(size) if size is not None else '':<{_SIZE_CHARS}}"
+            self._download_size = size
+            dots = size is None and size_loading
+            if dots and not self._dots_timer.isActive():
+                self._dots = 0
+                self._dots_timer.start()
+            elif not dots:
+                self._dots_timer.stop()
+            text = self._download_text()
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download")
         else:
+            self._dots_timer.stop()
             text = "Playing" if running else "Play"
             self.play_btn.setToolTip("")
         self.play_btn.setText(text)
@@ -403,6 +415,23 @@ class GameDetail(QScrollArea):
             set_style(self.play_btn, self._play_style())
         self._ensure_focus_valid()
         self._update_button_highlight()
+
+    def _download_text(self) -> str:
+        """The size's room kept (the font is monospaced, the text centered): "Download"
+        stays where it is when the size arrives. A space before it: a wider gap after
+        the Dropbox / Steam logo. Being asked: 1, 2, 3 dots in that room, going round."""
+        if self._download_size is not None:
+            slot = format_size(self._download_size)
+        elif self._dots_timer.isActive():
+            slot = "." * (self._dots % 3 + 1)
+        else:
+            slot = ""
+        return f" Download {slot:<{_SIZE_CHARS}}"
+
+    def _step_dots(self):
+        self._dots += 1
+        if self._install:
+            self.play_btn.setText(self._download_text())
 
     def _play_style(self) -> str:
         return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable,

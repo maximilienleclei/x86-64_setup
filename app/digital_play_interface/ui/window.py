@@ -474,7 +474,8 @@ class MainWindow(QMainWindow):
             # with where it comes from and its size
             self.game_detail.set_game_playable(
                 panel.install_location() is not None and self.storage_service.job is None, install=True,
-                source=panel.install_source(), size=panel.install_size())
+                source=panel.install_source(), size=panel.install_size(),
+                size_loading=panel.install_size_loading())
             return
         running = self.game_runner.running_title
         # Not while it's being installed / moved / deleted, nor while its saves
