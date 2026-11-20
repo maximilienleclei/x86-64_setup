@@ -30,6 +30,7 @@ from .hero import (
     HeroBackdrop, HeroBackgroundWidget, ContentOverlayWidget, LogoLayer,
     HERO_CLEAR_HEIGHT, HERO_CONTENT_FROM_BOTTOM,
 )
+from .download_label import DownloadLabel
 from .icon import (
     SVG_DOWNLOAD, SVG_DROPBOX, SVG_STEAM, SVG_PLAY, SVG_PAINTBRUSH, SVG_CHEVRON_LEFT, SVG_CHEVRON_RIGHT, SVG_WIFI, SVG_WIFI_OFF, svg_icon,
 )
@@ -64,21 +65,6 @@ class _HoverFilter(QObject):
         return False
 
 
-_SIZE_CHARS = 8  # The longest _button_size() ("999.9 GB")
-
-
-def _button_size(n: int) -> str:
-    """A size as Download shows it: always one decimal and a two-letter unit (KB, MB,
-    GB, TB), so that right-aligned in its room, the dot and the unit always fall in the
-    same columns ("  33.6 MB", " 617.3 MB", "  19.5 GB")."""
-    for unit in ("KB", "MB", "GB"):
-        n /= 1000
-        if round(n, 1) < 1000:
-            return f"{n:.1f} {unit}"
-    return f"{n / 1000:.1f} TB"
-DOTS_MS = 400  # Download's size being asked: one more dot every this
-
-
 class GameDetail(QScrollArea):
     """Right panel showing game details."""
 
@@ -98,12 +84,8 @@ class GameDetail(QScrollArea):
         self._game_playable = False
         self._game_running = False  # This game is being played (Play reads "Playing")
         self._install = False  # Play reads Download: the game is nowhere, steamcmd installs it
-        self._play_icon = SVG_PLAY  # Play's icon (SVG): Download's is where the game comes from
-        self._download_size: int | None = None
-        self._dots = 0  # Download's size being asked: dots going round where it will be
-        self._dots_timer = QTimer(self)
-        self._dots_timer.setInterval(DOTS_MS)
-        self._dots_timer.timeout.connect(self._step_dots)
+        self._download_icon: str | None = None  # Download's logo (SVG): where the game comes from
+        self._download_qicon = QIcon()
 
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -153,6 +135,7 @@ class GameDetail(QScrollArea):
         self.play_btn = self._make_button("Play", SVG_PLAY, self._on_play_clicked)
         self.play_btn.setEnabled(False)
         self.play_btn.setStyleSheet(get_play_button_style(False))
+        self.download_label = DownloadLabel(self.play_btn)  # Play's label while it's a Download button
         self._play_glow = PlayButtonGlow(self.play_btn)  # Animated highlight when focused or hovered
         self._play_hovered = False
         self._play_hover_filter = _HoverFilter(self._on_play_hover, self)
@@ -395,59 +378,35 @@ class GameDetail(QScrollArea):
         running: this game is the one being played: Play turns into a blue Playing.
         install: a game that is nowhere: Play is a Download button (playable: it can be
         downloaded now), with where it comes from (source "dropbox" / "steam": its logo)
-        "Download", then its size once known (size_loading: being asked, dots go round
-        where it will be)."""
+        "Download", then its size once known (size_loading: being asked, a ring spins
+        where it will be): download_label.DownloadLabel, painted over the button."""
         self._game_playable = playable and not running
         self._game_running = running
         self._install = install
-        icon = {"dropbox": SVG_DROPBOX, "steam": SVG_STEAM}.get(source, SVG_DOWNLOAD) if install else SVG_PLAY
-        if icon != self._play_icon:
-            self._play_icon = icon
-            self.play_btn.setIcon(svg_icon(icon))
-            # Download: the Dropbox / Steam logo on the right of the text (mirrored button)
-            self.play_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft if install
-                                             else Qt.LayoutDirection.LeftToRight)
         if install:
+            # Its own label (text, logo on the right, the ring) painted over it: no text nor icon of its own
+            icon = {"dropbox": SVG_DROPBOX, "steam": SVG_STEAM}.get(source, SVG_DOWNLOAD)
+            if icon != self._download_icon:
+                self._download_icon = icon
+                self._download_qicon = svg_icon(icon)
+            self.download_label.set_content(self._download_qicon, size, size_loading)
+            self.download_label.show()
+            self.play_btn.setIcon(QIcon())
+            self.play_btn.setText("")
             where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
-            self._download_size = size
-            dots = size is None and size_loading
-            if dots and not self._dots_timer.isActive():
-                self._dots = 0
-                self._dots_timer.start()
-            elif not dots:
-                self._dots_timer.stop()
-            text = self._download_text()
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download")
         else:
-            self._dots_timer.stop()
-            text = "Playing" if running else "Play"
+            self.download_label.hide()
+            if self.play_btn.icon().isNull():
+                self.play_btn.setIcon(svg_icon(SVG_PLAY))
+            self.play_btn.setText("Playing" if running else "Play")
             self.play_btn.setToolTip("")
-        self.play_btn.setText(text)
         self.play_btn.setEnabled(self._game_playable)
         if not self._play_glow.active:
             set_style(self.play_btn, self._play_style())
         self._ensure_focus_valid()
         self._update_button_highlight()
-
-    def _download_text(self) -> str:
-        """The size's room kept (the font is monospaced, the text centered): "Download"
-        stays where it is when the size arrives. A space after it: a wider gap before
-        the Dropbox / Steam logo (on its right). Being asked: 1, 2, 3 dots in that room,
-        going round. Between left-to-right marks: in the mirrored button, the spaces
-        would otherwise be drawn on the left."""
-        if self._download_size is not None:
-            slot = f"{_button_size(self._download_size):>{_SIZE_CHARS}}"  # Dot and unit always in place
-        elif self._dots_timer.isActive():
-            slot = "." * (self._dots % 3 + 1)
-        else:
-            slot = ""
-        return f"\u200eDownload {slot:<{_SIZE_CHARS}} \u200e"
-
-    def _step_dots(self):
-        self._dots += 1
-        if self._install:
-            self.play_btn.setText(self._download_text())
 
     def _play_style(self) -> str:
         return PLAY_BTN_STYLE_RUNNING if self._game_running else get_play_button_style(self._game_playable,

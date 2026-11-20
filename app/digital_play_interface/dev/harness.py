@@ -17,7 +17,7 @@ Turned off:
 - Dropbox status polling and every other question to the Dropbox daemon and its web
   API (its selective sync: no game is cloud-only), and no steamcmd (Steam games' sizes), the install scan cache, the last played/focused markers
 - animations and clocks, when `still` (snapshots have to come out the same twice):
-  the sidebar marquee, the Play glow, Download's loading dots, disk space and folder sizes
+  the sidebar marquee, the Play glow, Download's loading ring, disk space and folder sizes
 """
 
 import os
@@ -80,7 +80,7 @@ def _stub_time():
 
     Sidebar._step_marquee = lambda self: None
     from ui.widget.storage_panel import StoragePanel
-    StoragePanel.install_size_loading = lambda self: False  # No dots going round on Download
+    StoragePanel.install_size_loading = lambda self: False  # No ring spinning on Download
     glow_start = PlayButtonGlow.start
 
     def start_frozen(self):
