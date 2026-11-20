@@ -274,3 +274,16 @@ def test_dropbox_download_resumes(tmp_path, monkeypatch):
     got = []
     storage.dropbox_download("/content/game.iso", dest, got.append, threading.Event())
     assert asked == ["bytes=6-"] and dest.read_bytes() == b"start-rest" and got == [4]
+
+
+def test_steamcmd_runs_with_its_kept_home(tmp_path, monkeypatch):
+    """Its logins are kept in paths.STEAMCMD_HOME (in ~/app, across reboots), not ~/.steam."""
+    import paths
+    fake = tmp_path / "steamcmd"
+    fake.write_text("#!/bin/sh\necho \"home $HOME\" > \"$4/home\"\nprintf \"Success! App '10' fully installed.\\n\"\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(storage, "steamcmd", lambda: str(fake))
+    dest = tmp_path / "games" / "Game"
+    storage.steam_install(10, dest, "user", lambda f, t: None, threading.Event())
+    assert (dest / "home").read_text().strip() == f"home {paths.STEAMCMD_HOME}"
+    assert f"HOME={paths.STEAMCMD_HOME}" in storage.login_command("user")[-1]

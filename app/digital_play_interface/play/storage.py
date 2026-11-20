@@ -21,6 +21,7 @@ import os
 import pty
 import re
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -329,18 +330,19 @@ def _remove(path: Path):
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
-def _run(cmd: list[str], on_line: Callable[[str], None], cancel: threading.Event, use_pty: bool = False) -> int:
+def _run(cmd: list[str], on_line: Callable[[str], None], cancel: threading.Event, use_pty: bool = False,
+         env: dict | None = None) -> int:
     """Run cmd, feeding each output line (\\n or \\r separated) to on_line.
     use_pty: through a pseudo-terminal (steamcmd only prints progress unbuffered to one)."""
     if use_pty:
         master, slave = pty.openpty()
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave,
-                                start_new_session=True, close_fds=True)
+                                start_new_session=True, close_fds=True, env=env)
         os.close(slave)
         fd = master
     else:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, start_new_session=True)
+                                stderr=subprocess.STDOUT, start_new_session=True, env=env)
         fd = proc.stdout.fileno()
     buf = b""
     try:
@@ -392,6 +394,13 @@ def steamcmd() -> str | None:
     return shutil.which("steamcmd")
 
 
+def steamcmd_env() -> dict:
+    """steamcmd's environment: its home in paths.STEAMCMD_HOME (kept across reboots, so
+    one login per account lasts; its wrapper makes its files there on first use)."""
+    paths.STEAMCMD_HOME.mkdir(parents=True, exist_ok=True)
+    return {**os.environ, "HOME": str(paths.STEAMCMD_HOME)}
+
+
 class NotLoggedIn(JobError):
     """steamcmd has no cached credentials for the account: log in (steam_login) first."""
 
@@ -400,7 +409,9 @@ def login_command(account: str) -> list[str]:
     """A terminal running an interactive steamcmd login (password + Steam Guard, once):
     afterwards steamcmd logs in with cached credentials. Its own process (--separate),
     so it can be waited for; it closes by itself unless steamcmd failed."""
-    inner = f"steamcmd +login {account} +quit || {{ echo; read -r -p 'Press Enter to close'; }}"
+    home = shlex.quote(str(paths.STEAMCMD_HOME))
+    inner = (f"mkdir -p {home} && HOME={home} steamcmd +login {shlex.quote(account)} +quit"
+             " || { echo; read -r -p 'Press Enter to close'; }")
     return ["konsole", "--separate", "-e", "bash", "-c", inner]
 
 
@@ -460,7 +471,7 @@ def steam_install(app_id: int, dest: Path, account: str, on_progress: Progress, 
     ]
     try:
         on_progress(None, f"Logging in as {account}...")
-        _run(cmd, on_line, cancel, use_pty=True)
+        _run(cmd, on_line, cancel, use_pty=True, env=steamcmd_env())
         if state["login"]:
             raise NotLoggedIn(f"Steam account {account} isn't logged in")
         if not state["success"]:
