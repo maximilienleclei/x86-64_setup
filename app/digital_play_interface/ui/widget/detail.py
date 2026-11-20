@@ -64,7 +64,18 @@ class _HoverFilter(QObject):
         return False
 
 
-_SIZE_CHARS = 8  # The longest play.storage.format_size() ("999.9 GB")
+_SIZE_CHARS = 8  # The longest _button_size() ("999.9 GB")
+
+
+def _button_size(n: int) -> str:
+    """A size as Download shows it: always one decimal and a two-letter unit (KB, MB,
+    GB, TB), so that right-aligned in its room, the dot and the unit always fall in the
+    same columns ("  33.6 MB", " 617.3 MB", "  19.5 GB")."""
+    for unit in ("KB", "MB", "GB"):
+        n /= 1000
+        if round(n, 1) < 1000:
+            return f"{n:.1f} {unit}"
+    return f"{n / 1000:.1f} TB"
 DOTS_MS = 400  # Download's size being asked: one more dot every this
 
 
@@ -426,7 +437,7 @@ class GameDetail(QScrollArea):
         going round. Between left-to-right marks: in the mirrored button, the spaces
         would otherwise be drawn on the left."""
         if self._download_size is not None:
-            slot = format_size(self._download_size)
+            slot = f"{_button_size(self._download_size):>{_SIZE_CHARS}}"  # Dot and unit always in place
         elif self._dots_timer.isActive():
             slot = "." * (self._dots % 3 + 1)
         else:

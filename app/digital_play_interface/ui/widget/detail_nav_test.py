@@ -363,7 +363,7 @@ def test_download_shows_where_from_and_its_size(detail):
     assert d.play_btn.text().strip("\u200e ") == "Download" and d.play_btn.toolTip() == "Download from Dropbox"
     without = d.play_btn.text()
     d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
-    assert d.play_btn.text().strip("\u200e ") == "Download 33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    assert d.play_btn.text().strip("\u200e ") == "Download  33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
     assert len(d.play_btn.text()) == len(without)  # Same width: "Download" doesn't move
     d.set_game_playable(True, install=True, source="steam", size=691_846_347)
     assert d.play_btn.text().strip("\u200e ") == "Download 691.8 MB" and "Steam" in d.play_btn.toolTip()
@@ -387,3 +387,14 @@ def test_dots_go_round_where_the_size_will_be(detail):
     d.set_game_playable(True, install=True, source="steam", size_loading=True)
     d.set_game_playable(True, install=True, source="steam")  # Couldn't be asked: no dots
     assert d.play_btn.text().strip("\u200e ") == "Download" and not d._dots_timer.isActive()
+
+
+def test_sizes_line_up():
+    """Right-aligned in their room, one decimal, two-letter units: the dot and the unit
+    always in the same columns."""
+    from ui.widget.detail import _SIZE_CHARS, _button_size
+    sizes = [5_000, 33_554_432, 617_300_000, 19_500_000_000, 999_960_000, 1_200_000_000_000]
+    texts = [f"{_button_size(n):>{_SIZE_CHARS}}" for n in sizes]
+    assert [t.strip() for t in texts] == ["5.0 KB", "33.6 MB", "617.3 MB", "19.5 GB", "1.0 GB", "1.2 TB"]
+    assert {len(t) for t in texts} == {_SIZE_CHARS}
+    assert {t.index(".") for t in texts} == {_SIZE_CHARS - 5} and {t[-2:] for t in texts} <= {"KB", "MB", "GB", "TB"}
