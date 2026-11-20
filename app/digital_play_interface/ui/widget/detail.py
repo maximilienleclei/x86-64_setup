@@ -64,6 +64,9 @@ class _HoverFilter(QObject):
         return False
 
 
+_SIZE_CHARS = 8  # The longest play.storage.format_size() ("999.9 GB")
+
+
 class GameDetail(QScrollArea):
     """Right panel showing game details."""
 
@@ -385,7 +388,9 @@ class GameDetail(QScrollArea):
             self.play_btn.setIcon(svg_icon(icon))
         if install:
             where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
-            text = f"Download {format_size(size)}" if size is not None else "Download"
+            # The size's room kept (the font is monospaced, the text centered): "Download"
+            # stays where it is when the size arrives
+            text = f"Download {format_size(size) if size is not None else '':<{_SIZE_CHARS}}"
             self.play_btn.setToolTip(f"Download from {where}" + (f": {format_size(size)}" if size else "")
                                      if where else "Download")
         else:

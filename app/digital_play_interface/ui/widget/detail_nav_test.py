@@ -339,7 +339,7 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     d.play_requested.connect(played.append)
     d.install_requested.connect(installed.append)
     d.set_game_playable(True, install=True)
-    assert d.play_btn.text() == "Download" and d.play_btn.isEnabled()
+    assert d.play_btn.text().rstrip() == "Download" and d.play_btn.isEnabled()
     from ui.theme import INSTALL_BUTTON_BLUE, INSTALL_BUTTON_BLUE_HOVER
     d._clear_button_highlight()
     assert INSTALL_BUTTON_BLUE in d.play_btn.styleSheet()        # Steam's blue
@@ -349,7 +349,7 @@ def test_play_reads_install_for_a_game_that_is_nowhere(detail):
     d.play_btn.click()
     assert installed == [first] and played == []
     d.set_game_playable(False, install=True)   # No row picked yet
-    assert d.play_btn.text() == "Download" and not d.play_btn.isEnabled()
+    assert d.play_btn.text().rstrip() == "Download" and not d.play_btn.isEnabled()
     d.set_game_playable(True)                  # Installed
     assert d.play_btn.text() == "Play"
     d.play_btn.click()
@@ -360,10 +360,13 @@ def test_download_shows_where_from_and_its_size(detail):
     d = detail
     _start(d, _games()[0])
     d.set_game_playable(True, install=True, source="dropbox")
-    assert d.play_btn.text() == "Download" and d.play_btn.toolTip() == "Download from Dropbox"
+    assert d.play_btn.text().rstrip() == "Download" and d.play_btn.toolTip() == "Download from Dropbox"
+    without = d.play_btn.text()
     d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
-    assert d.play_btn.text() == "Download 33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    assert d.play_btn.text().rstrip() == "Download 33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    assert len(d.play_btn.text()) == len(without)  # Same width: "Download" doesn't move
     d.set_game_playable(True, install=True, source="steam", size=691_846_347)
-    assert d.play_btn.text() == "Download 691.8 MB" and "Steam" in d.play_btn.toolTip()
+    assert d.play_btn.text().rstrip() == "Download 691.8 MB" and "Steam" in d.play_btn.toolTip()
+    assert len(d.play_btn.text()) == len(without)
     d.set_game_playable(True)
     assert d.play_btn.text() == "Play" and d.play_btn.toolTip() == ""
