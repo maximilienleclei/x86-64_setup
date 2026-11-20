@@ -103,7 +103,9 @@ class DownloadLabel(QWidget):
         logo = QRectF(PADDING, mid - icon.height() / 2, icon.width(), icon.height())
         word = logo.right() + ICON_GAP
         x = width - PADDING - fm.horizontalAdvance("9" * SIZE_CHARS)  # The size's room, on the right
-        baseline = mid + (fm.ascent() - fm.descent()) / 2
+        # The text's drawn middle (not its line's: no descenders here) on the logo's middle
+        ink = fm.tightBoundingRect("Download 0123456789.KMGTB")
+        baseline = mid - (ink.top() + ink.bottom() + 1) / 2
         space_x = x + fm.horizontalAdvance("9" * SPACE_IN_SIZE)
         ring = QPointF(space_x + fm.horizontalAdvance(" ") / 2, mid)
         return x, baseline, logo, word, ring

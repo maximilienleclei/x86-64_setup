@@ -411,3 +411,29 @@ def test_sizes_line_up():
     assert [t.strip() for t in texts] == ["5.0 KB", "33.6 MB", "617.3 MB", "19.5 GB", "1.0 GB", "1.2 TB"]
     assert {len(t) for t in texts} == {_SIZE_CHARS}
     assert {t.index(".") for t in texts} == {_SIZE_CHARS - 5} and {t[-2:] for t in texts} <= {"KB", "MB", "GB", "TB"}
+
+
+def test_download_text_and_logo_share_their_middle(detail):
+    """Measured on the drawn button: the logo's middle row is the text's (to half a pixel)."""
+    from ui.theme import DARK_THEME
+    app = QApplication.instance()
+    old = app.styleSheet()
+    app.setStyleSheet(DARK_THEME)  # The interface's font (Hack, bold)
+    try:
+        d = detail
+        _start(d, _games()[0])
+        for source in ("steam", "dropbox"):
+            d.set_game_playable(True, install=True, source=source, size=33_554_432)
+            QApplication.processEvents()
+            img = d.play_btn.grab().toImage()
+            _, _, logo, word, _ = d.download_label._layout()
+            ratio = img.width() / d.play_btn.width()  # (Device pixels)
+
+            def middle(x0, x1):
+                ys = [y for y in range(img.height())
+                      if any(img.pixelColor(x, y).lightness() > 170 for x in range(int(x0 * ratio), int(x1 * ratio)))]
+                return (ys[0] + ys[-1]) / 2
+            text_w = d.play_btn.fontMetrics().horizontalAdvance("Download")
+            assert abs(middle(logo.left(), logo.right()) - middle(word, word + text_w)) <= 0.5
+    finally:
+        app.setStyleSheet(old)
