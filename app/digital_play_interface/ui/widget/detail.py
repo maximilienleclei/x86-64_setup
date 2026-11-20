@@ -393,6 +393,9 @@ class GameDetail(QScrollArea):
         if icon != self._play_icon:
             self._play_icon = icon
             self.play_btn.setIcon(svg_icon(icon))
+            # Download: the Dropbox / Steam logo on the right of the text (mirrored button)
+            self.play_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft if install
+                                             else Qt.LayoutDirection.LeftToRight)
         if install:
             where = {"dropbox": "Dropbox", "steam": "Steam"}.get(source)
             self._download_size = size
@@ -418,15 +421,17 @@ class GameDetail(QScrollArea):
 
     def _download_text(self) -> str:
         """The size's room kept (the font is monospaced, the text centered): "Download"
-        stays where it is when the size arrives. A space before it: a wider gap after
-        the Dropbox / Steam logo. Being asked: 1, 2, 3 dots in that room, going round."""
+        stays where it is when the size arrives. A space after it: a wider gap before
+        the Dropbox / Steam logo (on its right). Being asked: 1, 2, 3 dots in that room,
+        going round. Between left-to-right marks: in the mirrored button, the spaces
+        would otherwise be drawn on the left."""
         if self._download_size is not None:
             slot = format_size(self._download_size)
         elif self._dots_timer.isActive():
             slot = "." * (self._dots % 3 + 1)
         else:
             slot = ""
-        return f" Download {slot:<{_SIZE_CHARS}}"
+        return f"\u200eDownload {slot:<{_SIZE_CHARS}} \u200e"
 
     def _step_dots(self):
         self._dots += 1
