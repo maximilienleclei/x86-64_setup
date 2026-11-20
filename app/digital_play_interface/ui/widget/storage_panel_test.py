@@ -343,3 +343,28 @@ def test_a_game_whose_platform_is_only_in_dropbox(app, setup, monkeypatch):
     monkeypatch.setattr(dropbox_sync, "_cloud_only", {"ape escape": b / "19941203 PlayStation" / "Ape Escape"})
     panel.set_game(game)
     assert panel.game is game and panel._platform == "19941203 PlayStation"
+
+
+def test_download_from_dropbox_follows_the_selected_row(app, dropbox_setup, monkeypatch):
+    from play import dropbox_sync
+    panel, service, a, b, calls = dropbox_setup
+
+    def download_to(path, loc, p, c):
+        calls.append(("download_to", path, loc.name))
+        (loc.path / path.name).mkdir()
+        return loc.path / path.name
+    monkeypatch.setattr(dropbox_sync, "download_to", download_to)
+    assert panel._selectable(1)                         # The Dropbox row: selectable now
+    panel._select(0)                                    # Another drive: straight there
+    assert panel.install_location().name == "A"
+    panel.install()
+    _wait(app, service)
+    assert calls == [("download_to", b / "Game", "A")] and panel._message == ("Downloaded to A", True)
+
+
+def test_dropbox_row_selected_syncs_it_here(app, dropbox_setup):
+    panel, service, a, b, calls = dropbox_setup
+    panel._select(1)
+    panel.install()
+    _wait(app, service)
+    assert calls == [("download", b / "Game")]

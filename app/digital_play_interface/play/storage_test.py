@@ -255,3 +255,22 @@ def test_steam_login_cancelled_closes_the_terminal(monkeypatch):
     cancel.set()
     with pytest.raises(storage.Cancelled):
         storage.steam_login("user", lambda f, t: None, cancel)
+
+
+def test_dropbox_download_resumes(tmp_path, monkeypatch):
+    import io
+    monkeypatch.setattr(storage, "_api_token", ("token", float("inf")))
+    asked = []
+
+    class Answer(io.BytesIO):
+        status = 206
+
+    def fake_urlopen(req, *args, **kwargs):
+        asked.append(req.headers.get("Range"))
+        return Answer(b"rest")
+    monkeypatch.setattr(storage.urllib.request, "urlopen", fake_urlopen)
+    dest = tmp_path / "game.iso"
+    dest.write_bytes(b"start-")
+    got = []
+    storage.dropbox_download("/content/game.iso", dest, got.append, threading.Event())
+    assert asked == ["bytes=6-"] and dest.read_bytes() == b"start-rest" and got == [4]

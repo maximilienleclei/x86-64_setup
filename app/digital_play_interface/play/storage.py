@@ -27,6 +27,7 @@ import subprocess
 import json
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -186,6 +187,15 @@ def dropbox_api(endpoint: str, body=None) -> dict:
     the UI thread. Credentials: paths.DROPBOX_TOKEN_FILE (dev/dropbox_auth.py makes it); the
     access token from its refresh token is kept until it expires. Raises OSError (network,
     refused) or ValueError/KeyError (no or bad credentials)."""
+    dropbox_api_token()
+    req = urllib.request.Request(f"https://api.dropboxapi.com/2/{endpoint}", json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": f"Bearer {_api_token[0]}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def dropbox_api_token():
+    """A current access token in _api_token (from the refresh token in the credentials)."""
     global _api_token
     if _api_token is None or time.monotonic() > _api_token[1]:
         raw = paths.DROPBOX_TOKEN_FILE.read_text().strip()
@@ -201,10 +211,31 @@ def dropbox_api(endpoint: str, body=None) -> dict:
             _api_token = (answer["access_token"], time.monotonic() + answer.get("expires_in", 14400) - 60)
         else:
             _api_token = (raw, float("inf"))  # A plain access token
-    req = urllib.request.Request(f"https://api.dropboxapi.com/2/{endpoint}", json.dumps(body).encode(), method="POST",
-                                 headers={"Authorization": f"Bearer {_api_token[0]}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+
+
+def dropbox_download(cloud_path: str, dest: Path, on_bytes: Callable[[int], None], cancel: threading.Event):
+    """Download one Dropbox file (web API, files.content.read) into dest, appending to what
+    dest already holds (an interrupted download resumes). on_bytes(n): n more bytes written.
+    Raises OSError (network, refused), Cancelled."""
+    dropbox_api_token()
+    have = dest.stat().st_size if dest.exists() else 0
+    headers = {"Authorization": f"Bearer {_api_token[0]}",
+               "Dropbox-API-Arg": json.dumps({"path": cloud_path}, ensure_ascii=True)}
+    if have:
+        headers["Range"] = f"bytes={have}-"
+    req = urllib.request.Request("https://content.dropboxapi.com/2/files/download", method="POST", headers=headers)
+    try:
+        r = urllib.request.urlopen(req, timeout=60)
+    except urllib.error.HTTPError as e:
+        if e.code == 416:  # Nothing left to get: it's all there
+            return
+        raise
+    with r, open(dest, "ab" if have and r.status == 206 else "wb") as f:
+        while chunk := r.read(1 << 20):
+            if cancel.is_set():
+                raise Cancelled()
+            f.write(chunk)
+            on_bytes(len(chunk))
 
 
 def fetch_dropbox_space() -> Space | None:

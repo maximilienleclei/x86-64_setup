@@ -3,7 +3,7 @@
     python dev/dropbox_auth.py
 
 For a Dropbox app (dropbox.com/developers/apps: Scoped access, Full Dropbox,
-permissions account_info.read + files.metadata.read): asks for its app key and
+permissions account_info.read + files.metadata.read + files.content.read): asks for its app key and
 secret, opens the page where you allow it, takes the code that page shows,
 swaps it for a refresh token (never expires) and writes {"app_key",
 "app_secret", "refresh_token"} to the token file. Then checks both things the

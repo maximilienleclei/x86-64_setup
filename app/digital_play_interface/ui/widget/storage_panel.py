@@ -11,9 +11,10 @@ Under it, buttons acting on the selected row:
                   (on the Dropbox row: Unsync, which takes it off this machine only)
 A game that is nowhere here is downloaded from the detail page's Play button, which
 reads Download then (needs_install(), install()):
-  - one in Dropbox but not synced to this machine (play.dropbox_sync; its size on
-    the Dropbox row reads "Dropbox (in cloud)", with its size there, asked of the web API
-    once): Dropbox syncs it again
+  - one in Dropbox but not synced to this machine (play.dropbox_sync; the Dropbox row
+    reads "Dropbox (in cloud)", with its size there, asked of the web API once): to the
+    selected row, downloaded straight from Dropbox (a plain copy there); nothing or the
+    Dropbox row selected: Dropbox syncs it to this machine again
   - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row
     (install_location()), logging in to the game's own account first if needed.
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
@@ -370,23 +371,29 @@ class StoragePanel(QWidget):
         return bool(self.game and not self._copies and (self._cloud_path() or steam))
 
     def install_location(self) -> "storage.Location | None":
-        """Where Download puts the game: Dropbox for a game in it, else the selected
-        row, if it can hold it (none selected: Download is greyed out)."""
+        """Where Download puts the game: the selected row, if it can hold it; none
+        selected: Dropbox for a game in it, else nowhere (Download is greyed out)."""
         if not self.needs_install():
             return None
+        row = self.selected_row()
+        if self._selectable(row):
+            return self._locations[row]
         if self._cloud_path() is not None:
             return next((loc for loc in self._locations if loc.storage == "dropbox"), None)
-        row = self.selected_row()
-        return self._locations[row] if self._selectable(row) else None
+        return None
 
     def install(self):
-        """Play reading Download: Dropbox syncs the game again, or steamcmd installs it."""
+        """Play reading Download: a game in Dropbox straight onto the selected drive, or
+        synced by Dropbox to this machine again (Dropbox row, or none, selected); a Steam
+        one: steamcmd."""
         loc = self.install_location()
         if loc is None or self.service is None:
             return
         cloud = self._cloud_path()
-        if cloud is not None:
+        if cloud is not None and loc.storage == "dropbox":
             self.service.dropbox_download(self.game, cloud)
+        elif cloud is not None:
+            self.service.dropbox_download_to(self.game, cloud, loc)
         else:
             self.service.install(self.game, loc)
 
@@ -400,9 +407,10 @@ class StoragePanel(QWidget):
         if self.game is not None and self.game.windows_only:
             return False
         loc = self._locations[row]
-        # Dropbox is only ever copied/moved from: greyed out unless the game got there by other means
+        # Dropbox is only ever copied/moved from: greyed out unless the game got there by other
+        # means, or is there but not synced here (selected: Download syncs it here again)
         if loc.storage == "dropbox" and row not in self._copies:
-            return False
+            return self._cloud_path() is not None and loc.usable
         return loc.usable
 
     def _selectable(self, row: int) -> bool:
@@ -425,10 +433,12 @@ class StoragePanel(QWidget):
             return
         copies = [Path(p) for _, p in get_install_locations(self.game.normalized_title)]
         self._copies = {}
-        for row, loc in enumerate(self._locations):
+        for row, loc in enumerate(self._locations):  # All of them first: rows' states depend on them
             copy = next((c for c in copies if loc.holds and c.parent == loc.path), None)
             if copy is not None:
                 self._copies[row] = copy
+        for row, loc in enumerate(self._locations):
+            copy = self._copies.get(row)
             if loc.storage == "dropbox" and loc.available:
                 self._fetch_dropbox_space()
             space = storage.space(loc)

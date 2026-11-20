@@ -18,6 +18,11 @@ whole platform folder again.
 unsync() excludes a game: Dropbox removes the local copy; it stays in Dropbox and
 on the other machines.
 
+download_to() skips selective sync: it downloads a cloud-only game straight from the
+web API (files.content.read) onto another drive, as a plain copy there (later changes
+in Dropbox don't follow it). Written as a hidden ".<game>.partial" like any copy and
+renamed once complete; an interrupted one is resumed by the next download_to().
+
 Standard library only (no Qt); blocking: off the UI thread.
 """
 
@@ -25,13 +30,14 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
 
 import paths
 from play import scan, storage
-from play.storage import Cancelled, JobError, Progress, folder_size, format_size
+from play.storage import Cancelled, JobError, Location, Progress, folder_size, format_size, partial_path
 from save import dropbox
 
 log = logging.getLogger("play.dropbox_sync")
@@ -277,3 +283,72 @@ def unsync(path: Path, on_progress: Progress, cancel: threading.Event):
     folder = path.parent
     if folder.parent == paths.DROPBOX_CONTENT and not scan._list(folder):
         _set_excluded(folder, True)  # Nothing of it here: games added to it elsewhere stay out too
+
+
+def _cloud_files(path: Path) -> list[tuple[str, Path, int]]:
+    """What download_to() gets: (web API path, path relative to the game, size) of each
+    file of a folder (one recursive listing), or the game itself if it's a file."""
+    meta = storage.dropbox_api("files/get_metadata", {"path": cloud_path_of(path)})
+    if meta[".tag"] == "file":
+        return [(meta["path_display"], Path(), meta["size"])]
+    answer = storage.dropbox_api("files/list_folder", {"path": cloud_path_of(path), "recursive": True, "limit": 2000})
+    entries = answer["entries"]
+    while answer.get("has_more"):
+        answer = storage.dropbox_api("files/list_folder/continue", {"cursor": answer["cursor"]})
+        entries += answer["entries"]
+    root = meta["path_lower"]
+    return [(e["path_display"], Path(e["path_display"][len(root) + 1:]), e["size"])  # (Same length as path_lower)
+            for e in entries if e[".tag"] == "file"]
+
+
+def download_to(path: Path, loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
+    """Download a cloud-only game (its path in the Dropbox folder) onto another drive's
+    location; returns where it is there. Cancelled: what was written is removed; failed
+    half-way: kept, and the next download_to() resumes it."""
+    dest = loc.path / path.name
+    if os.path.lexists(dest):
+        raise JobError(f"Already there: {dest}")
+    partial = partial_path(dest)
+    on_progress(None, "Asking Dropbox what's in it...")
+    try:
+        files = _cloud_files(path)
+    except (OSError, ValueError, KeyError) as e:
+        raise JobError(f"Can't list it in Dropbox: {e}")
+    total = sum(size for _, _, size in files)
+    loc.path.mkdir(parents=True, exist_ok=True)
+    have = folder_size(partial) if partial.exists() else 0
+    free = shutil.disk_usage(loc.path).free
+    if total - have > free:
+        raise JobError(f"Not enough space: needs {format_size(total - have)}, {format_size(free)} free")
+    done = have
+    started, start_done = time.monotonic(), done
+
+    def on_bytes(n: int):
+        nonlocal done
+        done += n
+        speed = (done - start_done) / max(time.monotonic() - started, 0.001)
+        on_progress(done / total if total else None,
+                    f"Downloading: {format_size(done)} / {format_size(total)} ({format_size(speed)}/s)")
+
+    try:
+        for cloud, rel, size in files:
+            target = partial / rel if rel != Path() else partial
+            if target.exists() and target.stat().st_size == size:
+                continue  # Done before an interruption
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() and target.stat().st_size > size:
+                target.unlink()
+            storage.dropbox_download(cloud, target, on_bytes, cancel)
+        if not any(rel == Path() for _, rel, _ in files):
+            partial.mkdir(exist_ok=True)  # (An empty folder)
+        on_progress(None, "Verifying...")
+        if folder_size(partial) != total:
+            raise JobError("The download differs from Dropbox's (size)")
+        os.rename(partial, dest)
+    except Cancelled:
+        on_progress(None, "Removing the partial download...")
+        storage._remove(partial)
+        raise
+    except (OSError, ValueError, KeyError) as e:
+        raise JobError(f"Download failed: {e} (what was downloaded is kept: Download again to resume)")
+    return dest

@@ -74,6 +74,11 @@ class StorageService(QObject):
         return self._start(game, "Downloading from Dropbox",
                            lambda p, c: dropbox_sync.download(path, p, c), done="Downloaded from Dropbox")
 
+    def dropbox_download_to(self, game: Game, path: Path, loc: storage.Location) -> bool:
+        """A cloud-only Dropbox game straight onto another drive (web API, no selective sync)."""
+        return self._start(game, f"Downloading to {loc.name}",
+                           lambda p, c: dropbox_sync.download_to(path, loc, p, c), done=f"Downloaded to {loc.name}")
+
     def unsync(self, game: Game, path: Path) -> bool:
         """A game in Dropbox: off this machine, still in Dropbox (and on the others)."""
         return self._start(game, "Unsyncing", lambda p, c: dropbox_sync.unsync(path, p, c),

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from play import dropbox_sync, storage
-from play.storage import Cancelled, JobError
+from play.storage import Cancelled, JobError, Location
 from save import dropbox
 
 
@@ -186,3 +186,77 @@ def test_cloud_only_titles():
     dropbox_sync.set_cloud_only({"rimworld": [("19851120 Windows", "/x/RimWorld")]})
     assert dropbox_sync.cloud_path("rimworld") == Path("/x/RimWorld")
     assert dropbox_sync.cloud_path("other") is None
+
+
+@pytest.fixture
+def web(tmp_path, monkeypatch):
+    """The web API over a fake cloud: {Dropbox path: bytes}; downloads append (resume) as the real one."""
+    root = tmp_path / "Dropbox"
+    monkeypatch.setattr(dropbox_sync.paths, "DROPBOX_ROOT", root)
+    files: dict[str, bytes] = {}
+    fetched = []
+
+    def api(endpoint, body=None):
+        path = body.get("path", "")
+        if endpoint == "files/get_metadata":
+            if path in files:
+                return {".tag": "file", "size": len(files[path]), "path_display": path, "path_lower": path.lower()}
+            return {".tag": "folder", "path_display": path, "path_lower": path.lower()}
+        assert endpoint == "files/list_folder" and body["recursive"]
+        return {"entries": [{".tag": "file", "size": len(d), "path_display": p, "path_lower": p.lower()}
+                            for p, d in files.items() if p.startswith(path + "/")], "has_more": False}
+
+    def download(cloud, dest, on_bytes, cancel):
+        fetched.append(cloud)
+        have = dest.stat().st_size if dest.exists() else 0
+        with open(dest, "ab") as f:
+            f.write(files[cloud][have:])
+        on_bytes(len(files[cloud]) - have)
+    monkeypatch.setattr(storage, "dropbox_api", api)
+    monkeypatch.setattr(storage, "dropbox_download", download)
+    drive = tmp_path / "sd" / "20010321 Game Boy Advance"
+    return root, files, fetched, Location("SD_512GB", "sd", drive, drive.parent)
+
+
+def test_download_a_rom_file_straight_to_a_drive(web):
+    root, files, fetched, sd = web
+    files["/content/20010321 Game Boy Advance/Mother 3.gba"] = b"m" * 100
+    calls = []
+    dest = dropbox_sync.download_to(root / "content/20010321 Game Boy Advance/Mother 3.gba", sd,
+                                    lambda f, t: calls.append(f), threading.Event())
+    assert dest == sd.path / "Mother 3.gba" and dest.read_bytes() == b"m" * 100
+    assert 1.0 in calls and not storage.partial_path(dest).exists()
+
+
+def test_download_a_folder_resumes(web):
+    root, files, fetched, sd = web
+    files["/content/x/Game/a.bin"] = b"a" * 10
+    files["/content/x/Game/sub/b.bin"] = b"b" * 20
+    partial = storage.partial_path(sd.path / "Game")
+    (partial / "sub").mkdir(parents=True)
+    (partial / "a.bin").write_bytes(b"a" * 10)      # Done before an interruption
+    (partial / "sub" / "b.bin").write_bytes(b"b" * 5)  # Half done
+    dest = dropbox_sync.download_to(root / "content/x/Game", sd, lambda f, t: None, threading.Event())
+    assert fetched == ["/content/x/Game/sub/b.bin"]
+    assert (dest / "a.bin").read_bytes() == b"a" * 10 and (dest / "sub" / "b.bin").read_bytes() == b"b" * 20
+
+
+def test_cancelled_direct_download_is_removed(web, monkeypatch):
+    root, files, fetched, sd = web
+    files["/content/x/Game/a.bin"] = b"a"
+
+    def cancelled(cloud, dest, on_bytes, cancel):
+        dest.write_bytes(b"half")
+        raise Cancelled()
+    monkeypatch.setattr(storage, "dropbox_download", cancelled)
+    with pytest.raises(Cancelled):
+        dropbox_sync.download_to(root / "content/x/Game", sd, lambda f, t: None, threading.Event())
+    assert not storage.partial_path(sd.path / "Game").exists() and not (sd.path / "Game").exists()
+
+
+def test_direct_download_needs_room(web, monkeypatch):
+    root, files, fetched, sd = web
+    files["/content/x/Big.iso"] = b"i" * 100
+    monkeypatch.setattr(dropbox_sync.shutil, "disk_usage", lambda p: type("U", (), {"free": 50})())
+    with pytest.raises(JobError, match="Not enough space"):
+        dropbox_sync.download_to(root / "content/x/Big.iso", sd, lambda f, t: None, threading.Event())
