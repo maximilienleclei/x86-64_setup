@@ -31,7 +31,8 @@ ROOTS = [
     MNT / "NVMe_SSD_1000GB",                          # Desktop
     MNT / "SATA_SSD_240GB",                           # Desktop
     MNT / "SATA_SSD_480GB",                           # Desktop
-    MNT / "SATA_HDD_8000GB" / f"play#digital#content#{WINDOWS}",  # Desktop
+    MNT / "SATA_HDD_8000GB" / "play#digital#content" / WINDOWS,  # Desktop (only its Windows folder: the
+    # others there, Android and Oculus Quest, aren't played here and would match Windows games' names)
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
     MNT / "SD_512GB",                                 # Whichever host has it plugged in
     DROPBOX_CONTENT,                                  # All hosts

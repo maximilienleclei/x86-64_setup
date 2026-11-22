@@ -311,7 +311,7 @@ class AppSetupWrapperTests(unittest.TestCase):
                 self.assertIn(f'"{path}"', wrapper)
         for path in (
             "/home/max/mnt/SATA_HDD_8000GB/watch#content",
-            "/home/max/mnt/SATA_HDD_8000GB/play#digital#content#19851120 Windows",
+            "/home/max/mnt/SATA_HDD_8000GB/play#digital#content",
         ):
             with self.subTest(removed_path=path):
                 self.assertNotIn(path, wrapper)
