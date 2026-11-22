@@ -1,0 +1,652 @@
+#!/usr/bin/python
+"""Keep Jellyfin's state in Dropbox as plain files, and refill an empty Jellyfin from them.
+
+Jellyfin's own database is an SQLite file that Dropbox must not sync while it
+is written, and its item IDs are derived from file paths. What is worth keeping
+is mirrored instead, keyed by TMDB/TVDB/IMDb IDs (so it still applies to media
+downloaded again under other names):
+
+    ~/cloud/Dropbox/consume/watch/Jellyfin/
+        state.json   libraries, collections, and per film/series/episode:
+                     watched, play count, resume position, favourite, art list
+        art/         every image Jellyfin shows (posters, backdrops, logos, ...)
+        config/      the server settings (system.xml, encoding.xml, network.xml)
+        plugins/     the installed plugins and their settings
+
+Commands:
+    prepare   Run by the launcher before Jellyfin starts: on a fresh machine,
+              put the settings and plugins back; give Jellyfin this mirror's API
+              key (written into its database while it is stopped).
+    run       The service: every minute, give each item Jellyfin shows for the
+              first time the state saved for it, then write what Jellyfin shows
+              into the mirror. Jellyfin is the truth for what it shows; what it
+              doesn't show (media not on the disk yet) is kept.
+    once      One pass of `run`.
+    init      Create an empty mirror (once, for a Jellyfin that has none yet).
+
+The bookkeeping of this machine (API key, which Jellyfin items were already
+matched) is in ~/app/Jellyfin/mirror, next to Jellyfin's own state: a fresh
+Jellyfin comes with a fresh one, so everything it shows is matched again.
+"""
+
+import base64
+import hashlib
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+JELLYFIN_HOME = Path("/home/max/app/Jellyfin")
+CONFIG_DIR = JELLYFIN_HOME / ".config/jellyfin"
+DATA_DIR = JELLYFIN_HOME / ".local/share/jellyfin"
+DATABASE = DATA_DIR / "data/jellyfin.db"
+LOCAL_DIR = JELLYFIN_HOME / "mirror"
+MIRROR_DIR = Path("/home/max/cloud/Dropbox/consume/watch/Jellyfin")  # Only the desktop runs Jellyfin
+SERVER = "http://127.0.0.1:8096"
+SERVICE = "jellyfin.service"
+
+INTERVAL = 60  # Seconds between passes
+ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Dropbox
+RESTART_EVERY = 3600  # At most one Jellyfin restart (to load the API key) per hour
+CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml")
+API_KEY_NAME = "x86-64-setup mirror"
+
+ITEM_TYPES = "Movie,Series,Season,Episode,Video,MusicVideo,BoxSet"
+PLAYABLE = {"Movie", "Episode", "Video", "MusicVideo"}
+PROVIDERS = {  # Order: which ID names an item in the mirror
+    "Movie": ("Tmdb", "Imdb", "Tvdb"),
+    "Series": ("Tvdb", "Tmdb", "Imdb"),
+    "Video": ("Tmdb", "Imdb"),
+    "MusicVideo": ("Imdb",),
+}
+IMAGE_EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+                    "image/gif": "gif", "image/svg+xml": "svg", "image/bmp": "bmp"}
+MIME_TYPES = {ext: mime for mime, ext in IMAGE_EXTENSIONS.items()}
+
+log = logging.getLogger("jellyfin-mirror")
+
+
+# --- Files ---
+
+def mirror_dir() -> Path:
+    return MIRROR_DIR
+
+
+def read_json(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path: Path, data) -> None:
+    """Write only when the content changed (no Dropbox upload for nothing), atomically."""
+    text = json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    write_bytes(path, text.encode("utf-8"))
+
+
+def write_bytes(path: Path, data: bytes) -> bool:
+    try:
+        if path.read_bytes() == data:
+            return False
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+    return True
+
+
+def sha1(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()
+
+
+def empty_state() -> dict:
+    return {"version": 1, "libraries": {}, "collections": {}, "items": {}}
+
+
+# --- Item keys ---
+
+def provider_keys(kind: str, item_type: str, ids: dict) -> list[str]:
+    """'movie:tmdb=603', 'movie:imdb=tt0133093', ... in PROVIDERS order."""
+    ids = {k.lower(): v for k, v in (ids or {}).items() if v}
+    return [f"{kind}:{p.lower()}={ids[p.lower()]}" for p in PROVIDERS.get(item_type, ()) if p.lower() in ids]
+
+
+def relative_path(path: str | None, libraries: dict[str, list[str]]) -> str | None:
+    """'Animated English Movie/Toy Story.mkv': the item's path under its library's folder."""
+    if not path:
+        return None
+    for name, locations in libraries.items():
+        for location in locations:
+            prefix = location.rstrip("/") + "/"
+            if path.startswith(prefix):
+                return f"{name}/{path[len(prefix):]}"
+    return None
+
+
+def kind_of(item_type: str) -> str:
+    """The first part of a key: 'movie', 'series', 'video' (other playable items)."""
+    return {"Movie": "movie", "Series": "series"}.get(item_type, "video")
+
+
+def safe_component(name: str) -> str:
+    return name.replace("/", "_") or "_"
+
+
+def episode_suffix(item: dict) -> str | None:
+    season, episode = item.get("ParentIndexNumber"), item.get("IndexNumber")
+    if item["Type"] == "Season":
+        return None if episode is None else f"S{episode:02d}"
+    if season is None or episode is None:
+        return None
+    last = item.get("IndexNumberEnd")
+    return f"S{season:02d}E{episode:02d}" + (f"-E{last:02d}" if last and last != episode else "")
+
+
+class Index:
+    """Finds a mirror entry from any of an item's keys (its IDs, or its path)."""
+
+    def __init__(self, items: dict):
+        self.aliases: dict[str, str] = {}
+        for key, entry in items.items():
+            self.add(key, entry)
+
+    def add(self, key: str, entry: dict) -> None:
+        self.aliases.setdefault(key, key)
+        item_type = entry.get("type", "")
+        for alias in provider_keys(kind_of(item_type), item_type, entry.get("ids", {})):
+            self.aliases.setdefault(alias, key)
+        if entry.get("path"):
+            self.aliases.setdefault(f"path:{entry['path']}", key)
+
+    def resolve(self, candidates: list[str]) -> list[str]:
+        """The candidates as mirror keys (an alias becomes the entry it names), in order."""
+        return list(dict.fromkeys(self.aliases.get(c, c) for c in candidates))
+
+
+def pick_key(candidates: list[str], index: Index, claimed: dict[str, str], previous: str | None) -> str | None:
+    """An item's mirror key: the one it had if it still fits, else the first of its keys
+    no other item has (two files of one episode or film: the second one by its path)."""
+    keys = index.resolve(candidates)
+    if previous in keys and previous not in claimed:
+        return previous
+    return next((k for k in keys if k not in claimed), None)
+
+
+def item_candidates(item: dict, series_keys: dict[str, str], libraries: dict[str, list[str]]) -> list[str]:
+    """Every key an item could be saved under, its own (primary) one first."""
+    t = item["Type"]
+    rel = relative_path(item.get("Path"), libraries)
+    path_key = [f"path:{rel}"] if rel else []
+    if t == "BoxSet":
+        return [f"collection:{safe_component(item['Name'])}"]
+    if t in ("Season", "Episode"):
+        series = series_keys.get(item.get("SeriesId") or "")
+        suffix = episode_suffix(item)
+        own = [f"{series}/{suffix}"] if series and suffix else []
+        return own + path_key
+    return provider_keys(kind_of(t), t, item.get("ProviderIds")) + path_key
+
+
+def entry_from_item(item: dict, rel: str | None, previous: dict) -> dict:
+    """The mirror entry of an item: what Jellyfin shows (art is filled in separately)."""
+    data = item.get("UserData") or {}
+    name = item.get("Name", "")
+    if item["Type"] == "Episode":
+        name = f"{item.get('SeriesName', '')} {episode_suffix(item) or ''} {name}".strip()
+    entry = {"name": name, "type": item["Type"]}
+    ids = {k: v for k, v in (item.get("ProviderIds") or {}).items() if v}
+    if ids:
+        entry["ids"] = ids
+    if rel:
+        entry["path"] = rel
+    if data.get("IsFavorite"):
+        entry["favorite"] = True
+    if item["Type"] in PLAYABLE:
+        if data.get("Played"):
+            entry["played"] = True
+        if data.get("PlayCount"):
+            entry["play_count"] = data["PlayCount"]
+        if data.get("PlaybackPositionTicks"):
+            entry["position"] = data["PlaybackPositionTicks"]
+        if data.get("LastPlayedDate"):
+            entry["last_played"] = data["LastPlayedDate"]
+    if previous.get("art"):
+        entry["art"] = previous["art"]
+    return entry
+
+
+def user_data_from_entry(entry: dict, item_type: str) -> dict:
+    data = {"IsFavorite": bool(entry.get("favorite"))}
+    if item_type in PLAYABLE:
+        data.update({
+            "Played": bool(entry.get("played")),
+            "PlayCount": entry.get("play_count", 0),
+            "PlaybackPositionTicks": entry.get("position", 0),
+        })
+        if entry.get("last_played"):
+            data["LastPlayedDate"] = entry["last_played"]
+    return data
+
+
+def merge_members(previous: list[str], present: list[str], in_library: set[str]) -> list[str]:
+    """A collection's members: those Jellyfin shows in it, plus earlier members whose
+    media isn't in the library at the moment (they come back with it)."""
+    return sorted(set(present) | {k for k in previous if k not in in_library})
+
+
+def image_names(item: dict) -> dict[str, tuple[str, int, str]]:
+    """{'Primary': ('Primary', 0, tag), 'Backdrop_1': ('Backdrop', 1, tag), ...}"""
+    names = {t: (t, 0, tag) for t, tag in (item.get("ImageTags") or {}).items()}
+    for i, tag in enumerate(item.get("BackdropImageTags") or []):
+        names[f"Backdrop_{i}" if i else "Backdrop"] = ("Backdrop", i, tag)
+    return names
+
+
+def split_image_name(file_name: str) -> tuple[str, int]:
+    stem = file_name.rsplit(".", 1)[0]
+    image_type, _, index = stem.partition("_")
+    return image_type, int(index) if index else 0
+
+
+# --- Jellyfin's API ---
+
+class Api:
+    def __init__(self, key: str):
+        self.key = key
+
+    def request(self, method: str, path: str, params: dict | None = None, body=None,
+                content_type: str = "application/json", raw: bool = False):
+        url = SERVER + path
+        if params:
+            url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+        data = None
+        if body is not None:
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": f'MediaBrowser Token="{self.key}"',
+            "Content-Type": content_type,
+        })
+        with urllib.request.urlopen(req, timeout=120) as r:
+            payload = r.read()
+            if raw:
+                return payload, r.headers.get("Content-Type", "").split(";")[0]
+            return json.loads(payload) if payload else None
+
+    def get(self, path: str, **params):
+        return self.request("GET", path, params)
+
+    def post(self, path: str, body=None, **params):
+        return self.request("POST", path, params, body)
+
+
+# --- prepare: before Jellyfin starts ---
+
+def prepare() -> None:
+    mirror = mirror_dir()
+    if not (CONFIG_DIR / "system.xml").exists() and (mirror / "config").is_dir():
+        # A fresh Jellyfin: its settings and plugins from the mirror. The startup
+        # wizard still runs, to create the login (its password is nowhere else).
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        for name in CONFIG_FILES:
+            source = mirror / "config" / name
+            if source.is_file():
+                text = source.read_text(encoding="utf-8")
+                if name == "system.xml":
+                    text = re.sub(r"<IsStartupWizardCompleted>true<", "<IsStartupWizardCompleted>false<", text)
+                (CONFIG_DIR / name).write_text(text, encoding="utf-8")
+        log.info("Restored Jellyfin's settings from %s", mirror / "config")
+        if (mirror / "plugins").is_dir() and not (DATA_DIR / "plugins").exists():
+            shutil.copytree(mirror / "plugins", DATA_DIR / "plugins")
+            log.info("Restored Jellyfin's plugins")
+    install_api_key()
+
+
+def api_key() -> str:
+    path = LOCAL_DIR / "api_key"
+    try:
+        return path.read_text().strip()
+    except OSError:
+        LOCAL_DIR.mkdir(parents=True, exist_ok=True)
+        key = secrets.token_hex(16)
+        path.write_text(key + "\n")
+        path.chmod(0o600)
+        return key
+
+
+def install_api_key() -> None:
+    """Add this mirror's API key to Jellyfin's database (Jellyfin is stopped)."""
+    if not DATABASE.exists():
+        return  # First start: Jellyfin creates it; the key goes in at the next start
+    key = api_key()
+    db = sqlite3.connect(DATABASE, timeout=30)
+    try:
+        if db.execute("select 1 from ApiKeys where AccessToken=?", (key,)).fetchone():
+            return
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+        db.execute("insert into ApiKeys (DateCreated, DateLastActivity, Name, AccessToken) values (?, ?, ?, ?)",
+                   (now, now, API_KEY_NAME, key))
+        db.commit()
+        log.info("Gave Jellyfin the mirror's API key")
+    except sqlite3.OperationalError as e:
+        log.warning("Could not add the API key to Jellyfin's database: %s", e)
+    finally:
+        db.close()
+
+
+# --- run: one pass ---
+
+class Pass:
+    def __init__(self, api: Api, mirror: Path):
+        self.api = api
+        self.mirror = mirror
+        self.state = read_json(mirror / "state.json", None)
+        self.known = read_json(LOCAL_DIR / "known.json", {})
+        self.known.setdefault("items", {})        # Jellyfin item id -> mirror key
+        self.known.setdefault("collections", {})  # Jellyfin collection id -> name
+        self.known.setdefault("libraries", [])
+        self.known.setdefault("waiting", {})      # Jellyfin item id -> when it started waiting for its art
+        self.tags = read_json(LOCAL_DIR / "image_tags.json", {})  # Jellyfin item id -> {image name: tag}
+
+    def run(self) -> None:
+        self.user = next(u["Id"] for u in self.api.get("/Users") if u["Policy"]["IsAdministrator"])
+        self.sync_libraries()
+        scanning = self.library_scan_running()
+        items = self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes=ITEM_TYPES,
+                             fields="ProviderIds,Path", enableUserData="true", enableImages="true")["Items"]
+        self.sync_items(items, restore=not scanning)
+        self.sync_collections(items)
+        self.sync_config()
+        write_json(self.mirror / "state.json", self.state)
+        write_json(LOCAL_DIR / "known.json", self.known)
+        write_json(LOCAL_DIR / "image_tags.json", self.tags)
+
+    def library_scan_running(self) -> bool:
+        """New items only get their IDs from the scan's metadata fetch: match them after it."""
+        return any(t.get("Key") == "RefreshLibrary" and t.get("State") != "Idle"
+                   for t in self.api.get("/ScheduledTasks"))
+
+    # Libraries
+    def sync_libraries(self) -> None:
+        current = {f["Name"]: f for f in self.api.get("/Library/VirtualFolders") if f.get("CollectionType") != "boxsets"}
+        saved = self.state["libraries"]
+        for name, lib in list(saved.items()):
+            if name in current:
+                continue
+            if name in self.known["libraries"]:
+                del saved[name]  # Removed in Jellyfin
+                continue
+            log.info("Adding the library %s", name)
+            self.add_library(name, lib)
+            current[name] = {"Name": name, "CollectionType": lib.get("type"), "Locations": lib["paths"],
+                             "LibraryOptions": lib.get("options", {})}
+        for name, f in current.items():
+            saved[name] = {"type": f.get("CollectionType"), "paths": f.get("Locations", []),
+                           "options": f.get("LibraryOptions", {})}
+        self.known["libraries"] = sorted(current)
+        self.locations = {name: f.get("Locations", []) for name, f in current.items()}
+
+    def add_library(self, name: str, lib: dict) -> None:
+        query = urllib.parse.urlencode([("name", name), ("collectionType", lib.get("type") or ""),
+                                        ("refreshLibrary", "true")] + [("paths", p) for p in lib["paths"]])
+        self.api.request("POST", f"/Library/VirtualFolders?{query}", body={"LibraryOptions": lib.get("options", {})})
+
+    # Items
+    def sync_items(self, items: list[dict], restore: bool) -> None:
+        saved = self.state["items"]
+        index = Index(saved)
+        before = set(saved)  # Only entries from before this pass are restored from
+        series_keys: dict[str, str] = {}
+        claimed: dict[str, str] = {}  # Mirror key -> the Jellyfin id it stands for (one each)
+        self.item_keys: dict[str, str] = {}  # Jellyfin id -> mirror key, for every item shown
+        self.restored: list[tuple[str, str]] = []  # (Jellyfin id, key) matched this pass
+        order = {"Movie": 0, "Series": 0, "Video": 0, "MusicVideo": 0, "BoxSet": 0, "Season": 1, "Episode": 2}
+        known = self.known["items"]
+        # Parents first (an episode's key is its series'); known items keep their key first
+        for item in sorted(items, key=lambda i: (order.get(i["Type"], 3), i["Id"] not in known)):
+            jid = item["Id"]
+            candidates = item_candidates(item, series_keys, self.locations)
+            key = pick_key(candidates, index, claimed, known.get(jid))
+            if key is None:
+                continue  # No IDs nor path, or every key it could have is another item's
+            claimed[key] = jid
+            if item["Type"] == "Series":
+                series_keys[jid] = key
+            if jid not in known:
+                if not restore:
+                    continue
+                if key in before:
+                    if not self.restore_item(item, key, saved[key]):
+                        continue  # Its art hasn't arrived through Dropbox yet
+                    known[jid] = key
+                    self.restored.append((jid, key))
+                    self.item_keys[jid] = key
+                    continue  # `item` is from before the restore: exported from the next pass
+                known[jid] = key
+            elif known[jid] != key:
+                old, known[jid] = known[jid], key
+                if old not in known.values():  # Else the old key is still another item's
+                    self.rename_entry(old, key)
+            self.item_keys[jid] = key
+            rel = relative_path(item.get("Path"), self.locations)
+            saved[key] = entry_from_item(item, rel, saved.get(key, {}))
+            index.add(key, saved[key])
+            self.export_art(item, key, saved[key])
+        shown = {i["Id"] for i in items}
+        for jid in [j for j in self.known["items"] if j not in shown]:
+            del self.known["items"][jid]  # Gone from Jellyfin: its entry stays, for when it comes back
+            self.tags.pop(jid, None)
+
+    def restore_item(self, item: dict, key: str, entry: dict) -> bool:
+        jid = item["Id"]
+        art = entry.get("art", {})
+        files = {name: self.art_dir(key) / name for name in art}
+        ready = all(files[name].is_file() and sha1(files[name].read_bytes()) == digest
+                    for name, digest in art.items())
+        if not ready:
+            started = self.known["waiting"].setdefault(jid, time.time())
+            if time.time() - started < ART_WAIT:
+                return False
+            log.warning("%s: art still missing after a day, restoring without it", key)
+        self.known["waiting"].pop(jid, None)
+        log.info("Restoring %s", entry.get("name", key))
+        self.api.post(f"/UserItems/{jid}/UserData", user_data_from_entry(entry, item["Type"]), userId=self.user)
+        for name, path in files.items():
+            if not path.is_file():
+                continue
+            image_type, index = split_image_name(name)
+            mime = MIME_TYPES.get(path.suffix.lstrip(".").lower(), "image/jpeg")
+            suffix = f"/{index}" if index else ""
+            self.api.request("POST", f"/Items/{jid}/Images/{image_type}{suffix}",
+                             body=base64.b64encode(path.read_bytes()), content_type=mime)
+        return True
+
+    def rename_entry(self, old: str, new: str) -> None:
+        """An item got other IDs (identified later): its entry and art follow."""
+        saved = self.state["items"]
+        if old in saved and new not in saved:
+            saved[new] = saved.pop(old)
+            if self.art_dir(old).is_dir() and not self.art_dir(new).exists():
+                self.art_dir(new).parent.mkdir(parents=True, exist_ok=True)
+                self.art_dir(old).rename(self.art_dir(new))
+        for members in self.state["collections"].values():
+            if old in members:
+                members[members.index(old)] = new
+
+    def art_dir(self, key: str) -> Path:
+        kind, _, rest = key.partition(":")
+        return self.mirror / "art" / kind / rest
+
+    def export_art(self, item: dict, key: str, entry: dict) -> None:
+        jid = item["Id"]
+        names = image_names(item)
+        tags = self.tags.setdefault(jid, {})
+        art = dict(entry.get("art", {}))
+        directory = self.art_dir(key)
+        for name, (image_type, index, tag) in names.items():
+            have = [f for f in art if f.rsplit(".", 1)[0] == name]
+            if tags.get(name) == tag and have and (directory / have[0]).is_file():
+                continue
+            try:
+                data, mime = self.api.request("GET", f"/Items/{jid}/Images/{image_type}/{index}", raw=True)
+            except urllib.error.HTTPError as e:
+                log.warning("%s: %s image unavailable (%s)", key, name, e.code)
+                continue
+            file_name = f"{name}.{IMAGE_EXTENSIONS.get(mime, 'jpg')}"
+            for old in have:
+                if old != file_name:
+                    (directory / old).unlink(missing_ok=True)
+                    art.pop(old, None)
+            write_bytes(directory / file_name, data)
+            art[file_name] = sha1(data)
+            tags[name] = tag
+        for file_name in [f for f in art if f.rsplit(".", 1)[0] not in names]:
+            (directory / file_name).unlink(missing_ok=True)  # Removed in Jellyfin
+            del art[file_name]
+        for name in [n for n in tags if n not in names]:
+            del tags[name]
+        if art:
+            entry["art"] = art
+        else:
+            entry.pop("art", None)
+
+    # Collections
+    def sync_collections(self, items: list[dict]) -> None:
+        saved = self.state["collections"]
+        boxsets = {i["Id"]: i for i in items if i["Type"] == "BoxSet"}
+        by_key = {key: jid for jid, key in self.item_keys.items()}
+        in_library = set(by_key)
+        # Collections deleted in Jellyfin
+        for jid, name in list(self.known["collections"].items()):
+            if jid not in boxsets:
+                saved.pop(name, None)
+                self.state["items"].pop(f"collection:{name}", None)
+                del self.known["collections"][jid]
+        names = {safe_component(b["Name"]): jid for jid, b in boxsets.items()}
+        # Items matched this pass go back into their collections
+        restored_keys = {key for _, key in self.restored}
+        for name, members in saved.items():
+            wanted = [by_key[k] for k in members if k in by_key
+                      and (k in restored_keys or names.get(name) not in self.known["collections"])]
+            if not wanted:
+                continue
+            if name not in names:
+                log.info("Creating the collection %s", name)
+                names[name] = self.api.post("/Collections", name=name, ids=",".join(wanted))["Id"]
+            else:
+                self.api.post(f"/Collections/{names[name]}/Items", ids=",".join(wanted))
+        # What Jellyfin shows
+        for name, jid in names.items():
+            if jid not in boxsets and jid not in self.known["collections"]:
+                continue  # Created just now: listed from the next pass
+            children = self.api.get("/Items", userId=self.user, parentId=jid, fields="ProviderIds,Path")["Items"]
+            present = [self.item_keys[c["Id"]] for c in children if c["Id"] in self.item_keys]
+            saved[name] = merge_members(saved.get(name, []), present, in_library)
+            self.known["collections"][jid] = name
+
+    # Settings
+    def sync_config(self) -> None:
+        for name in CONFIG_FILES:
+            try:
+                write_bytes(self.mirror / "config" / name, (CONFIG_DIR / name).read_bytes())
+            except OSError:
+                pass
+        plugins = DATA_DIR / "plugins"
+        if plugins.is_dir():
+            seen = set()
+            for path in plugins.rglob("*"):
+                if path.is_file():
+                    rel = path.relative_to(plugins)
+                    seen.add(rel)
+                    write_bytes(self.mirror / "plugins" / rel, path.read_bytes())
+            target = self.mirror / "plugins"
+            for path in sorted(target.rglob("*"), reverse=True):
+                rel = path.relative_to(target)
+                if path.is_file() and rel not in seen:
+                    path.unlink()
+                elif path.is_dir() and not any(path.iterdir()):
+                    path.rmdir()
+
+
+# --- run: the loop ---
+
+def wizard_completed() -> bool:
+    try:
+        return "<IsStartupWizardCompleted>true<" in (CONFIG_DIR / "system.xml").read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def restart_for_key() -> None:
+    """Jellyfin doesn't know the key yet (fresh machine, just set up): restart it,
+    the launcher then adds the key while it is stopped."""
+    stamp = LOCAL_DIR / "restarted_at"
+    try:
+        if time.time() - float(stamp.read_text()) < RESTART_EVERY:
+            return
+    except (OSError, ValueError):
+        pass
+    LOCAL_DIR.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(str(time.time()))
+    log.info("Restarting Jellyfin so that it loads the mirror's API key")
+    subprocess.run(["systemctl", "--user", "restart", SERVICE], check=False)
+
+
+def one_pass() -> None:
+    mirror = mirror_dir()
+    if not (mirror / "state.json").is_file():
+        log.info("No %s (Dropbox not synced yet, or `init` never run): waiting", mirror / "state.json")
+        return
+    api = Api(api_key())
+    try:
+        api.get("/System/Info")
+    except urllib.error.HTTPError as e:
+        if e.code == 401 and wizard_completed():
+            restart_for_key()
+        return
+    except OSError:
+        return  # Jellyfin not up (yet)
+    Pass(api, mirror).run()
+
+
+def run() -> None:
+    while True:
+        try:
+            one_pass()
+        except Exception:
+            log.exception("Pass failed")
+        time.sleep(INTERVAL)
+
+
+def init() -> None:
+    path = mirror_dir() / "state.json"
+    if path.exists():
+        print(f"{path} already exists")
+        return
+    write_json(path, empty_state())
+    print(f"Created {path}")
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    commands = {"prepare": prepare, "run": run, "once": one_pass, "init": init}
+    if len(sys.argv) != 2 or sys.argv[1] not in commands:
+        sys.exit(f"Usage: {Path(sys.argv[0]).name} {'|'.join(commands)}")
+    commands[sys.argv[1]]()
+
+
+if __name__ == "__main__":
+    main()

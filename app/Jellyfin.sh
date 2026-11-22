@@ -12,6 +12,11 @@ else
   exit 1
 fi
 
+# Before Jellyfin starts: its mirror's API key, and on a fresh machine its
+# settings from Dropbox (config/jellyfin/jellyfin_mirror.py). Never blocks it.
+/usr/local/bin/x86-64-setup-jellyfin-mirror prepare ||
+  printf 'Jellyfin mirror: prepare failed, starting Jellyfin anyway\n' >&2
+
 exec podman run --rm --replace \
   --name jellyfin \
   --network=host \

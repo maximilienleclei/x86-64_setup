@@ -1,0 +1,222 @@
+import base64
+import importlib
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from util.testing import fake_build
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+app_services = importlib.import_module("step.nb_setup_app_services")
+
+_spec = importlib.util.spec_from_file_location("jellyfin_mirror", PROJECT_ROOT / "config/jellyfin/jellyfin_mirror.py")
+mirror = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mirror)
+
+LIBRARY = "/media/Animated English Movie"
+SHOWS = "/media/Animated Japanese Series"
+
+
+def movie(jid, name, tmdb=None, path=None, **user_data):
+    return {"Id": jid, "Type": "Movie", "Name": name, "ProviderIds": {"Tmdb": tmdb} if tmdb else {},
+            "Path": path or f"{LIBRARY}/{name}.mkv", "UserData": user_data, "ImageTags": {}}
+
+
+def episode(jid, series_id, season, number, path, end=None, **user_data):
+    return {"Id": jid, "Type": "Episode", "Name": f"E{number}", "SeriesId": series_id, "SeriesName": "Gintama",
+            "ParentIndexNumber": season, "IndexNumber": number, "IndexNumberEnd": end,
+            "Path": path, "UserData": user_data, "ImageTags": {}}
+
+
+class FakeJellyfin:
+    """The few API calls the mirror makes, over in-memory items."""
+
+    def __init__(self, items, boxsets=None):
+        self.items = {i["Id"]: i for i in items}
+        self.boxsets = boxsets or {}  # Collection id -> member ids
+        self.images = {}  # (item id, type, index) -> bytes
+        self.posted = []
+
+    def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
+        params = params or {}
+        if method == "GET" and path == "/Users":
+            return [{"Id": "user", "Policy": {"IsAdministrator": True}}]
+        if path == "/Library/VirtualFolders":
+            return [{"Name": "Animated English Movie", "CollectionType": "movies", "Locations": [LIBRARY]},
+                    {"Name": "Animated Japanese Series", "CollectionType": "tvshows", "Locations": [SHOWS]}]
+        if path == "/ScheduledTasks":
+            return [{"Key": "RefreshLibrary", "State": "Idle"}]
+        if method == "GET" and path == "/Items":
+            if "parentId" in params:
+                return {"Items": [self.items[i] for i in self.boxsets[params["parentId"]]]}
+            boxsets = [{"Id": b, "Type": "BoxSet", "Name": b, "UserData": {}, "ImageTags": {}} for b in self.boxsets]
+            return {"Items": list(self.items.values()) + boxsets}
+        if method == "GET" and "/Images/" in path:
+            _, _, jid, _, image_type, index = path.split("/")
+            return self.images[(jid, image_type, int(index))], "image/jpeg"
+        if method == "POST" and path.startswith("/UserItems/"):
+            jid = path.split("/")[2]
+            if jid in self.items:  # Else a collection (only its favourite flag)
+                self.items[jid]["UserData"] = dict(body)
+                self.posted.append(jid)
+            return None
+        if method == "POST" and "/Images/" in path:
+            parts = path.split("/")
+            jid, image_type = parts[2], parts[4]
+            index = int(parts[5]) if len(parts) > 5 else 0
+            self.images[(jid, image_type, index)] = base64.b64decode(body)
+            self.items[jid]["ImageTags"][image_type] = "uploaded"
+            return None
+        if method == "POST" and path == "/Collections":
+            self.boxsets[params["name"]] = params["ids"].split(",")
+            return {"Id": params["name"]}
+        if method == "POST" and path.startswith("/Collections/"):
+            self.boxsets[path.split("/")[2]] += params["ids"].split(",")
+            return None
+        raise AssertionError(f"unexpected call {method} {path}")
+
+    def get(self, path, **params):
+        return self.request("GET", path, params)
+
+    def post(self, path, body=None, **params):
+        return self.request("POST", path, params, body)
+
+
+class MirrorPassTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.mirror_dir = root / "Dropbox/consume/watch/Jellyfin"
+        self.local = root / "app/Jellyfin/mirror"
+        for patch in (mock.patch.object(mirror, "LOCAL_DIR", self.local),
+                      mock.patch.object(mirror, "CONFIG_DIR", root / "app/Jellyfin/.config/jellyfin"),
+                      mock.patch.object(mirror, "DATA_DIR", root / "app/Jellyfin/.local/share/jellyfin")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        mirror.write_json(self.mirror_dir / "state.json", mirror.empty_state())
+
+    def run_pass(self, jellyfin):
+        mirror.Pass(jellyfin, self.mirror_dir).run()
+        return json.loads((self.mirror_dir / "state.json").read_text())
+
+    def test_what_jellyfin_shows_is_mirrored_by_ids_with_its_art(self):
+        jellyfin = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True, PlayCount=2)],
+                                boxsets={"Toy Story Collection": ["a"]})
+        jellyfin.items["a"]["ImageTags"] = {"Primary": "t1"}
+        jellyfin.images[("a", "Primary", 0)] = b"poster"
+
+        state = self.run_pass(jellyfin)
+
+        entry = state["items"]["movie:tmdb=862"]
+        self.assertTrue(entry["played"])
+        self.assertEqual(entry["play_count"], 2)
+        self.assertEqual(entry["path"], "Animated English Movie/Toy Story.mkv")
+        self.assertEqual((self.mirror_dir / "art/movie/tmdb=862/Primary.jpg").read_bytes(), b"poster")
+        self.assertEqual(state["collections"], {"Toy Story Collection": ["movie:tmdb=862"]})
+        self.assertEqual(jellyfin.posted, [])  # Nothing saved for it yet: nothing restored
+
+    def test_a_fresh_jellyfin_gets_the_saved_state_back_even_under_another_file_name(self):
+        old = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True, PlaybackPositionTicks=5)],
+                           boxsets={"Toy Story Collection": ["a"]})
+        old.items["a"]["ImageTags"] = {"Primary": "t1"}
+        old.images[("a", "Primary", 0)] = b"poster"
+        self.run_pass(old)
+
+        # Another machine: empty bookkeeping, the film downloaded again under another name
+        for name in ("known.json", "image_tags.json"):
+            (self.local / name).unlink()
+        new = FakeJellyfin([movie("b", "Toy Story (1995) 1080p", tmdb="862")])
+        self.run_pass(new)
+
+        self.assertTrue(new.items["b"]["UserData"]["Played"])
+        self.assertEqual(new.items["b"]["UserData"]["PlaybackPositionTicks"], 5)
+        self.assertEqual(new.images[("b", "Primary", 0)], b"poster")
+        self.assertEqual(new.boxsets["Toy Story Collection"], ["b"])
+        # The pass after: what it shows now is what was saved
+        state = self.run_pass(new)
+        self.assertTrue(state["items"]["movie:tmdb=862"]["played"])
+
+    def test_media_missing_from_the_disk_keeps_its_entry_and_collection_place(self):
+        jellyfin = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True),
+                                 movie("c", "Toy Story 2", tmdb="863")],
+                                boxsets={"Toy Story Collection": ["a", "c"]})
+        self.run_pass(jellyfin)
+
+        del jellyfin.items["a"]
+        jellyfin.boxsets["Toy Story Collection"] = ["c"]
+        state = self.run_pass(jellyfin)
+
+        self.assertTrue(state["items"]["movie:tmdb=862"]["played"])
+        self.assertEqual(state["collections"]["Toy Story Collection"], ["movie:tmdb=862", "movie:tmdb=863"])
+
+    def test_two_files_of_one_episode_keep_their_own_state(self):
+        series = {"Id": "s", "Type": "Series", "Name": "Gintama", "ProviderIds": {"Tvdb": "79895"},
+                  "Path": f"{SHOWS}/Gintama", "UserData": {}, "ImageTags": {}}
+        jellyfin = FakeJellyfin([
+            series,
+            episode("e1", "s", 1, 1, f"{SHOWS}/Gintama/S01E01.mkv", PlaybackPositionTicks=381),
+            episode("e2", "s", 1, 1, f"{SHOWS}/Gintama/S01E01-E02.mkv", end=2),
+            episode("e3", "s", 1, 1, f"{SHOWS}/Gintama/S01E01 (copy).mkv"),
+        ])
+
+        state = self.run_pass(jellyfin)
+
+        self.assertEqual(state["items"]["series:tvdb=79895/S01E01"]["position"], 381)
+        self.assertNotIn("position", state["items"]["series:tvdb=79895/S01E01-E02"])
+        self.assertNotIn("position", state["items"]["path:Animated Japanese Series/Gintama/S01E01 (copy).mkv"])
+        self.assertEqual(jellyfin.posted, [])  # None got another one's state
+
+    def test_a_new_item_waits_for_its_art_to_arrive_through_dropbox(self):
+        old = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True)])
+        old.items["a"]["ImageTags"] = {"Primary": "t1"}
+        old.images[("a", "Primary", 0)] = b"poster"
+        self.run_pass(old)
+        (self.mirror_dir / "art/movie/tmdb=862/Primary.jpg").unlink()  # Not synced yet
+        for name in ("known.json", "image_tags.json"):
+            (self.local / name).unlink()
+
+        new = FakeJellyfin([movie("b", "Toy Story", tmdb="862")])
+        state = self.run_pass(new)
+
+        self.assertEqual(new.posted, [])
+        self.assertIn("Primary.jpg", state["items"]["movie:tmdb=862"]["art"])  # Not overwritten meanwhile
+
+
+class MirrorKeyTests(unittest.TestCase):
+    def test_an_entry_is_found_by_any_of_its_ids_or_its_path(self):
+        index = mirror.Index({"movie:tmdb=862": {"type": "Movie", "ids": {"Tmdb": "862", "Imdb": "tt0114709"},
+                                                 "path": "Movies/Toy Story.mkv"}})
+
+        self.assertEqual(index.resolve(["movie:imdb=tt0114709"]), ["movie:tmdb=862"])
+        self.assertEqual(index.resolve(["path:Movies/Toy Story.mkv"]), ["movie:tmdb=862"])
+
+    def test_collection_members_not_in_the_library_are_kept(self):
+        self.assertEqual(mirror.merge_members(["a", "b", "gone"], ["a"], {"a", "b"}), ["a", "gone"])
+
+
+class JellyfinMirrorSetupTests(unittest.TestCase):
+    def test_the_mirror_is_installed_and_runs_with_jellyfin(self):
+        with fake_build() as build:
+            app_services.setup_jellyfin("max")
+
+            script = build.path("/usr/local/bin/x86-64-setup-jellyfin-mirror")
+            self.assertEqual(script.read_text(), (PROJECT_ROOT / "config/jellyfin/jellyfin_mirror.py").read_text())
+            self.assertTrue(script.stat().st_mode & 0o111)
+            unit = build.home() / ".config/systemd/user/jellyfin-mirror.service"
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-jellyfin-mirror run", unit.read_text())
+            self.assertIn("PartOf=jellyfin.service", unit.read_text())
+            link = build.home() / ".config/systemd/user/jellyfin.service.wants/jellyfin-mirror.service"
+            self.assertEqual(str(link.readlink()), "../jellyfin-mirror.service")
+
+    def test_the_launcher_prepares_jellyfin_before_starting_it(self):
+        launcher = (PROJECT_ROOT / "app/Jellyfin.sh").read_text()
+
+        self.assertLess(launcher.index("x86-64-setup-jellyfin-mirror prepare"), launcher.index("exec podman run"))
+
+
+if __name__ == "__main__":
+    unittest.main()

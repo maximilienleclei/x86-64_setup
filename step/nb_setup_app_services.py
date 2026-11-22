@@ -6,6 +6,7 @@ from util.shell import (
     HostName,
     build_path,
     chroot,
+    copy_project_file,
     enable_unit,
     remove_path,
     user_home,
@@ -185,5 +186,29 @@ WantedBy=default.target
     write_file(service_path, service_content)
 
     enable_unit(home / ".config/systemd/user", "default.target", "jellyfin.service")
+
+    # Its watch history, collections, art and settings as plain files in Dropbox
+    # (config/jellyfin/jellyfin_mirror.py; the launcher runs its `prepare` first)
+    copy_project_file(
+        "config/jellyfin/jellyfin_mirror.py",
+        build_path("/usr/local/bin/x86-64-setup-jellyfin-mirror"),
+        mode=0o755,
+    )
+    mirror_content = """[Unit]
+Description=Mirror Jellyfin's state into Dropbox
+After=jellyfin.service
+PartOf=jellyfin.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/x86-64-setup-jellyfin-mirror run
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=jellyfin.service
+"""
+    write_file(home / ".config/systemd/user/jellyfin-mirror.service", mirror_content)
+    enable_unit(home / ".config/systemd/user", "jellyfin.service", "jellyfin-mirror.service")
 
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
