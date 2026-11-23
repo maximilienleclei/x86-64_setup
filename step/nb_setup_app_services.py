@@ -212,3 +212,19 @@ WantedBy=jellyfin.service
     enable_unit(home / ".config/systemd/user", "jellyfin.service", "jellyfin-mirror.service")
 
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
+
+
+def setup_syncthing(username: str) -> None:
+    """Run Syncthing as a sandboxed user service (desktop only, see the unit)."""
+    copy_project_file(
+        "config/syncthing/x86-64-setup-syncthing.service",
+        build_path("/etc/systemd/user/x86-64-setup-syncthing.service"),
+    )
+    enable_unit(
+        build_path("/etc/systemd/user"),
+        "default.target",
+        "x86-64-setup-syncthing.service",
+    )
+    # Its keys, device ID and folder list: ~/app is kept across reboots.
+    (user_home(username) / "app/Syncthing").mkdir(parents=True, exist_ok=True)
+    chroot(f"chown {username}:{username} /home/{username}/app/Syncthing")

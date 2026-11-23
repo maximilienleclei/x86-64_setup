@@ -23,6 +23,7 @@ extra = [
     "forticlient-vpn", # FortiClient VPN-only client (AUR)
     "gtk2", # FortiClient's legacy GTK2 tray component
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
+    "syncthing", # RetroArch saves, states and content with the Android phones
     "vulkan-headers", # llama.cpp Vulkan build
     "vulkan-icd-loader",
     "shaderc", # glslc for llama.cpp shaders

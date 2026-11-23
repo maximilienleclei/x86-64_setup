@@ -1,0 +1,33 @@
+# Syncthing between this desktop and the Android phones: RetroArch saves and
+# states both ways, the Dropbox content folder (small games/ROMs) to the
+# phones. Dropbox carries the changes on to the other hosts, so only one host
+# runs Syncthing: two sync tools writing the same files make conflict copies.
+#
+# Syncthing listens on the network, so it sees only its own home and the
+# three shared folders: the rest of the home (Dropbox's login, secrets/) is an
+# empty read-only tmpfs inside the service.
+[Unit]
+Description=Syncthing (RetroArch saves, states and content with the phones)
+Documentation=man:syncthing(1)
+After=network-online.target
+
+[Service]
+# No ~/Sync default folder: the shared folders are added by hand.
+Environment=STNODEFAULTFOLDER=1
+ExecStart=/usr/bin/syncthing serve --no-browser --no-restart --home=%h/app/Syncthing
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=3 4
+RestartForceExitStatus=3 4
+
+TemporaryFileSystem=%h:ro
+BindPaths=%h/app/Syncthing
+BindPaths=-%h/cloud/Dropbox/consume/play/digital/self/RetroArch/saves
+BindPaths=-%h/cloud/Dropbox/consume/play/digital/self/RetroArch/states
+BindPaths=-%h/cloud/Dropbox/consume/play/digital/content
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

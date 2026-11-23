@@ -56,3 +56,4 @@ def n_setup_apps(
 
     if hostname == "desktop":
         services.setup_jellyfin(username)
+        services.setup_syncthing(username)
