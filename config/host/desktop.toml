@@ -24,6 +24,7 @@ extra = [
     "gtk2", # FortiClient's legacy GTK2 tray component
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "syncthing", # RetroArch saves, states and content with the Android phones
+    "syncthingtray", # Tray icon of Syncthing: the phones connected and synced
     "vulkan-headers", # llama.cpp Vulkan build
     "vulkan-icd-loader",
     "shaderc", # glslc for llama.cpp shaders

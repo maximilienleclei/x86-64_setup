@@ -215,16 +215,18 @@ WantedBy=jellyfin.service
 
 
 def setup_syncthing(username: str) -> None:
-    """Run Syncthing as a sandboxed user service (desktop only, see the unit)."""
-    copy_project_file(
-        "config/syncthing/x86-64-setup-syncthing.service",
-        build_path("/etc/systemd/user/x86-64-setup-syncthing.service"),
-    )
-    enable_unit(
-        build_path("/etc/systemd/user"),
-        "default.target",
-        "x86-64-setup-syncthing.service",
-    )
-    # Its keys, device ID and folder list: ~/app is kept across reboots.
-    (user_home(username) / "app/Syncthing").mkdir(parents=True, exist_ok=True)
-    chroot(f"chown {username}:{username} /home/{username}/app/Syncthing")
+    """Run Syncthing as a sandboxed user service, with its tray icon (desktop only)."""
+    units = {
+        "x86-64-setup-syncthing.service": "default.target",
+        "x86-64-setup-syncthingtray.service": "graphical-session.target",
+    }
+    for unit, target in units.items():
+        copy_project_file(
+            f"config/syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        )
+        enable_unit(build_path("/etc/systemd/user"), target, unit)
+    # Their keys, device ID, folder list and tray settings: ~/app is kept
+    # across reboots.
+    for app_home in ("Syncthing", "SyncthingTray"):
+        (user_home(username) / f"app/{app_home}").mkdir(parents=True, exist_ok=True)
+        chroot(f"chown {username}:{username} /home/{username}/app/{app_home}")

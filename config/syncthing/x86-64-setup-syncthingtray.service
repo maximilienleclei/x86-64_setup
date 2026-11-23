@@ -1,0 +1,17 @@
+# The tray icon of x86-64-setup-syncthing.service: whether the phones are
+# connected and synced. Its settings (the connection to Syncthing, with its
+# API key) are kept in ~/app/SyncthingTray: the rest of ~/.config is rebuilt
+# at every boot.
+[Unit]
+Description=Syncthing Tray
+After=graphical-session.target x86-64-setup-syncthing.service
+PartOf=graphical-session.target
+
+[Service]
+Environment=XDG_CONFIG_HOME=%h/app/SyncthingTray/.config
+ExecStart=/usr/bin/syncthingtray
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
