@@ -1,0 +1,15 @@
+# Syncthing's devices and folders, and the tray's connection
+# (syncthing_configure.py). Apart from x86-64-setup-syncthing.service, whose
+# sandbox hides the checkout and the tray's settings.
+[Unit]
+Description=Syncthing's devices, folders and tray connection
+Requires=x86-64-setup-syncthing.service
+After=x86-64-setup-syncthing.service
+Before=x86-64-setup-syncthingtray.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-syncthing-configure
+
+[Install]
+WantedBy=default.target

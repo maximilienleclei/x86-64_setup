@@ -1,5 +1,8 @@
 import importlib
+import importlib.util
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from config.hosts import HOSTS
 from tests.test_build_smoke import _built_host
@@ -11,6 +14,75 @@ app_services = importlib.import_module("step.nb_setup_app_services")
 
 _UNIT = "/etc/systemd/user/x86-64-setup-syncthing.service"
 _TRAY_UNIT = "/etc/systemd/user/x86-64-setup-syncthingtray.service"
+
+_SCRIPT = Path(__file__).parents[1] / "config/syncthing/syncthing_configure.py"
+_spec = importlib.util.spec_from_file_location("syncthing_configure", _SCRIPT)
+configure = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(configure)
+
+
+class FakeApi:
+    """Syncthing's configuration, changed by the calls the script makes."""
+
+    def __init__(self, devices=(), folders=()) -> None:
+        self.tables = {
+            "config/devices": list(devices), "config/folders": list(folders),
+        }
+        self.writes = []
+
+    def __call__(self, method, path, body=None):
+        if method == "GET":
+            return self.tables[path]
+        self.writes.append((method, path, body))
+
+
+class SyncthingConfigureTests(unittest.TestCase):
+    def test_fresh_syncthing_gets_devices_and_folders(self) -> None:
+        with TemporaryDirectory() as directory:
+            api = FakeApi()
+            folders = {
+                "a#b": (Path(directory), "sendonly"),
+                "gone": (Path(directory) / "gone", "sendreceive"),
+            }
+            configure.apply_devices(api, {"phone": "ID1"})
+            configure.apply_folders(api, {"phone": "ID1"}, folders)
+
+        self.assertEqual(api.writes, [
+            ("POST", "config/devices", {"deviceID": "ID1", "name": "phone"}),
+            ("POST", "config/folders", {
+                "id": "a#b", "label": "a#b", "path": directory,
+                "type": "sendonly", "devices": [{"deviceID": "ID1"}],
+            }),
+        ])
+
+    def test_existing_setup_is_left_alone_except_for_what_is_missing(self) -> None:
+        own = {"deviceID": "SELF", "introducedBy": ""}
+        api = FakeApi(
+            [{"deviceID": "ID1", "name": "old"}, {"deviceID": "X", "name": "x"}],
+            [{"id": "a#b", "devices": [own]}],
+        )
+        folders = {"a#b": (Path("/nowhere"), "sendonly")}
+        configure.apply_devices(api, {"phone": "ID1"})
+        configure.apply_folders(api, {"phone": "ID1"}, folders)
+
+        self.assertEqual(api.writes, [
+            ("PATCH", "config/devices/ID1", {"name": "phone"}),
+            ("PATCH", "config/folders/a%23b", {"devices": [own, {"deviceID": "ID1"}]}),
+        ])
+
+    def test_tray_connection_is_private_and_kept(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "tray/syncthingtray.ini"
+            configure.write_tray_connection(path, "http://x", "KEY")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.write_text("KEY and the user's settings")
+            configure.write_tray_connection(path, "http://x", "KEY")
+            self.assertIn("user's settings", path.read_text())
+
+    def test_every_configured_folder_is_bound_into_the_sandbox(self) -> None:
+        unit = (_SCRIPT.parent / "x86-64-setup-syncthing.service").read_text()
+        for path, _ in configure.FOLDERS.values():
+            self.assertIn(f"=-%h/{path.relative_to(configure.HOME)}\n", unit)
 
 
 class SyncthingTests(unittest.TestCase):
@@ -31,6 +103,9 @@ class SyncthingTests(unittest.TestCase):
                 str(link.readlink()), "../x86-64-setup-syncthing.service"
             )
             self.assertTrue((build.home() / "app/Syncthing").is_dir())
+            self.assertTrue(
+                build.path("/usr/local/bin/x86-64-setup-syncthing-configure").is_file()
+            )
             self.assertIn(
                 "chown max:max /home/max/app/Syncthing", build.chroot_commands
             )

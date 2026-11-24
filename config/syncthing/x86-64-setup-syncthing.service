@@ -13,7 +13,7 @@ Documentation=man:syncthing(1)
 After=network-online.target
 
 [Service]
-# No ~/Sync default folder: the shared folders are added by hand.
+# No ~/Sync default folder: syncthing_configure.py adds the shared folders.
 Environment=STNODEFAULTFOLDER=1
 ExecStart=/usr/bin/syncthing serve --no-browser --no-restart --home=%h/app/Syncthing
 Restart=on-failure

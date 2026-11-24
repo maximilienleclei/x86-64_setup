@@ -218,6 +218,7 @@ def setup_syncthing(username: str) -> None:
     """Run Syncthing as a sandboxed user service, with its tray icon (desktop only)."""
     units = {
         "x86-64-setup-syncthing.service": "default.target",
+        "x86-64-setup-syncthing-configure.service": "default.target",
         "x86-64-setup-syncthingtray.service": "graphical-session.target",
     }
     for unit, target in units.items():
@@ -225,6 +226,11 @@ def setup_syncthing(username: str) -> None:
             f"config/syncthing/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
         enable_unit(build_path("/etc/systemd/user"), target, unit)
+    copy_project_file(
+        "config/syncthing/syncthing_configure.py",
+        build_path("/usr/local/bin/x86-64-setup-syncthing-configure"),
+        mode=0o755,
+    )
     # Their keys, device ID, folder list and tray settings: ~/app is kept
     # across reboots.
     for app_home in ("Syncthing", "SyncthingTray"):
