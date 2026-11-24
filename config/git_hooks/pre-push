@@ -1,0 +1,11 @@
+#!/bin/bash
+# Git only runs executable hooks, and Proton Drive keeps no executable bit: a
+# repository there sets core.hooksPath to this folder on the system image, and
+# this runs its own hook. A missing hook refuses the push.
+set -euo pipefail
+hook="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-push"
+if [ ! -f "$hook" ]; then
+    echo "pre-push: $hook is missing; nothing was pushed." >&2
+    exit 1
+fi
+exec bash "$hook" "$@"

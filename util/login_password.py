@@ -73,8 +73,8 @@ def read_synced_hash() -> str | None:
     for path in SYNCED_HASH_PATHS:
         try:
             text = path.read_text().strip()
-        except FileNotFoundError:
-            continue
+        except (FileNotFoundError, PermissionError):
+            continue  # Root cannot read Proton Drive: build.sh copies secrets/ along
         if is_valid_hash(text):
             logger.info("Login password: hash from %s", path)
             return text

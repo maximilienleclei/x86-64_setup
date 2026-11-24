@@ -1,0 +1,65 @@
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "build.sh"
+
+
+@unittest.skipIf(os.geteuid() == 0, "build.sh refuses to run as root")
+class BuildScriptTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.checkout, self.bin = root / "a checkout", root / "bin"
+        self.checkout.mkdir()
+        self.bin.mkdir()
+        shutil.copy(SCRIPT, self.checkout)
+        # Stands in for sudo: the same command, without becoming root.
+        (self.bin / "sudo").write_text('#!/bin/bash\nexec "$@"\n')
+        (self.bin / "sudo").chmod(0o755)
+        (self.checkout / ".gitignore").write_text("secrets/\nprivate/\n")
+        for folder in ("secrets", "private"):
+            (self.checkout / folder).mkdir()
+            (self.checkout / folder / "file").write_text("old")
+        subprocess.run(["git", "init", "-q", self.checkout], check=True)
+
+    def run_script(self, *arguments: str, tool: str = "") -> subprocess.CompletedProcess:
+        for name in ("build.py", "change_password.py"):
+            (self.checkout / name).write_text(tool)
+        return subprocess.run(
+            ["bash", self.checkout / "build.sh", *arguments],
+            env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"},
+            capture_output=True, text=True,
+        )
+
+    def test_runs_a_private_copy_without_what_git_ignores(self) -> None:
+        result = self.run_script("update", tool=(
+            "import os, sys\n"
+            "print(os.getcwd(), sys.argv[1:], os.path.exists('private'))\n"
+            "print(oct(os.stat('..').st_mode & 0o777))\n"
+        ))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("/var/tmp/x86-64-setup-checkout.", result.stdout)
+        self.assertIn("['update'] False", result.stdout)
+        self.assertIn("0o700", result.stdout)
+        self.assertFalse(Path(result.stdout.split()[0]).exists())
+
+    def test_changed_secrets_come_back_even_after_a_failure(self) -> None:
+        result = self.run_script("change-password", tool=(
+            "open('secrets/file', 'w').write('new')\nraise SystemExit(3)\n"
+        ))
+        self.assertEqual(result.returncode, 3)
+        self.assertEqual((self.checkout / "secrets/file").read_text(), "new")
+
+    def test_never_installs(self) -> None:
+        result = self.run_script("install", tool="open('/dev/stdout','w').write('RAN')")
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("RAN", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

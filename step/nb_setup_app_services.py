@@ -248,6 +248,11 @@ def setup_proton_drive() -> None:
         "config/proton_drive/10-x86-64-setup.conf",
         build_path("/etc/systemd/user/proton-drive.service.d/10-x86-64-setup.conf"),
     )
+    copy_project_file(
+        "config/git_hooks/pre-push",
+        build_path("/usr/local/lib/x86-64-setup/git-hooks/pre-push"),
+        mode=0o755,
+    )
     # The unit is the package's own, hence no enable_unit (its link would
     # point into /etc).
     wants = build_path(
