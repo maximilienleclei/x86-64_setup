@@ -40,6 +40,9 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertIn(
                 'ExecStart=\nExecStart=/usr/bin/pdfs daemon "%h/cloud/Proton Drive"\n', dropin
             )
+            # "-": a folder that is mounted or not empty stays, without failing.
+            for step in ("ExecStartPre", "ExecStopPost"):
+                self.assertIn(f'{step}=-/usr/bin/rmdir "%h/cloud/Proton Drive"\n', dropin)
             link = build.path(
                 "/etc/systemd/user/graphical-session.target.wants/proton-drive.service"
             )
