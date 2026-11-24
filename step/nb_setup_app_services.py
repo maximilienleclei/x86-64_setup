@@ -196,8 +196,9 @@ WantedBy=default.target
     )
     mirror_content = """[Unit]
 Description=Mirror Jellyfin's state into Dropbox
-After=jellyfin.service
+After=jellyfin.service x86-64-setup-proton-drive-ready.service
 PartOf=jellyfin.service
+BindsTo=x86-64-setup-proton-drive-ready.service
 
 [Service]
 Type=simple
@@ -214,11 +215,14 @@ WantedBy=jellyfin.service
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
 
 
+_PROTON_DRIVE_READY = "x86-64-setup-proton-drive-ready.service"
+
+
 def setup_syncthing(username: str) -> None:
     """Run Syncthing as a sandboxed user service, with its tray icon (desktop only)."""
     units = {
-        "x86-64-setup-syncthing.service": "default.target",
-        "x86-64-setup-syncthing-configure.service": "default.target",
+        "x86-64-setup-syncthing.service": _PROTON_DRIVE_READY,
+        "x86-64-setup-syncthing-configure.service": _PROTON_DRIVE_READY,
         "x86-64-setup-syncthingtray.service": "graphical-session.target",
     }
     for unit, target in units.items():
@@ -252,6 +256,13 @@ def setup_proton_drive() -> None:
         "config/git_hooks/pre-push",
         build_path("/usr/local/lib/x86-64-setup/git-hooks/pre-push"),
         mode=0o755,
+    )
+    copy_project_file(
+        f"config/proton_drive/{_PROTON_DRIVE_READY}",
+        build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
+    )
+    enable_unit(
+        build_path("/etc/systemd/user"), "graphical-session.target", _PROTON_DRIVE_READY
     )
     # The unit is the package's own, hence no enable_unit (its link would
     # point into /etc).

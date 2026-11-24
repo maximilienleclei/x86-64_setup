@@ -12,4 +12,4 @@ Type=oneshot
 ExecStart=/usr/local/bin/x86-64-setup-syncthing-configure
 
 [Install]
-WantedBy=default.target
+WantedBy=x86-64-setup-proton-drive-ready.service

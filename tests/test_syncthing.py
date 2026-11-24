@@ -96,7 +96,7 @@ class SyncthingTests(unittest.TestCase):
             # The rest of the home stays out of a network-facing service.
             self.assertIn("TemporaryFileSystem=%h:ro", unit)
             link = build.path(
-                "/etc/systemd/user/default.target.wants/"
+                "/etc/systemd/user/x86-64-setup-proton-drive-ready.service.wants/"
                 "x86-64-setup-syncthing.service"
             )
             self.assertEqual(

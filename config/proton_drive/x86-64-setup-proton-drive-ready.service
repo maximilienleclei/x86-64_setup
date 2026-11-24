@@ -1,0 +1,16 @@
+# Done once Proton Drive is mounted: services that use its folders start after
+# it. It never gives up (a first sign-in can take any time), and goes down with
+# the mount's service, taking them along.
+[Unit]
+Description=Proton Drive is mounted
+BindsTo=proton-drive.service
+After=proton-drive.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=infinity
+ExecStart=/usr/bin/bash -c 'until mountpoint -q "$HOME/cloud/Proton Drive"; do sleep 2; done'
+
+[Install]
+WantedBy=graphical-session.target

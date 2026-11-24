@@ -10,7 +10,9 @@
 [Unit]
 Description=Syncthing (RetroArch saves, states and content with the phones)
 Documentation=man:syncthing(1)
-After=network-online.target
+After=network-online.target x86-64-setup-proton-drive-ready.service
+# Its sandbox binds the folders at its start: a mount made later stays unseen.
+BindsTo=x86-64-setup-proton-drive-ready.service
 
 [Service]
 # No ~/Sync default folder: syncthing_configure.py adds the shared folders.
@@ -31,4 +33,4 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 
 [Install]
-WantedBy=default.target
+WantedBy=x86-64-setup-proton-drive-ready.service
