@@ -12,6 +12,14 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 # display. The local primary display is the AOC on DP-1.
 apollo_output_name = "2"
 
+# Proton Drive client: settings, sync state, and the files waiting to upload
+# (they may be the only copy). Removing a line deletes its data at the next boot.
+persisting_dirs = [
+    "~/.cache/proton-drive-linux",
+    "~/.config/proton-drive-linux",
+    "~/.local/state/proton-drive-linux",
+]
+
 [packages]
 core = [
     "amd-ucode",
@@ -29,6 +37,7 @@ extra = [
     "vulkan-icd-loader",
     "shaderc", # glslc for llama.cpp shaders
     "vulkan-radeon", # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
+    "proton-drive-for-linux", # Pinned: package/proton-drive-for-linux
 ]
 
 [[volume_storage]]

@@ -8,6 +8,14 @@ gpu_env_vars = """\
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
 
+# Proton Drive client: settings, sync state, and the files waiting to upload
+# (they may be the only copy). Removing a line deletes its data at the next boot.
+persisting_dirs = [
+    "~/.cache/proton-drive-linux",
+    "~/.config/proton-drive-linux",
+    "~/.local/state/proton-drive-linux",
+]
+
 [packages]
 core = [
     "amd-ucode",
@@ -27,4 +35,5 @@ extra = [
     "cuda", # Build llama.cpp for the RTX laptop GPU
     "nvidia-settings",
     "vulkan-radeon", # Radeon 610M iGPU Vulkan driver
+    "proton-drive-for-linux", # Pinned: package/proton-drive-for-linux
 ]

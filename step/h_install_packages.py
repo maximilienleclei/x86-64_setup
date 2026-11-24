@@ -9,6 +9,7 @@ from util.shell import (
 from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 from step.hb_aur_cache import install_with_cache
+from step.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
 
 
 logger = logging.getLogger(__name__)
@@ -119,13 +120,19 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
         f"/home/{username}/.local/state"
     )
     azahar_requested = any(p in AZAHAR_PACKAGES for p in extra_packages)
-    if azahar_requested:
+    proton_drive_requested = PROTON_DRIVE_PACKAGE in extra_packages
+    if azahar_requested or proton_drive_requested:
         _install_azahar_build_toolchain()
-    other_packages = [p for p in extra_packages if p not in AZAHAR_PACKAGES]
+    other_packages = [
+        p for p in extra_packages
+        if p not in AZAHAR_PACKAGES and p != PROTON_DRIVE_PACKAGE
+    ]
     if other_packages:
         _paru_install(other_packages, username)
     if azahar_requested:
         install_azahar(username, _paru_install)
+    if proton_drive_requested:
+        install_proton_drive(username)
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
     _install_patched_packages(username)

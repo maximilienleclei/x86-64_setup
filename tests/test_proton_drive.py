@@ -1,0 +1,85 @@
+import importlib
+import unittest
+from unittest.mock import patch
+
+from config.hosts import HOSTS, PROTON_DRIVE_HOSTS
+from config.loader import load_config
+from util.testing import fake_build
+
+app_services = importlib.import_module("step.nb_setup_app_services")
+install_packages = importlib.import_module("step.h_install_packages")
+proton_drive = importlib.import_module("step.hc_proton_drive")
+
+
+class ProtonDriveTests(unittest.TestCase):
+    def test_package_and_state_are_only_on_its_hosts(self) -> None:
+        for host in HOSTS:
+            with fake_build():
+                config = load_config(host)
+            expected = host in PROTON_DRIVE_HOSTS
+            with self.subTest(host=host):
+                self.assertEqual(
+                    proton_drive.PROTON_DRIVE_PACKAGE in config.packages.extra, expected
+                )
+                for parent in (".cache", ".config", ".local/state"):
+                    self.assertEqual(
+                        f"~/{parent}/proton-drive-linux" in config.persisting_dirs,
+                        expected,
+                    )
+
+    def test_service_mounts_at_the_chosen_folder(self) -> None:
+        with fake_build() as build:
+            app_services.setup_proton_drive()
+
+            dropin = build.read(
+                "/etc/systemd/user/proton-drive.service.d/10-x86-64-setup.conf"
+            )
+            # An empty ExecStart= first, else the packaged one runs too.
+            self.assertIn(
+                'ExecStart=\nExecStart=/usr/bin/pdfs daemon "%h/Proton Drive"\n', dropin
+            )
+            link = build.path(
+                "/etc/systemd/user/graphical-session.target.wants/proton-drive.service"
+            )
+            self.assertEqual(
+                str(link.readlink()), "/usr/lib/systemd/user/proton-drive.service"
+            )
+
+    def _install(self, cached: bool) -> str:
+        with fake_build() as build:
+            archive = (
+                "/home/max/.cache/paru/clone/x86-64-setup-proton-drive-for-linux/"
+                f"proton-drive-for-linux-{proton_drive._pinned_version()}"
+                "-x86_64.pkg.tar.zst"
+            )
+            if cached:
+                build.path(archive).parent.mkdir(parents=True)
+                build.path(archive).write_text("package")
+            proton_drive.install_proton_drive("max")
+            self.assertIn(f"pacman -U --noconfirm {archive}", build.chroot_commands)
+            return "\n".join(map(str, build.commands))
+
+    def test_compiles_only_when_not_cached(self) -> None:
+        self.assertIn("makepkg", self._install(cached=False))
+        self.assertNotIn("makepkg", self._install(cached=True))
+
+    def test_never_installed_from_the_aur(self) -> None:
+        with (
+            fake_build(),
+            patch.object(install_packages, "_paru_install") as paru,
+            patch.object(install_packages, "install_proton_drive") as install,
+            patch.object(install_packages, "_install_supported_protonvpn_stack"),
+            patch.object(
+                install_packages, "_install_qca_openssl_compatibility_package"
+            ),
+            patch.object(install_packages, "_install_patched_packages"),
+        ):
+            install_packages.h_install_packages(
+                ["foo", proton_drive.PROTON_DRIVE_PACKAGE], "max"
+            )
+        paru.assert_called_once_with(["foo"], "max")
+        install.assert_called_once_with("max")
+
+
+if __name__ == "__main__":
+    unittest.main()

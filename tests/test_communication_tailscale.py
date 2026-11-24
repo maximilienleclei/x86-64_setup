@@ -46,7 +46,9 @@ class CommunicationTailscaleTests(unittest.TestCase):
             with (self.project_root / f"config/host/{hostname}.toml").open("rb") as stream:
                 host_config = tomllib.load(stream)
 
-            self.assertNotIn("persisting_dirs", host_config, hostname)
+            self.assertNotIn(
+                "/var/lib/tailscale", host_config.get("persisting_dirs", []), hostname
+            )
 
     def test_tailscale_systray_is_installed_for_graphical_hosts(self) -> None:
         with TemporaryDirectory() as temporary:

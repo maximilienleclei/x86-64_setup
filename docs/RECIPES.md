@@ -174,6 +174,12 @@ Emulators are different: they live in the ordered lists in
 where their hardware requirement fits; inserting in the middle shifts what
 weaker hosts install.
 
+`proton-drive-for-linux` is pinned instead of following the AUR: to update
+it, read the upstream changelog, then change `pkgver` and `sha256sums` in
+`package/proton-drive-for-linux/PKGBUILD` (`step/hc_proton_drive.py`). Its
+database cannot be downgraded. Check `pdfs sync queue` before removing it: its
+persisted directories may hold files that are not uploaded yet.
+
 ## Add a sandboxed app
 
 Example: an app "Foo" from the package `foo-bin` whose binary is

@@ -236,3 +236,23 @@ def setup_syncthing(username: str) -> None:
     for app_home in ("Syncthing", "SyncthingTray"):
         (user_home(username) / f"app/{app_home}").mkdir(parents=True, exist_ok=True)
         chroot(f"chown {username}:{username} /home/{username}/app/{app_home}")
+
+
+def setup_proton_drive() -> None:
+    """Mount Proton Drive at ~/Proton Drive in the desktop session.
+
+    Not sandboxed: a FUSE mount made in a private namespace would be invisible
+    to every other program.
+    """
+    copy_project_file(
+        "config/proton_drive/10-x86-64-setup.conf",
+        build_path("/etc/systemd/user/proton-drive.service.d/10-x86-64-setup.conf"),
+    )
+    # The unit is the package's own, hence no enable_unit (its link would
+    # point into /etc).
+    wants = build_path(
+        "/etc/systemd/user/graphical-session.target.wants/proton-drive.service"
+    )
+    wants.parent.mkdir(parents=True, exist_ok=True)
+    remove_path(wants)
+    wants.symlink_to("/usr/lib/systemd/user/proton-drive.service")
