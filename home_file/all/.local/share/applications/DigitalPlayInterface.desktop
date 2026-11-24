@@ -2,8 +2,8 @@
 Type=Application
 Name=Digital Play Interface
 Comment=Browse, install and play your digital game library
-Exec=/home/max/cloud/Dropbox/produce/x86-64_setup/app/digital_play_interface/run.sh
-Icon=/home/max/cloud/Dropbox/produce/x86-64_setup/app/digital_play_interface/icon.webp
+Exec=/usr/bin/bash "/home/max/cloud/Proton Drive/produce/x86-64_setup/app/digital_play_interface/run.sh"
+Icon=/home/max/cloud/Proton Drive/produce/x86-64_setup/app/digital_play_interface/icon.webp
 Terminal=false
 StartupNotify=false
 Categories=Game;

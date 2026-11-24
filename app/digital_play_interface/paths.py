@@ -9,7 +9,7 @@ from pathlib import Path
 
 HOME = Path.home()
 
-DROPBOX_ROOT = HOME / "cloud/Dropbox"     # The Dropbox folder ("/" in the Dropbox web API)
+DROPBOX_ROOT = HOME / "cloud/Proton Drive"     # The Dropbox folder ("/" in the Dropbox web API)
 
 # --- The play/digital folder in Dropbox (this repo is a subfolder of it) ---
 DIGITAL = DROPBOX_ROOT / "consume/play/digital"
@@ -47,7 +47,7 @@ LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each g
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Dropbox ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
-INTERFACE_DATA = HOME / "cloud/Dropbox/produce/x86-64_setup/app/digital_play_interface/data"
+INTERFACE_DATA = HOME / "cloud/Proton Drive/produce/x86-64_setup/app/digital_play_interface/data"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)

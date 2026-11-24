@@ -44,7 +44,7 @@ done
 # ROM folders are exposed read-only (as for RetroArch), so games can be
 # launched with a content path (e.g. by the Digital Play Interface).
 content_paths=(
-  "/home/max/cloud/Dropbox/consume/play/digital/content"
+  "/home/max/cloud/Proton Drive/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
 )
 content_binds=()

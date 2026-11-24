@@ -7,15 +7,16 @@ set -euo pipefail
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 app_home="/home/max/app/RetroArch"
-retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"
+retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"
 content_paths=(
-  "/home/max/cloud/Dropbox/consume/play/digital/content"
+  "/home/max/cloud/Proton Drive/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
 )
 retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"
 mkdir -p "$app_home"
+sandbox_require_proton_drive "RetroArch"
 
-# Only saves and states are shared through Dropbox; the rest of the
+# Only saves and states are shared through Proton Drive; the rest of the
 # RetroArch config stays in the local app home.
 data_binds=()
 for shared_dir in saves states; do

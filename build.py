@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 
-_DROPBOX_ROOT = Path("/home/max/cloud/Dropbox").resolve()
+_DROPBOX_ROOT = Path("/home/max/cloud/Proton Drive").resolve()
 _USER_RUNTIME_ROOT = Path("/home/max/.cache")
 _ROOT_RUNTIME_ROOT = Path("/var/tmp/x86-64-setup")
 

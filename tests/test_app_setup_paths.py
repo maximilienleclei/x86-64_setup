@@ -138,7 +138,7 @@ class AppSetupPathTests(unittest.TestCase):
         for name in ("Emulator", "RetroArch"):
             content = (self.project_root / f"app/{name}.sh").read_text()
             self.assertIn('"/home/max/mnt/SD_512GB"', content)
-            self.assertIn('"/home/max/cloud/Dropbox/consume/play/digital/content"', content)
+            self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', content)
             self.assertIn('content_binds+=(--ro-bind "$content_path" "$content_path")', content)
             self.assertIn('"${content_binds[@]}"', content)
 
@@ -149,54 +149,6 @@ class AppSetupPathTests(unittest.TestCase):
         for name in ("Emulator.sh", "RetroArch.sh"):
             wrapper = (self.project_root / "app" / name).read_text()
             self.assertIn("/home/max/app/", wrapper)
-
-    def test_retroarch_links_only_saves_and_states_to_dropbox(self) -> None:
-        with TemporaryDirectory() as temporary:
-            home = Path(temporary) / "home/max"
-
-            with patch.object(app_data, "user_home", return_value=home), \
-                    patch.object(app_data, "chroot") as chroot:
-                app_data.setup_retroarch("max")
-
-            local = home / "app/RetroArch/.config/retroarch"
-            target = Path("/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch")
-            self.assertTrue(local.is_dir())
-            self.assertFalse(local.is_symlink())
-            for name in ("saves", "states"):
-                self.assertEqual((local / name).readlink(), target / name)
-                self.assertTrue((home / app_data._RETROARCH_DATA_RELATIVE_PATH / name).is_dir())
-            self.assertEqual(sorted(p.name for p in local.iterdir()), ["saves", "states"])
-            chroot.assert_called_once_with(
-                "chown -R max:max /home/max/app/RetroArch/.config/retroarch"
-            )
-
-    def test_retroarch_migrates_whole_dir_symlink_to_local_config(self) -> None:
-        with TemporaryDirectory() as temporary:
-            home = Path(temporary) / "home/max"
-            local = home / "app/RetroArch/.config/retroarch"
-            shared = home / app_data._RETROARCH_DATA_RELATIVE_PATH
-            (shared / "saves").mkdir(parents=True)
-            (shared / "playlists").mkdir()
-            (shared / "retroarch.cfg").write_text("shared settings")
-            (shared / "playlists/a.lpl").write_text("playlist")
-            (shared / "saves/game.srm").write_text("save")
-            local.parent.mkdir(parents=True)
-            local.symlink_to(
-                Path("/home/max") / app_data._RETROARCH_DATA_RELATIVE_PATH,
-                target_is_directory=True,
-            )
-
-            with patch.object(app_data, "user_home", return_value=home), \
-                    patch.object(app_data, "chroot"):
-                app_data.setup_retroarch("max")
-                app_data.setup_retroarch("max")
-
-            self.assertFalse(local.is_symlink())
-            self.assertEqual((local / "retroarch.cfg").read_text(), "shared settings")
-            self.assertEqual((local / "playlists/a.lpl").read_text(), "playlist")
-            self.assertTrue((local / "saves").is_symlink())
-            self.assertTrue((local / "states").is_symlink())
-            self.assertEqual((shared / "saves/game.srm").read_text(), "save")
 
     def test_retroarch_rejects_unexpected_config_symlink(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -209,31 +161,62 @@ class AppSetupPathTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     app_data.setup_retroarch("max")
 
-    def test_retroarch_merges_local_saves_and_keeps_backup(self) -> None:
-        with TemporaryDirectory() as temporary:
-            home = Path(temporary) / "home/max"
-            local = home / "app/RetroArch/.config/retroarch"
-            shared = home / app_data._RETROARCH_DATA_RELATIVE_PATH
+    def test_retroarch_links_saves_and_states_without_touching_the_mount(self) -> None:
+        for old in (None, "/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"):
+            with self.subTest(old=old), fake_build() as build:
+                local = build.home() / "app/RetroArch/.config/retroarch"
+                local.mkdir(parents=True)
+                if old:
+                    for name in ("saves", "states"):
+                        (local / name).symlink_to(f"{old}/{name}")
+
+                app_data.setup_retroarch("max")
+                app_data.setup_retroarch("max")
+
+                target = Path(
+                    "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"
+                )
+                for name in ("saves", "states"):
+                    self.assertEqual((local / name).readlink(), target / name)
+                # A file below the mount point would keep it from mounting.
+                self.assertFalse((build.home() / "cloud").exists())
+
+    def test_retroarch_keeps_local_saves_aside(self) -> None:
+        with fake_build() as build:
+            local = build.home() / "app/RetroArch/.config/retroarch"
             (local / "saves").mkdir(parents=True)
-            (shared / "saves").mkdir(parents=True)
-            (local / "retroarch.cfg").write_text("local settings")
             (local / "saves/game.srm").write_text("local save")
-            (local / "saves/conflict.srm").write_text("old save")
-            (shared / "saves/conflict.srm").write_text("shared save")
 
-            with patch.object(app_data, "user_home", return_value=home), \
-                    patch.object(app_data, "chroot"):
-                app_data.setup_retroarch("max")
-                app_data.setup_retroarch("max")
+            app_data.setup_retroarch("max")
 
-            self.assertFalse(local.is_symlink())
-            self.assertEqual((local / "retroarch.cfg").read_text(), "local settings")
-            self.assertFalse((shared / "retroarch.cfg").exists())
             self.assertTrue((local / "saves").is_symlink())
-            self.assertEqual((shared / "saves/game.srm").read_text(), "local save")
-            self.assertEqual((shared / "saves/conflict.srm").read_text(), "shared save")
-            backup = local / "saves.local-backup"
-            self.assertEqual((backup / "conflict.srm").read_text(), "old save")
+            kept = local / "saves.local-backup/game.srm"
+            self.assertEqual(kept.read_text(), "local save")
+
+    def test_retroarch_rejects_an_unexpected_saves_link(self) -> None:
+        with fake_build() as build:
+            local = build.home() / "app/RetroArch/.config/retroarch"
+            local.mkdir(parents=True)
+            (local / "saves").symlink_to("/elsewhere")
+            with self.assertRaises(RuntimeError):
+                app_data.setup_retroarch("max")
+
+    def test_qbittorrent_state_link_moves_from_dropbox_to_proton_drive(self) -> None:
+        with fake_build() as build:
+            link = build.home() / "app/qBittorrent/.local/share/qBittorrent/BT_backup"
+            link.parent.mkdir(parents=True)
+            # The relative link older builds made.
+            link.symlink_to("../../../../../cloud/Dropbox/consume/qBittorrent/desktop")
+
+            app_data.setup_qbittorrent("max", "desktop")
+
+            self.assertEqual(
+                str(link.readlink()),
+                "/home/max/cloud/Proton Drive/consume/qBittorrent/desktop",
+            )
+            self.assertFalse((build.home() / "cloud").exists())
+            config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
+            self.assertIn("/home/max/app/qBittorrent", config.read_text())
 
     def test_apollo_config_lives_in_its_persistent_app_home(self) -> None:
         with fake_build() as build:
@@ -267,49 +250,9 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn("marker: existing\n", config)
             self.assertEqual(
                 config.count(
-                    "path: /home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+                    "path: /home/max/cloud/Proton Drive/consume/play/digital/self/Ludusavi"
                 ),
                 2,
-            )
-
-    def test_qbittorrent_state_is_linked_to_its_machine_dropbox_state(self) -> None:
-        with fake_build() as build:
-            home = build.home("max")
-            app_home = home / "app/qBittorrent"
-            # State from before it was linked into Dropbox.
-            existing_config = app_home / ".config/qBittorrent"
-            existing_data = app_home / ".local/share/qBittorrent"
-            existing_config.mkdir(parents=True)
-            (existing_data / "BT_backup").mkdir(parents=True)
-            (existing_config / "legacy.conf").write_text("config")
-            (existing_data / "BT_backup/legacy.fastresume").write_text("data")
-
-            app_data.setup_qbittorrent("max", "desktop")
-
-            dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
-            self.assertFalse((app_home / ".config/qBittorrent").is_symlink())
-            self.assertEqual(
-                (app_home / ".config/qBittorrent/legacy.conf").read_text(),
-                "config",
-            )
-            self.assertEqual(
-                (
-                    app_home
-                    / ".local/share/qBittorrent/BT_backup/legacy.fastresume"
-                ).read_text(),
-                "data",
-            )
-            self.assertTrue(
-                (app_home / ".local/share/qBittorrent/BT_backup").is_symlink()
-            )
-            self.assertTrue((dropbox_state / "desktop/legacy.fastresume").exists())
-            self.assertFalse((dropbox_state / "config").exists())
-            self.assertFalse((dropbox_state / "BT_backup").exists())
-            config = (app_home / ".config/qBittorrent/qBittorrent.conf").read_text()
-            self.assertIn(
-                "FileLogger\\Path=/home/max/app/qBittorrent/.local/share/"
-                "qBittorrent/logs",
-                config,
             )
 
     def test_sandboxed_qt_apps_get_breeze_dark_kdeglobals(self) -> None:

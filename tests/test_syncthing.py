@@ -82,7 +82,7 @@ class SyncthingConfigureTests(unittest.TestCase):
     def test_every_configured_folder_is_bound_into_the_sandbox(self) -> None:
         unit = (_SCRIPT.parent / "x86-64-setup-syncthing.service").read_text()
         for path, _ in configure.FOLDERS.values():
-            self.assertIn(f"=-%h/{path.relative_to(configure.HOME)}\n", unit)
+            self.assertIn(f'="-%h/{path.relative_to(configure.HOME)}"\n', unit)
 
 
 class SyncthingTests(unittest.TestCase):

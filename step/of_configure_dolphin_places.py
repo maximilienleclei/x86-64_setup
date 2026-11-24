@@ -59,7 +59,7 @@ def _render_dolphin_places(
 
     bookmarks += _xbel_bookmark(
         "Dropbox",
-        f"file://{home}/cloud/Dropbox",
+        f"file://{home}/cloud/Proton Drive",
         "dropboxstatus-logo",
         "custom/0",
         False,

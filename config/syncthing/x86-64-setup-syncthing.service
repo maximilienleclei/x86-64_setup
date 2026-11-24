@@ -1,11 +1,11 @@
 # Syncthing between this desktop and the Android phones: RetroArch saves and
-# states both ways, the console ROMs (Dropbox's consume#play#digital#content)
-# to the phones. Dropbox carries the changes on to the other hosts, so only
+# states both ways, the console ROMs (Proton Drive's consume#play#digital#content)
+# to the phones. Proton Drive carries the changes on to the other hosts, so only
 # one host runs Syncthing: two sync tools writing the same files make
 # conflict copies.
 #
 # Syncthing listens on the network, so it sees only its own home and the
-# three shared folders: the rest of the home (Dropbox's login, secrets/) is an
+# three shared folders: the rest of the home (Proton Drive's login, secrets/) is an
 # empty read-only tmpfs inside the service.
 [Unit]
 Description=Syncthing (RetroArch saves, states and content with the phones)
@@ -23,9 +23,9 @@ RestartForceExitStatus=3 4
 
 TemporaryFileSystem=%h:ro
 BindPaths=%h/app/Syncthing
-BindPaths=-%h/cloud/Dropbox/consume/play/digital/self/RetroArch/saves
-BindPaths=-%h/cloud/Dropbox/consume/play/digital/self/RetroArch/states
-BindPaths=-%h/cloud/Dropbox/consume#play#digital#content
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/saves"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/states"
+BindPaths="-%h/cloud/Proton Drive/consume#play#digital#content"
 ProtectSystem=strict
 PrivateTmp=yes
 NoNewPrivileges=yes

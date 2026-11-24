@@ -7,7 +7,7 @@ from pathlib import Path
 
 class PythonRuntimeTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
-    dropbox_root = Path("/home/max/cloud/Dropbox")
+    dropbox_root = Path("/home/max/cloud/Proton Drive")
 
     def test_bashrc_sets_runtime_paths_before_noninteractive_return(self) -> None:
         bashrc = (self.project_root / "home_file/all/.bashrc").read_text()

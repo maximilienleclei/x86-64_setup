@@ -33,6 +33,16 @@ sandbox_require_session() {
     fi
 }
 
+# sandbox_require_proton_drive "<App name>"
+# Stop unless Proton Drive is mounted: what would be saved below its mount
+# point would not reach Proton and would keep it from being mounted.
+sandbox_require_proton_drive() {
+    if ! mountpoint -q "/home/max/cloud/Proton Drive"; then
+        echo "$1 needs Proton Drive, which is not mounted yet (sign in, or see: pdfs status)." >&2
+        exit 1
+    fi
+}
+
 # Sets gpu_binds: only the DRM sysfs paths needed to enumerate the graphics
 # device, rather than the host's complete sysfs tree.
 sandbox_gpu_binds() {

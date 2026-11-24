@@ -25,9 +25,9 @@ HOME = Path("/home/max")
 SYNCTHING_CONFIG = HOME / "app/Syncthing/config.xml"
 TRAY_CONFIG = HOME / "app/SyncthingTray/.config/syncthingtray.ini"
 DEVICES_FILE = (
-    HOME / "cloud/Dropbox/produce/x86-64_setup/secrets/syncthing_devices.json"
+    HOME / "cloud/Proton Drive/produce/x86-64_setup/secrets/syncthing_devices.json"
 )
-DROPBOX = HOME / "cloud/Dropbox"
+DROPBOX = HOME / "cloud/Proton Drive"
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
 FOLDERS = {

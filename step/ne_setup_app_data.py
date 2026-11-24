@@ -1,5 +1,4 @@
 import os
-import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -11,10 +10,10 @@ from util.shell import (
 
 
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
-    "cloud/Dropbox/consume/play/digital/self/Ludusavi"
+    "cloud/Proton Drive/consume/play/digital/self/Ludusavi"
 )
 _RETROARCH_DATA_RELATIVE_PATH = (
-    "cloud/Dropbox/consume/play/digital/self/RetroArch"
+    "cloud/Proton Drive/consume/play/digital/self/RetroArch"
 )
 
 if TYPE_CHECKING:
@@ -35,85 +34,52 @@ def create_app_directories(username: str) -> None:
 _RETROARCH_SHARED_DIRS = ("saves", "states")
 
 
-def _merge_into_shared(local: Path, shared: Path) -> None:
-    """Copy local entries into shared; entries already in shared win conflicts."""
+def _in_dropbox(path: Path) -> Path:
+    """Where ``path`` was before Proton Drive replaced Dropbox."""
+    return Path(str(path).replace("/cloud/Proton Drive/", "/cloud/Dropbox/", 1))
 
-    def keep_shared(source, names):
-        destination = shared / Path(source).relative_to(local)
-        return [
-            name for name in names
-            if ((destination / name).exists() or (destination / name).is_symlink())
-            and not (
-                (Path(source) / name).is_dir()
-                and not (Path(source) / name).is_symlink()
-                and (destination / name).is_dir()
-                and not (destination / name).is_symlink()
-            )
-        ]
 
-    shutil.copytree(
-        local, shared, dirs_exist_ok=True, symlinks=True, ignore=keep_shared,
-    )
+def _link_into_proton_drive(local: Path, target: Path, legacy_target: Path) -> None:
+    """Make ``local`` a link to ``target``, a folder in Proton Drive.
+
+    Proton Drive is not mounted during the build, so nothing may be created
+    there: files below its mount point would keep it from being mounted.
+    Local state that is not a link yet is kept next to it.
+    """
+    if local.is_symlink():
+        link = Path(os.path.normpath(local.parent / local.readlink()))
+        # An older build's relative link resolves to a path in the build root.
+        if link == target or link == build_path(str(target)):
+            return
+        if link not in (legacy_target, build_path(str(legacy_target))):
+            raise RuntimeError(f"Cannot use {local}: it points to {link}")
+        local.unlink()
+    elif local.exists():
+        if not local.is_dir():
+            raise RuntimeError(f"Cannot use {local}: it is not a directory")
+        if any(local.iterdir()):
+            backup = local.with_name(f"{local.name}.local-backup")
+            if backup.exists() or backup.is_symlink():
+                raise RuntimeError(f"Migration backup already exists: {backup}")
+            local.rename(backup)
+        else:
+            local.rmdir()
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.symlink_to(target, target_is_directory=True)
 
 
 def setup_retroarch(username: str) -> None:
-    """Keep RetroArch config local; link only saves and states into Dropbox."""
+    """Keep RetroArch config local; link only saves and states into Proton Drive."""
     home = user_home(username)
     app_data = home / "app/RetroArch/.config/retroarch"
-    shared_data = home / _RETROARCH_DATA_RELATIVE_PATH
-    shared_target = Path(f"/home/{username}/{_RETROARCH_DATA_RELATIVE_PATH}")
 
-    shared_data.mkdir(parents=True, exist_ok=True)
-
-    # Migrate the previous layout, where the whole config dir was a symlink
-    # into Dropbox: seed a local config from the shared copy.
-    if app_data.is_symlink():
-        if app_data.readlink() != shared_target:
-            raise RuntimeError(
-                f"Cannot use RetroArch data path: {app_data} points to "
-                f"{app_data.readlink()}"
-            )
-        app_data.unlink()
-        shutil.copytree(
-            shared_data, app_data, symlinks=True,
-            ignore=lambda source, names: (
-                list(_RETROARCH_SHARED_DIRS)
-                if Path(source) == shared_data else []
-            ),
-        )
-    elif app_data.exists() and not app_data.is_dir():
+    if app_data.is_symlink() or (app_data.exists() and not app_data.is_dir()):
         raise RuntimeError(f"Cannot use RetroArch data path: {app_data}")
-
     app_data.mkdir(parents=True, exist_ok=True)
 
     for name in _RETROARCH_SHARED_DIRS:
-        local = app_data / name
-        shared = shared_data / name
-        target = shared_target / name
-        shared.mkdir(parents=True, exist_ok=True)
-
-        if local.is_symlink():
-            if local.readlink() != target:
-                raise RuntimeError(
-                    f"Cannot use RetroArch {name} link: {local} points to "
-                    f"{local.readlink()}"
-                )
-            continue
-        if local.exists():
-            if not local.is_dir():
-                raise RuntimeError(f"Cannot use RetroArch {name} path: {local}")
-            if any(local.iterdir()):
-                backup = local.with_name(f"{name}.local-backup")
-                if backup.exists() or backup.is_symlink():
-                    raise RuntimeError(
-                        f"RetroArch migration backup already exists: {backup}"
-                    )
-                # Shared data wins conflicts; retain all original local state.
-                _merge_into_shared(local, shared)
-                local.rename(backup)
-            else:
-                local.rmdir()
-        local.symlink_to(target, target_is_directory=True)
+        path = Path(f"/home/{username}") / _RETROARCH_DATA_RELATIVE_PATH / name
+        _link_into_proton_drive(app_data / name, path, _in_dropbox(path))
 
     # ``app_data`` is a host-side build path, while ``chroot`` resolves
     # absolute paths from the target root.
@@ -336,11 +302,12 @@ def setup_qbittorrent(
     app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
     data_dir = app_home / ".local/share/qBittorrent"
-    dropbox_state = home / "cloud/Dropbox/consume/qBittorrent"
-    dropbox_machine_state = dropbox_state / hostname
+    state = Path(f"/home/{username}/cloud/Proton Drive/consume/qBittorrent") / hostname
 
-    _ensure_local_qbittorrent_config(config_dir, dropbox_state)
-    _link_qbittorrent_state(data_dir, dropbox_machine_state)
+    if config_dir.is_symlink() or (config_dir.exists() and not config_dir.is_dir()):
+        raise RuntimeError(f"Cannot use qBittorrent configuration directory: {config_dir}")
+    config_dir.mkdir(parents=True, exist_ok=True)
+    _link_into_proton_drive(data_dir / "BT_backup", state, _in_dropbox(state))
 
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.
@@ -350,88 +317,8 @@ def setup_qbittorrent(
     write_file(config_dir / "qBittorrent.conf", conf)
 
     chroot(
-        f"chown -R {username}:{username} "
-        f"/home/{username}/app/qBittorrent "
-        f"/home/{username}/cloud/Dropbox/consume/qBittorrent"
+        f"chown -R {username}:{username} /home/{username}/app/qBittorrent"
     )
-
-
-def _link_qbittorrent_state(
-    data_dir: Path,
-    dropbox_machine_state: Path,
-) -> None:
-    """Keep this host's recoverable qBittorrent state in Dropbox."""
-    dropbox_machine_state.mkdir(parents=True, exist_ok=True)
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    _ensure_qbittorrent_state_link(
-        data_dir / "BT_backup",
-        dropbox_machine_state,
-        True,
-    )
-
-
-def _ensure_local_qbittorrent_config(
-    config_dir: Path,
-    dropbox_state: Path,
-) -> None:
-    """Keep qBittorrent's optional configuration local to this machine."""
-    old_dropbox_config = dropbox_state / "config"
-
-    if config_dir.is_symlink():
-        if config_dir.resolve(strict=False) != old_dropbox_config.resolve(
-            strict=False
-        ):
-            raise RuntimeError(
-                f"Cannot migrate qBittorrent configuration: {config_dir} "
-                "points elsewhere"
-            )
-        config_dir.unlink()
-        if old_dropbox_config.exists() or old_dropbox_config.is_symlink():
-            shutil.move(str(old_dropbox_config), str(config_dir))
-    elif config_dir.exists() and not config_dir.is_dir():
-        raise RuntimeError(
-            f"Cannot use qBittorrent configuration directory: {config_dir} "
-            "is not a directory"
-        )
-
-    config_dir.mkdir(parents=True, exist_ok=True)
-
-
-def _ensure_qbittorrent_state_link(
-    app_path: Path,
-    dropbox_path: Path,
-    is_dir: bool,
-) -> None:
-    """Move one state item to Dropbox and leave an app-local relative link."""
-    if app_path.is_symlink():
-        if app_path.resolve(strict=False) != dropbox_path.resolve(strict=False):
-            raise RuntimeError(
-                f"Cannot migrate qBittorrent state: {app_path} points elsewhere"
-            )
-    elif app_path.exists():
-        if dropbox_path.exists() or dropbox_path.is_symlink():
-            if not is_dir or not dropbox_path.is_dir() or any(dropbox_path.iterdir()):
-                raise RuntimeError(
-                    f"Cannot migrate qBittorrent state: both {app_path} and "
-                    f"{dropbox_path} exist"
-                )
-            for child in app_path.iterdir():
-                shutil.move(str(child), str(dropbox_path / child.name))
-            app_path.rmdir()
-        else:
-            dropbox_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(app_path), str(dropbox_path))
-
-    if is_dir:
-        dropbox_path.mkdir(parents=True, exist_ok=True)
-    else:
-        dropbox_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if not app_path.is_symlink():
-        app_path.parent.mkdir(parents=True, exist_ok=True)
-        relative_target = os.path.relpath(dropbox_path, app_path.parent)
-        app_path.symlink_to(relative_target, target_is_directory=is_dir)
 
 
 def _generate_qbittorrent_conf(username: str) -> str:

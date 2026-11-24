@@ -25,7 +25,7 @@ sys.path.insert(0, os.getcwd())
 
 import paths  # noqa: E402
 
-DROPBOX_ROOT = paths.HOME / "cloud/Dropbox"
+DROPBOX_ROOT = paths.HOME / "cloud/Proton Drive"
 
 
 def _post(url: str, data: bytes, headers: dict | None = None) -> dict:

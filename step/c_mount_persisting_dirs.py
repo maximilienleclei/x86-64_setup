@@ -19,7 +19,6 @@ def c_mount_persisting_dirs(
     """
     _migrate_persistent_home(legacy_username, username)
     _migrate_legacy_dropbox_state(persisting_dirs, username)
-    _migrate_legacy_ludusavi_backups(username)
     _mkdir_bind_persistence_dirs(persisting_dirs, username)
     _generate_persist_mount_script(persisting_dirs, username)
 
@@ -84,35 +83,6 @@ def _migrate_legacy_dropbox_state(
         new_path.parent.mkdir(parents=True, exist_ok=True)
         legacy_path.rename(new_path)
         logger.info("Migrated Dropbox state %s to %s", legacy_path, new_path)
-
-
-def _migrate_legacy_ludusavi_backups(username: str) -> None:
-    """Move Ludusavi backups into the Dropbox-backed application tree."""
-    persistent_home = BUILD_ROOT / "persist/home" / username
-    target = persistent_home / (
-        "cloud/Dropbox/consume/play/digital/self/Ludusavi"
-    )
-    legacy_paths = (
-        persistent_home / "ludusavi-backup",
-        persistent_home / "app/Ludusavi/ludusavi-backup",
-    )
-
-    for legacy_path in legacy_paths:
-        if not legacy_path.exists() and not legacy_path.is_symlink():
-            continue
-
-        if target.exists() or target.is_symlink():
-            if legacy_path.is_dir() and not any(legacy_path.iterdir()):
-                legacy_path.rmdir()
-                continue
-            raise RuntimeError(
-                "Cannot migrate Ludusavi backups: both "
-                f"{legacy_path} and {target} exist"
-            )
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        legacy_path.rename(target)
-        logger.info("Migrated Ludusavi backups %s to %s", legacy_path, target)
 
 
 def _mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str) -> None:

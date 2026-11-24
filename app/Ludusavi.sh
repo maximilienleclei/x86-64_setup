@@ -7,8 +7,9 @@ set -euo pipefail
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 ludusavi_home="/home/max/app/Ludusavi"
-backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"
+backup_path="/home/max/cloud/Proton Drive/consume/play/digital/self/Ludusavi"
 sandbox_home="/home/max"
+sandbox_require_proton_drive "Ludusavi"
 mkdir -p \
   "$ludusavi_home/.config" \
   "$ludusavi_home/.local" \
@@ -17,7 +18,7 @@ mkdir -p \
 
 # Ludusavi's configuration and cache live in its private application home.
 # Restore access is limited to the explicit game application homes and the
-# Dropbox-backed backup directory below.
+# Proton Drive backup directory below.
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] \
     && [ -n "${XDG_RUNTIME_DIR:-}" ] \
@@ -57,11 +58,11 @@ home_binds=(
   --bind "$ludusavi_home/.cache" "$sandbox_home/.cache"
   --dir "$sandbox_home/app"
   --dir "$sandbox_home/cloud"
-  --dir "$sandbox_home/cloud/Dropbox"
-  --dir "$sandbox_home/cloud/Dropbox/consume"
-  --dir "$sandbox_home/cloud/Dropbox/consume/play"
-  --dir "$sandbox_home/cloud/Dropbox/consume/play/digital"
-  --dir "$sandbox_home/cloud/Dropbox/consume/play/digital/self"
+  --dir "$sandbox_home/cloud/Proton Drive"
+  --dir "$sandbox_home/cloud/Proton Drive/consume"
+  --dir "$sandbox_home/cloud/Proton Drive/consume/play"
+  --dir "$sandbox_home/cloud/Proton Drive/consume/play/digital"
+  --dir "$sandbox_home/cloud/Proton Drive/consume/play/digital/self"
   --bind "$backup_path" "$backup_path"
 )
 home_binds+=("${save_binds[@]}")

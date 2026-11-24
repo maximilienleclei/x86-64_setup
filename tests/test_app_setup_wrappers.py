@@ -98,10 +98,10 @@ class AppSetupWrapperTests(unittest.TestCase):
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()
 
         self.assertIn(
-            'retroarch_data="/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"',
+            'retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"',
             wrapper,
         )
-        self.assertIn('"/home/max/cloud/Dropbox/consume/play/digital/content"', wrapper)
+        self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', wrapper)
         self.assertIn('"/home/max/mnt/SD_512GB"', wrapper)
         self.assertIn(
             'retroarch_launch_config="$retroarch_data/retroarch-launch.cfg"',
@@ -158,7 +158,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn('ludusavi_home="/home/max/app/Ludusavi"', wrapper)
         self.assertIn(
-            'backup_path="/home/max/cloud/Dropbox/consume/play/digital/self/Ludusavi"',
+            'backup_path="/home/max/cloud/Proton Drive/consume/play/digital/self/Ludusavi"',
             wrapper,
         )
         self.assertIn('--tmpfs /home', wrapper)
@@ -254,32 +254,32 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            'qbit_dropbox_root="/home/max/cloud/Dropbox/consume/qBittorrent"',
+            'qbit_synced_root="/home/max/cloud/Proton Drive/consume/qBittorrent"',
             wrapper,
         )
         self.assertIn('qbit_machine="$(< /etc/hostname)"', wrapper)
-        self.assertIn('qbit_dropbox_state="$qbit_dropbox_root/$qbit_machine"', wrapper)
+        self.assertIn('qbit_synced_state="$qbit_synced_root/$qbit_machine"', wrapper)
         self.assertIn(
-            'if [ ! -d "$qbit_dropbox_state" ]; then',
+            'sandbox_require_proton_drive "qBittorrent"',
             wrapper,
         )
         self.assertIn(
-            '--bind "$qbit_dropbox_state" "$qbit_dropbox_state"',
+            '--bind "$qbit_synced_state" "$qbit_synced_state"',
             wrapper,
         )
         self.assertIn(
-            '--dir "$qbit_dropbox_root"',
+            '--dir "$qbit_synced_root"',
             wrapper,
         )
-        self.assertIn('--dir "$qbit_dropbox_state"', wrapper)
+        self.assertIn('--dir "$qbit_synced_state"', wrapper)
         self.assertNotIn('/home/max/.config/qBittorrent', wrapper)
         self.assertNotIn('/home/max/.local/share/qBittorrent', wrapper)
         self.assertNotIn("qbit_torrent_watch", wrapper)
         self.assertNotIn("qbit_torrent_listen", wrapper)
         self.assertNotIn("qbit_torrent_play", wrapper)
-        self.assertNotIn("/home/max/cloud/Dropbox/consume/watch/torrent", wrapper)
-        self.assertNotIn("/home/max/cloud/Dropbox/consume/listen/torrent", wrapper)
-        self.assertNotIn("/home/max/cloud/Dropbox/consume/play/digital/torrent", wrapper)
+        self.assertNotIn("/home/max/cloud/Proton Drive/consume/watch/torrent", wrapper)
+        self.assertNotIn("/home/max/cloud/Proton Drive/consume/listen/torrent", wrapper)
+        self.assertNotIn("/home/max/cloud/Proton Drive/consume/play/digital/torrent", wrapper)
         self.assertIn(
             'content_rw_binds+=(--bind "$path" "$path")',
             wrapper,

@@ -11,7 +11,7 @@ qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
 qbit_downloads="$qbit_home/downloads"
 qbit_lockfile="$qbit_config/lockfile"
-qbit_dropbox_root="/home/max/cloud/Dropbox/consume/qBittorrent"
+qbit_synced_root="/home/max/cloud/Proton Drive/consume/qBittorrent"
 if [ ! -r /etc/hostname ]; then
     echo "qBittorrent cannot determine the host name: /etc/hostname is unavailable." >&2
     exit 1
@@ -23,7 +23,7 @@ case "$qbit_machine" in
         exit 1
         ;;
 esac
-qbit_dropbox_state="$qbit_dropbox_root/$qbit_machine"
+qbit_synced_state="$qbit_synced_root/$qbit_machine"
 qbit_rw_mounts=(
     "/home/max/consume#play#digital#content#19851120 Windows"
     "/home/max/mnt/SATA_HDD_8000GB"
@@ -57,10 +57,9 @@ if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile" 2>/dev/null; then
     rm -f "$qbit_lockfile"
 fi
 
-if [ ! -d "$qbit_dropbox_state" ]; then
-    echo "qBittorrent Dropbox state is unavailable: $qbit_dropbox_state" >&2
-    exit 1
-fi
+sandbox_require_proton_drive "qBittorrent"
+# The build cannot make this folder (Proton Drive is not mounted then).
+mkdir -p "$qbit_synced_state"
 
 # qBittorrent is a network client, so the network namespace remains shared
 # with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are
@@ -148,10 +147,10 @@ home_binds=(
     --dir "$sandbox_home/app/qBittorrent"
     --bind "$qbit_home" "$qbit_home"
     --dir "$sandbox_home/cloud"
-    --dir "$sandbox_home/cloud/Dropbox"
-    --dir "$sandbox_home/cloud/Dropbox/consume"
-    --dir "$qbit_dropbox_root"
-    --dir "$qbit_dropbox_state"
+    --dir "$sandbox_home/cloud/Proton Drive"
+    --dir "$sandbox_home/cloud/Proton Drive/consume"
+    --dir "$qbit_synced_root"
+    --dir "$qbit_synced_state"
     --dir "$sandbox_home/mnt"
     --dir "$sandbox_home/mnt/SATA_HDD_8000GB"
     --dir "$sandbox_home/mnt/NVMe_SSD_1000GB"
@@ -168,7 +167,7 @@ home_binds=(
     --dir "$sandbox_home/Downloads"
 )
 home_binds+=(
-    --bind "$qbit_dropbox_state" "$qbit_dropbox_state"
+    --bind "$qbit_synced_state" "$qbit_synced_state"
     "${content_rw_binds[@]}"
 )
 if [ -d /home/max/Downloads ]; then
