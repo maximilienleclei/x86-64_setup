@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from step import ne_setup_app_data as data
+from util.testing import fake_build
 
 SCRIPT = Path(__file__).resolve().parents[1] / "config/proton/setup.sh"
 
@@ -16,6 +17,12 @@ class ProtonSetupTests(unittest.TestCase):
         copy.assert_called_once_with(
             "config/proton/setup.sh", Path("/mnt/build/usr/local/lib/x86-64-setup-proton/setup.sh"), mode=0o755)
         chroot.assert_called_once_with("/usr/local/lib/x86-64-setup-proton/setup.sh", "max")
+
+    def test_app_home_belongs_to_the_user_on_a_new_machine(self) -> None:
+        with fake_build() as build:
+            data.create_app_directories("max")
+            self.assertTrue((build.home() / "app/Proton").is_dir())
+            self.assertIn("chown max:max /home/max/app/Proton", build.chroot_commands)
 
     def test_every_download_is_pinned_with_a_checksum(self) -> None:
         script = SCRIPT.read_text()

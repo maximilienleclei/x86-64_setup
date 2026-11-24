@@ -28,6 +28,8 @@ def create_app_directories(username: str) -> None:
     for app in app_home_names():
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
+        # Made by root here: the setup scripts run as the user write into it.
+        chroot(f"chown {username}:{username} /home/{username}/app/{app}")
 
 
 _RETROARCH_SHARED_DIRS = ("saves", "states")
