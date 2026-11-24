@@ -1,7 +1,7 @@
 """UI widgets package."""
 
 from .ludusavi_status import LudusaviStatus, BackupSection
-from .dropbox_status import DropboxBorder
+from .sync_status import SyncBorder
 from .rank_table import RankingsTable
 from .hero import HeroBackdrop
 from .sidebar import Sidebar
@@ -10,7 +10,7 @@ from .detail import GameDetail
 __all__ = [
     "LudusaviStatus",
     "BackupSection",
-    "DropboxBorder",
+    "SyncBorder",
     "RankingsTable",
     "HeroBackdrop",
     "Sidebar",

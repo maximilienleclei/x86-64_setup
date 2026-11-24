@@ -28,9 +28,6 @@ import subprocess
 import json
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -57,7 +54,7 @@ class Cancelled(JobError):
 
 @dataclass(frozen=True)
 class Location:
-    name: str      # Shown in the UI: drive name, "Home" or "Dropbox"
+    name: str      # Shown in the UI: drive name, "Home" or "Proton Drive"
     storage: str   # play.scan.STORAGES label (colour)
     path: Path     # The platform folder (may not exist yet: created on first use)
     root: Path     # play.scan root it belongs to
@@ -137,8 +134,8 @@ def game_platform(system: str, copies: list[tuple[str, str]], known: list[str] |
 def _location_name(root: Path) -> str:
     if root.is_relative_to(scan.MNT):
         return root.relative_to(scan.MNT).parts[0]
-    if "Dropbox" in root.parts:
-        return "Dropbox"
+    if "Proton Drive" in root.parts:
+        return "Proton Drive"
     return "Home"
 
 
@@ -177,90 +174,29 @@ class Space:
         return self.total - self.free
 
 
-_dropbox_space: Space | None = None  # The account's space, from the last fetch
+_proton_space: Space | None = None  # The account's space, from the last fetch
 
 
-_api_token: tuple[str, float] | None = None  # (access token, time.monotonic() it expires)
-
-
-def dropbox_api(endpoint: str, body=None) -> dict:
-    """One Dropbox web API call ("users/get_space_usage", "files/list_folder"...): slow, off
-    the UI thread. Credentials: paths.DROPBOX_TOKEN_FILE (dev/dropbox_auth.py makes it); the
-    access token from its refresh token is kept until it expires. Raises OSError (network,
-    refused) or ValueError/KeyError (no or bad credentials)."""
-    dropbox_api_token()
-    req = urllib.request.Request(f"https://api.dropboxapi.com/2/{endpoint}", json.dumps(body).encode(), method="POST",
-                                 headers={"Authorization": f"Bearer {_api_token[0]}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
-
-
-def dropbox_api_token():
-    """A current access token in _api_token (from the refresh token in the credentials)."""
-    global _api_token
-    if _api_token is None or time.monotonic() > _api_token[1]:
-        raw = paths.DROPBOX_TOKEN_FILE.read_text().strip()
-        try:
-            creds = json.loads(raw)
-        except json.JSONDecodeError:
-            creds = None
-        if isinstance(creds, dict):
-            data = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": creds["refresh_token"],
-                                           "client_id": creds["app_key"], "client_secret": creds["app_secret"]}).encode()
-            with urllib.request.urlopen("https://api.dropboxapi.com/oauth2/token", data, timeout=15) as r:
-                answer = json.load(r)
-            _api_token = (answer["access_token"], time.monotonic() + answer.get("expires_in", 14400) - 60)
-        else:
-            _api_token = (raw, float("inf"))  # A plain access token
-
-
-def dropbox_download(cloud_path: str, dest: Path, on_bytes: Callable[[int], None], cancel: threading.Event):
-    """Download one Dropbox file (web API, files.content.read) into dest, appending to what
-    dest already holds (an interrupted download resumes). on_bytes(n): n more bytes written.
-    Raises OSError (network, refused), Cancelled."""
-    dropbox_api_token()
-    have = dest.stat().st_size if dest.exists() else 0
-    headers = {"Authorization": f"Bearer {_api_token[0]}",
-               "Dropbox-API-Arg": json.dumps({"path": cloud_path}, ensure_ascii=True)}
-    if have:
-        headers["Range"] = f"bytes={have}-"
-    req = urllib.request.Request("https://content.dropboxapi.com/2/files/download", method="POST", headers=headers)
+def fetch_proton_space() -> Space | None:
+    """The Proton account's space, from its mount: call it off the UI thread. None if it
+    isn't mounted (the last known value stays)."""
+    global _proton_space
     try:
-        r = urllib.request.urlopen(req, timeout=60)
-    except urllib.error.HTTPError as e:
-        if e.code == 416:  # Nothing left to get: it's all there
-            return
-        raise
-    with r, open(dest, "ab" if have and r.status == 206 else "wb") as f:
-        while chunk := r.read(1 << 20):
-            if cancel.is_set():
-                raise Cancelled()
-            f.write(chunk)
-            on_bytes(len(chunk))
-
-
-def fetch_dropbox_space() -> Space | None:
-    """The Dropbox account's space (allocated, free), asked of the web API: slow, call it
-    off the UI thread. None if there are no credentials or the network fails (the last
-    known value stays)."""
-    global _dropbox_space
-    try:
-        info = dropbox_api("users/get_space_usage")
-        allocation = info["allocation"]
-        total = allocation.get("allocated") or (allocation.get("team") or {}).get("allocated") or 0
-        _dropbox_space = Space(total, max(total - info["used"], 0))
-    except (OSError, ValueError, KeyError) as e:
-        log.warning(f"Dropbox space unavailable: {e}")
-    return _dropbox_space
+        if paths.CLOUD_ROOT.is_mount():
+            usage = shutil.disk_usage(paths.CLOUD_ROOT)
+            _proton_space = Space(usage.total, usage.free)
+    except OSError as e:
+        log.warning(f"Proton Drive space unavailable: {e}")
+    return _proton_space
 
 
 def space(loc: Location) -> Space | None:
-    """Disk space of a location's drive (None if unplugged); Dropbox's own: its account's
-    space as last fetched (None until then; see fetch_dropbox_space)."""
+    """Disk space of a location's drive (None if unplugged); Proton Drive's own: its account's
+    space as last fetched (None until then; see fetch_proton_space)."""
     if not loc.available:
         return None
-    if loc.storage == "dropbox":
-        return _dropbox_space
+    if loc.storage == "proton":
+        return _proton_space
     try:
         usage = shutil.disk_usage(loc.path if loc.path.is_dir() else loc.root)
     except OSError:
@@ -402,7 +338,7 @@ def steamcmd_env() -> dict:
 
 
 class SizeCache:
-    """Sizes of games not here yet (in Dropbox, on Steam), kept in a JSON file across
+    """Sizes of games not here yet (in Proton Drive, on Steam), kept in a JSON file across
     restarts (asking takes from a second to a minute): key -> (size, time.time() asked).
     Thread-safe; get() reads the file once."""
 

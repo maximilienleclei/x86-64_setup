@@ -14,7 +14,7 @@ from pathlib import Path
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from library import Game
-from play import dropbox_sync, storage
+from play import proton_sync, storage
 from play.config import get_install_locations
 
 log = logging.getLogger("ui.interface.storage")
@@ -69,20 +69,20 @@ class StorageService(QObject):
             return dest
         return self._start(game, f"Downloading to {loc.name}", run, done=f"Downloaded to {loc.name}")
 
-    def dropbox_download(self, game: Game, path: Path) -> bool:
-        """A cloud-only Dropbox game (play.dropbox_sync): synced to this machine again."""
-        return self._start(game, "Downloading from Dropbox",
-                           lambda p, c: dropbox_sync.download(path, p, c), done="Downloaded from Dropbox")
+    def proton_download(self, game: Game, path: Path) -> bool:
+        """A cloud-only Proton Drive game (play.proton_sync): synced to this machine again."""
+        return self._start(game, "Downloading from Proton Drive",
+                           lambda p, c: proton_sync.download(path, p, c), done="Downloaded from Proton Drive")
 
-    def dropbox_download_to(self, game: Game, path: Path, loc: storage.Location) -> bool:
-        """A cloud-only Dropbox game straight onto another drive (web API, no selective sync)."""
+    def proton_download_to(self, game: Game, path: Path, loc: storage.Location) -> bool:
+        """A cloud-only Proton Drive game straight onto another drive (web API, no selective sync)."""
         return self._start(game, f"Downloading to {loc.name}",
-                           lambda p, c: dropbox_sync.download_to(path, loc, p, c), done=f"Downloaded to {loc.name}")
+                           lambda p, c: proton_sync.download_to(path, loc, p, c), done=f"Downloaded to {loc.name}")
 
     def unsync(self, game: Game, path: Path) -> bool:
-        """A game in Dropbox: off this machine, still in Dropbox (and on the others)."""
-        return self._start(game, "Unsyncing", lambda p, c: dropbox_sync.unsync(path, p, c),
-                           done="Unsynced: still in Dropbox")
+        """A game in Proton Drive: off this machine, still in Proton Drive (and on the others)."""
+        return self._start(game, "Unsyncing", lambda p, c: proton_sync.unsync(path, p, c),
+                           done="Unsynced: still in Proton Drive")
 
     def copy(self, game: Game, src: Path, loc: storage.Location) -> bool:
         return self._start(game, f"Copying to {loc.name}",

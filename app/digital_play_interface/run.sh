@@ -3,7 +3,7 @@
 # interface stays open while they're played.
 #
 # Its venv is /home/max/app/digital_play_interface/venv (outside the repository
-# and Dropbox), made from requirements.txt here when it's missing or when
+# and Proton Drive), made from requirements.txt here when it's missing or when
 # requirements.txt changed since, so a new machine sets itself up on first run.
 #
 # Usage:

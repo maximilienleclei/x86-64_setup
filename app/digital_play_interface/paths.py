@@ -9,14 +9,14 @@ from pathlib import Path
 
 HOME = Path.home()
 
-DROPBOX_ROOT = HOME / "cloud/Proton Drive"     # The Dropbox folder ("/" in the Dropbox web API)
+CLOUD_ROOT = HOME / "cloud/Proton Drive"  # Where Proton Drive is mounted (save/proton_drive.py)
 
-# --- The play/digital folder in Dropbox (this repo is a subfolder of it) ---
-DIGITAL = DROPBOX_ROOT / "consume/play/digital"
+# --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
+DIGITAL = CLOUD_ROOT / "consume/play/digital"
 GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
-RETROARCH_SAVES = DIGITAL / "self/RetroArch"  # Live emulator saves and states, synced by Dropbox
+RETROARCH_SAVES = DIGITAL / "self/RetroArch"  # Live emulator saves and states, synced by Proton Drive
 SAVE_BACKUPS = DIGITAL / "self/Ludusavi"   # Save backups + their sessions (save/)
-DROPBOX_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
+CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
 
 # --- Games on local drives (play/scan.py lists the drives themselves) ---
 MNT = HOME / "mnt"                          # Where the other drives are mounted
@@ -45,7 +45,7 @@ STEAM_ACCOUNT_NOTICES = CACHE_DIR / "steam_account_notices.json"  # play/online.
 STATE_DIR = HOME / ".local/state/digital_play_interface"
 LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each game's last run
 
-# --- The interface's own data: personal, so gitignored (the repository is public); synced by Dropbox ---
+# --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
 INTERFACE_DATA = HOME / "cloud/Proton Drive/produce/x86-64_setup/app/digital_play_interface/data"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
@@ -59,6 +59,5 @@ HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal h
 STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)
 # SteamGridDB API key (art/util.py), the key alone
 STEAMGRIDDB_KEY_FILE = INTERFACE_DATA / "steamgriddb_key"
-# Dropbox web API credentials (play/storage.py: the account's space, for the storage panel): the
-# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires); made by dev/dropbox_auth.py
-DROPBOX_TOKEN_FILE = INTERFACE_DATA / "dropbox_token"
+# Proton Drive web API credentials (play/storage.py: the account's space, for the storage panel): the
+# access token alone, or JSON {"app_key", "app_secret", "refresh_token"} (never expires); made by dev/proton_auth.py

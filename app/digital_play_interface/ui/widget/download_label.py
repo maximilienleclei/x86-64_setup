@@ -1,5 +1,5 @@
 """The Download button's label: on the left, the logo of where the game comes from
-(Dropbox, Steam) and "Download"; on the right, the size of what it gets, or while it's
+(Proton Drive, Steam) and "Download"; on the right, the size of what it gets, or while it's
 being asked, a spinning ring.
 
 Painted over the Play button (a child covering it, transparent to the mouse) instead

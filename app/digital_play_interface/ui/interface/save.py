@@ -75,7 +75,7 @@ class _RestoreWorker(QThread):
     def run(self):
         try:
             if not self._session_tracker.restore_session_files(self.game_title, self._session_id):
-                # (E.g. Dropbox hasn't brought its files yet)
+                # (E.g. Proton Drive hasn't brought its files yet)
                 result = OperationResult(success=False, error_message="The backup's files aren't there")
             else:
                 ludusavi_name = find_name(self.game_title, self._steam_id, self._name)

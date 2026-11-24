@@ -118,7 +118,7 @@ class Game:
         return None
 
 
-# GAMES_FILE lives outside the repo, next to it (same Dropbox path on every host,
+# GAMES_FILE lives outside the repo, next to it (same Proton Drive path on every host,
 # so a git worktree elsewhere finds it too)
 MERGED_FILE = Path(__file__).parent / "merge" / "merge.json"
 

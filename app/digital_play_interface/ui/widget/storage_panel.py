@@ -8,13 +8,13 @@ that can't hold the platform greyed out (space shown, never a destination): its 
 as the sidebar's squares), the space left, and the size of this game's copy there.
 Under it, buttons acting on the selected row:
   game there:     Copy To...  Move To...  Delete (pressed twice: Confirm Delete)
-                  (on the Dropbox row: Unsync, which takes it off this machine only)
+                  (on the Proton Drive row: Unsync, which takes it off this machine only)
 A game that is nowhere here is downloaded from the detail page's Play button, which
 reads Download then (needs_install(), install()):
-  - one in Dropbox but not synced to this machine (play.dropbox_sync; the Dropbox row
-    shows Dropbox's logo and its size there: install_source(), install_size()): to the
-    selected row, downloaded straight from Dropbox (a plain copy there); nothing or the
-    Dropbox row selected: Dropbox syncs it to this machine again
+  - one in Proton Drive but not synced to this machine (play.proton_sync; the Proton Drive row
+    shows Proton Drive's logo and its size there: install_source(), install_size()): to the
+    selected row, downloaded straight from Proton Drive (a plain copy there); nothing or the
+    Proton Drive row selected: Proton Drive syncs it to this machine again
   - a Steam one (games.tsv "Steam (APPID, account)"): to the selected row
     (install_location()), logging in to the game's own account first if needed.
 On a row without the game, Copy To... / Move To... (the latter only when the game is in
@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from play import dropbox_sync, scan, storage
+from play import proton_sync, scan, storage
 from play.config import games_at, get_install_locations
 from ..interface.storage import StorageService, Job
 from ..theme import (
@@ -95,10 +95,10 @@ class _SizeBridge(QObject):
 
 
 _size_bridge: "_SizeBridge | None" = None
-_sizes_asked: set[str] = set()  # Games to download whose size was asked this session ("dropbox:<path>", "steam:<id>")
+_sizes_asked: set[str] = set()  # Games to download whose size was asked this session ("proton:<path>", "steam:<id>")
 _size_wanted: str | None = None  # The one shown: a Steam size asked for another game by now isn't (steamcmd takes turns)
 _sizes_loading: set[str] = set()  # Being asked right now (Download animates where its size goes)
-_dropbox_asked = -60.0  # time.monotonic() of the last fetch of Dropbox's space
+_proton_asked = -60.0  # time.monotonic() of the last fetch of Proton Drive's space
 
 
 def _bridge() -> _SizeBridge:
@@ -209,7 +209,7 @@ class _Nav(Enum):
 
 
 # Storages from fastest to slowest to read from (the source of a copy with several to choose from)
-READ_SPEED_ORDER = ["nvme", "main", "dropbox", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
+READ_SPEED_ORDER = ["nvme", "main", "proton", "ssd480", "ssd240", "sd", "hdd", "ehdd"]
 
 
 _SELECTABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
@@ -342,9 +342,9 @@ class StoragePanel(QWidget):
         if game is not None:
             platform = storage.game_platform(game.system, get_install_locations(game.normalized_title),
                                              self._platforms)
-            cloud = dropbox_sync.cloud_path(game.normalized_title)
+            cloud = proton_sync.cloud_path(game.normalized_title)
             if platform is None and cloud is not None:
-                platform = cloud.parent.name  # Its platform is nowhere here: Dropbox's folder of it
+                platform = cloud.parent.name  # Its platform is nowhere here: Proton Drive's folder of it
         if platform is None:
             game = None
         elif platform != self._platform:
@@ -361,11 +361,11 @@ class StoragePanel(QWidget):
         self.table.verticalScrollBar().setValue(0)
 
     def _cloud_path(self) -> Path | None:
-        """The game's folder in Dropbox, if it's nowhere here and not synced to this machine."""
-        return dropbox_sync.cloud_path(self.game.normalized_title) if self.game and not self._copies else None
+        """The game's folder in Proton Drive, if it's nowhere here and not synced to this machine."""
+        return proton_sync.cloud_path(self.game.normalized_title) if self.game and not self._copies else None
 
     def needs_install(self) -> bool:
-        """Nowhere here, but in Dropbox (not synced to this machine) or a games.tsv
+        """Nowhere here, but in Proton Drive (not synced to this machine) or a games.tsv
         "Steam (APPID, account)" Windows game: Play reads Download."""
         steam = bool(self.game and self.game.steam_app_id is not None and self.game.steam_account
                      and self.game.system == "Windows")
@@ -373,28 +373,28 @@ class StoragePanel(QWidget):
 
     def install_location(self) -> "storage.Location | None":
         """Where Download puts the game: the selected row, if it can hold it; none
-        selected: Dropbox for a game in it, else nowhere (Download is greyed out)."""
+        selected: Proton Drive for a game in it, else nowhere (Download is greyed out)."""
         if not self.needs_install():
             return None
         row = self.selected_row()
         if self._selectable(row):
             return self._locations[row]
         if self._cloud_path() is not None:
-            return next((loc for loc in self._locations if loc.storage == "dropbox"), None)
+            return next((loc for loc in self._locations if loc.storage == "proton"), None)
         return None
 
     def install(self):
-        """Play reading Download: a game in Dropbox straight onto the selected drive, or
-        synced by Dropbox to this machine again (Dropbox row, or none, selected); a Steam
+        """Play reading Download: a game in Proton Drive straight onto the selected drive, or
+        synced by Proton Drive to this machine again (Proton Drive row, or none, selected); a Steam
         one: steamcmd."""
         loc = self.install_location()
         if loc is None or self.service is None:
             return
         cloud = self._cloud_path()
-        if cloud is not None and loc.storage == "dropbox":
-            self.service.dropbox_download(self.game, cloud)
+        if cloud is not None and loc.storage == "proton":
+            self.service.proton_download(self.game, cloud)
         elif cloud is not None:
-            self.service.dropbox_download_to(self.game, cloud, loc)
+            self.service.proton_download_to(self.game, cloud, loc)
         else:
             self.service.install(self.game, loc)
 
@@ -408,9 +408,9 @@ class StoragePanel(QWidget):
         if self.game is not None and self.game.windows_only:
             return False
         loc = self._locations[row]
-        # Dropbox is only ever copied/moved from: greyed out unless the game got there by other
+        # Proton Drive is only ever copied/moved from: greyed out unless the game got there by other
         # means, or is there but not synced here (selected: Download syncs it here again)
-        if loc.storage == "dropbox" and row not in self._copies:
+        if loc.storage == "proton" and row not in self._copies:
             return self._cloud_path() is not None and loc.usable
         return loc.usable
 
@@ -440,8 +440,8 @@ class StoragePanel(QWidget):
                 self._copies[row] = copy
         for row, loc in enumerate(self._locations):
             copy = self._copies.get(row)
-            if loc.storage == "dropbox" and loc.available:
-                self._fetch_dropbox_space()
+            if loc.storage == "proton" and loc.available:
+                self._fetch_proton_space()
             space = storage.space(loc)
             self._show_space(row, loc, space)
             name = self.table.item(row, StorageTable.NAME)
@@ -465,7 +465,7 @@ class StoragePanel(QWidget):
         free = self.table.item(row, StorageTable.FREE)
         usable = self._can_use(row)
         self._bars[row].set_dimmed(not usable)
-        unknown = space is None and loc.storage == "dropbox" and loc.available  # Not fetched yet
+        unknown = space is None and loc.storage == "proton" and loc.available  # Not fetched yet
         if space is None:
             self._bars[row].set_fraction(None)
             free.setText("?" if unknown else "unplugged")
@@ -475,15 +475,15 @@ class StoragePanel(QWidget):
             free.setText(storage.format_size(space.free))
             free.setForeground(QColor(TEXT if usable else TEXT_SECONDARY))
 
-    def _fetch_dropbox_space(self):
-        """Dropbox's account space, asked off the main thread, at most once a minute."""
-        global _dropbox_asked
-        if time.monotonic() - _dropbox_asked < 60:
+    def _fetch_proton_space(self):
+        """Proton Drive's account space, asked off the main thread, at most once a minute."""
+        global _proton_asked
+        if time.monotonic() - _proton_asked < 60:
             return
-        _dropbox_asked = time.monotonic()
+        _proton_asked = time.monotonic()
 
         def fetch():
-            if storage.fetch_dropbox_space() is not None:
+            if storage.fetch_proton_space() is not None:
                 _bridge().ready.emit()
         threading.Thread(target=fetch, daemon=True).start()
 
@@ -492,16 +492,16 @@ class StoragePanel(QWidget):
         return storage.format_size(size) if size is not None else "..."
 
     def install_source(self) -> str | None:
-        """Where Download gets the game: "dropbox", "steam" (None: no Download)."""
+        """Where Download gets the game: "proton", "steam" (None: no Download)."""
         if not self.needs_install():
             return None
-        return "dropbox" if self._cloud_path() is not None else "steam"
+        return "proton" if self._cloud_path() is not None else "steam"
 
     def install_size(self) -> int | None:
         """The size of what Download gets (None: not known yet)."""
         source = self.install_source()
-        if source == "dropbox":
-            return dropbox_sync.cloud_size(self._cloud_path())
+        if source == "proton":
+            return proton_sync.cloud_size(self._cloud_path())
         if source == "steam":
             return storage.STEAM_SIZES.get(str(self.game.steam_app_id))
         return None
@@ -510,7 +510,7 @@ class StoragePanel(QWidget):
         source = self.install_source()
         if source is None:
             return None
-        return f"dropbox:{self._cloud_path()}" if source == "dropbox" else f"steam:{self.game.steam_app_id}"
+        return f"proton:{self._cloud_path()}" if source == "proton" else f"steam:{self.game.steam_app_id}"
 
     def install_size_loading(self) -> bool:
         """The size of what Download gets is being asked right now."""
@@ -518,7 +518,7 @@ class StoragePanel(QWidget):
 
     def _fetch_install_size(self):
         """The size of the game Download would get, asked once a session unless known
-        from the last week, off the main thread: Dropbox's web API, or steamcmd (one at a
+        from the last week, off the main thread: Proton Drive's web API, or steamcmd (one at a
         time, only for the game still shown). Then actions_changed (the button shows it)."""
         global _size_wanted
         source = self.install_source()
@@ -527,7 +527,7 @@ class StoragePanel(QWidget):
         cloud, app_id = self._cloud_path(), self.game.steam_app_id
         key = self._install_size_key()
         _size_wanted = key
-        fresh = dropbox_sync.size_is_fresh(cloud) if source == "dropbox" else storage.STEAM_SIZES.fresh(str(app_id))
+        fresh = proton_sync.size_is_fresh(cloud) if source == "proton" else storage.STEAM_SIZES.fresh(str(app_id))
         if key in _sizes_asked or fresh:
             return
         _sizes_asked.add(key)
@@ -535,8 +535,8 @@ class StoragePanel(QWidget):
 
         def fetch():
             try:
-                if source == "dropbox":
-                    dropbox_sync.fetch_size(cloud)
+                if source == "proton":
+                    proton_sync.fetch_size(cloud)
                 elif _size_wanted == key:
                     storage.fetch_steam_size(app_id)
                 else:
@@ -559,7 +559,7 @@ class StoragePanel(QWidget):
 
     def _update_sizes(self):
         for row, loc in enumerate(self._locations):
-            if loc.storage == "dropbox" and loc.available:
+            if loc.storage == "proton" and loc.available:
                 self._show_space(row, loc, storage.space(loc))
         for row, copy in self._copies.items():
             self.table.item(row, StorageTable.SIZE).setText(self._size_text(copy))
@@ -588,8 +588,8 @@ class StoragePanel(QWidget):
                       free),
                      ("Move To...", self._move_here if free else lambda: self._start_pick("move"),
                       (free and len(self._copies) == 1) or (there and len(self._copies) > 1)),
-                     # Dropbox: off this machine only (deleting it there deletes it everywhere)
-                     ("Unsync", self._unsync, there) if loc is not None and loc.storage == "dropbox"
+                     # Proton Drive: off this machine only (deleting it there deletes it everywhere)
+                     ("Unsync", self._unsync, there) if loc is not None and loc.storage == "proton"
                      else ("Delete", self._delete, there)]
 
         for btn in self._buttons:

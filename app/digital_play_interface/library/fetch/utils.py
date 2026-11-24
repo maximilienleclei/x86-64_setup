@@ -20,7 +20,7 @@ def cloudflare_browser(playwright, site: str, url: str, timeout: int = 300):
     loops forever even when solved by hand. Instead, start Chromium as a plain
     process (no automation flags) on `url`, wait - without attaching - until
     the challenge is solved by hand, then attach over CDP. The profile persists
-    (outside the repo/Dropbox) so later scrapers for the same site reuse it.
+    (outside the repo/Proton Drive) so later scrapers for the same site reuse it.
     """
     profile = CF_PROFILE_ROOT / f"{site}_chromium"
     profile.mkdir(parents=True, exist_ok=True)

@@ -55,12 +55,10 @@ SVG_DOWNLOAD = (
 )
 
 
-# Where Download gets a game (brand logos: Simple Icons, CC0, simpleicons.org)
-SVG_DROPBOX = (
+# Where Download gets a game: a cloud (Proton Drive), Steam (brand logo: Simple Icons, CC0, simpleicons.org)
+SVG_CLOUD = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{c}" stroke="none"><path d="'
-    'M6 1.807L0 5.629l6 3.822 6.001-3.822L6 1.807zM18 1.807l-6 3.822 6 3.822 6-3.822-'
-    '6-3.822zM0 13.274l6 3.822 6.001-3.822L6 9.452l-6 3.822zM18 9.452l-6 3.822 6 3.82'
-    '2 6-3.822-6-3.822zM6 18.371l6.001 3.822 6-3.822-6-3.822L6 18.371z'
+    'M19.4 10A7.5 7.5 0 0 0 5.2 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10z'
     '"/></svg>'
 )
 

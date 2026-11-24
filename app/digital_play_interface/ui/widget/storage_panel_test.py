@@ -243,9 +243,9 @@ def test_red_game_has_every_row_greyed_out(app, setup):
     assert [panel._can_use(r) for r in range(2)] == [True, True]
 
 
-def test_dropbox_row_greyed_out_unless_the_game_is_there(app, setup):
+def test_proton_row_greyed_out_unless_the_game_is_there(app, setup):
     panel, service, a, b = setup
-    locs = [Location("D", "dropbox", a, a), Location("B", "hdd", b, b)]
+    locs = [Location("D", "proton", a, a), Location("B", "hdd", b, b)]
     panel._locations = locs
     panel._build_rows()
     panel._copies = {}
@@ -255,17 +255,17 @@ def test_dropbox_row_greyed_out_unless_the_game_is_there(app, setup):
 
 
 @pytest.fixture
-def dropbox_setup(app, setup, monkeypatch):
-    """Location B is the Dropbox content folder; the game is in Dropbox, not synced here."""
-    from play import config, dropbox_sync
+def proton_setup(app, setup, monkeypatch):
+    """Location B is the Proton Drive content folder; the game is in Proton Drive, not synced here."""
+    from play import config, proton_sync
     panel, service, a, b = setup
-    locs = [Location("A", "nvme", a, a), Location("Dropbox", "dropbox", b, b)]
+    locs = [Location("A", "nvme", a, a), Location("Proton Drive", "proton", b, b)]
     monkeypatch.setattr(storage, "locations", lambda platform=None: locs)
     panel.reload_locations()
     (a / "Game").rename(a.parent / "elsewhere")  # Nowhere here
     config._scanned = {}
     cloud = b / "Game"
-    monkeypatch.setattr(dropbox_sync, "_cloud_only", {"game": cloud})
+    monkeypatch.setattr(proton_sync, "_cloud_only", {"game": cloud})
     calls = []
 
     def download(path, p, c):
@@ -277,26 +277,26 @@ def dropbox_setup(app, setup, monkeypatch):
         calls.append(("unsync", path))
         import shutil
         shutil.rmtree(path)
-    monkeypatch.setattr(dropbox_sync, "download", download)
-    monkeypatch.setattr(dropbox_sync, "unsync", unsync)
+    monkeypatch.setattr(proton_sync, "download", download)
+    monkeypatch.setattr(proton_sync, "unsync", unsync)
 
     def fetch_size(path):
-        dropbox_sync.SIZES.set(str(path), 1_500_000_000)
+        proton_sync.SIZES.set(str(path), 1_500_000_000)
         return 1_500_000_000
-    monkeypatch.setattr(dropbox_sync, "fetch_size", fetch_size)
+    monkeypatch.setattr(proton_sync, "fetch_size", fetch_size)
     from ui.widget import storage_panel
     monkeypatch.setattr(storage_panel, "_sizes_asked", set())
     panel.set_game(panel.game)
     return panel, service, a, b, calls
 
 
-def test_a_game_in_dropbox_downloads_there(app, dropbox_setup, monkeypatch):
-    from play import dropbox_sync
-    panel, service, a, b, calls = dropbox_setup
+def test_a_game_in_proton_downloads_there(app, proton_setup, monkeypatch):
+    from play import proton_sync
+    panel, service, a, b, calls = proton_setup
     assert panel.needs_install()
-    assert panel.install_location().storage == "dropbox"   # No row to pick
-    assert panel.table.item(1, 0).text() == " Dropbox" and panel.table.item(1, 3).text() == ""
-    assert panel.install_source() == "dropbox"
+    assert panel.install_location().storage == "proton"   # No row to pick
+    assert panel.table.item(1, 0).text() == " Proton Drive" and panel.table.item(1, 3).text() == ""
+    assert panel.install_source() == "proton"
     changed = []
     panel.actions_changed.connect(lambda: changed.append(panel.install_size()))
     end = time.monotonic() + 5
@@ -306,52 +306,52 @@ def test_a_game_in_dropbox_downloads_there(app, dropbox_setup, monkeypatch):
     assert panel.install_size() == 1_500_000_000 and 1_500_000_000 in changed  # For the Download button
     panel.install()
     _wait(app, service)
-    assert calls == [("download", b / "Game")] and panel._message == ("Downloaded from Dropbox", True)
-    monkeypatch.setattr(dropbox_sync, "_cloud_only", {})
+    assert calls == [("download", b / "Game")] and panel._message == ("Downloaded from Proton Drive", True)
+    monkeypatch.setattr(proton_sync, "_cloud_only", {})
     panel.refresh()
     assert not panel.needs_install()
 
 
-def test_unsync_on_the_dropbox_row(app, dropbox_setup, monkeypatch):
-    from play import config, dropbox_sync
-    panel, service, a, b, calls = dropbox_setup
+def test_unsync_on_the_proton_row(app, proton_setup, monkeypatch):
+    from play import config, proton_sync
+    panel, service, a, b, calls = proton_setup
     (b / "Game").mkdir()
     config._scanned = {"game": [("19851120 Windows", str(b / "Game"))]}
-    monkeypatch.setattr(dropbox_sync, "_cloud_only", {})
+    monkeypatch.setattr(proton_sync, "_cloud_only", {})
     panel.refresh()
     panel._select(1)
     assert _texts(panel) == ["Copy To...", "Move To...", "Unsync"]
-    panel._buttons[2].click()           # Once: it stays in Dropbox
+    panel._buttons[2].click()           # Once: it stays in Proton Drive
     _wait(app, service)
     assert calls == [("unsync", b / "Game")] and not (b / "Game").exists()
     panel._select(0)
     assert _texts(panel)[2] == "Delete"  # Other drives: Delete
 
 
-def test_a_game_whose_platform_is_only_in_dropbox(app, setup, monkeypatch):
-    """No PlayStation folder anywhere here: the panel is there for a game of it in Dropbox."""
-    from play import dropbox_sync
+def test_a_game_whose_platform_is_only_in_proton(app, setup, monkeypatch):
+    """No PlayStation folder anywhere here: the panel is there for a game of it in Proton Drive."""
+    from play import proton_sync
     panel, service, a, b = setup
-    game = Game(id=2, title="Ape Escape", normalized_title="ape escape", system="Beetle PSX HW", source="Dropbox")
+    game = Game(id=2, title="Ape Escape", normalized_title="ape escape", system="Beetle PSX HW", source="Proton Drive")
     monkeypatch.setattr(storage, "platforms", lambda: ["19851120 Windows"])
     panel.reload_locations()
     panel.set_game(game)
     assert panel.game is None
-    monkeypatch.setattr(dropbox_sync, "_cloud_only", {"ape escape": b / "19941203 PlayStation" / "Ape Escape"})
+    monkeypatch.setattr(proton_sync, "_cloud_only", {"ape escape": b / "19941203 PlayStation" / "Ape Escape"})
     panel.set_game(game)
     assert panel.game is game and panel._platform == "19941203 PlayStation"
 
 
-def test_download_from_dropbox_follows_the_selected_row(app, dropbox_setup, monkeypatch):
-    from play import dropbox_sync
-    panel, service, a, b, calls = dropbox_setup
+def test_download_from_proton_follows_the_selected_row(app, proton_setup, monkeypatch):
+    from play import proton_sync
+    panel, service, a, b, calls = proton_setup
 
     def download_to(path, loc, p, c):
         calls.append(("download_to", path, loc.name))
         (loc.path / path.name).mkdir()
         return loc.path / path.name
-    monkeypatch.setattr(dropbox_sync, "download_to", download_to)
-    assert panel._selectable(1)                         # The Dropbox row: selectable now
+    monkeypatch.setattr(proton_sync, "download_to", download_to)
+    assert panel._selectable(1)                         # The Proton Drive row: selectable now
     panel._select(0)                                    # Another drive: straight there
     assert panel.install_location().name == "A"
     panel.install()
@@ -359,8 +359,8 @@ def test_download_from_dropbox_follows_the_selected_row(app, dropbox_setup, monk
     assert calls == [("download_to", b / "Game", "A")] and panel._message == ("Downloaded to A", True)
 
 
-def test_dropbox_row_selected_syncs_it_here(app, dropbox_setup):
-    panel, service, a, b, calls = dropbox_setup
+def test_proton_row_selected_syncs_it_here(app, proton_setup):
+    panel, service, a, b, calls = proton_setup
     panel._select(1)
     panel.install()
     _wait(app, service)

@@ -1,7 +1,7 @@
-"""Dropbox sync status: the colour of the border around the backup table.
+"""Proton Drive sync status: the colour of the border around the backup table.
 
-The saves backed up in that table live in Dropbox. Green: synced, blue (pulsing):
-syncing, yellow: paused, red: error, no border: Dropbox not running (or
+The saves backed up in that table live in Proton Drive. Green: synced, blue (pulsing):
+syncing, yellow: paused, red: error, no border: Proton Drive not running (or
 unknown). Hovering the table's header shows the status as text.
 """
 
@@ -11,7 +11,7 @@ from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
-from save.dropbox import SyncStatus
+from save.proton_drive import SyncStatus
 from ..theme import SYNC_BLUE
 from .info_table import CORNER_RADIUS
 
@@ -21,17 +21,17 @@ STATUS_COLORS = {
     SyncStatus.SYNC: SYNC_BLUE,     # Blue - syncing
     SyncStatus.PAUSED: "#a8860b",   # Yellow - paused
     SyncStatus.ERROR: "#b03a2e",    # Red - error
-    SyncStatus.OFFLINE: None,       # Dropbox not running
+    SyncStatus.OFFLINE: None,       # Proton Drive not running
     SyncStatus.UNKNOWN: None,       # Unknown
 }
 
 STATUS_TOOLTIPS = {
-    SyncStatus.OK: "Dropbox: Synced",
-    SyncStatus.SYNC: "Dropbox: Syncing...",
-    SyncStatus.PAUSED: "Dropbox: Paused",
-    SyncStatus.ERROR: "Dropbox: Sync Error",
-    SyncStatus.OFFLINE: "Dropbox: Not running",
-    SyncStatus.UNKNOWN: "Dropbox: Unknown",
+    SyncStatus.OK: "Proton Drive: Synced",
+    SyncStatus.SYNC: "Proton Drive: Syncing...",
+    SyncStatus.PAUSED: "Proton Drive: Paused",
+    SyncStatus.ERROR: "Proton Drive: Sync Error",
+    SyncStatus.OFFLINE: "Proton Drive: Not running",
+    SyncStatus.UNKNOWN: "Proton Drive: Unknown",
 }
 
 BORDER_PIXELS = 1  # At the 1280x720 layout, stretched with the page
@@ -39,9 +39,9 @@ PULSE_INTERVAL_MS = 50
 PULSE_MIN = 0.35  # Opacity of the colour at the bottom of a pulse
 
 
-class DropboxBorder(QWidget):
+class SyncBorder(QWidget):
     """Laid over a table (same size, mouse passes through): a rounded border in
-    the Dropbox status colour. The table keeps it sized (place())."""
+    the Proton Drive status colour. The table keeps it sized (place())."""
 
     def __init__(self, table: QWidget):
         super().__init__(table)
@@ -59,7 +59,7 @@ class DropboxBorder(QWidget):
         return self._status
 
     def tooltip(self) -> str:
-        return STATUS_TOOLTIPS.get(self._status, "Dropbox")
+        return STATUS_TOOLTIPS.get(self._status, "Proton Drive")
 
     def color(self) -> QColor | None:
         """Current border colour (None: no border)."""

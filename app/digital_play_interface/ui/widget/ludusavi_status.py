@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QTableWidgetItem
 
 from ..theme import TEXT, TEXT_SECONDARY
 from .info_table import InfoTable
-from .dropbox_status import DropboxBorder
+from .sync_status import SyncBorder
 
 
 class LudusaviStatus(Enum):
@@ -41,7 +41,7 @@ class BackupSection(InfoTable):
     bottom, its rows sharing the whole height (closer together when many), never
     scrolling, never focused nor lit (information only).
 
-    Columns: date | backup status. Border: Dropbox's sync status colour (dropbox_status.py).
+    Columns: date | backup status. Border: Proton Drive's sync status colour (sync_status.py).
     Rows: the status history, newest first (the MAX_ROWS latest). The current
     status is the top row ("Now") when it isn't already the latest history entry;
     "No backup" is never a row (no backup: one blank row).
@@ -55,8 +55,8 @@ class BackupSection(InfoTable):
 
     def __init__(self, parent=None):
         super().__init__([86, 106], parent)
-        self.dropbox_border = DropboxBorder(self)  # Dropbox sync status
-        self.viewport().setToolTip(self.dropbox_border.tooltip())
+        self.sync_border = SyncBorder(self)  # Proton Drive sync status
+        self.viewport().setToolTip(self.sync_border.tooltip())
         self._status = LudusaviStatus.NO_BACKUP
         self._history: list[tuple[str, str]] = []
         self._update_display()
@@ -64,7 +64,7 @@ class BackupSection(InfoTable):
     def set_retroarch_loading(self):
         self._history = []
         self._status = LudusaviStatus.NO_BACKUP
-        self._set_file_rows([("", "Loading saves…", "RetroArch saves and states in Dropbox")])
+        self._set_file_rows([("", "Loading saves…", "RetroArch saves and states in Proton Drive")])
 
     def set_retroarch_files(self, files):
         """Live files, not backup events; full filenames are available on hover."""
@@ -140,10 +140,10 @@ class BackupSection(InfoTable):
             self.setItem(row, 1, status_item)
         self.rows_changed()
 
-    def set_dropbox_status(self, status):
-        self.dropbox_border.set_status(status)
-        self.viewport().setToolTip(self.dropbox_border.tooltip())
+    def set_sync_status(self, status):
+        self.sync_border.set_status(status)
+        self.viewport().setToolTip(self.sync_border.tooltip())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.dropbox_border.place()
+        self.sync_border.place()

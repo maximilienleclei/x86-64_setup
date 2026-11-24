@@ -20,7 +20,7 @@ BORDER = "#383838"
 # Install storage squares in the sidebar (play.scan.STORAGES labels)
 STORAGE_COLORS = {
     "main": "#c83232",  # Red
-    "dropbox": "#4a78e8",  # Blue
+    "proton": "#4a78e8",  # Blue
     "nvme": "#34a534",  # Green
     "ssd240": "#2bb5b5",  # Teal
     "ssd480": "#d4c227",  # Yellow
@@ -112,7 +112,7 @@ SECONDARY_BTN_STYLE_FOCUSED = f"""
 """
 
 
-# The blue of a syncing Dropbox (backup table header) and of the Playing button
+# The blue of a syncing Proton Drive (backup table header) and of the Playing button
 SYNC_BLUE = "#1e64b4"
 
 # Play while its game is running (disabled: it can't be started twice)
@@ -450,7 +450,7 @@ def _create_combo_arrow() -> str:
 
     path = Path(__file__).parent / "asset" / "combo_arrow.png"
     if path.exists():
-        return str(path)  # Not written again on every start (it's in Dropbox and in git)
+        return str(path)  # Not written again on every start (it's in Proton Drive and in git)
     path.parent.mkdir(exist_ok=True)
     pixmap = QPixmap(8, 5)
     pixmap.fill(QColor(0, 0, 0, 0))

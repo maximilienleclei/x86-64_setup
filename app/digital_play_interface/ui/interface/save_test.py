@@ -81,7 +81,7 @@ def test_busy_while_a_job_runs(service, tmp_path, monkeypatch):
 
 
 def test_restore_of_a_session_that_is_not_there_fails(service, tmp_path, monkeypatch):
-    """E.g. Dropbox hasn't brought its files yet: nothing is restored, and the
+    """E.g. Proton Drive hasn't brought its files yet: nothing is restored, and the
     session doesn't become the current one."""
     restored = []
     monkeypatch.setattr(save_mod, "restore_game", lambda title: restored.append(title))

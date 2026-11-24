@@ -223,27 +223,6 @@ def test_every_drive_listed_for_an_emulated_platform(tmp_path, monkeypatch):
     assert storage.space(locs[0]) is not None  # Its space is still shown
 
 
-def test_fetch_dropbox_space(tmp_path, monkeypatch):
-    import io
-    import json
-    import paths
-    token = tmp_path / "token"
-    token.write_text("abc\n")
-    monkeypatch.setattr(paths, "DROPBOX_TOKEN_FILE", token)
-    seen = {}
-
-    def fake_urlopen(req, *args, **kwargs):
-        seen["auth"] = req.get_header("Authorization")
-        return io.BytesIO(json.dumps({"used": 300, "allocation": {".tag": "individual", "allocated": 1000}}).encode())
-    monkeypatch.setattr(storage.urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setattr(storage, "_dropbox_space", None)
-    result = storage.fetch_dropbox_space()
-    assert seen["auth"] == "Bearer abc"
-    assert (result.total, result.free) == (1000, 700)
-    token.unlink()  # No credentials: the last value stays
-    assert storage.fetch_dropbox_space() == result
-
-
 def test_steam_login_waits_for_the_terminal(monkeypatch):
     monkeypatch.setattr(storage, "login_command", lambda account: ["true"])
     storage.steam_login("user", lambda f, t: None, threading.Event())  # Returns once it's closed
@@ -255,25 +234,6 @@ def test_steam_login_cancelled_closes_the_terminal(monkeypatch):
     cancel.set()
     with pytest.raises(storage.Cancelled):
         storage.steam_login("user", lambda f, t: None, cancel)
-
-
-def test_dropbox_download_resumes(tmp_path, monkeypatch):
-    import io
-    monkeypatch.setattr(storage, "_api_token", ("token", float("inf")))
-    asked = []
-
-    class Answer(io.BytesIO):
-        status = 206
-
-    def fake_urlopen(req, *args, **kwargs):
-        asked.append(req.headers.get("Range"))
-        return Answer(b"rest")
-    monkeypatch.setattr(storage.urllib.request, "urlopen", fake_urlopen)
-    dest = tmp_path / "game.iso"
-    dest.write_bytes(b"start-")
-    got = []
-    storage.dropbox_download("/content/game.iso", dest, got.append, threading.Event())
-    assert asked == ["bytes=6-"] and dest.read_bytes() == b"start-rest" and got == [4]
 
 
 def test_steamcmd_runs_with_its_kept_home(tmp_path, monkeypatch):
@@ -315,3 +275,12 @@ def test_size_cache_kept_across_restarts(tmp_path):
     cache.set("a", 5)
     again = storage.SizeCache(tmp_path / "sizes.json")
     assert again.get("a") == 5 and again.fresh("a") and again.get("b") is None
+
+
+def test_fetch_proton_space_needs_the_mount(tmp_path, monkeypatch):
+    """Not mounted, the folder's own disk is not the account's space."""
+    monkeypatch.setattr(storage.paths, "CLOUD_ROOT", tmp_path)
+    monkeypatch.setattr(storage, "_proton_space", None)
+    assert storage.fetch_proton_space() is None
+    monkeypatch.setattr(type(tmp_path), "is_mount", lambda self: True)
+    assert storage.fetch_proton_space().total > 0

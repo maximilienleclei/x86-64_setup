@@ -90,18 +90,22 @@ def test_new_platform_folder_gets_watched(app, roots):
         watcher.stop()
 
 
-def test_dropbox_folder_scan_finds_games_not_synced_here(app, roots, monkeypatch):
-    """Scanning the Dropbox content folder asks Dropbox which game folders it keeps off this machine."""
-    from play import dropbox_sync
-    from save import dropbox
+def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
+    """A game listed in Proton Drive's content folder is cloud-only until it's pinned."""
+    from play import proton_sync
     from ui.interface import install_watch
     windows, holder = roots
-    monkeypatch.setattr(install_watch, "DROPBOX_CONTENT", holder)
-    monkeypatch.setattr(dropbox_sync.paths, "DROPBOX_CONTENT", holder)
-    excluded = str(holder / "19941203 PlayStation" / "Crash Bandicoot")
-    monkeypatch.setattr(dropbox, "command", lambda name, args=None, timeout=5: {"ignore_set": [excluded]})
+    monkeypatch.setattr(install_watch, "CLOUD_CONTENT", holder)
+    monkeypatch.setattr(proton_sync.paths, "CLOUD_CONTENT", holder)
+    game = holder / "19941203 PlayStation" / "Crash Bandicoot"
+    game.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(proton_sync.proton_drive, "is_mounted", lambda: True)
+    pins = set()
+    monkeypatch.setattr(proton_sync, "pinned", lambda: pins)
     watcher = install_watch.InstallWatcher(_games())
     watcher.rescan(wait=True)
-    assert dropbox_sync.cloud_path("crash bandicoot") == holder / "19941203 PlayStation" / "Crash Bandicoot"
-    assert dropbox_sync.cloud_path("undertale") is None
+    assert proton_sync.cloud_path("crash bandicoot") == game
+    pins.add(game)
+    watcher.rescan(wait=True)
+    assert proton_sync.cloud_path("crash bandicoot") is None
     watcher.stop()

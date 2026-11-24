@@ -14,7 +14,7 @@ Turned off:
 - saves: nothing is backed up / restored / written (SavesService stubs)
 - the startup indexing of Ludusavi's manifest (exe guesses: ~10 s of a core)
 - art: nothing is fetched from SteamGridDB (only what's cached shows)
-- Dropbox status polling and every other question to the Dropbox daemon and its web
+- Proton Drive status polling and every other question to the Proton Drive daemon and its web
   API (its selective sync: no game is cloud-only), and no steamcmd (Steam games' sizes), the install scan cache, the last played/focused markers
 - animations and clocks, when `still` (snapshots have to come out the same twice):
   the sidebar marquee, the Play glow, Download's loading ring, disk space and folder sizes
@@ -48,16 +48,12 @@ def _stub_side_effects():
                  "record_status", "mark_needs_backup", "resolve_conflict"):
         setattr(SavesService, name, lambda self, *args, **kwargs: None)
     art.util.search_game = lambda title: None  # No network: art that isn't cached stays missing
-    storage.fetch_dropbox_space = lambda: None  # No network
-    from save import dropbox
+    storage.fetch_proton_space = lambda: None  # No network
+    from save import proton_drive
 
-    def no_dropbox(*args, **kwargs):
-        raise dropbox.DropboxError("Not from the dev tools")
-    dropbox.command = no_dropbox
-
-    def no_dropbox_api(*args, **kwargs):
-        raise OSError("Not from the dev tools")
-    storage.dropbox_api = no_dropbox_api
+    def no_proton(*args, **kwargs):
+        raise proton_drive.ProtonDriveError("Not from the dev tools")
+    proton_drive.pdfs = no_proton
     storage.fetch_steam_size = lambda app_id: None  # No steamcmd (Download's size: none known)
     storage.STEAM_SIZES = storage.SizeCache(TMP / "steam_sizes.json")
     scan.save_cache = lambda *args, **kwargs: None
@@ -69,7 +65,7 @@ def _stub_side_effects():
         def __init__(self, *args, **kwargs): pass
         def start(self): pass
         def stop(self): pass
-    window.DropboxPoller = NoPoller
+    window.ProtonPoller = NoPoller
 
 
 def _stub_time():

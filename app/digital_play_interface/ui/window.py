@@ -30,7 +30,7 @@ from play.emulator import (
 )
 from play import scan as install_scan
 from play.online import plays_online, set_online
-from save.dropbox import StatusPoller as DropboxPoller, SyncStatus
+from save.proton_drive import StatusPoller as ProtonPoller, SyncStatus
 from save.session import SyncState, ConflictInfo
 
 from .app import in_desktop_session
@@ -83,7 +83,7 @@ def _launchable(game) -> bool:
 class MainWindow(QMainWindow):
     """Main application window."""
 
-    _dropbox_status_changed = pyqtSignal(SyncStatus)
+    _sync_status_changed = pyqtSignal(SyncStatus)
 
     def __init__(self):
         super().__init__()
@@ -108,10 +108,10 @@ class MainWindow(QMainWindow):
         self._selected_game: Game | None = None
         self._installed_games: set[str] = set()
         self._icons_loaded: set[int] = set()  # Game ids whose sidebar icon is loaded
-        self._dropbox_poller: DropboxPoller | None = None
+        self._proton_poller: ProtonPoller | None = None
         self._conflict_info: ConflictInfo | None = None
-        self._dropbox_status: SyncStatus | None = None  # None: not known yet
-        self._restore_deferred = False  # The shown game's newer backup waits for Dropbox
+        self._sync_status: SyncStatus | None = None  # None: not known yet
+        self._restore_deferred = False  # The shown game's newer backup waits for Proton Drive
 
         self._setup_window()
         self._setup_ui()
@@ -272,18 +272,18 @@ class MainWindow(QMainWindow):
         self.navigation.set_scroll_settle_callback(self._on_scroll_settled)
 
     def _start_services(self):
-        """Initialize navigation, Dropbox poller, and startup sync."""
+        """Initialize navigation, Proton Drive poller, and startup sync."""
         self.navigation.set_sidebar_list(self.sidebar.game_list)
         self.navigation.set_sidebar(self.sidebar)
         self.navigation.set_detail_panel(self.game_detail)
         self.navigation.start()
 
-        # Start Dropbox status polling (always start — daemon may come up later)
-        self._dropbox_status_changed.connect(
-            self._on_dropbox_status, Qt.ConnectionType.QueuedConnection
+        # Start Proton Drive status polling (always start — daemon may come up later)
+        self._sync_status_changed.connect(
+            self._on_sync_status, Qt.ConnectionType.QueuedConnection
         )
-        self._dropbox_poller = DropboxPoller(self._dropbox_status_changed.emit)
-        self._dropbox_poller.start()
+        self._proton_poller = ProtonPoller(self._sync_status_changed.emit)
+        self._proton_poller.start()
 
         # Load initial icons (at the screen's resolution: not loaded again once shown)
         self.art_service.set_icon_dpr(self.devicePixelRatioF())
@@ -321,7 +321,7 @@ class MainWindow(QMainWindow):
 
     def _tracks_saves(self, game: Game) -> bool:
         """Its saves are backed up / restored here: Windows games, with Ludusavi.
-        Emulated games' saves live in the emulators' own folders in Dropbox."""
+        Emulated games' saves live in the emulators' own folders in Proton Drive."""
         return game.system == "Windows" and self.saves_service.is_available
 
     def _record_save_status(self, game_title: str, status: LudusaviStatus):
@@ -369,7 +369,7 @@ class MainWindow(QMainWindow):
     def _load_save_status(self, game: Game):
         """Backup table: history and current state of the game's saves (instant:
         from the session files, no subprocess). A backup newer than the local
-        saves is restored right away - once Dropbox is done syncing, so never
+        saves is restored right away - once Proton Drive is done syncing, so never
         from files that are only partly there."""
         self._conflict_info = None
         self._restore_deferred = False
@@ -391,8 +391,8 @@ class MainWindow(QMainWindow):
             return
         sync_state, self._conflict_info = self.saves_service.get_sync_state(game.save_name)
         if sync_state == SyncState.BACKUP_AHEAD:
-            if self._dropbox_status in (None, SyncStatus.SYNC):
-                self._restore_deferred = True  # -> _on_dropbox_status
+            if self._sync_status in (None, SyncStatus.SYNC):
+                self._restore_deferred = True  # -> _on_sync_status
             else:
                 session_id = self.saves_service.get_backup_session_id(game.save_name)
                 if session_id:
@@ -403,9 +403,9 @@ class MainWindow(QMainWindow):
                     return
         self._set_ludusavi_status(SYNC_STATE_TO_STATUS[sync_state], game.save_name)
 
-    def _on_dropbox_status(self, status: SyncStatus):
-        self._dropbox_status = status
-        self.game_detail.set_dropbox_status(status)
+    def _on_sync_status(self, status: SyncStatus):
+        self._sync_status = status
+        self.game_detail.set_sync_status(status)
         if self._restore_deferred and status != SyncStatus.SYNC and self._selected_game:
             self._load_save_status(self._selected_game)  # Its newer backup is all there now
 
@@ -456,7 +456,7 @@ class MainWindow(QMainWindow):
         self.sidebar.set_installed_games(installed)
         self._refresh_play_button()
         if self._selected_game:
-            self.game_detail.refresh_storage()  # Where it is now (or in Dropbox)
+            self.game_detail.refresh_storage()  # Where it is now (or in Proton Drive)
 
     def _playable(self, game: Game) -> bool:
         return (game.normalized_title in self._installed_games and _launchable(game)
@@ -470,7 +470,7 @@ class MainWindow(QMainWindow):
             return
         panel = self.game_detail.storage_panel
         if panel.game is game and panel.needs_install():
-            # Download: from Dropbox, or to the storage panel's selected row (one job at a time),
+            # Download: from Proton Drive, or to the storage panel's selected row (one job at a time),
             # with where it comes from and its size
             self.game_detail.set_game_playable(
                 panel.install_location() is not None and self.storage_service.job is None, install=True,
@@ -488,7 +488,7 @@ class MainWindow(QMainWindow):
         )
 
     def _on_install(self, game: Game):
-        """Play reading Download: Dropbox syncs it again (a game in Dropbox, not synced
+        """Play reading Download: Proton Drive syncs it again (a game in Proton Drive, not synced
         here), or steamcmd, logging in to the game's account first if needed."""
         if game is self.game_detail.storage_panel.game:
             self.game_detail.storage_panel.install()
@@ -694,8 +694,8 @@ class MainWindow(QMainWindow):
             _write_marker(LAST_FOCUSED_MARKER, self._selected_game.normalized_title)
 
         self.navigation.stop()
-        if self._dropbox_poller:
-            self._dropbox_poller.stop()
+        if self._proton_poller:
+            self._proton_poller.stop()
         if hasattr(self, "install_watcher"):
             self.install_watcher.stop()
         self.retroarch_saves.cancel_all()

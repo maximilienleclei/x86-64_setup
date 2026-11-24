@@ -5,7 +5,7 @@ Layout conventions (see AGENTS.md):
   and holds one entry per game: a folder (Windows, PS1, ...) or a ROM/ISO file.
 - A drive root holding an empty marker file "consume#play#digital#content#YYYYMMDD Platform"
   is itself a platform folder (e.g. the SSDs/USB HDD, which are all Windows).
-- A folder holding a marker "consume#play#digital#content" (or Dropbox's content/ dir)
+- A folder holding a marker "consume#play#digital#content" (or Proton Drive's content/ dir)
   holds platform folders.
 
 Only directory listings are read (no recursion, no stat calls), and absent/unplugged
@@ -20,7 +20,7 @@ import os
 import re
 from pathlib import Path
 
-from paths import CACHE_DIR, DROPBOX_CONTENT, HOME, MNT
+from paths import CACHE_DIR, CLOUD_CONTENT, HOME, MNT
 
 log = logging.getLogger("play.scan")
 
@@ -35,13 +35,13 @@ ROOTS = [
     # others there, Android and Oculus Quest, aren't played here and would match Windows games' names)
     MNT / "USB_HDD_2000GB",                           # Whichever host has it plugged in
     MNT / "SD_512GB",                                 # Whichever host has it plugged in
-    DROPBOX_CONTENT,                                  # All hosts
+    CLOUD_CONTENT,                                  # All hosts
 ]
 
 # Storage label of each drive, shown as colored squares in the sidebar (in this order)
 STORAGES = {
     "main": [ROOTS[0]],                       # Home content folder, all hosts
-    "dropbox": [ROOTS[-1]],                   # Dropbox content folder, all hosts
+    "proton": [ROOTS[-1]],                   # Proton Drive content folder, all hosts
     "nvme": [MNT / "NVMe_SSD_1000GB"],        # Desktop only
     "ssd480": [MNT / "SATA_SSD_480GB"],       # Desktop only
     "ssd240": [MNT / "SATA_SSD_240GB"],       # Desktop only

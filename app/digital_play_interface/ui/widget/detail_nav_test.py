@@ -217,15 +217,15 @@ def test_tables_never_light_up(detail):
         QApplication.sendEvent(t, QEvent(QEvent.Type.Leave))
 
 
-def test_dropbox_status_is_the_backup_table_border(detail):
-    from save.dropbox import SyncStatus
+def test_sync_status_is_the_backup_table_border(detail):
+    from save.proton_drive import SyncStatus
     d = detail
-    border = d.backup_section.dropbox_border
-    d.set_dropbox_status(SyncStatus.OFFLINE)
+    border = d.backup_section.sync_border
+    d.set_sync_status(SyncStatus.OFFLINE)
     assert border.color() is None  # Not running: no border
-    d.set_dropbox_status(SyncStatus.OK)
+    d.set_sync_status(SyncStatus.OK)
     assert border.color().name() == "#2e7d32"
-    assert d.backup_section.viewport().toolTip() == "Dropbox: Synced"
+    assert d.backup_section.viewport().toolTip() == "Proton Drive: Synced"
     assert border.geometry() == d.backup_section.rect()
 
 
@@ -291,7 +291,7 @@ def test_main_buttons_share_the_span(detail):
     d = detail
     assert abs(d.play_btn.width() - d.change_cover_btn.width()) <= 1
     assert d.play_btn.width() + BUTTON_SPACING + d.change_cover_btn.width() == d._span
-    d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
+    d.set_game_playable(True, install=True, source="proton", size=33_554_432)
     label = d.download_label
     from PyQt6.QtGui import QFontDatabase
     d.play_btn.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))  # As the interface's (Hack)
@@ -365,12 +365,12 @@ def test_download_shows_where_from_and_its_size(detail):
     d = detail
     _start(d, _games()[0])
     label = d.download_label
-    d.set_game_playable(True, install=True, source="dropbox")
+    d.set_game_playable(True, install=True, source="proton")
     assert label.isVisible() and d.play_btn.text() == "" and d.play_btn.icon().isNull()  # The label is its
-    assert label.text().strip() == "" and d.play_btn.toolTip() == "Download from Dropbox"
+    assert label.text().strip() == "" and d.play_btn.toolTip() == "Download from Proton Drive"
     without = label.text()
-    d.set_game_playable(True, install=True, source="dropbox", size=33_554_432)
-    assert label.text() == " 33.6 MB" and d.play_btn.toolTip() == "Download from Dropbox: 33.6 MB"
+    d.set_game_playable(True, install=True, source="proton", size=33_554_432)
+    assert label.text() == " 33.6 MB" and d.play_btn.toolTip() == "Download from Proton Drive: 33.6 MB"
     assert len(label.text()) == len(without)  # Same room: nothing moves
     d.set_game_playable(True, install=True, source="steam", size=691_846_347)
     assert label.text() == "691.8 MB" and "Steam" in d.play_btn.toolTip()
@@ -422,7 +422,7 @@ def test_download_text_and_logo_share_their_middle(detail):
     try:
         d = detail
         _start(d, _games()[0])
-        for source in ("steam", "dropbox"):
+        for source in ("steam", "proton"):
             d.set_game_playable(True, install=True, source=source, size=33_554_432)
             QApplication.processEvents()
             img = d.play_btn.grab().toImage()
