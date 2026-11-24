@@ -36,7 +36,7 @@ class ProtonDriveTests(unittest.TestCase):
             )
             # An empty ExecStart= first, else the packaged one runs too.
             self.assertIn(
-                'ExecStart=\nExecStart=/usr/bin/pdfs daemon "%h/Proton Drive"\n', dropin
+                'ExecStart=\nExecStart=/usr/bin/pdfs daemon "%h/cloud/Proton Drive"\n', dropin
             )
             link = build.path(
                 "/etc/systemd/user/graphical-session.target.wants/proton-drive.service"

@@ -239,7 +239,7 @@ def setup_syncthing(username: str) -> None:
 
 
 def setup_proton_drive() -> None:
-    """Mount Proton Drive at ~/Proton Drive in the desktop session.
+    """Mount Proton Drive at ~/cloud/Proton Drive in the desktop session.
 
     Not sandboxed: a FUSE mount made in a private namespace would be invisible
     to every other program.
