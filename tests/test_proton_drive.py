@@ -1,5 +1,7 @@
 import importlib
 import unittest
+from configparser import ConfigParser
+from pathlib import Path
 from unittest.mock import patch
 
 from config.hosts import HOSTS, PROTON_DRIVE_HOSTS
@@ -79,6 +81,18 @@ class ProtonDriveTests(unittest.TestCase):
             )
         paru.assert_called_once_with(["foo"], "max")
         install.assert_called_once_with("max")
+
+    def test_secret_service_requests_start_kwallet(self) -> None:
+        home = Path(__file__).parents[1] / "home_file/all"
+        service = ConfigParser()
+        service.optionxform = str
+        service.read(home / ".local/share/dbus-1/services/org.freedesktop.secrets.service")
+        section = service["D-BUS Service"]
+        self.assertEqual(section["Name"], "org.freedesktop.secrets")
+        # The unit systemd generates from this autostart entry.
+        unit = section["SystemdService"]
+        self.assertEqual(unit, "app-ksecretd@autostart.service")
+        self.assertTrue((home / ".config/autostart/ksecretd.desktop").is_file())
 
 
 if __name__ == "__main__":
