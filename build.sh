@@ -29,12 +29,13 @@ if [ ! -d "$source_dir/secrets" ] && [ "${X86_64_SETUP_NO_SECRETS:-}" != 1 ]; th
 fi
 
 # A build from a half-written or half-synced checkout would miss files: what it
-# copies must be a commit, before and after the copy.
+# copies must be a commit, before and after the copy. (No optional locks: git
+# status would write the index, which another machine may be using.)
 require_commit() {
     [ "${tool[0]}" != build.py ] || [ "${X86_64_SETUP_UNCOMMITTED:-}" = 1 ] && return
-    if [ -n "$(git -C "$source_dir" status --porcelain)" ]; then
+    if [ -n "$(git --no-optional-locks -C "$source_dir" status --porcelain)" ]; then
         echo "$source_dir has uncommitted changes (or Proton Drive is still syncing it):" >&2
-        git -C "$source_dir" status --short >&2
+        git --no-optional-locks -C "$source_dir" status --short >&2
         echo "To build them anyway: X86_64_SETUP_UNCOMMITTED=1" >&2
         exit 1
     fi

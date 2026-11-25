@@ -63,7 +63,10 @@ APPS: tuple[App, ...] = (
     App(
         "Apollo",
         package="apollo",
-        wrappers={"x86-64-setup-apollo": "app/Apollo.sh"},
+        wrappers={
+            "x86-64-setup-apollo": "app/Apollo.sh",
+            "x86-64-setup-apollo-open-url": "app/ApolloOpenURL.sh",
+        },
         launcher="Apollo",
         vendor_desktop_files=("apollo.desktop",),
     ),

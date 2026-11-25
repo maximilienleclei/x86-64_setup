@@ -392,7 +392,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            'ln -sfn /usr/local/bin/x86-64-setup-open-url "$apollo_bin/xdg-open"',
+            'ln -sfn /usr/local/bin/x86-64-setup-apollo-open-url "$apollo_bin/xdg-open"',
             wrapper,
         )
         self.assertIn("capture_args=(capture=kms)", wrapper)
