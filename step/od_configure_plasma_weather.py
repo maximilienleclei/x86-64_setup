@@ -20,6 +20,7 @@ def setup_weather_widget_repair(hostname: HostName) -> None:
 Description=Configure the Plasma weather widget
 After=plasma-plasmashell.service x86-64-setup-plasma-panel.service
 Wants=plasma-plasmashell.service x86-64-setup-plasma-panel.service
+After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]

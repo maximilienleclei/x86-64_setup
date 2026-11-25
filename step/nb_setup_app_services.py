@@ -276,6 +276,11 @@ def setup_proton_drive() -> None:
         mode=0o755,
     )
     copy_project_file(
+        "config/proton_drive/wait_for_network.sh",
+        build_path("/usr/local/bin/x86-64-setup-proton-drive-wait"),
+        mode=0o755,
+    )
+    copy_project_file(
         f"config/proton_drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )

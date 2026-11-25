@@ -15,6 +15,7 @@ def setup_aoc_brightness(hostname: HostName) -> None:
     service_content = """[Unit]
 Description=Set AOC monitor brightness to 50 percent
 After=plasma-powerdevil.service
+After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]

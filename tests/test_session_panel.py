@@ -71,7 +71,7 @@ class PlasmaPanelRepairTests(unittest.TestCase):
             "After=plasma-kscreen.service plasma-plasmashell.service",
             service,
         )
-        self.assertNotIn("After=graphical-session.target", service)
+        self.assertIn("\nAfter=graphical-session.target\n", service)
         self.assertIn(
             "ExecStart=/usr/local/bin/x86-64-setup-plasma-panel", service
         )

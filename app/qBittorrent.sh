@@ -57,6 +57,11 @@ if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile" 2>/dev/null; then
     rm -f "$qbit_lockfile"
 fi
 
+# Started with the session, before Proton Drive is mounted.
+for ((second = 0; second < 90; second++)); do
+    findmnt --types fuse.protondrive --mountpoint "/home/max/cloud/Proton Drive" >/dev/null && break
+    sleep 1
+done
 sandbox_require_proton_drive "qBittorrent"
 # The build cannot make this folder (Proton Drive is not mounted then).
 mkdir -p "$qbit_synced_state"

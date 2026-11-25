@@ -5,8 +5,11 @@ def install_plasma_panel_service() -> None:
     """Install and enable the graphical-session Plasma panel repair service."""
     service_content = """[Unit]
 Description=Ensure the Plasma taskbar panel is available
-# This service is pulled in by graphical-session.target, so ordering it after
-# that target would create a cycle and can suppress dependent repairs.
+# After the target that wants it, like the weather widget's and the monitor
+# brightness's services: a target waits for what it wants, and the desktop
+# portal, which Plasma waits for, only starts after the target. (Only one of
+# the three after it would be an ordering cycle.)
+After=graphical-session.target
 After=plasma-kscreen.service plasma-plasmashell.service
 Wants=plasma-kscreen.service plasma-plasmashell.service
 PartOf=graphical-session.target
