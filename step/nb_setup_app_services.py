@@ -244,6 +244,20 @@ def setup_syncthing(username: str) -> None:
         chroot(f"chown {username}:{username} /home/{username}/app/{app_home}")
 
 
+def setup_forwarded_port() -> None:
+    """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
+    copy_project_file(
+        "config/forwarded_port/forwarded_port.py",
+        build_path("/usr/local/bin/x86-64-setup-forwarded-port"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-forwarded-port.service"
+    copy_project_file(
+        f"config/forwarded_port/{unit}", build_path(f"/etc/systemd/user/{unit}")
+    )
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
 def setup_proton_drive() -> None:
     """Mount Proton Drive at ~/cloud/Proton Drive in the desktop session.
 

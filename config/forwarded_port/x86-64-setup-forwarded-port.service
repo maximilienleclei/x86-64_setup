@@ -1,0 +1,13 @@
+# Gives qBittorrent the port Proton VPN forwards (forwarded_port.py).
+[Unit]
+Description=Proton VPN's forwarded port for qBittorrent
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-forwarded-port run
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,234 @@
+#!/usr/bin/python
+"""The port Proton VPN forwards, given to Nicotine+ or qBittorrent.
+
+Proton VPN forwards one port, another one with each connection. Only one
+program can listen on it: Nicotine+ while it is connected, qBittorrent while
+it is disconnected or closed.
+
+  nicotine <config>      Nicotine+'s launcher, before it starts
+  watch                  Nicotine+'s output, from its launcher
+  qbittorrent <conf>     qBittorrent's launcher, before it starts
+  run                    the user service: keeps qBittorrent's port current
+
+Nicotine+ closes its port when it disconnects. Told to connect again while
+qBittorrent has the port, it says so and tries again after a few seconds:
+``watch`` sees that and qBittorrent lets go. A running Nicotine+ cannot be told
+another port: a notification asks to restart it. A running qBittorrent can, through its web interface, which
+listens on this machine only and has a new random password at each start. The
+sandboxed apps share the network, not the file with that password.
+"""
+
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import socket
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+GATEWAY = ("10.2.0.1", 5351)  # Proton VPN's, inside the tunnel (NAT-PMP)
+WEBUI = "http://127.0.0.1:8085"
+DEFAULT_PORT = 8263  # qBittorrent's while the forwarded one is Nicotine+'s
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"))
+PASSWORD_FILE = RUNTIME / "x86-64-setup-qbittorrent"
+WANTED = RUNTIME / "x86-64-setup-nicotine-port"  # Touched when Nicotine+ wants the port
+WANTED_FOR = 120  # Seconds it has to connect
+INTERVAL = 10
+CANNOT_LISTEN = "Cannot listen on port"  # Nicotine+'s words (its sandbox is English)
+
+
+def forwarded_port(gateway: tuple[str, int] = GATEWAY) -> int | None:
+    """What the VPN forwards, None without. The request is the VPN app's own."""
+    request = struct.pack("!BBHHHI", 0, 2, 0, 0, 0, 60)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(2)
+        try:
+            sock.connect(gateway)
+            sock.send(request)
+            answer = sock.recv(16)
+        except OSError:
+            return None
+    if len(answer) != 16:
+        return None
+    _, operation, result, _, _, port, _ = struct.unpack("!BBHIHHI", answer)
+    return port if operation == 130 and result == 0 and port else None
+
+
+def processes(name: str) -> list[Path]:
+    """/proc folders of the program, or of the script its interpreter runs."""
+    found = []
+    for process in Path("/proc").glob("[0-9]*"):
+        try:
+            arguments = (process / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        names = [os.path.basename(argument).decode(errors="replace") for argument in arguments[:2]]
+        if names and (names[0] == name or (names[0].startswith("python") and name in names[1:])):
+            found.append(process)
+    return found
+
+
+def is_running(name: str) -> bool:
+    return bool(processes(name))
+
+
+def is_listening(process: Path) -> bool:
+    try:
+        sockets = set()
+        for fd in (process / "fd").iterdir():
+            try:
+                sockets.add(os.readlink(fd))
+            except FileNotFoundError:  # Closed meanwhile
+                pass
+        for table in ("tcp", "tcp6"):
+            for line in (process / "net" / table).read_text().splitlines()[1:]:
+                fields = line.split()
+                if fields[3] == "0A" and f"socket:[{fields[9]}]" in sockets:
+                    return True
+    except OSError:
+        return True  # Cannot tell: leave the port to it
+    return False
+
+
+def nicotine_has_it() -> bool:
+    """Nicotine+ runs, and is connected or about to be."""
+    running = processes("nicotine")
+    if not running:
+        return False
+    try:
+        if time.time() - WANTED.stat().st_mtime < WANTED_FOR:
+            return True
+    except OSError:
+        pass
+    return any(is_listening(process) for process in running)
+
+
+def set_key(text: str, section: str, key: str, value: str) -> str:
+    """``text`` (ini) with ``key`` in ``section`` set; everything else kept."""
+    line, out, inside, done = f"{key}={value}", [], False, False
+    for old in text.splitlines():
+        header = re.match(r"^\[(.*)\]\s*$", old)
+        if header:
+            if inside and not done:
+                out.append(line)
+                done = True
+            inside = header[1] == section
+        elif inside and re.match(re.escape(key) + r"\s*=", old):
+            if not done:
+                out.append(line)
+                done = True
+            continue
+        out.append(old)
+    if not done:
+        out += ([] if inside else [f"[{section}]"]) + [line]
+    return "\n".join(out) + "\n"
+
+
+def write(path: Path, text: str) -> None:
+    temporary = path.with_name(path.name + ".new")
+    temporary.write_text(text)
+    temporary.replace(path)
+
+
+def password_hash(password: str, salt: bytes) -> str:
+    """qBittorrent's format of a web interface password."""
+    digest = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, 100000, 64)
+    return f'"@ByteArray({base64.b64encode(salt).decode()}:{base64.b64encode(digest).decode()})"'
+
+
+def release() -> None:
+    """The port is Nicotine+'s: qBittorrent lets go of it, if it has it."""
+    WANTED.touch()
+    set_qbittorrent_port(DEFAULT_PORT)
+
+
+def watch(lines) -> None:
+    for line in lines:
+        print(line, end="", flush=True)
+        if CANNOT_LISTEN in line:
+            release()
+
+
+def prepare_nicotine(config: Path) -> None:
+    port = forwarded_port()
+    if port is None:
+        return
+    release()
+    write(config, set_key(config.read_text(), "server", "portrange", f"({port}, {port})"))
+
+
+def prepare_qbittorrent(conf: Path) -> None:
+    if not conf.exists() or is_running("qbittorrent"):
+        return
+    port = None if nicotine_has_it() else forwarded_port()
+    password = secrets.token_urlsafe(32)
+    text = set_key(conf.read_text(), "BitTorrent", "Session\\Port", str(port or DEFAULT_PORT))
+    for key, value in {
+        "Enabled": "true", "Address": "127.0.0.1", "Port": WEBUI.rsplit(":", 1)[1],
+        "LocalHostAuth": "true", "UseUPnP": "false", "Username": "admin",
+        "Password_PBKDF2": password_hash(password, secrets.token_bytes(16)),
+    }.items():
+        text = set_key(text, "Preferences", f"WebUI\\{key}", value)
+    write(conf, text)
+    conf.chmod(0o600)
+    PASSWORD_FILE.unlink(missing_ok=True)
+    with open(os.open(PASSWORD_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+        file.write(password)
+
+
+def set_qbittorrent_port(port: int) -> bool:
+    """False when qBittorrent does not answer."""
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+
+    def call(path: str, **fields: str) -> str:
+        data = urllib.parse.urlencode(fields).encode() if fields else None
+        request = urllib.request.Request(f"{WEBUI}/api/v2/{path}", data, {"Referer": WEBUI})
+        with opener.open(request, timeout=5) as response:
+            return response.read().decode()
+
+    try:
+        call("auth/login", username="admin", password=PASSWORD_FILE.read_text())
+        if json.loads(call("app/preferences"))["listen_port"] != port:
+            call("app/setPreferences", json=json.dumps({"listen_port": port}))
+            print(f"qBittorrent listens on {port}", flush=True)
+        return True
+    except (OSError, urllib.error.URLError, ValueError, KeyError):
+        return False
+
+
+def run() -> None:
+    told = None
+    nicotine_port = None  # What Nicotine+ was started with
+    while True:
+        port = forwarded_port()
+        if nicotine_has_it():
+            nicotine_port = nicotine_port or port
+            if port and port != nicotine_port and told != port:
+                told = port
+                subprocess.run(["notify-send", "Nicotine+", f"Proton VPN forwards another port now ({port}): restart Nicotine+ to use it."])
+        else:
+            if not is_running("nicotine"):
+                nicotine_port = None  # Disconnected, it keeps the port it was started with
+            if port:
+                set_qbittorrent_port(port)
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    command, *rest = sys.argv[1:] or ["run"]
+    if command == "nicotine":
+        prepare_nicotine(Path(rest[0]))
+    elif command == "watch":
+        watch(sys.stdin)
+    elif command == "qbittorrent":
+        prepare_qbittorrent(Path(rest[0]))
+    else:
+        run()

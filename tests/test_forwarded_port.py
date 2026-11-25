@@ -1,0 +1,121 @@
+import importlib
+import importlib.util
+import socket
+import struct
+import threading
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from util.testing import fake_build
+
+app_services = importlib.import_module("step.nb_setup_app_services")
+PROJECT_ROOT = Path(__file__).parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "forwarded_port", PROJECT_ROOT / "config/forwarded_port/forwarded_port.py"
+)
+ports = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ports)
+
+
+class ForwardedPortTests(unittest.TestCase):
+    def _answer(self, answer: bytes) -> int | None:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+            server.bind(("127.0.0.1", 0))
+
+            def reply() -> None:
+                _, client = server.recvfrom(64)
+                server.sendto(answer, client)
+
+            thread = threading.Thread(target=reply)
+            thread.start()
+            port = ports.forwarded_port(server.getsockname())
+            thread.join()
+        return port
+
+    def test_reads_the_gateways_answer(self) -> None:
+        pack = struct.Struct("!BBHIHHI").pack
+        self.assertEqual(self._answer(pack(0, 130, 0, 1, 59143, 59143, 60)), 59143)
+        self.assertIsNone(self._answer(pack(0, 130, 2, 1, 0, 0, 0)))
+        self.assertIsNone(self._answer(b"short"))
+
+    def test_settings_are_set_without_losing_others(self) -> None:
+        text = "[A]\nx=1\n\n[B]\nx = 2\ny=3\n"
+        self.assertEqual(ports.set_key(text, "B", "x", "9"), "[A]\nx=1\n\n[B]\nx=9\ny=3\n")
+        self.assertEqual(ports.set_key(text, "A", "z", "9"), "[A]\nx=1\n\nz=9\n[B]\nx = 2\ny=3\n")
+        self.assertEqual(ports.set_key(text, "C", "z", "9"), text + "[C]\nz=9\n")
+
+    def test_nicotine_gets_the_port_and_qbittorrent_lets_go_of_it(self) -> None:
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "config"
+            config.write_text("[server]\nportrange = (2234, 2234)\nlogin = a\n")
+            with (
+                patch.object(ports, "forwarded_port", return_value=4000),
+                patch.object(ports, "set_qbittorrent_port") as set_port,
+                patch.object(ports, "WANTED", Path(directory) / "wanted"),
+            ):
+                ports.prepare_nicotine(config)
+            set_port.assert_called_once_with(ports.DEFAULT_PORT)
+            self.assertEqual(config.read_text(), "[server]\nportrange=(4000, 4000)\nlogin = a\n")
+
+    def _qbittorrent(self, nicotine: bool) -> tuple[str, int, str, int]:
+        with TemporaryDirectory() as directory:
+            conf, secret = Path(directory) / "conf", Path(directory) / "secret"
+            conf.write_text("[BitTorrent]\na=1\n\n[Preferences]\nWebUI\\Enabled=false\n")
+            with (
+                patch.object(ports, "forwarded_port", return_value=4000),
+                patch.object(ports, "is_running", return_value=False),
+                patch.object(ports, "nicotine_has_it", return_value=nicotine),
+                patch.object(ports, "PASSWORD_FILE", secret),
+            ):
+                ports.prepare_qbittorrent(conf)
+            return (conf.read_text(), conf.stat().st_mode & 0o777,
+                    secret.read_text(), secret.stat().st_mode & 0o777)
+
+    def test_qbittorrent_gets_the_port_unless_nicotine_has_it(self) -> None:
+        text, mode, password, secret_mode = self._qbittorrent(nicotine=False)
+        self.assertIn("Session\\Port=4000\n", text)
+        self.assertIn("WebUI\\Address=127.0.0.1\n", text)
+        self.assertIn("WebUI\\LocalHostAuth=true\n", text)
+        self.assertNotIn("WebUI\\Enabled=false", text)
+        self.assertNotIn(password, text)
+        self.assertEqual((mode, secret_mode), (0o600, 0o600))
+        self.assertIn(f"Session\\Port={ports.DEFAULT_PORT}\n", self._qbittorrent(nicotine=True)[0])
+
+    def test_nicotine_has_it_while_connected_or_about_to_be(self) -> None:
+        with TemporaryDirectory() as directory:
+            wanted = Path(directory) / "wanted"
+            me = Path("/proc/self")
+            with patch.object(ports, "WANTED", wanted), patch.object(
+                ports, "processes", return_value=[me]
+            ):
+                self.assertFalse(ports.nicotine_has_it())  # Disconnected
+                with socket.socket() as server:
+                    server.bind(("127.0.0.1", 0))
+                    server.listen()
+                    self.assertTrue(ports.nicotine_has_it())  # Connected
+                self.assertFalse(ports.nicotine_has_it())
+                wanted.touch()
+                self.assertTrue(ports.nicotine_has_it())  # Wants to connect
+            with patch.object(ports, "WANTED", wanted), patch.object(
+                ports, "processes", return_value=[]
+            ):
+                self.assertFalse(ports.nicotine_has_it())  # Closed
+
+    def test_qbittorrent_lets_go_when_nicotine_cannot_listen(self) -> None:
+        with patch.object(ports, "release") as release:
+            ports.watch(["Listening on port: 5\n", "Cannot listen on port 5. Ensure\n"])
+        release.assert_called_once_with()
+
+    def test_launchers_and_the_service_use_it(self) -> None:
+        for app in ("Nicotine+", "qBittorrent"):
+            launcher = (PROJECT_ROOT / f"app/{app}.sh").read_text()
+            self.assertIn("x86-64-setup-forwarded-port", launcher)
+        with fake_build() as build:
+            app_services.setup_forwarded_port()
+            self.assertEqual(
+                build.path("/usr/local/bin/x86-64-setup-forwarded-port").stat().st_mode & 0o777, 0o755
+            )
+            link = "/etc/systemd/user/graphical-session.target.wants/x86-64-setup-forwarded-port.service"
+            self.assertTrue(build.path(link).is_symlink())

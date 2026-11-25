@@ -33,6 +33,9 @@ uploaddir = $sandbox_home/received
 EOF
 fi
 
+# Listen on the port Proton VPN forwards, if it does.
+/usr/local/bin/x86-64-setup-forwarded-port nicotine "$synced_state/config/config" || true
+
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
     display_binds+=(
@@ -75,6 +78,7 @@ sandbox_namespace_args
 # Peer-to-peer: the network stays shared with the host.
 exec bwrap \
     "${environment_args[@]}" \
+    --setenv PYTHONUNBUFFERED 1 \
     "${usr_binds[@]}" \
     "${url_opener_binds[@]}" \
     "${share_binds[@]}" \
@@ -93,4 +97,5 @@ exec bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     "${namespace_args[@]}" \
-    -- /usr/bin/nicotine "$@"
+    -- /usr/bin/nicotine "$@" \
+    > >(exec /usr/local/bin/x86-64-setup-forwarded-port watch)

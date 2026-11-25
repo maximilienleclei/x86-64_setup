@@ -55,6 +55,7 @@ def n_setup_apps(
     cleanup.remove_sandboxed_apps_dot_desktop_files()
 
     services.setup_proton_drive()
+    services.setup_forwarded_port()
     if hostname == "desktop":
         services.setup_jellyfin(username)
         services.setup_syncthing(username)

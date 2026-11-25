@@ -61,6 +61,9 @@ sandbox_require_proton_drive "qBittorrent"
 # The build cannot make this folder (Proton Drive is not mounted then).
 mkdir -p "$qbit_synced_state"
 
+# Listen on the port Proton VPN forwards, if it does and Nicotine+ has not got it.
+/usr/local/bin/x86-64-setup-forwarded-port qbittorrent "$qbit_config/qBittorrent.conf" || true
+
 # qBittorrent is a network client, so the network namespace remains shared
 # with the host. Filesystem, process, IPC, UTS, and cgroup namespaces are
 # isolated below; only qBittorrent's state and explicit content trees are
