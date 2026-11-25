@@ -518,7 +518,7 @@ class StoragePanel(QWidget):
 
     def _fetch_install_size(self):
         """The size of the game Download would get, asked once a session unless known
-        from the last week, off the main thread: Proton Drive's web API, or steamcmd (one at a
+        from the last week, off the main thread: Proton Drive's client, or steamcmd (one at a
         time, only for the game still shown). Then actions_changed (the button shows it)."""
         global _size_wanted
         source = self.install_source()
