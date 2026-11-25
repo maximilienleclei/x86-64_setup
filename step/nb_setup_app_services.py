@@ -207,10 +207,12 @@ Restart=on-failure
 RestartSec=60
 
 [Install]
-WantedBy=jellyfin.service
+WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
 """
     write_file(home / ".config/systemd/user/jellyfin-mirror.service", mirror_content)
-    enable_unit(home / ".config/systemd/user", "jellyfin.service", "jellyfin-mirror.service")
+    # Also when Proton Drive is mounted: at login Jellyfin is often there first.
+    for target in ("jellyfin.service", _PROTON_DRIVE_READY):
+        enable_unit(home / ".config/systemd/user", target, "jellyfin-mirror.service")
 
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
 
