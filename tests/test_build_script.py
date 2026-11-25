@@ -55,6 +55,17 @@ class BuildScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3)
         self.assertEqual((self.checkout / "secrets/file").read_text(), "new")
 
+    def test_executable_bits_come_from_git(self) -> None:
+        (self.checkout / "a tool").write_text("x")
+        git = ["git", "-C", self.checkout]
+        subprocess.run([*git, "config", "core.fileMode", "false"], check=True)
+        subprocess.run([*git, "add", "a tool"], check=True)
+        subprocess.run([*git, "update-index", "--chmod=+x", "a tool"], check=True)
+        result = self.run_script(
+            "update", tool="import os; print(os.access('a tool', os.X_OK), os.access('build.py', os.X_OK))\n"
+        )
+        self.assertIn("True False", result.stdout, result.stderr)
+
     def test_never_installs(self) -> None:
         result = self.run_script("install", tool="open('/dev/stdout','w').write('RAN')")
         self.assertEqual(result.returncode, 2)

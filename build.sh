@@ -40,6 +40,13 @@ mkdir "$work/checkout"
 (cd "$source_dir" && git ls-files -z --cached --others --exclude-standard --deduplicate |
     while IFS= read -r -d '' file; do [ -e "$file" ] && printf '%s\0' "$file"; done |
     tar --create --null --files-from=- --file=-) | tar --extract --directory "$work/checkout"
+# Proton Drive keeps no executable bit: from git's index.
+(cd "$source_dir" && git ls-files --stage -z) |
+    while IFS=$'\t' read -r -d '' stage file; do
+        if [[ "$stage" == 100755* && -f "$work/checkout/$file" ]]; then
+            chmod +x "$work/checkout/$file"
+        fi
+    done
 if [ -d "$source_dir/secrets" ]; then
     cp -r "$source_dir/secrets" "$work/checkout/secrets"
     chmod -R go= "$work/checkout/secrets"

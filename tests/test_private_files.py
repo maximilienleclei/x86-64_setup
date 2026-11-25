@@ -48,7 +48,11 @@ class PrivateFilesTests(unittest.TestCase):
     def test_the_leak_guard_is_installed_where_private_exists(self) -> None:
         if not LEAK_GUARD.is_dir():
             self.skipTest("no private/ here")
-        self.assertEqual((GIT_COMMON_DIR / "hooks/pre-push").resolve(), (LEAK_GUARD / "pre-push").resolve())
+        hook, guard = GIT_COMMON_DIR / "hooks/pre-push", LEAK_GUARD / "pre-push"
+        if hook.is_symlink():
+            self.assertEqual(hook.resolve(), guard.resolve())
+        else:  # Proton Drive keeps no symlinks: a file that runs the guard
+            self.assertIn(f'exec bash "{guard}" "$@"', hook.read_text().splitlines())
         self.assertEqual(Path(_git("config", "core.excludesFile").strip()).resolve(), (LEAK_GUARD / "gitignore").resolve())
 
     def test_the_public_patterns_catch_what_they_are_for(self) -> None:

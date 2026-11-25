@@ -1,5 +1,6 @@
 """Launch configs: the shell commands they make, and how they're stored."""
 
+import shlex
 import json
 import shutil
 import subprocess
@@ -131,7 +132,7 @@ def test_online_through_steam_starts_steam_and_proton_as_steam_would(tmp_path, m
     cfg, exe, proton, prefix = _proton_game(tmp_path, monkeypatch, steam_app_id=42)
     folder = str(tmp_path / AWKWARD)
     command = cfg.get_command(folder, online=True, steam=True)
-    session = f"{config.STEAM_SESSION}"
+    session = shlex.quote(str(config.STEAM_SESSION))
     assert f"{session} start " in command and f"{session} stop " in command
     assert f"STEAM_COMPAT_CLIENT_INSTALL_PATH={config.STEAM_IN_SANDBOX}" in command
     assert "SteamAppId=42 SteamGameId=42" in command
