@@ -2,7 +2,7 @@
 """Give Syncthing its devices and shared folders, and its tray icon the connection.
 
 Run at login by x86-64-setup-syncthing-configure.service. Only adds what is
-missing and corrects the devices' names: nothing is removed, so a device or
+missing and corrects the devices' names and the folders' paths: nothing is removed, so a device or
 folder added by hand stays. On a fresh install this restores the desktop's
 side; its device ID is new then (the private key is in no backup), so each
 device still has to be told the new ID.
@@ -27,20 +27,20 @@ TRAY_CONFIG = HOME / "app/SyncthingTray/.config/syncthingtray.ini"
 DEVICES_FILE = (
     HOME / "cloud/Proton Drive/produce/x86-64_setup/secrets/syncthing_devices.json"
 )
-DROPBOX = HOME / "cloud/Proton Drive"
+CLOUD = HOME / "cloud/Proton Drive"
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
 FOLDERS = {
     "consume#play#digital#self#RetroArch#saves": (
-        DROPBOX / "consume/play/digital/self/RetroArch/saves",
+        CLOUD / "consume/play/digital/self/RetroArch/saves",
         "sendreceive",
     ),
     "consume#play#digital#self#RetroArch#states": (
-        DROPBOX / "consume/play/digital/self/RetroArch/states",
+        CLOUD / "consume/play/digital/self/RetroArch/states",
         "sendreceive",
     ),
     "consume#play#digital#content": (
-        DROPBOX / "consume#play#digital#content",
+        CLOUD / "consume#play#digital#content",
         "sendonly",
     ),
 }
@@ -110,6 +110,15 @@ def apply_folders(api, devices: dict[str, str], folders=None) -> None:
                 "devices": [{"deviceID": device} for device in devices.values()],
             })
             continue
+        # Moved (from ~/cloud/Dropbox): only to a folder that has Syncthing's
+        # marker, hence is the synced one.
+        if known[folder_id].get("path", str(path)) != str(path) and (path / ".stfolder").is_dir():
+            print(f"Moving {folder_id} to {path}")
+            api(
+                "PATCH",
+                f"config/folders/{urllib.parse.quote(folder_id, safe='')}",
+                {"path": str(path)},
+            )
         # The existing entries are sent back whole: they hold each device's
         # own settings.
         shared = known[folder_id]["devices"]

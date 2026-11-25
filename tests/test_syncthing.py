@@ -70,6 +70,19 @@ class SyncthingConfigureTests(unittest.TestCase):
             ("PATCH", "config/folders/a%23b", {"devices": [own, {"deviceID": "ID1"}]}),
         ])
 
+    def test_a_folder_moves_only_where_its_marker_is(self) -> None:
+        with TemporaryDirectory() as directory:
+            folders = {"a#b": (Path(directory), "sendonly")}
+            known = {"id": "a#b", "path": "/old", "devices": [{"deviceID": "ID1"}]}
+            api = FakeApi(folders=[known])
+            configure.apply_folders(api, {"phone": "ID1"}, folders)
+            self.assertEqual(api.writes, [])
+            (Path(directory) / ".stfolder").mkdir()
+            configure.apply_folders(api, {"phone": "ID1"}, folders)
+            self.assertEqual(
+                api.writes, [("PATCH", "config/folders/a%23b", {"path": directory})]
+            )
+
     def test_tray_connection_is_private_and_kept(self) -> None:
         with TemporaryDirectory() as directory:
             path = Path(directory) / "tray/syncthingtray.ini"

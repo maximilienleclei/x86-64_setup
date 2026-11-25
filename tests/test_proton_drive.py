@@ -40,9 +40,15 @@ class ProtonDriveTests(unittest.TestCase):
             unit = build.read(f"/etc/systemd/user/{ready}")
             # No "wants" on the drive's services without its mount.
             self.assertIn("BindsTo=proton-drive.service", unit)
-            self.assertIn('mountpoint -q "$HOME/cloud/Proton Drive"', unit)
+            # A dead mount passes for a mount point: a folder in it is looked at.
+            self.assertIn('--mountpoint "$HOME/cloud/Proton Drive"', unit)
+            self.assertIn('-d "$HOME/cloud/Proton Drive/consume"', unit)
+            # Started by the drive's service itself: wanted by the target, it
+            # would be in an ordering cycle and dropped.
+            self.assertIn(f"[Unit]\nUpholds={ready}\n", dropin)
+            self.assertNotIn("[Install]", unit)
             wants = build.path("/etc/systemd/user/graphical-session.target.wants")
-            self.assertTrue((wants / ready).is_symlink())
+            self.assertFalse((wants / ready).is_symlink())
             hook = build.path("/usr/local/lib/x86-64-setup/git-hooks/pre-push")
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
             # "-": a folder that is mounted or not empty stays, without failing.

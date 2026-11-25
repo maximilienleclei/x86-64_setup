@@ -261,9 +261,6 @@ def setup_proton_drive() -> None:
         f"config/proton_drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )
-    enable_unit(
-        build_path("/etc/systemd/user"), "graphical-session.target", _PROTON_DRIVE_READY
-    )
     # The unit is the package's own, hence no enable_unit (its link would
     # point into /etc).
     wants = build_path(
