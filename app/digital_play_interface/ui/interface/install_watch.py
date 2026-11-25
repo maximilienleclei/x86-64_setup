@@ -9,11 +9,9 @@ Nothing is polled: idle drives aren't woken up.
 
 Scans run in a daemon thread; each root's listing is kept, so a rescan only
 lists the roots that changed. `updated` carries installed games -> storages.
-A scan of the Proton Drive content folder also asks Proton Drive which games aren't synced
-to this machine (play.proton_sync: cloud-only games, which Play downloads);
-excluding or including one removes or makes it, which rescans the folder. What's in
-a platform folder excluded as a whole comes from the Proton Drive web API, listed in
-another thread (network), after which the Proton Drive content folder is rescanned.
+A scan of the Proton Drive content folder also asks Proton Drive which games are
+kept on this machine (play.proton_sync: the others are cloud-only games, which Play
+downloads).
 """
 
 import logging

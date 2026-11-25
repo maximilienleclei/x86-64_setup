@@ -75,7 +75,7 @@ class StorageService(QObject):
                            lambda p, c: proton_sync.download(path, p, c), done="Downloaded from Proton Drive")
 
     def proton_download_to(self, game: Game, path: Path, loc: storage.Location) -> bool:
-        """A cloud-only Proton Drive game straight onto another drive (web API, no selective sync)."""
+        """A cloud-only Proton Drive game straight onto another drive (a plain copy there)."""
         return self._start(game, f"Downloading to {loc.name}",
                            lambda p, c: proton_sync.download_to(path, loc, p, c), done=f"Downloaded to {loc.name}")
 

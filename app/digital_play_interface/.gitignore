@@ -3,7 +3,6 @@ art/data
 play/launch_*.json
 save/data/
 venv
-proton_token
 # Personal data: data/ (paths.INTERFACE_DATA), never committed: this repository is public
 data/
 games.tsv
