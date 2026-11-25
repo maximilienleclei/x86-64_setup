@@ -1,0 +1,148 @@
+diff --git a/crates/pdfs-fuse/src/keeper.rs b/crates/pdfs-fuse/src/keeper.rs
+index 5fa019f..b9a4250 100644
+--- a/crates/pdfs-fuse/src/keeper.rs
++++ b/crates/pdfs-fuse/src/keeper.rs
+@@ -16,13 +16,15 @@
+ //! downloaded.
+ 
+ use std::collections::HashSet;
++use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::time::{Duration, Instant};
+ 
++use parking_lot::Mutex;
+ use proton_drive_rs::NodeKind;
+ use proton_drive_rs::proton_sdk::ids::NodeUid;
+ use tracing::{debug, info, warn};
+ 
+-use super::{Core, is_local_uid, node_size, parse_uid};
++use super::{Core, PIN_WORKERS, is_local_uid, node_size, parse_uid};
+ 
+ /// How often the keeper looks for work.
+ const KEEPER_TICK: Duration = Duration::from_secs(1);
+@@ -175,30 +177,41 @@ impl Core {
+         }
+         let job = self.transfers.begin_job("Updating files kept offline");
+         job.set_total(stale.len() as u64);
+-        let (mut fetched, mut failures) = (0usize, 0usize);
+-        for file in stale {
+-            if self.shutdown.is_stopping() {
+-                break;
+-            }
+-            // Unpinned while the check ran.
+-            if !self.cache.is_pinned(&file.uid) {
+-                job.step();
+-                continue;
+-            }
+-            job.detail(file.name.clone());
+-            match self.fetch_pinned(&file.uid, &file.name, file.mtime, file.size) {
+-                Ok(()) => fetched += 1,
+-                Err(e) => {
+-                    warn!(uid = %file.uid, error = %e, "pin keeper: download failed");
+-                    failed.nodes.insert(file.uid);
+-                    failures += 1;
+-                }
++        let next = AtomicUsize::new(0);
++        let fetched = AtomicUsize::new(0);
++        let failures: Mutex<Vec<NodeUid>> = Mutex::new(Vec::new());
++        std::thread::scope(|scope| {
++            for _ in 0..PIN_WORKERS.min(stale.len()) {
++                scope.spawn(|| {
++                    while let Some(file) = stale.get(next.fetch_add(1, Ordering::Relaxed)) {
++                        if self.shutdown.is_stopping() {
++                            return;
++                        }
++                        // Unpinned while the check ran.
++                        if !self.cache.is_pinned(&file.uid) {
++                            job.step();
++                            continue;
++                        }
++                        job.detail(file.name.clone());
++                        match self.fetch_pinned(&file.uid, &file.name, file.mtime, file.size) {
++                            Ok(()) => {
++                                fetched.fetch_add(1, Ordering::Relaxed);
++                            }
++                            Err(e) => {
++                                warn!(uid = %file.uid, error = %e, "pin keeper: download failed");
++                                failures.lock().push(file.uid.clone());
++                            }
++                        }
++                        job.step();
++                    }
++                });
+             }
+-            job.step();
+-        }
++        });
++        let (fetched, failures) = (fetched.into_inner(), failures.into_inner());
++        failed.nodes.extend(failures.iter().cloned());
+         info!(
+             fetched,
+-            failed = failures,
++            failed = failures.len(),
+             "pin keeper: brought files kept offline up to date"
+         );
+         failed
+diff --git a/crates/pdfs-fuse/src/lib.rs b/crates/pdfs-fuse/src/lib.rs
+index fc772e5..f650045 100644
+--- a/crates/pdfs-fuse/src/lib.rs
++++ b/crates/pdfs-fuse/src/lib.rs
+@@ -139,6 +139,9 @@ use r#virtual::{
+ };
+ use workers::{FUSE_WORKERS, Lane, Workers};
+ 
++/// Files a folder pin downloads at once (each is mostly a wait on Drive).
++pub(crate) const PIN_WORKERS: usize = 12;
++
+ /// Attribute/entry cache lifetime handed back to the kernel. Long because the
+ /// Phase 2 event poller actively invalidates changed inodes; without a remote
+ /// change this is how long the kernel may serve stale metadata.
+@@ -4371,24 +4374,32 @@ impl Core {
+         match self.pin_subtree_files(ino) {
+             Ok(files) => {
+                 job.set_total(files.len() as u64);
+-                let mut failed = 0usize;
+-                for ino in files {
+-                    if self.shutdown.is_stopping() || !self.cache.is_pinned(folder) {
+-                        return;
+-                    }
+-                    // A file with a queued write, or no readable size, is
+-                    // left to the drain and the keeper (`keeper::kept_file`).
+-                    if let Some(file) = self.kept_file(ino) {
+-                        job.detail(file.name.clone());
+-                        if let Err(e) =
+-                            self.fetch_pinned(&file.uid, &file.name, file.mtime, file.size)
+-                        {
+-                            warn!(uid = %file.uid, error = %e, "pin folder: download failed");
+-                            failed += 1;
+-                        }
++                let failed = AtomicU64::new(0);
++                let next = AtomicU64::new(0);
++                std::thread::scope(|scope| {
++                    for _ in 0..PIN_WORKERS.min(files.len()) {
++                        scope.spawn(|| loop {
++                            let i = next.fetch_add(1, Ordering::Relaxed) as usize;
++                            let Some(&ino) = files.get(i) else { return };
++                            if self.shutdown.is_stopping() || !self.cache.is_pinned(folder) {
++                                return;
++                            }
++                            // A file with a queued write, or no readable size, is
++                            // left to the drain and the keeper (`keeper::kept_file`).
++                            if let Some(file) = self.kept_file(ino) {
++                                job.detail(file.name.clone());
++                                if let Err(e) =
++                                    self.fetch_pinned(&file.uid, &file.name, file.mtime, file.size)
++                                {
++                                    warn!(uid = %file.uid, error = %e, "pin folder: download failed");
++                                    failed.fetch_add(1, Ordering::Relaxed);
++                                }
++                            }
++                            job.step();
++                        });
+                     }
+-                    job.step();
+-                }
++                });
++                let failed = failed.into_inner();
+                 info!(folder = %name, failed, "pin folder: done");
+             }
+             Err(e) => warn!(folder = %name, error = %e, "pin folder: enumerate failed"),

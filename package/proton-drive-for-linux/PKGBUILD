@@ -4,7 +4,7 @@
 
 pkgname=proton-drive-for-linux
 pkgver=3.10.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Unofficial Proton Drive client: files-on-demand FUSE mount, CLI, GTK4 app and tray"
 arch=('x86_64')
 url="https://proton-drive.narl.io"
@@ -28,14 +28,17 @@ options=('!lto' '!debug')
 # Stops the running daemon before removal, so the mount stops mirroring deletes.
 install=proton-drive.install
 source=("$pkgname-$pkgver.tar.gz::$_repo/archive/refs/tags/v$pkgver.tar.gz"
-        "basemap-v1.pmtiles::https://github.com/narrrl/proton-rs/releases/download/basemap-v1/basemap-v1.pmtiles")
+        "basemap-v1.pmtiles::https://github.com/narrrl/proton-rs/releases/download/basemap-v1/basemap-v1.pmtiles"
+        "parallel-pin.patch") # Ours: a kept folder downloads 12 files at once, not one
 sha256sums=('181abf766bed0ab7b3a7f1c1c0092e93d18ce945eb98816f5eb2c549dc8f13ad'
-            'ce9acab1b7ed7f15b23e2365b1b6a580db79f4bc4421851ee673eff4c920d280')
+            'ce9acab1b7ed7f15b23e2365b1b6a580db79f4bc4421851ee673eff4c920d280'
+            '44e9dc343141e70f663609a9d34623bd6bd796e0a6202d19878883ab0f763291')
 
 _srcname="proton-drive-linux-$pkgver"
 
 prepare() {
   cd "$_srcname"
+  patch -Np1 -i ../parallel-pin.patch
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
