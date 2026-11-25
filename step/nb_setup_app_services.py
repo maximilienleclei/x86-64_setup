@@ -197,8 +197,10 @@ WantedBy=default.target
     mirror_content = """[Unit]
 Description=Mirror Jellyfin's state into Proton Drive
 After=jellyfin.service x86-64-setup-proton-drive-ready.service
-PartOf=jellyfin.service
-BindsTo=x86-64-setup-proton-drive-ready.service
+# Not BindsTo: Jellyfin starts before the login, and would pull Proton Drive in
+# while its sign-in (in the wallet) is still locked.
+PartOf=jellyfin.service x86-64-setup-proton-drive-ready.service
+Requisite=x86-64-setup-proton-drive-ready.service
 
 [Service]
 Type=simple

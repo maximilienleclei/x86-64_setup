@@ -211,6 +211,9 @@ class JellyfinMirrorSetupTests(unittest.TestCase):
             self.assertIn("PartOf=jellyfin.service", unit.read_text())
             link = build.home() / ".config/systemd/user/jellyfin.service.wants/jellyfin-mirror.service"
             self.assertEqual(str(link.readlink()), "../jellyfin-mirror.service")
+            # Starting Jellyfin must not start Proton Drive (before the login).
+            self.assertNotIn("\nBindsTo=", unit.read_text())
+            self.assertIn("\nRequisite=x86-64-setup-proton-drive-ready.service\n", unit.read_text())
             ready = "x86-64-setup-proton-drive-ready.service.wants/jellyfin-mirror.service"
             link = build.home() / ".config/systemd/user" / ready
             self.assertEqual(str(link.readlink()), "../jellyfin-mirror.service")
