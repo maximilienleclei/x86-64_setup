@@ -90,7 +90,7 @@ class MirrorPassTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
-        self.mirror_dir = root / "Dropbox/consume/watch/Jellyfin"
+        self.mirror_dir = root / "cloud/consume/watch/Jellyfin"
         self.local = root / "app/Jellyfin/mirror"
         for patch in (mock.patch.object(mirror, "LOCAL_DIR", self.local),
                       mock.patch.object(mirror, "CONFIG_DIR", root / "app/Jellyfin/.config/jellyfin"),
@@ -170,7 +170,7 @@ class MirrorPassTests(unittest.TestCase):
         self.assertNotIn("position", state["items"]["path:Animated Japanese Series/Gintama/S01E01 (copy).mkv"])
         self.assertEqual(jellyfin.posted, [])  # None got another one's state
 
-    def test_a_new_item_waits_for_its_art_to_arrive_through_dropbox(self):
+    def test_a_new_item_waits_for_its_art_to_arrive_through_proton_drive(self):
         old = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True)])
         old.items["a"]["ImageTags"] = {"Primary": "t1"}
         old.images[("a", "Primary", 0)] = b"poster"

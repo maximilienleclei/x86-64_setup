@@ -1,7 +1,7 @@
 """The user's login password hash, kept out of git.
 
 The hash lives in ``secrets/login_password_hash``, a git-ignored file of the
-checkout: Dropbox syncs it to every machine, ``flash_iso.sh`` copies it onto
+checkout: Proton Drive syncs it to every machine, ``flash_iso.sh`` copies it onto
 the live USB, git never sees it (the repository is public).
 ``change_password.py`` writes it. A build reads it from its own checkout, then
 from the main checkout (builds run from worktrees, which lack ignored files).

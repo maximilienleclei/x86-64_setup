@@ -4,7 +4,7 @@ from configparser import ConfigParser
 from pathlib import Path
 from unittest.mock import patch
 
-from config.hosts import HOSTS, PROTON_DRIVE_HOSTS
+from config.hosts import HOSTS
 from config.loader import load_config
 from util.testing import fake_build
 
@@ -14,19 +14,15 @@ proton_drive = importlib.import_module("step.hc_proton_drive")
 
 
 class ProtonDriveTests(unittest.TestCase):
-    def test_package_and_state_are_only_on_its_hosts(self) -> None:
+    def test_every_host_has_the_package_and_keeps_its_state(self) -> None:
         for host in HOSTS:
             with fake_build():
                 config = load_config(host)
-            expected = host in PROTON_DRIVE_HOSTS
             with self.subTest(host=host):
-                self.assertEqual(
-                    proton_drive.PROTON_DRIVE_PACKAGE in config.packages.extra, expected
-                )
+                self.assertIn(proton_drive.PROTON_DRIVE_PACKAGE, config.packages.extra)
                 for parent in (".cache", ".config", ".local/state"):
-                    self.assertEqual(
-                        f"~/{parent}/proton-drive-linux" in config.persisting_dirs,
-                        expected,
+                    self.assertIn(
+                        f"~/{parent}/proton-drive-linux", config.persisting_dirs
                     )
 
     def test_service_mounts_at_the_chosen_folder(self) -> None:

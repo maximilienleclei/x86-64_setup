@@ -14,7 +14,7 @@ import sys
 import unittest
 from pathlib import Path
 
-# Keep bytecode out of the (Dropbox-synced) checkout, like build.py does.
+# Keep bytecode out of the (Proton Drive-synced) checkout, like build.py does.
 if not os.environ.get("PYTHONPYCACHEPREFIX"):
     sys.pycache_prefix = str(Path.home() / ".cache/python")
 

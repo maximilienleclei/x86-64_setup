@@ -11,7 +11,7 @@ key file in a LUKS key slot of its own. It lives with the machine's private
 key in ``STATE_DIR``, a root-only persisted directory inside the encrypted
 disk.
 
-Anyone who can write to Dropbox could plant a password of their own, so
+Anyone who can write to Proton Drive could plant a password of their own, so
 ``build.py update`` applies a password that this machine has not taken yet
 only after you confirm it (``update_password``). ``change_password.py`` records when and where it ran
 (``secrets/password_changed``) for that question.

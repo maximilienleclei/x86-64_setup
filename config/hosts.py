@@ -24,10 +24,6 @@ HOSTS: tuple[str, ...] = get_args(HostName)
 #: (``tests/test_registry.py`` checks that the two stay in sync.)
 FORTICLIENT_HOSTS = frozenset({"desktop", "macbook", "legion"})
 
-#: Hosts that try the Proton Drive client (``proton-drive-for-linux`` and its
-#: state directories are in their host TOML; ``tests/test_proton_drive.py``).
-PROTON_DRIVE_HOSTS = frozenset({"desktop", "legion"})
-
 #: Hosts that run the Tailscale daemon and tray.
 TAILSCALE_HOSTS = frozenset(HOSTS)
 

@@ -6,7 +6,7 @@
 # for examples
 
 # Keep Python bytecode, conventional caches, and temporary files outside the
-# Dropbox tree. This must run before the non-interactive-shell return so
+# Proton Drive tree. This must run before the non-interactive-shell return so
 # scripts and tools inherit the same locations.
 export PYTHONPYCACHEPREFIX=/home/max/.cache/python
 export XDG_CACHE_HOME=/home/max/.cache

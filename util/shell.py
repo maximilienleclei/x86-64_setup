@@ -181,7 +181,7 @@ def enable_unit(unit_dir: Path, target: str, unit: str) -> None:
         unit_dir: Directory holding the unit file, e.g.
             ``build_path("/etc/systemd/user")``.
         target: The unit's ``WantedBy=`` target, e.g. "graphical-session.target".
-        unit: Unit file name, e.g. "dropbox.service".
+        unit: Unit file name, e.g. "syncthing.service".
     """
     link = unit_dir / f"{target}.wants" / unit
     link.parent.mkdir(parents=True, exist_ok=True)

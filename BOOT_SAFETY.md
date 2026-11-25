@@ -82,7 +82,7 @@ hook (`config/initcpio/impermanence/hook`) reads. The hook accepts only
    made from a working current build. Not captured: messages between leaving
    the initramfs and mounting the persisted directories, if the boot stopped
    exactly there (they exist only in memory).
-3. Fix the repository, commit, and run `sudo python build.py update` from the
+3. Fix the repository, commit, and run `bash build.sh update` from the
    previous build. This replaces the broken `@clean` and keeps the previous
    build as the fallback. Reboot into **Arch**.
 

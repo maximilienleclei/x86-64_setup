@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The live launcher can itself be started from a Dropbox checkout. Keep all
+# The live launcher can itself be started from a Proton Drive checkout. Keep all
 # Python caches and temporary data in the live system instead of beside the
 # payload.
 live_runtime_root="/var/tmp/x86-64-setup"

@@ -187,7 +187,7 @@ WantedBy=default.target
 
     enable_unit(home / ".config/systemd/user", "default.target", "jellyfin.service")
 
-    # Its watch history, collections, art and settings as plain files in Dropbox
+    # Its watch history, collections, art and settings as plain files in Proton Drive
     # (config/jellyfin/jellyfin_mirror.py; the launcher runs its `prepare` first)
     copy_project_file(
         "config/jellyfin/jellyfin_mirror.py",
@@ -195,7 +195,7 @@ WantedBy=default.target
         mode=0o755,
     )
     mirror_content = """[Unit]
-Description=Mirror Jellyfin's state into Dropbox
+Description=Mirror Jellyfin's state into Proton Drive
 After=jellyfin.service x86-64-setup-proton-drive-ready.service
 PartOf=jellyfin.service
 BindsTo=x86-64-setup-proton-drive-ready.service

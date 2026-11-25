@@ -11,7 +11,7 @@ Make sure to merge your changes into main at the end, then finish the job:
 This repository builds the complete operating system of four machines
 (`desktop`, `legion`, `macbook`, `deck`) from scratch: packages, system
 configuration, sandboxed applications and the KDE Plasma desktop.
-`sudo python build.py update` rebuilds the system image; the new image is used
+`bash build.sh update` rebuilds the system image; the new image is used
 from the next boot.
 
 Read these two files before changing anything non-trivial:
@@ -39,7 +39,7 @@ Read these two files before changing anything non-trivial:
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
 | `docs/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `tests/` | Unit tests. `python run_tests.py` runs them. |
-| `secrets/` | Git-ignored, synced by Dropbox: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
+| `secrets/` | Git-ignored, synced by Proton Drive: the login password hash and the per-machine encrypted disk password (`change_password.py`). Never commit it, never print it. |
 
 ## Rules
 
@@ -86,7 +86,7 @@ Read these two files before changing anything non-trivial:
    `sandbox_session_bus` from `app/lib/sandbox.sh`; what to do when an app
    needs one more service is in `docs/RECIPES.md`, "Give a sandboxed app
    access to a D-Bus service".
-12. **This repository is public.** `private/` (gitignored, synced by Dropbox,
+12. **This repository is public.** `private/` (gitignored, synced by Proton Drive,
    left off the install USB) is for private use: read its `README.md` before
    touching it. Never commit anything from it, Windows binaries, or a file,
    comment or commit message that names or describes what it holds.

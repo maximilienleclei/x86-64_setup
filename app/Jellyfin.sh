@@ -12,8 +12,16 @@ else
   exit 1
 fi
 
+# A fresh Jellyfin takes its settings from Proton Drive once, before its first
+# start; an existing one does not wait for it.
+if [ ! -e "$jellyfin_home/.config/jellyfin/system.xml" ] \
+    && ! findmnt --types fuse.protondrive --mountpoint "/home/max/cloud/Proton Drive" >/dev/null; then
+  printf 'Jellyfin is new and Proton Drive is not mounted; retrying via systemd\n' >&2
+  exit 1
+fi
+
 # Before Jellyfin starts: its mirror's API key, and on a fresh machine its
-# settings from Dropbox (config/jellyfin/jellyfin_mirror.py). Never blocks it.
+# settings from Proton Drive (config/jellyfin/jellyfin_mirror.py). Never blocks it.
 /usr/local/bin/x86-64-setup-jellyfin-mirror prepare ||
   printf 'Jellyfin mirror: prepare failed, starting Jellyfin anyway\n' >&2
 

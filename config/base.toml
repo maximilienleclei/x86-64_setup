@@ -18,6 +18,11 @@ persisting_dirs = [
     "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
+    # Proton Drive client: settings, sync state, and the files waiting to upload
+    # (they may be the only copy). Removing a line deletes its data at the next boot.
+    "~/.cache/proton-drive-linux",
+    "~/.config/proton-drive-linux",
+    "~/.local/state/proton-drive-linux",
     "~/.cache/fontconfig",
     "~/.local/share/containers/",
     "~/.local/share/keyrings",
@@ -78,6 +83,7 @@ extra = [
     "nextcloud-client",
     "noto-fonts-cjk",
     "perl-file-mimeinfo", # Dropbox file-manager integration
+    "proton-drive-for-linux", # Pinned: package/proton-drive-for-linux
     "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",

@@ -8,7 +8,7 @@ side; its device ID is new then (the private key is in no backup), so each
 device still has to be told the new ID.
 
 The devices (name -> device ID) are in secrets/syncthing_devices.json of the
-checkout: git-ignored (the repository is public), synced by Dropbox.
+checkout: git-ignored (the repository is public), synced by Proton Drive.
 """
 
 import json
@@ -98,7 +98,7 @@ def apply_folders(api, devices: dict[str, str], folders=None) -> None:
     known = {folder["id"]: folder for folder in api("GET", "config/folders")}
     for folder_id, (path, kind) in folders.items():
         if folder_id not in known:
-            if not path.is_dir():  # Dropbox has not synced it yet: next login
+            if not path.is_dir():  # Proton Drive has not synced it yet: next login
                 print(f"Not adding {folder_id} yet: {path} does not exist")
                 continue
             print(f"Adding folder {folder_id}")

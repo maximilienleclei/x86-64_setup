@@ -1,7 +1,7 @@
 #!/usr/bin/python
-"""Keep Jellyfin's state in Dropbox as plain files, and refill an empty Jellyfin from them.
+"""Keep Jellyfin's state in Proton Drive as plain files, and refill an empty Jellyfin from them.
 
-Jellyfin's own database is an SQLite file that Dropbox must not sync while it
+Jellyfin's own database is an SQLite file that Proton Drive must not sync while it
 is written, and its item IDs are derived from file paths. What is worth keeping
 is mirrored instead, keyed by TMDB/TVDB/IMDb IDs (so it still applies to media
 downloaded again under other names):
@@ -57,7 +57,7 @@ SERVER = "http://127.0.0.1:8096"
 SERVICE = "jellyfin.service"
 
 INTERVAL = 60  # Seconds between passes
-ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Dropbox
+ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Proton Drive
 RESTART_EVERY = 3600  # At most one Jellyfin restart (to load the API key) per hour
 CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml")
 API_KEY_NAME = "x86-64-setup mirror"
@@ -91,7 +91,7 @@ def read_json(path: Path, default):
 
 
 def write_json(path: Path, data) -> None:
-    """Write only when the content changed (no Dropbox upload for nothing), atomically."""
+    """Write only when the content changed (no Proton Drive upload for nothing), atomically."""
     text = json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
     write_bytes(path, text.encode("utf-8"))
 
@@ -430,7 +430,7 @@ class Pass:
                     continue
                 if key in before:
                     if not self.restore_item(item, key, saved[key]):
-                        continue  # Its art hasn't arrived through Dropbox yet
+                        continue  # Its art hasn't arrived through Proton Drive yet
                     known[jid] = key
                     self.restored.append((jid, key))
                     self.item_keys[jid] = key
@@ -608,7 +608,7 @@ def restart_for_key() -> None:
 def one_pass() -> None:
     mirror = mirror_dir()
     if not (mirror / "state.json").is_file():
-        log.info("No %s (Dropbox not synced yet, or `init` never run): waiting", mirror / "state.json")
+        log.info("No %s (Proton Drive not synced yet, or `init` never run): waiting", mirror / "state.json")
         return
     api = Api(api_key())
     try:

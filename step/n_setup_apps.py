@@ -13,7 +13,6 @@ import step.nc_setup_brave as brave
 import step.nd_setup_dropbox as dropbox
 import step.ne_setup_app_data as app_data
 import step.nf_cleanup_app_files as cleanup
-from config.hosts import PROTON_DRIVE_HOSTS
 from util.shell import HostName
 
 if TYPE_CHECKING:
@@ -55,8 +54,7 @@ def n_setup_apps(
     app_data.setup_qbittorrent(username, hostname)
     cleanup.remove_sandboxed_apps_dot_desktop_files()
 
-    if hostname in PROTON_DRIVE_HOSTS:
-        services.setup_proton_drive()
+    services.setup_proton_drive()
     if hostname == "desktop":
         services.setup_jellyfin(username)
         services.setup_syncthing(username)
