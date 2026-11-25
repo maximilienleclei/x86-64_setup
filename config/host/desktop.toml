@@ -22,6 +22,7 @@ core = [
 extra = [
     "forticlient-vpn", # FortiClient VPN-only client (AUR)
     "gtk2", # FortiClient's legacy GTK2 tray component
+    "nicotine+", # Soulseek client
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "syncthing", # RetroArch saves, states and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced

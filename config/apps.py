@@ -144,6 +144,16 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("com.moonlight_stream.Moonlight.desktop",),
     ),
     App(
+        "Nicotine+",
+        package="nicotine+",
+        wrappers={
+            "x86-64-setup-nicotine": "app/Nicotine+.sh",
+            "nicotine": "app/Nicotine+.sh",
+        },
+        launcher="Nicotine+",
+        vendor_desktop_files=("org.nicotine_plus.Nicotine.desktop",),
+    ),
+    App(
         "Nextcloud",
         package="nextcloud-client",
         wrappers={
