@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Nicotine+
+Comment=Start Nicotine+ in the system tray, disconnected
+Exec=/usr/local/bin/x86-64-setup-nicotine --at-login
+Type=Application
+X-KDE-autostart-phase=2

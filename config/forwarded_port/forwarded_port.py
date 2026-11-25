@@ -5,7 +5,9 @@ Proton VPN forwards one port, another one with each connection. Only one
 program can listen on it: Nicotine+ while it is connected, qBittorrent while
 it is disconnected or closed.
 
-  nicotine <config>      Nicotine+'s launcher, before it starts
+  nicotine <config> [--at-login]
+                         Nicotine+'s launcher, before it starts (at login:
+                         disconnected)
   watch                  Nicotine+'s output, from its launcher
   qbittorrent <conf>     qBittorrent's launcher, before it starts
   run                    the user service: keeps qBittorrent's port current
@@ -40,6 +42,7 @@ DEFAULT_PORT = 8263  # qBittorrent's while the forwarded one is Nicotine+'s
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"))
 PASSWORD_FILE = RUNTIME / "x86-64-setup-qbittorrent"
 WANTED = RUNTIME / "x86-64-setup-nicotine-port"  # Touched when Nicotine+ wants the port
+STARTED = RUNTIME / "x86-64-setup-nicotine-started"  # The port it was started with
 WANTED_FOR = 120  # Seconds it has to connect
 INTERVAL = 10
 CANNOT_LISTEN = "Cannot listen on port"  # Nicotine+'s words (its sandbox is English)
@@ -157,12 +160,26 @@ def watch(lines) -> None:
             release()
 
 
-def prepare_nicotine(config: Path) -> None:
+def prepare_nicotine(config: Path, at_login: bool = False) -> None:
+    if is_running("nicotine"):
+        return  # Only its window is asked for
+    text = config.read_text()
+    # Disconnected at login only: a start by hand connects, if it did before.
+    connects = config.parent / "connects-when-started-by-hand"
+    if at_login:
+        if not re.search(r"^auto_connect_startup\s*=\s*False", text, re.MULTILINE):
+            connects.touch()
+        text = set_key(text, "server", "auto_connect_startup", "False")
+    elif connects.exists():
+        connects.unlink()
+        text = set_key(text, "server", "auto_connect_startup", "True")
     port = forwarded_port()
-    if port is None:
-        return
-    release()
-    write(config, set_key(config.read_text(), "server", "portrange", f"({port}, {port})"))
+    if port is not None:
+        if not at_login:
+            release()
+        text = set_key(text, "server", "portrange", f"({port}, {port})")
+        STARTED.write_text(str(port))
+    write(config, text)
 
 
 def prepare_qbittorrent(conf: Path) -> None:
@@ -206,26 +223,25 @@ def set_qbittorrent_port(port: int) -> bool:
 
 def run() -> None:
     told = None
-    nicotine_port = None  # What Nicotine+ was started with
     while True:
         port = forwarded_port()
-        if nicotine_has_it():
-            nicotine_port = nicotine_port or port
-            if port and port != nicotine_port and told != port:
+        if port and told != port and is_running("nicotine"):
+            try:
+                started_with = int(STARTED.read_text())
+            except (OSError, ValueError):
+                started_with = port
+            if port != started_with:
                 told = port
                 subprocess.run(["notify-send", "Nicotine+", f"Proton VPN forwards another port now ({port}): restart Nicotine+ to use it."])
-        else:
-            if not is_running("nicotine"):
-                nicotine_port = None  # Disconnected, it keeps the port it was started with
-            if port:
-                set_qbittorrent_port(port)
+        if port and not nicotine_has_it():
+            set_qbittorrent_port(port)
         time.sleep(INTERVAL)
 
 
 if __name__ == "__main__":
     command, *rest = sys.argv[1:] or ["run"]
     if command == "nicotine":
-        prepare_nicotine(Path(rest[0]))
+        prepare_nicotine(Path(rest[0]), "--at-login" in rest)
     elif command == "watch":
         watch(sys.stdin)
     elif command == "qbittorrent":

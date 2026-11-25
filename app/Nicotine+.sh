@@ -11,6 +11,19 @@ sandbox_home="/home/max"
 synced_state="/home/max/cloud/Proton Drive/consume/Nicotine+/$(< /etc/hostname)"
 
 sandbox_require_session "Nicotine+"
+
+# --at-login: in the system tray, disconnected, once Proton Drive is mounted.
+at_login=()
+hidden=()
+if [ "${1:-}" = --at-login ]; then
+    shift
+    at_login=(--at-login)
+    hidden=(--hidden)
+    for ((second = 0; second < 90; second++)); do
+        findmnt --types fuse.protondrive --mountpoint "/home/max/cloud/Proton Drive" >/dev/null && break
+        sleep 1
+    done
+fi
 sandbox_require_proton_drive "Nicotine+"
 
 # Settings and data are in Proton Drive, one folder per machine; downloads are
@@ -34,7 +47,7 @@ EOF
 fi
 
 # Listen on the port Proton VPN forwards, if it does.
-/usr/local/bin/x86-64-setup-forwarded-port nicotine "$synced_state/config/config" || true
+/usr/local/bin/x86-64-setup-forwarded-port nicotine "$synced_state/config/config" "${at_login[@]}" || true
 
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
@@ -97,5 +110,5 @@ exec bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     "${namespace_args[@]}" \
-    -- /usr/bin/nicotine "$@" \
+    -- /usr/bin/nicotine "${hidden[@]}" "$@" \
     > >(exec /usr/local/bin/x86-64-setup-forwarded-port watch)

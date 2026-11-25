@@ -54,10 +54,40 @@ class ForwardedPortTests(unittest.TestCase):
                 patch.object(ports, "forwarded_port", return_value=4000),
                 patch.object(ports, "set_qbittorrent_port") as set_port,
                 patch.object(ports, "WANTED", Path(directory) / "wanted"),
+                patch.object(ports, "STARTED", Path(directory) / "started"),
+                patch.object(ports, "is_running", return_value=False),
             ):
                 ports.prepare_nicotine(config)
             set_port.assert_called_once_with(ports.DEFAULT_PORT)
             self.assertEqual(config.read_text(), "[server]\nportrange=(4000, 4000)\nlogin = a\n")
+
+    def test_nicotine_starts_disconnected_at_login_only(self) -> None:
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "config"
+            config.write_text("[server]\nauto_connect_startup = True\n")
+            with (
+                patch.object(ports, "forwarded_port", return_value=4000),
+                patch.object(ports, "release") as release,
+                patch.object(ports, "STARTED", Path(directory) / "started"),
+                patch.object(ports, "is_running", return_value=False),
+            ):
+                for _ in range(2):  # Two logins without a start by hand between
+                    ports.prepare_nicotine(config, at_login=True)
+                    self.assertIn("auto_connect_startup=False\n", config.read_text())
+                release.assert_not_called()  # qBittorrent keeps the port
+                ports.prepare_nicotine(config)
+                self.assertIn("auto_connect_startup=True\n", config.read_text())
+                release.assert_called_once_with()
+                # Turned off in its preferences: stays off.
+                config.write_text("[server]\nauto_connect_startup = False\n")
+                ports.prepare_nicotine(config, at_login=True)
+                ports.prepare_nicotine(config)
+                self.assertNotIn("True", config.read_text())
+
+    def test_only_the_desktop_starts_them_at_login(self) -> None:
+        for name in ("qBittorrent", "Nicotine+"):
+            files = sorted(PROJECT_ROOT.glob(f"home_file/*/.config/autostart/{name}.desktop"))
+            self.assertEqual([f.parts[-4] for f in files], ["desktop"])
 
     def _qbittorrent(self, nicotine: bool) -> tuple[str, int, str, int]:
         with TemporaryDirectory() as directory:

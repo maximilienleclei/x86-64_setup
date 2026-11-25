@@ -87,7 +87,7 @@ class RetroArchDesktopTests(unittest.TestCase):
         self.assertIn("RestartForceExitStatus=SIGTERM", start_menu_restart)
 
         autostart = (
-            project_root / "home_file/all/.config/autostart/qBittorrent.desktop"
+            project_root / "home_file/desktop/.config/autostart/qBittorrent.desktop"
         ).read_text()
         self.assertIn("Exec=/usr/local/bin/x86-64-setup-qbittorrent", autostart)
         self.assertIn("X-KDE-autostart-phase=2", autostart)
