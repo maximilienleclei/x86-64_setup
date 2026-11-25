@@ -146,3 +146,21 @@ index fc772e5..f650045 100644
                  info!(folder = %name, failed, "pin folder: done");
              }
              Err(e) => warn!(folder = %name, error = %e, "pin folder: enumerate failed"),
+diff --git a/crates/pdfs-fuse/src/mount.rs b/crates/pdfs-fuse/src/mount.rs
+index d2fadd9..af8d57c 100644
+--- a/crates/pdfs-fuse/src/mount.rs
++++ b/crates/pdfs-fuse/src/mount.rs
+@@ -341,6 +341,13 @@ pub(super) fn spawn_session(
+     // (a per-node staging-in-flight barrier) reintroduces the acceptance
+     // suite's "concurrent file 1 mismatch". Kernel-side caps that do *not*
+     // depend on that ordering are negotiated in `ProtonFs::init`.
++    // Root too, so that a system build can read its checkout in the drive.
++    // Needs user_allow_other in /etc/fuse.conf: without it the owner alone.
++    if std::fs::read_to_string("/etc/fuse.conf")
++        .is_ok_and(|conf| conf.lines().any(|line| line.trim() == "user_allow_other"))
++    {
++        config.acl = fuser::SessionACL::RootAndOwner;
++    }
+     config.mount_options = vec![
+         MountOption::FSName("protondrive".to_string()),
+         MountOption::Subtype("protondrive".to_string()),

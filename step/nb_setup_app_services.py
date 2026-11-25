@@ -275,6 +275,9 @@ def setup_proton_drive() -> None:
         build_path("/usr/local/lib/x86-64-setup/git-hooks/pre-push"),
         mode=0o755,
     )
+    # Root may read the mount too (nobody else): a build runs as root from the
+    # checkout in it. Our client asks for that where this line allows it.
+    write_file(build_path("/etc/fuse.conf"), "user_allow_other\n")
     copy_project_file(
         "config/proton_drive/wait_for_network.sh",
         build_path("/usr/local/bin/x86-64-setup-proton-drive-wait"),

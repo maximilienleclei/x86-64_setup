@@ -5,7 +5,7 @@
 
 A new password goes to ``secrets/`` (git-ignored, synced by Proton Drive): its hash
 for the login, and the password itself encrypted for each set-up machine for
-the disk. The login password changes here right away; ``bash build.sh
+the disk. The login password changes here right away; ``sudo python build.py
 update`` then gives the disk and the new image the new password together, on
 this machine and (after you confirm it) on the others. See "Change the password" in
 docs/RECIPES.md.
@@ -41,7 +41,7 @@ def change(host: str, device: str) -> None:
     disk_password.write_change_note(host)
 
     _apply_login_hash(login_password.read_synced_hash())
-    print("Login password changed here. Now run 'bash build.sh update':")
+    print("Login password changed here. Now run 'sudo python build.py update':")
     print("it gives the disk and the new image the new password together.")
 
     others = [name for name in hosts if name != host]
@@ -57,7 +57,7 @@ def setup(host: str, device: str) -> None:
     if not _is_persisted(disk_password.STATE_DIR):
         sys.exit(
             f"{disk_password.STATE_DIR} is not persisted yet: run "
-            "'bash build.sh update', reboot, then run setup again."
+            "'sudo python build.py update', reboot, then run setup again."
         )
     disk_password.STATE_DIR.chmod(0o700)
     disk_password.create_machine_key(host)
@@ -88,7 +88,7 @@ def setup(host: str, device: str) -> None:
         disk_password.encrypt_password(password, [host])
 
     _apply_login_hash(synced_hash)
-    print("Setup done. Now run 'bash build.sh update': it gives the disk")
+    print("Setup done. Now run 'sudo python build.py update': it gives the disk")
     print("and the new image the synced password together.")
 
 

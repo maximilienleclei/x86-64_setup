@@ -37,8 +37,8 @@ Contents:
 
 | What changed | Command | Takes effect |
 | --- | --- | --- |
-| Only files under `home_file/` | `bash build.sh home-files` | Immediately (apps may need a restart) |
-| Anything else | `bash build.sh update` | After the next reboot |
+| Only files under `home_file/` | `sudo python sync_home_files.py` | Immediately (apps may need a restart) |
+| Anything else | `sudo python build.py update` | After the next reboot |
 
 `build.py update` needs network access and takes about ten minutes when the
 package caches are warm (much longer when AUR packages must be recompiled).
@@ -50,7 +50,7 @@ The currently running system is not modified by it. Never run
 Run the build from a clean, committed checkout and keep the log:
 
 ```
-bash build.sh update > /tmp/x86-64-setup-update.log 2>&1
+sudo python build.py update > /tmp/x86-64-setup-update.log 2>&1
 grep -n "build complete\|✗" /tmp/x86-64-setup-update.log
 ```
 
@@ -113,11 +113,11 @@ it change its own disk password.
 
 Change it:
 
-1. `bash build.sh change-password` on any machine set up for it. It asks for
+1. `sudo python change_password.py` on any machine set up for it. It asks for
    the new password and changes the login password there right away.
-2. `bash build.sh update` on that machine: once the build succeeds,
+2. `sudo python build.py update` on that machine: once the build succeeds,
    the disk gets the new password together with the new image.
-3. Each other machine takes it at its next `bash build.sh update`,
+3. Each other machine takes it at its next `sudo python build.py update`,
    which first asks `Apply it to this machine? [y/N]`. Answer `y` only if you
    made that change: anyone with access to your Proton Drive could plant one.
    Without an answer (no terminal), the machine keeps its password.
@@ -131,7 +131,7 @@ uses it for the disk and the login. With `secrets/` on the live USB it must
 match the synced password (typos are caught); without it, it is asked twice.
 
 Once per machine, to let it change its disk password on its own: after a
-fresh install, sign in to Proton Drive and run `bash build.sh change-password
+fresh install, sign in to Proton Drive and run `sudo python change_password.py
 setup`; on a machine installed before this existed, run `sudo python build.py
 update` and reboot first. It asks for the current disk password, and for the
 synced password if the machine cannot read it yet. Then run `sudo python

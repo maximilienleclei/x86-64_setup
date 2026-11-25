@@ -42,7 +42,7 @@ Consequences that every change must respect:
 
 ```
 sudo python build.py install   # live USB only: ERASES the disk, fresh system
-bash build.sh update    # running system: build a new @clean
+sudo python build.py update    # running system: build a new @clean
 ```
 
 `update` assembles a complete new system in `@build` (mounted at

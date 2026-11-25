@@ -19,12 +19,12 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
     home = user_home(username)
 
     # Copy home files for all machines
-    run_cmd(f"cp -r {home_file_dir}/all/. {home}/")
+    run_cmd(f"cp -r {shlex.quote(str(home_file_dir))}/all/. {home}/")
 
     # Copy hostname-specific home files (overwrites if exists)
     host_home_file = home_file_dir / hostname
     if host_home_file.exists():
-        run_cmd(f"cp -r {host_home_file}/. {home}/")
+        run_cmd(f"cp -r {shlex.quote(str(host_home_file))}/. {home}/")
 
     _create_configured_xdg_directories(home)
 

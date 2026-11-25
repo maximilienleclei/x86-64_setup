@@ -1,5 +1,6 @@
 import logging
 import os
+import shlex
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -86,11 +87,11 @@ if __name__ == "__main__":
 
     def rsync_to_home(home_path: str):
         # Sync home_file/all/ to home
-        run_cmd(f"rsync -av {home_file_dir}/all/ {home_path}/")
+        run_cmd(f"rsync -av {shlex.quote(str(home_file_dir))}/all/ {home_path}/")
         # Sync hostname-specific home files (overwrites if exists)
         host_home_file = home_file_dir / hostname
         if host_home_file.exists():
-            run_cmd(f"rsync -av {host_home_file}/ {home_path}/")
+            run_cmd(f"rsync -av {shlex.quote(str(host_home_file))}/ {home_path}/")
 
     # Sync to live home
     live_home = f"/home/{config.username}"

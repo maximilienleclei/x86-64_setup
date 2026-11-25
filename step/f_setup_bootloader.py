@@ -1,3 +1,4 @@
+import shlex
 from util.boot_transaction import SORT_KEY
 from util.misc import get_partition
 from util.shell import PROJECT_ROOT, run_cmd, chroot, write_file, build_path, BUILD_ROOT
@@ -71,10 +72,10 @@ def _install_impermanence_hooks() -> None:
     bootlog_dir = INITCPIO_DIR / "bootlog"
     initcpio_hooks = build_path("/usr/lib/initcpio/hooks")
     initcpio_install = build_path("/usr/lib/initcpio/install")
-    run_cmd(f"cp {hooks_dir}/hook {initcpio_hooks}/impermanence")
-    run_cmd(f"cp {hooks_dir}/install {initcpio_install}/impermanence")
-    run_cmd(f"cp {bootlog_dir}/hook {initcpio_hooks}/bootlog")
-    run_cmd(f"cp {bootlog_dir}/install {initcpio_install}/bootlog")
+    run_cmd(f"cp {shlex.quote(str(hooks_dir / "hook"))} {initcpio_hooks}/impermanence")
+    run_cmd(f"cp {shlex.quote(str(hooks_dir / "install"))} {initcpio_install}/impermanence")
+    run_cmd(f"cp {shlex.quote(str(bootlog_dir / "hook"))} {initcpio_hooks}/bootlog")
+    run_cmd(f"cp {shlex.quote(str(bootlog_dir / "install"))} {initcpio_install}/bootlog")
 
 
 def _configure_mkinitcpio() -> None:

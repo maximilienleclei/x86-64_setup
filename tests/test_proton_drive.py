@@ -51,6 +51,7 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertFalse((wants / ready).is_symlink())
             hook = build.path("/usr/local/lib/x86-64-setup/git-hooks/pre-push")
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
+            self.assertEqual(build.read("/etc/fuse.conf"), "user_allow_other\n")
             wait = build.path("/usr/local/bin/x86-64-setup-proton-drive-wait")
             self.assertEqual(wait.stat().st_mode & 0o777, 0o755)
             self.assertIn("ExecStartPre=-/usr/local/bin/x86-64-setup-proton-drive-wait\n", dropin)

@@ -11,7 +11,7 @@ Make sure to merge your changes into main at the end, then finish the job:
 This repository builds the complete operating system of four machines
 (`desktop`, `legion`, `macbook`, `deck`) from scratch: packages, system
 configuration, sandboxed applications and the KDE Plasma desktop.
-`bash build.sh update` rebuilds the system image; the new image is used
+`sudo python build.py update` rebuilds the system image; the new image is used
 from the next boot.
 
 Read these two files before changing anything non-trivial:
