@@ -27,12 +27,23 @@ class BuildScriptTests(unittest.TestCase):
             (self.checkout / folder / "file").write_text("old")
         subprocess.run(["git", "init", "-q", self.checkout], check=True)
 
-    def run_script(self, *arguments: str, tool: str = "") -> subprocess.CompletedProcess:
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            ["git", "-C", self.checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+             "-c", "commit.gpgSign=false", *arguments], check=True, capture_output=True,
+        )
+
+    def run_script(
+        self, *arguments: str, tool: str = "", commit: bool = True, **environment: str
+    ) -> subprocess.CompletedProcess:
         for name in ("build.py", "change_password.py"):
             (self.checkout / name).write_text(tool)
+        if commit:
+            self.git("add", "-A")
+            self.git("commit", "-q", "-m", "x")
         return subprocess.run(
             ["bash", self.checkout / "build.sh", *arguments],
-            env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"},
+            env={**os.environ, **environment, "PATH": f"{self.bin}:{os.environ['PATH']}"},
             capture_output=True, text=True,
         )
 
@@ -71,6 +82,19 @@ class BuildScriptTests(unittest.TestCase):
         self.addCleanup(os.umask, previous)
         result = self.run_script("update", tool="import os; print(oct(os.umask(0)))\n")
         self.assertIn("0o22", result.stdout, result.stderr)
+
+    def test_builds_only_a_commit(self) -> None:
+        result = self.run_script("update", tool="print('RAN')", commit=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("RAN", result.stdout)
+        self.assertIn("build.py", result.stderr)
+        result = self.run_script(
+            "update", tool="print('RAN')", commit=False, X86_64_SETUP_UNCOMMITTED="1"
+        )
+        self.assertIn("RAN", result.stdout, result.stderr)
+        # A password change does not build anything.
+        result = self.run_script("change-password", tool="print('RAN')", commit=False)
+        self.assertIn("RAN", result.stdout, result.stderr)
 
     def test_never_installs(self) -> None:
         result = self.run_script("install", tool="open('/dev/stdout','w').write('RAN')")

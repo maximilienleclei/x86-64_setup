@@ -28,6 +28,20 @@ if [ ! -d "$source_dir/secrets" ] && [ "${X86_64_SETUP_NO_SECRETS:-}" != 1 ]; th
     exit 1
 fi
 
+# A build from a half-written or half-synced checkout would miss files: what it
+# copies must be a commit, before and after the copy.
+require_commit() {
+    [ "${tool[0]}" != build.py ] || [ "${X86_64_SETUP_UNCOMMITTED:-}" = 1 ] && return
+    if [ -n "$(git -C "$source_dir" status --porcelain)" ]; then
+        echo "$source_dir has uncommitted changes (or Proton Drive is still syncing it):" >&2
+        git -C "$source_dir" status --short >&2
+        echo "To build them anyway: X86_64_SETUP_UNCOMMITTED=1" >&2
+        exit 1
+    fi
+    git -C "$source_dir" rev-parse HEAD
+}
+
+commit="$(require_commit)"
 work="$(mktemp -d /var/tmp/x86-64-setup-checkout.XXXXXX)" # mktemp: mode 0700
 # shellcheck disable=SC2329 # called by the trap
 cleanup() {
@@ -47,6 +61,10 @@ mkdir "$work/checkout"
             chmod +x "$work/checkout/$file"
         fi
     done
+if [ "$(require_commit)" != "$commit" ]; then
+    echo "$source_dir changed while it was copied: start again." >&2
+    exit 1
+fi
 if [ -d "$source_dir/secrets" ]; then
     cp -r "$source_dir/secrets" "$work/checkout/secrets"
     chmod -R go= "$work/checkout/secrets"
