@@ -7,6 +7,8 @@ from unittest.mock import patch
 from util.testing import fake_build
 
 from config.apps import vendor_desktop_files
+from config.hosts import HOSTS
+from config.loader import load_config
 
 
 enable_services = importlib.import_module("step.i_enable_services")
@@ -32,6 +34,20 @@ class CommunicationServiceTests(unittest.TestCase):
                     for call in chroot.call_args_list
                 )
                 self.assertTrue(enabled, hostname)
+
+    def test_ssh_host_key_is_made_once_and_persists(self) -> None:
+        key = enable_services._SSH_HOST_KEY
+        for hostname in HOSTS:
+            with fake_build() as build:
+                self.assertIn(str(Path(key).parent), load_config(hostname).persisting_dirs)
+                enable_services.i_enable_services("max", hostname)
+                config = build.read("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf")
+                unit = build.read(
+                    "/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"
+                )
+            self.assertEqual(config, f"HostKey {key}\n")
+            self.assertIn(f"ConditionPathExists=\nConditionPathExists=!{key}\n", unit)
+            self.assertIn("ExecStart=\nExecStart=/usr/bin/ssh-keygen", unit)
 
     def test_kwallet_setup_is_deterministic_and_noninteractive(self) -> None:
         with TemporaryDirectory() as temporary:

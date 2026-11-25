@@ -2,6 +2,7 @@ from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
 from util.shell import PROJECT_ROOT, chroot, remove_path, user_home, write_file, build_path, HostName
 
 
+_SSH_HOST_KEY = "/var/lib/x86-64-setup-ssh/ssh_host_ed25519_key"
 _KWALLET_INITIALIZER_SOURCE = PROJECT_ROOT / "config/kwallet/initialize.py"
 _KWALLET_INITIALIZER_TARGET = "/usr/local/libexec/x86-64-setup-kwallet"
 _KWALLET_CONFIG = """[Wallet]
@@ -30,8 +31,23 @@ apiEnabled=true
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
     # OpenSSH server - accept remote connections on every installed host.
-    # sshd.service pulls in sshdgenkeys.service on first boot when host keys
-    # have not been generated yet.
+    # sshd.service pulls in sshdgenkeys.service, which makes the host key once:
+    # it is in a persistent directory, as /etc/ssh is new at every boot.
+    write_file(
+        build_path("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf"),
+        f"HostKey {_SSH_HOST_KEY}\n",
+    )
+    write_file(
+        build_path("/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"),
+        "[Unit]\n"
+        "# Empty first: without the package's own conditions and command.\n"
+        "ConditionPathExists=\n"
+        f"ConditionPathExists=!{_SSH_HOST_KEY}\n"
+        "\n"
+        "[Service]\n"
+        "ExecStart=\n"
+        f"ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N '' -C '' -f {_SSH_HOST_KEY}\n",
+    )
     chroot("systemctl enable sshd.service")
     # NTP time synchronization
     chroot("systemctl enable systemd-timesyncd")
