@@ -53,7 +53,8 @@ if [ -d "$source_dir/secrets" ]; then
 fi
 
 status=0
-(cd "$work/checkout" && sudo python "${tool[@]}") || status=$?
+# A caller's strict umask would make the new system unreadable to its users.
+(umask 022 && cd "$work/checkout" && sudo python "${tool[@]}") || status=$?
 
 # Also after a failure: a password change may be half way through.
 if [ -d "$work/checkout/secrets" ]; then

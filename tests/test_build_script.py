@@ -66,6 +66,12 @@ class BuildScriptTests(unittest.TestCase):
         )
         self.assertIn("True False", result.stdout, result.stderr)
 
+    def test_a_strict_umask_does_not_reach_the_build(self) -> None:
+        previous = os.umask(0o077)
+        self.addCleanup(os.umask, previous)
+        result = self.run_script("update", tool="import os; print(oct(os.umask(0)))\n")
+        self.assertIn("0o22", result.stdout, result.stderr)
+
     def test_never_installs(self) -> None:
         result = self.run_script("install", tool="open('/dev/stdout','w').write('RAN')")
         self.assertEqual(result.returncode, 2)
