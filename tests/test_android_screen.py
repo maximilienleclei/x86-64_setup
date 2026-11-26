@@ -1,13 +1,19 @@
 import importlib.machinery
 import importlib.util
+import importlib
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
 from unittest import mock
 
+from util.testing import fake_build
 
-_PATH = Path(__file__).parents[1] / "home_file/all/.local/bin/android-screen"
+services = importlib.import_module("step.nb_setup_app_services")
+
+
+_PATH = Path(__file__).parents[1] / "app/AndroidScreen.py"
 _loader = importlib.machinery.SourceFileLoader("android_screen", str(_PATH))
 _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 screen = importlib.util.module_from_spec(_spec)
@@ -28,20 +34,19 @@ class FakeAdb:
         self.tailnet = tailnet or {}
         self.disconnected = []
 
-    def __call__(self, *command, timeout=10):
-        if command[0] == "tailscale":
-            peers = {
-                name: {
-                    "DNSName": f"{name}.tailnet.example.",
-                    "Online": True,
-                    "TailscaleIPs": [ip, "fd7a::1"],
-                }
-                for name, ip in self.tailnet.items()
+    def tailnet_status(self):
+        peers = {
+            name: {
+                "DNSName": f"{name}.tailnet.example.",
+                "Online": True,
+                "TailscaleIPs": [ip, "fd7a::1"],
             }
-            return json.dumps({"Peer": peers})
+            for name, ip in self.tailnet.items()
+        }
+        return json.dumps({"Peer": peers})
+
+    def __call__(self, *command, timeout=10):
         args = command[1:]
-        if args == ("start-server",):
-            return ""
         if args == ("devices", "-l"):
             lines = [f"{s} device {a}" for s, a in self.connected.items()]
             return "List of devices attached\n" + "\n".join(lines) + "\n"
@@ -62,7 +67,8 @@ class FakeAdb:
 
 
 def best(device, adb):
-    with mock.patch.object(screen, "run", adb):
+    status = {screen.TAILNET_STATUS: adb.tailnet_status()}
+    with mock.patch.object(screen, "run", adb), mock.patch.dict(os.environ, status):
         return screen.best_serial(screen.DEVICES[device])
 
 
@@ -120,8 +126,22 @@ class AndroidScreenTests(unittest.TestCase):
         for key in screen.DEVICES:
             entry = (apps / f"android-screen-{key}.desktop").read_text()
             self.assertIn(
-                f"Exec=/usr/bin/python /home/max/.local/bin/android-screen {key}\n", entry
+                f"Exec=/usr/local/bin/x86-64-setup-scrcpy {key}\n", entry
             )
+
+
+class AdbServerTests(unittest.TestCase):
+    def test_server_runs_with_its_home_in_app(self):
+        with fake_build() as build:
+            services.setup_adb_server()
+
+            unit = build.read("/etc/systemd/user/x86-64-setup-adb-server.service")
+            self.assertIn("Environment=HOME=%h/app/adb\n", unit)
+            self.assertIn("TemporaryFileSystem=%h:ro\n", unit)
+            wants = build.path(
+                "/etc/systemd/user/default.target.wants/x86-64-setup-adb-server.service"
+            )
+            self.assertTrue(wants.is_symlink())
 
 
 if __name__ == "__main__":

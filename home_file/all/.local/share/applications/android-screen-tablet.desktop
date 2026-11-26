@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Tablet Screen
+Name=SCRCPY - tablet
 Comment=Show and control the Tablet from this computer (scrcpy)
-Exec=/usr/bin/python /home/max/.local/bin/android-screen tablet
+Exec=/usr/local/bin/x86-64-setup-scrcpy tablet
 Icon=input-tablet
 Terminal=false
 Categories=Network;RemoteAccess;

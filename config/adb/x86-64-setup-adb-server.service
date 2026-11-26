@@ -1,0 +1,25 @@
+# The adb server: the one process that talks to the Android devices (USB,
+# home network, tailnet) and holds the key they have authorised. Its home is
+# ~/app/adb, so the key is ~/app/adb/.android/adbkey. adb clients (scrcpy's
+# sandbox, a terminal) reach it on localhost:5037.
+#
+# It listens only on localhost, but it opens a shell on every authorised
+# device, so it sees nothing of the home but its own folder.
+[Unit]
+Description=adb server (Android devices; key in ~/app/adb)
+After=network-online.target
+
+[Service]
+Environment=HOME=%h/app/adb
+ExecStart=/usr/bin/adb server nodaemon
+Restart=on-failure
+RestartSec=5
+
+TemporaryFileSystem=%h:ro
+BindPaths=%h/app/adb
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

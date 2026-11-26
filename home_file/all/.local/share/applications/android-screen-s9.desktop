@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=S9 Screen
+Name=SCRCPY - s9
 Comment=Show and control the S9 from this computer (scrcpy)
-Exec=/usr/bin/python /home/max/.local/bin/android-screen s9
+Exec=/usr/local/bin/x86-64-setup-scrcpy s9
 Icon=smartphone
 Terminal=false
 Categories=Network;RemoteAccess;

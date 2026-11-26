@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=TV Screen
+Name=SCRCPY - tv
 Comment=Show and control the TV from this computer (scrcpy)
-Exec=/usr/bin/python /home/max/.local/bin/android-screen tv
+Exec=/usr/local/bin/x86-64-setup-scrcpy tv
 Icon=video-television
 Terminal=false
 Categories=Network;RemoteAccess;

@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Pixel 8 Screen
+Name=SCRCPY - phone
 Comment=Show and control the Pixel 8 from this computer (scrcpy)
-Exec=/usr/bin/python /home/max/.local/bin/android-screen pixel8
+Exec=/usr/local/bin/x86-64-setup-scrcpy pixel8
 Icon=smartphone
 Terminal=false
 Categories=Network;RemoteAccess;

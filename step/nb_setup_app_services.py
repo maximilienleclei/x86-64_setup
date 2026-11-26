@@ -246,6 +246,13 @@ def setup_syncthing(username: str) -> None:
         chroot(f"chown {username}:{username} /home/{username}/app/{app_home}")
 
 
+def setup_adb_server() -> None:
+    """The sandboxed adb server, which alone holds the devices' key (scrcpy)."""
+    unit = "x86-64-setup-adb-server.service"
+    copy_project_file(f"config/adb/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "default.target", unit)
+
+
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(

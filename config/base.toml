@@ -29,7 +29,6 @@ persisting_dirs = [
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
     "~/.pki",
-    "~/.android", # adb key the Android devices have authorised (android-screen)
     "~/.ssh",
     "~/Downloads",
     "~/cloud",

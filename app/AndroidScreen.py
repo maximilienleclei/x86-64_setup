@@ -1,7 +1,10 @@
 #!/usr/bin/python
 """Show and control an Android device's screen (scrcpy) over its best link.
 
-Usage: android-screen <device>    (a key of DEVICES)
+Usage: x86-64-setup-scrcpy <device>    (a key of DEVICES)
+
+Runs inside the scrcpy sandbox (app/Scrcpy.sh) as
+/usr/local/bin/x86-64-setup-android-screen.
 
 The link is chosen in this order:
 1. a USB cable;
@@ -11,14 +14,16 @@ The link is chosen in this order:
 4. any other connection adb still has.
 
 Devices are recognised by the model adb reports, so no address or serial
-number is written here. adb's key, which the devices have authorised, is in
-~/.android (persisted across reboots).
+number is written here. The adb server is a separate sandboxed service
+(config/adb/): it alone holds the key the devices have authorised, in
+~/app/adb.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 import subprocess
 import sys
 
@@ -42,6 +47,7 @@ DEVICES = {
 TCPIP_PORT = 5555  # `adb tcpip 5555`
 CONNECT_TIMEOUT = 4  # Seconds
 TAILNET_PREFIX = "100."  # Headscale hands out 100.64.0.0/10
+TAILNET_STATUS = "X86_64_SETUP_TAILNET_STATUS"
 
 
 @dataclass(frozen=True)
@@ -102,11 +108,15 @@ def mdns_services() -> list[tuple[str, str, str]]:
 
 
 def tailnet_address(name: str) -> str | None:
-    """IPv4 address of the online tailnet peer called ``name``."""
-    status = run("tailscale", "status", "--json")
-    if status is None:
+    """IPv4 address of the online tailnet peer called ``name``.
+
+    The launcher passes `tailscale status --json`: the sandbox cannot ask.
+    """
+    try:
+        status = json.loads(os.environ.get(TAILNET_STATUS, "{}"))
+    except json.JSONDecodeError:
         return None
-    for peer in (json.loads(status).get("Peer") or {}).values():
+    for peer in (status.get("Peer") or {}).values():
         if peer.get("DNSName", "").split(".")[0] == name and peer.get("Online"):
             ipv4 = [ip for ip in peer.get("TailscaleIPs", []) if "." in ip]
             if ipv4:
@@ -162,7 +172,6 @@ def connect_on_lan(device: Device) -> str | None:
 
 
 def best_serial(device: Device) -> str | None:
-    run("adb", "start-server", timeout=30)
     serial = matching(device, lambda t: t.usb) or matching(device, lan)
     serial = serial or connect_on_lan(device)
     if serial is None and device.tailnet_name:
@@ -174,12 +183,12 @@ def best_serial(device: Device) -> str | None:
 
 
 def notify(message: str) -> None:
-    run("notify-send", "--app-name=Android screen", "--icon=scrcpy", "Android screen", message)
+    run("notify-send", "--app-name=scrcpy", "--icon=scrcpy", "scrcpy", message)
 
 
 def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] not in DEVICES:
-        print(f"usage: android-screen {{{','.join(DEVICES)}}}", file=sys.stderr)
+        print(f"usage: x86-64-setup-scrcpy {{{','.join(DEVICES)}}}", file=sys.stderr)
         return 2
     device = DEVICES[argv[1]]
     serial = best_serial(device)

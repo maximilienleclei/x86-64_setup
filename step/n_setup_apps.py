@@ -58,6 +58,7 @@ def n_setup_apps(
 
     services.setup_proton_drive()
     services.setup_forwarded_port()
+    services.setup_adb_server()
     if hostname == "desktop":
         services.setup_jellyfin(username)
         services.setup_syncthing(username)

@@ -60,6 +60,9 @@ class App:
 
 
 APPS: tuple[App, ...] = (
+    # The adb server's home: the key the Android devices have authorised.
+    # The server runs as a sandboxed user service (config/adb/).
+    App("adb", package="android-tools"),
     App(
         "Apollo",
         package="apollo",
@@ -231,6 +234,16 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("ryujinx.desktop",),
     ),
     App(
+        "Scrcpy",
+        package="scrcpy",
+        wrappers={
+            "x86-64-setup-scrcpy": "app/Scrcpy.sh",
+            # Runs inside that sandbox: picks the device's best link.
+            "x86-64-setup-android-screen": "app/AndroidScreen.py",
+        },
+        vendor_desktop_files=("scrcpy.desktop", "scrcpy-console.desktop"),
+    ),
+    App(
         "ShadPS4",
         package="shadps4-qtlauncher-pre-release-bin",
         wrappers={"x86-64-setup-shadps4": "app/Emulator.sh"},
@@ -334,6 +347,4 @@ HIDDEN_MENU_ENTRIES: tuple[str, ...] = (
     "qdbusviewer.desktop",
     "qv4l2.desktop",
     "qvidcap.desktop",
-    "scrcpy.desktop",  # Replaced by one android-screen entry per device
-    "scrcpy-console.desktop",
 )
