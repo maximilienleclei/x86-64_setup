@@ -1,0 +1,23 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+# Headscale's Let's Encrypt certificate through the DNS challenge: lego adds a
+# temporary TXT record with Porkbun's API key, so no port 80 or 443 has to be
+# reachable. Run daily by x86-64-setup-headscale-cert.timer; renews 30 days
+# before expiry and then restarts Headscale, which reads the certificate at start.
+
+readonly domain=headscale.maximilien.leclei.net
+readonly dir=/var/lib/x86-64-setup-headscale-cert
+readonly key_file=/etc/x86-64-setup/porkbun_api.json
+
+PORKBUN_API_KEY=$(jq -r .apikey "$key_file")
+PORKBUN_SECRET_API_KEY=$(jq -r .secretapikey "$key_file")
+export PORKBUN_API_KEY PORKBUN_SECRET_API_KEY
+
+# lego 5: "run" obtains the certificate, or renews it once 30 days or fewer
+# are left; the deploy hook runs only when a certificate was obtained or renewed
+# (--no-block: Headscale is ordered after this job, so waiting would deadlock).
+mkdir -p "$dir"
+lego run --accept-tos --dns porkbun --domains "$domain" --path "$dir" \
+    --renew-days 30 \
+    --deploy-hook "systemctl restart --no-block x86-64-setup-headscale.service"

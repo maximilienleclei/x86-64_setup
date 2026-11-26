@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew Headscale's certificate when it is close to expiry
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1d
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

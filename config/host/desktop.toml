@@ -15,6 +15,7 @@ apollo_output_name = "2"
 # StateDirectory under /var/lib/private).
 persisting_dirs = [
     "/var/lib/private/headscale",
+    "/var/lib/x86-64-setup-headscale-cert", # Let's Encrypt account and certificate
 ]
 
 [packages]
@@ -26,6 +27,9 @@ core = [
 ]
 extra = [
     "forticlient-vpn", # FortiClient VPN-only client (AUR)
+    "headscale", # The tailnet's own coordination server (config/headscale)
+    "lego", # Headscale's certificate, through Porkbun's DNS
+    "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
     "gtk2", # FortiClient's legacy GTK2 tray component
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "syncthing", # RetroArch saves, states and content with the Android phones

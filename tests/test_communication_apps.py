@@ -33,7 +33,6 @@ class CommunicationAppTests(unittest.TestCase):
 
     def test_tailscale_is_installed_from_the_base_profile(self) -> None:
         self.assertIn("tailscale", self._extra_packages("base"))
-        self.assertNotIn("headscale", self._extra_packages("host/desktop"))
 
     def test_tailscaled_wrapper_and_service_dropin_are_installed_on_all_hosts(self) -> None:
         for hostname in ("desktop", "macbook", "deck", "legion"):

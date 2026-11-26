@@ -1,15 +1,19 @@
 [Unit]
 Description=Headscale (this tailnet's coordination server)
 Wants=network-online.target
-After=network-online.target
+After=network-online.target x86-64-setup-headscale-cert.service
+# No certificate yet (first boot): x86-64-setup-headscale-cert starts it.
+ConditionPathExists=/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.crt
 
 [Service]
-ExecStart=/usr/local/bin/headscale serve --config /etc/headscale/config.yaml
+ExecStart=/usr/bin/headscale serve --config /etc/headscale/config.yaml
 # A throwaway user; systemd keeps /var/lib/headscale (persisted as
 # /var/lib/private/headscale) owned by it at every start.
 DynamicUser=yes
 StateDirectory=headscale
 RuntimeDirectory=headscale
+LoadCredential=cert:/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.crt
+LoadCredential=key:/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.key
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes

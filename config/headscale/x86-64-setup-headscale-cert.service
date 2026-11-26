@@ -1,0 +1,8 @@
+[Unit]
+Description=Headscale's Let's Encrypt certificate (DNS challenge through Porkbun)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-headscale-cert

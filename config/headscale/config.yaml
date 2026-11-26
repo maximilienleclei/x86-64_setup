@@ -1,12 +1,12 @@
 # Headscale: this tailnet's own coordination server (desktop only), in place of
 # Tailscale's. Schema of Headscale v0.29 (upstream config-example.yaml).
 #
-# Reached from the internet at https://headscale.maximilien.leclei.net: the
-# router forwards TCP 443 to the desktop's port 8443, Porkbun's DNS record is
-# kept on the home IP by x86-64-setup-headscale-ddns, and replies leave through
-# the router instead of Proton VPN (NetworkManager dispatcher
-# 90-headscale-return-route).
-server_url: https://headscale.maximilien.leclei.net
+# Reached from the internet at https://headscale.maximilien.leclei.net:8443:
+# x86-64-setup-headscale-ddns keeps Porkbun's DNS record on the home IP and the
+# router's port 8443 forwarded here over UPnP (the router refuses UPnP for
+# 443), and replies leave through the router instead of Proton VPN
+# (NetworkManager dispatcher 90-headscale-return-route).
+server_url: https://headscale.maximilien.leclei.net:8443
 listen_addr: 0.0.0.0:8443
 metrics_listen_addr: 127.0.0.1:9090
 grpc_listen_addr: 127.0.0.1:50443
@@ -41,14 +41,12 @@ database:
     path: /var/lib/headscale/db.sqlite
     write_ahead_log: true
 
-# Let's Encrypt certificate, validated on the same port (external 443 → 8443).
-acme_url: https://acme-v02.api.letsencrypt.org/directory
-acme_email: ""
-tls_letsencrypt_hostname: headscale.maximilien.leclei.net
-tls_letsencrypt_cache_dir: /var/lib/headscale/cache
-tls_letsencrypt_challenge_type: TLS-ALPN-01
-tls_cert_path: ""
-tls_key_path: ""
+# Let's Encrypt certificate obtained by x86-64-setup-headscale-cert (lego,
+# DNS challenge through Porkbun: no port 80/443 needed), handed over by systemd
+# credentials.
+tls_letsencrypt_hostname: ""
+tls_cert_path: /run/credentials/x86-64-setup-headscale.service/cert
+tls_key_path: /run/credentials/x86-64-setup-headscale.service/key
 
 log:
   level: info

@@ -1,10 +1,13 @@
 #!/usr/bin/python
-"""Point headscale.maximilien.leclei.net at the home's public IPv4.
+"""Keep Headscale reachable: the router's port 8443 and the DNS record.
 
-Run every 5 minutes by x86-64-setup-headscale-ddns.timer (desktop only). The
+Run every 5 minutes by x86-64-setup-headscale-ddns.timer (desktop only).
+First it asks the router over UPnP to forward port 8443 to this machine (the
+router forgets it after a restart, and refuses UPnP for port 443). Then it
+points headscale.maximilien.leclei.net at the home's public IPv4: the
 desktop's own traffic leaves through Proton VPN, so the home IP is asked for
-through the router's interface; the record is changed through Porkbun's API
-only when it differs. The API key (secrets/porkbun_api.json of the checkout)
+through the router's interface, and the record is changed through Porkbun's
+API only when it differs. The API key (secrets/porkbun_api.json of the checkout)
 is copied to /etc/x86-64-setup/porkbun_api.json at build time.
 """
 
@@ -20,6 +23,7 @@ SUBDOMAIN = "headscale.maximilien"
 TTL = "600"
 API = "https://api.porkbun.com/api/json/v3"
 VPN_PREFIXES = ("proton", "pvpn", "tailscale", "wg")
+PORT = "8443"
 
 
 def router_interface() -> str:
@@ -34,6 +38,25 @@ def router_interface() -> str:
         if route.get("gateway") and not route["dev"].startswith(VPN_PREFIXES):
             return route["dev"]
     raise RuntimeError("no default route through the router")
+
+
+def local_ip(interface: str) -> str:
+    addresses = json.loads(
+        subprocess.run(
+            ["ip", "-j", "-4", "addr", "show", "dev", interface],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    )
+    return addresses[0]["addr_info"][0]["local"]
+
+
+def forward_port(interface: str) -> None:
+    """Ask the router (UPnP) to forward PORT to this machine, without expiry."""
+    subprocess.run(
+        ["upnpc", "-m", interface, "-e", "headscale",
+         "-a", local_ip(interface), PORT, PORT, "TCP"],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
 
 
 def home_ip(interface: str) -> str:
@@ -64,7 +87,9 @@ def porkbun(path: str, keys: dict, **fields: str) -> dict:
 def main() -> int:
     with open(KEY_FILE) as file:
         keys = json.load(file)
-    ip = home_ip(router_interface())
+    interface = router_interface()
+    forward_port(interface)
+    ip = home_ip(interface)
     records = porkbun(f"dns/retrieveByNameType/{DOMAIN}/A/{SUBDOMAIN}", keys)["records"]
     current = [record["content"] for record in records]
     if current == [ip]:
