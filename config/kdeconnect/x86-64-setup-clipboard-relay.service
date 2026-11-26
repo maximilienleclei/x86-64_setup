@@ -1,0 +1,12 @@
+[Unit]
+Description=Send the desktop clipboard to every KDE Connect device
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/wl-paste --type text --watch /usr/local/bin/x86-64-setup-clipboard-relay
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

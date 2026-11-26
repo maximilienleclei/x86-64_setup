@@ -60,3 +60,4 @@ def n_setup_apps(
         services.setup_jellyfin(username)
         services.setup_syncthing(username)
         services.setup_headscale()
+        services.setup_kdeconnect_clipboard_relay()

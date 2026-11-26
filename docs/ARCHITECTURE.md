@@ -209,3 +209,8 @@ hand over a change that depends on those.
   `acl.hujson` lets limited devices (S9, S10, tablet) reach only the
   desktop's Syncthing, Jellyfin, Apollo and KDE Connect and the exit node, and an
   untagged device nothing.
+- `config/kdeconnect/` (desktop only, `setup_kdeconnect_clipboard_relay()` in
+  step n): KDE Connect forwards only copies made on the machine itself, so a
+  user service (`wl-paste --watch`) sends every new clipboard text to all
+  paired devices. With every device paired to the desktop, a copy on any of
+  them can be pasted on all (while the desktop is on).

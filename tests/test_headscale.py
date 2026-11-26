@@ -55,3 +55,23 @@ class HeadscaleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClipboardRelayTests(unittest.TestCase):
+    def test_installs_script_and_enabled_user_unit(self) -> None:
+        with fake_build() as build:
+            services.setup_kdeconnect_clipboard_relay()
+            root = build.root
+            script = root / "usr/local/bin/x86-64-setup-clipboard-relay"
+            self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+            self.assertIn("sendClipboard", script.read_text())
+            unit = "x86-64-setup-clipboard-relay.service"
+            self.assertIn(
+                "wl-paste --type text --watch /usr/local/bin/x86-64-setup-clipboard-relay",
+                (root / "etc/systemd/user" / unit).read_text(),
+            )
+            self.assertTrue(
+                (
+                    root / "etc/systemd/user/graphical-session.target.wants" / unit
+                ).is_symlink()
+            )

@@ -298,6 +298,24 @@ def setup_proton_drive() -> None:
 
 
 
+def setup_kdeconnect_clipboard_relay() -> None:
+    """Make the desktop the hub of KDE Connect's clipboard sharing.
+
+    KDE Connect forwards only copies made on this machine; the relay sends
+    every new clipboard text, wherever it came from, to all paired devices.
+    """
+    copy_project_file(
+        "config/kdeconnect/clipboard_relay.sh",
+        build_path("/usr/local/bin/x86-64-setup-clipboard-relay"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-clipboard-relay.service"
+    copy_project_file(
+        f"config/kdeconnect/{unit}", build_path(f"/etc/systemd/user/{unit}")
+    )
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
 PORKBUN_KEY = PROJECT_ROOT / "secrets/porkbun_api.json"
 
 
