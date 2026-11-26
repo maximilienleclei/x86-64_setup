@@ -91,5 +91,25 @@ class DropboxSetupPathTests(unittest.TestCase):
             )
 
 
+class DropboxExcludeAllTests(unittest.TestCase):
+    def test_installs_script_and_enabled_user_unit(self) -> None:
+        with fake_build() as build:
+            dropbox.setup_dropbox_exclude_all()
+            root = build.root
+            script = root / "usr/local/bin/x86-64-setup-dropbox-exclude-all"
+            self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+            self.assertIn("ignore_set_add", script.read_text())
+            unit = "x86-64-setup-dropbox-exclude-all.service"
+            self.assertIn(
+                "ExecStart=/usr/local/bin/x86-64-setup-dropbox-exclude-all",
+                (root / "etc/systemd/user" / unit).read_text(),
+            )
+            self.assertTrue(
+                (
+                    root / "etc/systemd/user/graphical-session.target.wants" / unit
+                ).is_symlink()
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

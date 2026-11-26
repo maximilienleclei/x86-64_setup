@@ -13,6 +13,7 @@ from step.ndc_relocate_dropbox_state import (
     _relocate_dropbox_directory,
     _setup_dropbox_state_paths,
 )
+from step.ndd_exclude_all_dropbox import setup_dropbox_exclude_all
 
 __all__ = [
     "nd_setup_dropbox",
@@ -20,6 +21,7 @@ __all__ = [
     "_setup_dropbox_autostart",
     "_setup_dropbox_browser_handler",
     "_setup_dropbox_state_paths",
+    "setup_dropbox_exclude_all",
 ]
 
 

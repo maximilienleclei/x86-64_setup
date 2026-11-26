@@ -46,6 +46,8 @@ def n_setup_apps(
     app_data.setup_kdeconnect(username)
     app_data.setup_ludusavi(username)
     dropbox.nd_setup_dropbox(username)
+    if hostname in ("legion", "deck", "macbook"):  # every Dropbox file online only
+        dropbox.setup_dropbox_exclude_all()
     brave.install_brave_profile_preferences(username)
     app_data.install_native_cli_tools(username)
     app_data.setup_proton(username)

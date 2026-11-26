@@ -214,3 +214,9 @@ hand over a change that depends on those.
   user service (`wl-paste --watch`) sends every new clipboard text to all
   paired devices. With every device paired to the desktop, a copy on any of
   them can be pasted on all (while the desktop is on).
+- `config/dropbox/` (legion, deck, macbook; `setup_dropbox_exclude_all()` in
+  step n): Dropbox on Linux has no online-only files, so a user service keeps
+  every top-level entry of the Dropbox folder in the daemon's selective-sync
+  ignore set: nothing stays downloaded, and a folder created later on another
+  device is excluded as soon as it appears. The desktop's exclusions were set
+  by hand.
