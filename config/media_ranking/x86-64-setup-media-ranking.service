@@ -1,0 +1,16 @@
+# Publishes the ranking bookmarks of Brave's consume folder to the public
+# media_ranking repository (media_ranking_export.py says which count). Brave
+# sync brings every machine's bookmarks here, so only the desktop runs it.
+# Started by the .path unit on each change, and once Proton Drive (which holds
+# the repository) is mounted, for changes made while it was not running.
+[Unit]
+Description=Publish the media ranking bookmarks
+After=network-online.target x86-64-setup-proton-drive-ready.service
+Requires=x86-64-setup-proton-drive-ready.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-media-ranking "%h/app/Brave/.config/BraveSoftware/Brave-Browser/Default/Bookmarks" "%h/cloud/Proton Drive/produce/media_ranking"
+
+[Install]
+WantedBy=x86-64-setup-proton-drive-ready.service

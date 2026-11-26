@@ -63,3 +63,4 @@ def n_setup_apps(
         services.setup_syncthing(username)
         services.setup_headscale()
         services.setup_kdeconnect_clipboard_relay()
+        services.setup_media_ranking_export()
