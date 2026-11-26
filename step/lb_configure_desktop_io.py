@@ -80,6 +80,23 @@ def setup_tailscale_proton_route() -> None:
     write_file(target_path, source_path.read_text(), mode=0o755)
 
 
+def setup_wifi_powersave_off() -> None:
+    """Keep the desktop's Wi-Fi out of power saving.
+
+    With power saving on, packets to the desktop wait up to ~100 ms for the
+    card to wake (measured from the TV: 49 ms average instead of 9 ms), which
+    makes Jellyfin's many small requests slow. The desktop is always on AC.
+    """
+    source_path = (
+        PROJECT_ROOT
+        / "config/desktop/NetworkManager/conf.d/90-wifi-powersave-off.conf"
+    )
+    target_path = build_path(
+        "/etc/NetworkManager/conf.d/90-wifi-powersave-off.conf"
+    )
+    write_file(target_path, source_path.read_text())
+
+
 def setup_rtw89_fw_fix() -> None:
     """Remove problematic rtw8852c firmware that causes BT disconnects.
 

@@ -18,6 +18,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     if hostname == "desktop":
         desktop_io.disable_internal_bt()
         desktop_io.setup_rtw89_fw_fix()
+        desktop_io.setup_wifi_powersave_off()
         logind.setup_power_button_logind()
 
     if hostname == "macbook":

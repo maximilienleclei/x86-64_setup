@@ -200,6 +200,15 @@ class HardwareTests(unittest.TestCase):
             self.assertIn("apply_family -4", script.read_text())
             self.assertIn("apply_family -6", script.read_text())
 
+    def test_desktop_wifi_power_saving_is_disabled(self) -> None:
+        with fake_build() as build:
+            desktop_io.setup_wifi_powersave_off()
+            config = (
+                build.root / "etc/NetworkManager/conf.d/90-wifi-powersave-off.conf"
+            ).read_text()
+
+        self.assertIn("[connection]\nwifi.powersave = 2\n", config)
+
     def test_ananicy_rule_keeps_qbittorrent_at_normal_io_priority(self) -> None:
         with fake_build() as build:
             root = build.root
