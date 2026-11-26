@@ -1,0 +1,21 @@
+[Unit]
+Description=Headscale (this tailnet's coordination server)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/headscale serve --config /etc/headscale/config.yaml
+# A throwaway user; systemd keeps /var/lib/headscale (persisted as
+# /var/lib/private/headscale) owned by it at every start.
+DynamicUser=yes
+StateDirectory=headscale
+RuntimeDirectory=headscale
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

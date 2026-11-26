@@ -1,0 +1,8 @@
+[Unit]
+Description=Keep headscale.maximilien.leclei.net on the home's public IP
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-headscale-ddns

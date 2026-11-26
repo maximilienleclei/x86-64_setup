@@ -1,4 +1,6 @@
+import hashlib
 import logging
+import urllib.request
 
 from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
 from util.shell import (
@@ -295,3 +297,75 @@ def setup_proton_drive() -> None:
     wants.parent.mkdir(parents=True, exist_ok=True)
     remove_path(wants)
     wants.symlink_to("/usr/lib/systemd/user/proton-drive.service")
+
+
+# Headscale is not in Arch's repositories (the AUR has only a stale -git
+# recipe): the upstream release binary is pinned here. To move to a newer
+# release, read its changelog, then change both lines (sha256 from the
+# release's checksums.txt).
+HEADSCALE_VERSION = "0.29.7"
+HEADSCALE_SHA256 = "e827fc9b12d958bc95b081c4401dd63f8e0471d025b45b508535a920532150a8"
+_HEADSCALE_URL = (
+    "https://github.com/juanfont/headscale/releases/download/"
+    f"v{HEADSCALE_VERSION}/headscale_{HEADSCALE_VERSION}_linux_amd64"
+)
+PORKBUN_KEY = PROJECT_ROOT / "secrets/porkbun_api.json"
+
+
+def _download_headscale() -> bytes:
+    request = urllib.request.Request(
+        _HEADSCALE_URL, headers={"User-Agent": "x86-64-setup"}
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        binary = response.read()
+    digest = hashlib.sha256(binary).hexdigest()
+    if digest != HEADSCALE_SHA256:
+        raise RuntimeError(
+            f"headscale {HEADSCALE_VERSION}: sha256 {digest}, expected {HEADSCALE_SHA256}"
+        )
+    return binary
+
+
+def setup_headscale() -> None:
+    """This tailnet's own coordination server, reached from the internet (desktop only).
+
+    See config/headscale/config.yaml for how it is reached. Its state (keys,
+    devices, certificate) is persisted as /var/lib/private/headscale.
+    """
+    binary = build_path("/usr/local/bin/headscale")
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_bytes(_download_headscale())
+    binary.chmod(0o755)
+    copy_project_file(
+        "config/headscale/config.yaml", build_path("/etc/headscale/config.yaml")
+    )
+    copy_project_file(
+        "config/headscale/headscale_ddns.py",
+        build_path("/usr/local/bin/x86-64-setup-headscale-ddns"),
+        mode=0o755,
+    )
+    copy_project_file(
+        "config/desktop/NetworkManager/dispatcher.d/90-headscale-return-route",
+        build_path("/etc/NetworkManager/dispatcher.d/90-headscale-return-route"),
+        mode=0o755,
+    )
+    units = {
+        "x86-64-setup-headscale.service": "multi-user.target",
+        "x86-64-setup-headscale-ddns.service": None,
+        "x86-64-setup-headscale-ddns.timer": "timers.target",
+    }
+    for unit, target in units.items():
+        copy_project_file(
+            f"config/headscale/{unit}", build_path(f"/etc/systemd/system/{unit}")
+        )
+        if target:
+            enable_unit(build_path("/etc/systemd/system"), target, unit)
+    # Porkbun's API key, for the DNS record (git-ignored, synced by Proton Drive).
+    if PORKBUN_KEY.is_file():
+        write_file(
+            build_path("/etc/x86-64-setup/porkbun_api.json"),
+            PORKBUN_KEY.read_text(),
+            mode=0o600,
+        )
+    else:
+        logger.warning("%s missing: Headscale's DNS record will not be updated", PORKBUN_KEY)

@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the home's public IP for Headscale's DNS record
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
