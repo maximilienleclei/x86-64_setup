@@ -334,4 +334,6 @@ HIDDEN_MENU_ENTRIES: tuple[str, ...] = (
     "qdbusviewer.desktop",
     "qv4l2.desktop",
     "qvidcap.desktop",
+    "scrcpy.desktop",  # Replaced by one android-screen entry per device
+    "scrcpy-console.desktop",
 )

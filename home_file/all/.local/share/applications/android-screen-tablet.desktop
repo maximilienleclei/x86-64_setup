@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tablet Screen
+Comment=Show and control the Tablet from this computer (scrcpy)
+Exec=/usr/bin/python /home/max/.local/bin/android-screen tablet
+Icon=input-tablet
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=android;adb;scrcpy;mirror;remote;

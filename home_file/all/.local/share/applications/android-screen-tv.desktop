@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TV Screen
+Comment=Show and control the TV from this computer (scrcpy)
+Exec=/usr/bin/python /home/max/.local/bin/android-screen tv
+Icon=video-television
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=android;adb;scrcpy;mirror;remote;

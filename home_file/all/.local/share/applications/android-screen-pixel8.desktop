@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pixel 8 Screen
+Comment=Show and control the Pixel 8 from this computer (scrcpy)
+Exec=/usr/bin/python /home/max/.local/bin/android-screen pixel8
+Icon=smartphone
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=android;adb;scrcpy;mirror;remote;

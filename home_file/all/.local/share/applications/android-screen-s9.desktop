@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=S9 Screen
+Comment=Show and control the S9 from this computer (scrcpy)
+Exec=/usr/bin/python /home/max/.local/bin/android-screen s9
+Icon=smartphone
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=android;adb;scrcpy;mirror;remote;
