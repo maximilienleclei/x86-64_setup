@@ -50,6 +50,7 @@ FOLDERS = {
 TAILNET = {
     "s9": "100.64.0.5",
     "s10": "100.64.0.6",
+    "tablet": "100.64.0.7",
 }
 SERVER = "http://127.0.0.1:8384"
 START_WAIT = 60  # Seconds Syncthing has to start
