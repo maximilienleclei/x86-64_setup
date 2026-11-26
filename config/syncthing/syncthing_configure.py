@@ -44,6 +44,13 @@ FOLDERS = {
         "sendonly",
     ),
 }
+# Devices that are on the Headscale tailnet are dialed there first (direct and
+# encrypted, at home or away; the phones use the desktop as exit node), then
+# by discovery. The 100.64.x addresses only exist inside the tailnet.
+TAILNET = {
+    "s9": "100.64.0.5",
+    "s10": "100.64.0.6",
+}
 SERVER = "http://127.0.0.1:8384"
 START_WAIT = 60  # Seconds Syncthing has to start
 
@@ -82,15 +89,33 @@ def wait_for_syncthing(config: Path, server: str) -> Api:
             time.sleep(1)
 
 
+def addresses(name: str) -> list[str] | None:
+    """Where Syncthing dials the device: its tailnet address, then discovery."""
+    if name not in TAILNET:
+        return None
+    return [f"tcp://{TAILNET[name]}:22000", "dynamic"]
+
+
 def apply_devices(api, devices: dict[str, str]) -> None:
     known = {device["deviceID"]: device for device in api("GET", "config/devices")}
     for name, device_id in devices.items():
+        wanted = addresses(name)
         if device_id not in known:
             print(f"Adding device {name}")
-            api("POST", "config/devices", {"deviceID": device_id, "name": name})
-        elif known[device_id]["name"] != name:
+            device = {"deviceID": device_id, "name": name}
+            if wanted:
+                device["addresses"] = wanted
+            api("POST", "config/devices", device)
+            continue
+        changes = {}
+        if known[device_id]["name"] != name:
             print(f"Renaming device {known[device_id]['name']} to {name}")
-            api("PATCH", f"config/devices/{device_id}", {"name": name})
+            changes["name"] = name
+        if wanted and known[device_id].get("addresses") != wanted:
+            print(f"Dialing {name} at {wanted[0]} first")
+            changes["addresses"] = wanted
+        if changes:
+            api("PATCH", f"config/devices/{device_id}", changes)
 
 
 def apply_folders(api, devices: dict[str, str], folders=None) -> None:
