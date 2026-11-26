@@ -73,6 +73,7 @@ extra = [
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
     "iptables-nft", # Without: no firewall (fine on home network)
+    "android-tools", # adb, used by scrcpy
     "kdeconnect", # KDE Connect desktop/device integration
     "kdeplasma-addons", # Weather Report widget
     "libappindicator", # Dropbox/FortiClient tray integration under KDE Plasma
@@ -99,6 +100,7 @@ extra = [
     "rsync",
     "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
+    "scrcpy", # Mirror and control an Android screen over adb (USB or Wi-Fi)
     "apollo", # Self-hosted game stream server
     "moonlight-qt", # Game-streaming client
     "steam",
