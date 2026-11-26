@@ -1,0 +1,10 @@
+# Not a launcher: Brave registers with the desktop portal under the app ID
+# org.chromium.Chromium (hard-coded in Brave), and the portal refuses an ID
+# with no desktop file of that name. Without the registration Brave disables
+# its portal file dialogs, so "Save as" and downloads do nothing.
+[Desktop Entry]
+Type=Application
+Name=Brave
+Exec=/usr/local/bin/brave %U
+Icon=brave-desktop
+NoDisplay=true
