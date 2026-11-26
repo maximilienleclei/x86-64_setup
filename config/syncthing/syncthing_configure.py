@@ -43,6 +43,10 @@ FOLDERS = {
         CLOUD / "consume#play#digital#content",
         "sendonly",
     ),
+    # Drop a file on one device, find it on all of them (KDE Connect only
+    # shares the clipboard with the phones). The computers get it through
+    # Proton Drive itself.
+    "shared": (CLOUD / "shared", "sendreceive"),
 }
 # Devices that are on the Headscale tailnet are dialed there first (direct and
 # encrypted, at home or away; the phones use the desktop as exit node), then
