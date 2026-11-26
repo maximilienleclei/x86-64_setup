@@ -1,0 +1,32 @@
+// Who may reach what on the tailnet. Every device is tagged when it joins:
+//   sudo headscale nodes tag -i <id> -t tag:trusted   (desktop, legion, deck,
+//                                                      macbook, Pixel)
+//   sudo headscale nodes tag -i <id> -t tag:limited   (S9, S10, tablet: no
+//                                                      screen lock / older OS)
+// A device without a tag reaches nothing.
+{
+  "tagOwners": {
+    "tag:trusted": ["max@"],
+    "tag:limited": ["max@"],
+  },
+  "hosts": {
+    "desktop": "100.64.0.1/32",
+  },
+  "acls": [
+    // The trusted devices reach everything, as before Headscale.
+    {"action": "accept", "src": ["tag:trusted"], "dst": ["*:*"]},
+    // The limited ones reach only what they use on the desktop, and the
+    // internet through it (exit node). No SSH, no other device: a lost or
+    // compromised one cannot get further.
+    {
+      "action": "accept",
+      "src": ["tag:limited"],
+      "dst": [
+        "desktop:22000",       // Syncthing (TCP and QUIC)
+        "desktop:8096",        // Jellyfin
+        "desktop:47984-48010", // Apollo: pairing, web UI, streaming
+        "autogroup:internet:*",
+      ],
+    },
+  ],
+}

@@ -204,4 +204,8 @@ hand over a change that depends on those.
   key is `secrets/porkbun_api.json`. The desktop is also the tailnet's exit
   node (`90-tailscale-exit-node.conf`): the phones' traffic leaves through its
   Proton VPN. Devices: `sudo headscale nodes list`; add one with
-  `sudo headscale auth register --auth-id … --user max`.
+  `sudo headscale auth register --auth-id … --user max`, then tag it
+  (`sudo headscale nodes tag -i <id> -t tag:trusted` or `tag:limited`):
+  `acl.hujson` lets limited devices (S9, S10, tablet) reach only the
+  desktop's Syncthing, Jellyfin and Apollo and the exit node, and an
+  untagged device nothing.

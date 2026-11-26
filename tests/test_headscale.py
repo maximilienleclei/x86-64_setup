@@ -20,6 +20,9 @@ class HeadscaleTests(unittest.TestCase):
                 "server_url: https://headscale.maximilien.leclei.net:8443", config
             )
             self.assertIn("listen_addr: 0.0.0.0:8443", config)
+            self.assertIn("path: /etc/headscale/acl.hujson", config)
+            policy = (root / "etc/headscale/acl.hujson").read_text()
+            self.assertIn('"src": ["tag:limited"]', policy)
             self.assertIn("/run/credentials/x86-64-setup-headscale.service/cert", config)
             for name in ("x86-64-setup-headscale-ddns", "x86-64-setup-headscale-cert"):
                 self.assertEqual(

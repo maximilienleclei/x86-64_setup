@@ -312,6 +312,9 @@ def setup_headscale() -> None:
     copy_project_file(
         "config/headscale/config.yaml", build_path("/etc/headscale/config.yaml")
     )
+    copy_project_file(
+        "config/headscale/acl.hujson", build_path("/etc/headscale/acl.hujson")
+    )
     for script, name in (
         ("headscale_ddns.py", "x86-64-setup-headscale-ddns"),
         ("headscale_cert.sh", "x86-64-setup-headscale-cert"),
