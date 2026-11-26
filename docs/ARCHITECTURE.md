@@ -193,3 +193,15 @@ hand over a change that depends on those.
 - `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
 - `home_file/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.
+- `config/headscale/` (desktop only, `setup_headscale()` in step n): the
+  tailnet's own coordination server, at
+  `https://headscale.maximilien.leclei.net:8443`. A 5-minute timer
+  (`headscale_ddns.py`) keeps the router's port 8443 forwarded over UPnP and
+  the Porkbun DNS record on the home IP; a daily timer (`headscale_cert.sh`,
+  lego) renews the Let's Encrypt certificate through Porkbun's DNS; the
+  NetworkManager dispatcher `90-headscale-return-route` sends replies to
+  internet clients back through the router instead of Proton VPN. The Porkbun
+  key is `secrets/porkbun_api.json`. The desktop is also the tailnet's exit
+  node (`90-tailscale-exit-node.conf`): the phones' traffic leaves through its
+  Proton VPN. Devices: `sudo headscale nodes list`; add one with
+  `sudo headscale auth register --auth-id … --user max`.
