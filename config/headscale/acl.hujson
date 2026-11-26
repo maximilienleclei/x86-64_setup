@@ -24,7 +24,6 @@
       "dst": [
         "desktop:22000",       // Syncthing (TCP and QUIC)
         "desktop:8096",        // Jellyfin
-        "desktop:47984-48010", // Apollo: pairing, web UI, streaming
         "desktop:1714-1764",   // KDE Connect
         "autogroup:internet:*",
       ],
