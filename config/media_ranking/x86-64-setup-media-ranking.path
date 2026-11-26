@@ -1,0 +1,16 @@
+# Brave rewrites its Bookmarks file a few seconds after each bookmark change
+# (also when a bookmark is merely opened: the export then finds no difference).
+[Unit]
+Description=Watch Brave's bookmarks for the media ranking repository
+# A path unit is ordered before paths.target by default, which comes before
+# the Proton Drive mount: that would be an ordering cycle.
+DefaultDependencies=no
+BindsTo=x86-64-setup-proton-drive-ready.service
+After=x86-64-setup-proton-drive-ready.service
+
+[Path]
+PathChanged=%h/app/Brave/.config/BraveSoftware/Brave-Browser/Default/Bookmarks
+Unit=x86-64-setup-media-ranking.service
+
+[Install]
+WantedBy=x86-64-setup-proton-drive-ready.service

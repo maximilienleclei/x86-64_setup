@@ -209,6 +209,14 @@ hand over a change that depends on those.
   `acl.hujson` lets limited devices (S9, S10, tablet) reach only the
   desktop's Syncthing, Jellyfin and KDE Connect and the exit node, and an
   untagged device nothing.
+- `config/media_ranking/` (desktop only, `setup_media_ranking_export()` in
+  step n): a path unit watches Brave's `Bookmarks` file and publishes the
+  `consume` folder to the public `media_ranking` repository (its checkout is
+  Proton Drive's `produce/media_ranking`) as an importable bookmarks HTML
+  file, committed and pushed on each change. Only bookmarks named like a
+  ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
+  are published; any other name stays private. Brave sync brings every
+  machine's bookmarks to the desktop.
 - `config/kdeconnect/` (desktop only, `setup_kdeconnect_clipboard_relay()` in
   step n): KDE Connect forwards only copies made on the machine itself, so a
   user service (`wl-paste --watch`) sends every new clipboard text to all
