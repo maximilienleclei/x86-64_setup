@@ -52,16 +52,24 @@ def _render_dolphin_places(
         bookmarks += _xbel_bookmark(
             "Nextcloud",
             f"file://{home}/cloud/Nextcloud",
-            "cloudstatus",
+            "nextcloud-logo",
             "custom/1",
             False,
         )
 
     bookmarks += _xbel_bookmark(
         "Dropbox",
-        f"file://{home}/cloud/Proton Drive",
+        f"file://{home}/cloud/Dropbox",
         "dropboxstatus-logo",
         "custom/0",
+        False,
+    )
+    # The Nextcloud and Proton Drive icons are in home_file/all/.local/share/icons.
+    bookmarks += _xbel_bookmark(
+        "Proton Drive",
+        f"file://{home}/cloud/Proton Drive",
+        "proton-drive-logo",
+        "custom/3",
         False,
     )
     bookmarks += _xbel_bookmark(
