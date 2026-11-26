@@ -63,6 +63,20 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0852"
     write_file(udev_path, udev_rule)
 
 
+def keep_bt_dongle_awake() -> None:
+    """Keep the USB Bluetooth dongle (TP-Link UB500, 2357:0604) out of USB autosuspend.
+
+    The dongle replaces the combo card's Bluetooth (``disable_internal_bt``).
+    A sleeping Bluetooth adapter is a common cause of headphone dropouts;
+    the desktop is always on AC, so it stays awake.
+    """
+    udev_rule = """# Keep the TP-Link UB500 Bluetooth dongle awake: USB autosuspend can drop headphones.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2357", ATTR{idProduct}=="0604", TEST=="power/control", ATTR{power/control}="on"
+"""
+    udev_path = build_path("/etc/udev/rules.d/61-bt-dongle-no-autosuspend.rules")
+    write_file(udev_path, udev_rule)
+
+
 def setup_tailscale_proton_route() -> None:
     """Keep Tailscale's marked transport sockets inside Proton's tunnel.
 

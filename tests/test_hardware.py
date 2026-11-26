@@ -200,6 +200,16 @@ class HardwareTests(unittest.TestCase):
             self.assertIn("apply_family -4", script.read_text())
             self.assertIn("apply_family -6", script.read_text())
 
+    def test_bt_dongle_is_kept_out_of_usb_autosuspend(self) -> None:
+        with fake_build() as build:
+            desktop_io.keep_bt_dongle_awake()
+            rule = (
+                build.root / "etc/udev/rules.d/61-bt-dongle-no-autosuspend.rules"
+            ).read_text()
+
+        self.assertIn('ATTR{idVendor}=="2357", ATTR{idProduct}=="0604"', rule)
+        self.assertIn('ATTR{power/control}="on"', rule)
+
     def test_desktop_wifi_power_saving_is_disabled(self) -> None:
         with fake_build() as build:
             desktop_io.setup_wifi_powersave_off()
