@@ -5,7 +5,7 @@
 # conflict copies.
 #
 # Syncthing listens on the network, so it sees only its own home and the
-# four shared folders (the fourth, Proton Drive's shared/, moves files
+# four shared folders (the fourth, Proton Drive's Syncthing/, moves files
 # between all devices): the rest of the home (Proton Drive's login, secrets/) is an
 # empty read-only tmpfs inside the service.
 [Unit]
@@ -29,7 +29,7 @@ BindPaths=%h/app/Syncthing
 BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/saves"
 BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/states"
 BindPaths="-%h/cloud/Proton Drive/consume#play#digital#content"
-BindPaths="-%h/cloud/Proton Drive/shared"
+BindPaths="-%h/cloud/Proton Drive/Syncthing"
 ProtectSystem=strict
 PrivateTmp=yes
 NoNewPrivileges=yes
