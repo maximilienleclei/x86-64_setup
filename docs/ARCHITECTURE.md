@@ -207,5 +207,5 @@ hand over a change that depends on those.
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted` or `tag:limited`):
   `acl.hujson` lets limited devices (S9, S10, tablet) reach only the
-  desktop's Syncthing, Jellyfin and Apollo and the exit node, and an
+  desktop's Syncthing, Jellyfin, Apollo and KDE Connect and the exit node, and an
   untagged device nothing.
