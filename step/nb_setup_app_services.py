@@ -319,6 +319,14 @@ def setup_headscale() -> None:
         copy_project_file(
             f"config/headscale/{script}", build_path(f"/usr/local/bin/{name}"), mode=0o755
         )
+    # Exit node for the phones: forwarding on. The advertisement itself
+    # (tailscale set --advertise-exit-node) and its approval (headscale nodes
+    # approve-routes -i <desktop> -r 0.0.0.0/0,::/0) live in the persisted
+    # Tailscale and Headscale state.
+    copy_project_file(
+        "config/headscale/90-tailscale-exit-node.conf",
+        build_path("/etc/sysctl.d/90-tailscale-exit-node.conf"),
+    )
     copy_project_file(
         "config/desktop/NetworkManager/dispatcher.d/90-headscale-return-route",
         build_path("/etc/NetworkManager/dispatcher.d/90-headscale-return-route"),

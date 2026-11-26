@@ -33,6 +33,8 @@ class HeadscaleTests(unittest.TestCase):
                 self.assertTrue((root / "etc/systemd/system" / link).is_symlink(), link)
             secret = root / "etc/x86-64-setup/porkbun_api.json"
             self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
+            sysctl = (root / "etc/sysctl.d/90-tailscale-exit-node.conf").read_text()
+            self.assertIn("net.ipv4.ip_forward = 1", sysctl)
             hook = root / "etc/NetworkManager/dispatcher.d/90-headscale-return-route"
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
 
