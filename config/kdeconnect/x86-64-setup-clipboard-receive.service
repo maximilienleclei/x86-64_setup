@@ -1,0 +1,13 @@
+[Unit]
+Description=Receive the clipboard of the Pixel's profiles (Clip Send)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-clipboard-receive
+# Fails to bind until Tailscale has the desktop's tailnet address.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

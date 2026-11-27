@@ -305,22 +305,46 @@ def setup_proton_drive() -> None:
 
 
 
-def setup_kdeconnect_clipboard_relay() -> None:
+CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"
+
+
+def setup_kdeconnect_clipboard_relay(username: str) -> None:
     """Make the desktop the hub of KDE Connect's clipboard sharing.
 
     KDE Connect forwards only copies made on this machine; the relay sends
     every new clipboard text, wherever it came from, to all paired devices.
+    The receiver takes the copies of the Pixel's profiles, whose KDE Connect
+    can't notice them (the Clip Send app, AArch64_setup/clipsend).
     """
     copy_project_file(
         "config/kdeconnect/clipboard_relay.sh",
         build_path("/usr/local/bin/x86-64-setup-clipboard-relay"),
         mode=0o755,
     )
-    unit = "x86-64-setup-clipboard-relay.service"
     copy_project_file(
-        f"config/kdeconnect/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        "config/kdeconnect/clipboard_receive.py",
+        build_path("/usr/local/bin/x86-64-setup-clipboard-receive"),
+        mode=0o755,
     )
-    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+    for unit in (
+        "x86-64-setup-clipboard-relay.service",
+        "x86-64-setup-clipboard-receive.service",
+    ):
+        copy_project_file(
+            f"config/kdeconnect/{unit}", build_path(f"/etc/systemd/user/{unit}")
+        )
+        enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+    # The key the Pixel's Clip Send app signs with (git-ignored, synced by
+    # Proton Drive). The receiver runs as the user, hence the group.
+    if CLIPBOARD_PUSH_KEY.is_file():
+        write_file(
+            build_path("/etc/x86-64-setup/clipboard_push.key"),
+            CLIPBOARD_PUSH_KEY.read_text(),
+            mode=0o640,
+        )
+        chroot(f"chown root:{username} /etc/x86-64-setup/clipboard_push.key")
+    else:
+        logger.warning("%s missing: the Pixel's profiles can't send copies", CLIPBOARD_PUSH_KEY)
 
 
 def setup_media_ranking_export() -> None:
