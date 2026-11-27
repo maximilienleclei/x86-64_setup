@@ -308,34 +308,38 @@ def setup_proton_drive() -> None:
 CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"
 
 
-def setup_kdeconnect_clipboard_relay(username: str) -> None:
+def setup_kdeconnect_clipboard_relay() -> None:
     """Make the desktop the hub of KDE Connect's clipboard sharing.
 
     KDE Connect forwards only copies made on this machine; the relay sends
     every new clipboard text, wherever it came from, to all paired devices.
-    The receiver takes the copies of the Pixel's profiles, whose KDE Connect
-    can't notice them (the Clip Send app, AArch64_setup/clipsend).
     """
     copy_project_file(
         "config/kdeconnect/clipboard_relay.sh",
         build_path("/usr/local/bin/x86-64-setup-clipboard-relay"),
         mode=0o755,
     )
+    unit = "x86-64-setup-clipboard-relay.service"
     copy_project_file(
-        "config/kdeconnect/clipboard_receive.py",
-        build_path("/usr/local/bin/x86-64-setup-clipboard-receive"),
+        f"config/kdeconnect/{unit}", build_path(f"/etc/systemd/user/{unit}")
+    )
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
+def setup_clipsend(username: str) -> None:
+    """Clip Send's hub: one clipboard (text, images, files) for the desktop and
+    the Pixel's profiles, whose app is AArch64_setup/clipsend.
+    """
+    copy_project_file(
+        "config/clipsend/clipsend_hub.py",
+        build_path("/usr/local/bin/x86-64-setup-clipsend"),
         mode=0o755,
     )
-    for unit in (
-        "x86-64-setup-clipboard-relay.service",
-        "x86-64-setup-clipboard-receive.service",
-    ):
-        copy_project_file(
-            f"config/kdeconnect/{unit}", build_path(f"/etc/systemd/user/{unit}")
-        )
-        enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
-    # The key the Pixel's Clip Send app signs with (git-ignored, synced by
-    # Proton Drive). The receiver runs as the user, hence the group.
+    unit = "x86-64-setup-clipsend.service"
+    copy_project_file(f"config/clipsend/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+    # The key shared with the app (git-ignored, synced by Proton Drive). The
+    # hub runs as the user, hence the group.
     if CLIPBOARD_PUSH_KEY.is_file():
         write_file(
             build_path("/etc/x86-64-setup/clipboard_push.key"),
@@ -344,7 +348,7 @@ def setup_kdeconnect_clipboard_relay(username: str) -> None:
         )
         chroot(f"chown root:{username} /etc/x86-64-setup/clipboard_push.key")
     else:
-        logger.warning("%s missing: the Pixel's profiles can't send copies", CLIPBOARD_PUSH_KEY)
+        logger.warning("%s missing: Clip Send's devices will be refused", CLIPBOARD_PUSH_KEY)
 
 
 def setup_media_ranking_export() -> None:

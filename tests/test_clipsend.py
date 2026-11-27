@@ -1,0 +1,145 @@
+import hashlib
+import hmac
+import importlib
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from util.shell import PROJECT_ROOT
+from util.testing import fake_build
+
+services = importlib.import_module("step.nb_setup_app_services")
+
+
+def _load_hub():
+    spec = importlib.util.spec_from_file_location(
+        "clipsend_hub", PROJECT_ROOT / "config/clipsend/clipsend_hub.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+hub_module = _load_hub()
+
+
+class InstallTests(unittest.TestCase):
+    def test_installs_hub_unit_and_key(self) -> None:
+        with patch.object(services, "CLIPBOARD_PUSH_KEY") as key, fake_build() as build:
+            key.is_file.return_value = True
+            key.read_text.return_value = "00" * 32
+            services.setup_clipsend("max")
+            root = build.root
+            script = root / "usr/local/bin/x86-64-setup-clipsend"
+            self.assertEqual(script.stat().st_mode & 0o777, 0o755)
+            unit = "x86-64-setup-clipsend.service"
+            self.assertIn(
+                "ExecStart=/usr/local/bin/x86-64-setup-clipsend",
+                (root / "etc/systemd/user" / unit).read_text(),
+            )
+            self.assertTrue(
+                (root / "etc/systemd/user/graphical-session.target.wants" / unit).is_symlink()
+            )
+            installed = root / "etc/x86-64-setup/clipboard_push.key"
+            self.assertEqual(installed.read_text(), "00" * 32)
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o640)
+            self.assertIn(
+                "chown root:max /etc/x86-64-setup/clipboard_push.key", build.chroot_commands
+            )
+
+
+class HubTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.hub = hub_module.Hub(Path(self.directory.name), desktop=False)
+        # No 10-minute timers left running after the tests.
+        timer = patch.object(hub_module.threading, "Timer")
+        timer.start()
+        self.addCleanup(timer.stop)
+        self.addCleanup(self.directory.cleanup)
+
+    def test_the_token_is_the_apps(self) -> None:
+        key = b"k" * 32
+        # Clip Send: Hub.hmac(key, "trigger", empty body).
+        expected = hmac.new(key, b"trigger\n", hashlib.sha256).hexdigest()
+        self.assertEqual(hub_module.token(key), expected)
+
+    def test_a_clip_goes_to_the_others_not_back_to_its_origin(self) -> None:
+        clip = self.hub.publish_text("phone-26", "hello")
+        self.assertIsNone(self.hub.wait("phone-26", 0, 0))
+        answer = self.hub.wait("phone-10", 0, 0)
+        self.assertEqual(answer["id"], clip.id)
+        self.assertEqual(answer["kind"], "text")
+        self.assertIsNone(self.hub.wait("phone-10", clip.id, 0))
+
+    def test_a_copy_notice_asks_that_profile_to_read(self) -> None:
+        self.hub.copied(26)
+        self.assertIsNone(self.hub.wait("phone-10", 0, 0))
+        self.assertEqual(self.hub.wait("phone-26", 0, 0), {"read": True})
+
+    def test_one_copy_logged_twice_is_read_once(self) -> None:
+        self.hub.copied(26)
+        self.assertEqual(self.hub.wait("phone-26", 0, 0), {"read": True})
+        self.hub.copied(26)
+        self.assertIsNone(self.hub.wait("phone-26", 0, 0))
+
+    def test_writing_a_received_clip_is_not_read_back(self) -> None:
+        clip = self.hub.publish_text("desktop", "hello")
+        self.assertEqual(self.hub.wait("phone-26", 0, 0)["id"], clip.id)
+        self.hub.copied(26)  # its own write, while downloading
+        self.assertIsNone(self.hub.wait("phone-26", clip.id, 0))
+        self.hub.copied(26)  # its own write, just after
+        self.assertIsNone(self.hub.wait("phone-26", clip.id, 0))
+
+    def test_clearing_replaces_the_clip_with_a_space(self) -> None:
+        clip = self.hub.publish_text("phone-26", "secret")
+        self.hub.clear(clip.id)
+        answer = self.hub.wait("phone-26", clip.id, 0)
+        self.assertEqual(answer["origin"], "clear")
+        self.assertEqual(self.hub.item(answer["id"], 0).path.read_text(), " ")
+
+    def test_a_newer_clip_is_not_cleared_by_an_older_timer(self) -> None:
+        old = self.hub.publish_text("phone-26", "old")
+        new = self.hub.publish_text("phone-26", "new")
+        self.hub.clear(old.id)
+        self.assertEqual(self.hub.current.id, new.id)
+
+    def test_only_the_newest_clips_are_kept(self) -> None:
+        clips = [self.hub.publish_text("desktop", str(n)) for n in range(5)]
+        self.assertIsNone(self.hub.item(clips[0].id, 0))
+        self.assertFalse((Path(self.directory.name) / str(clips[0].id)).exists())
+        self.assertIsNotNone(self.hub.item(clips[-1].id, 0))
+
+
+class PngTests(unittest.TestCase):
+    def test_a_png_is_used_as_it_is(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "0"
+            path.write_bytes(b"\x89PNG\r\n\x1a\n rest")
+            self.assertEqual(hub_module.as_png(path), path)
+
+
+class NameTests(unittest.TestCase):
+    def test_a_device_cannot_pick_the_path(self) -> None:
+        self.assertEqual(hub_module.safe_name("../../.bashrc"), "bashrc")
+        self.assertEqual(hub_module.safe_name("report final.pdf"), "report final.pdf")
+        self.assertEqual(hub_module.safe_name(""), "file")
+
+
+class ClassifyTests(unittest.TestCase):
+    def test_kinds(self) -> None:
+        classify = hub_module.classify
+        self.assertEqual(classify(["text/uri-list"], "file:///home/a.pdf\r\n"), "files")
+        # A browser's copied link is not a file.
+        self.assertEqual(
+            classify(["text/uri-list", "text/plain"], "https://example.org\r\n"), "text"
+        )
+        self.assertEqual(classify(["text/html", "text/plain;charset=utf-8"], None), "html")
+        self.assertEqual(classify(["image/png", "text/html"], None), "image")
+        self.assertIsNone(classify(["application/x-kde-onlyReplaceEmpty"], None))
+
+
+if __name__ == "__main__":
+    unittest.main()
