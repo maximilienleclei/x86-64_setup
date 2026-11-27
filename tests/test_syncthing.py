@@ -70,6 +70,24 @@ class SyncthingConfigureTests(unittest.TestCase):
             ("PATCH", "config/folders/a%23b", {"devices": [own, {"deviceID": "ID1"}]}),
         ])
 
+    def test_phone_profiles_get_only_the_syncthing_folder(self) -> None:
+        with TemporaryDirectory() as directory:
+            api = FakeApi([], [{"id": "Syncthing", "devices": []}])
+            folders = {
+                "Syncthing": (Path(directory), "sendreceive"),
+                "a#b": (Path(directory), "sendonly"),
+            }
+            configure.apply_folders(api, {"phone": "ID1", "phone-10": "ID2"}, folders)
+
+        self.assertEqual(api.writes, [
+            ("PATCH", "config/folders/Syncthing",
+             {"devices": [{"deviceID": "ID1"}, {"deviceID": "ID2"}]}),
+            ("POST", "config/folders", {
+                "id": "a#b", "label": "a#b", "path": directory,
+                "type": "sendonly", "devices": [{"deviceID": "ID1"}],
+            }),
+        ])
+
     def test_tailnet_devices_are_dialed_at_their_tailnet_address_first(self) -> None:
         api = FakeApi([{"deviceID": "ID9", "name": "s9", "addresses": ["dynamic"]}])
         configure.apply_devices(api, {"s9": "ID9", "s10": "ID10", "tv": "IDTV"})
@@ -83,6 +101,11 @@ class SyncthingConfigureTests(unittest.TestCase):
             }),
             ("POST", "config/devices", {"deviceID": "IDTV", "name": "tv"}),
         ])
+
+    def test_phone_profiles_are_dialed_at_their_own_port(self) -> None:
+        self.assertEqual(
+            configure.addresses("phone-10"), ["tcp://100.64.0.8:22110", "dynamic"],
+        )
 
     def test_a_folder_moves_only_where_its_marker_is(self) -> None:
         with TemporaryDirectory() as directory:
