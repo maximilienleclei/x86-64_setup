@@ -75,6 +75,7 @@ TAILNET = {
     "phone-24": "100.64.0.12",
     "phone-29": "100.64.0.14",
     "phone-0": "100.64.0.15",
+    "tv": "100.64.0.17",  # On Tailscale with lockdown: the home network is blocked
 }
 SERVER = "http://127.0.0.1:8384"
 START_WAIT = 60  # Seconds Syncthing has to start

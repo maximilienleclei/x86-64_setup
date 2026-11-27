@@ -90,7 +90,7 @@ class SyncthingConfigureTests(unittest.TestCase):
 
     def test_tailnet_devices_are_dialed_at_their_tailnet_address_first(self) -> None:
         api = FakeApi([{"deviceID": "ID9", "name": "s9", "addresses": ["dynamic"]}])
-        configure.apply_devices(api, {"s9": "ID9", "s10": "ID10", "tv": "IDTV"})
+        configure.apply_devices(api, {"s9": "ID9", "s10": "ID10", "deck": "IDDECK"})
 
         self.assertEqual(api.writes, [
             ("PATCH", "config/devices/ID9",
@@ -99,7 +99,7 @@ class SyncthingConfigureTests(unittest.TestCase):
                 "deviceID": "ID10", "name": "s10",
                 "addresses": ["tcp://100.64.0.6:22000", "dynamic"],
             }),
-            ("POST", "config/devices", {"deviceID": "IDTV", "name": "tv"}),
+            ("POST", "config/devices", {"deviceID": "IDDECK", "name": "deck"}),
         ])
 
     def test_phone_profiles_are_dialed_at_their_own_port(self) -> None:
