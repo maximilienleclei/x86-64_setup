@@ -17,7 +17,7 @@ desktop side, and the only place a copy is kept.
   profile's /wait then answers "read". The phone can't pass it on itself:
   apps of different profiles can't reach each other.
 - A device writing a clip it received is a copy too for Android. Its notices
-  are dropped from the moment the clip is handed to it until 3 s after it
+  are dropped from the moment the clip is handed to it until 1.5 s after it
   comes back waiting (it waits again only once the clip is written).
 - A clip is replaced with a single space 10 minutes later (files: 1 hour),
   everywhere, so a copy (a password) does not linger.
@@ -28,9 +28,19 @@ KDE Connect's clipboard sync stays for the devices without Clip Send
 Reached from the internet (the router forwards port 1765, as 8443 for
 Headscale): a phone behind Proton VPN, whose lockdown keeps it from the home
 network, comes back to the home address through Proton; one on Tailscale can
-also use the tailnet address. HTTPS with the hub's own certificate, which the
-app pins, and every request carries a token derived from a key shared with
-the app: anyone can reach the port, including every other app of a profile.
+also use the tailnet address. So anyone can try the port, and every other app
+of a profile can reach it too. Hence:
+
+- HTTPS with the hub's own certificate, which the app pins.
+- Each device has its own client certificate (config/clipsend/
+  clipsend_device_cert.sh), named after its Headscale node, and a
+  connection without one is refused in the TLS handshake, before this code
+  sees it. A certificate is accepted only while a Headscale node of that name
+  exists (NODES, published by x86-64-setup-clipsend-nodes as root): deleting
+  a lost device's node revokes it here too. Headscale stays the one place to
+  revoke a device.
+- A device waits, posts and notifies only under its own name.
+- The token, derived from a key shared with the app, is checked too.
 """
 
 import hashlib
@@ -42,6 +52,7 @@ import re
 import shutil
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -52,13 +63,15 @@ from pathlib import Path
 KEY_PATH = "/etc/x86-64-setup/clipboard_push.key"
 TLS_CERT = "/etc/x86-64-setup/clipsend_tls.crt"
 TLS_KEY = "/etc/x86-64-setup/clipsend_tls.key"
+CA_CERT = "/etc/x86-64-setup/clipsend_ca.crt"
+NODES = "/run/x86-64-setup-clipsend/nodes"
 ADDRESS = ("0.0.0.0", 1765)
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "x86-64-setup-clipsend"
 MAX_BYTES = 1 << 30
 CLEAR_S = {"files": 3600}
 CLEAR_DEFAULT_S = 600
 CLEARED = " "
-ECHO_S = 3.0
+ECHO_S = 1.5
 # Android logs each copy twice: one read.
 REPEAT_S = 1.5
 NOTICE_S = 3.0
@@ -112,6 +125,24 @@ class Device:
 def safe_name(name: str) -> str:
     name = os.path.basename(name or "").strip().lstrip(".")
     return re.sub(r"[\x00-\x1f/\\]", "_", name)[:200] or "file"
+
+
+def current_nodes(path: str = NODES) -> set[str]:
+    """Headscale's node names; none (everyone refused) if unknown."""
+    try:
+        with open(path) as file:
+            return {line.strip() for line in file if line.strip()}
+    except OSError:
+        return set()
+
+
+def certificate_name(certificate: dict | None) -> str | None:
+    """The common name of a verified client certificate."""
+    for rdn in (certificate or {}).get("subject", ()):
+        for key, value in rdn:
+            if key == "commonName":
+                return value
+    return None
 
 
 def classify(types: list[str], uri_list: str | None) -> str | None:
@@ -340,12 +371,28 @@ def _guess_type(path: Path) -> str:
     return mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: object, client_address: tuple) -> None:
+        # Mostly refused handshakes (no or a wrong certificate): one line.
+        error = sys.exc_info()[1]
+        print(f"{client_address[0]}: {type(error).__name__}: {error}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     hub: Hub
     token = ""
 
-    def authorized(self) -> bool:
-        if hmac.compare_digest(self.headers.get("X-Clip-Token", ""), self.token):
+    def authorized(self, name: str | None = None) -> bool:
+        """A current device, with the token, acting under its own name."""
+        device = certificate_name(self.connection.getpeercert())
+        if (
+            device is not None
+            and device in current_nodes()
+            and (name is None or name == device)
+            and hmac.compare_digest(self.headers.get("X-Clip-Token", ""), self.token)
+        ):
             return True
         self.send_error(403)
         return False
@@ -358,10 +405,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:  # noqa: N802 (http.server's naming)
-        if not self.authorized():
-            return
         url = urllib.parse.urlparse(self.path)
-        if match := re.fullmatch(r"/wait/([\w-]+)", url.path):
+        match = re.fullmatch(r"/wait/([\w-]+)", url.path)
+        if not self.authorized(match.group(1) if match else None):
+            return
+        if match:
             after = int(urllib.parse.parse_qs(url.query).get("after", ["0"])[0])
             answer = self.hub.wait(match.group(1), after, WAIT_S)
             if answer is None:
@@ -383,9 +431,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self) -> None:  # noqa: N802 (http.server's naming)
-        if not self.authorized():
-            return
         url = urllib.parse.urlparse(self.path)
+        match = re.fullmatch(r"/(?:copied|clip)/([\w-]+)", url.path)
+        if not self.authorized(match.group(1) if match else None):
+            return
         length = int(self.headers.get("Content-Length") or 0)
         if match := re.fullmatch(r"/copied/([\w-]+)", url.path):
             profile = self.rfile.read(min(length, 16)).strip()
@@ -438,11 +487,12 @@ def main() -> None:
     hub = Hub(CACHE)
     Handler.hub = hub
     Handler.token = token(key)
-    server = ThreadingHTTPServer(ADDRESS, Handler)
-    server.daemon_threads = True
+    server = Server(ADDRESS, Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(TLS_CERT, TLS_KEY)
+    tls.load_verify_locations(CA_CERT)
+    tls.verify_mode = ssl.CERT_REQUIRED
     # Handshakes in each request's thread, not in the accepting one.
     server.socket = tls.wrap_socket(
         server.socket, server_side=True, do_handshake_on_connect=False

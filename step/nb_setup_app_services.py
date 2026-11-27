@@ -307,6 +307,7 @@ def setup_proton_drive() -> None:
 
 CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"
 CLIPSEND_TLS = PROJECT_ROOT / "secrets/clipsend_tls"
+CLIPSEND_CA = PROJECT_ROOT / "secrets/clipsend_ca"
 
 
 def setup_kdeconnect_clipboard_relay() -> None:
@@ -339,6 +340,16 @@ def setup_clipsend(username: str) -> None:
     unit = "x86-64-setup-clipsend.service"
     copy_project_file(f"config/clipsend/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+    # Headscale's node names, which decide whose device certificates the hub
+    # accepts (deleting a node revokes the device): listing them needs root.
+    copy_project_file(
+        "config/clipsend/clipsend_nodes.py",
+        build_path("/usr/local/bin/x86-64-setup-clipsend-nodes"),
+        mode=0o755,
+    )
+    for name in ("x86-64-setup-clipsend-nodes.service", "x86-64-setup-clipsend-nodes.timer"):
+        copy_project_file(f"config/clipsend/{name}", build_path(f"/etc/systemd/system/{name}"))
+    enable_unit(build_path("/etc/systemd/system"), "timers.target", "x86-64-setup-clipsend-nodes.timer")
     # The key shared with the app (git-ignored, synced by Proton Drive). The
     # hub runs as the user, hence the group.
     if CLIPBOARD_PUSH_KEY.is_file():
@@ -354,6 +365,13 @@ def setup_clipsend(username: str) -> None:
     # "pin"): `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1
     # -days 36500 -nodes -subj /CN=clipsend -keyout secrets/clipsend_tls.key
     # -out secrets/clipsend_tls.crt`.
+    # The authority of the devices' certificates (config/clipsend/
+    # clipsend_device_cert.sh); its key stays in secrets/.
+    authority = CLIPSEND_CA.with_suffix(".crt")
+    if authority.is_file():
+        write_file(build_path("/etc/x86-64-setup/clipsend_ca.crt"), authority.read_text(), mode=0o644)
+    else:
+        logger.warning("%s missing: Clip Send's hub won't start", authority)
     certificate, key = CLIPSEND_TLS.with_suffix(".crt"), CLIPSEND_TLS.with_suffix(".key")
     if certificate.is_file() and key.is_file():
         write_file(build_path("/etc/x86-64-setup/clipsend_tls.crt"), certificate.read_text(), mode=0o644)

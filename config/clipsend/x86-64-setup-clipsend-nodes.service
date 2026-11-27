@@ -1,0 +1,8 @@
+[Unit]
+Description=Publish Headscale's node names for Clip Send's hub
+After=x86-64-setup-headscale.service
+Wants=x86-64-setup-headscale.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-clipsend-nodes

@@ -36,7 +36,11 @@ class InstallTests(unittest.TestCase):
             key.read_text.return_value = "00" * 32
             (Path(secrets) / "clipsend_tls.crt").write_text("CERT")
             (Path(secrets) / "clipsend_tls.key").write_text("KEY")
-            with patch.object(services, "CLIPSEND_TLS", Path(secrets) / "clipsend_tls"):
+            (Path(secrets) / "clipsend_ca.crt").write_text("CA")
+            with (
+                patch.object(services, "CLIPSEND_TLS", Path(secrets) / "clipsend_tls"),
+                patch.object(services, "CLIPSEND_CA", Path(secrets) / "clipsend_ca"),
+            ):
                 services.setup_clipsend("max")
             root = build.root
             script = root / "usr/local/bin/x86-64-setup-clipsend"
@@ -55,6 +59,12 @@ class InstallTests(unittest.TestCase):
             self.assertIn(
                 "chown root:max /etc/x86-64-setup/clipboard_push.key", build.chroot_commands
             )
+            self.assertEqual((root / "etc/x86-64-setup/clipsend_ca.crt").read_text(), "CA")
+            self.assertTrue(
+                (root / "etc/systemd/system/timers.target.wants/x86-64-setup-clipsend-nodes.timer").is_symlink()
+            )
+            nodes = root / "usr/local/bin/x86-64-setup-clipsend-nodes"
+            self.assertEqual(nodes.stat().st_mode & 0o777, 0o755)
             tls_key = root / "etc/x86-64-setup/clipsend_tls.key"
             self.assertEqual(tls_key.read_text(), "KEY")
             self.assertEqual(tls_key.stat().st_mode & 0o777, 0o640)
@@ -128,6 +138,30 @@ class HubTests(unittest.TestCase):
         self.assertIsNone(self.hub.item(clips[0].id, 0))
         self.assertFalse((Path(self.directory.name) / str(clips[0].id)).exists())
         self.assertIsNotNone(self.hub.item(clips[-1].id, 0))
+
+
+class AccessTests(unittest.TestCase):
+    def test_only_current_headscale_nodes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            nodes = Path(directory) / "nodes"
+            self.assertEqual(hub_module.current_nodes(str(nodes)), set())  # fail closed
+            nodes.write_text("phone-26\ns9\n")
+            self.assertEqual(hub_module.current_nodes(str(nodes)), {"phone-26", "s9"})
+
+    def test_the_certificate_names_the_device(self) -> None:
+        certificate = {"subject": ((("commonName", "s9"),),)}
+        self.assertEqual(hub_module.certificate_name(certificate), "s9")
+        self.assertIsNone(hub_module.certificate_name(None))
+
+    def test_node_names_from_headscale(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "clipsend_nodes", PROJECT_ROOT / "config/clipsend/clipsend_nodes.py"
+        )
+        nodes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(nodes)
+        listing = '[{"given_name": "s9"}, {"given_name": "phone-0"}]'
+        self.assertEqual(nodes.node_names(listing), ["phone-0", "s9"])
+        self.assertEqual(nodes.node_names("null"), [])
 
 
 class PngTests(unittest.TestCase):
