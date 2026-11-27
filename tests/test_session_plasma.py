@@ -119,23 +119,6 @@ class PlasmaSessionConfigurationTests(unittest.TestCase):
 
         self.assertFalse(power_script.exists())
 
-    def test_keeps_kdeconnect_visible_in_tray(self) -> None:
-        with fake_build() as build:
-            build_root = build.root
-            plasma_settings.setup_kde_settings("max", "desktop")
-
-            kdeconnect_script = (
-                build_root
-                / "usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/"
-                "keep_kdeconnect_visible.js"
-            ).read_text()
-
-        self.assertIn('const kdeConnectWidget = "org.kde.kdeconnect";', kdeconnect_script)
-        self.assertIn('widget.writeConfig("extraItems", extraItems.join(","))', kdeconnect_script)
-        self.assertIn('widget.writeConfig("shownItems", shownItems.join(","))', kdeconnect_script)
-        self.assertIn('widget.writeConfig("hiddenItems", hiddenItems.join(","))', kdeconnect_script)
-        self.assertIn('widget.reloadConfig();', kdeconnect_script)
-
     def test_replaces_stock_launcher_with_custom_launcher(self) -> None:
         with fake_build() as build:
             build_root = build.root

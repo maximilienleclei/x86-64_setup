@@ -138,7 +138,6 @@ class CommunicationServiceTests(unittest.TestCase):
         expected = {
             "Signal.desktop": ("x86-64-setup-signal", "signal-desktop"),
             "WeChat.desktop": ("x86-64-setup-wechat", "wechat"),
-            "KDEConnect.desktop": ("x86-64-setup-kdeconnect", "kdeconnect"),
         }
 
         for filename, (launcher, icon) in expected.items():
@@ -146,35 +145,11 @@ class CommunicationServiceTests(unittest.TestCase):
             self.assertIn(f"Exec=/usr/local/bin/{launcher} %U", desktop)
             self.assertIn(f"Icon={icon}", desktop)
 
-    def test_vendor_desktop_cleanup_leaves_kde_connect_daemon_autostart(self) -> None:
+    def test_vendor_desktop_cleanup_removes_the_clients_entries(self) -> None:
         removed = vendor_desktop_files()
 
-        for filename in (
-            "signal.desktop",
-            "wechat.desktop",
-            "org.kde.kdeconnect.app.desktop",
-        ):
+        for filename in ("signal.desktop", "wechat.desktop"):
             self.assertIn(filename, removed)
-        self.assertNotIn("org.kde.kdeconnect.daemon.desktop", removed)
-
-    def test_kde_connect_daemon_launchers_override_package_defaults(self) -> None:
-        autostart = (
-            self.project_root
-            / "home_file/all/.config/autostart/org.kde.kdeconnect.daemon.desktop"
-        )
-        dbus_service = (
-            self.project_root
-            / "home_file/all/.local/share/dbus-1/services/org.kde.kdeconnect.service"
-        )
-
-        self.assertIn(
-            "Exec=/usr/local/bin/x86-64-setup-kdeconnectd",
-            autostart.read_text(),
-        )
-        self.assertIn(
-            "Exec=/usr/local/bin/x86-64-setup-kdeconnectd",
-            dbus_service.read_text(),
-        )
 
     def test_persistent_homes_are_created_for_all_gui_clients(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -185,7 +160,6 @@ class CommunicationServiceTests(unittest.TestCase):
 
             for app in (
                 "Apollo",
-                "KDEConnect",
                 "Moonlight",
                 "Signal",
                 "WeChat",

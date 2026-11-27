@@ -310,24 +310,6 @@ CLIPSEND_TLS = PROJECT_ROOT / "secrets/clipsend_tls"
 CLIPSEND_CA = PROJECT_ROOT / "secrets/clipsend_ca"
 
 
-def setup_kdeconnect_clipboard_relay() -> None:
-    """Make the desktop the hub of KDE Connect's clipboard sharing.
-
-    KDE Connect forwards only copies made on this machine; the relay sends
-    every new clipboard text, wherever it came from, to all paired devices.
-    """
-    copy_project_file(
-        "config/kdeconnect/clipboard_relay.sh",
-        build_path("/usr/local/bin/x86-64-setup-clipboard-relay"),
-        mode=0o755,
-    )
-    unit = "x86-64-setup-clipboard-relay.service"
-    copy_project_file(
-        f"config/kdeconnect/{unit}", build_path(f"/etc/systemd/user/{unit}")
-    )
-    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
-
-
 def setup_clipsend(username: str) -> None:
     """Clip Send's hub: one clipboard (text, images, files) for the desktop and
     the Pixel's profiles, whose app is AArch64_setup/clipsend.
@@ -379,6 +361,38 @@ def setup_clipsend(username: str) -> None:
         chroot(f"chown root:{username} /etc/x86-64-setup/clipsend_tls.key")
     else:
         logger.warning("%s.crt/.key missing: Clip Send's hub won't start", CLIPSEND_TLS)
+
+
+CLIPSEND_DEVICES = PROJECT_ROOT / "secrets/clipsend_devices"
+
+
+def setup_clipsend_client(username: str, hostname: HostName) -> None:
+    """Clip Send on the other computers: their clipboard joins the desktop's
+    hub (text, images, files), as the phones' do. Their certificate, named
+    after their Headscale node, comes from
+    `config/clipsend/clipsend_device_cert.sh <host> secrets/clipsend_devices`.
+    """
+    copy_project_file(
+        "config/clipsend/clipsend_hub.py",
+        build_path("/usr/local/bin/x86-64-setup-clipsend"),
+        mode=0o755,
+    )
+    unit = "x86-64-setup-clipsend-client.service"
+    copy_project_file(f"config/clipsend/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+    files = {
+        "clipboard_push.key": (CLIPBOARD_PUSH_KEY, 0o640),
+        "clipsend_tls.crt": (CLIPSEND_TLS.with_suffix(".crt"), 0o644),
+        "clipsend_device.crt": (CLIPSEND_DEVICES / f"{hostname}.crt", 0o644),
+        "clipsend_device.key": (CLIPSEND_DEVICES / f"{hostname}.key", 0o640),
+    }
+    if not all(source.is_file() for source, _ in files.values()):
+        logger.warning("Clip Send's secrets for %s missing: no shared clipboard", hostname)
+        return
+    for name, (source, mode) in files.items():
+        write_file(build_path(f"/etc/x86-64-setup/{name}"), source.read_text(), mode=mode)
+        if mode == 0o640:
+            chroot(f"chown root:{username} /etc/x86-64-setup/{name}")
 
 
 def setup_media_ranking_export() -> None:

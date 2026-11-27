@@ -206,8 +206,8 @@ hand over a change that depends on those.
   Proton VPN. Devices: `sudo headscale nodes list`; add one with
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted` or `tag:limited`):
-  `acl.hujson` lets limited devices (S9, S10, tablet) reach only the
-  desktop's Syncthing, Jellyfin and KDE Connect and the exit node, and an
+  `acl.hujson` lets limited devices (the phones, tablet, TV) reach only the
+  desktop's Syncthing, Jellyfin, Clip Send and the exit node, and an
   untagged device nothing.
 - `config/media_ranking/` (desktop only, `setup_media_ranking_export()` in
   step n): a path unit watches Brave's `Bookmarks` file and publishes the
@@ -217,11 +217,14 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
-- `config/kdeconnect/` (desktop only, `setup_kdeconnect_clipboard_relay()` in
-  step n): KDE Connect forwards only copies made on the machine itself, so a
-  user service (`wl-paste --watch`) sends every new clipboard text to all
-  paired devices. With every device paired to the desktop, a copy on any of
-  them can be pasted on all (while the desktop is on).
+- `config/clipsend/`: Clip Send, one clipboard (text, images, files) for
+  every computer and Android device (whose app is AArch64_setup's
+  `clipsend/`). The desktop runs the hub (`setup_clipsend()` in step n),
+  reachable from the internet on port 1765 behind per-device client
+  certificates that it accepts only while the device's Headscale node exists
+  (a root timer publishes the node names); the other computers run it as a
+  client (`setup_clipsend_client()`), with their certificate from
+  `secrets/clipsend_devices/<host>.*`. The module's docstring has the rest.
 - `config/dropbox/` (legion, deck, macbook; `setup_dropbox_exclude_all()` in
   step n): Dropbox on Linux has no online-only files, so a user service keeps
   every top-level entry of the Dropbox folder in the daemon's selective-sync

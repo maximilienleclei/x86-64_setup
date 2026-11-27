@@ -9,12 +9,12 @@ Restart=always
 RestartSec=5
 # Reachable from the internet (behind client certificates): if it were ever
 # broken into, it could write only its cache. It reads home (files copied in
-# Dolphin are served from where they are) and talks to the Wayland clipboard.
+# Dolphin are served from where they are, /tmp included) and talks to the
+# Wayland clipboard.
 CacheDirectory=x86-64-setup-clipsend
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
-PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 RestrictNamespaces=yes
 LockPersonality=yes

@@ -52,9 +52,9 @@ log:
   level: info
   format: text
 
-# Who may reach what: config/headscale/acl.hujson (computers and the Pixel
-# everything; S9, S10 and tablet only the desktop's Syncthing, Jellyfin,
-# KDE Connect and the exit node).
+# Who may reach what: config/headscale/acl.hujson (computers everything; the
+# phones, tablet and TV only the desktop's Syncthing, Jellyfin, Clip Send and
+# the exit node).
 policy:
   mode: file
   path: /etc/headscale/acl.hujson

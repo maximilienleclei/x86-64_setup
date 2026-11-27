@@ -121,18 +121,6 @@ APPS: tuple[App, ...] = (
         app_home=False,
     ),
     App(
-        "KDEConnect",
-        package="kdeconnect",
-        wrappers={
-            "x86-64-setup-kdeconnect": "app/KDEConnect.sh",
-            "kdeconnect-app": "app/KDEConnect.sh",
-            "x86-64-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
-        },
-        launcher="KDEConnect",
-        vendor_desktop_files=("org.kde.kdeconnect.app.desktop",),
-        qt_dark_theme=True,
-    ),
-    App(
         "Ludusavi",
         package="ludusavi-bin",
         wrappers={"x86-64-setup-ludusavi": "app/Ludusavi.sh"},
@@ -335,7 +323,6 @@ HIDDEN_MENU_ENTRIES: tuple[str, ...] = (
     "emacsclient.desktop",
     "org.kde.plasma.emojier.desktop",
     "lstopo.desktop",
-    "org.kde.kdeconnect.sms.desktop",
     "org.kde.plasma-welcome.desktop",
     "org.kde.kmenuedit.desktop",
     "org.kde.kwalletmanager.desktop",

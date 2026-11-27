@@ -322,28 +322,6 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--unshare-pid", wrapper)
         self.assertNotIn("--unshare-net", wrapper)
 
-    def test_kdeconnect_gui_and_daemon_use_the_private_app_home(self) -> None:
-        gui_wrapper = (self.project_root / "app/KDEConnect.sh").read_text()
-        daemon_wrapper = (
-            self.project_root / "app/KDEConnectDaemon.sh"
-        ).read_text()
-
-        self.assertIn('kdeconnect_home="/home/max/app/KDEConnect"', gui_wrapper)
-        self.assertIn('--tmpfs /home', gui_wrapper)
-        self.assertIn('--bind "$kdeconnect_home" "$sandbox_home"', gui_wrapper)
-        self.assertNotIn('/home/max/.config/kdeconnect', gui_wrapper)
-        self.assertNotIn('/home/max/.local/share/kdeconnect', gui_wrapper)
-
-        for setting in (
-            'HOME="$kdeconnect_home"',
-            'XDG_CONFIG_HOME="$kdeconnect_home/.config"',
-            'XDG_DATA_HOME="$kdeconnect_home/.local/share"',
-            'XDG_STATE_HOME="$kdeconnect_home/.local/state"',
-            'XDG_CACHE_HOME="$kdeconnect_home/.cache"',
-        ):
-            self.assertIn(setting, daemon_wrapper)
-        self.assertIn('/usr/bin/kdeconnectd', daemon_wrapper)
-
     def test_claude_uses_only_app_local_xdg_directories(self) -> None:
         wrapper = (self.project_root / "app/claude.sh").read_text()
 

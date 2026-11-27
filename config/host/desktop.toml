@@ -26,7 +26,6 @@ core = [
     "linux-firmware-realtek",
 ]
 extra = [
-    "ffmpeg", # Clip Send's hub: images from the phones pasted here as PNG
     "forticlient-vpn", # FortiClient VPN-only client (AUR)
     "headscale", # The tailnet's own coordination server (config/headscale)
     "lego", # Headscale's certificate, through Porkbun's DNS

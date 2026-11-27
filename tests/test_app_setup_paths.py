@@ -24,9 +24,6 @@ class AppSetupPathTests(unittest.TestCase):
             "signal-desktop": "app/Signal.sh",
             "x86-64-setup-wechat": "app/WeChat.sh",
             "wechat": "app/WeChat.sh",
-            "x86-64-setup-kdeconnect": "app/KDEConnect.sh",
-            "kdeconnect-app": "app/KDEConnect.sh",
-            "x86-64-setup-kdeconnectd": "app/KDEConnectDaemon.sh",
             "x86-64-setup-steam": "app/Steam.sh",
             "x86-64-setup-cemu": "app/Emulator.sh",
             "x86-64-setup-rpcs3": "app/Emulator.sh",
@@ -76,7 +73,6 @@ class AppSetupPathTests(unittest.TestCase):
         expected = {
             "Cemu.desktop": "/usr/local/bin/x86-64-setup-cemu",
             "forticlient.desktop": "/usr/local/bin/x86-64-setup-forticlient %U",
-            "KDEConnect.desktop": "/usr/local/bin/x86-64-setup-kdeconnect %U",
             "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
             "RPCS3.desktop": "/usr/local/bin/x86-64-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",
@@ -275,7 +271,6 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_sandboxed_qt_dark_theme("max")
 
             for app in (
-                "KDEConnect",
                 "Nextcloud",
                 "qBittorrent",
                 "Signal",
@@ -288,21 +283,12 @@ class AppSetupPathTests(unittest.TestCase):
 
             chroot.assert_called_once_with(
                 "chown max:max "
-                "/home/max/app/KDEConnect/.config/kdeglobals "
                 "/home/max/app/Nextcloud/.config/kdeglobals "
                 "/home/max/app/qBittorrent/.config/kdeglobals "
                 "/home/max/app/Signal/.config/kdeglobals "
                 "/home/max/app/Steam/.config/kdeglobals "
                 "/home/max/app/WeChat/.config/kdeglobals"
             )
-
-    def test_kdeconnect_state_directories_exist_in_its_app_home(self) -> None:
-        with fake_build() as build:
-            app_data.setup_kdeconnect("max")
-
-            app_home = build.home("max") / "app/KDEConnect"
-            self.assertTrue((app_home / ".config/kdeconnect").is_dir())
-            self.assertTrue((app_home / ".local/share/kdeconnect").is_dir())
 
     def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
         with fake_build() as build:

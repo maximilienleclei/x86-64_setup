@@ -51,6 +51,7 @@ core = [
 ]
 
 extra = [
+    "ffmpeg", # Clip Send: images pasted on the computers as PNG (config/clipsend)
     "bluez", # Bluetooth
     "brave-bin",
     "bubblewrap", # Required by the isolated third-party app launchers
@@ -74,7 +75,6 @@ extra = [
     "git",
     "iptables-nft", # Without: no firewall (fine on home network)
     "android-tools", # adb, used by scrcpy
-    "kdeconnect", # KDE Connect desktop/device integration
     "kdeplasma-addons", # Weather Report widget
     "libappindicator", # Dropbox/FortiClient tray integration under KDE Plasma
     "kate",

@@ -1,0 +1,23 @@
+[Unit]
+Description=Clip Send: this computer's clipboard shared through the desktop's hub
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/x86-64-setup-clipsend client
+Restart=always
+RestartSec=5
+# Talks only to the hub, with this computer's certificate: it writes only its
+# cache, reads home (copied files are sent from where they are) and talks to
+# the Wayland clipboard.
+CacheDirectory=x86-64-setup-clipsend
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=graphical-session.target

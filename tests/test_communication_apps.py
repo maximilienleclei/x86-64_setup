@@ -25,7 +25,6 @@ class CommunicationAppTests(unittest.TestCase):
             "apollo",
             "moonlight-qt",
             "bubblewrap",
-            "kdeconnect",
             "signal-desktop",
             "wechat-bin",
         ):
@@ -172,7 +171,6 @@ class CommunicationAppTests(unittest.TestCase):
         wrappers = {
             "Signal": "signal_home=\"/home/max/app/Signal\"",
             "WeChat": "wechat_home=\"/home/max/app/WeChat\"",
-            "KDEConnect": "kdeconnect_home=\"/home/max/app/KDEConnect\"",
         }
 
         for name, home_declaration in wrappers.items():
@@ -217,20 +215,6 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn('--setenv QT_QPA_PLATFORM "$qt_platform"', wrapper)
         self.assertIn("camera_binds", wrapper)
         self.assertIn("audio_binds", wrapper)
-
-    def test_kde_connect_keeps_native_daemon_integration_with_private_state(self) -> None:
-        wrapper = (self.project_root / "app/KDEConnect.sh").read_text()
-
-        self.assertIn("The daemon remains host-native", wrapper)
-        self.assertIn('kdeconnect_home="/home/max/app/KDEConnect"', wrapper)
-        self.assertIn('--bind "$kdeconnect_home" "$sandbox_home"', wrapper)
-        self.assertNotIn("/home/max/.config/kdeconnect", wrapper)
-        self.assertNotIn("/home/max/.local/share/kdeconnect", wrapper)
-        # The app reaches the host-native daemon through the filtered bus.
-        self.assertIn("'--talk=org.kde.kdeconnect.*'", wrapper)
-        self.assertIn("--own=org.kde.kdeconnect.app", wrapper)
-        self.assertIn('    "${session_bus_binds[@]}" \\\n', wrapper)
-        self.assertNotIn("--unshare-net", wrapper)
 
     def test_moonlight_keeps_network_and_streaming_device_access_inside_bwrap(self) -> None:
         wrapper = (self.project_root / "app/Moonlight.sh").read_text()

@@ -43,7 +43,6 @@ def n_setup_apps(
     app_data.setup_retroarch(username)
     app_data.install_vscodium_extensions(username)
     app_data.setup_apollo(username)
-    app_data.setup_kdeconnect(username)
     app_data.setup_ludusavi(username)
     dropbox.nd_setup_dropbox(username)
     if hostname in ("legion", "deck", "macbook"):  # every Dropbox file online only
@@ -63,6 +62,7 @@ def n_setup_apps(
         services.setup_jellyfin(username)
         services.setup_syncthing(username)
         services.setup_headscale()
-        services.setup_kdeconnect_clipboard_relay()
         services.setup_clipsend(username)
         services.setup_media_ranking_export()
+    else:
+        services.setup_clipsend_client(username, hostname)

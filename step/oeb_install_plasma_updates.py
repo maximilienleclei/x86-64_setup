@@ -57,9 +57,6 @@ def install_plasma_update_scripts(hostname: HostName) -> None:
     # touching visibility preferences for other tray entries.
     install_plasma_update("hide_media_controller.js")
 
-    # Keep KDE Connect in the main tray instead of its overflow.
-    install_plasma_update("keep_kdeconnect_visible.js")
-
     # Remove default pinned taskbar launchers (Dolphin, Discover, Settings).
     # Defaults are hardcoded in the taskmanager .so; override via desktop script.
     install_plasma_update("clear_taskbar_launchers.js")

@@ -171,15 +171,6 @@ def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:
     write_file(config_path, "".join(rewritten))
 
 
-def setup_kdeconnect(username: str) -> None:
-    """Create KDE Connect's state directories in its persistent application home."""
-    home = user_home(username)
-    app_home = home / "app/KDEConnect"
-
-    (app_home / ".config/kdeconnect").mkdir(parents=True, exist_ok=True)
-    (app_home / ".local/share/kdeconnect").mkdir(parents=True, exist_ok=True)
-
-
 def install_native_cli_tools(username: str) -> None:
     """Install Claude Code, Codex and Pi with their upstream installers."""
     claude_home = f"/home/{username}/app/claude"

@@ -73,6 +73,32 @@ class InstallTests(unittest.TestCase):
             )
 
 
+class ClientInstallTests(unittest.TestCase):
+    def test_installs_client_unit_and_this_computers_certificate(self) -> None:
+        with tempfile.TemporaryDirectory() as secrets, fake_build() as build:
+            secrets = Path(secrets)
+            (secrets / "devices").mkdir()
+            for name, text in (("key", "00" * 32), ("tls.crt", "HUB"), ("devices/legion.crt", "CRT"), ("devices/legion.key", "KEY")):
+                (secrets / name).write_text(text)
+            with (
+                patch.object(services, "CLIPBOARD_PUSH_KEY", secrets / "key"),
+                patch.object(services, "CLIPSEND_TLS", secrets / "tls"),
+                patch.object(services, "CLIPSEND_DEVICES", secrets / "devices"),
+            ):
+                services.setup_clipsend_client("max", "legion")
+            root = build.root
+            unit = "x86-64-setup-clipsend-client.service"
+            self.assertIn(
+                "ExecStart=/usr/local/bin/x86-64-setup-clipsend client",
+                (root / "etc/systemd/user" / unit).read_text(),
+            )
+            self.assertTrue((root / "etc/systemd/user/graphical-session.target.wants" / unit).is_symlink())
+            device_key = root / "etc/x86-64-setup/clipsend_device.key"
+            self.assertEqual(device_key.read_text(), "KEY")
+            self.assertEqual(device_key.stat().st_mode & 0o777, 0o640)
+            self.assertIn("chown root:max /etc/x86-64-setup/clipsend_device.key", build.chroot_commands)
+
+
 class HubTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -162,6 +188,13 @@ class AccessTests(unittest.TestCase):
         listing = '[{"given_name": "s9"}, {"given_name": "phone-0"}]'
         self.assertEqual(nodes.node_names(listing), ["phone-0", "s9"])
         self.assertEqual(nodes.node_names("null"), [])
+
+
+class FileListTests(unittest.TestCase):
+    def test_the_same_files_however_written(self) -> None:
+        a = hub_module.file_list("file:///home/max/a%20b.txt\r\n")
+        b = hub_module.file_list("# copied\nfile:///home/max/a b.txt\n")
+        self.assertEqual(a, b)
 
 
 class PngTests(unittest.TestCase):

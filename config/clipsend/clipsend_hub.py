@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Clip Send's hub: one clipboard for the desktop and the Pixel's profiles.
+"""Clip Send's hub: one clipboard for the desktop, the phones and the other
+computers (Legion, MacBook, Deck: `x86-64-setup-clipsend client`).
 
 Copy text, formatted text, an image or files on any of them, paste on all.
 The Clip Send app (AArch64_setup, clipsend/) is the phone side; this is the
@@ -22,9 +23,6 @@ desktop side, and the only place a copy is kept.
 - A clip is replaced with a single space 10 minutes later (files: 1 hour),
   everywhere, so a copy (a password) does not linger.
 
-KDE Connect's clipboard sync stays for the devices without Clip Send
-(x86-64-setup-clipboard-relay); it is off for the phone-<ID> devices.
-
 Reached from the internet (the router forwards port 1765, as 8443 for
 Headscale): a phone behind Proton VPN, whose lockdown keeps it from the home
 network, comes back to the home address through Proton; one on Tailscale can
@@ -45,17 +43,20 @@ of a profile can reach it too. Hence:
 
 import hashlib
 import hmac
+import http.client
 import json
 import mimetypes
 import os
 import re
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -64,6 +65,10 @@ KEY_PATH = "/etc/x86-64-setup/clipboard_push.key"
 TLS_CERT = "/etc/x86-64-setup/clipsend_tls.crt"
 TLS_KEY = "/etc/x86-64-setup/clipsend_tls.key"
 CA_CERT = "/etc/x86-64-setup/clipsend_ca.crt"
+# The other computers' own certificate (client mode).
+DEVICE_CERT = "/etc/x86-64-setup/clipsend_device.crt"
+DEVICE_KEY = "/etc/x86-64-setup/clipsend_device.key"
+CLIENT_HOSTS = ("100.64.0.1", "headscale.maximilien.leclei.net")
 NODES = "/run/x86-64-setup-clipsend/nodes"
 ADDRESS = ("0.0.0.0", 1765)
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "x86-64-setup-clipsend"
@@ -158,6 +163,12 @@ def classify(types: list[str], uri_list: str | None) -> str | None:
     return None
 
 
+def file_list(uri_list: str) -> bytes:
+    """The files of a text/uri-list, however it is written down."""
+    uris = [u.strip() for u in uri_list.splitlines() if u.strip() and not u.startswith("#")]
+    return "\n".join(urllib.parse.unquote(urllib.parse.urlparse(u).path) for u in uris).encode()
+
+
 def digest(kind: str, data: bytes) -> str:
     return hashlib.sha256(kind.encode() + b"\0" + data).hexdigest()
 
@@ -165,12 +176,11 @@ def digest(kind: str, data: bytes) -> str:
 class Hub:
     def __init__(self, cache: Path, desktop: bool = True) -> None:
         self.cache = cache
-        self.desktop = desktop  # False in tests: no wl-copy
+        self.clipboard = Clipboard() if desktop else None  # None in tests
         self.lock = threading.Condition()
         self.clips: dict[int, Clip] = {}
         self.current: Clip | None = None
         self.devices: dict[str, Device] = {}
-        self.desktop_digest: str | None = None
         self._last_id = 0
 
     # --- clips ---------------------------------------------------------
@@ -192,8 +202,8 @@ class Hub:
                 if gone.owned:
                     shutil.rmtree(self.cache / str(old), ignore_errors=True)
             self.lock.notify_all()
-        if clip.origin != DESKTOP and self.desktop:
-            self.set_desktop(clip)
+        if clip.origin != DESKTOP and self.clipboard is not None:
+            self.clipboard.write(clip)
         if not (clip.kind == "text" and clip.items[0].path.read_bytes() == CLEARED.encode()):
             delay = CLEAR_S.get(clip.kind, CLEAR_DEFAULT_S)
             timer = threading.Timer(delay, self.clear, args=(clip.id,))
@@ -267,12 +277,35 @@ class Hub:
 
     # --- the desktop clipboard -----------------------------------------
 
-    def set_desktop(self, clip: Clip) -> None:
+    def desktop_changed(self) -> None:
+        clip = self.clipboard.read(DESKTOP, self.new_dir)
+        if clip is not None:
+            self.publish(clip)
+
+    def watch_desktop(self) -> None:
+        self.clipboard.watch(self.desktop_changed)
+
+
+class Clipboard:
+    """This computer's clipboard (Wayland): its copies as clips, and clips
+    written to it. The change a write causes is recognised and ignored."""
+
+    # Plasma's clipboard manager may offer what was written again, in its own
+    # words (a file list, an image re-encoded): a change this soon after a
+    # write is that write.
+    SETTLE_S = 2.0
+
+    def __init__(self) -> None:
+        self.written: str | None = None
+        self.written_at = float("-inf")
+
+    def write(self, clip: Clip) -> None:
+        self.written_at = time.monotonic()
         item = clip.items[-1] if clip.kind == "html" else clip.items[0]
         if clip.kind in ("text", "html"):
             # wl-copy offers one type: formatted text arrives plain here.
             data = item.path.read_bytes()
-            self.desktop_digest = digest("text", data)
+            self.written = digest("text", data)
             command = ["wl-copy"]
         elif clip.kind == "image":
             # As PNG: Chromium-based apps (WhatsApp, Discord, Brave...) paste
@@ -280,45 +313,46 @@ class Hub:
             # didn't animate it either).
             item = Item(item.name, "image/png", as_png(item.path))
             data = item.path.read_bytes()
-            self.desktop_digest = digest("image", data)
+            self.written = digest("image", data)
             command = ["wl-copy", "--type", "image/png"]
         else:
             data = "".join(f"{i.path.as_uri()}\r\n" for i in clip.items).encode()
-            self.desktop_digest = digest("files", data)
+            self.written = digest("files", file_list(data.decode()))
             subprocess.run(["wl-copy", "--type", "text/uri-list"], input=data, check=False)
             return
         with open(item.path, "rb") as stdin:
             subprocess.run(command, stdin=stdin, check=False)
 
-    def desktop_changed(self) -> None:
+    def read(self, origin: str, new_dir: Callable[[], tuple[int, Path]]) -> Clip | None:
+        """The new copy as a clip (its files in new_dir()), or None: nothing
+        usable, or what write() just put there."""
         types = _paste("--list-types").decode(errors="replace").split()
         uri_list = _paste("--type", "text/uri-list").decode(errors="replace") if "text/uri-list" in types else None
         kind = classify(types, uri_list)
-        if kind is None:
-            return
+        if kind is None or time.monotonic() - self.written_at < self.SETTLE_S:
+            return None
         if kind == "files":
-            data = uri_list.encode()
+            data = file_list(uri_list)
             paths = [Path(urllib.parse.unquote(urllib.parse.urlparse(u).path))
                      for u in uri_list.splitlines() if u.startswith("file://")]
             paths = [p for p in paths if p.is_file()]
             if not paths or sum(p.stat().st_size for p in paths) > MAX_BYTES:
-                return
+                return None
         elif kind == "image":
             mime = next(t for t in IMAGE_TYPES if t in types)
             data = _paste("--type", mime)
         else:
             data = _paste("--no-newline", "--type", "text")
             if not data:
-                return
-        if digest("text" if kind == "html" else kind, data) == self.desktop_digest:
-            return  # what this hub just put there
-        self.desktop_digest = None
-        clip_id, path = self.new_dir()
+                return None
+        if digest("text" if kind == "html" else kind, data) == self.written:
+            return None
+        self.written = None
+        clip_id, path = new_dir()
         if kind == "files":
             path.rmdir()  # served from where they are
             items = [Item(p.name, _guess_type(p), p) for p in paths]
-            self.publish(Clip(clip_id, DESKTOP, "files", items, owned=False))
-            return
+            return Clip(clip_id, origin, "files", items, owned=False)
         if kind == "image":
             (path / "0").write_bytes(data)
             items = [Item("clip" + _extension(mime), mime, path / "0")]
@@ -330,9 +364,9 @@ class Hub:
         else:
             (path / "0").write_bytes(data)
             items = [Item("clip.txt", "text/plain", path / "0")]
-        self.publish(Clip(clip_id, DESKTOP, kind, items))
+        return Clip(clip_id, origin, kind, items)
 
-    def watch_desktop(self) -> None:
+    def watch(self, changed: Callable[[], None]) -> None:
         # wc reads the new clipboard (wl-paste writes it to the command) and
         # prints one line per change.
         watcher = subprocess.Popen(
@@ -340,9 +374,9 @@ class Hub:
         )
         for _ in watcher.stdout:
             try:
-                self.desktop_changed()
+                changed()
             except Exception as error:  # noqa: BLE001 (one bad copy: keep watching)
-                print(f"desktop clipboard: {error!r}", flush=True)
+                print(f"clipboard: {error!r}", flush=True)
         raise SystemExit("wl-paste --watch ended")
 
 
@@ -480,7 +514,134 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, json.dumps({"id": clip_id}).encode())
 
 
+class Client:
+    """The other computers (`x86-64-setup-clipsend client`): their clipboard
+    goes to the hub and back, like a phone's, without the log trick (a
+    computer can watch its own clipboard). Over the tailnet, else the
+    internet, with this computer's certificate (CN: its Headscale node)."""
+
+    def __init__(self, name: str, token_value: str, cache: Path) -> None:
+        self.name = name
+        self.token = token_value
+        self.cache = cache
+        self.clipboard = Clipboard()
+        self.after = 0
+        self.host = 0
+        self._last_id = 0
+        self.tls = ssl.create_default_context(cafile=TLS_CERT)
+        self.tls.check_hostname = False  # the hub's own certificate, pinned
+        self.tls.load_cert_chain(DEVICE_CERT, DEVICE_KEY)
+
+    def connect(self, timeout: float) -> http.client.HTTPSConnection:
+        error: OSError | None = None
+        for i in range(len(CLIENT_HOSTS)):
+            index = (self.host + i) % len(CLIENT_HOSTS)
+            connection = http.client.HTTPSConnection(
+                CLIENT_HOSTS[index], ADDRESS[1], context=self.tls, timeout=timeout
+            )
+            try:
+                connection.connect()
+            except OSError as failure:
+                error = failure
+                continue
+            self.host = index
+            return connection
+        raise error or OSError("no host")
+
+    def new_dir(self) -> tuple[int, Path]:
+        self._last_id = max(self._last_id + 1, int(time.time() * 1000))
+        path = self.cache / "out" / str(self._last_id)
+        path.mkdir(parents=True, exist_ok=True)
+        return self._last_id, path
+
+    def changed(self) -> None:
+        clip = self.clipboard.read(self.name, self.new_dir)
+        if clip is None:
+            return
+        meta = {"kind": clip.kind, "items": [{"name": i.name, "type": i.type, "size": i.size} for i in clip.items]}
+        connection = self.connect(60)
+        try:
+            connection.putrequest("POST", f"/clip/{self.name}")
+            connection.putheader("X-Clip-Token", self.token)
+            connection.putheader("X-Clip-Meta", json.dumps(meta))
+            connection.putheader("Content-Length", str(sum(i.size for i in clip.items)))
+            connection.endheaders()
+            for item in clip.items:
+                with open(item.path, "rb") as file:
+                    while chunk := file.read(1 << 20):
+                        connection.send(chunk)
+            response = connection.getresponse()
+            if response.status == 200:
+                self.after = max(self.after, json.loads(response.read())["id"])
+            else:
+                print(f"hub: {response.status}", flush=True)
+        finally:
+            connection.close()
+            if clip.owned:
+                shutil.rmtree(clip.items[0].path.parent, ignore_errors=True)
+
+    def receive(self, meta: dict) -> None:
+        clip_id = int(meta["id"])
+        folder = self.cache / "in" / str(clip_id)
+        items = []
+        for index, info in enumerate(meta["items"]):
+            target = folder / str(index) / safe_name(info.get("name", ""))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            connection = self.connect(30)
+            try:
+                connection.request("GET", f"/item/{clip_id}/{index}", headers={"X-Clip-Token": self.token})
+                response = connection.getresponse()
+                if response.status != 200:
+                    raise OSError(f"item: {response.status}")
+                with open(target, "wb") as file:
+                    shutil.copyfileobj(response, file, 1 << 20)
+            finally:
+                connection.close()
+            items.append(Item(target.name, str(info.get("type") or ""), target))
+        self.clipboard.write(Clip(clip_id, str(meta.get("origin")), meta["kind"], items))
+        self.after = max(self.after, clip_id)
+        # Keep the received files a paste may still read: the last few.
+        for old in sorted((self.cache / "in").iterdir(), key=lambda d: int(d.name))[:-KEEP_CLIPS]:
+            shutil.rmtree(old, ignore_errors=True)
+
+    def wait(self) -> None:
+        while True:
+            try:
+                connection = self.connect(WAIT_S + 20)
+                try:
+                    connection.request(
+                        "GET", f"/wait/{self.name}?after={self.after}", headers={"X-Clip-Token": self.token}
+                    )
+                    response = connection.getresponse()
+                    body = response.read()
+                finally:
+                    connection.close()
+                if response.status == 200:
+                    answer = json.loads(body)
+                    if not answer.get("read"):
+                        self.receive(answer)
+                elif response.status != 204:
+                    print(f"hub: {response.status}", flush=True)
+                    time.sleep(5)
+            except (OSError, ValueError, KeyError) as error:
+                print(f"hub: {error!r}", flush=True)
+                time.sleep(5)
+
+
+def client() -> None:
+    with open(KEY_PATH) as file:
+        key = bytes.fromhex(file.read().strip())
+    cache = CACHE
+    (cache / "in").mkdir(parents=True, exist_ok=True)
+    this = Client(socket.gethostname(), token(key), cache)
+    threading.Thread(target=this.clipboard.watch, args=(this.changed,), daemon=True).start()
+    this.wait()
+
+
 def main() -> None:
+    if sys.argv[1:] == ["client"]:
+        client()
+        return
     with open(KEY_PATH) as file:
         key = bytes.fromhex(file.read().strip())
     shutil.rmtree(CACHE, ignore_errors=True)
