@@ -12,7 +12,8 @@ desktop side, and the only place a copy is kept.
   from a device is also put on the desktop clipboard.
 - Android lets an app read the clipboard only from the front, and tells a
   background app nothing: Clip Send in the Pixel's Owner profile reads the
-  system log, which says when a profile copied, and posts it (/copied); the
+  system log, which says when a profile copied, and posts it (/copied/<its
+  name>, the body the profile's number; 0 is the device itself); the
   profile's /wait then answers "read". The phone can't pass it on itself:
   apps of different profiles can't reach each other.
 - A device writing a clip it received is a copy too for Android. Its notices
@@ -24,10 +25,12 @@ desktop side, and the only place a copy is kept.
 KDE Connect's clipboard sync stays for the devices without Clip Send
 (x86-64-setup-clipboard-relay); it is off for the phone-<ID> devices.
 
-Listens on the tailnet only: WireGuard encrypts everything and Headscale's ACL
-lets only the desktop's own devices reach the port. Every request carries a
-token derived from a key shared with the app, because every other app of a
-profile can reach the port too.
+Reached from the internet (the router forwards port 1765, as 8443 for
+Headscale): a phone behind Proton VPN, whose lockdown keeps it from the home
+network, comes back to the home address through Proton; one on Tailscale can
+also use the tailnet address. HTTPS with the hub's own certificate, which the
+app pins, and every request carries a token derived from a key shared with
+the app: anyone can reach the port, including every other app of a profile.
 """
 
 import hashlib
@@ -37,6 +40,7 @@ import mimetypes
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import threading
 import time
@@ -46,7 +50,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 KEY_PATH = "/etc/x86-64-setup/clipboard_push.key"
-ADDRESS = ("100.64.0.1", 1765)
+TLS_CERT = "/etc/x86-64-setup/clipsend_tls.crt"
+TLS_KEY = "/etc/x86-64-setup/clipsend_tls.key"
+ADDRESS = ("0.0.0.0", 1765)
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "x86-64-setup-clipsend"
 MAX_BYTES = 1 << 30
 CLEAR_S = {"files": 3600}
@@ -181,11 +187,13 @@ class Hub:
     def device(self, name: str) -> Device:
         return self.devices.setdefault(name, Device())
 
-    def copied(self, profile: int, now: float | None = None) -> None:
-        """Owner's watcher: profile N copied (or wrote what it received)."""
+    def copied(self, sender: str, profile: int, now: float | None = None) -> None:
+        """A device's log watcher: its profile N copied (or wrote what it
+        received). Profile 0 is the sender itself; on the Pixel, profile N
+        is phone-N."""
         now = time.monotonic() if now is None else now
         with self.lock:
-            device = self.device(f"phone-{profile}")
+            device = self.device(sender if profile == 0 else f"phone-{profile}")
             if (
                 device.busy_since is not None
                 or now - device.back < ECHO_S
@@ -379,10 +387,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urllib.parse.urlparse(self.path)
         length = int(self.headers.get("Content-Length") or 0)
-        if url.path == "/copied":
+        if match := re.fullmatch(r"/copied/([\w-]+)", url.path):
             profile = self.rfile.read(min(length, 16)).strip()
             if profile.isdigit():
-                self.hub.copied(int(profile))
+                self.hub.copied(match.group(1), int(profile))
             self.reply(204)
         elif match := re.fullmatch(r"/clip/([\w-]+)", url.path):
             self.receive(match.group(1), length)
@@ -432,6 +440,13 @@ def main() -> None:
     Handler.token = token(key)
     server = ThreadingHTTPServer(ADDRESS, Handler)
     server.daemon_threads = True
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(TLS_CERT, TLS_KEY)
+    # Handshakes in each request's thread, not in the accepting one.
+    server.socket = tls.wrap_socket(
+        server.socket, server_side=True, do_handshake_on_connect=False
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     hub.watch_desktop()
 

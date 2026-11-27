@@ -1,10 +1,11 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-# Headscale (port 8443) is reached from the internet through the router, but
-# the desktop's routes send everything into Proton VPN, where the replies would
-# be dropped. Connections that arrive on the router's interface for port 8443
-# are marked, and their replies take a table whose only route is the router.
+# Headscale (port 8443) and Clip Send's hub (1765) are reached from the
+# internet through the router, but the desktop's routes send everything into
+# Proton VPN, where the replies would be dropped. Connections that arrive on
+# the router's interface for these ports are marked, and their replies take a
+# table whose only route is the router.
 
 readonly mark=0x20fb
 readonly table=8443
@@ -36,7 +37,7 @@ delete table inet x86_64_setup_headscale
 table inet x86_64_setup_headscale {
     chain incoming {
         type filter hook prerouting priority mangle; policy accept;
-        iifname "$wan" tcp dport 8443 ct state new ct mark set $mark
+        iifname "$wan" tcp dport { 8443, 1765 } ct state new ct mark set $mark
     }
     chain replies {
         type route hook output priority mangle; policy accept;

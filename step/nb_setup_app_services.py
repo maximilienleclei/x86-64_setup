@@ -306,6 +306,7 @@ def setup_proton_drive() -> None:
 
 
 CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"
+CLIPSEND_TLS = PROJECT_ROOT / "secrets/clipsend_tls"
 
 
 def setup_kdeconnect_clipboard_relay() -> None:
@@ -349,6 +350,17 @@ def setup_clipsend(username: str) -> None:
         chroot(f"chown root:{username} /etc/x86-64-setup/clipboard_push.key")
     else:
         logger.warning("%s missing: Clip Send's devices will be refused", CLIPBOARD_PUSH_KEY)
+    # Its HTTPS certificate, which the app pins (its SHA-256 is the app's
+    # "pin"): `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1
+    # -days 36500 -nodes -subj /CN=clipsend -keyout secrets/clipsend_tls.key
+    # -out secrets/clipsend_tls.crt`.
+    certificate, key = CLIPSEND_TLS.with_suffix(".crt"), CLIPSEND_TLS.with_suffix(".key")
+    if certificate.is_file() and key.is_file():
+        write_file(build_path("/etc/x86-64-setup/clipsend_tls.crt"), certificate.read_text(), mode=0o644)
+        write_file(build_path("/etc/x86-64-setup/clipsend_tls.key"), key.read_text(), mode=0o640)
+        chroot(f"chown root:{username} /etc/x86-64-setup/clipsend_tls.key")
+    else:
+        logger.warning("%s.crt/.key missing: Clip Send's hub won't start", CLIPSEND_TLS)
 
 
 def setup_media_ranking_export() -> None:

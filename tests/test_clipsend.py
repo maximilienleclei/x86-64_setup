@@ -27,10 +27,17 @@ hub_module = _load_hub()
 
 class InstallTests(unittest.TestCase):
     def test_installs_hub_unit_and_key(self) -> None:
-        with patch.object(services, "CLIPBOARD_PUSH_KEY") as key, fake_build() as build:
+        with (
+            patch.object(services, "CLIPBOARD_PUSH_KEY") as key,
+            tempfile.TemporaryDirectory() as secrets,
+            fake_build() as build,
+        ):
             key.is_file.return_value = True
             key.read_text.return_value = "00" * 32
-            services.setup_clipsend("max")
+            (Path(secrets) / "clipsend_tls.crt").write_text("CERT")
+            (Path(secrets) / "clipsend_tls.key").write_text("KEY")
+            with patch.object(services, "CLIPSEND_TLS", Path(secrets) / "clipsend_tls"):
+                services.setup_clipsend("max")
             root = build.root
             script = root / "usr/local/bin/x86-64-setup-clipsend"
             self.assertEqual(script.stat().st_mode & 0o777, 0o755)
@@ -47,6 +54,12 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(installed.stat().st_mode & 0o777, 0o640)
             self.assertIn(
                 "chown root:max /etc/x86-64-setup/clipboard_push.key", build.chroot_commands
+            )
+            tls_key = root / "etc/x86-64-setup/clipsend_tls.key"
+            self.assertEqual(tls_key.read_text(), "KEY")
+            self.assertEqual(tls_key.stat().st_mode & 0o777, 0o640)
+            self.assertIn(
+                "chown root:max /etc/x86-64-setup/clipsend_tls.key", build.chroot_commands
             )
 
 
@@ -75,22 +88,26 @@ class HubTests(unittest.TestCase):
         self.assertIsNone(self.hub.wait("phone-10", clip.id, 0))
 
     def test_a_copy_notice_asks_that_profile_to_read(self) -> None:
-        self.hub.copied(26)
+        self.hub.copied("phone-0", 26)
         self.assertIsNone(self.hub.wait("phone-10", 0, 0))
         self.assertEqual(self.hub.wait("phone-26", 0, 0), {"read": True})
 
+    def test_a_single_profile_device_notices_its_own_copies(self) -> None:
+        self.hub.copied("s10", 0)
+        self.assertEqual(self.hub.wait("s10", 0, 0), {"read": True})
+
     def test_one_copy_logged_twice_is_read_once(self) -> None:
-        self.hub.copied(26)
+        self.hub.copied("phone-0", 26)
         self.assertEqual(self.hub.wait("phone-26", 0, 0), {"read": True})
-        self.hub.copied(26)
+        self.hub.copied("phone-0", 26)
         self.assertIsNone(self.hub.wait("phone-26", 0, 0))
 
     def test_writing_a_received_clip_is_not_read_back(self) -> None:
         clip = self.hub.publish_text("desktop", "hello")
         self.assertEqual(self.hub.wait("phone-26", 0, 0)["id"], clip.id)
-        self.hub.copied(26)  # its own write, while downloading
+        self.hub.copied("phone-0", 26)  # its own write, while downloading
         self.assertIsNone(self.hub.wait("phone-26", clip.id, 0))
-        self.hub.copied(26)  # its own write, just after
+        self.hub.copied("phone-0", 26)  # its own write, just after
         self.assertIsNone(self.hub.wait("phone-26", clip.id, 0))
 
     def test_clearing_replaces_the_clip_with_a_space(self) -> None:
