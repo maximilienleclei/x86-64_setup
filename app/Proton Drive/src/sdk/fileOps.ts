@@ -148,13 +148,15 @@ export async function uploadLocalFileToDrive(options: {
     };
 
     while (true) {
+        let stream: ReadableStream<Uint8Array> | undefined;
         try {
             const uploader = revisionTargetNodeUid
                 ? await sdk.getFileRevisionUploader(revisionTargetNodeUid, metadata)
                 : await sdk.getFileUploader(parentNode, targetName, metadata);
 
+            stream = file.stream();
             const controller = await uploader.uploadFromStream(
-                file.stream(),
+                stream,
                 [],
                 onProgress
                     ? (uploadedBytes: number) => {
@@ -178,6 +180,12 @@ export async function uploadLocalFileToDrive(options: {
                 mtimeMs,
             };
         } catch (error: unknown) {
+            // The SDK starts reading only once the upload has begun (in 0.24.0, inside completion()), so a failure
+            // before that, such as a name conflict, leaves the stream unread and the file open: close it. A stream
+            // the SDK took (locked) is the SDK's to close, and it does
+            if (stream && !stream.locked) {
+                await stream.cancel().catch(() => {});
+            }
             if (!(error instanceof NodeWithSameNameExistsValidationError)) {
                 throw error;
             }

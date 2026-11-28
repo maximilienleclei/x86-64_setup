@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { type NodeEntity, NodeType, NodeWithSameNameExistsValidationError, type ProtonDriveClient } from '@protontech/drive-sdk';
 
-import { createRemoteFolder, downloadDriveNodeToLocal, downloadRevisionToFile } from '../src/sdk/fileOps';
+import { createRemoteFolder, downloadDriveNodeToLocal, downloadRevisionToFile, uploadLocalFileToDrive } from '../src/sdk/fileOps';
 import { makeMockNode } from './helpers/mockNodes';
 
 const cleanups: Array<() => void> = [];
@@ -124,5 +124,71 @@ describe('createRemoteFolder never adopts a trashed node or a file (#165)', () =
     test('a file holding the name is refused', async () => {
         const file = makeMockNode({ uid: 'vol~f', parentUid: 'vol~root', nameStr: 'Folder', type: NodeType.File });
         await expect(createRemoteFolder(refusing(file), 'vol~root', 'Folder')).rejects.toThrow(/not a folder/);
+    });
+});
+
+// SDK 0.24.0 starts an upload in completion(), so a name conflict (or any failure before the SDK takes the stream) left
+// the file's stream, and the file it holds open, unread and open; the official CLI cancels it, and so do we
+describe('uploadLocalFileToDrive closes a stream the SDK never read', () => {
+    async function isClosed(stream: ReadableStream<Uint8Array>): Promise<boolean> {
+        const { done } = await stream.getReader().read();
+        return done;
+    }
+
+    function uploadingSdk(failures: Array<() => Error>, existing?: NodeEntity) {
+        const streams: Array<ReadableStream<Uint8Array>> = [];
+        const uploader = {
+            uploadFromStream: async (stream: ReadableStream<Uint8Array>) => {
+                streams.push(stream);
+                const failure = failures.shift();
+                return {
+                    completion: async () => {
+                        if (failure) throw failure();
+                        const reader = stream.getReader();
+                        while (!(await reader.read()).done) {
+                            // read it all, as the SDK does
+                        }
+                        return { nodeUid: 'vol~new', nodeRevisionUid: 'vol~new~r' };
+                    },
+                };
+            },
+        };
+        const sdk = {
+            getFileUploader: async () => uploader,
+            getFileRevisionUploader: async () => uploader,
+            getNode: async () => existing,
+        } as unknown as ProtonDriveClient;
+        return { sdk, streams };
+    }
+
+    function localFile(): string {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'pd-fileops-'));
+        cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+        const filePath = path.join(dir, 'a.txt');
+        writeFileSync(filePath, 'local content');
+        return filePath;
+    }
+
+    test('a name conflict: the first stream is cancelled, the new revision reads its own', async () => {
+        const filePath = localFile();
+        const existing = makeMockNode({ uid: 'vol~old', parentUid: 'vol~root', nameStr: 'a.txt', type: NodeType.File, content: 'other' }) as NodeEntity;
+        const { sdk, streams } = uploadingSdk(
+            [() => new NodeWithSameNameExistsValidationError('An item with that name already exists', 2500, 'vol~old')],
+            existing,
+        );
+        const result = await uploadLocalFileToDrive({ sdk, logger, parentNode: 'vol~root', localPath: filePath });
+        expect(result.status).toBe('updated-revision');
+        expect(streams).toHaveLength(2);
+        expect(streams[0]!.locked).toBe(false);
+        expect(await isClosed(streams[0]!)).toBe(true);
+    });
+
+    test('any other failure before the stream is read: it is cancelled and the error is thrown', async () => {
+        const filePath = localFile();
+        const { sdk, streams } = uploadingSdk([() => new Error('quota exceeded')]);
+        await expect(uploadLocalFileToDrive({ sdk, logger, parentNode: 'vol~root', localPath: filePath })).rejects.toThrow(/quota/);
+        expect(streams).toHaveLength(1);
+        expect(streams[0]!.locked).toBe(false);
+        expect(await isClosed(streams[0]!)).toBe(true);
     });
 });
