@@ -434,17 +434,20 @@ def steam_app_size(info: str, app_id: int) -> int | None:
     return total if found else None
 
 
-def fetch_steam_sizes(app_ids: list[int]) -> dict[int, int]:
-    """Steam games' sizes, asked of Steam through one steamcmd (anonymous: no account; a few
-    seconds, more for many games or when steamcmd updates itself): off the UI thread. Kept
+def fetch_steam_sizes(app_ids: list[int], account: str | None = None) -> dict[int, int]:
+    """Steam games' sizes, asked of Steam through one steamcmd (a few seconds, more for many
+    games or when steamcmd updates itself): off the UI thread. Anonymous (no account), or as
+    an account steamcmd keeps a login of (Steam hides some games' depots from anonymous):
+    never asking for its password, so one without a login kept just answers nothing. Kept
     in STEAM_SIZES. Those it couldn't find are left out."""
     exe = steamcmd()
     if not exe or not app_ids:
         return {}
     printing = [arg for app_id in app_ids for arg in ("+app_info_print", str(app_id))]
+    login = ["+@NoPromptForPassword", "1", "+login", account] if account else ["+login", "anonymous"]
     try:
         with STEAMCMD_LOCK:
-            result = subprocess.run([exe, "+login", "anonymous", "+app_info_update", "1", *printing, "+quit"],
+            result = subprocess.run([exe, *login, "+app_info_update", "1", *printing, "+quit"],
                                     env=steamcmd_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                     errors="replace", timeout=300 + 10 * len(app_ids))
     except (OSError, subprocess.TimeoutExpired) as e:

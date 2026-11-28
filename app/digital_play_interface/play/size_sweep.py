@@ -26,6 +26,15 @@ def steam_ids(games) -> list[int]:
                    if g.steam_app_id is not None and g.steam_account and g.system == "Windows"})
 
 
+def _by_account(games, app_ids: list[int]) -> dict[str, list[int]]:
+    """Those Steam games by the games.tsv account that has them."""
+    wanted, accounts = set(app_ids), {}
+    for g in games:
+        if g.steam_app_id in wanted and g.steam_account and g.steam_app_id not in accounts.get(g.steam_account, []):
+            accounts.setdefault(g.steam_account, []).append(g.steam_app_id)
+    return {account: sorted(ids) for account, ids in accounts.items()}
+
+
 def proton_paths(games) -> list[Path]:
     """Every games.tsv game's folder or file in Proton Drive's content folder, each once."""
     found = scan.Matcher(games).match_all(proton_sync.scan_content())
@@ -43,7 +52,7 @@ def missing(games) -> tuple[list[Path] | None, list[int]]:
 def sweep(games, on_size: Callable[[], None] = lambda: None,
           stop: Callable[[], bool] = lambda: False) -> bool:
     """Finds the size of each game not known yet, Proton Drive's first (seconds each), then
-    Steam's (a few steamcmd). on_size: after each size found. Returns whether Proton Drive was
+    Steam's (a few steamcmd: anonymous, then as the account for those it hides). on_size: after each size found. Returns whether Proton Drive was
     asked (False: it isn't ready yet, so its games wait for another sweep)."""
     SWEEPING.set()
     try:
@@ -62,6 +71,13 @@ def sweep(games, on_size: Callable[[], None] = lambda: None,
                 break
             if storage.fetch_steam_sizes(steam[start:start + STEAM_BATCH]):
                 on_size()
+        # Steam hides some games' depots from anonymous: asked again as the account that has them
+        for account, ids in _by_account(games, [i for i in steam if not storage.STEAM_SIZES.known(str(i))]).items():
+            for start in range(0, len(ids), STEAM_BATCH):
+                if stop():
+                    break
+                if storage.fetch_steam_sizes(ids[start:start + STEAM_BATCH], account):
+                    on_size()
         return proton is not None
     finally:
         SWEEPING.clear()

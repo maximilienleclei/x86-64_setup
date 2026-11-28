@@ -308,3 +308,15 @@ def test_fetch_proton_space_is_the_account_s(monkeypatch):
     assert storage.fetch_proton_space() == storage.Space(1000, 700)
     monkeypatch.setattr(storage.proton_drive, "space", lambda: None)
     assert storage.fetch_proton_space() == storage.Space(1000, 700)
+
+
+def test_steam_sizes_as_an_account_never_ask_for_its_password(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "STEAM_SIZES", storage.SizeCache(tmp_path / "steam.json"))
+    monkeypatch.setattr(storage, "steamcmd", lambda: "steamcmd")
+    runs = []
+    monkeypatch.setattr(storage.subprocess, "run",
+                        lambda args, **kwargs: runs.append(args) or storage.subprocess.CompletedProcess(args, 0, "", ""))
+    assert storage.fetch_steam_sizes([11], "alice") == {}
+    assert runs[0][1:5] == ["+@NoPromptForPassword", "1", "+login", "alice"]
+    storage.fetch_steam_sizes([11])
+    assert runs[1][1:3] == ["+login", "anonymous"]

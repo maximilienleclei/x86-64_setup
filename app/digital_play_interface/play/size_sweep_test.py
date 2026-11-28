@@ -25,8 +25,8 @@ def sweep(monkeypatch):
         proton_sync.SIZES.set(str(path), 100)
         return 100
 
-    def fetch_steam_sizes(app_ids):
-        asked.append(list(app_ids))
+    def fetch_steam_sizes(app_ids, account=None):
+        asked.append(list(app_ids) if account is None else (account, list(app_ids)))
         for i in app_ids:
             storage.STEAM_SIZES.set(str(i), i)
         return {i: i for i in app_ids}
@@ -103,3 +103,19 @@ def test_proton_paths_are_the_content_s_games_of_games_tsv(monkeypatch):
     monkeypatch.setattr(scan, "Matcher", Matcher)
     monkeypatch.setattr(proton_sync, "scan_content", lambda: [])
     assert size_sweep.proton_paths([]) == [A, B]
+
+
+def test_steam_games_hidden_from_anonymous_are_asked_as_their_account(sweep, monkeypatch):
+    asked, _ = sweep
+
+    def fetch_steam_sizes(app_ids, account=None):
+        asked.append(list(app_ids) if account is None else (account, list(app_ids)))
+        found = {i: i for i in app_ids if account or i != 20}  # 20: no depots for anonymous
+        for i, size in found.items():
+            storage.STEAM_SIZES.set(str(i), size)
+        return found
+    monkeypatch.setattr(storage, "fetch_steam_sizes", fetch_steam_sizes)
+    games = [_game("Ten", "Steam (10, alice)"), _game("Twenty", "Steam (20, bob)")]
+    size_sweep.sweep(games)
+    assert asked[2:] == [[10, 20], ("bob", [20])]
+    assert storage.STEAM_SIZES.get("20") == 20
