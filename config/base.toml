@@ -7,14 +7,10 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # Drive paths), left out as a selective sync leaves them out
 # (config/proton_drive/proton_drive_ready.py). The game library is more than any
 # disk: each game is left out ("/*/*": the folders two levels below), and Digital
-# Play Interface brings them back one by one. The videos stay online too, on every
-# machine, and so does each old project in produce/[Archived] (one kept on a machine
-# is pinned there, so it stays). Host lists are added to this one.
-proton_drive_excluded = [
-    "consume/play/digital/content/*/*",
-    "consume/watch/content",
-    "produce/[Archived]/*",
-]
+# Play Interface brings them back one by one. Everything else is each machine's own
+# choice (the app's Choose folders, or the file manager's Hide), kept in the client's
+# state on that machine, never here. Host lists are added to this one.
+proton_drive_excluded = ["consume/play/digital/content/*/*"]
 
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",
