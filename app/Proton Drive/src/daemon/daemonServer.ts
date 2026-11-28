@@ -17,6 +17,7 @@ import {
     sessionFields,
     THIRD_PARTY_DISCLOSURE,
 } from '../sdk';
+import { cachedFor } from '../sync/cachedFor';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
 import { backingDirFor, virtualDriveWanted } from '../sync/driveMode';
 import { ProtonDriveSyncEngine } from '../sync/syncEngine';
@@ -30,6 +31,7 @@ import { PeerPing, peersFromEnv } from './peerPing';
 import { pauseRoute } from './pauseRoute';
 import { withAvailability } from './remoteListing';
 import { isTrustedLocalRequest } from './requestGuard';
+import { sessionReloader } from './sessionReload';
 import { createSharedWithMeService, redactingLogger } from './sharedWithMe';
 import { createShareService, ShareError } from './shareService';
 import { refuseOnTcp } from './tcpRefusals';
@@ -153,6 +155,9 @@ export async function startSyncDaemon(options: {
             }),
     });
 
+    // Two systemctl runs: asked again at most every 30 s, not at each status the tray asks for every 2 s
+    const systemdStatus = cachedFor(30_000, () => getSystemdServiceStatus());
+
     let cachedAccount: ProtonAccountInfo | null = null;
     let lastAccountFetchMs = 0;
     let accountFetchPromise: Promise<ProtonAccountInfo | null> | null = null;
@@ -274,6 +279,31 @@ export async function startSyncDaemon(options: {
         void fetchRemotePathItems('/my-files').catch(() => {});
     }
 
+    // Signed in, maybe to another account than the engine knew: what it knew of the last one (its root, that it was
+    // checked) goes before anything runs under this session, and start() checks it afresh (#35)
+    const startSignedIn = async (details: string) => {
+        await engine.stop();
+        await runtime.eventsManager.startSubscriptions();
+        stateDb.logActivity({ action: 'auth', localRelPath: '/', details });
+        sendDesktopNotification({
+            title: 'Proton Drive Connected',
+            body: 'Successfully signed in and started two-way folder sync.',
+            enabled: stateDb.getSettings().notificationsEnabled,
+        });
+        await engine.start({ backgroundInitialReconcile: true });
+        void refreshAccountInfo(true);
+        void fetchRemotePathItems('/my-files').catch(() => {});
+        ensureSystemTrayIndicator();
+    };
+
+    // A sign-in made by `proton_drive auth login`, in a process of its own, saved a session this daemon doesn't have:
+    // read in when the CLI asks (POST /auth/reload on the control socket), the daemon then syncs as after a restart
+    const reloadSession = sessionReloader({
+        auth: runtime.auth,
+        sessionId: () => runtime.credentials.uid,
+        startSignedIn: () => startSignedIn('Signed in to Proton Drive from the command line'),
+    });
+
     // Sign in and out: called only through the control socket (POST /auth/login, /auth/logout), never from the TCP API
     const signIn = async () => {
         let signInUrlResolver: ((url: string) => void) | null = null;
@@ -291,26 +321,7 @@ export async function startSyncDaemon(options: {
                 });
                 signInUrlResolver?.(signInUrl);
             })
-            .then(async () => {
-                // Signed in, maybe to another account than the engine knew: what it knew of the last one (its root, that
-                // it was checked) goes before anything runs under this session, and start() checks it afresh (#35)
-                await engine.stop();
-                await runtime.eventsManager.startSubscriptions();
-                stateDb.logActivity({
-                    action: 'auth',
-                    localRelPath: '/',
-                    details: 'Signed in to Proton Drive via web authentication',
-                });
-                sendDesktopNotification({
-                    title: 'Proton Drive Connected',
-                    body: 'Successfully signed in and started two-way folder sync.',
-                    enabled: stateDb.getSettings().notificationsEnabled,
-                });
-                await engine.start({ backgroundInitialReconcile: true });
-                void refreshAccountInfo(true);
-                void fetchRemotePathItems('/my-files').catch(() => {});
-                ensureSystemTrayIndicator();
-            })
+            .then(() => startSignedIn('Signed in to Proton Drive via web authentication'))
             .catch((err: unknown) => {
                 runtime.logger.error('Web authentication failed', err);
             });
@@ -422,7 +433,7 @@ export async function startSyncDaemon(options: {
                     } else if (runtime.auth.isLoggedIn()) {
                         void refreshAccountInfo();
                     }
-                    const systemd = await getSystemdServiceStatus();
+                    const systemd = await systemdStatus();
                     return Response.json({
                         ...engine.getStatus(),
                         vfs: drive.status(),
@@ -553,6 +564,7 @@ export async function startSyncDaemon(options: {
                 stateDb,
                 signIn,
                 signOut,
+                reloadSession,
                 makeRemoteFolder,
                 share: createShareService({
                     sdk: runtime.sdk,

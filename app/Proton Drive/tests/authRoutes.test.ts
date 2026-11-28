@@ -40,6 +40,10 @@ function setup(withAuth = true) {
                           logout: async () => {
                               calls.push('logout');
                           },
+                          reloadSession: async () => {
+                              calls.push('reload');
+                              return { loggedIn: true };
+                          },
                       }
                     : {}),
             });
@@ -99,5 +103,22 @@ describe('Signing in and out only over the control socket (#32)', () => {
         const bare = setup(false);
         await bare.start();
         expect((await bare.socket('/auth/login')).status).toBe(404);
+        expect((await bare.socket('/auth/reload')).status).toBe(404);
+    });
+
+    // A sign-in made by `proton_drive auth login` saved a session the running daemon didn't have: it reads it in
+    test('the socket has the daemon read the saved session again', async () => {
+        const s = setup();
+        await s.start();
+        expect((await s.socket('/auth/reload', 'GET')).status).toBe(405);
+        expect(await s.socket('/auth/reload')).toEqual({ status: 200, json: { ok: true, loggedIn: true } });
+        expect(s.calls).toEqual(['reload']);
+    });
+
+    test('TCP refuses reading the session again', async () => {
+        const s = setup();
+        await s.start();
+        expect((await s.tcp('/api/auth/reload')).status).toBe(403);
+        expect(s.calls).toEqual([]);
     });
 });

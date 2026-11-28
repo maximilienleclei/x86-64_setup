@@ -28,6 +28,7 @@ import { APP_PACKAGE_VERSION } from '../version';
 import { runHoldCommand } from './holdCommands';
 import { openDoc } from './openDoc';
 import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand } from './availabilityCommands';
+import { tellDaemonSignedIn } from './daemonSession';
 import { controlSocketDirProblem, daemonRunning, MOVING_FILES_MESSAGE, pendingMoveMarker, syncPassError } from './daemonProbe';
 import { defaultControlSocketPath } from '../daemon/controlServer';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
@@ -435,6 +436,17 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
                         : 'Authentication successful! Session saved to OS secret store.',
                 );
                 if (saved) console.log(describeSessionLocation(saved));
+                // A daemon already running has no session, or the one before: it reads this one in and syncs with it
+                const told = await tellDaemonSignedIn(defaultControlSocketPath());
+                if (told.told) {
+                    console.log(
+                        told.loggedIn
+                            ? 'The running daemon now uses this session.'
+                            : "The running daemon couldn't read this session: restart it (proton_drive daemon).",
+                    );
+                } else if (told.reason !== 'not-running') {
+                    console.error(`Could not tell the running daemon about this sign-in (${told.reason}): restart it to use it.`);
+                }
                 return;
             }
             if (sub === 'logout') {

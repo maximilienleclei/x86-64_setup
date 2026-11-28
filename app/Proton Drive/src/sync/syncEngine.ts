@@ -31,6 +31,7 @@ import {
     uploadLocalFileToDrive,
 } from '../sdk/fileOps';
 import { getClaimedSize, getName, quotedName, remoteNameProblem, syncableName } from '../sdk/node';
+import { cachedFor } from './cachedFor';
 import { AvailabilityPolicy, type ItemAvailability } from './availability';
 import { DownloadWatch } from './downloadWatch';
 import { problemWithBlockedApps } from './settingsRules';
@@ -120,6 +121,9 @@ const NEW_DOWNLOAD_CONCURRENCY = 6;
 // Meta key, set at a stop that left nothing half done (recordCleanStop), and taken at the next start: that start then
 // catches up without walking everything (see fastStart). Never there after a crash, as each start takes it away.
 const CLEAN_STOP = 'cleanStop';
+// How stale the status's counts over all the records (files, folders, bytes, conflicts, errors, cut-short files) may be:
+// they are counted at most this often, as the tray asks for the status every 2 s and each count reads every record
+export const STATUS_STATS_MAX_AGE_MS = 5000;
 // How many listings of a folder's subfolders are fetched ahead at once, while the pass is busy with the folder's files and
 // the subfolders before them: each costs round trips, and a tree of many small folders (a show's episodes, a game) otherwise waits on one
 // after another. Fetching is all it does: each listing is recorded and acted on when the pass reaches its folder.
@@ -480,6 +484,7 @@ export class ProtonDriveSyncEngine {
     // Moved on at every stop and start: a root lookup begun before one never fills the cache, nor checks the account,
     // after it (a sign-out and a sign-in to another account may lie between)
     private accountGeneration = 0;
+    private readonly summaryStats = cachedFor(STATUS_STATS_MAX_AGE_MS, () => this.stateDb.getSummaryStats());
     private filesGoneError: string | null = null; // the lastError the hold set, which ending it clears
     private missingKnown: { hold: object; at: number; missing: MissingItems } | null = null; // see stillMissing
     // Missing items the user said were deleted on purpose, for the next sync pass to take for deletes
@@ -757,7 +762,7 @@ export class ProtonDriveSyncEngine {
     getStatus() {
         const filesMissing = this.filesMissing(); // first: it can end the hold
         const settings = this.stateDb.getSettings();
-        const stats = this.stateDb.getSummaryStats();
+        const stats = this.summaryStats(); // up to STATUS_STATS_MAX_AGE_MS stale
         const loggedIn = this.auth.isLoggedIn();
         return {
             state: !loggedIn
@@ -859,6 +864,9 @@ export class ProtonDriveSyncEngine {
         await this.sweepHydrateStaging();
         this.reconcilePasses = 0;
         this.onlineOnlyCrawlDue = true;
+        if (this.stopped) {
+            return; // Stopped meanwhile: nothing more starts, and the database may be closed by now
+        }
 
         if (!this.auth.isLoggedIn()) {
             this.state = 'unauthenticated';

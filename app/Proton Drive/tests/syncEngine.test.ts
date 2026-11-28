@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { appendFileSync, lstatSync, utimesSync, writeFileSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -40,6 +40,7 @@ import {
     LOCAL_RESERVE_BYTES,
     missingPlace,
     ProtonDriveSyncEngine,
+    STATUS_STATS_MAX_AGE_MS,
 } from '../src/sync/syncEngine';
 import { LAYOUT_MOVING } from '../src/sync/layoutMigration';
 import { RemoteOpsJournal } from '../src/sync/remoteOps';
@@ -52,6 +53,24 @@ import { roomyDisk, uploadAtOnce } from './helpers/engineOptions';
 
 // What an engine can be given beyond its SDK, events, auth, database and logger
 type EngineOptions = NonNullable<ConstructorParameters<typeof ProtonDriveSyncEngine>[5]>;
+
+// Every engine a test starts is stopped before the test's database closes and its folder goes, so no watcher of it
+// outlives them (its events would read a closed database). A test that stops its engine itself is not affected.
+const startedEngines = new Set<ProtonDriveSyncEngine>();
+const unwrappedStart = ProtonDriveSyncEngine.prototype.start;
+ProtonDriveSyncEngine.prototype.start = function (this: ProtonDriveSyncEngine, ...args: Parameters<ProtonDriveSyncEngine['start']>) {
+    startedEngines.add(this);
+    return unwrappedStart.apply(this, args);
+};
+afterAll(() => {
+    ProtonDriveSyncEngine.prototype.start = unwrappedStart;
+});
+async function stopStartedEngines(): Promise<void> {
+    for (const engine of startedEngines) {
+        await engine.stop();
+    }
+    startedEngines.clear();
+}
 
 describe('Proton Drive Ubuntu Sync Suite', () => {
     let tempDir: string;
@@ -67,6 +86,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     afterEach(async () => {
+        await stopStartedEngines();
         stateDb.close();
         await rm(tempDir, { recursive: true, force: true });
     });
@@ -298,6 +318,76 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         expect(welcomeExistsAfterDelete).toBe(false);
 
         await engine.stop();
+    });
+
+    // A daemon started signed out, given a session later (read in once `proton_drive auth login` saved it): stopped
+    // and started again as after a sign-in, its engine syncs as after a restart
+    test('an engine started signed out syncs once started again with a session', async () => {
+        const drive = makeMockDrive();
+        drive.add('Cloud.txt', 'from the cloud');
+        let signedIn = false;
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => signedIn }, stateDb, drive.logger, uploadAtOnce);
+        await engine.start();
+        expect(engine.getStatus().state).toBe('unauthenticated');
+        signedIn = true;
+        await engine.stop();
+        await engine.start();
+        expect(engine.getStatus().state).toBe('idle');
+        expect(engine.getStatus().lastSyncAt).not.toBeNull();
+        expect(engine.remoteIndex.getByPath('Cloud.txt')).not.toBeNull(); // Proton Drive was listed
+    });
+
+    // The status is asked for every 2 s by the tray: its counts over all the records are worked out at most every
+    // STATUS_STATS_MAX_AGE_MS, so a big sync isn't slowed by them nor the status by a big sync
+    test('the status counts the records at most every few seconds', () => {
+        const drive = makeMockDrive();
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+        const counted = spyOn(stateDb, 'getSummaryStats');
+        const start = Date.now();
+        try {
+            setSystemTime(new Date(start));
+            expect(engine.getStatus().stats.totalFiles).toBe(0);
+            stateDb.upsertItem({ localRelPath: 'a.txt', nodeUid: 'n1', parentNodeUid: null, type: 'file', localSha1: null, remoteSha1: null, localMtimeMs: 0, remoteMtimeMs: 0, size: 3, syncStatus: 'synced', lastError: null });
+            setSystemTime(new Date(start + STATUS_STATS_MAX_AGE_MS - 1));
+            expect(engine.getStatus().stats.totalFiles).toBe(0); // seconds stale at most
+            expect(counted).toHaveBeenCalledTimes(1);
+            setSystemTime(new Date(start + STATUS_STATS_MAX_AGE_MS));
+            expect(engine.getStatus().stats).toMatchObject({ totalFiles: 1, totalBytes: 3 });
+            expect(counted).toHaveBeenCalledTimes(2);
+        } finally {
+            setSystemTime();
+            counted.mockRestore();
+        }
+    });
+
+    // An engine stopped while its start is still under way never starts its watcher afterwards: its changes would be
+    // handled by an engine that was told to stop, reading a database its owner may have closed
+    test('a stop while the start is under way leaves the watcher off', async () => {
+        const drive = makeMockDrive();
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+        const root = stateDb.getSettings().syncDir;
+        await mkdir(root, { recursive: true });
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const realReaddir = fsPromises.readdir;
+        const spy = spyOn(fsPromises, 'readdir').mockImplementation((async (p: any, o: any) => {
+            if (p === root) await gate; // the start's look for staging files left behind
+            return realReaddir(p, o);
+        }) as any);
+        try {
+            const starting = engine.start();
+            await engine.stop();
+            release();
+            await starting;
+        } finally {
+            spy.mockRestore();
+        }
+        const handled: string[] = [];
+        spyOn(engine as any, 'handleLocalFileChange').mockImplementation(async (rel: any) => void handled.push(rel));
+        await writeFile(path.join(root, 'after-stop.txt'), 'x');
+        await new Promise((r) => setTimeout(r, 700));
+        expect(handled).toEqual([]);
+        expect((engine as any).watcher.running).toBe(false);
     });
 
     // #45: once every recorded top-level item is gone from the folder, that reads as the files missing, never as

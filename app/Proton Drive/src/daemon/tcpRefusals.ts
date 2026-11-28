@@ -6,6 +6,7 @@
 export const REFUSED_ON_TCP: ReadonlyMap<string, string> = new Map([
     ['/api/auth/login', 'Sign in and out from the Proton Drive app'],
     ['/api/auth/logout', 'Sign in and out from the Proton Drive app'],
+    ['/api/auth/reload', 'Sign in and out from the Proton Drive app'],
     ['/api/conflicts/resolve', 'Resolve conflicts from the Proton Drive app'],
     ['/api/settings', 'Change settings from the Proton Drive app'],
     ['/api/remote/mkdir', 'Create folders from the Proton Drive app'],

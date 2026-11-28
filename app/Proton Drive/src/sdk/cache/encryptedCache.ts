@@ -8,8 +8,6 @@ import { SQLiteCache } from './sqliteCache';
  * matching `Proton.Sdk.Caching.EncryptedCacheRepository` in the C# SDK.
  */
 export class EncryptedSQLiteCache extends SQLiteCache {
-    private encryptionKeyMaterialPromise?: Promise<Buffer>;
-
     constructor(
         cacheFile: string,
         private readonly getEncryptionPassword: () => Promise<string>,
@@ -34,19 +32,14 @@ export class EncryptedSQLiteCache extends SQLiteCache {
         }
     }
 
+    // Asked for at each use, never kept: the credentials' cache password changes when another session is read in (one
+    // saved by `proton_drive auth login` in another process), and what is cached from then on must be under that one
     private async getEncryptionKeyMaterial(): Promise<Buffer> {
-        if (!this.encryptionKeyMaterialPromise) {
-            this.encryptionKeyMaterialPromise = (async () => {
-                try {
-                    const keyMaterial = Buffer.from(await this.getEncryptionPassword(), 'base64');
-                    return keyMaterial;
-                } catch (error: unknown) {
-                    this.logger.error(`Failed to get encryption key material`, error);
-                    this.encryptionKeyMaterialPromise = undefined;
-                    throw error;
-                }
-            })();
+        try {
+            return Buffer.from(await this.getEncryptionPassword(), 'base64');
+        } catch (error: unknown) {
+            this.logger.error(`Failed to get encryption key material`, error);
+            throw error;
         }
-        return this.encryptionKeyMaterialPromise;
     }
 }

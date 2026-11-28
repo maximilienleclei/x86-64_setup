@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Choose files — Proton Drive
+Comment=Choose which Proton Drive files are on this computer
+Icon=protondrive
+Exec=/usr/share/proton_drive/choose_files.py
+Terminal=false
+NoDisplay=true
+StartupWMClass=proton_drive-choose-files

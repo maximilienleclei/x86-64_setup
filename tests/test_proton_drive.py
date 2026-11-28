@@ -69,6 +69,16 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("'python-pyqt6'", recipe)
         for gone in ("protondrive-gui", "protondrive-vfs", "cargo", "fuse3"):
             self.assertNotIn(gone, recipe)
+        # Choose files' hidden desktop entry, under the name its window gives (KDE's icon and name for it, and the
+        # desktop portal's registration of it)
+        chooser = (_ROOT / "app/Proton Drive/linux/chooser/choose_files.py").read_text()
+        self.assertIn('DESKTOP_FILE_NAME = "proton_drive-choose-files"', chooser)
+        self.assertIn(
+            "install -Dm644 linux/chooser/proton_drive-choose-files.desktop"
+            ' "$pkgdir/usr/share/applications/proton_drive-choose-files.desktop"',
+            recipe,
+        )
+        self.assertTrue((_ROOT / "app/Proton Drive/linux/chooser/proton_drive-choose-files.desktop").is_file())
         # The daemon is a Bun executable, broken by strip.
         self.assertIn("'!strip'", recipe)
         # It takes the place of the client it came from

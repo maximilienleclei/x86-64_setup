@@ -30,6 +30,9 @@ STATES = (HIDDEN, PARTLY, ONLINE, SOME, HERE)
 NOT_ASKED, LOADING, FAILED, LISTED = "not-asked", "loading", "failed", "listed"
 
 TITLE = "Choose files — Proton Drive"
+# The window's desktop entry (proton_drive-choose-files.desktop, hidden, installed beside it): KDE shows the window with
+# its icon and name, and Qt registers the app with the desktop portal by it
+DESKTOP_FILE_NAME = "proton_drive-choose-files"
 
 
 def child_path(parent: str, name: str) -> str:
@@ -709,7 +712,7 @@ def main(argv=None):
         return 0  # already open
     app = QApplication(argv)
     app.setApplicationName("Choose files")
-    app.setDesktopFileName("protondrive")
+    app.setDesktopFileName(DESKTOP_FILE_NAME)
     window = ChooseFilesWindow(ControlClient(os.environ.get("PROTONDRIVE_CONTROL_SOCKET") or None))
     window.show()
     code = app.exec()
