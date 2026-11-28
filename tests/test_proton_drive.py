@@ -74,6 +74,9 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("const LISTING_PREFETCH_CONCURRENCY = 16;", patch_text)
         # A full pass every 30 minutes, not 2: changes come through the watcher and Proton's events between
         self.assertIn("map.get('reconcileIntervalSec') || 1800", patch_text)
+        # After a clean stop, a start catches up without walking everything; a crash leaves no marker
+        self.assertIn("const CLEAN_STOP = 'cleanStop';", patch_text)
+        self.assertIn("engine.recordCleanStop()", patch_text)
 
     def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
         with fake_build() as build:

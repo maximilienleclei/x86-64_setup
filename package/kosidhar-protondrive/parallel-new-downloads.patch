@@ -1,8 +1,38 @@
+diff --git a/src/daemon/daemonServer.ts b/src/daemon/daemonServer.ts
+index 1897252..033df5c 100644
+--- a/src/daemon/daemonServer.ts
++++ b/src/daemon/daemonServer.ts
+@@ -366,6 +366,8 @@ export async function startSyncDaemon(options: {
+         // A file being uploaded once written gets a few seconds to finish; the shutdown never waits longer
+         if (!(await engine.waitForRunningLooks(SHUTDOWN_LOOK_WAIT_MS))) {
+             runtime.logger.warn('Shutting down with an upload of a file still under way; it uploads again at the next start');
++        } else if (engine.recordCleanStop()) {
++            runtime.logger.info('Stopped with nothing half done: the next start catches up without walking everything');
+         }
+         stateDb.close();
+         await runtime.dispose();
+diff --git a/src/sdk/events/manager.ts b/src/sdk/events/manager.ts
+index a8e67bf..50fbc69 100644
+--- a/src/sdk/events/manager.ts
++++ b/src/sdk/events/manager.ts
+@@ -51,6 +51,12 @@ export class Manager {
+         return manager;
+     }
+ 
++    // Whether a latest event id is kept for a scope: events subscribed to it then resume from there, so what changed
++    // meanwhile still comes (see the engine's fastStart)
++    async hasCursor(scopeId: string): Promise<boolean> {
++        return (await this.provider.getLatestEventId(scopeId)) !== null;
++    }
++
+     async startSubscriptions() {
+         if (this.provider.canListenForEvents()) {
+             await this.subscribeCoreEvents();
 diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
-index 0c49aac..9f89ac9 100644
+index 0c49aac..c8e473f 100644
 --- a/src/sync/syncEngine.ts
 +++ b/src/sync/syncEngine.ts
-@@ -110,6 +110,14 @@ const SETTLE_QUIET_MS = 2000;
+@@ -110,6 +110,17 @@ const SETTLE_QUIET_MS = 2000;
  // How many local changes are handled at once: enough to keep uploads going, few enough that a large folder copied in
  // doesn't start thousands of hashes and uploads together (#90)
  const LOCAL_CHANGE_CONCURRENCY = 6;
@@ -10,6 +40,9 @@ index 0c49aac..9f89ac9 100644
 +// a copy nor a record of. Each costs a round trip or more before its first byte, so one at a time leaves the connection
 +// idle on folders of many small files (a game, a first sync). Everything else in a folder stays one at a time.
 +const NEW_DOWNLOAD_CONCURRENCY = 6;
++// Meta key, set at a stop that left nothing half done (recordCleanStop), and taken at the next start: that start then
++// catches up without walking everything (see fastStart). Never there after a crash, as each start takes it away.
++const CLEAN_STOP = 'cleanStop';
 +// How many listings of a folder's subfolders are fetched ahead at once, while the pass is busy with the folder's files and
 +// the subfolders before them: each costs round trips, and a tree of many small folders (a show's episodes, a game) otherwise waits on one
 +// after another. Fetching is all it does: each listing is recorded and acted on when the pass reaches its folder.
@@ -17,7 +50,7 @@ index 0c49aac..9f89ac9 100644
  const SETTLE_MAX_QUIET_MS = 16_000;
  // A file that never stops changing (a log, say) uploads anyway after this long, and then at most this often
  const SETTLE_MAX_WAIT_MS = 2 * 60_000;
-@@ -359,6 +367,11 @@ export class ProtonDriveSyncEngine {
+@@ -359,6 +370,11 @@ export class ProtonDriveSyncEngine {
      private roomRefusalLoggedAt: number | null = null;
      // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
      private readonly localChangeSlots: Slots;
@@ -29,7 +62,17 @@ index 0c49aac..9f89ac9 100644
      private readonly localWaiting = new Map<string, Promise<void>>();
      // Stopped: changes still waiting for their turn do nothing when it comes
      private stopped = false;
-@@ -479,6 +492,10 @@ export class ProtonDriveSyncEngine {
+@@ -370,6 +386,9 @@ export class ProtonDriveSyncEngine {
+     // inFlight counts what started before, which the move waits for
+     private held = false;
+     private inFlight = 0;
++    // Everything known acted on: since a pass got through everything, or a fast start (see fastStart), nothing failed
++    // (an item, a cloud change being handled). What a clean stop is recorded by (recordCleanStop)
++    private consistent = false;
+     // The move marker last found set (see holding), so that it is logged once
+     private markerSeen: string | null = null;
+     // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
+@@ -479,6 +498,10 @@ export class ProtonDriveSyncEngine {
              askWithActions?: typeof sendActionNotification;
              // How many local changes are handled at once (LOCAL_CHANGE_CONCURRENCY; for tests)
              localChangeConcurrency?: number;
@@ -40,7 +83,7 @@ index 0c49aac..9f89ac9 100644
              // For tests: when the coalesced state changes go out (see StateEvents)
              stateEventSchedule?: (run: () => void, delayMs: number) => () => void;
              // For tests: how long what is missing while held is taken as known (FILES_MISSING_CACHE_MS; see stillMissing)
-@@ -509,6 +526,9 @@ export class ProtonDriveSyncEngine {
+@@ -509,6 +532,9 @@ export class ProtonDriveSyncEngine {
          this.index.onFoldersRemoved = (uids) => this.docs.removeInFolders(uids); // #436
          this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
          this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
@@ -50,7 +93,151 @@ index 0c49aac..9f89ac9 100644
          this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
          const changed = (relPath: string, subtree: boolean) =>
              subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
-@@ -8374,10 +8394,15 @@ export class ProtonDriveSyncEngine {
+@@ -721,6 +747,10 @@ export class ProtonDriveSyncEngine {
+     }
+ 
+     private async startNow(options: { backgroundInitialReconcile?: boolean }): Promise<void> {
++        // Taken at once: a crash from here on leaves none, and the next start walks everything
++        const cleanStop = this.stateDb.getMeta(CLEAN_STOP) !== null;
++        this.stateDb.deleteMeta(CLEAN_STOP);
++        this.consistent = false;
+         this.resumeIfPauseEnded();
+         this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
+         const settings = this.stateDb.getSettings();
+@@ -779,6 +809,9 @@ export class ProtonDriveSyncEngine {
+             this.state = 'error';
+             this.lastError = this.accountMismatch!.message;
+         } else if (!settings.paused) {
++            if (cleanStop && root !== null && (await this.fastStart(root))) {
++                return;
++            }
+             if (options.backgroundInitialReconcile) {
+                 void this.reconcileNow();
+             } else {
+@@ -789,6 +822,100 @@ export class ProtonDriveSyncEngine {
+         }
+     }
+ 
++    // After a clean stop (recordCleanStop), catching up as Dropbox does rather than walking everything: Proton Drive's
++    // changes since the stop come from its events, resumed from where they were (each scope's latest event id, kept on
++    // disk), and this computer's from a look at the records, one stat each. Only when nothing is in doubt: the account
++    // checked online, the plain layout (the virtual one sends drive changes between listings, #235), nothing missing,
++    // held or waiting, and an event id kept for the drive. A file missing or a folder new here sends it to the pass
++    // (their handling is the pass's), as does anything else it can't tell; edited and new files go as the watcher's do.
++    // Events that report changes missed (TreeRefresh, FastForward) start a pass as ever, and the pass on the timer comes
++    // as ever. Whether it caught up (false: the caller walks everything).
++    private async fastStart(root: NodeEntity): Promise<boolean> {
++        const scope = (root as { treeEventScopeId?: string }).treeEventScopeId;
++        if (
++            !scope ||
++            readDriveLayout(this.stateDb) !== 'plain' ||
++            this.filesGone(true) ||
++            this.journal.hasPending() ||
++            this.stateDb.getMeta(PIN_ROOT_ON_FIRST_SYNC) === '1' ||
++            !(await this.eventsManager.hasCursor?.(scope))
++        ) {
++            return false;
++        }
++        const changed = await this.changedSinceStop();
++        if (changed === null) {
++            return false;
++        }
++        await this.eventsManager.subscribeDriveScope(scope);
++        this.index.setRoot(root.uid);
++        this.consistent = true;
++        this.state = 'idle';
++        this.logger.info(`Started from where it stopped: ${changed.length} file(s) changed here meanwhile`);
++        for (const relPath of changed) {
++            void this.handleLocalFileChange(relPath);
++        }
++        return true;
++    }
++
++    // The files changed or new here since the stop, as the watcher would have reported them, from the records and a
++    // stat of each (no listing of Proton Drive). Null when something else changed (a recorded item gone, a new folder,
++    // one turned into the other) or can't be told: the pass deals with it.
++    private async changedSinceStop(): Promise<string[] | null> {
++        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
++        const recorded = new Map(this.stateDb.getAllItems().map((item) => [item.localRelPath, item]));
++        const changed: string[] = [];
++        for (const [relPath, record] of recorded) {
++            if (matchesIgnorePatterns(relPath, ignorePatterns) || this.policy.hiddenBy(relPath) !== null) {
++                continue;
++            }
++            const st = await lstat(this.localPath(relPath)).catch(() => null);
++            if (!st || st.isSymbolicLink() || st.isDirectory() !== (record.type === 'folder')) {
++                return null;
++            }
++            if (st.isFile() && changedSinceRecord(st, record)) {
++                changed.push(relPath);
++            }
++        }
++        const walk = async (dirRel: string): Promise<boolean> => {
++            const entries = await readdir(this.localPath(dirRel), { withFileTypes: true }).catch(() => null);
++            if (entries === null) {
++                return false;
++            }
++            for (const entry of entries) {
++                const relPath = dirRel ? `${dirRel}/${entry.name}` : entry.name;
++                if (
++                    isEngineTempName(entry.name) ||
++                    entry.isSymbolicLink() ||
++                    matchesIgnorePatterns(relPath, ignorePatterns) ||
++                    this.policy.hiddenBy(relPath) !== null
++                ) {
++                    continue;
++                }
++                if (entry.isDirectory()) {
++                    if (!recorded.has(relPath) || !(await walk(relPath))) {
++                        return false; // A folder new here: the pass makes it in Proton Drive
++                    }
++                } else if (entry.isFile() && !recorded.has(relPath)) {
++                    changed.push(relPath);
++                }
++            }
++            return true;
++        };
++        return (await walk('')) ? changed : null;
++    }
++
++    // At a shutdown, once the engine is stopped and the uploads under way are done (waitForRunningLooks): records a
++    // clean stop when nothing is half done (no pass, change, look, download or drive change running, nothing failing,
++    // everything known acted on), so the next start catches up without walking everything (fastStart). Whether it did.
++    recordCleanStop(): boolean {
++        const clean =
++            this.consistent && this.idleForMove() && this.failingItems.size === 0 && !this.journal.hasPending();
++        if (clean) {
++            this.stateDb.setMeta(CLEAN_STOP, String(Date.now()));
++        }
++        return clean;
++    }
++
+     async stop(): Promise<void> {
+         this.stopped = true;
+         this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
+@@ -1489,6 +1616,7 @@ export class ProtonDriveSyncEngine {
+             }
+ 
+             this.lastSyncAt = Date.now();
++            this.consistent = failed.length === 0;
+             if (failed.length > 0) {
+                 // Everything else synced; these are tried again at the next pass
+                 const first = failed[0]!;
+@@ -3569,7 +3697,12 @@ export class ProtonDriveSyncEngine {
+         if (this.filesGone()) {
+             return; // The pass once the files are back catches up
+         }
+-        await this.tracked(() => this.handleRemoteDriveEventNow(event));
++        try {
++            await this.tracked(() => this.handleRemoteDriveEventNow(event));
++        } catch (error: unknown) {
++            this.consistent = false; // Its event id is kept already: only a pass picks this change up now
++            throw error;
++        }
+     }
+ 
+     private async handleRemoteDriveEventNow(event: DriveEvent): Promise<void> {
+@@ -8374,10 +8507,15 @@ export class ProtonDriveSyncEngine {
      // again once it is in: a rename or move through the drive meanwhile changed only where this computer has the folder
      // (none reached Proton Drive while the listing was out), so the listing is still the folder's own, recorded at its
      // new path; one deleted or hidden meanwhile is not recorded.
@@ -66,7 +253,7 @@ index 0c49aac..9f89ac9 100644
      ): Promise<boolean> {
          const { unsupportedIn, replayFirst = false } = opts;
          if (replayFirst) {
-@@ -8392,7 +8417,7 @@ export class ProtonDriveSyncEngine {
+@@ -8392,7 +8530,7 @@ export class ProtonDriveSyncEngine {
          }
          let children: NodeEntity[];
          try {
@@ -75,7 +262,7 @@ index 0c49aac..9f89ac9 100644
          } catch (error: unknown) {
              this.logger.warn(`Could not list ${relPath} for the remote index: ${error}`);
              return false;
-@@ -8414,11 +8439,23 @@ export class ProtonDriveSyncEngine {
+@@ -8414,11 +8552,23 @@ export class ProtonDriveSyncEngine {
          if (unsupportedIn && children.some((child) => entryFromNode(child, relPath) === null)) {
              unsupportedIn.add(relPath);
          }
@@ -100,7 +287,7 @@ index 0c49aac..9f89ac9 100644
              }
          }
          return complete;
-@@ -8434,6 +8471,8 @@ export class ProtonDriveSyncEngine {
+@@ -8434,6 +8584,8 @@ export class ProtonDriveSyncEngine {
          since: number,
          onlineOnly: OnlineOnlyFolder[],
          failed: SyncFailure[] = [],
@@ -109,7 +296,7 @@ index 0c49aac..9f89ac9 100644
      ): Promise<void> {
          const liveSettings = this.stateDb.getSettings();
          if (liveSettings.paused) {
-@@ -8451,7 +8490,7 @@ export class ProtonDriveSyncEngine {
+@@ -8451,7 +8603,7 @@ export class ProtonDriveSyncEngine {
          await mkdir(localDirFullPath, { recursive: true });
  
          this.currentAction = `Listing /my-files/${prefix || ''}`;
@@ -118,7 +305,7 @@ index 0c49aac..9f89ac9 100644
          // Record the whole listing (ignored children too) before any child is reconciled
          this.recordListing(folderNode, prefix, remoteChildren);
          const freshSettings = this.stateDb.getSettings();
-@@ -8471,6 +8510,34 @@ export class ProtonDriveSyncEngine {
+@@ -8471,6 +8623,34 @@ export class ProtonDriveSyncEngine {
          }
  
          const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
@@ -153,7 +340,7 @@ index 0c49aac..9f89ac9 100644
          const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
          for (const entry of localEntries) {
              const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-@@ -8548,10 +8615,13 @@ export class ProtonDriveSyncEngine {
+@@ -8548,10 +8728,13 @@ export class ProtonDriveSyncEngine {
          }
  
          const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
@@ -167,7 +354,7 @@ index 0c49aac..9f89ac9 100644
                  return;
              }
              const relPath = prefix ? `${prefix}/${name}` : name;
-@@ -8580,6 +8650,23 @@ export class ProtonDriveSyncEngine {
+@@ -8580,6 +8763,23 @@ export class ProtonDriveSyncEngine {
              const localChild = localChildByName.get(name);
              const dbRecord = dbChildByName.get(name);
  
@@ -191,7 +378,7 @@ index 0c49aac..9f89ac9 100644
              try {
                  await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
              } catch (error: unknown) {
-@@ -8606,6 +8693,8 @@ export class ProtonDriveSyncEngine {
+@@ -8606,6 +8806,8 @@ export class ProtonDriveSyncEngine {
              }
          }
  
@@ -200,7 +387,7 @@ index 0c49aac..9f89ac9 100644
          for (const sub of subFoldersToRecurse) {
              const nextSettings = this.stateDb.getSettings();
              if (nextSettings.paused) {
-@@ -8621,7 +8710,16 @@ export class ProtonDriveSyncEngine {
+@@ -8621,7 +8823,16 @@ export class ProtonDriveSyncEngine {
                  continue;
              }
              try {
@@ -218,6 +405,14 @@ index 0c49aac..9f89ac9 100644
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
+@@ -8640,6 +8851,7 @@ export class ProtonDriveSyncEngine {
+     // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
+     // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
+     private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
++        this.consistent = false;
+         if (isTransient(error) && !permanentRefusal(error) && !unmappedApiCode(error)) {
+             throw error;
+         }
 diff --git a/src/sync/syncStateDb.ts b/src/sync/syncStateDb.ts
 index 1b22400..839faa6 100644
 --- a/src/sync/syncStateDb.ts
@@ -232,7 +427,7 @@ index 1b22400..839faa6 100644
              pausedUntil: storedTime(map.get('pausedUntil')),
              ignorePatterns,
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
-index 97504d0..55a756c 100644
+index 97504d0..18f669b 100644
 --- a/tests/syncEngine.test.ts
 +++ b/tests/syncEngine.test.ts
 @@ -1100,12 +1100,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
@@ -281,7 +476,7 @@ index 97504d0..55a756c 100644
          test('a folder renamed through the drive while its own listing is on its way is recorded at its new path, with what is in it', async () => {
              const d = setup();
              d.add('A/a.txt', 'a');
-@@ -17525,6 +17550,234 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17525,6 +17550,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          });
      });
  
@@ -513,10 +708,139 @@ index 97504d0..55a756c 100644
 +        });
 +    });
 +
++    describe('after a clean stop, a start catches up without walking everything', () => {
++        // A drive synced once, then stopped; `cursor`: whether a latest event id is kept for its events
++        const syncedThenStopped = async (opts: { clean?: boolean; cursor?: boolean } = {}) => {
++            const d = makeMockDrive();
++            (d.eventsManager as any).hasCursor = async () => opts.cursor ?? true;
++            const make = () =>
++                new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
++                    moveToDesktopTrash: async () => false,
++                    settle: { quietMs: 0 },
++                });
++            d.add('Docs/a.txt', 'a');
++            d.add('Docs/b.txt', 'b');
++            const first = make();
++            first.availability.setPin(d.root.uid, 'pinned', false);
++            await first.start();
++            await first.stop();
++            const recorded = opts.clean === false ? false : first.recordCleanStop();
++            // Listings and uploads from here on are counted
++            const list = (d.sdk as any).iterateFolderChildren.bind(d.sdk);
++            const listed: string[] = [];
++            (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
++                listed.push(typeof parent === 'string' ? parent : parent.uid);
++                yield* list(parent);
++            };
++            d.calls.uploads.length = 0;
++            const engine = make();
++            const local = (rel: string) => path.join(engine.localRoot(), rel);
++            return { ...d, engine, local, listed, recorded };
++        };
++        const settled = async (engine: ProtonDriveSyncEngine) => {
++            for (let i = 0; i < 50 && !(engine as any).idleForMove(); i++) await Bun.sleep(5);
++        };
++
++        test('nothing changed: no listing at all, and idle', async () => {
++            const d = await syncedThenStopped();
++            expect(d.recorded).toBe(true);
++            await d.engine.start();
++            expect(d.listed).toEqual([]);
++            expect(d.engine.getStatus().state).toBe('idle');
++            expect(stateDb.getMeta('cleanStop')).toBeNull(); // taken: a crash now leaves none
++        });
++
++        test('a file edited and one added here while stopped upload, still without a listing', async () => {
++            const d = await syncedThenStopped();
++            await writeFile(d.local('Docs/a.txt'), 'a, edited while stopped');
++            await writeFile(d.local('Docs/c.txt'), 'new while stopped');
++            await d.engine.start();
++            await settled(d.engine);
++            expect(d.listed).toEqual([]);
++            expect(d.calls.uploads.sort()).toEqual(['Docs/a.txt', 'Docs/c.txt']);
++            expect(d.nodes.get(d.uid('Docs/a.txt'))?.content).toBe('a, edited while stopped');
++        });
++
++        test('after a crash (no clean stop recorded), everything is walked', async () => {
++            const d = await syncedThenStopped({ clean: false });
++            await d.engine.start();
++            expect(d.listed.length).toBeGreaterThan(0);
++        });
++
++        test('a file gone while stopped is the pass\'s to handle: everything is walked', async () => {
++            const d = await syncedThenStopped();
++            await rm(d.local('Docs/b.txt'));
++            await d.engine.start();
++            expect(d.listed.length).toBeGreaterThan(0);
++        });
++
++        test('a folder made here while stopped is the pass\'s to make: everything is walked', async () => {
++            const d = await syncedThenStopped();
++            await mkdir(d.local('New'));
++            await d.engine.start();
++            expect(d.listed.length).toBeGreaterThan(0);
++        });
++
++        test('without an event id kept for the drive, everything is walked', async () => {
++            const d = await syncedThenStopped({ cursor: false });
++            await d.engine.start();
++            expect(d.listed.length).toBeGreaterThan(0);
++        });
++
++        test('events reporting changes missed walk everything, as ever', async () => {
++            const d = await syncedThenStopped();
++            await d.engine.start();
++            expect(d.listed).toEqual([]);
++            await d.fire({ type: DriveEventType.TreeRefresh, treeEventScopeId: 'scope-main', eventId: 'evt-9' } as DriveEvent);
++            expect(d.listed.length).toBeGreaterThan(0);
++        });
++
++        test('a stop while a cloud change is being handled records no clean stop', async () => {
++            const d = makeMockDrive();
++            (d.eventsManager as any).hasCursor = async () => true;
++            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
++                moveToDesktopTrash: async () => false,
++                settle: { quietMs: 0 },
++            });
++            d.add('Docs/a.txt', 'a');
++            engine.availability.setPin(d.root.uid, 'pinned', false);
++            await engine.start();
++            let release!: () => void;
++            const gate = new Promise<void>((resolve) => (release = resolve));
++            const getNode = (d.sdk as any).getNode.bind(d.sdk);
++            (d.sdk as any).getNode = async (uid: string) => {
++                await gate;
++                return getNode(uid);
++            };
++            d.add('Docs/new.txt', 'new');
++            const handling = d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
++            await Bun.sleep(10);
++            await engine.stop();
++            expect(engine.recordCleanStop()).toBe(false); // its event id is kept already: only a walk would see it
++            release();
++            await handling.catch(() => {});
++        });
++
++        test('a pass that failed on an item records no clean stop', async () => {
++            const d = makeMockDrive();
++            (d.eventsManager as any).hasCursor = async () => true;
++            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
++                moveToDesktopTrash: async () => false,
++                settle: { quietMs: 0 },
++            });
++            d.add('Docs/a.txt', 'a');
++            d.failListing.add(d.uid('Docs'));
++            engine.availability.setPin(d.root.uid, 'pinned', false);
++            await engine.start();
++            await engine.stop();
++            expect(engine.recordCleanStop()).toBe(false);
++        });
++    });
++
      describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
          const pinning = async () => {
              stateDb.setMeta('driveLayout', 'virtual');
-@@ -17533,6 +17786,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17533,6 +17915,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                  backingDir: path.join(tempDir, 'files'),
                  moveToDesktopTrash: async () => false,
                  settle: { quietMs: 0 },

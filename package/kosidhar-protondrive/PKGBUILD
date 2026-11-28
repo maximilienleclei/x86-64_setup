@@ -1,14 +1,15 @@
 # Pinned copy of upstream's Arch recipe (packaging/linux/arch/PKGBUILD at v0.1.3), from the
 # release's prebuilt tarball, with its sync daemon rebuilt from the same tag's source with
 # parallel-new-downloads.patch (which also makes a full sync pass every 30 minutes instead of 2: between
-# them, changes come through the file watcher and Proton's events, as Dropbox's did). To move to a newer release: read its CHANGELOG.md, change pkgver
+# them, changes come through the file watcher and Proton's events, as Dropbox's did; and after a clean stop,
+# the next start catches up from Proton's events and a stat of each file rather than walking everything). To move to a newer release: read its CHANGELOG.md, change pkgver
 # and both sha256sums (the release's SHA256SUMS lists the tarball; the source archive's by
 # sha256sum), and check that the patch still applies, or drop it once upstream has it.
 # Maintainer: Gautam Chauhan <gautam@linux.local>
 
 pkgname=kosidhar-protondrive
 pkgver=0.1.3
-pkgrel=5
+pkgrel=6
 pkgdesc="Proton Drive two-way sync to a plain folder, without the FUSE virtual drive"
 arch=('x86_64')
 url="https://github.com/kosidhar/proton-drive"
@@ -22,10 +23,10 @@ makedepends=('bun')
 options=('!strip' '!debug')
 source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz"
         "proton-drive-$pkgver.tar.gz::https://github.com/kosidhar/proton-drive/archive/refs/tags/v$pkgver.tar.gz"
-        "parallel-new-downloads.patch") # 6 new files of a folder at once; listings fetched ahead, 16 at a time; a full pass every 30 min
+        "parallel-new-downloads.patch") # 6 new files of a folder at once; listings fetched ahead, 16 at a time; a full pass every 30 min; after a clean stop, a start catches up without one
 sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939'
             'd7a10a612465b500259b15c62b4584ebef902b8ea35ae2d681dcb2c45bd997ba'
-            'de006994dc3b8cde993fbc6c3b00e34012cf2242ce90ffce7dcbfc83db96078b')
+            '558ab1ee635e866428cef0ec51285c67180c140acc9f3e71afbef2f09cfd8bc9')
 
 prepare() {
   cd "proton-drive-$pkgver"
