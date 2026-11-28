@@ -69,8 +69,12 @@ class ProtonDriveTests(unittest.TestCase):
         folder = _ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE
         recipe = (folder / "PKGBUILD").read_text()
         self.assertIn('"parallel-new-downloads.patch"', recipe)
-        self.assertIn("makedepends=('bun')", recipe)
+        self.assertIn("makedepends=('bun' 'cargo')", recipe)
         self.assertIn('release/protondrive" "$pkgdir/usr/bin/protondrive"', recipe)
+        # The app is built from the patched source too: Choose folders is in it
+        self.assertIn("cargo build --frozen --release", recipe)
+        self.assertIn('native-gui/target/release/protondrive-gui" "$pkgdir/usr/bin/protondrive-gui"', recipe)
+        self.assertIn("'!lto'", recipe)
         patch_text = (folder / "parallel-new-downloads.patch").read_text()
         self.assertIn("const NEW_DOWNLOAD_CONCURRENCY = 6;", patch_text)
         self.assertIn("const LISTING_PREFETCH_CONCURRENCY = 16;", patch_text)
@@ -79,6 +83,8 @@ class ProtonDriveTests(unittest.TestCase):
         # After a clean stop, a start catches up without walking everything; a crash leaves no marker
         self.assertIn("const CLEAN_STOP = 'cleanStop';", patch_text)
         self.assertIn("engine.recordCleanStop()", patch_text)
+        self.assertIn("url.pathname === '/remote/children'", patch_text)
+        self.assertIn("pub(crate) struct ChooseFolders", patch_text)
 
     def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
         with fake_build() as build:
