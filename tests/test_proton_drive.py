@@ -72,6 +72,8 @@ class ProtonDriveTests(unittest.TestCase):
         patch_text = (folder / "parallel-new-downloads.patch").read_text()
         self.assertIn("const NEW_DOWNLOAD_CONCURRENCY = 6;", patch_text)
         self.assertIn("const LISTING_PREFETCH_CONCURRENCY = 16;", patch_text)
+        # A full pass every 30 minutes, not 2: changes come through the watcher and Proton's events between
+        self.assertIn("map.get('reconcileIntervalSec') || 1800", patch_text)
 
     def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
         with fake_build() as build:

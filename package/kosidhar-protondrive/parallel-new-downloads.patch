@@ -218,6 +218,19 @@ index 0c49aac..9f89ac9 100644
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
+diff --git a/src/sync/syncStateDb.ts b/src/sync/syncStateDb.ts
+index 1b22400..839faa6 100644
+--- a/src/sync/syncStateDb.ts
++++ b/src/sync/syncStateDb.ts
+@@ -351,7 +351,7 @@ export class SyncStateDatabase {
+             conflictStrategy,
+             notificationsEnabled: map.has('notificationsEnabled') ? map.get('notificationsEnabled') === 'true' : true,
+             startAtLogin: map.has('startAtLogin') ? map.get('startAtLogin') === 'true' : true,
+-            reconcileIntervalSec: Number(map.get('reconcileIntervalSec') || 120),
++            reconcileIntervalSec: Number(map.get('reconcileIntervalSec') || 1800),
+             paused: map.get('paused') === 'true',
+             pausedUntil: storedTime(map.get('pausedUntil')),
+             ignorePatterns,
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
 index 97504d0..55a756c 100644
 --- a/tests/syncEngine.test.ts
