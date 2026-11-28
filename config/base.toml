@@ -36,6 +36,7 @@ persisting_dirs = [
     "~/.config/proton-drive-linux",
     "~/.local/state/proton-drive-linux",
     "~/.cache/fontconfig",
+    "~/.config/gh", # GitHub CLI sign-in (gh auth login): kept, not asked again at each boot
     "~/.local/share/containers/",
     "~/.local/share/keyrings",
     "~/.local/share/kwalletd",
@@ -84,6 +85,7 @@ extra = [
     "emacs",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
     "git",
+    "github-cli", # gh: pull requests and issues on GitHub
     "iptables-nft", # Without: no firewall (fine on home network)
     "android-tools", # adb, used by scrcpy
     "kdeplasma-addons", # Weather Report widget
