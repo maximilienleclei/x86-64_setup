@@ -472,6 +472,19 @@ def setup_headscale() -> None:
         )
         if target:
             enable_unit(build_path("/etc/systemd/system"), target, unit)
+    # The unit's DynamicUser= keeps the state in /var/lib/private/headscale and
+    # needs /var/lib/headscale left to systemd (its link to it). The package's
+    # tmpfiles entry makes it a real folder, at install (pacman's hook) and at
+    # every boot, and the service then never starts ("Failed to set up special
+    # execution directory in /var/lib: File exists"): masked, and the folder
+    # the install made goes (rmdir: it is empty, the state is elsewhere).
+    tmpfiles = build_path("/etc/tmpfiles.d/headscale.conf")
+    tmpfiles.parent.mkdir(parents=True, exist_ok=True)
+    remove_path(tmpfiles)
+    tmpfiles.symlink_to("/dev/null")
+    made = build_path("/var/lib/headscale")
+    if made.is_dir() and not made.is_symlink():
+        made.rmdir()
     # Porkbun's API key, for the DNS record and the certificate (git-ignored,
     # synced by Proton Drive).
     if PORKBUN_KEY.is_file():

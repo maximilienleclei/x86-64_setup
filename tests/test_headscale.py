@@ -41,6 +41,27 @@ class HeadscaleTests(unittest.TestCase):
             hook = root / "etc/NetworkManager/dispatcher.d/90-headscale-return-route"
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
 
+    def test_state_folder_is_left_to_systemd(self) -> None:
+        with patch.object(services, "PORKBUN_KEY") as key, fake_build() as build:
+            key.is_file.return_value = False
+            # What the package's tmpfiles entry made at install (pacman's hook)
+            build.path("/var/lib/headscale").mkdir(parents=True)
+            services.setup_headscale()
+            # DynamicUser= links it to /var/lib/private/headscale itself: a real
+            # folder there and the service never starts.
+            self.assertFalse(build.path("/var/lib/headscale").exists())
+            masked = build.path("/etc/tmpfiles.d/headscale.conf")
+            self.assertEqual(str(masked.readlink()), "/dev/null")
+
+    def test_a_state_folder_with_something_in_it_stops_the_build(self) -> None:
+        with patch.object(services, "PORKBUN_KEY") as key, fake_build() as build:
+            key.is_file.return_value = False
+            build.path("/var/lib/headscale").mkdir(parents=True)
+            (build.path("/var/lib/headscale") / "db.sqlite").write_text("")
+            with self.assertRaises(OSError):
+                services.setup_headscale()
+            self.assertTrue((build.path("/var/lib/headscale") / "db.sqlite").exists())
+
     def test_packages_are_on_the_desktop_only(self) -> None:
         for package in ("headscale", "lego", "miniupnpc"):
             self.assertIn(package, load_config("desktop").packages.extra)
