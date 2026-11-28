@@ -2069,6 +2069,26 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             return drive;
         };
 
+        test('an item not listed yet (the first sync paused) is found in Proton Drive for a hide or a pin, never below a hidden folder', async () => {
+            const { engine, add } = setup();
+            add('produce/AArch64_setup/a.txt', 'a');
+            add('produce/Other/b.txt', 'b');
+            add('produce/Old/c.txt', 'c');
+            stateDb.updateSettings({ paused: true });
+            await engine.reconcileNow();
+            expect(engine.remoteIndex.getByPath('produce/AArch64_setup')).toBeNull();
+
+            expect((await engine.setAvailability('produce/AArch64_setup', 'hide')).state).toBe('hidden');
+            expect(await engine.availabilityOf('produce/AArch64_setup')).toBe('hidden');
+            const missing = await engine.setAvailability('produce/Nope', 'hide').then(() => null, (e: Error) => e.message);
+            expect(missing).toBe('Not in Proton Drive: produce/Nope');
+
+            expect((await engine.setAvailability('produce/Old', 'hide')).state).toBe('hidden');
+            const below = await engine.setAvailability('produce/Old/c.txt', 'pin').then(() => null, (e: Error) => e.message);
+            expect(below).toBe('Not in Proton Drive: produce/Old/c.txt');
+            expect(engine.remoteIndex.getByPath('produce/Old/c.txt')).toBeNull(); // nothing listed below a hidden folder
+        });
+
         test('an unknown path is rejected', async () => {
             const { engine } = setup();
             await engine.reconcileNow();

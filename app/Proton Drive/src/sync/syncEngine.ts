@@ -8566,6 +8566,7 @@ export class ProtonDriveSyncEngine {
         const asked = this.askAvailability(this.index.getByPath(relPath)?.uid);
         const pinned: { stillAsked: (() => boolean) | null } = { stillAsked: null };
         const result = await this.inAvailabilityRun(async () => {
+            await this.indexPathFromCloud(relPath);
             const entry = this.index.getByPath(relPath);
             if (!entry || isProvisional(entry.uid)) {
                 throw new Error(`Not in Proton Drive: ${relPath}`);
@@ -8724,6 +8725,61 @@ export class ProtonDriveSyncEngine {
                 return 'some';
             default:
                 return 'here';
+        }
+    }
+
+    // An item not in the index yet (a first sync paused, or not got to: Choose files shows what Proton Drive has), found
+    // by listing down from its nearest indexed folder, each listing recorded as a pass records it, so that it can be
+    // hidden, pinned, freed or unhidden. Nothing below a hidden folder is listed, as the index never holds it there; an
+    // item Proton Drive hasn't got is left out, for the caller's "Not in Proton Drive".
+    private async indexPathFromCloud(relPath: string): Promise<void> {
+        if (relPath === '' || this.index.getByPath(relPath)) {
+            return;
+        }
+        const segments = relPath.split('/');
+        if (segments.some((segment) => remoteNameProblem(segment) !== null)) {
+            return;
+        }
+        let depth = segments.length - 1;
+        let entry: RemoteIndexEntry | null = null;
+        for (; depth > 0; depth--) {
+            entry = this.index.getByPath(segments.slice(0, depth).join('/'));
+            if (entry && !isProvisional(entry.uid)) {
+                break;
+            }
+            entry = null;
+        }
+        if (depth > 0 && entry?.type !== 'folder') {
+            return;
+        }
+        let folderRel = depth > 0 ? segments.slice(0, depth).join('/') : '';
+        if (folderRel !== '' && this.policy.hiddenBy(folderRel)) {
+            return;
+        }
+        let node: NodeEntity;
+        try {
+            node = entry ? await this.sdk.getNode(entry.uid) : await this.getRootFolder();
+        } catch (error: unknown) {
+            if (error instanceof ValidationError) {
+                return;
+            }
+            throw error;
+        }
+        for (let i = depth; i < segments.length; i++) {
+            const children = await listFolderChildren(this.sdk, node);
+            if (!this.recordListing(node, folderRel, children)) {
+                return;
+            }
+            const nextRel = childRel(folderRel, segments[i]);
+            if (i === segments.length - 1 || this.policy.hiddenBy(nextRel)) {
+                return;
+            }
+            const child = children.find((c) => !isUnsupportedRemoteNode(c) && syncableName(c) === segments[i]);
+            if (!child || child.type !== NodeType.Folder) {
+                return;
+            }
+            node = child;
+            folderRel = nextRel;
         }
     }
 
