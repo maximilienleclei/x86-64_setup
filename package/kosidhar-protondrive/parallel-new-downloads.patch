@@ -30,10 +30,45 @@ index 8b66259..5a0a8d9 100644
              if (url.pathname === '/availability/hidden') {
                  if (req.method !== 'GET') return jsonError('Method not allowed', 405);
 diff --git a/src/daemon/daemonServer.ts b/src/daemon/daemonServer.ts
-index 1897252..033df5c 100644
+index 1897252..b897b33 100644
 --- a/src/daemon/daemonServer.ts
 +++ b/src/daemon/daemonServer.ts
-@@ -366,6 +366,8 @@ export async function startSyncDaemon(options: {
+@@ -26,6 +26,7 @@ import { defaultControlSocketPath, startControlServer } from './controlServer';
+ import { controlServerOptions } from './controlWiring';
+ import { resolveDownloadsDir } from './downloadsDir';
+ import { DriveController } from './driveController';
++import { PeerPing, peersFromEnv } from './peerPing';
+ import { pauseRoute } from './pauseRoute';
+ import { withAvailability } from './remoteListing';
+ import { isTrustedLocalRequest } from './requestGuard';
+@@ -106,13 +107,16 @@ export async function startSyncDaemon(options: {
+     const stateDb = new SyncStateDatabase(stateDbPath);
+ 
+     const syncLogger = wireSyncLogging(runtime, stateDb);
++    // The user's other computers are told when this one changed something in Proton Drive, and tell it, so each looks
++    // at once instead of at its next poll (see PeerPing)
++    const peerPing = new PeerPing({ ...peersFromEnv(), look: () => runtime.eventsManager.pollNow(), logger: runtime.logger });
+     const engine = new ProtonDriveSyncEngine(
+-        runtime.sdk,
++        tellingPeers(runtime.sdk, () => peerPing.changed()),
+         runtime.eventsManager,
+         runtime.auth,
+         stateDb,
+         syncLogger,
+-        { backingDir: backingDirFor(runtime.config.appDir) },
++        { backingDir: backingDirFor(runtime.config.appDir), onCloudChanged: () => peerPing.changed() },
+     );
+ 
+     // The drive: the files move between the sync folder and the backing store to match the mode, and the helper runs
+@@ -359,6 +363,7 @@ export async function startSyncDaemon(options: {
+     // Unmounts first, while the daemon still answers the helper; bounded, so it never holds up the shutdown
+     const stop = async () => {
+         clearInterval(reconcileTimer);
++        peerPing.stop();
+         await drive.stop();
+         server.stop();
+         controlServer?.stop();
+@@ -366,6 +371,8 @@ export async function startSyncDaemon(options: {
          // A file being uploaded once written gets a few seconds to finish; the shutdown never waits longer
          if (!(await engine.waitForRunningLooks(SHUTDOWN_LOOK_WAIT_MS))) {
              runtime.logger.warn('Shutting down with an upload of a file still under way; it uploads again at the next start');
@@ -42,11 +77,220 @@ index 1897252..033df5c 100644
          }
          stateDb.close();
          await runtime.dispose();
+@@ -531,6 +538,7 @@ export async function startSyncDaemon(options: {
+         }
+     });
+     await engine.start({ backgroundInitialReconcile: true }); // does nothing while a move that stopped holds it
++    await peerPing.start();
+     ensureSystemTrayIndicator();
+ 
+     // The only way to pin, free, hide or unhide, to change settings or the drive folder or the virtual drive, to sign in
+@@ -613,3 +621,32 @@ export async function startSyncDaemon(options: {
+         stop,
+     };
+ }
++
++// The SDK as the engine uses it, telling the peers once a rename, a move or a new folder went through (uploads and trashes
++// tell them from the engine, once done)
++function tellingPeers<T extends object>(sdk: T, changed: () => void): T {
++    const told = new Set(['renameNode', 'createFolder']);
++    return new Proxy(sdk, {
++        get(target, prop, receiver) {
++            const value = Reflect.get(target, prop, receiver);
++            if (typeof value !== 'function') {
++                return value;
++            }
++            if (prop === 'moveNodes') {
++                return async function* (...args: unknown[]) {
++                    yield* value.apply(target, args);
++                    changed();
++                };
++            }
++            if (typeof prop === 'string' && told.has(prop)) {
++                return async (...args: unknown[]) => {
++                    const result = await value.apply(target, args);
++                    changed();
++                    return result;
++                };
++            }
++            return value.bind(target);
++        },
++    });
++}
++
+diff --git a/src/daemon/peerPing.ts b/src/daemon/peerPing.ts
+new file mode 100644
+index 0000000..65c52d5
+--- /dev/null
++++ b/src/daemon/peerPing.ts
+@@ -0,0 +1,152 @@
++import os from 'node:os';
++
++// "Something changed in Proton Drive, look now": a UDP datagram between the user's own computers (on a private network
++// such as a tailnet), so one that changed something has the others fetch Proton Drive's events at once instead of at
++// their next poll. It carries nothing else: what changed still comes from Proton Drive, so a ping from anywhere can at
++// worst make a computer fetch its events once more. Only the peers listed are heard, and at most once a second.
++//
++// PROTONDRIVE_PEERS: the peers' addresses, comma-separated (this computer's own is left out by itself);
++// PROTONDRIVE_PEER_PORT: the UDP port, the same on every peer (default 47127). No peers: nothing is sent or heard.
++
++export const PEER_PING_DEFAULT_PORT = 47127;
++const MESSAGE = 'protondrive-look v1';
++const SEND_DEBOUNCE_MS = 300; // Changes made together go in one ping
++const MIN_LOOK_INTERVAL_MS = 1_000;
++const LOOK_AGAIN_MS = 3_000; // Proton Drive may not list a change the very moment it is made
++
++interface Logger {
++    info(message: string): void;
++    warn(message: string): void;
++}
++
++interface UdpSocket {
++    send(data: string, port: number, address: string): boolean;
++    close(): void;
++}
++
++export interface PeerPingOptions {
++    peers: string[];
++    port?: number;
++    look: () => void; // Fetch Proton Drive's events now
++    logger: Logger;
++    localAddresses?: () => Set<string>;
++    bind?: (port: number, onData: (data: Buffer, address: string) => void) => Promise<UdpSocket>;
++    schedule?: (run: () => void, delayMs: number) => () => void;
++    now?: () => number;
++}
++
++export function peersFromEnv(env: Record<string, string | undefined> = process.env): { peers: string[]; port: number } {
++    const peers = (env.PROTONDRIVE_PEERS ?? '')
++        .split(',')
++        .map((peer) => peer.trim())
++        .filter(Boolean);
++    const port = Number(env.PROTONDRIVE_PEER_PORT ?? PEER_PING_DEFAULT_PORT);
++    return { peers, port: Number.isInteger(port) && port > 0 && port < 65536 ? port : PEER_PING_DEFAULT_PORT };
++}
++
++function ownAddresses(): Set<string> {
++    const found = new Set<string>();
++    for (const addresses of Object.values(os.networkInterfaces())) {
++        for (const address of addresses ?? []) {
++            found.add(address.address);
++        }
++    }
++    return found;
++}
++
++async function bindUdp(port: number, onData: (data: Buffer, address: string) => void): Promise<UdpSocket> {
++    return Bun.udpSocket({
++        hostname: '0.0.0.0',
++        port,
++        socket: {
++            data(_socket, data, _port, address) {
++                onData(Buffer.from(data), address);
++            },
++            // A peer that is off answers a ping with "port unreachable", which comes back as an error on this socket:
++            // without a handler it would end the daemon. It is no matter: that peer looks at its next poll
++            error() {},
++        },
++    });
++}
++
++const defaultSchedule = (run: () => void, delayMs: number) => {
++    const timer = setTimeout(run, delayMs);
++    return () => clearTimeout(timer);
++};
++
++export class PeerPing {
++    private socket: UdpSocket | null = null;
++    private readonly peers: string[];
++    private readonly port: number;
++    private readonly schedule: NonNullable<PeerPingOptions['schedule']>;
++    private readonly now: () => number;
++    private cancelSend: (() => void) | null = null;
++    private cancelLookAgain: (() => void) | null = null;
++    private lastLook = 0;
++
++    constructor(private readonly options: PeerPingOptions) {
++        const own = (options.localAddresses ?? ownAddresses)();
++        this.peers = [...new Set(options.peers)].filter((peer) => !own.has(peer));
++        this.port = options.port ?? PEER_PING_DEFAULT_PORT;
++        this.schedule = options.schedule ?? defaultSchedule;
++        this.now = options.now ?? Date.now;
++    }
++
++    get enabled(): boolean {
++        return this.peers.length > 0;
++    }
++
++    async start(): Promise<void> {
++        if (!this.enabled || this.socket) {
++            return;
++        }
++        try {
++            this.socket = await (this.options.bind ?? bindUdp)(this.port, (data, address) => this.heard(data, address));
++            this.options.logger.info(`Telling ${this.peers.join(', ')} of changes, and listening to them, on UDP ${this.port}`);
++        } catch (error: unknown) {
++            this.options.logger.warn(`Not telling other computers of changes: UDP ${this.port} can't be used: ${error}`);
++        }
++    }
++
++    stop(): void {
++        this.cancelSend?.();
++        this.cancelLookAgain?.();
++        this.cancelSend = this.cancelLookAgain = null;
++        this.socket?.close();
++        this.socket = null;
++    }
++
++    // This computer changed something in Proton Drive: the peers are told, once for changes made together
++    changed(): void {
++        if (!this.socket || this.cancelSend) {
++            return;
++        }
++        this.cancelSend = this.schedule(() => {
++            this.cancelSend = null;
++            for (const peer of this.peers) {
++                try {
++                    this.socket?.send(MESSAGE, this.port, peer);
++                } catch {
++                    // A peer that is off, or unreachable: it fetches at its next poll, as without pings
++                }
++            }
++        }, SEND_DEBOUNCE_MS);
++    }
++
++    private heard(data: Buffer, from: string): void {
++        const address = from.replace(/^::ffff:/, '');
++        if (data.toString('utf8') !== MESSAGE || !this.peers.includes(address)) {
++            return;
++        }
++        if (this.now() - this.lastLook < MIN_LOOK_INTERVAL_MS) {
++            return; // Just looked; the look again below still comes
++        }
++        this.lastLook = this.now();
++        this.options.look();
++        this.cancelLookAgain?.();
++        this.cancelLookAgain = this.schedule(() => {
++            this.cancelLookAgain = null;
++            this.options.look();
++        }, LOOK_AGAIN_MS);
++    }
++}
 diff --git a/src/sdk/events/manager.ts b/src/sdk/events/manager.ts
-index a8e67bf..50fbc69 100644
+index a8e67bf..b3afa9d 100644
 --- a/src/sdk/events/manager.ts
 +++ b/src/sdk/events/manager.ts
-@@ -51,6 +51,12 @@ export class Manager {
+@@ -11,7 +11,8 @@ import type { EventsContext, EventsProvider } from './interface';
+ 
+ const CORE_TREE_EVENT_SCOPE_ID = 'core';
+ 
+-type TreeSdk = Pick<ProtonDriveClient, 'subscribeToDriveEvents' | 'subscribeToTreeEvents'>;
++type TreeSdk = Pick<ProtonDriveClient, 'subscribeToDriveEvents' | 'subscribeToTreeEvents'> &
++    Partial<Pick<ProtonDriveClient, 'pollEventsNow'>>;
+ 
+ export class Manager {
+     private coreSubscription: EventSubscription | null = null;
+@@ -51,6 +52,17 @@ export class Manager {
          return manager;
      }
  
@@ -56,11 +300,16 @@ index a8e67bf..50fbc69 100644
 +        return (await this.provider.getLatestEventId(scopeId)) !== null;
 +    }
 +
++    // Fetch the subscribed events now instead of at the next poll (another of the user's computers changed something)
++    pollNow(): void {
++        this.driveSdk.pollEventsNow?.();
++    }
++
      async startSubscriptions() {
          if (this.provider.canListenForEvents()) {
              await this.subscribeCoreEvents();
 diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
-index 0c49aac..6737a67 100644
+index 0c49aac..1873652 100644
 --- a/src/sync/syncEngine.ts
 +++ b/src/sync/syncEngine.ts
 @@ -103,6 +103,9 @@ const MAX_REPLAY_BACKOFF_MS = 60 * 60_000;
@@ -104,7 +353,7 @@ index 0c49aac..6737a67 100644
      // Full sync passes since start(). Folders that aren't on this computer are listed for the remote index only on
      // some passes (ruling R17): the first after start, one after a TreeRefresh or FastForward event, and every
      // ONLINE_ONLY_CRAWL_EVERY-th pass. Between them, change events re-list just the folder they happen in.
-@@ -359,6 +379,20 @@ export class ProtonDriveSyncEngine {
+@@ -359,6 +379,21 @@ export class ProtonDriveSyncEngine {
      private roomRefusalLoggedAt: number | null = null;
      // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
      private readonly localChangeSlots: Slots;
@@ -114,6 +363,7 @@ index 0c49aac..6737a67 100644
 +    private readonly listingSlots: Slots;
 +    private readonly listingPrefetch: number;
 +    private readonly quickRemoteChanges: boolean;
++    private readonly onCloudChanged: () => void;
 +    // What this computer uploaded, by node: each revision's SHA1, newest last, and when. Right after an upload, Proton
 +    // Drive can still answer with the revision before it (an event of the earlier upload coming after a later one
 +    // did); that earlier revision of this computer's own is never taken for a change made elsewhere (see
@@ -125,7 +375,7 @@ index 0c49aac..6737a67 100644
      private readonly localWaiting = new Map<string, Promise<void>>();
      // Stopped: changes still waiting for their turn do nothing when it comes
      private stopped = false;
-@@ -370,6 +404,9 @@ export class ProtonDriveSyncEngine {
+@@ -370,6 +405,9 @@ export class ProtonDriveSyncEngine {
      // inFlight counts what started before, which the move waits for
      private held = false;
      private inFlight = 0;
@@ -135,7 +385,7 @@ index 0c49aac..6737a67 100644
      // The move marker last found set (see holding), so that it is logged once
      private markerSeen: string | null = null;
      // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
-@@ -479,6 +516,14 @@ export class ProtonDriveSyncEngine {
+@@ -479,6 +517,17 @@ export class ProtonDriveSyncEngine {
              askWithActions?: typeof sendActionNotification;
              // How many local changes are handled at once (LOCAL_CHANGE_CONCURRENCY; for tests)
              localChangeConcurrency?: number;
@@ -147,21 +397,25 @@ index 0c49aac..6737a67 100644
 +            // pass, as before (for tests). Proton answering with the state from before this computer's own change
 +            // undoes nothing either way (see ownUploads, trashedHere)
 +            quickRemoteChanges?: boolean;
++            // Called once this computer has changed something in Proton Drive (an upload or a trash): the daemon tells
++            // the user's other computers to look now (see PeerPing)
++            onCloudChanged?: () => void;
              // For tests: when the coalesced state changes go out (see StateEvents)
              stateEventSchedule?: (run: () => void, delayMs: number) => () => void;
              // For tests: how long what is missing while held is taken as known (FILES_MISSING_CACHE_MS; see stillMissing)
-@@ -509,6 +554,10 @@ export class ProtonDriveSyncEngine {
+@@ -509,6 +558,11 @@ export class ProtonDriveSyncEngine {
          this.index.onFoldersRemoved = (uids) => this.docs.removeInFolders(uids); // #436
          this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
          this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
 +        this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
 +        this.listingPrefetch = options.listingPrefetchConcurrency ?? LISTING_PREFETCH_CONCURRENCY;
 +        this.quickRemoteChanges = options.quickRemoteChanges ?? true;
++        this.onCloudChanged = options.onCloudChanged ?? (() => {});
 +        this.listingSlots = new Slots(Math.max(1, this.listingPrefetch));
          this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
          const changed = (relPath: string, subtree: boolean) =>
              subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
-@@ -721,6 +770,10 @@ export class ProtonDriveSyncEngine {
+@@ -721,6 +775,10 @@ export class ProtonDriveSyncEngine {
      }
  
      private async startNow(options: { backgroundInitialReconcile?: boolean }): Promise<void> {
@@ -172,7 +426,7 @@ index 0c49aac..6737a67 100644
          this.resumeIfPauseEnded();
          this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
          const settings = this.stateDb.getSettings();
-@@ -779,6 +832,9 @@ export class ProtonDriveSyncEngine {
+@@ -779,6 +837,9 @@ export class ProtonDriveSyncEngine {
              this.state = 'error';
              this.lastError = this.accountMismatch!.message;
          } else if (!settings.paused) {
@@ -182,7 +436,7 @@ index 0c49aac..6737a67 100644
              if (options.backgroundInitialReconcile) {
                  void this.reconcileNow();
              } else {
-@@ -789,6 +845,104 @@ export class ProtonDriveSyncEngine {
+@@ -789,6 +850,104 @@ export class ProtonDriveSyncEngine {
          }
      }
  
@@ -287,7 +541,7 @@ index 0c49aac..6737a67 100644
      async stop(): Promise<void> {
          this.stopped = true;
          this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
-@@ -1489,6 +1643,7 @@ export class ProtonDriveSyncEngine {
+@@ -1489,6 +1648,7 @@ export class ProtonDriveSyncEngine {
              }
  
              this.lastSyncAt = Date.now();
@@ -295,7 +549,7 @@ index 0c49aac..6737a67 100644
              if (failed.length > 0) {
                  // Everything else synced; these are tried again at the next pass
                  const first = failed[0]!;
-@@ -1536,7 +1691,35 @@ export class ProtonDriveSyncEngine {
+@@ -1536,7 +1696,35 @@ export class ProtonDriveSyncEngine {
              }
              if (this.reconcileQueued) {
                  this.reconcileQueued = false;
@@ -331,7 +585,7 @@ index 0c49aac..6737a67 100644
              }
          }
      }
-@@ -1623,6 +1806,11 @@ export class ProtonDriveSyncEngine {
+@@ -1623,6 +1811,11 @@ export class ProtonDriveSyncEngine {
              if (hiding) {
                  return;
              }
@@ -343,7 +597,7 @@ index 0c49aac..6737a67 100644
              // New remote item: it comes to this computer only when pinned, and a folder also to hold something pinned
              // further down (it stays online-only itself). Hidden items never get here (checked above, as isPinned can
              // be true below a hidden folder).
-@@ -1853,7 +2041,11 @@ export class ProtonDriveSyncEngine {
+@@ -1853,7 +2046,11 @@ export class ProtonDriveSyncEngine {
                      const parentNode = await this.ensureParentFolderNode(relPath, remoteMap, since);
                      await this.uploadLocalToRemote(relPath, localFullPath, parentNode, since, remoteNode.uid);
                  } else if (!localChangedSinceSync && remoteChangedSinceSync) {
@@ -356,7 +610,7 @@ index 0c49aac..6737a67 100644
                          await this.downloadRemoteToLocal(relPath, remoteNode, localFullPath, since);
                      } else {
                          this.clearPendingUpload(relPath);
-@@ -2687,6 +2879,38 @@ export class ProtonDriveSyncEngine {
+@@ -2687,6 +2884,39 @@ export class ProtonDriveSyncEngine {
          return null;
      }
  
@@ -378,6 +632,7 @@ index 0c49aac..6737a67 100644
 +    }
 +
 +    private noteTrashedHere(uid: string): void {
++        this.onCloudChanged();
 +        const now = Date.now();
 +        for (const [known, at] of this.trashedHere) {
 +            if (now - at >= OWN_CHANGE_MEMORY_MS) {
@@ -395,7 +650,7 @@ index 0c49aac..6737a67 100644
      // A trash Proton Drive refused for a node that is in its trash already, or gone: done, not a failure (#179)
      private async alreadyTrashed(uid: string, error: unknown): Promise<boolean> {
          return error instanceof ValidationError && (await this.liveNode(uid).catch(() => undefined)) === null;
-@@ -2699,6 +2923,7 @@ export class ProtonDriveSyncEngine {
+@@ -2699,6 +2929,7 @@ export class ProtonDriveSyncEngine {
                      throw res.error;
                  }
              }
@@ -403,7 +658,7 @@ index 0c49aac..6737a67 100644
              this.stateDb.removeItemByPath(relPath);
              this.stateDb.logActivity({
                  action: 'trash-remote',
-@@ -2912,6 +3137,7 @@ export class ProtonDriveSyncEngine {
+@@ -2912,6 +3143,7 @@ export class ProtonDriveSyncEngine {
                      this.logger.warn(`Failed to trash remote node for ${item.relPath}: ${res.error}`);
                      continue;
                  }
@@ -411,7 +666,7 @@ index 0c49aac..6737a67 100644
                  this.stateDb.removeItemByPath(item.relPath);
                  this.stateDb.logActivity({
                      action: 'trash-remote',
-@@ -3569,7 +3795,12 @@ export class ProtonDriveSyncEngine {
+@@ -3569,7 +3801,12 @@ export class ProtonDriveSyncEngine {
          if (this.filesGone()) {
              return; // The pass once the files are back catches up
          }
@@ -425,7 +680,7 @@ index 0c49aac..6737a67 100644
      }
  
      private async handleRemoteDriveEventNow(event: DriveEvent): Promise<void> {
-@@ -3578,14 +3809,17 @@ export class ProtonDriveSyncEngine {
+@@ -3578,14 +3815,17 @@ export class ProtonDriveSyncEngine {
              return;
          }
  
@@ -449,7 +704,7 @@ index 0c49aac..6737a67 100644
              await this.reconcileNow();
              return;
          }
-@@ -3618,6 +3852,17 @@ export class ProtonDriveSyncEngine {
+@@ -3618,6 +3858,17 @@ export class ProtonDriveSyncEngine {
  
              if (event.parentNodeUid) {
                  await this.indexChangeInOnlineOnlyFolder(event.parentNodeUid);
@@ -467,7 +722,7 @@ index 0c49aac..6737a67 100644
              }
              // Trigger incremental reconcile
              await this.reconcileNow();
-@@ -4052,6 +4297,163 @@ export class ProtonDriveSyncEngine {
+@@ -4052,6 +4303,163 @@ export class ProtonDriveSyncEngine {
          });
      }
  
@@ -631,15 +886,16 @@ index 0c49aac..6737a67 100644
      // The sync pass lists only the folders on this computer, and the crawl of the others runs only now and then, so a
      // change inside a folder that isn't here re-lists just that folder for the index: an item added in the cloud can
      // then be pinned at once. Hidden folders are never listed.
-@@ -6959,6 +7361,7 @@ export class ProtonDriveSyncEngine {
+@@ -6959,6 +7367,8 @@ export class ProtonDriveSyncEngine {
      // deleted in the cloud, isn't put back. A new node goes into its folder, if the index has that folder (if not, the
      // listing that adds the folder adds the file too).
      private indexUploaded(uid: string, parentUid: string, name: string, result: UploadResult): void {
 +        this.noteOwnUpload(uid, result.sha1);
++        this.onCloudChanged();
          const claimed = { size: result.size, mtimeMs: new Date(result.mtimeMs).getTime(), sha1: result.sha1 };
          const known = this.index.getByUid(uid);
          const parent = known || result.status !== 'uploaded' ? null : this.index.getByUid(parentUid);
-@@ -7226,6 +7629,7 @@ export class ProtonDriveSyncEngine {
+@@ -7226,6 +7636,7 @@ export class ProtonDriveSyncEngine {
                      throw result.error;
                  }
              }
@@ -647,7 +903,7 @@ index 0c49aac..6737a67 100644
          } catch (error: unknown) {
              if (await this.alreadyTrashed(op.nodeUid, error)) {
                  // In the Proton Drive trash already, or gone (a trash sent before a restart, say): done (#179)
-@@ -7837,6 +8241,67 @@ export class ProtonDriveSyncEngine {
+@@ -7837,6 +8248,67 @@ export class ProtonDriveSyncEngine {
  
      // What is hidden from this computer, for the app's list with Unhide: each hidden item by its path, sorted, a hide
      // still waiting on uploads as hiding. Reads only.
@@ -715,7 +971,7 @@ index 0c49aac..6737a67 100644
      hiddenItems(): Array<{ path: string; state: 'hidden' | 'hiding' }> {
          return this.policy
              .hiddenItems()
-@@ -7992,6 +8457,7 @@ export class ProtonDriveSyncEngine {
+@@ -7992,6 +8464,7 @@ export class ProtonDriveSyncEngine {
              if (!this.reconcileRunning && this.syncingFolders.size === 0) {
                  this.currentAction = null;
                  this.state = this.stateDb.getSettings().paused ? 'paused' : 'idle';
@@ -723,7 +979,7 @@ index 0c49aac..6737a67 100644
              }
          }
      }
-@@ -8374,10 +8840,15 @@ export class ProtonDriveSyncEngine {
+@@ -8374,10 +8847,15 @@ export class ProtonDriveSyncEngine {
      // again once it is in: a rename or move through the drive meanwhile changed only where this computer has the folder
      // (none reached Proton Drive while the listing was out), so the listing is still the folder's own, recorded at its
      // new path; one deleted or hidden meanwhile is not recorded.
@@ -739,7 +995,7 @@ index 0c49aac..6737a67 100644
      ): Promise<boolean> {
          const { unsupportedIn, replayFirst = false } = opts;
          if (replayFirst) {
-@@ -8392,7 +8863,7 @@ export class ProtonDriveSyncEngine {
+@@ -8392,7 +8870,7 @@ export class ProtonDriveSyncEngine {
          }
          let children: NodeEntity[];
          try {
@@ -748,7 +1004,7 @@ index 0c49aac..6737a67 100644
          } catch (error: unknown) {
              this.logger.warn(`Could not list ${relPath} for the remote index: ${error}`);
              return false;
-@@ -8414,11 +8885,23 @@ export class ProtonDriveSyncEngine {
+@@ -8414,11 +8892,23 @@ export class ProtonDriveSyncEngine {
          if (unsupportedIn && children.some((child) => entryFromNode(child, relPath) === null)) {
              unsupportedIn.add(relPath);
          }
@@ -773,7 +1029,7 @@ index 0c49aac..6737a67 100644
              }
          }
          return complete;
-@@ -8434,6 +8917,8 @@ export class ProtonDriveSyncEngine {
+@@ -8434,6 +8924,8 @@ export class ProtonDriveSyncEngine {
          since: number,
          onlineOnly: OnlineOnlyFolder[],
          failed: SyncFailure[] = [],
@@ -782,7 +1038,7 @@ index 0c49aac..6737a67 100644
      ): Promise<void> {
          const liveSettings = this.stateDb.getSettings();
          if (liveSettings.paused) {
-@@ -8451,7 +8936,7 @@ export class ProtonDriveSyncEngine {
+@@ -8451,7 +8943,7 @@ export class ProtonDriveSyncEngine {
          await mkdir(localDirFullPath, { recursive: true });
  
          this.currentAction = `Listing /my-files/${prefix || ''}`;
@@ -791,7 +1047,7 @@ index 0c49aac..6737a67 100644
          // Record the whole listing (ignored children too) before any child is reconciled
          this.recordListing(folderNode, prefix, remoteChildren);
          const freshSettings = this.stateDb.getSettings();
-@@ -8471,6 +8956,34 @@ export class ProtonDriveSyncEngine {
+@@ -8471,6 +8963,34 @@ export class ProtonDriveSyncEngine {
          }
  
          const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
@@ -826,7 +1082,7 @@ index 0c49aac..6737a67 100644
          const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
          for (const entry of localEntries) {
              const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-@@ -8548,10 +9061,13 @@ export class ProtonDriveSyncEngine {
+@@ -8548,10 +9068,13 @@ export class ProtonDriveSyncEngine {
          }
  
          const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
@@ -840,7 +1096,7 @@ index 0c49aac..6737a67 100644
                  return;
              }
              const relPath = prefix ? `${prefix}/${name}` : name;
-@@ -8580,6 +9096,23 @@ export class ProtonDriveSyncEngine {
+@@ -8580,6 +9103,23 @@ export class ProtonDriveSyncEngine {
              const localChild = localChildByName.get(name);
              const dbRecord = dbChildByName.get(name);
  
@@ -864,7 +1120,7 @@ index 0c49aac..6737a67 100644
              try {
                  await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
              } catch (error: unknown) {
-@@ -8606,6 +9139,8 @@ export class ProtonDriveSyncEngine {
+@@ -8606,6 +9146,8 @@ export class ProtonDriveSyncEngine {
              }
          }
  
@@ -873,7 +1129,7 @@ index 0c49aac..6737a67 100644
          for (const sub of subFoldersToRecurse) {
              const nextSettings = this.stateDb.getSettings();
              if (nextSettings.paused) {
-@@ -8621,7 +9156,16 @@ export class ProtonDriveSyncEngine {
+@@ -8621,7 +9163,16 @@ export class ProtonDriveSyncEngine {
                  continue;
              }
              try {
@@ -891,7 +1147,7 @@ index 0c49aac..6737a67 100644
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
-@@ -8640,6 +9184,7 @@ export class ProtonDriveSyncEngine {
+@@ -8640,6 +9191,7 @@ export class ProtonDriveSyncEngine {
      // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
      // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
      private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
@@ -941,6 +1197,171 @@ index da0426d..0dbf63c 100644
      test('GET /availability/hidden lists what is hidden from this computer, and nothing when nothing is', async () => {
          const { socketPath, engine } = await start();
          let res = await call(socketPath, '/availability/hidden');
+diff --git a/tests/peerPing.test.ts b/tests/peerPing.test.ts
+new file mode 100644
+index 0000000..e7cd680
+--- /dev/null
++++ b/tests/peerPing.test.ts
+@@ -0,0 +1,159 @@
++import { describe, expect, test } from 'bun:test';
++
++import { PeerPing, peersFromEnv } from '../src/daemon/peerPing';
++import { EventManager } from '@protontech/drive-sdk/internal/events/eventManager';
++
++const MESSAGE = 'protondrive-look v1';
++
++function harness(peers: string[], own = ['192.168.1.5']) {
++    const sent: Array<[string, number, string]> = [];
++    const looks: number[] = [];
++    let hear: ((data: Buffer, address: string) => void) | null = null;
++    let clock = 1_000_000;
++    const timers: Array<{ at: number; run: () => void; cancelled: boolean }> = [];
++    const ping = new PeerPing({
++        peers,
++        port: 47127,
++        look: () => looks.push(clock),
++        logger: { info: () => {}, warn: () => {} },
++        localAddresses: () => new Set(own),
++        bind: async (_port, onData) => {
++            hear = onData;
++            return { send: (data, port, address) => sent.push([data, port, address]) > 0, close: () => {} };
++        },
++        schedule: (run, delayMs) => {
++            const timer = { at: clock + delayMs, run, cancelled: false };
++            timers.push(timer);
++            return () => (timer.cancelled = true);
++        },
++        now: () => clock,
++    });
++    const advance = (ms: number) => {
++        clock += ms;
++        for (const timer of timers.filter((t) => !t.cancelled && t.at <= clock)) {
++            timer.cancelled = true;
++            timer.run();
++        }
++    };
++    return { ping, sent, looks, hear: (data: string, address: string) => hear!(Buffer.from(data), address), advance };
++}
++
++describe('telling the other computers to look now', () => {
++    test('peers come from the environment, and a bad port is the default', () => {
++        expect(peersFromEnv({ PROTONDRIVE_PEERS: '100.64.0.1, 100.64.0.2,,', PROTONDRIVE_PEER_PORT: '4000' })).toEqual({
++            peers: ['100.64.0.1', '100.64.0.2'],
++            port: 4000,
++        });
++        expect(peersFromEnv({}).peers).toEqual([]);
++        expect(peersFromEnv({ PROTONDRIVE_PEER_PORT: 'nope' }).port).toBe(47127);
++    });
++
++    test('changes made together are one ping to each peer, never to this computer itself', async () => {
++        const h = harness(['100.64.0.1', '100.64.0.2', '192.168.1.5']);
++        await h.ping.start();
++        h.ping.changed();
++        h.ping.changed();
++        h.ping.changed();
++        expect(h.sent).toEqual([]);
++        h.advance(300);
++        expect(h.sent).toEqual([
++            [MESSAGE, 47127, '100.64.0.1'],
++            [MESSAGE, 47127, '100.64.0.2'],
++        ]);
++        h.ping.changed();
++        h.advance(300);
++        expect(h.sent.length).toBe(4);
++    });
++
++    test('a ping from a peer looks now and once more a little later; anything else is ignored', async () => {
++        const h = harness(['100.64.0.1']);
++        await h.ping.start();
++        h.hear('something else', '100.64.0.1');
++        h.hear(MESSAGE, '100.64.0.9'); // Not a peer
++        expect(h.looks).toEqual([]);
++        h.hear(MESSAGE, '::ffff:100.64.0.1');
++        expect(h.looks.length).toBe(1);
++        h.advance(3_000);
++        expect(h.looks.length).toBe(2);
++    });
++
++    test('pings in a burst look at most once a second', async () => {
++        const h = harness(['100.64.0.1']);
++        await h.ping.start();
++        for (let i = 0; i < 10; i++) h.hear(MESSAGE, '100.64.0.1');
++        expect(h.looks.length).toBe(1);
++        h.advance(1_000);
++        h.hear(MESSAGE, '100.64.0.1');
++        expect(h.looks.length).toBe(2);
++    });
++
++    test('no peers: nothing is bound, sent or heard', async () => {
++        const h = harness([]);
++        await h.ping.start();
++        expect(h.ping.enabled).toBe(false);
++        h.ping.changed();
++        h.advance(1_000);
++        expect(h.sent).toEqual([]);
++    });
++});
++
++describe("the SDK's events fetched now", () => {
++    const manager = () => {
++        const fetches: string[] = [];
++        let release: (() => void) | null = null;
++        const specialized = {
++            getLogger: () => ({ info: () => {}, error: () => {}, warn: () => {}, debug: () => {} }),
++            getLatestEventId: async () => 'e0',
++            async *getEvents(eventId: string) {
++                fetches.push(eventId);
++                if (release === null) {
++                    await new Promise<void>((resolve) => (release = resolve));
++                }
++            },
++        };
++        const m = new EventManager(specialized as never, 3600, 'e0');
++        return { m, fetches, release: () => release?.() };
++    };
++
++    test('pollNow fetches at once instead of waiting for the next poll, and once more after a fetch going', async () => {
++        const { m, fetches, release } = manager();
++        await m.start(); // Fetches at once (it has an event id), and waits on the first fetch
++        expect(fetches.length).toBe(1);
++        m.pollNow(); // During that fetch: one more follows it
++        expect(fetches.length).toBe(1);
++        release();
++        await Bun.sleep(5);
++        expect(fetches.length).toBe(2);
++        m.pollNow(); // Idle, waiting for its next poll an hour away: now
++        await Bun.sleep(5);
++        expect(fetches.length).toBe(3);
++        await m.stop();
++        m.pollNow();
++        await Bun.sleep(5);
++        expect(fetches.length).toBe(3);
++    });
++});
++
++describe('the real UDP socket', () => {
++    test('a ping to a peer that is off (port unreachable) never ends the process', async () => {
++        const ping = new PeerPing({
++            peers: ['127.0.0.1'],
++            port: 47998,
++            look: () => {},
++            logger: { info: () => {}, warn: () => {} },
++            localAddresses: () => new Set(),
++            schedule: (run) => {
++                run();
++                return () => {};
++            },
++        });
++        await ping.start();
++        // Nothing listens there but this socket itself is the peer port: point it at a closed port instead
++        (ping as any).port = 9;
++        ping.changed();
++        ping.changed();
++        await Bun.sleep(300);
++        ping.stop();
++        expect(true).toBe(true); // Still here
++    });
++});
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
 index 97504d0..e607744 100644
 --- a/tests/syncEngine.test.ts
@@ -1730,8 +2151,78 @@ index 97504d0..e607744 100644
              });
              d.add('Kept.txt', 'kept');
              d.add('Big/a.bin', 'a');
+diff --git a/vendor/sdk/client/js/src/internal/events/eventManager.ts b/vendor/sdk/client/js/src/internal/events/eventManager.ts
+index 5e54ff8..a8f5d18 100644
+--- a/vendor/sdk/client/js/src/internal/events/eventManager.ts
++++ b/vendor/sdk/client/js/src/internal/events/eventManager.ts
+@@ -25,6 +25,8 @@ export class EventManager<T extends Event> {
+     private processPromise?: Promise<void>;
+     private listeners: Listener<T>[] = [];
+     private retryIndex: number = 0;
++    private stopped = false;
++    private pollAgain = false;
+ 
+     constructor(
+         private specializedEventManager: EventManagerInterface<T>,
+@@ -58,11 +60,33 @@ export class EventManager<T extends Event> {
+         };
+     }
+ 
++    /**
++     * Fetches events now instead of at the next poll (a client told by
++     * another of the user's devices that something changed). While a fetch
++     * is going, one more follows it. Does nothing before start() has an event
++     * id, or after stop().
++     */
++    pollNow(): void {
++        if (this.stopped || this.latestEventId === undefined) {
++            return;
++        }
++        if (this.processPromise && this.timeoutHandle === undefined) {
++            this.pollAgain = true; // Fetching right now
++            return;
++        }
++        if (this.timeoutHandle) {
++            clearTimeout(this.timeoutHandle);
++            this.timeoutHandle = undefined;
++        }
++        this.processPromise = this.processEvents();
++    }
++
+     setPollingInterval(pollingIntervalInSeconds: number): void {
+         this.pollingIntervalInSeconds = pollingIntervalInSeconds;
+     }
+ 
+     async stop(): Promise<void> {
++        this.stopped = true;
+         if (this.processPromise) {
+             this.logger.info(`Stopping event manager`);
+             try {
+@@ -118,9 +142,19 @@ export class EventManager<T extends Event> {
+         if (this.timeoutHandle) {
+             clearTimeout(this.timeoutHandle);
+         }
+-        this.timeoutHandle = setTimeout(() => {
+-            this.processPromise = this.processEvents();
+-        }, this.nextPollTimeout);
++        if (this.stopped) {
++            this.timeoutHandle = undefined;
++            return;
++        }
++        const again = this.pollAgain && this.retryIndex === 0;
++        this.pollAgain = false;
++        this.timeoutHandle = setTimeout(
++            () => {
++                this.timeoutHandle = undefined;
++                this.processPromise = this.processEvents();
++            },
++            again ? 0 : this.nextPollTimeout,
++        );
+     }
+ 
+     /**
 diff --git a/vendor/sdk/client/js/src/internal/events/index.ts b/vendor/sdk/client/js/src/internal/events/index.ts
-index 2c75ea1..cb401ee 100644
+index 2c75ea1..553a295 100644
 --- a/vendor/sdk/client/js/src/internal/events/index.ts
 +++ b/vendor/sdk/client/js/src/internal/events/index.ts
 @@ -23,7 +23,8 @@ export { isInternalDriveEvent } from './interface';
@@ -1744,3 +2235,40 @@ index 2c75ea1..cb401ee 100644
  const OTHER_VOLUME_POLLING_INTERVAL = 60;
  const CORE_POLLING_INTERVAL = 30;
  
+@@ -112,6 +113,17 @@ export class DriveEventsService {
+         return driveEvents;
+     }
+ 
++    /**
++     * Fetches the events of every subscription now, instead of at their next
++     * poll (see EventManager.pollNow).
++     */
++    pollNow(): void {
++        this.coreEventManager?.pollNow();
++        for (const manager of Object.values(this.volumeEventManagers)) {
++            manager.pollNow();
++        }
++    }
++
+     /**
+      * Returns a scheduler that invokes the callback on a timer for each
+      * registered tree event scope. Own volumes poll at the foreground rate;
+diff --git a/vendor/sdk/client/js/src/protonDriveClient.ts b/vendor/sdk/client/js/src/protonDriveClient.ts
+index c013570..1310ecb 100644
+--- a/vendor/sdk/client/js/src/protonDriveClient.ts
++++ b/vendor/sdk/client/js/src/protonDriveClient.ts
+@@ -432,6 +432,14 @@ export class ProtonDriveClient {
+         return this.events.subscribeToTreeEvents(treeEventScopeId, callback);
+     }
+ 
++    /**
++     * Fetches the subscribed updates now instead of at the next poll: for a
++     * client told by another of the user's devices that something changed.
++     */
++    pollEventsNow(): void {
++        this.events.pollNow();
++    }
++
+     /**
+      * Subscribes to the remote general data updates.
+      *

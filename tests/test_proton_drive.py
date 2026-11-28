@@ -84,6 +84,8 @@ class ProtonDriveTests(unittest.TestCase):
 
             dropin = build.read(_DROPIN)
             self.assertIn('Environment="PROTON_DRIVE_SYNC_DIR=%h/cloud/Proton Drive"\n', dropin)
+            # Every computer tells the others of its changes; each leaves its own address out
+            self.assertIn('Environment="PROTONDRIVE_PEERS=100.64.0.1,100.64.0.2,100.64.0.3,100.64.0.4"\n', dropin)
             # Paused before its first start, so the first sync waits for the exclusions.
             self.assertIn("ExecStartPre=/usr/local/bin/x86-64-setup-proton-drive-first-run\n", dropin)
             self.assertIn("ExecStartPre=-/usr/local/bin/x86-64-setup-proton-drive-wait\n", dropin)
