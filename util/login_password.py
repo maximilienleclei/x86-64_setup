@@ -74,7 +74,7 @@ def read_synced_hash() -> str | None:
         try:
             text = path.read_text().strip()
         except (FileNotFoundError, PermissionError):
-            continue  # Proton Drive is not mounted, or root may not read it
+            continue  # Proton Drive is not synced here yet, or root may not read it
         if is_valid_hash(text):
             logger.info("Login password: hash from %s", path)
             return text

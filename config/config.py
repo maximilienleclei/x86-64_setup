@@ -52,6 +52,8 @@ class Config:
     apollo_output_name: str | None = None
     main_partition_name: str | None = None
     dolphin_show_nextcloud: bool = True
+    # Proton Drive paths never downloaded to this machine (step/nb_setup_app_services.py)
+    proton_drive_excluded: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     legacy_username: str | None = None
     hostname: str = field(init=False)

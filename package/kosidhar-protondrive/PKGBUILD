@@ -1,0 +1,32 @@
+# Pinned copy of upstream's Arch recipe (packaging/linux/arch/PKGBUILD at v0.1.3), from the
+# release's prebuilt tarball. To move to a newer release: read its CHANGELOG.md, then change
+# pkgver and sha256sums here (the release's SHA256SUMS lists the tarball).
+# Maintainer: Gautam Chauhan <gautam@linux.local>
+
+pkgname=kosidhar-protondrive
+pkgver=0.1.3
+pkgrel=1
+pkgdesc="Proton Drive two-way sync to a plain folder, without the FUSE virtual drive"
+arch=('x86_64')
+url="https://github.com/kosidhar/proton-drive"
+license=('MIT' 'GPL-3.0-only')
+# glib2 (gio) moves files to the desktop Trash, libsecret keeps the session in KWallet,
+# libnotify shows conflicts, libayatana-appindicator draws the tray icon.
+depends=('glibc' 'gcc-libs' 'libxkbcommon' 'vulkan-icd-loader' 'hicolor-icon-theme'
+         'glib2' 'libsecret' 'libnotify' 'libayatana-appindicator')
+# The daemon is a Bun executable: its program is appended to the binary, which strip cuts off.
+options=('!strip' '!debug')
+source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz")
+sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939')
+
+package() {
+  # The tarball is the staged /usr tree plus install.sh, which is not part of the package.
+  local root="$srcdir/$pkgname-$pkgver-linux-$CARCH"
+  install -d "$pkgdir/usr"
+  cp -a "$root/bin" "$root/share" "$root/lib" "$pkgdir/usr/"
+  # Without its helper the client never mounts its FUSE virtual drive: Proton Drive is a
+  # plain folder of real files, from the first start on.
+  rm "$pkgdir/usr/bin/protondrive-vfs"
+  # GNOME Files and Nemo extensions: neither file manager is installed here.
+  rm -r "$pkgdir/usr/share/nautilus-python" "$pkgdir/usr/share/nemo-python"
+}

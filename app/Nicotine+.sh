@@ -12,7 +12,7 @@ synced_state="/home/max/cloud/Proton Drive/consume/Nicotine+/$(< /etc/hostname)"
 
 sandbox_require_session "Nicotine+"
 
-# --at-login: in the system tray, disconnected, once Proton Drive is mounted.
+# --at-login: in the system tray, disconnected, once Proton Drive is ready.
 at_login=()
 hidden=()
 if [ "${1:-}" = --at-login ]; then
@@ -20,14 +20,14 @@ if [ "${1:-}" = --at-login ]; then
     at_login=(--at-login)
     hidden=(--hidden)
     for ((second = 0; second < 90; second++)); do
-        findmnt --types fuse.protondrive --mountpoint "/home/max/cloud/Proton Drive" >/dev/null && break
+        systemctl --user --quiet is-active x86-64-setup-proton-drive-ready.service && break
         sleep 1
     done
 fi
 sandbox_require_proton_drive "Nicotine+"
 
 # Settings and data are in Proton Drive, one folder per machine; downloads are
-# local. The build cannot make these folders (Proton Drive is not mounted then).
+# local. The build cannot make these folders (Proton Drive is not synced then).
 mkdir -p "$synced_state/config" "$synced_state/data" \
     "$nicotine_home/downloads" "$nicotine_home/incomplete" "$nicotine_home/received"
 for state in .config/nicotine .local/share/nicotine; do

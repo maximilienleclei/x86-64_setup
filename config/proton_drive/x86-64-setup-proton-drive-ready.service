@@ -1,16 +1,16 @@
-# Done once Proton Drive is mounted: services that use its folders start after
-# it. It never gives up (a first sign-in can take any time), and goes down with
-# the mount's service, taking them along. The mount's service starts it
-# (Upholds= in 10-x86-64-setup.conf), also after each of its own retries: a
+# Done once Proton Drive is signed in, set up on this machine and its folder is
+# there: services that use its folders start after it. It never gives up (a
+# first sign-in can take any time), and goes down with the client's service,
+# taking them along. The client's service starts it (Upholds= in
+# 10-x86-64-setup.conf), also after each of its own restarts: a
 # graphical-session.target that wants it would be an ordering cycle.
 [Unit]
-Description=Proton Drive is mounted
-BindsTo=proton-drive.service
-After=proton-drive.service
+Description=Proton Drive is ready
+BindsTo=protondrive.service
+After=protondrive.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=infinity
-# A folder in it, not the mount: the dead mount of a crashed client still is one.
-ExecStart=/usr/bin/bash -c 'until findmnt --types fuse.protondrive --mountpoint "$HOME/cloud/Proton Drive" >/dev/null && [ -d "$HOME/cloud/Proton Drive/consume" ]; do sleep 2; done'
+ExecStart=/usr/local/bin/x86-64-setup-proton-drive-ready

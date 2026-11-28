@@ -34,11 +34,12 @@ sandbox_require_session() {
 }
 
 # sandbox_require_proton_drive "<App name>"
-# Stop unless Proton Drive is mounted: what would be saved below its mount
-# point would not reach Proton and would keep it from being mounted.
+# Stop unless Proton Drive is ready (signed in, set up on this machine, its
+# folder there): before, the app's synced folder may not be there yet, and
+# what it saved would meet the folder's first download.
 sandbox_require_proton_drive() {
-    if ! mountpoint -q "/home/max/cloud/Proton Drive"; then
-        echo "$1 needs Proton Drive, which is not mounted yet (sign in, or see: pdfs status)." >&2
+    if ! systemctl --user --quiet is-active x86-64-setup-proton-drive-ready.service; then
+        echo "$1 needs Proton Drive, which is not ready yet (sign in, or see: protondrive status)." >&2
         exit 1
     fi
 }

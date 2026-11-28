@@ -212,7 +212,7 @@ RestartSec=60
 WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
 """
     write_file(home / ".config/systemd/user/jellyfin-mirror.service", mirror_content)
-    # Also when Proton Drive is mounted: at login Jellyfin is often there first.
+    # Also when Proton Drive is ready: at login Jellyfin is often there first.
     for target in ("jellyfin.service", _PROTON_DRIVE_READY):
         enable_unit(home / ".config/systemd/user", target, "jellyfin-mirror.service")
 
@@ -220,6 +220,7 @@ WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
 
 
 _PROTON_DRIVE_READY = "x86-64-setup-proton-drive-ready.service"
+_PROTON_DRIVE_SERVICE = "protondrive.service"  # The package's own unit
 
 
 def setup_syncthing(username: str) -> None:
@@ -267,41 +268,50 @@ def setup_forwarded_port() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
-def setup_proton_drive() -> None:
-    """Mount Proton Drive at ~/cloud/Proton Drive in the desktop session.
+def setup_proton_drive(excluded: list[str]) -> None:
+    """Sync Proton Drive both ways with ~/cloud/Proton Drive in the desktop session.
 
-    Not sandboxed: a FUSE mount made in a private namespace would be invisible
-    to every other program.
+    A plain folder of real files (the package has no FUSE helper), without
+    `excluded` (Proton Drive paths, the game library: more than the disk), which
+    is never downloaded, not even by the first sync
+    (config/proton_drive/proton_drive_ready.py).
     """
     copy_project_file(
         "config/proton_drive/10-x86-64-setup.conf",
-        build_path("/etc/systemd/user/proton-drive.service.d/10-x86-64-setup.conf"),
+        build_path(f"/etc/systemd/user/{_PROTON_DRIVE_SERVICE}.d/10-x86-64-setup.conf"),
     )
     copy_project_file(
         "config/git_hooks/pre-push",
         build_path("/usr/local/lib/x86-64-setup/git-hooks/pre-push"),
         mode=0o755,
     )
-    # Root may read the mount too (nobody else): a build runs as root from the
-    # checkout in it. Our client asks for that where this line allows it.
-    write_file(build_path("/etc/fuse.conf"), "user_allow_other\n")
-    copy_project_file(
-        "config/proton_drive/wait_for_network.sh",
-        build_path("/usr/local/bin/x86-64-setup-proton-drive-wait"),
-        mode=0o755,
+    for script, command in (
+        ("wait_for_network.sh", "x86-64-setup-proton-drive-wait"),
+        ("first_run.sh", "x86-64-setup-proton-drive-first-run"),
+        ("proton_drive_ready.py", "x86-64-setup-proton-drive-ready"),
+    ):
+        copy_project_file(
+            f"config/proton_drive/{script}",
+            build_path(f"/usr/local/bin/{command}"),
+            mode=0o755,
+        )
+    write_file(
+        build_path("/etc/x86-64-setup/proton-drive-excluded"),
+        "".join(f"{path}\n" for path in excluded),
     )
     copy_project_file(
         f"config/proton_drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )
     # The unit is the package's own, hence no enable_unit (its link would
-    # point into /etc).
+    # point into /etc). The session starts it rather than default.target, as
+    # its [Install] says: the first keyring call needs the display.
     wants = build_path(
-        "/etc/systemd/user/graphical-session.target.wants/proton-drive.service"
+        f"/etc/systemd/user/graphical-session.target.wants/{_PROTON_DRIVE_SERVICE}"
     )
     wants.parent.mkdir(parents=True, exist_ok=True)
     remove_path(wants)
-    wants.symlink_to("/usr/lib/systemd/user/proton-drive.service")
+    wants.symlink_to(f"/usr/lib/systemd/user/{_PROTON_DRIVE_SERVICE}")
 
 
 

@@ -42,8 +42,8 @@ def _in_dropbox(path: Path) -> Path:
 def _link_into_proton_drive(local: Path, target: Path, legacy_target: Path) -> None:
     """Make ``local`` a link to ``target``, a folder in Proton Drive.
 
-    Proton Drive is not mounted during the build, so nothing may be created
-    there: files below its mount point would keep it from being mounted.
+    Nothing is created in Proton Drive during the build: root's files there
+    would be uploaded, and the folder may not be synced on this machine yet.
     Local state that is not a link yet is kept next to it.
     """
     if local.is_symlink():

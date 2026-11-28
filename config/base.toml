@@ -3,6 +3,10 @@ legacy_username = "maximilienleclei"
 default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
+# Proton Drive is a plain folder: what it holds is downloaded, except these (Proton
+# Drive paths). The game library is more than any disk: Digital Play Interface
+# brings its games back one by one. Host lists are added to this one.
+proton_drive_excluded = ["consume/play/digital/content"]
 
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",
@@ -19,8 +23,13 @@ persisting_dirs = [
     "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
-    # Proton Drive client: settings, sync state, and the files waiting to upload
-    # (they may be the only copy). Removing a line deletes its data at the next boot.
+    # Proton Drive client: settings, sync state, session file and logs. Removing a
+    # line deletes its data at the next boot.
+    "~/.cache/proton-drive-ubuntu",
+    "~/.local/share/proton-drive-ubuntu",
+    "~/.local/state/proton-drive-ubuntu",
+    # The previous client (pdfs), uninstalled: its files waiting to upload may be the
+    # only copy. Remove once `pdfs sync queue` was empty on every host at its switch.
     "~/.cache/proton-drive-linux",
     "~/.config/proton-drive-linux",
     "~/.local/state/proton-drive-linux",
@@ -86,7 +95,7 @@ extra = [
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",
     "perl-file-mimeinfo", # Dropbox file-manager integration
-    "proton-drive-for-linux", # Pinned: package/proton-drive-for-linux
+    "kosidhar-protondrive", # Pinned: package/kosidhar-protondrive
     "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",

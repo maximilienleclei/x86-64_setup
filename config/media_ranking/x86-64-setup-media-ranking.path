@@ -3,7 +3,7 @@
 [Unit]
 Description=Watch Brave's bookmarks for the media ranking repository
 # A path unit is ordered before paths.target by default, which comes before
-# the Proton Drive mount: that would be an ordering cycle.
+# Proton Drive's readiness: that would be an ordering cycle.
 DefaultDependencies=no
 BindsTo=x86-64-setup-proton-drive-ready.service
 After=x86-64-setup-proton-drive-ready.service

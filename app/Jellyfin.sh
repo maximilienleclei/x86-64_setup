@@ -15,8 +15,8 @@ fi
 # A fresh Jellyfin takes its settings from Proton Drive once, before its first
 # start; an existing one does not wait for it.
 if [ ! -e "$jellyfin_home/.config/jellyfin/system.xml" ] \
-    && ! findmnt --types fuse.protondrive --mountpoint "/home/max/cloud/Proton Drive" >/dev/null; then
-  printf 'Jellyfin is new and Proton Drive is not mounted; retrying via systemd\n' >&2
+    && ! systemctl --user --quiet is-active x86-64-setup-proton-drive-ready.service; then
+  printf 'Jellyfin is new and Proton Drive is not ready; retrying via systemd\n' >&2
   exit 1
 fi
 
