@@ -1,9 +1,11 @@
 import fnmatch
 import importlib
 import importlib.util
+import socket
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from configparser import ConfigParser
 from pathlib import Path
@@ -364,3 +366,35 @@ class ProtonDriveReadyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProtonDriveReadyControlTests(unittest.TestCase):
+    def test_a_control_socket_not_there_yet_is_waited_for(self) -> None:
+        # Legion, just booted: the client answered its status (signed in)
+        # before its control socket was there, and the script ended on
+        # FileNotFoundError until systemd stopped restarting it.
+        ready = _load_ready_script()
+        with tempfile.TemporaryDirectory() as directory:
+            sock_path = Path(directory) / "control.sock"
+            server = None
+            attempts = []
+
+            def sleep(_seconds: float) -> None:
+                nonlocal server
+                attempts.append(_seconds)
+                if len(attempts) == 2:  # The daemon gets there
+                    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    server.bind(str(sock_path))
+                    server.listen(1)
+                    threading.Thread(target=answer, daemon=True).start()
+
+            def answer() -> None:
+                connection, _ = server.accept()
+                connection.recv(65536)
+                connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}")
+                connection.close()
+
+            with patch.object(ready, "SOCKET", sock_path), patch.object(ready.time, "sleep", sleep):
+                self.assertEqual(ready.control("GET", "/drive/settings"), {"ok": True})
+            server.close()
+            self.assertEqual(len(attempts), 2)

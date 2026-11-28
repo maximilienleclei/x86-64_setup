@@ -67,7 +67,17 @@ class _UnixConnection(http.client.HTTPConnection):
 
 
 def control(method: str, route: str, body: dict | None = None) -> dict:
-    """One request on the daemon's control socket (the only way to its settings)."""
+    """One request on the daemon's control socket (the only way to its settings).
+    Just started, the daemon can answer its status before the socket is there
+    (or listening): waited for, as a sign-in is."""
+    while True:
+        try:
+            return _control_once(method, route, body)
+        except (FileNotFoundError, ConnectionRefusedError):
+            time.sleep(POLL_S)
+
+
+def _control_once(method: str, route: str, body: dict | None) -> dict:
     connection = _UnixConnection(SOCKET)
     try:
         payload = json.dumps(body) if body is not None else None
