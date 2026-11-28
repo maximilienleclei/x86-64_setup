@@ -1,5 +1,5 @@
 diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
-index 0c49aac..f50448e 100644
+index 0c49aac..9f89ac9 100644
 --- a/src/sync/syncEngine.ts
 +++ b/src/sync/syncEngine.ts
 @@ -110,6 +110,14 @@ const SETTLE_QUIET_MS = 2000;
@@ -9,11 +9,11 @@ index 0c49aac..f50448e 100644
 +// How many new files a sync pass downloads at once in one folder: a file Proton Drive has that this computer has neither
 +// a copy nor a record of. Each costs a round trip or more before its first byte, so one at a time leaves the connection
 +// idle on folders of many small files (a game, a first sync). Everything else in a folder stays one at a time.
-+const NEW_DOWNLOAD_CONCURRENCY = 12;
-+// How many listings of a folder's subfolders are fetched ahead at once, while the pass is busy with the subfolders before
-+// them: each costs round trips, and a tree of many small folders (a show's episodes, a game) otherwise waits on one
++const NEW_DOWNLOAD_CONCURRENCY = 6;
++// How many listings of a folder's subfolders are fetched ahead at once, while the pass is busy with the folder's files and
++// the subfolders before them: each costs round trips, and a tree of many small folders (a show's episodes, a game) otherwise waits on one
 +// after another. Fetching is all it does: each listing is recorded and acted on when the pass reaches its folder.
-+const LISTING_PREFETCH_CONCURRENCY = 8;
++const LISTING_PREFETCH_CONCURRENCY = 16;
  const SETTLE_MAX_QUIET_MS = 16_000;
  // A file that never stops changing (a log, say) uploads anyway after this long, and then at most this often
  const SETTLE_MAX_WAIT_MS = 2 * 60_000;
@@ -50,7 +50,57 @@ index 0c49aac..f50448e 100644
          this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
          const changed = (relPath: string, subtree: boolean) =>
              subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
-@@ -8434,6 +8454,8 @@ export class ProtonDriveSyncEngine {
+@@ -8374,10 +8394,15 @@ export class ProtonDriveSyncEngine {
+     // again once it is in: a rename or move through the drive meanwhile changed only where this computer has the folder
+     // (none reached Proton Drive while the listing was out), so the listing is still the folder's own, recorded at its
+     // new path; one deleted or hidden meanwhile is not recorded.
++    // In the plain layout, the listings of a folder's subfolders are fetched ahead (LISTING_PREFETCH_CONCURRENCY) while the
++    // ones before them are crawled, and each is recorded when the crawl reaches its folder, in the same order. Not in the
++    // virtual layout: there, drive changes are sent between two listings (replayFirst, #235), which only holds while no
++    // listing is on its way. The plain layout has no drive changes to send (they come through the drive, which it hasn't).
+     private async indexRemoteSubtree(
+         node: NodeEntity,
+         relPath: string,
+         opts: { unsupportedIn?: Set<string>; replayFirst?: boolean } = {},
++        prefetched?: Promise<NodeEntity[]>,
+     ): Promise<boolean> {
+         const { unsupportedIn, replayFirst = false } = opts;
+         if (replayFirst) {
+@@ -8392,7 +8417,7 @@ export class ProtonDriveSyncEngine {
+         }
+         let children: NodeEntity[];
+         try {
+-            children = await listFolderChildren(this.sdk, node);
++            children = await (prefetched ?? listFolderChildren(this.sdk, node));
+         } catch (error: unknown) {
+             this.logger.warn(`Could not list ${relPath} for the remote index: ${error}`);
+             return false;
+@@ -8414,11 +8439,23 @@ export class ProtonDriveSyncEngine {
+         if (unsupportedIn && children.some((child) => entryFromNode(child, relPath) === null)) {
+             unsupportedIn.add(relPath);
+         }
++        const ahead = new Map<string, Promise<NodeEntity[]>>();
++        if (this.listingPrefetch > 0 && readDriveLayout(this.stateDb) === 'plain') {
++            for (const child of children) {
++                const name = syncableName(child);
++                if (child.type !== NodeType.Folder || name === null || this.policy.hiddenBy(childRel(relPath, name)) !== null) {
++                    continue; // (one hidden is never listed: see above)
++                }
++                const listing = this.listingSlots.run(() => listFolderChildren(this.sdk, child));
++                listing.catch(() => undefined); // Not unhandled: the recursion awaits it, and logs its failure
++                ahead.set(child.uid, listing);
++            }
++        }
+         let complete = true;
+         for (const child of children) {
+             const name = syncableName(child);
+             if (child.type === NodeType.Folder && name !== null) {
+-                complete = (await this.indexRemoteSubtree(child, childRel(relPath, name), opts)) && complete;
++                complete = (await this.indexRemoteSubtree(child, childRel(relPath, name), opts, ahead.get(child.uid))) && complete;
+             }
+         }
+         return complete;
+@@ -8434,6 +8471,8 @@ export class ProtonDriveSyncEngine {
          since: number,
          onlineOnly: OnlineOnlyFolder[],
          failed: SyncFailure[] = [],
@@ -59,7 +109,7 @@ index 0c49aac..f50448e 100644
      ): Promise<void> {
          const liveSettings = this.stateDb.getSettings();
          if (liveSettings.paused) {
-@@ -8451,7 +8473,7 @@ export class ProtonDriveSyncEngine {
+@@ -8451,7 +8490,7 @@ export class ProtonDriveSyncEngine {
          await mkdir(localDirFullPath, { recursive: true });
  
          this.currentAction = `Listing /my-files/${prefix || ''}`;
@@ -68,7 +118,42 @@ index 0c49aac..f50448e 100644
          // Record the whole listing (ignored children too) before any child is reconciled
          this.recordListing(folderNode, prefix, remoteChildren);
          const freshSettings = this.stateDb.getSettings();
-@@ -8548,10 +8570,13 @@ export class ProtonDriveSyncEngine {
+@@ -8471,6 +8510,34 @@ export class ProtonDriveSyncEngine {
+         }
+ 
+         const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
++
++        // The subfolders' listings, fetched ahead from here, while the pass is busy with this folder's files and the
++        // subfolders before them. Only of those it is to go into, as it looks now: here already, or kept here (pinned,
++        // so it is made), and not ignored or hidden; one that turns out skipped just goes unused. Each is used only for
++        // the very node it was fetched for: a folder moved or replaced meanwhile is listed afresh when its turn comes. A
++        // failed fetch is that folder's listing failing, reported when its turn comes.
++        const listings = new Map<string, { uid: string; listing: Promise<NodeEntity[]> }>();
++        if (this.listingPrefetch > 0) {
++            const localNames = new Set(localEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name));
++            for (const [name, child] of remoteChildByName) {
++                const relPath = prefix ? `${prefix}/${name}` : name;
++                const backingOff = this.failingItems.get(relPath);
++                if (
++                    child.type !== NodeType.Folder ||
++                    this.policy.hiddenBy(relPath) !== null ||
++                    !(localNames.has(name) || this.policy.isPinned(relPath) || this.policy.hasPinnedBelow(relPath)) ||
++                    // What the loop below skips, it isn't fetched for either
++                    this.syncingFolders.has(relPath) ||
++                    this.awaitsRemoteOp(relPath, child.uid) ||
++                    (backingOff && Date.now() < backingOff.retryAt)
++                ) {
++                    continue; // (remoteChildByName already leaves out what is ignored)
++                }
++                const listing = this.listingSlots.run(() => listFolderChildren(this.sdk, child));
++                listing.catch(() => undefined); // Not unhandled: the recursion awaits it, and reports its failure
++                listings.set(relPath, { uid: child.uid, listing });
++            }
++        }
+         const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
+         for (const entry of localEntries) {
+             const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+@@ -8548,10 +8615,13 @@ export class ProtonDriveSyncEngine {
          }
  
          const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
@@ -82,7 +167,7 @@ index 0c49aac..f50448e 100644
                  return;
              }
              const relPath = prefix ? `${prefix}/${name}` : name;
-@@ -8580,6 +8605,23 @@ export class ProtonDriveSyncEngine {
+@@ -8580,6 +8650,23 @@ export class ProtonDriveSyncEngine {
              const localChild = localChildByName.get(name);
              const dbRecord = dbChildByName.get(name);
  
@@ -106,35 +191,16 @@ index 0c49aac..f50448e 100644
              try {
                  await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
              } catch (error: unknown) {
-@@ -8606,6 +8648,27 @@ export class ProtonDriveSyncEngine {
+@@ -8606,6 +8693,8 @@ export class ProtonDriveSyncEngine {
              }
          }
  
 +        await Promise.all(newDownloads); // Each settles on its own (a failure is recorded as any other)
 +
-+        // The subfolders' listings, fetched ahead while the pass is busy with the ones before them. Only of those it is
-+        // to go into, as it would look now; one that turns out skipped when its turn comes just goes unused, and a failed
-+        // fetch is that folder's listing failing, reported when its turn comes.
-+        const listings = new Map<string, Promise<NodeEntity[]>>();
-+        if (this.listingPrefetch > 0) {
-+            const aheadSettings = this.stateDb.getSettings();
-+            for (const sub of subFoldersToRecurse) {
-+                if (
-+                    matchesIgnorePatterns(sub.relPath, aheadSettings.ignorePatterns) ||
-+                    this.policy.hiddenBy(sub.relPath)?.hide === 'hidden'
-+                ) {
-+                    continue;
-+                }
-+                const listing = this.listingSlots.run(() => listFolderChildren(this.sdk, sub.node));
-+                listing.catch(() => undefined); // Not unhandled: the recursion awaits it, and reports its failure
-+                listings.set(sub.relPath, listing);
-+            }
-+        }
-+
          for (const sub of subFoldersToRecurse) {
              const nextSettings = this.stateDb.getSettings();
              if (nextSettings.paused) {
-@@ -8621,7 +8684,16 @@ export class ProtonDriveSyncEngine {
+@@ -8621,7 +8710,16 @@ export class ProtonDriveSyncEngine {
                  continue;
              }
              try {
@@ -147,16 +213,62 @@ index 0c49aac..f50448e 100644
 +                    since,
 +                    onlineOnly,
 +                    failed,
-+                    listings.get(sub.relPath),
++                    listings.get(sub.relPath)?.uid === sub.node.uid ? listings.get(sub.relPath)!.listing : undefined,
 +                );
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
-index 97504d0..3bdea03 100644
+index 97504d0..55a756c 100644
 --- a/tests/syncEngine.test.ts
 +++ b/tests/syncEngine.test.ts
-@@ -17525,6 +17525,184 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1100,12 +1100,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+         afterEach(async () => {
+             while (engines.length) await engines.pop()!.stop();
+         });
+-        const setup = () => {
++        const setup = (listingPrefetch = 0) => {
+             stateDb.setMeta('driveLayout', 'virtual');
+             const drive = makeMockDrive();
+             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
+                 ...uploadAtOnce,
+                 backingDir: path.join(tempDir, 'files'),
++                listingPrefetchConcurrency: listingPrefetch, // 0: these tests change the drive at the moment a listing is asked for
+             });
+             engines.push(engine);
+             // What the engine asks of Proton Drive and writes to the index, in order, each node named by the path it was
+@@ -1414,6 +1415,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+             expect(d.journal()).toEqual([]);
+         });
+ 
++        test('with listings fetched ahead, a folder renamed through the drive during the walk ends at its new path', async () => {
++            const d = setup(16);
++            d.add('Docs/d.txt', 'd');
++            d.add('Other/Sub/o.txt', 'o');
++            d.engine.availability.setPin('vol~Docs', 'pinned', false);
++            const docs = d.hold('Docs');
++            const pass = d.engine.reconcileNow(); // Docs is asked for ahead, before the root's children are gone through
++            await docs.asked;
++            await d.engine.renameItem('Other', 'Other2');
++            docs.release();
++            await pass;
++            await d.engine.replayRemoteOps();
++            // Other, its rename on its way when the pass reached it, was left for later, as a rename arriving during the
++            // root's walk always is: the next crawl lists it at its new path
++            d.crawlNext();
++            await d.engine.reconcileNow();
++            expect(d.log).toContain('rename:Other>Other2');
++            expect(d.engine.remoteIndex.getByPath('Other2/Sub/o.txt')?.uid).toBe('vol~Other/Sub/o.txt');
++            for (const old of ['Other', 'Other/Sub', 'Other/Sub/o.txt']) {
++                expect(d.engine.remoteIndex.getByPath(old)).toBeNull();
++            }
++            expect(d.journal()).toEqual([]);
++        });
++
+         test('a folder renamed through the drive while its own listing is on its way is recorded at its new path, with what is in it', async () => {
+             const d = setup();
+             d.add('A/a.txt', 'a');
+@@ -17525,6 +17550,234 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          });
      });
  
@@ -338,10 +450,60 @@ index 97504d0..3bdea03 100644
 +        });
 +    });
 +
++    describe('the crawl of online-only folders fetches listings ahead in the plain layout only', () => {
++        // A library of 12 games, online-only here, each a folder with a subfolder and a file
++        const library = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`Lib/G${String(i).padStart(2, '0')}/data/f.dat`, `g${i}`]));
++        const crawling = (layout: 'plain' | 'virtual') => {
++            if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
++            const d = makeMockDrive();
++            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
++                ...(layout === 'virtual' ? { backingDir: path.join(tempDir, 'files') } : {}),
++                moveToDesktopTrash: async () => false,
++                settle: { quietMs: 0 },
++                listingPrefetchConcurrency: 4,
++            });
++            for (const [rel, content] of Object.entries(library)) d.add(rel, content);
++            d.add('Kept.txt', 'kept');
++            engine.availability.setPin(d.root.uid, 'pinned', false);
++            engine.availability.setPin(d.uid('Lib'), 'unpinned', true); // online-only: crawled, not downloaded
++            // Listings below Lib take a turn of the event loop, and the most at once is counted
++            const list = (d.sdk as any).iterateFolderChildren.bind(d.sdk);
++            const seen = { inFlight: 0, most: 0 };
++            (d.sdk as any).iterateFolderChildren = async function* (parent: any) {
++                const uid = typeof parent === 'string' ? parent : parent.uid;
++                const below = uid.startsWith('vol~Lib/');
++                if (below) seen.most = Math.max(seen.most, ++seen.inFlight);
++                try {
++                    await Bun.sleep(5);
++                    yield* list(parent);
++                } finally {
++                    if (below) seen.inFlight -= 1;
++                }
++            };
++            return { ...d, engine, seen };
++        };
++
++        test('plain: several listings at once, and the whole library recorded in the index', async () => {
++            const d = crawling('plain');
++            await d.engine.reconcileNow(); // the first pass crawls what is online-only
++            expect(d.seen.most).toBeGreaterThan(1);
++            expect(d.seen.most).toBeLessThanOrEqual(5);
++            for (const rel of Object.keys(library)) expect(d.engine.remoteIndex.getByPath(rel)?.uid).toBe(d.uid(rel));
++            expect(await stat(path.join(d.engine.localRoot(), 'Lib/G00/data/f.dat')).catch(() => null)).toBeNull(); // still online-only
++        });
++
++        test('virtual: one listing at a time, drive changes being sent between two (#235)', async () => {
++            const d = crawling('virtual');
++            await d.engine.reconcileNow();
++            expect(d.seen.most).toBe(1);
++            for (const rel of Object.keys(library)) expect(d.engine.remoteIndex.getByPath(rel)?.uid).toBe(d.uid(rel));
++        });
++    });
++
      describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
          const pinning = async () => {
              stateDb.setMeta('driveLayout', 'virtual');
-@@ -17533,6 +17711,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17533,6 +17786,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                  backingDir: path.join(tempDir, 'files'),
                  moveToDesktopTrash: async () => false,
                  settle: { quietMs: 0 },
