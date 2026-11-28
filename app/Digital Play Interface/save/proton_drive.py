@@ -9,6 +9,7 @@ import http.client
 import json
 import logging
 import os
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -40,10 +41,15 @@ class ProtonDriveError(Exception):
     """The client isn't there, isn't signed in or refused a command."""
 
 
+def _command() -> str:
+    """The client's command: proton_drive, or protondrive on a machine not yet rebuilt with it."""
+    return "proton_drive" if shutil.which("proton_drive") or not shutil.which("protondrive") else "protondrive"
+
+
 def protondrive(*args: str, timeout: float = 60) -> str:
-    """One `protondrive` command's output."""
+    """One `proton_drive` command's output."""
     try:
-        r = subprocess.run(["protondrive", *args], capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run([_command(), *args], capture_output=True, text=True, timeout=timeout,
                            stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ProtonDriveError(f"Proton Drive didn't answer: {e}")

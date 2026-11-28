@@ -47,7 +47,7 @@ LOG_DIR = STATE_DIR / "logs"  # log_files.py: the interface's log by day, each g
 
 # --- The interface's own data: personal, so gitignored (the repository is public); synced by Proton Drive ---
 # The main checkout's data/ (absolute path: a worktree uses the same data)
-INTERFACE_DATA = HOME / "cloud/Proton Drive/produce/x86-64_setup/app/digital_play_interface/data"
+INTERFACE_DATA = HOME / "cloud/Proton Drive/produce/x86-64_setup/app/Digital Play Interface/data"
 LAUNCH_CONFIGS = INTERFACE_DATA / "launch.json"            # Every game's launch config (play/config.py)
 INCOMPATIBLE_GAMES = INTERFACE_DATA / "incompatible.json"  # Games that can't run on Linux
 ART_DIR = INTERFACE_DATA / "art"                           # Cached artwork (art/util.py)

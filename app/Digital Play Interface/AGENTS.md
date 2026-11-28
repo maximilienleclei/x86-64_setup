@@ -1,6 +1,6 @@
-# digital_play_interface
+# Digital Play Interface
 
-Part of x86-64_setup (`app/digital_play_interface/`): its rules apply too (`../../AGENTS.md`; `python run_tests.py` at its root runs this folder's tests as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
+Part of x86-64_setup (`app/Digital Play Interface/`): its rules apply too (`../../AGENTS.md`; `python run_tests.py` at its root runs this folder's tests as well, and the repository is public). This folder runs straight from the checkout: no rebuild needed for a change here.
 
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
@@ -59,7 +59,7 @@ IMPORTANT! Update this file whenever:
 ```
 ~/cloud/Proton Drive/consume/play/digital/games.tsv  # OUTSIDE the repo (absolute path so worktrees find it too): THE game list, loaded on startup: one game per row (Game = name shown in UI, System, Date, Source: "Steam (APPID, account)" = installable with steamcmd as that Steam account, "Windows Steam (APPID)" or "Battle.net" = doesn't run here: red, Play/Setup greyed out)
 ~/cloud/Proton Drive/consume/play/digital/steam-windows-not-installed-empty-follows.tsv  # OUTSIDE the repo, next to games.tsv
-app/digital_play_interface/
+app/Digital Play Interface/
 ├── data/                                # Gitignored (personal; the repo is public), synced by Proton Drive, left off the install USB: launch.json (every launch config), incompatible.json (games that can't run on Linux, red in the sidebar), art/ (cached artwork), art_alias.json, logo_position.json (logo placement per game), exe_guess_skip_dirs.txt (more folders the exe guesser skips), online.json (the games played online), steamworks_files.txt (the file names of Steam's API in a game), hooks/ (optional personal hooks, play/hooks.py), steamgriddb_key
 ├── conftest.py                          # For every test: no personal hook (data/hooks/) runs, the online list is a temporary file, the Proton Drive daemon is never asked anything
 ├── log_files.py                         # Log files in ~/.local/state/digital_play_interface/logs (run from the menu, output goes nowhere otherwise): interface-YYYY-MM-DD.log (14 days kept), games/<normalized title>.log (all a game's command printed: hooks, install scripts, Proton, the game; last run)
