@@ -108,13 +108,23 @@ def excluded() -> list[str]:
     return [line.strip().strip("/") for line in EXCLUDED_LIST.read_text().splitlines() if line.strip()]
 
 
+def glob_escape(path: str) -> str:
+    """A path as an ignore pattern that matches it only (they are globs: "[Archived]" is one)."""
+    return "".join(f"\\{c}" if c in "[]*?{}!()\\" else c for c in path)
+
+
+def path_patterns(path: str) -> list[str]:
+    """The folder and everything in it."""
+    return [glob_escape(path), f"{glob_escape(path)}/**"]
+
+
 def set_ignored(patterns: list[str]) -> None:
     control("POST", "/drive/settings", {"ignorePatterns": patterns})
 
 
 def exclude_once(paths: list[str]) -> None:
     """Steps 1-3 of the module docstring."""
-    set_ignored([*IGNORED, *(pattern for path in paths for pattern in (path, f"{path}/**"))])
+    set_ignored([*IGNORED, *(pattern for path in paths for pattern in path_patterns(path))])
     protondrive("resume")
     first = wait_for("the first sync", lambda s: s.get("lastSyncAt") and s.get("state") == "idle")
     log(f"First sync done ({first['stats']['totalFiles']} files)")
@@ -134,7 +144,7 @@ def exclude_once(paths: list[str]) -> None:
 def ignore_list(paths: list[str]) -> list[str]:
     """IGNORED, and the excluded folders not made online-only: they stay out all the same."""
     online_only = set(MARKER.read_text().split()) if MARKER.exists() else set()
-    return [*IGNORED, *(p for path in paths if path not in online_only for p in (path, f"{path}/**"))]
+    return [*IGNORED, *(p for path in paths if path not in online_only for p in path_patterns(path))]
 
 
 def main() -> None:

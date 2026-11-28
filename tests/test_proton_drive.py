@@ -40,6 +40,16 @@ class ProtonDriveTests(unittest.TestCase):
                 # The game library is more than any disk.
                 self.assertIn("consume/play/digital/content", config.proton_drive_excluded)
 
+    def test_desktop_also_leaves_out_videos_and_old_projects(self) -> None:
+        for host in HOSTS:
+            with fake_build():
+                excluded = load_config(host).proton_drive_excluded
+            with self.subTest(host=host):
+                extra = {"consume/watch/content", "produce/[Archived]"}
+                self.assertEqual(extra <= set(excluded), host == "desktop")
+                # The ROMs Syncthing shares with the phones stay.
+                self.assertNotIn("consume#play#digital#content", excluded)
+
     def test_package_has_no_fuse_helper(self) -> None:
         recipe = (_ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
         # Without it the client never mounts a virtual drive: a plain folder.
@@ -230,6 +240,16 @@ class ProtonDriveReadyTests(unittest.TestCase):
 
         self.assertEqual(daemon.online_only, set())
         self.assertIn("consume/play/digital/content", daemon.ignored)
+
+    def test_ignore_patterns_match_the_excluded_folder_only(self) -> None:
+        ready = _load_ready_script()
+        # Ignore patterns are globs: [Archived] would be a character class.
+        self.assertEqual(
+            ready.path_patterns("produce/[Archived]"),
+            ["produce/\\[Archived\\]", "produce/\\[Archived\\]/**"],
+        )
+        self.assertEqual(ready.path_patterns("consume/watch/content"),
+                         ["consume/watch/content", "consume/watch/content/**"])
 
     def test_later_starts_only_set_the_ignore_list(self) -> None:
         daemon = _FakeDaemon({"produce", "consume/play/digital/content"})
