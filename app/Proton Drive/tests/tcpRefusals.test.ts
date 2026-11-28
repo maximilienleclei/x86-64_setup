@@ -17,6 +17,7 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
     const table = {
         '/api/auth/login': 'Sign in and out from the Proton Drive app',
         '/api/auth/logout': 'Sign in and out from the Proton Drive app',
+        '/api/auth/reload': 'Sign in and out from the Proton Drive app',
         '/api/conflicts/resolve': 'Resolve conflicts from the Proton Drive app',
         '/api/settings': 'Change settings from the Proton Drive app',
         '/api/remote/mkdir': 'Create folders from the Proton Drive app',
@@ -101,6 +102,10 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
                 return { signInUrl: 'https://sign.in', disclosure: 'd' };
             },
             signOut: async () => void calls.push(['signOut']),
+            reloadSession: async () => {
+                calls.push(['reloadSession']);
+                return { loggedIn: true };
+            },
             makeRemoteFolder: async (parentPath, name) => {
                 calls.push(['mkdir', parentPath, name]);
                 return { uid: 'u1', name };
@@ -115,6 +120,7 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
 
         expect((await post('/auth/login')).json).toMatchObject({ signInUrl: 'https://sign.in' });
         expect((await post('/auth/logout')).status).toBe(200);
+        expect((await post('/auth/reload')).json).toEqual({ ok: true, loggedIn: true });
         expect((await post('/conflicts/resolve', { id: 3, choice: 'keep-local' })).status).toBe(200);
         expect((await post('/remote/mkdir', { parentPath: '/my-files', name: 'New' })).json).toEqual({ ok: true, folder: { uid: 'u1', name: 'New' } });
         expect((await post('/drive/settings', { notificationsEnabled: false })).status).toBe(200);
@@ -141,6 +147,7 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
         expect(calls).toEqual([
             ['signIn'],
             ['signOut'],
+            ['reloadSession'],
             ['resolve', 3, 'keep-local'],
             ['mkdir', '/my-files', 'New'],
             ['files-missing', { root: '/r', names: ['Docs'] }],

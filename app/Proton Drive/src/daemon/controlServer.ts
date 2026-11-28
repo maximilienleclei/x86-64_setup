@@ -91,6 +91,8 @@ export interface ControlServerOptions {
     // Sign in (starts the browser sign-in and answers its URL, with what the app must show) and sign out
     login?: () => Promise<{ signInUrl: string } & Record<string, unknown>>;
     logout?: () => Promise<void>;
+    // Read the saved session again (see sessionReloader), once `proton_drive auth login` saved one in another process
+    reloadSession?: () => Promise<{ loggedIn: boolean }>;
     // Resolve a conflict by hand (see ProtonDriveSyncEngine.resolveConflictManually); throws ConflictRefusedError for an
     // unknown or already resolved one
     resolveConflict?: (id: number, choice: 'keep-both' | 'keep-local' | 'keep-remote') => Promise<ConflictRecord>;
@@ -413,10 +415,11 @@ async function remoteMkdirRoute(req: Request, remoteMkdir: ControlServerOptions[
 
 // POST /auth/login: starts the sign-in in the browser; 200 { ok: true, signInUrl, disclosure } (signInUrl is '' when the
 // sign-in page was not ready in time). POST /auth/logout: signs out and clears the caches; 200 { ok: true }. Signing in
-// or out is never reachable from the TCP API; 500 { error } when it fails.
+// or out is never reachable from the TCP API; 500 { error } when it fails. POST /auth/reload: reads the saved session
+// again, as `proton_drive auth login` asks once it signed in; 200 { ok: true, loggedIn }.
 async function authRoute(req: Request, route: string, opts: ControlServerOptions): Promise<Response> {
     if (req.method !== 'POST') return jsonError('Method not allowed', 405);
-    const action = route === '/auth/login' ? opts.login : opts.logout;
+    const action = route === '/auth/login' ? opts.login : route === '/auth/reload' ? opts.reloadSession : opts.logout;
     if (!action) return jsonError('Not found', 404);
     try {
         const result = await action();
@@ -547,7 +550,7 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
             if (url.pathname === '/drive/move') {
                 return driveMoveRoute(req, opts.driveMove);
             }
-            if (url.pathname === '/auth/login' || url.pathname === '/auth/logout') {
+            if (url.pathname === '/auth/login' || url.pathname === '/auth/logout' || url.pathname === '/auth/reload') {
                 return authRoute(req, url.pathname, opts);
             }
             if (url.pathname === '/conflicts/resolve') {

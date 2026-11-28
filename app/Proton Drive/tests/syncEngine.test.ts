@@ -320,6 +320,23 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         await engine.stop();
     });
 
+    // A daemon started signed out, given a session later (read in once `proton_drive auth login` saved it): stopped
+    // and started again as after a sign-in, its engine syncs as after a restart
+    test('an engine started signed out syncs once started again with a session', async () => {
+        const drive = makeMockDrive();
+        drive.add('Cloud.txt', 'from the cloud');
+        let signedIn = false;
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => signedIn }, stateDb, drive.logger, uploadAtOnce);
+        await engine.start();
+        expect(engine.getStatus().state).toBe('unauthenticated');
+        signedIn = true;
+        await engine.stop();
+        await engine.start();
+        expect(engine.getStatus().state).toBe('idle');
+        expect(engine.getStatus().lastSyncAt).not.toBeNull();
+        expect(engine.remoteIndex.getByPath('Cloud.txt')).not.toBeNull(); // Proton Drive was listed
+    });
+
     // The status is asked for every 2 s by the tray: its counts over all the records are worked out at most every
     // STATUS_STATS_MAX_AGE_MS, so a big sync isn't slowed by them nor the status by a big sync
     test('the status counts the records at most every few seconds', () => {
