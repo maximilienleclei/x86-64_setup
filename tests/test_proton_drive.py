@@ -59,6 +59,15 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("'!strip'", recipe)
         self.assertNotIn("SKIP", recipe)
 
+    def test_daemon_is_built_with_parallel_new_downloads(self) -> None:
+        folder = _ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE
+        recipe = (folder / "PKGBUILD").read_text()
+        self.assertIn('"parallel-new-downloads.patch"', recipe)
+        self.assertIn("makedepends=('bun')", recipe)
+        self.assertIn('release/protondrive" "$pkgdir/usr/bin/protondrive"', recipe)
+        patch_text = (folder / "parallel-new-downloads.patch").read_text()
+        self.assertIn("const NEW_DOWNLOAD_CONCURRENCY = 6;", patch_text)
+
     def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
         with fake_build() as build:
             app_services.setup_proton_drive(["consume/play/digital/content"])

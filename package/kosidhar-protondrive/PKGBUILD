@@ -1,11 +1,13 @@
 # Pinned copy of upstream's Arch recipe (packaging/linux/arch/PKGBUILD at v0.1.3), from the
-# release's prebuilt tarball. To move to a newer release: read its CHANGELOG.md, then change
-# pkgver and sha256sums here (the release's SHA256SUMS lists the tarball).
+# release's prebuilt tarball, with its sync daemon rebuilt from the same tag's source with
+# parallel-new-downloads.patch. To move to a newer release: read its CHANGELOG.md, change pkgver
+# and both sha256sums (the release's SHA256SUMS lists the tarball; the source archive's by
+# sha256sum), and check that the patch still applies, or drop it once upstream has it.
 # Maintainer: Gautam Chauhan <gautam@linux.local>
 
 pkgname=kosidhar-protondrive
 pkgver=0.1.3
-pkgrel=1
+pkgrel=2
 pkgdesc="Proton Drive two-way sync to a plain folder, without the FUSE virtual drive"
 arch=('x86_64')
 url="https://github.com/kosidhar/proton-drive"
@@ -14,16 +16,34 @@ license=('MIT' 'GPL-3.0-only')
 # libnotify shows conflicts, libayatana-appindicator draws the tray icon.
 depends=('glibc' 'gcc-libs' 'libxkbcommon' 'vulkan-icd-loader' 'hicolor-icon-theme'
          'glib2' 'libsecret' 'libnotify' 'libayatana-appindicator')
+makedepends=('bun')
 # The daemon is a Bun executable: its program is appended to the binary, which strip cuts off.
 options=('!strip' '!debug')
-source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz")
-sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939')
+source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz"
+        "proton-drive-$pkgver.tar.gz::https://github.com/kosidhar/proton-drive/archive/refs/tags/v$pkgver.tar.gz"
+        "parallel-new-downloads.patch") # A sync pass downloads up to 6 new files of a folder at once
+sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939'
+            'd7a10a612465b500259b15c62b4584ebef902b8ea35ae2d681dcb2c45bd997ba'
+            '398728fc04304129cb88154ad70fa9880c3de3ec5cbd03e47fc1626796a5ae22')
+
+prepare() {
+  cd "proton-drive-$pkgver"
+  patch -Np1 -i "$srcdir/parallel-new-downloads.patch"
+}
+
+build() {
+  cd "proton-drive-$pkgver"
+  bun install --frozen-lockfile
+  bun ./scripts/build.ts
+}
 
 package() {
   # The tarball is the staged /usr tree plus install.sh, which is not part of the package.
   local root="$srcdir/$pkgname-$pkgver-linux-$CARCH"
   install -d "$pkgdir/usr"
   cp -a "$root/bin" "$root/share" "$root/lib" "$pkgdir/usr/"
+  # The patched daemon (and CLI) in place of the release's; the app and the tray are the release's.
+  install -m755 "$srcdir/proton-drive-$pkgver/release/protondrive" "$pkgdir/usr/bin/protondrive"
   # Without its helper the client never mounts its FUSE virtual drive: Proton Drive is a
   # plain folder of real files, from the first start on.
   rm "$pkgdir/usr/bin/protondrive-vfs"

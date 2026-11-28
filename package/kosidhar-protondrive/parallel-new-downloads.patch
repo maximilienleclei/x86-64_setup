@@ -1,0 +1,212 @@
+diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
+index 0c49aac..62ada93 100644
+--- a/src/sync/syncEngine.ts
++++ b/src/sync/syncEngine.ts
+@@ -110,6 +110,10 @@ const SETTLE_QUIET_MS = 2000;
+ // How many local changes are handled at once: enough to keep uploads going, few enough that a large folder copied in
+ // doesn't start thousands of hashes and uploads together (#90)
+ const LOCAL_CHANGE_CONCURRENCY = 6;
++// How many new files a sync pass downloads at once in one folder: a file Proton Drive has that this computer has neither
++// a copy nor a record of. Each costs a round trip or more before its first byte, so one at a time leaves the connection
++// idle on folders of many small files (a game, a first sync). Everything else in a folder stays one at a time.
++const NEW_DOWNLOAD_CONCURRENCY = 6;
+ const SETTLE_MAX_QUIET_MS = 16_000;
+ // A file that never stops changing (a log, say) uploads anyway after this long, and then at most this often
+ const SETTLE_MAX_WAIT_MS = 2 * 60_000;
+@@ -359,6 +363,8 @@ export class ProtonDriveSyncEngine {
+     private roomRefusalLoggedAt: number | null = null;
+     // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
+     private readonly localChangeSlots: Slots;
++    // New files a sync pass downloads at once (see NEW_DOWNLOAD_CONCURRENCY)
++    private readonly newDownloadSlots: Slots;
+     private readonly localWaiting = new Map<string, Promise<void>>();
+     // Stopped: changes still waiting for their turn do nothing when it comes
+     private stopped = false;
+@@ -479,6 +485,8 @@ export class ProtonDriveSyncEngine {
+             askWithActions?: typeof sendActionNotification;
+             // How many local changes are handled at once (LOCAL_CHANGE_CONCURRENCY; for tests)
+             localChangeConcurrency?: number;
++            // How many new files a sync pass downloads at once in one folder (NEW_DOWNLOAD_CONCURRENCY; for tests)
++            newDownloadConcurrency?: number;
+             // For tests: when the coalesced state changes go out (see StateEvents)
+             stateEventSchedule?: (run: () => void, delayMs: number) => () => void;
+             // For tests: how long what is missing while held is taken as known (FILES_MISSING_CACHE_MS; see stillMissing)
+@@ -509,6 +517,7 @@ export class ProtonDriveSyncEngine {
+         this.index.onFoldersRemoved = (uids) => this.docs.removeInFolders(uids); // #436
+         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
+         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
++        this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
+         this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
+         const changed = (relPath: string, subtree: boolean) =>
+             subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
+@@ -8548,10 +8557,13 @@ export class ProtonDriveSyncEngine {
+         }
+ 
+         const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
++        // New files being downloaded alongside the rest of this folder's children, all done before its subfolders
++        const newDownloads: Promise<void>[] = [];
+ 
+         for (const name of childNames) {
+             const stepSettings = this.stateDb.getSettings();
+             if (stepSettings.paused) {
++                await Promise.all(newDownloads); // Those already going finish: none is left running after the pass
+                 return;
+             }
+             const relPath = prefix ? `${prefix}/${name}` : name;
+@@ -8580,6 +8592,23 @@ export class ProtonDriveSyncEngine {
+             const localChild = localChildByName.get(name);
+             const dbRecord = dbChildByName.get(name);
+ 
++            // A new file: in Proton Drive, and nothing of it here, neither a copy nor a record. Its download decides
++            // nothing about anything else (it only ever adds a file where there was none), so several go at once.
++            // Anything else (an edit on either side, a move, a delete, a collision, a folder) waits until everything
++            // before it in this folder is done, new files included: it is reached as it was when all went one by one.
++            if (remoteChild && remoteChild.type !== NodeType.Folder && !localChild && !dbRecord) {
++                newDownloads.push(
++                    this.newDownloadSlots
++                        .run(() => this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since))
++                        .then(
++                            () => this.forgetFailure(relPath),
++                            (error: unknown) => this.itemFailed(relPath, error, failed),
++                        ),
++                );
++                continue;
++            }
++
++            await Promise.all(newDownloads.splice(0));
+             try {
+                 await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
+             } catch (error: unknown) {
+@@ -8606,6 +8635,8 @@ export class ProtonDriveSyncEngine {
+             }
+         }
+ 
++        await Promise.all(newDownloads); // Each settles on its own (a failure is recorded as any other)
++
+         for (const sub of subFoldersToRecurse) {
+             const nextSettings = this.stateDb.getSettings();
+             if (nextSettings.paused) {
+diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
+index 97504d0..b0ea8bf 100644
+--- a/tests/syncEngine.test.ts
++++ b/tests/syncEngine.test.ts
+@@ -17525,6 +17525,111 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+         });
+     });
+ 
++    describe('new files download several at once in a folder, everything else one at a time', () => {
++        const syncing = async (files: Record<string, string>, concurrency = 3) => {
++            const d = makeMockDrive();
++            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
++                moveToDesktopTrash: async () => false,
++                settle: { quietMs: 0 },
++                newDownloadConcurrency: concurrency,
++            });
++            for (const [rel, content] of Object.entries(files)) d.add(rel, content);
++            engine.availability.setPin(d.root.uid, 'pinned', false); // as a fresh install's first sync
++            const local = (rel: string) => path.join(engine.localRoot(), rel);
++            // Every download takes a turn of the event loop, and the most at once is counted
++            const download = (d.sdk as any).getFileRevisionDownloader.bind(d.sdk);
++            const seen = { inFlight: 0, most: 0 };
++            (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
++                seen.inFlight += 1;
++                seen.most = Math.max(seen.most, seen.inFlight);
++                try {
++                    await Bun.sleep(5);
++                    return await download(...args);
++                } finally {
++                    seen.inFlight -= 1;
++                }
++            };
++            return { ...d, engine, local, seen, download };
++        };
++        const game = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`Game/f${i}.dat`, `content ${i}`]));
++
++        test('a folder of new files: at most the limit at once, and every one of them here, recorded', async () => {
++            const d = await syncing(game);
++            await d.engine.reconcileNow();
++            expect(d.seen.most).toBe(3);
++            for (const [rel, content] of Object.entries(game)) {
++                expect(await readFile(d.local(rel), 'utf8')).toBe(content);
++                expect(stateDb.getItemByPath(rel)).toBeTruthy();
++            }
++        });
++
++        test('one at a time with a limit of 1', async () => {
++            const d = await syncing(game, 1);
++            await d.engine.reconcileNow();
++            expect(d.seen.most).toBe(1);
++            expect(d.calls.downloads.length).toBe(10);
++        });
++
++        test('a new file that fails stops none of the others, and leaves neither a file nor a record', async () => {
++            const d = await syncing(game);
++            const counting = (d.sdk as any).getFileRevisionDownloader;
++            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
++                if (revision.startsWith(d.uid('Game/f4.dat'))) throw new Error('network down');
++                return counting(revision, ...rest);
++            };
++            await d.engine.reconcileNow();
++            expect(await stat(d.local('Game/f4.dat')).catch(() => null)).toBeNull();
++            expect(stateDb.getItemByPath('Game/f4.dat')).toBeFalsy();
++            for (const i of [0, 1, 2, 3, 5, 6, 7, 8, 9]) {
++                expect(await readFile(d.local(`Game/f${i}.dat`), 'utf8')).toBe(`content ${i}`);
++            }
++        });
++
++        test('nothing is still downloading once the pass is over, paused in the middle or not', async () => {
++            const d = await syncing(game);
++            let release!: () => void;
++            const gate = new Promise<void>((resolve) => (release = resolve));
++            const counting = (d.sdk as any).getFileRevisionDownloader;
++            (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
++                await gate;
++                return counting(...args);
++            };
++            const pass = d.engine.reconcileNow();
++            await Bun.sleep(20);
++            stateDb.updateSettings({ paused: true, pausedUntil: null });
++            release();
++            await pass;
++            expect(d.seen.inFlight).toBe(0);
++            stateDb.updateSettings({ paused: false, pausedUntil: null });
++        });
++
++        test('a new file deleted in Proton Drive while its folder downloads is neither here nor recorded', async () => {
++            const d = await syncing(game);
++            let release!: () => void;
++            const gate = new Promise<void>((resolve) => (release = resolve));
++            let entered!: () => void;
++            const inside = new Promise<void>((resolve) => (entered = resolve));
++            const counting = (d.sdk as any).getFileRevisionDownloader;
++            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
++                if (revision.startsWith(d.uid('Game/f7.dat'))) {
++                    entered();
++                    await gate;
++                }
++                return counting(revision, ...rest);
++            };
++            const pass = d.engine.reconcileNow();
++            await inside;
++            await d.engine.deleteItem('Game/f7.dat');
++            await d.engine.replayRemoteOps(); // trashed in Proton Drive
++            release();
++            await pass;
++            await d.engine.reconcileNow();
++            expect(await stat(d.local('Game/f7.dat')).catch(() => null)).toBeNull();
++            expect(stateDb.getItemByPath('Game/f7.dat')).toBeFalsy();
++            expect(await readFile(d.local('Game/f8.dat'), 'utf8')).toBe('content 8');
++        });
++    });
++
+     describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
+         const pinning = async () => {
+             stateDb.setMeta('driveLayout', 'virtual');
+@@ -17533,6 +17638,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+                 backingDir: path.join(tempDir, 'files'),
+                 moveToDesktopTrash: async () => false,
+                 settle: { quietMs: 0 },
++                newDownloadConcurrency: 1, // one at a time: b.bin is never even asked for once deleted
+             });
+             d.add('Kept.txt', 'kept');
+             d.add('Big/a.bin', 'a');
