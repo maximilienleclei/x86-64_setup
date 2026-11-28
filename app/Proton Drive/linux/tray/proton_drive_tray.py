@@ -95,6 +95,10 @@ def chooser_candidates():
 
 
 CONTROL_CONNECT_TIMEOUT = 2.0
+# The status may take a few seconds while a big sync keeps the daemon busy (2.4 s on an older laptop's first sync), and
+# one answer missed is not the daemon gone: "Can't reach" is shown only after several polls in a row get none
+STATUS_TIMEOUT = 5.0
+UNREACHABLE_AFTER = 3
 # The longest a request waits for its reply (the name is shared with the Files extension, whose client matches this one)
 MOUNT_READ_TIMEOUT = 15.0
 
@@ -529,8 +533,9 @@ class ProtonDriveTrayIndicator:
     def poll_status(self) -> bool:
         try:
             req = urllib.request.Request(f"{DAEMON_URL}/api/status", method="GET")
-            with urllib.request.urlopen(req, timeout=1.2) as resp:
+            with urllib.request.urlopen(req, timeout=STATUS_TIMEOUT) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
+            self.missed_polls = 0
 
             settings = data.get("settings") or {}
             self.paused = bool(settings.get("paused", False)) or data.get("state") == "paused"
@@ -555,6 +560,9 @@ class ProtonDriveTrayIndicator:
             self.pause_item.set_visible(not self.paused)
             self.resume_item.set_visible(self.paused)
         except Exception:
+            self.missed_polls = getattr(self, "missed_polls", 0) + 1
+            if self.missed_polls < UNREACHABLE_AFTER:
+                return True  # What it showed stays until several in a row are missed
             offline = "Can't reach Proton Drive's background service"
             self.indicator.set_icon_full("protondrive-tray-error", offline)
             self.status_item.set_label(offline)

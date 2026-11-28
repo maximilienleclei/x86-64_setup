@@ -403,6 +403,18 @@ class PollTest(unittest.TestCase):
             tray.ProtonDriveTrayIndicator.poll_status(indicator)
         return indicator
 
+    def poll_again(self, indicator, answer):
+        """One more poll of the same tray, as its timer does."""
+        def urlopen(_req, timeout=None):
+            if isinstance(answer, Exception):
+                raise answer
+            reply = mock.MagicMock()
+            reply.__enter__.return_value.read.return_value = json.dumps(answer).encode()
+            return reply
+
+        with mock.patch.object(tray.urllib.request, "urlopen", urlopen):
+            tray.ProtonDriveTrayIndicator.poll_status(indicator)
+
     def test_up_to_date_with_storage_and_no_problems(self):
         gb = 1024 ** 3
         ind = self.poll(status(account={"usedSpace": 2 * gb, "maxSpace": 10 * gb}))
@@ -447,9 +459,31 @@ class PollTest(unittest.TestCase):
 
     def test_unreachable_daemon(self):
         ind = self.poll(OSError("connection refused"))
+        for _ in range(tray.UNREACHABLE_AFTER - 1):
+            self.poll_again(ind, OSError("connection refused"))
         ind.status_item.set_label.assert_called_with("Can't reach Proton Drive's background service")
         ind.storage_item.set_visible.assert_called_with(False)
         ind.problems_item.set_visible.assert_called_with(False)
+
+    def test_a_slow_or_missed_answer_keeps_the_last_status_until_several_in_a_row(self):
+        # A busy daemon (a first sync on an older machine) answered in 2.4 s; the tray gave up at 1.2 s and showed
+        # the error icon, though nothing was wrong
+        self.assertGreaterEqual(tray.STATUS_TIMEOUT, 5)
+        ind = self.poll(status())
+        ind.status_item.set_label.assert_called_with("Up to date")
+        for _ in range(tray.UNREACHABLE_AFTER - 1):
+            ind.status_item.set_label.reset_mock()
+            self.poll_again(ind, TimeoutError("timed out"))
+            ind.status_item.set_label.assert_not_called()
+            ind.indicator.set_icon_full.assert_called_with("protondrive-tray-idle", "Up to date")
+        self.poll_again(ind, TimeoutError("timed out"))
+        ind.status_item.set_label.assert_called_with("Can't reach Proton Drive's background service")
+        # An answer again: back to normal, and the count starts over
+        self.poll_again(ind, status())
+        ind.status_item.set_label.assert_called_with("Up to date")
+        ind.status_item.set_label.reset_mock()
+        self.poll_again(ind, TimeoutError("timed out"))
+        ind.status_item.set_label.assert_not_called()
 
 
 MISSING = {"root": "/home/u/ProtonDrive", "names": ["Docs", "Photos"], "items": 9,
@@ -498,7 +532,8 @@ class HoldMenuTest(unittest.TestCase):
 
     def test_signed_out_or_unreachable_shows_no_answers(self):
         for answer in (status(loggedIn=False, deletionsHeld=HELD, filesMissing=MISSING), OSError("refused")):
-            ind = self.poll(answer)
+            with mock.patch.object(tray, "UNREACHABLE_AFTER", 1):  # unreachable: missed as many times as it takes
+                ind = self.poll(answer)
             for name in ("files_delete_item", "files_keep_item", "held_item", "held_delete_item", "held_restore_item"):
                 getattr(ind, name).set_visible.assert_called_with(False)
             self.assertIsNone(ind.files_missing)
