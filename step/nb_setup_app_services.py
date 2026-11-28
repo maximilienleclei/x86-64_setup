@@ -220,7 +220,7 @@ WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
 
 
 _PROTON_DRIVE_READY = "x86-64-setup-proton-drive-ready.service"
-_PROTON_DRIVE_SERVICE = "protondrive.service"  # The package's own unit
+_PROTON_DRIVE_SERVICE = "proton_drive.service"  # The package's own unit (app/Proton Drive)
 
 
 def setup_syncthing(username: str) -> None:

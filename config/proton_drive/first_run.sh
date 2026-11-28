@@ -6,5 +6,5 @@
 set -euo pipefail
 
 if [ ! -e "$HOME/.local/share/proton-drive-ubuntu/ubuntu-sync-state.sqlite" ]; then
-    protondrive pause
+    proton_drive pause
 fi

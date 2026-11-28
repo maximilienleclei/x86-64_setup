@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Service
+MimeType=inode/directory;all/allfiles;
+Actions=ProtonDriveSyncNow;ProtonDriveChooseFolders;
+X-KDE-Priority=TopLevel
+X-KDE-Submenu=Proton Drive
+
+[Desktop Action ProtonDriveSyncNow]
+Name=Sync Now
+Icon=protondrive
+Exec=proton_drive sync
+
+[Desktop Action ProtonDriveChooseFolders]
+Name=Choose folders…
+Icon=protondrive
+Exec=/usr/share/proton_drive/choose_folders.py

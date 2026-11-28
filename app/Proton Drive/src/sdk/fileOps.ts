@@ -1,0 +1,454 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, stat, unlink, utimes } from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+    IntegrityError,
+    type Logger,
+    type NodeEntity,
+    NodeType,
+    NodeWithSameNameExistsValidationError,
+    type ProtonDriveClient,
+    type Revision,
+} from '@protontech/drive-sdk';
+import { isProtonDocument, isProtonSheet } from '@protontech/drive-sdk/internal/nodes/mediaTypes';
+
+import { getName, quotedName } from './node';
+
+export const THIRD_PARTY_DISCLOSURE = 'This is a third-party application not officially supported by Proton.';
+// Upstream's identity towards Proton (app version and client UID prefix), kept on purpose: Proton knows the session
+// by it, so changing it would force a new sign-in.
+export const DEFAULT_APP_VERSION = process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-ubuntu_sync@0.1.0-alpha';
+export const DEFAULT_SDK_VERSION = 'js@0.0.1';
+export const DEFAULT_CLIENT_UID_PREFIX = 'ubuntu-sync';
+
+const MIME_BY_EXT: Record<string, string> = {
+    '.txt': 'text/plain',
+    '.md': 'text/markdown',
+    '.json': 'application/json',
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.mp4': 'video/mp4',
+    '.mkv': 'video/x-matroska',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.zip': 'application/zip',
+    '.tar': 'application/x-tar',
+    '.gz': 'application/gzip',
+    '.csv': 'text/csv',
+    '.html': 'text/html',
+    '.css': 'text/css',
+    '.js': 'text/javascript',
+    '.ts': 'text/typescript',
+    '.py': 'text/x-python',
+    '.sh': 'application/x-sh',
+};
+
+export function detectMediaType(localPath: string): string {
+    const ext = path.extname(localPath).toLowerCase();
+    if (MIME_BY_EXT[ext]) {
+        return MIME_BY_EXT[ext];
+    }
+    const bunType = Bun.file(localPath).type;
+    if (bunType && bunType !== 'application/octet-stream') {
+        return bunType.split(';')[0]!.trim();
+    }
+    return 'application/octet-stream';
+}
+
+export async function computeLocalFileSha1(localPath: string): Promise<string> {
+    const file = Bun.file(localPath);
+    const hasher = new Bun.CryptoHasher('sha1');
+    const stream = file.stream();
+    const reader = stream.getReader();
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+            break;
+        }
+        if (value) {
+            hasher.update(value);
+        }
+    }
+    return hasher.digest('hex');
+}
+
+export function isUnsupportedRemoteNode(node: NodeEntity): boolean {
+    return isProtonDocument(node.mediaType) || isProtonSheet(node.mediaType);
+}
+
+export type UploadCollisionMode = 'new-revision' | 'rename' | 'skip';
+
+export interface UploadResult {
+    status: 'uploaded' | 'updated-revision' | 'skipped-identical' | 'skipped';
+    nodeUid?: string;
+    remoteName: string;
+    sha1: string;
+    size: number;
+    mtimeMs: number;
+}
+
+export async function uploadLocalFileToDrive(options: {
+    sdk: ProtonDriveClient;
+    logger: Logger;
+    parentNode: NodeEntity | string;
+    localPath: string;
+    remoteName?: string;
+    existingNodeUid?: string;
+    collisionMode?: UploadCollisionMode;
+    onProgress?: (uploadedBytes: number, totalBytes: number) => void;
+}): Promise<UploadResult> {
+    const {
+        sdk,
+        logger,
+        parentNode,
+        localPath,
+        collisionMode = 'new-revision',
+        onProgress,
+    } = options;
+
+    const st = await stat(localPath);
+    const file = Bun.file(localPath);
+    const expectedSha1 = await computeLocalFileSha1(localPath);
+    const mediaType = detectMediaType(localPath);
+    const mtimeMs = st.mtimeMs || Date.now();
+
+    let targetName = options.remoteName ?? path.basename(localPath);
+    let revisionTargetNodeUid = options.existingNodeUid;
+
+    if (revisionTargetNodeUid) {
+        try {
+            const existing = await sdk.getNode(revisionTargetNodeUid);
+            const existingSha1 = existing.activeRevision?.claimedDigests?.sha1;
+            if (existingSha1 && existingSha1 === expectedSha1) {
+                return {
+                    status: 'skipped-identical',
+                    nodeUid: existing.uid,
+                    remoteName: getName(existing),
+                    sha1: expectedSha1,
+                    size: st.size,
+                    mtimeMs,
+                };
+            }
+        } catch {
+            revisionTargetNodeUid = undefined;
+        }
+    }
+
+    const metadata = {
+        mediaType,
+        expectedSize: st.size,
+        expectedSha1,
+        modificationTime: new Date(mtimeMs),
+    };
+
+    while (true) {
+        try {
+            const uploader = revisionTargetNodeUid
+                ? await sdk.getFileRevisionUploader(revisionTargetNodeUid, metadata)
+                : await sdk.getFileUploader(parentNode, targetName, metadata);
+
+            const controller = await uploader.uploadFromStream(
+                file.stream(),
+                [],
+                onProgress
+                    ? (uploadedBytes: number) => {
+                          onProgress(Math.min(uploadedBytes, st.size), st.size);
+                      }
+                    : undefined,
+            );
+
+            const completionResult = await controller.completion();
+            const uploadedNodeUid =
+                completionResult && typeof completionResult === 'object' && 'nodeUid' in completionResult
+                    ? String((completionResult as { nodeUid: string }).nodeUid)
+                    : revisionTargetNodeUid;
+
+            return {
+                status: revisionTargetNodeUid ? 'updated-revision' : 'uploaded',
+                nodeUid: uploadedNodeUid,
+                remoteName: targetName,
+                sha1: expectedSha1,
+                size: st.size,
+                mtimeMs,
+            };
+        } catch (error: unknown) {
+            if (!(error instanceof NodeWithSameNameExistsValidationError)) {
+                throw error;
+            }
+            const conflictingUid = error.existingNodeUid;
+            if (!conflictingUid) {
+                throw error;
+            }
+
+            const existingNode = await sdk.getNode(conflictingUid);
+            const existingSha1 = existingNode.activeRevision?.claimedDigests?.sha1;
+            if (existingSha1 && existingSha1 === expectedSha1) {
+                logger.debug(`Skipping upload for ${targetName}: remote SHA1 matches local SHA1`);
+                return {
+                    status: 'skipped-identical',
+                    nodeUid: existingNode.uid,
+                    remoteName: getName(existingNode),
+                    sha1: expectedSha1,
+                    size: st.size,
+                    mtimeMs,
+                };
+            }
+
+            if (collisionMode === 'skip') {
+                return {
+                    status: 'skipped',
+                    nodeUid: existingNode.uid,
+                    remoteName: getName(existingNode),
+                    sha1: expectedSha1,
+                    size: st.size,
+                    mtimeMs,
+                };
+            }
+
+            if (collisionMode === 'rename') {
+                targetName = await sdk.getAvailableName(parentNode, targetName, NodeType.File);
+                revisionTargetNodeUid = undefined;
+                continue;
+            }
+
+            // Default: create a new revision on the existing file node
+            revisionTargetNodeUid = conflictingUid;
+        }
+    }
+}
+
+export interface DownloadResult {
+    // skipped-changed: beforePlacing said no, and the local file was left as it is
+    status: 'downloaded' | 'skipped-unsupported' | 'skipped-identical' | 'skipped-changed';
+    localPath: string;
+    sha1?: string;
+    size: number;
+    mtimeMs: number;
+    // Downloaded only: the placed file's ctime, as seen just after it was placed, when it was still what was downloaded
+    // (the same file, size and mtime as just before placing). Unset when something wrote it in between (#199): its
+    // content is then not what the sha1 says, and the caller has it looked at again
+    ctimeMs?: number;
+}
+
+export async function downloadDriveNodeToLocal(options: {
+    sdk: ProtonDriveClient;
+    logger: Logger;
+    remoteNode: NodeEntity;
+    localPath: string;
+    revision?: Revision;
+    onProgress?: (downloadedBytes: number, totalBytes: number) => void;
+    // Asked once the download is complete, just before it replaces what is at localPath: false leaves that as it is
+    beforePlacing?: () => Promise<boolean>;
+}): Promise<DownloadResult> {
+    const { sdk, logger, remoteNode, localPath, onProgress } = options;
+
+    if (isUnsupportedRemoteNode(remoteNode)) {
+        return {
+            status: 'skipped-unsupported',
+            localPath,
+            size: 0,
+            mtimeMs: Date.now(),
+        };
+    }
+
+    const revision = options.revision ?? remoteNode.activeRevision;
+    if (!revision) {
+        throw new Error(`Remote file ${quotedName(getName(remoteNode))} (${remoteNode.uid}) has no active revision`);
+    }
+    const expectedSha1 = revision.claimedDigests?.sha1;
+
+    // Check if local file already exists with identical SHA1
+    const existingStat = await stat(localPath).catch(() => null);
+    if (existingStat && existingStat.isFile() && expectedSha1) {
+        const currentSha1 = await computeLocalFileSha1(localPath).catch(() => '');
+        if (currentSha1 === expectedSha1) {
+            return {
+                status: 'skipped-identical',
+                localPath,
+                sha1: expectedSha1,
+                size: existingStat.size,
+                mtimeMs: existingStat.mtimeMs,
+            };
+        }
+    }
+
+    const parentDir = path.dirname(localPath);
+    await mkdir(parentDir, { recursive: true });
+
+    const tempPath = path.join(parentDir, `.proton-drive-tmp-${process.pid}-${randomUUID()}`);
+    const downloaded = await downloadRevisionToFile({ sdk, logger, remoteNode, revision, filePath: tempPath, onProgress });
+    // Its time is set, and it is looked at, before it is placed: what it is then is what was downloaded. Set after, a
+    // write between the placing and the setting would get the cloud's time and pass for the download (#199). Before
+    // beforePlacing too: between its check that the file here is unchanged and the placing, nothing may wait, or a
+    // save there would be overwritten
+    let placing: Awaited<ReturnType<typeof stat>>;
+    try {
+        const mtimeDate = new Date(downloaded.mtimeMs);
+        await utimes(tempPath, mtimeDate, mtimeDate).catch(() => {});
+        placing = await stat(tempPath);
+    } catch (error) {
+        await unlink(tempPath).catch(() => {});
+        throw error;
+    }
+    if (options.beforePlacing && !(await options.beforePlacing().catch(() => false))) {
+        await unlink(tempPath).catch(() => {});
+        return { status: 'skipped-changed', localPath, size: 0, mtimeMs: 0 };
+    }
+    try {
+        await rename(tempPath, localPath);
+    } catch (error) {
+        logger.error(`Failed downloading ${quotedName(getName(remoteNode))} to ${localPath}`, error);
+        await unlink(tempPath).catch(() => {});
+        throw error;
+    }
+
+    const finalStat = await stat(localPath);
+    return {
+        status: 'downloaded',
+        localPath,
+        sha1: downloaded.sha1,
+        size: placing.size,
+        mtimeMs: placing.mtimeMs,
+        ctimeMs: isSameFileAs(finalStat, placing) ? finalStat.ctimeMs : undefined,
+    };
+}
+
+// Whether a file looked at again is still the one looked at before, unwritten as far as its size and mtime tell (a
+// write that keeps both, and puts the old mtime back, can't be told from here)
+export function isSameFileAs(
+    now: { dev: number; ino: number; size: number; mtimeMs: number },
+    before: { dev: number; ino: number; size: number; mtimeMs: number },
+): boolean {
+    return now.dev === before.dev && now.ino === before.ino && now.size === before.size && now.mtimeMs === before.mtimeMs;
+}
+
+// Downloads a revision of a file into exactly `filePath`, a new file it creates, and checks it against the SHA1 the
+// revision claims (when verified), without putting it anywhere: the caller places it. `onStart` is called once the
+// content has started coming. Returns its SHA1 (the claimed one when there is one, as the records keep it), its size,
+// and the modified time the cloud gives it, for the caller to set once it is placed. On any failure the file goes and
+// the error is thrown.
+export async function downloadRevisionToFile(options: {
+    sdk: ProtonDriveClient;
+    logger: Logger;
+    remoteNode: NodeEntity;
+    filePath: string;
+    revision?: Revision;
+    onStart?: () => void;
+    onProgress?: (downloadedBytes: number, totalBytes: number) => void;
+}): Promise<{ sha1: string; size: number; mtimeMs: number }> {
+    const { sdk, logger, remoteNode, filePath, onStart, onProgress } = options;
+    if (isUnsupportedRemoteNode(remoteNode)) {
+        throw new Error(`${quotedName(getName(remoteNode))} is a Proton Docs or Sheets document, which only opens on the web`);
+    }
+    const revision = options.revision ?? remoteNode.activeRevision;
+    if (!revision) {
+        throw new Error(`Remote file ${quotedName(getName(remoteNode))} (${remoteNode.uid}) has no active revision`);
+    }
+    const expectedSha1 = revision.claimedDigests?.sha1;
+    const sha1Verified = Boolean(revision.claimedDigests?.sha1Verified);
+    const expectedSize = revision.claimedSize ?? 0;
+    const claimedMtime = revision.claimedModificationTime ?? remoteNode.modificationTime;
+    const mtimeMs = claimedMtime instanceof Date ? claimedMtime.getTime() : Date.now();
+
+    // The file first: a downloader holds one of the SDK's few download slots until its download ends, so it is asked
+    // for only once there is a file to download into (a file that can't be opened would otherwise keep the slot for
+    // ever, and enough of those stop every download). Failing after this, the file goes again (see the catch).
+    const writer = Bun.file(filePath).writer();
+
+    const writableStream: WritableStream = {
+        // @ts-expect-error Bun FileSink writer compatibility with WritableStream
+        getWriter: () => writer,
+        close: async () => {
+            await writer.end();
+        },
+        abort: async () => {
+            await writer.end();
+            await unlink(filePath).catch(() => {});
+        },
+        locked: false,
+    };
+
+    try {
+        const downloader = await sdk.getFileRevisionDownloader(revision.uid);
+        const controller = downloader.downloadToStream(writableStream, (downloadedBytes) => {
+            onProgress?.(downloadedBytes, expectedSize);
+        });
+        onStart?.();
+        await controller.completion();
+        await writer.end();
+
+        const actualSha1 = await computeLocalFileSha1(filePath);
+        if (expectedSha1 && actualSha1 !== expectedSha1 && sha1Verified) {
+            throw new IntegrityError('Downloaded file SHA1 mismatch', {
+                computedSha1: actualSha1,
+                expectedSha1,
+            });
+        }
+        return { sha1: expectedSha1 ?? actualSha1, size: (await stat(filePath)).size, mtimeMs };
+    } catch (error) {
+        logger.error(`Failed downloading ${quotedName(getName(remoteNode))} to ${filePath}`, error);
+        try {
+            await writer.end(); // closes the file if the stream left it open
+        } catch {
+            // Closed already
+        }
+        await unlink(filePath).catch(() => {});
+        throw error;
+    }
+}
+
+export async function ensureRemoteFolder(
+    sdk: ProtonDriveClient,
+    parentNode: NodeEntity | string,
+    folderName: string,
+): Promise<NodeEntity> {
+    return (await createRemoteFolder(sdk, parentNode, folderName)).node;
+}
+
+// Like ensureRemoteFolder, also saying whether the folder was made now (false when one of that name was already there)
+export async function createRemoteFolder(
+    sdk: ProtonDriveClient,
+    parentNode: NodeEntity | string,
+    folderName: string,
+): Promise<{ node: NodeEntity; created: boolean }> {
+    try {
+        return { node: await sdk.createFolder(parentNode, folderName), created: true };
+    } catch (error: unknown) {
+        if (error instanceof NodeWithSameNameExistsValidationError && error.existingNodeUid) {
+            const existing = await sdk.getNode(error.existingNodeUid);
+            // Never one in the Proton Drive trash (it holds its name there, say): syncing against it would bring its
+            // contents back from the trash, and the next pass remove them again (#165). Nor a file: recorded as the
+            // folder, a local delete of the folder would trash that file. Refused instead: what was to go in it stays
+            // where it is, unrecorded. A pass or the watcher tries again later; a journalled move into it is given up on
+            // after its tries, and the move is undone here (see #170)
+            if (existing.trashTime) {
+                throw new Error(`${folderName} can't be made in Proton Drive yet: an item in its trash still holds the name`, {
+                    cause: error,
+                });
+            }
+            if (existing.type !== NodeType.Folder) {
+                throw new Error(`${folderName} can't be made in Proton Drive: a file there has that name, not a folder`, {
+                    cause: error,
+                });
+            }
+            return { node: existing, created: false };
+        }
+        throw error;
+    }
+}
+
+export async function listFolderChildren(sdk: ProtonDriveClient, folderNode: NodeEntity | string): Promise<NodeEntity[]> {
+    const children: NodeEntity[] = [];
+    for await (const child of sdk.iterateFolderChildren(folderNode)) {
+        if (!child.trashTime) {
+            children.push(child);
+        }
+    }
+    return children;
+}

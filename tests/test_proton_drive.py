@@ -21,7 +21,7 @@ proton_drive = importlib.import_module("step.hc_proton_drive")
 
 _ROOT = Path(__file__).parents[1]
 _READY = "x86-64-setup-proton-drive-ready.service"
-_DROPIN = "/etc/systemd/user/protondrive.service.d/10-x86-64-setup.conf"
+_DROPIN = "/etc/systemd/user/proton_drive.service.d/10-x86-64-setup.conf"
 
 
 def _load_ready_script():
@@ -56,35 +56,41 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertNotIn("consume#play#digital#content", excluded)
                 self.assertFalse(any(e.startswith("consume#play#digital#content") for e in excluded))
 
-    def test_package_has_no_fuse_helper(self) -> None:
+    def test_package_is_built_from_this_repositorys_code(self) -> None:
         recipe = (_ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
-        # Without it the client never mounts a virtual drive: a plain folder.
-        self.assertIn('rm "$pkgdir/usr/bin/protondrive-vfs"', recipe)
-        self.assertNotIn("fuse3", recipe)
+        # The code next to the recipe (step/hc_proton_drive.py puts it there), nothing downloaded
+        self.assertIn('cp -a "$startdir/proton_drive" "$srcdir/proton_drive"', recipe)
+        self.assertNotIn("source=", recipe)
+        self.assertIn("makedepends=('bun')", recipe)
+        self.assertIn('install -Dm755 release/proton_drive "$pkgdir/usr/bin/proton_drive"', recipe)
+        # The daemon, its tray, Choose folders and Dolphin's menu; no app, no FUSE helper
+        self.assertIn("linux/chooser/choose_folders.py", recipe)
+        self.assertIn("linux/tray/proton_drive_tray.py", recipe)
+        self.assertIn("'python-pyqt6'", recipe)
+        for gone in ("protondrive-gui", "protondrive-vfs", "cargo", "fuse3"):
+            self.assertNotIn(gone, recipe)
         # The daemon is a Bun executable, broken by strip.
         self.assertIn("'!strip'", recipe)
-        self.assertNotIn("SKIP", recipe)
+        # It takes the place of the client it came from
+        self.assertIn("replaces=('kosidhar-protondrive')", recipe)
+        code = _ROOT / "app/Proton Drive"
+        self.assertTrue((code / "LICENSE").is_file())
+        self.assertIn("kosidhar", (code / "README.md").read_text())
 
-    def test_daemon_is_built_with_parallel_new_downloads(self) -> None:
-        folder = _ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE
-        recipe = (folder / "PKGBUILD").read_text()
-        self.assertIn('"parallel-new-downloads.patch"', recipe)
-        self.assertIn("makedepends=('bun' 'cargo')", recipe)
-        self.assertIn('release/protondrive" "$pkgdir/usr/bin/protondrive"', recipe)
-        # The app is built from the patched source too: Choose folders is in it
-        self.assertIn("cargo build --frozen --release", recipe)
-        self.assertIn('native-gui/target/release/protondrive-gui" "$pkgdir/usr/bin/protondrive-gui"', recipe)
-        self.assertIn("'!lto'", recipe)
-        patch_text = (folder / "parallel-new-downloads.patch").read_text()
-        self.assertIn("const NEW_DOWNLOAD_CONCURRENCY = 6;", patch_text)
-        self.assertIn("const LISTING_PREFETCH_CONCURRENCY = 16;", patch_text)
-        # A full pass every 30 minutes, not 2: changes come through the watcher and Proton's events between
-        self.assertIn("map.get('reconcileIntervalSec') || 1800", patch_text)
-        # After a clean stop, a start catches up without walking everything; a crash leaves no marker
-        self.assertIn("const CLEAN_STOP = 'cleanStop';", patch_text)
-        self.assertIn("engine.recordCleanStop()", patch_text)
-        self.assertIn("url.pathname === '/remote/children'", patch_text)
-        self.assertIn("pub(crate) struct ChooseFolders", patch_text)
+    def test_a_change_to_the_code_or_recipe_builds_it_again(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            recipe, code = Path(directory) / "recipe", Path(directory) / "code"
+            (code / "src").mkdir(parents=True)
+            recipe.mkdir()
+            (recipe / "PKGBUILD").write_text("pkgver=0.1.0\npkgrel=1\n")
+            (code / "src/a.ts").write_text("a")
+            with patch.object(proton_drive, "_RECIPE", recipe), patch.object(proton_drive, "_CODE", code):
+                first = proton_drive.fingerprint()
+                (code / "node_modules").mkdir()
+                (code / "node_modules/x.js").write_text("not code")
+                self.assertEqual(proton_drive.fingerprint(), first)
+                (code / "src/a.ts").write_text("b")
+                self.assertNotEqual(proton_drive.fingerprint(), first)
 
     def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
         with fake_build() as build:
@@ -106,7 +112,7 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertEqual(script.stat().st_mode & 0o777, 0o755)
             unit = build.read(f"/etc/systemd/user/{_READY}")
             # No "wants" on the drive's services without the client.
-            self.assertIn("BindsTo=protondrive.service", unit)
+            self.assertIn("BindsTo=proton_drive.service", unit)
             self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-proton-drive-ready\n", unit)
             # Started by the client's service itself: wanted by the target, it
             # would be in an ordering cycle and dropped.
@@ -115,8 +121,8 @@ class ProtonDriveTests(unittest.TestCase):
             wants = build.path("/etc/systemd/user/graphical-session.target.wants")
             self.assertFalse((wants / _READY).is_symlink())
             self.assertEqual(
-                str((wants / "protondrive.service").readlink()),
-                "/usr/lib/systemd/user/protondrive.service",
+                str((wants / "proton_drive.service").readlink()),
+                "/usr/lib/systemd/user/proton_drive.service",
             )
             hook = build.path("/usr/local/lib/x86-64-setup/git-hooks/pre-push")
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
@@ -132,9 +138,8 @@ class ProtonDriveTests(unittest.TestCase):
     def _install(self, cached: bool) -> str:
         with fake_build() as build:
             archive = (
-                "/home/max/.cache/paru/clone/x86-64-setup-kosidhar-protondrive/"
-                f"kosidhar-protondrive-{proton_drive._pinned_version()}"
-                "-x86_64.pkg.tar.zst"
+                f"/home/max/.cache/paru/clone/x86-64-setup-proton_drive/{proton_drive.fingerprint()}/"
+                f"proton_drive-{proton_drive._version()}-x86_64.pkg.tar.zst"
             )
             if cached:
                 build.path(archive).parent.mkdir(parents=True)

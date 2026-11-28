@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+build/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+.DS_Store
+.env
+*.tsbuildinfo
+
+# Python bytecode caches
+__pycache__/
+*.pyc
+node_modules

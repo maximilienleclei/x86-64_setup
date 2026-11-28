@@ -39,7 +39,7 @@ sandbox_require_session() {
 # what it saved would meet the folder's first download.
 sandbox_require_proton_drive() {
     if ! systemctl --user --quiet is-active x86-64-setup-proton-drive-ready.service; then
-        echo "$1 needs Proton Drive, which is not ready yet (sign in, or see: protondrive status)." >&2
+        echo "$1 needs Proton Drive, which is not ready yet (sign in, or see: proton_drive status)." >&2
         exit 1
     fi
 }

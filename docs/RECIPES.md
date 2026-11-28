@@ -174,18 +174,16 @@ Emulators are different: they live in the ordered lists in
 where their hardware requirement fits; inserting in the middle shifts what
 weaker hosts install.
 
-The Proton Drive client, `kosidhar-protondrive`, is pinned instead of
-following upstream: to update it, read the release's `CHANGELOG.md`, then
-change `pkgver` and `sha256sums` (from the release's `SHA256SUMS`) in
-`package/kosidhar-protondrive/PKGBUILD` (`step/hc_proton_drive.py`). The
-package leaves out its FUSE helper, so `~/cloud/Proton Drive` is a plain folder
-synced both ways; `proton_drive_excluded` (`config/base.toml`) lists what is
-never downloaded, and `config/proton_drive/proton_drive_ready.py` keeps the
-first sync from downloading it. `protondrive status` says what it is doing.
-
-A machine moving from the previous client (`pdfs`): run `pdfs sync flush`
-before `build.py update`, so nothing waits to upload in its persisted
-directories, then sign in to the new client after the reboot.
+Proton Drive is this repository's own client, in `app/Proton Drive/` (MIT: it
+grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
+rules and checks). `package/proton_drive/PKGBUILD` builds it from that folder
+(`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
+installs the sync daemon (`proton_drive`), its tray icon, the Choose folders
+window and Dolphin's menu; `~/cloud/Proton Drive` is a plain folder synced both
+ways. `proton_drive_excluded` (`config/base.toml`) lists what is never
+downloaded (the game library); everything else each machine chooses for itself
+(Choose folders), kept on that machine. `proton_drive status` says what it is
+doing.
 
 ## Add a sandboxed app
 

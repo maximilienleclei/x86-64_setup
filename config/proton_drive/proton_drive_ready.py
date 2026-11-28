@@ -93,9 +93,9 @@ def _control_once(method: str, route: str, body: dict | None) -> dict:
 
 
 def protondrive(*args: str) -> str:
-    result = subprocess.run(["protondrive", *args], capture_output=True, text=True, timeout=300)
+    result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=300)
     if result.returncode != 0:
-        raise RuntimeError(f"protondrive {' '.join(args)}: {(result.stderr or result.stdout).strip()}")
+        raise RuntimeError(f"proton_drive {' '.join(args)}: {(result.stderr or result.stdout).strip()}")
     return result.stdout
 
 
@@ -216,7 +216,7 @@ def first_sync(entries: list[str]) -> None:
 
 
 def main() -> None:
-    wait_for("sign-in (open Proton Drive, or run: protondrive auth login)", lambda s: s.get("loggedIn"))
+    wait_for("sign-in (open Proton Drive, or run: proton_drive auth login)", lambda s: s.get("loggedIn"))
     entries = excluded()
     if not SEEN.exists() and not OLD_MARKER.exists():
         first_sync(entries)

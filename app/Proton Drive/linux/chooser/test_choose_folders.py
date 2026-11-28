@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""Tests of Choose folders: what its boxes show and what Apply sends (ported from the app's choose_folders.rs), its
+control socket client against a fake daemon on a temporary Unix socket, and the window itself, offscreen.
+
+Run: python3 linux/chooser/test_choose_folders.py
+The window tests need PyQt6 and are skipped without it.
+"""
+import importlib.util
+import json
+import os
+import shutil
+import socketserver
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+spec = importlib.util.spec_from_file_location("choose_folders", os.path.join(HERE, "choose_folders.py"))
+cf = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cf)
+
+ON, OFF, MIXED = cf.ON, cf.OFF, cf.MIXED
+
+
+def folder(name, state):
+    return cf.RemoteChild(name, True, None, state)
+
+
+def file(name, state):
+    return cf.RemoteChild(name, False, 3, state)
+
+
+def drive():
+    """The drive: Archive hidden (its own hide), Work partly (Work/Secret hidden), Music here, and a file."""
+    c = cf.Choice(["Archive", "Work/Secret"])
+    assert c.ask("")
+    assert not c.ask(""), "asked once"
+    c.listed("", [folder("Archive", "hidden"), folder("Music", "here"), folder("Work", "partly"), file("a.txt", "here")])
+    return c
+
+
+def sent(c):
+    return [f"{s.action} {s.path}" for s in c.steps()]
+
+
+class PlanTest(unittest.TestCase):
+    def test_the_boxes_show_each_items_state_and_nothing_is_sent_unchanged(self):
+        c = drive()
+        self.assertEqual(c.tick("Archive"), OFF)
+        self.assertEqual(c.tick("Music"), ON)
+        self.assertEqual(c.tick("Work"), MIXED)
+        self.assertEqual(c.tick("a.txt"), ON)
+        self.assertEqual(c.tick(""), MIXED)
+        self.assertEqual(c.steps(), [])
+
+    def test_unticking_hides_and_ticking_a_hidden_item_unhides_and_keeps_it(self):
+        c = drive()
+        c.toggle("Music")
+        c.toggle("Archive")
+        self.assertEqual(c.tick("Music"), OFF)
+        self.assertEqual(c.tick("Archive"), ON)
+        self.assertEqual(sent(c), ["unhide Archive", "hide Music", "pin Archive"])
+        # Back as it was: nothing to send
+        c.toggle("Music")
+        c.toggle("Archive")
+        self.assertEqual(c.steps(), [])
+
+    def test_what_is_not_on_this_computer_though_not_hidden_shows_so_and_ticking_it_keeps_it(self):
+        c = cf.Choice([])
+        self.assertTrue(c.ask(""))
+        c.listed("", [folder("Films", "online"), folder("Photos", "some"), file("big.iso", "online")])
+        self.assertEqual(c.tick("Films"), OFF, "online only is not on this computer")
+        self.assertEqual(c.tick("Photos"), MIXED, "some of it here")
+        self.assertEqual(c.steps(), [], "untouched online-only items are never hidden")
+        c.toggle("Films")
+        c.toggle("Photos")
+        c.toggle("big.iso")
+        self.assertEqual(c.tick("Photos"), ON)
+        self.assertEqual(sent(c), ["pin Films", "pin Photos", "pin big.iso"])
+        # Unticked instead: hidden
+        c = cf.Choice([])
+        self.assertTrue(c.ask(""))
+        c.listed("", [folder("Films", "online"), folder("Photos", "some")])
+        c.toggle("Photos")  # Mixed: ticked first
+        c.toggle("Photos")
+        self.assertEqual(c.tick("Photos"), OFF)
+        self.assertEqual(sent(c), ["hide Photos"])
+
+    def test_ticking_a_partly_hidden_folder_unhides_what_is_hidden_in_it_and_unticking_it_hides_it(self):
+        c = drive()
+        c.toggle("Work")
+        self.assertEqual(c.tick("Work"), ON)
+        self.assertEqual(sent(c), ["unhide Work/Secret", "pin Work/Secret"])
+        c.toggle("Work")
+        self.assertEqual(c.tick("Work"), OFF)
+        self.assertEqual(sent(c), ["hide Work"])
+
+        # Listed, its hidden folder shows, and the same holds
+        c = drive()
+        self.assertTrue(c.ask("Work"))
+        c.listed("Work", [folder("Plans", "here"), folder("Secret", "hidden")])
+        self.assertEqual(c.tick("Work"), MIXED)
+        self.assertEqual(c.tick("Work/Secret"), OFF)
+        c.toggle("Work")
+        self.assertEqual(c.tick("Work/Secret"), ON, "everything below follows")
+        self.assertEqual(sent(c), ["unhide Work/Secret", "pin Work/Secret"])
+
+    def test_ticking_inside_a_hidden_folder_unhides_it_and_hides_the_rest_on_the_way_down(self):
+        c = drive()
+        self.assertTrue(c.ask("Archive"))
+        c.listed("Archive", [folder("2024", "hidden"), folder("2025", "hidden"), file("notes.txt", "hidden")])
+        self.assertEqual(c.tick("Archive/2025"), OFF)
+        self.assertTrue(c.ask("Archive/2025"))
+        c.listed("Archive/2025", [folder("Deep", "hidden"), file("old.txt", "hidden"), file("tax.pdf", "hidden")])
+
+        c.toggle("Archive/2025/tax.pdf")
+        self.assertEqual(c.tick("Archive/2025/tax.pdf"), ON)
+        self.assertEqual(c.tick("Archive/2025"), MIXED)
+        self.assertEqual(c.tick("Archive"), MIXED)
+        self.assertEqual(
+            sent(c),
+            [
+                "unhide Archive",
+                "hide Archive/2024",
+                "hide Archive/2025/Deep",
+                "hide Archive/2025/old.txt",
+                "hide Archive/notes.txt",
+                "pin Archive/2025/tax.pdf",
+            ],
+        )
+
+        # Ticking the rest of the folder too: the whole folder comes, in one pin
+        c.toggle("Archive/2025/Deep")
+        c.toggle("Archive/2025/old.txt")
+        self.assertEqual(c.tick("Archive/2025"), ON)
+        self.assertEqual(sent(c), ["unhide Archive", "hide Archive/2024", "hide Archive/notes.txt", "pin Archive/2025"])
+
+    def test_a_failed_listing_can_be_asked_again_and_a_late_answer_changes_nothing(self):
+        c = drive()
+        self.assertTrue(c.ask("Music"))
+        c.listed("Music", None, error="Proton is unreachable")
+        self.assertEqual(c.item("Music").listing, cf.FAILED)
+        self.assertEqual(c.item("Music").error, "Proton is unreachable")
+        self.assertTrue(c.ask("Music"))
+        c.listed("Music", [file("song.mp3", "here")])
+        self.assertEqual(c.item("Music").listing, cf.LISTED)
+        self.assertEqual(c.item("Music").children, ["Music/song.mp3"])
+        # An answer not asked for (a file, or a folder listed already) is left out
+        c.listed("Music", [])
+        c.listed("a.txt", [file("x", "here")])
+        self.assertEqual(c.item("Music").children, ["Music/song.mp3"])
+        self.assertIsNone(c.item("a.txt/x"))
+        self.assertFalse(c.ask("a.txt"), "a file is never listed")
+
+    def test_the_route_reply_reads_as_children(self):
+        reply = [
+            {"name": "Music", "type": "folder", "state": "partly"},
+            {"name": "a.txt", "type": "file", "size": 12, "state": "hidden"},
+        ]
+        self.assertEqual(
+            cf.parse_children({"path": "", "children": reply}),
+            [folder("Music", "partly"), cf.RemoteChild("a.txt", False, 12, "hidden")],
+        )
+        for bad in ({}, {"children": [{"name": "x", "type": "folder", "state": "gone"}]}, {"children": [{"type": "file"}]}):
+            with self.assertRaises(cf.ControlError):
+                cf.parse_children(bad)
+
+    def test_child_paths_and_containment(self):
+        self.assertEqual(cf.child_path("", "a"), "a")
+        self.assertEqual(cf.child_path("a/b", "c"), "a/b/c")
+        self.assertIsNone(cf.parent_of(""))
+        self.assertEqual(cf.parent_of("a"), "")
+        self.assertEqual(cf.parent_of("a/b/c"), "a/b")
+        self.assertTrue(cf.within("a/b", "a"))
+        self.assertTrue(cf.within("a", "a"))
+        self.assertTrue(cf.within("anything", ""))
+        self.assertFalse(cf.within("ab", "a"))
+
+    def test_what_a_step_says(self):
+        self.assertEqual(cf.Step("hide", "A").going(2, 5), "Hiding A (2 of 5)…")
+        self.assertEqual(cf.Step("unhide", "A").going(1, 1), "Unhiding A (1 of 1)…")
+        self.assertEqual(cf.Step("pin", "A").going(3, 4), "Downloading A (3 of 4)…")
+        self.assertEqual(cf.Step("pin", "A").failed("boom"), "Couldn't keep A on this computer: boom")
+        self.assertEqual(cf.Step("hide", "A").failed("boom"), "Couldn't hide A: boom")
+
+    def test_a_result_with_something_to_say(self):
+        self.assertIsNone(cf.availability_notice({"state": "hidden", "kept": [], "refused": None}))
+        self.assertEqual(cf.availability_notice({"state": "here", "kept": [], "refused": "Not safe yet"}), "Not safe yet")
+        self.assertEqual(
+            cf.availability_notice({"state": "x", "kept": ["Projects/app/.git", "Projects/app", "Projects"], "refused": None}),
+            "1 item stays on this computer because it isn't safely in Proton Drive: Projects/app/.git",
+        )
+        self.assertIsNone(cf.availability_notice({"state": "x", "kept": ["a/.proton-drive-tmp-1", "a"], "refused": None}))
+
+    def test_sizes(self):
+        self.assertEqual(cf.format_bytes(12), "12 B")
+        self.assertEqual(cf.format_bytes(1536), "1.5 KB")
+        self.assertEqual(cf.format_bytes(3 * 1024**3), "3.0 GB")
+
+
+class FakeDaemon:
+    """GET /remote/children, GET /availability/hidden and POST /availability on a temporary Unix socket, as the daemon's
+    controlServer answers them, from a dict of listings; records every POST."""
+
+    def __init__(self, listings, hidden=(), fail_post=None):
+        self.listings = listings
+        self.hidden = list(hidden)
+        self.fail_post = fail_post  # (action, path) answered with an error
+        self.posts = []
+        self.dir = tempfile.mkdtemp(prefix="pd-chooser-test-")
+        os.chmod(self.dir, 0o700)
+        self.path = os.path.join(self.dir, "control.sock")
+        daemon = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_args):
+                pass
+
+            def reply(self, status, body):
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(data)
+                self.close_connection = True
+
+            def do_GET(self):
+                url = urlparse(self.path)
+                if url.path == "/availability/hidden":
+                    return self.reply(200, {"items": [{"path": p, "state": "hidden"} for p in daemon.hidden]})
+                if url.path == "/remote/children":
+                    rel = parse_qs(url.query, keep_blank_values=True).get("path", [None])[0]
+                    if rel is None:
+                        return self.reply(400, {"error": "Missing path"})
+                    if rel not in daemon.listings:
+                        return self.reply(400, {"error": f"Not in Proton Drive: {rel}"})
+                    return self.reply(200, {"path": rel, "children": daemon.listings[rel]})
+                self.reply(404, {"error": "Not found"})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if urlparse(self.path).path != "/availability":
+                    return self.reply(404, {"error": "Not found"})
+                daemon.posts.append((body["action"], body["path"]))
+                if daemon.fail_post == (body["action"], body["path"]):
+                    return self.reply(400, {"error": f"Not in Proton Drive: {body['path']}"})
+                self.reply(200, {"state": "x", "kept": [], "refused": None})
+
+        self.server = socketserver.ThreadingUnixStreamServer(self.path, Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+TOP = [
+    {"name": "Music", "type": "folder", "state": "here"},
+    {"name": "a.txt", "type": "file", "size": 2048, "state": "here"},
+    {"name": "Archive", "type": "folder", "state": "hidden"},
+    {"name": "Films", "type": "folder", "state": "online"},
+]
+
+
+class ClientTest(unittest.TestCase):
+    def setUp(self):
+        self.daemon = FakeDaemon({"": TOP, "Archive/Old & new": []}, hidden=["Archive"])
+        self.client = cf.ControlClient(self.daemon.path)
+
+    def tearDown(self):
+        self.daemon.close()
+
+    def test_lists_a_folder_and_what_is_hidden(self):
+        self.assertEqual(self.client.children("")[0], cf.RemoteChild("Music", True, None, "here"))
+        self.assertEqual(self.client.children("Archive/Old & new"), [], "the path is quoted")
+        self.assertEqual(self.client.hidden(), ["Archive"])
+
+    def test_posts_an_availability_change(self):
+        self.assertEqual(self.client.availability("Music", "hide")["state"], "x")
+        self.assertEqual(self.daemon.posts, [("hide", "Music")])
+
+    def test_an_error_reply_is_the_daemons_message(self):
+        with self.assertRaises(cf.ControlError) as err:
+            self.client.children("Nope")
+        self.assertEqual(str(err.exception), "Not in Proton Drive: Nope")
+
+    def test_no_daemon_is_unreachable(self):
+        client = cf.ControlClient(os.path.join(self.daemon.dir, "missing.sock"))
+        with self.assertRaises(cf.Unreachable):
+            client.hidden()
+
+    def test_never_connects_through_a_folder_others_can_write(self):
+        os.chmod(self.daemon.dir, 0o777)
+        try:
+            with self.assertRaises(cf.Unreachable) as err:
+                self.client.hidden()
+            self.assertIn("isn't private to you", str(err.exception))
+        finally:
+            os.chmod(self.daemon.dir, 0o700)
+
+    def test_the_socket_path_follows_the_daemons_rule(self):
+        self.assertEqual(cf.control_socket_path({"XDG_RUNTIME_DIR": "/run/user/7"}), "/run/user/7/protondrive/control.sock")
+        self.assertEqual(cf.control_socket_path({"TMPDIR": "/var/tmp/"}, uid=7), "/var/tmp/protondrive-7/control.sock")
+        self.assertEqual(cf.control_socket_path({}, uid=7), "/tmp/protondrive-7/control.sock")
+
+
+try:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QApplication
+
+    HAVE_QT = True
+except ImportError:
+    HAVE_QT = False
+
+
+@unittest.skipUnless(HAVE_QT, "PyQt6 is not installed")
+class WindowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def wait(self, condition, timeout=5.0):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            self.app.processEvents()
+            if condition():
+                return
+            time.sleep(0.01)
+        self.fail("timed out")
+
+    def open(self, daemon):
+        window = cf.ChooseFoldersWindow(cf.ControlClient(daemon.path))
+        window.show()
+        self.addCleanup(window.close)
+        return window
+
+    def rows(self, parent):
+        return [parent.child(i) for i in range(parent.childCount())]
+
+    def test_builds_the_tree_toggles_and_applies_in_order(self):
+        daemon = FakeDaemon(
+            {"": TOP, "Archive": [{"name": "keep.txt", "type": "file", "size": 5, "state": "hidden"},
+                                  {"name": "skip.txt", "type": "file", "size": 5, "state": "hidden"}]},
+            hidden=["Archive"],
+        )
+        self.addCleanup(daemon.close)
+        w = self.open(daemon)
+        self.assertEqual(w.windowTitle(), "Choose folders — Proton Drive")
+        root = w.tree.invisibleRootItem()
+        self.wait(lambda: root.childCount() == 4)
+        # Folders first, then files; sizes shown; boxes from the states
+        self.assertEqual([r.text(0) for r in self.rows(root)], ["Archive", "Films", "Music", "a.txt"])
+        archive, films, music, a_txt = self.rows(root)
+        self.assertEqual(a_txt.text(1), "2.0 KB")
+        self.assertEqual(archive.checkState(0), Qt.CheckState.Unchecked)
+        self.assertEqual(films.checkState(0), Qt.CheckState.Unchecked)
+        self.assertEqual(music.checkState(0), Qt.CheckState.Checked)
+
+        # Opening the hidden folder lists it
+        archive.setExpanded(True)
+        self.wait(lambda: [r.text(0) for r in self.rows(archive)] == ["keep.txt", "skip.txt"])
+        keep = archive.child(0)
+        # A click on the box: tick keep.txt; the folder above shows mixed
+        keep.setCheckState(0, Qt.CheckState.Checked)
+        self.assertEqual(keep.checkState(0), Qt.CheckState.Checked)
+        self.assertEqual(archive.checkState(0), Qt.CheckState.PartiallyChecked)
+        # Untick Music
+        music.setCheckState(0, Qt.CheckState.Unchecked)
+        self.assertEqual(daemon.posts, [], "nothing is sent before Apply")
+
+        w.apply_button.click()
+        self.wait(lambda: not w.isVisible())
+        self.assertEqual(
+            daemon.posts,
+            # In the order the daemon listed them, unhides first, then hides, then pins
+            [("unhide", "Archive"), ("hide", "Music"), ("hide", "Archive/skip.txt"), ("pin", "Archive/keep.txt")],
+        )
+
+    def test_a_failed_step_stops_and_says_so(self):
+        daemon = FakeDaemon({"": TOP}, hidden=["Archive"], fail_post=("hide", "Music"))
+        self.addCleanup(daemon.close)
+        w = self.open(daemon)
+        root = w.tree.invisibleRootItem()
+        self.wait(lambda: root.childCount() == 4)
+        archive, _films, music, a_txt = self.rows(root)
+        music.setCheckState(0, Qt.CheckState.Unchecked)
+        a_txt.setCheckState(0, Qt.CheckState.Unchecked)
+        w.apply_button.click()
+        self.wait(lambda: "Couldn't" in w.message.text())
+        self.assertEqual(daemon.posts, [("hide", "Music")], "the rest is not sent")
+        self.assertIn("Couldn't hide Music: Not in Proton Drive: Music", w.message.text())
+        self.assertTrue(w.isVisible())
+
+    def test_cancel_sends_nothing_and_a_failed_listing_is_retried_on_reopening(self):
+        daemon = FakeDaemon({"": TOP}, hidden=["Archive"])
+        self.addCleanup(daemon.close)
+        w = self.open(daemon)
+        root = w.tree.invisibleRootItem()
+        self.wait(lambda: root.childCount() == 4)
+        music = root.child(2)
+        music.setExpanded(True)
+        self.wait(lambda: music.childCount() == 1 and music.child(0).text(0).startswith("Couldn't list"))
+        daemon.listings["Music"] = [{"name": "song.mp3", "type": "file", "size": 1, "state": "here"}]
+        music.setExpanded(False)
+        music.setExpanded(True)
+        self.wait(lambda: music.childCount() == 1 and music.child(0).text(0) == "song.mp3")
+        music.setCheckState(0, Qt.CheckState.Unchecked)
+        w.cancel_button.click()
+        self.assertFalse(w.isVisible())
+        time.sleep(0.05)
+        self.assertEqual(daemon.posts, [])
+
+    def test_an_unreachable_daemon_is_said_in_the_window(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        w = cf.ChooseFoldersWindow(cf.ControlClient(os.path.join(d, "control.sock")))
+        w.show()
+        self.addCleanup(w.close)
+        self.wait(lambda: "Can't reach" in w.message.text())
+        self.assertFalse(w.apply_button.isEnabled())
+
+
+if __name__ == "__main__":
+    unittest.main()

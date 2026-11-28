@@ -6,8 +6,8 @@
 # graphical-session.target that wants it would be an ordering cycle.
 [Unit]
 Description=Proton Drive is ready
-BindsTo=protondrive.service
-After=protondrive.service
+BindsTo=proton_drive.service
+After=proton_drive.service
 
 [Service]
 Type=oneshot

@@ -1,0 +1,721 @@
+#!/usr/bin/python3
+"""Choose folders: what of Proton Drive is on this computer, as a tree of the drive with a box per item. Ticked is on
+this computer, unticked hidden from it, mixed something hidden (or online only) below it.
+
+Folders are listed as they are opened (GET /remote/children on the daemon's control socket, which only reads). Ticking
+and unticking change the tree alone; Apply sends the difference as unhides, hides and pins (POST /availability), one
+after the other, stopping at the first that fails. Cancel sends nothing.
+
+The tick and plan logic (Choice) is a port of upstream's native-gui/src/choose_folders.rs (not carried here), for the plain folder layout.
+Only the standard library and PyQt6 are used; the logic and the client work without PyQt6.
+"""
+import fcntl
+import json
+import os
+import socket
+import stat
+import sys
+import threading
+from urllib.parse import quote
+
+# What an item's box shows
+ON, OFF, MIXED = "on", "off", "mixed"
+
+# An item's state here, as GET /remote/children gives it: hidden by its own hide or one above it; a folder with
+# something hidden below it; not hidden but none of it on this computer; a folder partly on this computer; here
+HIDDEN, PARTLY, ONLINE, SOME, HERE = "hidden", "partly", "online", "some", "here"
+STATES = (HIDDEN, PARTLY, ONLINE, SOME, HERE)
+
+# How far a folder's children are known
+NOT_ASKED, LOADING, FAILED, LISTED = "not-asked", "loading", "failed", "listed"
+
+TITLE = "Choose folders — Proton Drive"
+
+
+def child_path(parent: str, name: str) -> str:
+    """The path of `name` in the folder at `parent` ('' is the top of the drive)."""
+    return name if parent == "" else f"{parent}/{name}"
+
+
+def parent_of(path: str):
+    """The folder holding `path`, None for the top."""
+    if path == "":
+        return None
+    i = path.rfind("/")
+    return "" if i < 0 else path[:i]
+
+
+def within(path: str, folder: str) -> bool:
+    """Whether `path` is `folder` or below it."""
+    return folder == "" or path == folder or path.startswith(folder + "/")
+
+
+def format_bytes(n: int) -> str:
+    """As the app shows a size: bytes, then one decimal in 1024s."""
+    if n < 1024:
+        return f"{n} B"
+    units = ("KB", "MB", "GB", "TB")
+    val, idx = n / 1024.0, 0
+    while val >= 1024.0 and idx < len(units) - 1:
+        val /= 1024.0
+        idx += 1
+    return f"{val:.1f} {units[idx]}"
+
+
+class RemoteChild:
+    """One child of a folder, as GET /remote/children lists it."""
+
+    __slots__ = ("name", "folder", "size", "state")
+
+    def __init__(self, name, folder, size, state):
+        self.name, self.folder, self.size, self.state = name, folder, size, state
+
+    def __eq__(self, other):
+        return isinstance(other, RemoteChild) and all(getattr(self, a) == getattr(other, a) for a in self.__slots__)
+
+    def __repr__(self):
+        return f"RemoteChild({self.name!r}, {self.folder!r}, {self.size!r}, {self.state!r})"
+
+
+class Item:
+    __slots__ = ("name", "folder", "size", "state", "listing", "children", "error")
+
+    def __init__(self, name, folder, size, state):
+        self.name, self.folder, self.size, self.state = name, folder, size, state
+        self.listing = NOT_ASKED
+        self.children = []  # their paths, in the order listed
+        self.error = None
+
+
+class Step:
+    """One action Apply sends."""
+
+    __slots__ = ("action", "path")
+    _GOING = {"hide": "Hiding", "unhide": "Unhiding", "pin": "Downloading"}
+    _VERB = {"hide": "hide {}", "unhide": "unhide {}", "pin": "keep {} on this computer"}
+
+    def __init__(self, action, path):
+        self.action, self.path = action, path
+
+    def going(self, number: int, total: int) -> str:
+        return f"{self._GOING[self.action]} {self.path} ({number} of {total})…"
+
+    def failed(self, error: str) -> str:
+        return f"Couldn't {self._VERB[self.action].format(self.path)}: {error}"
+
+    def __eq__(self, other):
+        return isinstance(other, Step) and (self.action, self.path) == (other.action, other.path)
+
+    def __repr__(self):
+        return f"Step({self.action!r}, {self.path!r})"
+
+
+class Choice:
+    """The window's state, without Qt: what is listed, what was ticked or unticked, and what Apply would send."""
+
+    def __init__(self, hidden_list):
+        # By path; '' is the top of the drive
+        self.items = {"": Item("", True, None, HERE)}
+        # The ticks and unticks made in the window, by path: each holds for what is below it, unless changed there
+        self.explicit = {}
+        # What is hidden by its own hide, as listed when the window opened: what a ticked folder whose contents were
+        # never listed has to unhide
+        self.hidden_list = list(hidden_list)
+
+    def item(self, path):
+        return self.items.get(path)
+
+    def ask(self, path) -> bool:
+        """The folder at `path` is to be listed: whether to ask the daemon (not when it was listed or is being)."""
+        item = self.items.get(path)
+        if item is not None and item.folder and item.listing in (NOT_ASKED, FAILED):
+            item.listing = LOADING
+            return True
+        return False
+
+    def listed(self, path, children, error=None):
+        """The daemon's answer for the folder at `path` (children, or else error); one not asked for is left out."""
+        item = self.items.get(path)
+        if item is None or item.listing != LOADING:
+            return
+        if error is not None or children is None:
+            item.listing, item.error = FAILED, error or "Unknown error"
+            return
+        paths = []
+        for child in children:
+            p = child_path(path, child.name)
+            self.items[p] = Item(child.name, child.folder, child.size, child.state)
+            paths.append(p)
+        item.listing, item.children, item.error = LISTED, paths, None
+
+    def tick(self, path):
+        """What the box of the item at `path` shows: a folder whose contents are listed shows what they show, anything
+        else the nearest tick or untick made at or above it, or else its state."""
+        item = self.items.get(path)
+        if item is None:
+            return OFF
+        if item.listing == LISTED and item.children:
+            on = off = False
+            for child in item.children:
+                t = self.tick(child)
+                if t == MIXED:
+                    return MIXED
+                if t == ON:
+                    on = True
+                else:
+                    off = True
+            if on and off:
+                return MIXED
+            return ON if on else OFF
+        at = path
+        while at is not None:
+            if at in self.explicit:
+                return ON if self.explicit[at] else OFF
+            at = parent_of(at)
+        if item.state in (HIDDEN, ONLINE):
+            return OFF
+        if item.state in (PARTLY, SOME):
+            return MIXED
+        return ON
+
+    def toggle(self, path):
+        """A click on the item's box: a ticked one is unticked, anything else ticked, and so is everything below it."""
+        ticked = self.tick(path) != ON
+        self.explicit = {p: v for p, v in self.explicit.items() if not within(p, path)}
+        self.explicit[path] = ticked
+
+    def steps(self):
+        """What Apply sends, in order: the unhides, then the hides, then the pins (a pin last, as an unhide below a
+        pinned folder leaves what it unhid online-only, and a pin marks all of its folder).
+
+        An unticked item is hidden, unless it is hidden by its own hide already, or online only (not here either). A
+        ticked or mixed item hidden by its own hide is unhidden; inside it, what is unticked is hidden again, so only
+        what was ticked comes (an unhide is only ever of an item's own hide). Online-only is not on this computer, so a
+        ticked item not all here is also kept here (a pin, of the topmost such item)."""
+        unhides, hides, pins = [], [], []
+        self._plan("", False, unhides, hides, pins)
+        return unhides + hides + pins
+
+    def _plan(self, folder, pinned_above, unhides, hides, pins):
+        parent = self.items.get(folder)
+        if parent is None or parent.listing != LISTED:
+            return
+        folder_hidden = parent.state == HIDDEN
+        for path in parent.children:
+            item = self.items.get(path)
+            if item is None:
+                continue
+            tick = self.tick(path)
+            # Hidden by its own hide: the folder holding it isn't hidden
+            own_hide = item.state == HIDDEN and not folder_hidden
+            if tick == OFF:
+                # Online only is already not on this computer, as unticked shows: hiding it is no change, and every one
+                # left as it was would otherwise be hidden by Apply
+                if not own_hide and item.state != ONLINE:
+                    hides.append(Step("hide", path))
+                continue
+            if own_hide:
+                unhides.append(Step("unhide", path))
+            # Ticked and not all here yet (hidden, online only, or partly here): kept here, by a pin of the topmost one
+            pin = tick == ON and item.state in (HIDDEN, ONLINE, SOME) and not pinned_above
+            if pin:
+                pins.append(Step("pin", path))
+            if not item.folder:
+                continue
+            if item.listing == LISTED:
+                self._plan(path, pinned_above or pin, unhides, hides, pins)
+            elif tick == ON and item.state == PARTLY:
+                # Ticked whole without being opened: what is hidden in it, as listed when the window opened, comes back
+                for hidden in self.hidden_list:
+                    if hidden != path and within(hidden, path):
+                        unhides.append(Step("unhide", hidden))
+                        pins.append(Step("pin", hidden))
+
+
+def _kept_leaves(kept):
+    """The kept things themselves: not the folders holding them, and not the engine's downloads in progress."""
+    return [
+        p
+        for p in kept
+        if not any(q.startswith(p + "/") for q in kept) and not p.rsplit("/", 1)[-1].startswith(".proton-drive-tmp-")
+    ]
+
+
+def availability_notice(result):
+    """What a POST /availability result has to say, as the app says it, or None."""
+    if not isinstance(result, dict):
+        return None
+    refused = result.get("refused")
+    if isinstance(refused, str) and refused:
+        return refused
+    kept = [p for p in (result.get("kept") or []) if isinstance(p, str)]
+    leaves = _kept_leaves(kept)
+    if not leaves:
+        return None
+    n = len(leaves)
+    subject, verb, pronoun = ("item", "stays", "it isn't") if n == 1 else ("items", "stay", "they aren't")
+    names = ", ".join(leaves[:3]) + (f" and {n - 3} more" if n > 3 else "")
+    return f"{n} {subject} {verb} on this computer because {pronoun} safely in Proton Drive: {names}"
+
+
+# ---- The daemon's control socket ----
+
+
+class ControlError(Exception):
+    """A control socket request that failed; the message is for the user."""
+
+
+class Unreachable(ControlError):
+    """No daemon to talk to."""
+
+
+# Upstream's socket folder name (protondrive), kept on purpose: the daemon listens there (src/daemon/controlServer.ts).
+def control_socket_path(env=None, uid=None) -> str:
+    """The daemon's defaultControlSocketPath(): $XDG_RUNTIME_DIR/protondrive/control.sock, else
+    <tmpdir>/protondrive-<uid>/control.sock with tmpdir as Node's os.tmpdir() finds it."""
+    env = os.environ if env is None else env
+    runtime_dir = env.get("XDG_RUNTIME_DIR")
+    if runtime_dir:
+        return os.path.join(runtime_dir, "protondrive", "control.sock")
+    tmp = env.get("TMPDIR") or env.get("TMP") or env.get("TEMP") or "/tmp"
+    if len(tmp) > 1 and tmp.endswith("/"):
+        tmp = tmp[:-1]
+    uid = os.getuid() if uid is None else uid
+    return os.path.join(tmp, f"protondrive-{uid}", "control.sock")
+
+
+def socket_dir_problem(socket_path: str, uid=None):
+    """Why the folder holding the control socket can't be trusted, or None (a missing one just means no daemon)."""
+    directory = os.path.dirname(socket_path) or "/"
+    try:
+        st = os.lstat(directory)
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        return f"Can't check the Proton Drive control socket's folder {directory} ({err})"
+    uid = os.getuid() if uid is None else uid
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != uid or st.st_mode & 0o077:
+        return (
+            f"The Proton Drive control socket's folder {directory} isn't private to you "
+            f"(owner {st.st_uid}, mode {st.st_mode & 0o7777:o}); not connecting to it"
+        )
+    return None
+
+
+def build_request(method: str, path: str, body=None) -> bytes:
+    payload = b"" if body is None else json.dumps(body).encode("utf-8")
+    head = f"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAccept: application/json\r\n"
+    if body is not None:
+        head += f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n"
+    return (head + "\r\n").encode("ascii") + payload
+
+
+def _dechunk(body: bytes) -> bytes:
+    out, rest = b"", body
+    while rest:
+        size_line, _, rest = rest.partition(b"\r\n")
+        try:
+            size = int(size_line.split(b";")[0].strip() or b"0", 16)
+        except ValueError:
+            break
+        if size == 0:
+            break
+        out += rest[:size]
+        rest = rest[size + 2:]
+    return out
+
+
+def parse_response(raw: bytes) -> dict:
+    """The JSON object of a 2xx reply; anything else raises ControlError with the daemon's error message."""
+    malformed = "Malformed reply from the Proton Drive background service"
+    head, separator, body = raw.partition(b"\r\n\r\n")
+    if not separator:
+        raise ControlError(malformed)
+    lines = head.decode("latin-1").split("\r\n")
+    try:
+        status = int(lines[0].split()[1])
+    except (IndexError, ValueError):
+        raise ControlError(malformed) from None
+    for line in lines[1:]:
+        name, _, value = line.partition(":")
+        name, value = name.strip().lower(), value.strip()
+        if name == "content-length" and value.isdigit() and int(value) <= len(body):
+            body = body[: int(value)]
+        elif name == "transfer-encoding" and value.lower() == "chunked":
+            body = _dechunk(body)
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except ValueError:
+        data = None
+    if 200 <= status < 300:
+        if not isinstance(data, dict):
+            raise ControlError("Unreadable reply from the Proton Drive background service")
+        return data
+    message = data.get("error") if isinstance(data, dict) else None
+    if isinstance(message, str) and message:
+        raise ControlError(message)
+    raise ControlError(f"The Proton Drive background service answered {status}")
+
+
+def parse_children(reply) -> list:
+    """GET /remote/children's {path, children} as RemoteChilds."""
+    children = reply.get("children") if isinstance(reply, dict) else None
+    if not isinstance(children, list):
+        raise ControlError("Unreadable listing from the Proton Drive background service")
+    out = []
+    for c in children:
+        if not isinstance(c, dict) or not isinstance(c.get("name"), str) or c.get("state") not in STATES:
+            raise ControlError("Unreadable listing from the Proton Drive background service")
+        size = c.get("size")
+        size = size if isinstance(size, int) and not isinstance(size, bool) else None
+        out.append(RemoteChild(c["name"], c.get("type") == "folder", size, c["state"]))
+    return out
+
+
+class ControlClient:
+    """HTTP over the daemon's user-only control socket, one connection per request."""
+
+    CONNECT_TIMEOUT = 2.0
+    READ_TIMEOUT = 60.0  # a listing reads from Proton Drive
+    CHANGE_TIMEOUT = 300.0  # a hide waits for its turn and removes files
+
+    def __init__(self, socket_path=None):
+        self.socket_path = socket_path or control_socket_path()
+
+    def request(self, method, path, body=None, timeout=READ_TIMEOUT) -> dict:
+        unreachable = "Can't reach the Proton Drive background service"
+        problem = socket_dir_problem(self.socket_path)
+        if problem:
+            raise Unreachable(problem)
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(self.CONNECT_TIMEOUT)
+            try:
+                sock.connect(self.socket_path)
+            except OSError as err:
+                raise Unreachable(f"{unreachable} ({err.strerror or err})") from err
+            sock.settimeout(timeout)
+            sock.sendall(build_request(method, path, body))
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        except socket.timeout as err:
+            raise ControlError("Proton Drive is still working on it in the background") from err
+        except Unreachable:
+            raise
+        except OSError as err:
+            raise ControlError(f"{unreachable} ({err})") from err
+        finally:
+            sock.close()
+        return parse_response(b"".join(chunks))
+
+    def children(self, rel_path):
+        return parse_children(self.request("GET", "/remote/children?path=" + quote(rel_path, safe="")))
+
+    def hidden(self):
+        items = self.request("GET", "/availability/hidden").get("items")
+        if not isinstance(items, list):
+            raise ControlError("Unreadable reply from the Proton Drive background service")
+        return [i["path"] for i in items if isinstance(i, dict) and isinstance(i.get("path"), str)]
+
+    def availability(self, rel_path, action):
+        return self.request("POST", "/availability", {"path": rel_path, "action": action}, timeout=self.CHANGE_TIMEOUT)
+
+
+# ---- The window ----
+
+try:
+    from PyQt6.QtCore import QObject, Qt, pyqtSignal
+    from PyQt6.QtWidgets import (
+        QApplication,
+        QHBoxLayout,
+        QHeaderView,
+        QLabel,
+        QPushButton,
+        QStyle,
+        QTreeWidget,
+        QTreeWidgetItem,
+        QVBoxLayout,
+        QWidget,
+    )
+except ImportError:  # the logic above still imports, for its tests
+    QT_IMPORT_ERROR = sys.exc_info()[1]
+else:
+    QT_IMPORT_ERROR = None
+
+    PATH_ROLE = Qt.ItemDataRole.UserRole
+    CHECK = {ON: Qt.CheckState.Checked, OFF: Qt.CheckState.Unchecked, MIXED: Qt.CheckState.PartiallyChecked}
+
+    class _Bridge(QObject):
+        """Signals from the worker threads, delivered on the window's thread."""
+
+        opened = pyqtSignal(object, object, object)  # hidden list, top children, error
+        listed = pyqtSignal(str, object, object)  # path, children, error
+        progress = pyqtSignal(str)
+        finished = pyqtSignal(object, object)  # notices, failure
+
+    class ChooseFoldersWindow(QWidget):
+        def __init__(self, client: ControlClient):
+            super().__init__()
+            self.client = client
+            self.choice = None
+            self.rows = {}  # path -> QTreeWidgetItem
+            self.updating = False
+            self.applying = False
+            self.stop = threading.Event()
+            self.bridge = _Bridge()
+            self.bridge.opened.connect(self._opened)
+            self.bridge.listed.connect(self._listed)
+            self.bridge.progress.connect(self._say)
+            self.bridge.finished.connect(self._applied)
+
+            self.setWindowTitle(TITLE)
+            self.resize(560, 520)
+            intro = QLabel("Ticked folders and files are kept on this computer. Unticked ones stay in Proton Drive only.")
+            intro.setWordWrap(True)
+            self.tree = QTreeWidget()
+            self.tree.setHeaderLabels(["Name", "Size"])
+            self.tree.header().setStretchLastSection(False)
+            self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+            self.tree.itemExpanded.connect(self._expanded)
+            self.tree.itemChanged.connect(self._changed)
+            self.message = QLabel("Loading…")
+            self.message.setWordWrap(True)
+            self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.apply_button = QPushButton("Apply")
+            self.apply_button.setDefault(True)
+            self.apply_button.setEnabled(False)
+            self.apply_button.clicked.connect(self.apply)
+            self.cancel_button = QPushButton("Cancel")
+            self.cancel_button.clicked.connect(self.close)
+            buttons = QHBoxLayout()
+            buttons.addWidget(self.message, 1)
+            buttons.addWidget(self.cancel_button)
+            buttons.addWidget(self.apply_button)
+            layout = QVBoxLayout(self)
+            layout.addWidget(intro)
+            layout.addWidget(self.tree, 1)
+            layout.addLayout(buttons)
+
+            style = self.style()
+            self.folder_icon = style.standardIcon(QStyle.StandardPixmap.SP_DirIcon)
+            self.file_icon = style.standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+            self._run(self._open_in_background)
+
+        @staticmethod
+        def _run(target, *args):
+            threading.Thread(target=target, args=args, daemon=True).start()
+
+        # Opening: what is hidden, and the top of the drive
+
+        def _open_in_background(self):
+            try:
+                hidden = self.client.hidden()
+                children = self.client.children("")
+            except Exception as err:  # a ControlError, or anything unforeseen: said in the window
+                self.bridge.opened.emit(None, None, err)
+                return
+            self.bridge.opened.emit(hidden, children, None)
+
+        def _opened(self, hidden, children, error):
+            if error is not None:
+                self.tree.setEnabled(False)
+                if isinstance(error, Unreachable):
+                    self._say(f"{error}. Is Proton Drive running? Open this window again once it is.")
+                else:
+                    self._say(f"Couldn't list Proton Drive: {error}")
+                return
+            self.choice = Choice(hidden)
+            self.choice.ask("")
+            self.choice.listed("", children)
+            self._fill("")
+            self._say("")
+            self.apply_button.setEnabled(True)
+
+        # The tree
+
+        def _parent_row(self, path):
+            return self.tree.invisibleRootItem() if path == "" else self.rows.get(path)
+
+        def _fill(self, path):
+            """The rows under the folder at `path`, as the choice knows them."""
+            parent = self._parent_row(path)
+            item = self.choice.item(path)
+            if parent is None or item is None:
+                return
+            self.updating = True
+            try:
+                for old in parent.takeChildren():
+                    self._forget(old)
+                if item.listing == LOADING:
+                    self._note(parent, "Loading…")
+                elif item.listing == FAILED:
+                    note = self._note(parent, f"Couldn't list this folder: {item.error}")
+                    note.setToolTip(0, "Close the folder and open it again to try again")
+                elif item.listing == LISTED:
+                    if not item.children and parent is not self.tree.invisibleRootItem():
+                        parent.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.DontShowIndicatorWhenChildless)
+                    ordered = sorted(
+                        item.children,
+                        key=lambda p: (not self.choice.item(p).folder, self.choice.item(p).name.casefold(), p),
+                    )
+                    for child in ordered:
+                        self._add_row(parent, child)
+            finally:
+                self.updating = False
+            self._refresh()
+
+        def _note(self, parent, text):
+            note = QTreeWidgetItem(parent, [text, ""])
+            note.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            note.setForeground(0, self.palette().placeholderText())
+            return note
+
+        def _add_row(self, parent, path):
+            item = self.choice.item(path)
+            row = QTreeWidgetItem(parent, [item.name, "" if item.size is None else format_bytes(item.size)])
+            row.setData(0, PATH_ROLE, path)
+            row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
+            row.setIcon(0, self.folder_icon if item.folder else self.file_icon)
+            row.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            if item.folder:
+                row.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
+            row.setCheckState(0, CHECK[self.choice.tick(path)])
+            self.rows[path] = row
+
+        def _forget(self, row):
+            path = row.data(0, PATH_ROLE)
+            if path is not None:
+                self.rows.pop(path, None)
+            for i in range(row.childCount()):
+                self._forget(row.child(i))
+
+        def _refresh(self):
+            """Every box as the choice shows it."""
+            self.updating = True
+            try:
+                for path, row in self.rows.items():
+                    state = CHECK[self.choice.tick(path)]
+                    if row.checkState(0) != state:
+                        row.setCheckState(0, state)
+            finally:
+                self.updating = False
+
+        def _expanded(self, row):
+            path = row.data(0, PATH_ROLE)
+            if path is None or self.choice is None or not self.choice.ask(path):
+                return
+            self._fill(path)
+            self._run(self._list_in_background, path)
+
+        def _list_in_background(self, path):
+            try:
+                self.bridge.listed.emit(path, self.client.children(path), None)
+            except Exception as err:
+                self.bridge.listed.emit(path, None, str(err) or type(err).__name__)
+
+        def _listed(self, path, children, error):
+            if self.choice is None:
+                return
+            self.choice.listed(path, children, error)
+            self._fill(path)
+
+        def _changed(self, row, column):
+            if self.updating or column != 0 or self.choice is None:
+                return
+            path = row.data(0, PATH_ROLE)
+            if path is None:
+                return
+            if not self.applying:
+                self.choice.toggle(path)
+            self._refresh()
+
+        # Apply
+
+        def _say(self, text):
+            self.message.setText(text)
+
+        def apply(self):
+            if self.choice is None or self.applying:
+                return
+            steps = self.choice.steps()
+            if not steps:
+                self.close()
+                return
+            self.applying = True
+            self.tree.setEnabled(False)
+            self.apply_button.setEnabled(False)
+            self._run(self._apply_in_background, steps)
+
+        def _apply_in_background(self, steps):
+            notices = []
+            for number, step in enumerate(steps, 1):
+                if self.stop.is_set():
+                    return
+                self.bridge.progress.emit(step.going(number, len(steps)))
+                try:
+                    result = self.client.availability(step.path, step.action)
+                except Exception as err:
+                    self.bridge.finished.emit(notices, step.failed(str(err) or type(err).__name__))
+                    return
+                notice = availability_notice(result)
+                if notice:
+                    notices.append(notice)
+            self.bridge.finished.emit(notices, None)
+
+        def _applied(self, notices, failure):
+            self.applying = False
+            if failure is None and not notices:
+                self.close()
+                return
+            # Something to say: what failed (the rest was not sent) and what stayed. The tree no longer shows what is
+            # true, so the window only closes from here
+            lines = ([failure + " The rest wasn't changed."] if failure else []) + list(notices)
+            self._say("\n".join(lines))
+            self.cancel_button.setText("Close")
+
+        def closeEvent(self, event):
+            # Nothing more is sent once the window closes; a change already sent finishes in the daemon
+            self.stop.set()
+            super().closeEvent(event)
+
+
+def _single_instance():
+    """A lock held while the window is open; None when another one holds it."""
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+    directory = runtime_dir if runtime_dir and os.path.isdir(runtime_dir) else "/tmp"
+    # Upstream's lock name, kept on purpose: an older window still open holds the same lock.
+    path = os.path.join(directory, f"protondrive-choose-folders-{os.getuid()}.lock")
+    lock = open(path, "a+")
+    try:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    return lock
+
+
+def main(argv=None):
+    argv = sys.argv if argv is None else argv
+    if QT_IMPORT_ERROR is not None:
+        print(f"Choose folders needs PyQt6 (python-pyqt6): {QT_IMPORT_ERROR}", file=sys.stderr)
+        return 1
+    lock = _single_instance()
+    if lock is None:
+        return 0  # already open
+    app = QApplication(argv)
+    app.setApplicationName("Choose folders")
+    app.setDesktopFileName("protondrive")
+    window = ChooseFoldersWindow(ControlClient(os.environ.get("PROTONDRIVE_CONTROL_SOCKET") or None))
+    window.show()
+    code = app.exec()
+    lock.close()
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

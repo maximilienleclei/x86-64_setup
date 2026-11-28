@@ -1,0 +1,62 @@
+# Proton Drive (app/Proton Drive): two-way sync of Proton Drive to a plain folder, with a tray icon, a Choose
+# folders window and Dolphin's right-click menu. Built from this repository's own copy, which step/hc_proton_drive.py
+# puts next to this file (proton_drive/); its code is MIT (app/Proton Drive/LICENSE), from kosidhar/proton-drive and
+# Proton's Drive SDK.
+
+pkgname=proton_drive
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Proton Drive two-way sync to a plain folder: daemon, tray icon and Choose folders window"
+arch=('x86_64')
+license=('MIT')
+# glib2 (gio) moves files to the desktop Trash, libsecret keeps the session in KWallet, libnotify shows
+# notifications; the tray is Python with GTK and libayatana-appindicator, Choose folders Python with Qt.
+depends=('glibc' 'gcc-libs' 'glib2' 'libsecret' 'libnotify' 'hicolor-icon-theme'
+         'python' 'python-gobject' 'gtk3' 'libayatana-appindicator' 'python-pyqt6')
+makedepends=('bun')
+conflicts=('kosidhar-protondrive')
+replaces=('kosidhar-protondrive')
+# The daemon is a Bun executable: its program is appended to the binary, which strip cuts off.
+options=('!strip' '!debug')
+
+prepare() {
+  rm -rf "$srcdir/proton_drive"
+  cp -a "$startdir/proton_drive" "$srcdir/proton_drive"
+}
+
+build() {
+  cd "$srcdir/proton_drive"
+  bun install --frozen-lockfile
+  bun ./scripts/build.ts
+}
+
+package() {
+  cd "$srcdir/proton_drive"
+  install -Dm755 release/proton_drive "$pkgdir/usr/bin/proton_drive"
+  # The daemon starts the tray itself; the tray and Dolphin open Choose folders
+  install -Dm755 linux/tray/proton_drive_tray.py "$pkgdir/usr/share/proton_drive/proton_drive_tray.py"
+  install -Dm755 linux/chooser/choose_folders.py "$pkgdir/usr/share/proton_drive/choose_folders.py"
+  install -Dm644 linux/dolphin/proton_drive.desktop "$pkgdir/usr/share/kio/servicemenus/proton_drive.desktop"
+  install -d "$pkgdir/usr/share/icons" "$pkgdir/usr/share/proton_drive/tray" "$pkgdir/usr/share/icons/hicolor/64x64/apps"
+  cp -R assets/app-icon/hicolor "$pkgdir/usr/share/icons/"
+  install -m644 assets/app-icon/tray/*.png "$pkgdir/usr/share/proton_drive/tray/"
+  install -m644 assets/app-icon/tray/*.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/"
+  install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/proton_drive.service" <<'UNIT'
+[Unit]
+Description=Proton Drive Background Sync Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/proton_drive daemon
+Restart=on-failure
+RestartSec=10
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=default.target
+UNIT
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+}

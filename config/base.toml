@@ -99,7 +99,7 @@ extra = [
     "nextcloud-client",
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",
-    "kosidhar-protondrive", # Pinned: package/kosidhar-protondrive
+    "proton_drive", # Built from app/Proton Drive (package/proton_drive)
     "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",
