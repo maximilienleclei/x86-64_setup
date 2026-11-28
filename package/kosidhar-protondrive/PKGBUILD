@@ -14,7 +14,7 @@
 
 pkgname=kosidhar-protondrive
 pkgver=0.1.3
-pkgrel=13
+pkgrel=14
 pkgdesc="Proton Drive two-way sync to a plain folder, without the FUSE virtual drive"
 arch=('x86_64')
 url="https://github.com/kosidhar/proton-drive"
@@ -23,25 +23,30 @@ license=('MIT' 'GPL-3.0-only')
 # libnotify shows conflicts, libayatana-appindicator draws the tray icon.
 depends=('glibc' 'gcc-libs' 'libxkbcommon' 'vulkan-icd-loader' 'hicolor-icon-theme'
          'glib2' 'libsecret' 'libnotify' 'libayatana-appindicator')
-makedepends=('bun')
+makedepends=('bun' 'cargo')
 # The daemon is a Bun executable: its program is appended to the binary, which strip cuts off.
-options=('!strip' '!debug')
+options=('!strip' '!debug' '!lto') # !lto: makepkg's LTO C flags leave ring's C code unlinkable in the app
 source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz"
         "proton-drive-$pkgver.tar.gz::https://github.com/kosidhar/proton-drive/archive/refs/tags/v$pkgver.tar.gz"
-        "parallel-new-downloads.patch") # 6 new files of a folder at once; listings fetched ahead, 16 at a time; a full pass every 30 min; after a clean stop, a start catches up without one; a remote change synced on its own, polled every 10 s; peer pings; GET /remote/size; why a remote change needs nothing, logged; a pass reads only each folder's own records
+        "parallel-new-downloads.patch") # 6 new files of a folder at once; listings fetched ahead, 16 at a time; a full pass every 30 min; after a clean stop, a start catches up without one; a remote change synced on its own, polled every 10 s; peer pings; GET /remote/size; why a remote change needs nothing, logged; a pass reads only each folder's own records; Choose folders (the app built from source)
 sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939'
             'd7a10a612465b500259b15c62b4584ebef902b8ea35ae2d681dcb2c45bd997ba'
-            '47962d96fd2beda6463c2bde7a9adf9c5d30ea426abc374e46487526a5318c6c')
+            '170fbb13b84670e3bb56f920c834fb33d20e24bbd01bc518bae4c334820dd2b4')
 
 prepare() {
   cd "proton-drive-$pkgver"
   patch -Np1 -i "$srcdir/parallel-new-downloads.patch"
+  # The app is built from the patched source too (it has Choose folders), its crates fetched here
+  cd native-gui
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
   cd "proton-drive-$pkgver"
   bun install --frozen-lockfile
   bun ./scripts/build.ts
+  cd native-gui
+  cargo build --frozen --release
 }
 
 package() {
@@ -49,8 +54,9 @@ package() {
   local root="$srcdir/$pkgname-$pkgver-linux-$CARCH"
   install -d "$pkgdir/usr"
   cp -a "$root/bin" "$root/share" "$root/lib" "$pkgdir/usr/"
-  # The patched daemon (and CLI) in place of the release's; the app and the tray are the release's.
+  # The patched daemon (and CLI) and app in place of the release's; the tray is the release's.
   install -m755 "$srcdir/proton-drive-$pkgver/release/protondrive" "$pkgdir/usr/bin/protondrive"
+  install -m755 "$srcdir/proton-drive-$pkgver/native-gui/target/release/protondrive-gui" "$pkgdir/usr/bin/protondrive-gui"
   # Without its helper the client never mounts its FUSE virtual drive: Proton Drive is a
   # plain folder of real files, from the first start on.
   rm "$pkgdir/usr/bin/protondrive-vfs"

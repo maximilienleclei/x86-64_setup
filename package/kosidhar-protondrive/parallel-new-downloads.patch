@@ -1,16 +1,1227 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e7d6115..e264254 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -6,6 +6,10 @@ pre-release.
+ 
+ ## [Unreleased]
+ 
++### Added
++
++- **Choose folders…** in Settings › Hidden from this computer: a tree of your Proton Drive, opened folder by folder, with a box per item (ticked is on this computer, unticked hidden, mixed something hidden inside). Apply sends the changes as hides and unhides, showing each as it goes; ticking something inside a hidden folder brings only that, and Cancel changes nothing. The daemon's new `GET /remote/children` lists it read-only, below hidden folders too (#569).
++
+ ## [0.1.3] - 2026-11-26
+ 
+ ### Fixed
+diff --git a/native-gui/src/choose_folders.rs b/native-gui/src/choose_folders.rs
+new file mode 100644
+index 0000000..f4d0475
+--- /dev/null
++++ b/native-gui/src/choose_folders.rs
+@@ -0,0 +1,757 @@
++//! Choose folders (#569): a tree of what Proton Drive holds, from Settings' "Hidden from this computer", with a box per
++//! item: ticked is on this computer, unticked hidden, mixed something hidden below it. Folders are listed as they are
++//! opened (GET /remote/children on the control socket, which only reads). Ticking and unticking change the tree alone;
++//! Apply sends the difference as hides, unhides and pins (POST /availability), one after the other, and Cancel sends
++//! nothing.
++
++use std::collections::{HashMap, HashSet};
++
++use eframe::egui::{self, Color32, CornerRadius, Key, RichText, ScrollArea, Sense, Stroke, Vec2};
++use serde::Deserialize;
++
++use crate::home::{primary_button, secondary_button};
++use crate::{
++    availability_notice, button_width, decoration, format_bytes, focus_ring, icon_button_colored_named, icons, working_line, AvailabilityResult,
++    ProtonDriveNativeApp, WorkerCommand, BG_CARD, DANGER_TEXT, FOLDER_ICON, ICON_BUTTON_SIZE, PROTON_PURPLE, PROTON_PURPLE_HOVER,
++    SWITCH_OFF, TEXT_MUTED, TEXT_PRIMARY,
++};
++
++/// An item's state here, as GET /remote/children gives it.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
++#[serde(rename_all = "lowercase")]
++pub(crate) enum State {
++    /// Hidden by its own hide, or by one above it
++    Hidden,
++    /// A folder with something hidden below it
++    Partly,
++    /// Not hidden, but none of it on this computer: online only (in the plain folder, not on disk at all)
++    Online,
++    /// A folder with some of it here and some online only
++    #[serde(rename = "some")]
++    PartlyHere,
++    Here,
++}
++
++/// One child of a folder, as GET /remote/children lists it.
++#[derive(Clone, Debug, PartialEq, Deserialize)]
++pub(crate) struct RemoteChild {
++    pub name: String,
++    /// file or folder
++    #[serde(rename = "type")]
++    pub kind: String,
++    #[serde(default)]
++    pub size: Option<u64>,
++    pub state: State,
++}
++
++/// What an item's box shows.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Tick {
++    On,
++    Off,
++    Mixed,
++}
++
++/// A folder's children, as far as they are known.
++#[derive(Clone, Debug, PartialEq)]
++pub(crate) enum Children {
++    NotAsked,
++    Loading,
++    Failed(String),
++    /// Their paths, in the order listed
++    Listed(Vec<String>),
++}
++
++#[derive(Clone, Debug)]
++pub(crate) struct Item {
++    pub name: String,
++    pub folder: bool,
++    pub size: Option<u64>,
++    pub state: State,
++    pub children: Children,
++}
++
++/// One action Apply sends.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub(crate) struct Step {
++    pub path: String,
++    /// hide, unhide or pin
++    pub action: &'static str,
++}
++
++impl Step {
++    fn new(path: &str, action: &'static str) -> Self {
++        Self { path: path.to_string(), action }
++    }
++
++    /// What a row says while its step runs.
++    pub(crate) fn going(&self) -> &'static str {
++        match self.action {
++            "hide" => "Hiding…",
++            "unhide" => "Unhiding…",
++            _ => "Downloading…",
++        }
++    }
++
++    /// The step as a verb, for what failed
++    fn verb(&self) -> &'static str {
++        match self.action {
++            "hide" => "hide",
++            "unhide" => "unhide",
++            _ => "keep",
++        }
++    }
++}
++
++/// Apply under way, or done with something to say.
++#[derive(Clone, Debug, Default)]
++pub(crate) struct Applying {
++    pub steps: Vec<Step>,
++    /// How many have been answered
++    pub done: usize,
++    /// What went wrong or stayed, each as a line to show
++    pub problems: Vec<String>,
++    /// A step failed: the rest were not sent
++    pub failed: bool,
++}
++
++impl Applying {
++    pub(crate) fn finished(&self) -> bool {
++        self.failed || self.done >= self.steps.len()
++    }
++
++    /// The step running now, if any.
++    pub(crate) fn current(&self) -> Option<&Step> {
++        (!self.finished()).then(|| &self.steps[self.done])
++    }
++}
++
++/// The window's state.
++pub(crate) struct ChooseFolders {
++    /// Numbers this window's listings, so that one asked by an earlier window is ignored
++    pub seq: u64,
++    /// By path; '' is the top of the drive
++    items: HashMap<String, Item>,
++    /// The ticks and unticks made in the window, by path: each holds for what is below it, unless changed there
++    explicit: HashMap<String, bool>,
++    /// The folders shown open
++    pub expanded: HashSet<String>,
++    /// What is hidden by its own hide, as Settings listed it when the window opened: what a ticked folder whose
++    /// contents were never listed has to unhide
++    hidden_list: Vec<String>,
++    pub applying: Option<Applying>,
++}
++
++/// The path of `name` in the folder at `parent`.
++pub(crate) fn child_path(parent: &str, name: &str) -> String {
++    if parent.is_empty() {
++        name.to_string()
++    } else {
++        format!("{parent}/{name}")
++    }
++}
++
++/// The folder holding `path`, None for the top.
++fn parent_of(path: &str) -> Option<&str> {
++    if path.is_empty() {
++        return None;
++    }
++    Some(path.rfind('/').map_or("", |i| &path[..i]))
++}
++
++/// Whether `path` is `folder` or below it.
++fn within(path: &str, folder: &str) -> bool {
++    folder.is_empty() || path == folder || path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
++}
++
++impl ChooseFolders {
++    /// A window on the drive, with `hidden_list` what Settings lists as hidden. Its top still has to be listed (see
++    /// `ask`).
++    pub(crate) fn new(seq: u64, hidden_list: Vec<String>) -> Self {
++        let top = Item { name: String::new(), folder: true, size: None, state: State::Here, children: Children::NotAsked };
++        Self {
++            seq,
++            items: HashMap::from([(String::new(), top)]),
++            explicit: HashMap::new(),
++            expanded: HashSet::new(),
++            hidden_list,
++            applying: None,
++        }
++    }
++
++    /// The item at `path`.
++    pub(crate) fn item(&self, path: &str) -> Option<&Item> {
++        self.items.get(path)
++    }
++
++    /// The folder at `path` is to be listed: whether to ask the daemon (not when it was listed or is being listed).
++    pub(crate) fn ask(&mut self, path: &str) -> bool {
++        match self.items.get_mut(path) {
++            Some(item) if item.folder && matches!(item.children, Children::NotAsked | Children::Failed(_)) => {
++                item.children = Children::Loading;
++                true
++            }
++            _ => false,
++        }
++    }
++
++    /// The daemon's answer for the folder at `path`; one not asked for is left out.
++    pub(crate) fn listed(&mut self, path: &str, result: Result<Vec<RemoteChild>, String>) {
++        if !self.items.get(path).is_some_and(|item| item.children == Children::Loading) {
++            return;
++        }
++        let children = match result {
++            Ok(children) => {
++                let mut paths = Vec::with_capacity(children.len());
++                for child in children {
++                    let child_path = child_path(path, &child.name);
++                    let folder = child.kind == "folder";
++                    let item = Item { name: child.name, folder, size: child.size, state: child.state, children: Children::NotAsked };
++                    self.items.insert(child_path.clone(), item);
++                    paths.push(child_path);
++                }
++                Children::Listed(paths)
++            }
++            Err(e) => Children::Failed(e),
++        };
++        if let Some(item) = self.items.get_mut(path) {
++            item.children = children;
++        }
++    }
++
++    /// What the box of the item at `path` shows: a folder whose contents are listed shows what they show, anything else
++    /// the nearest tick or untick made at or above it, or else its state.
++    pub(crate) fn tick(&self, path: &str) -> Tick {
++        let Some(item) = self.items.get(path) else {
++            return Tick::Off;
++        };
++        if let Children::Listed(children) = &item.children {
++            if !children.is_empty() {
++                let (mut on, mut off) = (false, false);
++                for child in children {
++                    match self.tick(child) {
++                        Tick::On => on = true,
++                        Tick::Off => off = true,
++                        Tick::Mixed => return Tick::Mixed,
++                    }
++                }
++                return match (on, off) {
++                    (true, true) => Tick::Mixed,
++                    (true, false) => Tick::On,
++                    _ => Tick::Off,
++                };
++            }
++        }
++        let mut at = Some(path);
++        while let Some(p) = at {
++            if let Some(&ticked) = self.explicit.get(p) {
++                return if ticked { Tick::On } else { Tick::Off };
++            }
++            at = parent_of(p);
++        }
++        match item.state {
++            State::Hidden | State::Online => Tick::Off,
++            State::Partly | State::PartlyHere => Tick::Mixed,
++            State::Here => Tick::On,
++        }
++    }
++
++    /// A click on the item's box: a ticked one is unticked, anything else ticked, and so is everything below it.
++    pub(crate) fn toggle(&mut self, path: &str) {
++        let ticked = self.tick(path) != Tick::On;
++        self.explicit.retain(|p, _| !within(p, path));
++        self.explicit.insert(path.to_string(), ticked);
++    }
++
++    /// What Apply sends, in order: the unhides, then the hides, then the pins (a pin last, as an unhide below a pinned
++    /// folder leaves what it unhid online-only, and a pin marks all of its folder).
++    ///
++    /// An unticked item is hidden, unless it is hidden by its own hide already, or online only (not here either). A ticked or mixed item hidden by its own
++    /// hide is unhidden; inside it, what is unticked is hidden again, so only what was ticked comes (an unhide is only
++    /// ever of an item's own hide). In the plain folder, online-only is not on this computer, so a ticked item that was
++    /// hidden is also kept here (a pin, of the topmost such item). The virtual drive lists what is online-only, so there
++    /// unhidden is enough, and no pin is sent: what was hidden comes back online-only, to be opened from the drive.
++    pub(crate) fn steps(&self, virtual_drive: bool) -> Vec<Step> {
++        let mut out = Planned::default();
++        self.plan("", false, virtual_drive, &mut out);
++        out.unhides.into_iter().chain(out.hides).chain(out.pins).collect()
++    }
++
++    fn plan(&self, folder: &str, pinned_above: bool, virtual_drive: bool, out: &mut Planned) {
++        let Some(Children::Listed(children)) = self.items.get(folder).map(|item| &item.children) else {
++            return;
++        };
++        let folder_hidden = self.items.get(folder).is_some_and(|item| item.state == State::Hidden);
++        for path in children {
++            let Some(item) = self.items.get(path) else {
++                continue;
++            };
++            let tick = self.tick(path);
++            // Hidden by its own hide: the folder holding it isn't hidden
++            let own_hide = item.state == State::Hidden && !folder_hidden;
++            if tick == Tick::Off {
++                // Online only is already not on this computer, as unticked shows: hiding it is no change, and every one
++                // left as it was would otherwise be hidden by Apply
++                if !own_hide && item.state != State::Online {
++                    out.hides.push(Step::new(path, "hide"));
++                }
++                continue;
++            }
++            if own_hide {
++                out.unhides.push(Step::new(path, "unhide"));
++            }
++            // Ticked and not all here yet (hidden, online only, or partly here): kept here, by a pin of the topmost one
++            let pin = tick == Tick::On && matches!(item.state, State::Hidden | State::Online | State::PartlyHere) && !pinned_above;
++            if pin && !virtual_drive {
++                out.pins.push(Step::new(path, "pin"));
++            }
++            if !item.folder {
++                continue;
++            }
++            match &item.children {
++                Children::Listed(_) => self.plan(path, pinned_above || pin, virtual_drive, out),
++                // Ticked whole without being opened: what is hidden in it, as Settings lists it, comes back
++                _ if tick == Tick::On && item.state == State::Partly => {
++                    for hidden in self.hidden_list.iter().filter(|h| h.as_str() != path && within(h, path)) {
++                        out.unhides.push(Step::new(hidden, "unhide"));
++                        if !virtual_drive {
++                            out.pins.push(Step::new(hidden, "pin"));
++                        }
++                    }
++                }
++                _ => {}
++            }
++        }
++    }
++}
++
++/// What `plan` found to send, by kind.
++#[derive(Default)]
++struct Planned {
++    unhides: Vec<Step>,
++    hides: Vec<Step>,
++    pins: Vec<Step>,
++}
++
++/// The window's width at most, and the most its tree takes in height
++const WIDTH: f32 = 560.0;
++const TREE_HEIGHT: f32 = 420.0;
++/// How far each level of the tree is set in
++const INDENT: f32 = 20.0;
++const ROW_TEXT: f32 = 13.0;
++
++/// What a row asked for.
++enum RowAction {
++    Toggle(String),
++    Open(String),
++    Close(String),
++}
++
++impl ProtonDriveNativeApp {
++    /// Opens Choose folders on the top of the drive, which it lists, with what Settings lists as hidden.
++    pub(crate) fn open_choose_folders(&mut self) {
++        let hidden = match &self.hidden {
++            Some(Ok(items)) => items.iter().map(|item| item.path.clone()).collect(),
++            _ => Vec::new(),
++        };
++        self.choose_seq += 1;
++        let mut window = ChooseFolders::new(self.choose_seq, hidden);
++        window.expanded.insert(String::new());
++        if window.ask("") {
++            let _ = self.tx.send(WorkerCommand::RemoteChildren { seq: window.seq, path: String::new() });
++        }
++        self.choose = Some(window);
++    }
++
++    /// A listing for the window: only the open window's, as asked.
++    pub(crate) fn choose_listed(&mut self, seq: u64, path: &str, result: Result<Vec<RemoteChild>, String>) {
++        if let Some(window) = self.choose.as_mut().filter(|w| w.seq == seq) {
++            window.listed(path, result);
++        }
++    }
++
++    /// A step of Apply answered: the next one shows as going; when the last is done, or one failed, Settings' list is
++    /// read again, and the window closes unless it has something to say.
++    pub(crate) fn choice_done(&mut self, index: usize, result: Result<AvailabilityResult, String>) {
++        let Some(applying) = self.choose.as_mut().and_then(|w| w.applying.as_mut()) else {
++            return;
++        };
++        if index != applying.done || applying.finished() {
++            return;
++        }
++        let step = applying.steps[index].clone();
++        applying.done = index + 1;
++        match result {
++            Ok(r) => applying.problems.extend(availability_notice(&r)),
++            Err(e) => {
++                applying.failed = true;
++                applying.problems.push(format!("Couldn't {} {}: {e}", step.verb(), step.path));
++            }
++        }
++        if !applying.finished() {
++            return;
++        }
++        if applying.problems.is_empty() {
++            self.choose = None;
++        }
++        self.hidden_loading = false;
++        self.load_hidden();
++        let _ = self.tx.send(WorkerCommand::RefreshAll);
++    }
++
++    /// The Choose folders window, while one is open, drawn over the app's window like the Share window.
++    pub(crate) fn render_choose_folders(&mut self, ctx: &egui::Context) {
++        if self.choose.is_none() {
++            return;
++        }
++        let width = WIDTH.min(ctx.screen_rect().width() - 32.0);
++        let tree_height = TREE_HEIGHT.min((ctx.screen_rect().height() - 240.0).max(120.0));
++        let virtual_drive = self.status.vfs.as_ref().is_some_and(|v| v.mode == "virtual");
++        let online = self.daemon_online;
++        let escape = ctx.input(|i| i.key_pressed(Key::Escape)) && ctx.memory(|m| !m.any_popup_open());
++        let mut actions = Vec::new();
++        let mut close = false;
++        // Its top stays put as folders open and close: about centred for a full tree
++        let top = ((ctx.screen_rect().height() - tree_height - 200.0) / 2.0).max(20.0);
++        let id = egui::Id::new("protondrive_choose_folders");
++        egui::Modal::new(id)
++            .area(egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, top)))
++            .backdrop_color(Color32::from_rgba_unmultiplied(10, 8, 16, 175))
++            .frame(crate::share::dialog_frame())
++            .show(ctx, |ui| {
++                let Some(w) = self.choose.as_ref() else {
++                    return;
++                };
++                ui.set_width(width - 44.0);
++                ui.add(egui::Label::new(RichText::new("Choose folders").size(16.0).strong().color(TEXT_PRIMARY())).wrap());
++                ui.add_space(4.0);
++                let hint = "Ticked items are on this computer. Unticked ones are hidden from it, and stay in Proton Drive.";
++                ui.add(egui::Label::new(RichText::new(hint).size(12.5).color(TEXT_MUTED())).wrap());
++                ui.add_space(10.0);
++                let applying = w.applying.is_some();
++                ScrollArea::vertical()
++                    .id_salt("choose_folders_tree")
++                    .max_height(tree_height)
++                    .auto_shrink([false, true])
++                    .show(ui, |ui| {
++                        ui.add_enabled_ui(!applying, |ui| tree(ui, w, "", 0, &mut actions));
++                    });
++                ui.add_space(8.0);
++                ui.separator();
++                ui.add_space(6.0);
++                let steps = w.steps(virtual_drive);
++                if let Some(a) = &w.applying {
++                    if let Some(step) = a.current() {
++                        working_line(ui, &format!("{} {} ({} of {})", step.going(), step.path, a.done + 1, a.steps.len()));
++                    }
++                    for problem in &a.problems {
++                        let color = if a.failed { DANGER_TEXT() } else { TEXT_MUTED() };
++                        ui.add(egui::Label::new(RichText::new(problem).size(12.5).color(color)).wrap());
++                    }
++                    ui.add_space(6.0);
++                }
++                let finished = w.applying.as_ref().is_some_and(Applying::finished);
++                let mut apply = false;
++                ui.horizontal(|ui| {
++                    if finished {
++                        let pad = (ui.available_width() - button_width(ui, "Close")).max(0.0);
++                        ui.add_space(pad);
++                        close = primary_button(ui, "Close", 34.0).clicked();
++                        return;
++                    }
++                    let buttons = button_width(ui, "Cancel") + 4.0 + ui.spacing().item_spacing.x + button_width(ui, "Apply");
++                    ui.add_space((ui.available_width() - buttons).max(0.0));
++                    // What is sent still happens: nothing closes while it goes
++                    close = ui.add_enabled_ui(!applying, |ui| secondary_button(ui, "Cancel", 34.0)).inner.clicked();
++                    ui.add_space(4.0);
++                    let can_apply = !applying && online && !steps.is_empty();
++                    apply = ui.add_enabled_ui(can_apply, |ui| primary_button(ui, "Apply", 34.0)).inner.clicked();
++                });
++                if escape && (!applying || finished) {
++                    close = true;
++                }
++                if apply && !steps.is_empty() {
++                    let sent = steps.iter().map(|s| (s.path.clone(), s.action.to_string())).collect();
++                    let _ = self.tx.send(WorkerCommand::ApplyChoices { steps: sent });
++                    if let Some(w) = self.choose.as_mut() {
++                        w.applying = Some(Applying { steps, ..Applying::default() });
++                    }
++                }
++            });
++        let Some(w) = self.choose.as_mut() else {
++            return;
++        };
++        for action in actions {
++            match action {
++                RowAction::Toggle(path) => w.toggle(&path),
++                RowAction::Close(path) => {
++                    w.expanded.remove(&path);
++                }
++                RowAction::Open(path) => {
++                    w.expanded.insert(path.clone());
++                    if w.ask(&path) {
++                        let _ = self.tx.send(WorkerCommand::RemoteChildren { seq: w.seq, path });
++                    }
++                }
++            }
++        }
++        if close {
++            self.choose = None;
++        }
++    }
++}
++
++/// The rows of the folder at `folder`, at `depth`, and those of every open folder in it.
++fn tree(ui: &mut egui::Ui, w: &ChooseFolders, folder: &str, depth: usize, actions: &mut Vec<RowAction>) {
++    let Some(item) = w.item(folder) else {
++        return;
++    };
++    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
++        ui.horizontal(|ui| {
++            ui.add_space(depth as f32 * INDENT + ICON_BUTTON_SIZE + 4.0);
++            ui.add(egui::Label::new(RichText::new(text).size(12.5).color(color)).wrap());
++        });
++    };
++    match &item.children {
++        Children::NotAsked | Children::Loading => note(ui, "Loading…", TEXT_MUTED()),
++        Children::Failed(e) if folder.is_empty() => note(ui, &format!("Couldn't list Proton Drive: {e}"), DANGER_TEXT()),
++        Children::Failed(e) => note(ui, &format!("Couldn't list this folder: {e}"), DANGER_TEXT()),
++        Children::Listed(children) if children.is_empty() => note(ui, "Nothing in this folder", TEXT_MUTED()),
++        Children::Listed(children) => {
++            let going = w.applying.as_ref().and_then(Applying::current);
++            for path in children {
++                let Some(child) = w.item(path) else {
++                    continue;
++                };
++                let open = child.folder && w.expanded.contains(path);
++                ui.horizontal(|ui| {
++                    ui.spacing_mut().item_spacing.x = 6.0;
++                    ui.add_space(depth as f32 * INDENT);
++                    if child.folder {
++                        let (icon, hover, name) = if open {
++                            (icons::OPENED, "Close", format!("Close {}", child.name))
++                        } else {
++                            (icons::CLOSED, "Open", format!("Open {}", child.name))
++                        };
++                        if icon_button_colored_named(ui, icon, hover, &name, TEXT_MUTED()).clicked() {
++                            actions.push(if open { RowAction::Close(path.clone()) } else { RowAction::Open(path.clone()) });
++                        }
++                    } else {
++                        ui.add_space(ICON_BUTTON_SIZE);
++                    }
++                    let tick = w.tick(path);
++                    let box_clicked = tri_box(ui, tick, &child.name).clicked();
++                    let icon = if child.folder { icons::FOLDER } else { icons::FILE };
++                    decoration(ui, icon, 16.0, if child.folder { FOLDER_ICON() } else { TEXT_MUTED() });
++                    // The name takes clicks for its box, as the app's other boxes do, but not the keyboard's focus
++                    let label = ui.add(
++                        egui::Label::new(RichText::new(&child.name).size(ROW_TEXT).color(TEXT_PRIMARY())).truncate().sense(Sense::CLICK),
++                    );
++                    if box_clicked || label.clicked() {
++                        actions.push(RowAction::Toggle(path.clone()));
++                    }
++                    if let Some(size) = child.size.filter(|_| !child.folder) {
++                        ui.label(RichText::new(format_bytes(size)).size(12.0).color(TEXT_MUTED()));
++                    }
++                    if let Some(step) = going.filter(|s| &s.path == path) {
++                        ui.label(RichText::new(step.going()).size(12.0).color(TEXT_MUTED()));
++                    }
++                });
++                if open {
++                    tree(ui, w, path, depth + 1, actions);
++                }
++            }
++        }
++    }
++}
++
++/// An item's box: ticked, unticked, or mixed (a dash), as the app's other boxes are drawn; named by the item for screen
++/// readers, which hear the mixed state too.
++fn tri_box(ui: &mut egui::Ui, tick: Tick, name: &str) -> egui::Response {
++    let (rect, response) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
++    if response.hovered() {
++        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
++    }
++    let corner = CornerRadius::same(4);
++    let at = |x: f32, y: f32| rect.min + Vec2::new(x, y);
++    match tick {
++        Tick::Off => {
++            let line = if response.hovered() { PROTON_PURPLE } else { SWITCH_OFF() };
++            ui.painter().rect(rect, corner, BG_CARD(), Stroke::new(1.5_f32, line), egui::StrokeKind::Inside);
++        }
++        Tick::On | Tick::Mixed => {
++            let fill = if response.hovered() { PROTON_PURPLE_HOVER } else { PROTON_PURPLE };
++            ui.painter().rect_filled(rect, corner, fill);
++            let mark = if tick == Tick::On { vec![at(4.5, 9.5), at(7.5, 12.5), at(13.5, 5.5)] } else { vec![at(4.5, 9.0), at(13.5, 9.0)] };
++            ui.painter().add(egui::Shape::line(mark, Stroke::new(2.0_f32, Color32::WHITE)));
++        }
++    }
++    focus_ring(ui, &response, 4.0);
++    let enabled = ui.is_enabled();
++    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, tick == Tick::On, name));
++    if tick == Tick::Mixed {
++        ui.ctx().accesskit_node_builder(response.id, |node| node.set_toggled(egui::accesskit::Toggled::Mixed));
++    }
++    response
++}
++
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn folder(name: &str, state: State) -> RemoteChild {
++        RemoteChild { name: name.into(), kind: "folder".into(), size: None, state }
++    }
++
++    fn file(name: &str, state: State) -> RemoteChild {
++        RemoteChild { name: name.into(), kind: "file".into(), size: Some(3), state }
++    }
++
++    /// The drive: Archive hidden (its own hide), Work partly (Work/Secret hidden), Music here, and a file.
++    fn drive() -> ChooseFolders {
++        let mut c = ChooseFolders::new(1, vec!["Archive".into(), "Work/Secret".into()]);
++        assert!(c.ask(""));
++        assert!(!c.ask(""), "asked once");
++        c.listed(
++            "",
++            Ok(vec![folder("Archive", State::Hidden), folder("Music", State::Here), folder("Work", State::Partly), file("a.txt", State::Here)]),
++        );
++        c
++    }
++
++    fn sent(c: &ChooseFolders, virtual_drive: bool) -> Vec<String> {
++        c.steps(virtual_drive).into_iter().map(|s| format!("{} {}", s.action, s.path)).collect()
++    }
++
++    #[test]
++    fn the_boxes_show_each_items_state_and_nothing_is_sent_unchanged() {
++        let c = drive();
++        assert_eq!(c.tick("Archive"), Tick::Off);
++        assert_eq!(c.tick("Music"), Tick::On);
++        assert_eq!(c.tick("Work"), Tick::Mixed);
++        assert_eq!(c.tick("a.txt"), Tick::On);
++        assert_eq!(c.tick(""), Tick::Mixed);
++        assert!(c.steps(false).is_empty());
++    }
++
++    #[test]
++    fn unticking_hides_and_ticking_a_hidden_item_unhides_and_keeps_it() {
++        let mut c = drive();
++        c.toggle("Music");
++        c.toggle("Archive");
++        assert_eq!(c.tick("Music"), Tick::Off);
++        assert_eq!(c.tick("Archive"), Tick::On);
++        assert_eq!(sent(&c, false), vec!["unhide Archive", "hide Music", "pin Archive"]);
++        // The virtual drive lists what is online-only: unhidden is enough there
++        assert_eq!(sent(&c, true), vec!["unhide Archive", "hide Music"]);
++        // Back as it was: nothing to send
++        c.toggle("Music");
++        c.toggle("Archive");
++        assert!(c.steps(false).is_empty());
++    }
++
++    #[test]
++    fn what_is_not_on_this_computer_though_not_hidden_shows_so_and_ticking_it_keeps_it() {
++        let mut c = ChooseFolders::new(1, vec![]);
++        assert!(c.ask(""));
++        c.listed("", Ok(vec![folder("Films", State::Online), folder("Photos", State::PartlyHere), file("big.iso", State::Online)]));
++        assert_eq!(c.tick("Films"), Tick::Off, "online only is not on this computer");
++        assert_eq!(c.tick("Photos"), Tick::Mixed, "some of it here");
++        assert!(c.steps(false).is_empty());
++        c.toggle("Films");
++        c.toggle("Photos");
++        c.toggle("big.iso");
++        assert_eq!(c.tick("Photos"), Tick::On);
++        assert_eq!(sent(&c, false), vec!["pin Films", "pin Photos", "pin big.iso"]);
++        // Unticked instead: hidden
++        let mut c = ChooseFolders::new(1, vec![]);
++        assert!(c.ask(""));
++        c.listed("", Ok(vec![folder("Films", State::Online), folder("Photos", State::PartlyHere)]));
++        c.toggle("Photos"); // Mixed: ticked first
++        c.toggle("Photos");
++        assert_eq!(c.tick("Photos"), Tick::Off);
++        assert_eq!(sent(&c, false), vec!["hide Photos"]);
++    }
++
++    #[test]
++    fn ticking_a_partly_hidden_folder_unhides_what_is_hidden_in_it_and_unticking_it_hides_it() {
++        let mut c = drive();
++        c.toggle("Work");
++        assert_eq!(c.tick("Work"), Tick::On);
++        assert_eq!(sent(&c, false), vec!["unhide Work/Secret", "pin Work/Secret"]);
++        c.toggle("Work");
++        assert_eq!(c.tick("Work"), Tick::Off);
++        assert_eq!(sent(&c, false), vec!["hide Work"]);
++
++        // Listed, its hidden folder shows, and the same holds
++        let mut c = drive();
++        assert!(c.ask("Work"));
++        c.listed("Work", Ok(vec![folder("Plans", State::Here), folder("Secret", State::Hidden)]));
++        assert_eq!(c.tick("Work"), Tick::Mixed);
++        assert_eq!(c.tick("Work/Secret"), Tick::Off);
++        c.toggle("Work");
++        assert_eq!(c.tick("Work/Secret"), Tick::On, "everything below follows");
++        assert_eq!(sent(&c, false), vec!["unhide Work/Secret", "pin Work/Secret"]);
++    }
++
++    #[test]
++    fn ticking_inside_a_hidden_folder_unhides_it_and_hides_the_rest_on_the_way_down() {
++        let mut c = drive();
++        assert!(c.ask("Archive"));
++        c.listed("Archive", Ok(vec![folder("2024", State::Hidden), folder("2025", State::Hidden), file("notes.txt", State::Hidden)]));
++        assert_eq!(c.tick("Archive/2025"), Tick::Off);
++        assert!(c.ask("Archive/2025"));
++        c.listed("Archive/2025", Ok(vec![folder("Deep", State::Hidden), file("old.txt", State::Hidden), file("tax.pdf", State::Hidden)]));
++
++        c.toggle("Archive/2025/tax.pdf");
++        assert_eq!(c.tick("Archive/2025/tax.pdf"), Tick::On);
++        assert_eq!(c.tick("Archive/2025"), Tick::Mixed);
++        assert_eq!(c.tick("Archive"), Tick::Mixed);
++        assert_eq!(
++            sent(&c, false),
++            vec![
++                "unhide Archive",
++                "hide Archive/2024",
++                "hide Archive/2025/Deep",
++                "hide Archive/2025/old.txt",
++                "hide Archive/notes.txt",
++                "pin Archive/2025/tax.pdf",
++            ]
++        );
++
++        // Ticking the rest of the folder too: the whole folder comes, in one pin
++        c.toggle("Archive/2025/Deep");
++        c.toggle("Archive/2025/old.txt");
++        assert_eq!(c.tick("Archive/2025"), Tick::On);
++        assert_eq!(sent(&c, false), vec!["unhide Archive", "hide Archive/2024", "hide Archive/notes.txt", "pin Archive/2025"]);
++        assert_eq!(sent(&c, true), vec!["unhide Archive", "hide Archive/2024", "hide Archive/notes.txt"]);
++    }
++
++    #[test]
++    fn a_failed_listing_can_be_asked_again_and_a_late_answer_changes_nothing() {
++        let mut c = drive();
++        assert!(c.ask("Music"));
++        c.listed("Music", Err("Proton is unreachable".into()));
++        assert_eq!(c.item("Music").unwrap().children, Children::Failed("Proton is unreachable".into()));
++        assert!(c.ask("Music"));
++        c.listed("Music", Ok(vec![file("song.mp3", State::Here)]));
++        assert_eq!(c.item("Music").unwrap().children, Children::Listed(vec!["Music/song.mp3".into()]));
++        // An answer not asked for (a file, or a folder listed already) is left out
++        c.listed("Music", Ok(Vec::new()));
++        c.listed("a.txt", Ok(vec![file("x", State::Here)]));
++        assert_eq!(c.item("Music").unwrap().children, Children::Listed(vec!["Music/song.mp3".into()]));
++        assert!(c.item("a.txt/x").is_none());
++        assert!(!c.ask("a.txt"), "a file is never listed");
++    }
++
++    #[test]
++    fn the_route_reply_reads_as_children() {
++        let reply = serde_json::json!([
++            { "name": "Music", "type": "folder", "state": "partly" },
++            { "name": "a.txt", "type": "file", "size": 12, "state": "hidden" },
++        ]);
++        let children: Vec<RemoteChild> = serde_json::from_value(reply).unwrap();
++        assert_eq!(children, vec![folder("Music", State::Partly), RemoteChild { size: Some(12), ..file("a.txt", State::Hidden) }]);
++    }
++}
+diff --git a/native-gui/src/chrome.rs b/native-gui/src/chrome.rs
+index f6e2aa6..4de67a4 100644
+--- a/native-gui/src/chrome.rs
++++ b/native-gui/src/chrome.rs
+@@ -68,10 +68,10 @@ pub(crate) fn tab_title(tab: NavTab) -> &'static str {
+ }
+ 
+ impl ProtonDriveNativeApp {
+-    /// Whether the confirmation dialog, the Share window or the first-run notice is open: nothing under any of them
+-    /// takes clicks or keys, and the account menu doesn't stay over them.
++    /// Whether the confirmation dialog, the Share window, Choose folders or the first-run notice is open: nothing under
++    /// any of them takes clicks or keys, and the account menu doesn't stay over them.
+     pub(crate) fn dialog_open(&self) -> bool {
+-        self.pending_confirm.is_some() || self.share.is_some() || self.unofficial_notice_open()
++        self.pending_confirm.is_some() || self.share.is_some() || self.choose.is_some() || self.unofficial_notice_open()
+     }
+ 
+     /// The sidebar, navy in light mode as on drive.proton.me, and dark in dark mode.
+diff --git a/native-gui/src/icons.rs b/native-gui/src/icons.rs
+index 599bba9..b1cabdf 100644
+--- a/native-gui/src/icons.rs
++++ b/native-gui/src/icons.rs
+@@ -91,13 +91,16 @@ pub const DOC: &str = ph::FILE_TEXT;
+ pub const SHEET: &str = ph::TABLE;
+ /// More actions on a row
+ pub const MORE: &str = ph::DOTS_THREE;
++/// A folder of a tree, closed and open
++pub const CLOSED: &str = ph::CARET_RIGHT;
++pub const OPENED: &str = ph::CARET_DOWN;
+ 
+ /// Every icon, for the tests
+ #[cfg(test)]
+-pub const ALL: [&str; 39] = [
++pub const ALL: [&str; 41] = [
+     HOME, SHARED, ACTIVITY, SETTINGS, FOLDER_OPEN, TRASH, SYNC, PAUSE, RESUME, CHECK, WARNING, OFFLINE, LINK,
+     LINK_BROKEN, LOCK, CLOCK, PEOPLE, COPY, MANAGE, WEB, REFRESH, SEARCH, INFO, SIGN_OUT, SIGN_IN, REMOVE, FOLDER, FILE,
+-    ONLINE_ONLY, MOUNT, RESTART, MOVE_BACK, KEEP_BOTH, KEEP_LOCAL, KEEP_REMOTE, PERSON, DOC, SHEET, MORE,
++    ONLINE_ONLY, MOUNT, RESTART, MOVE_BACK, KEEP_BOTH, KEEP_LOCAL, KEEP_REMOTE, PERSON, DOC, SHEET, MORE, CLOSED, OPENED,
+ ];
+ 
+ #[cfg(test)]
+diff --git a/native-gui/src/main.rs b/native-gui/src/main.rs
+index 315ad7a..92c5260 100644
+--- a/native-gui/src/main.rs
++++ b/native-gui/src/main.rs
+@@ -1,4 +1,5 @@
+ mod activity;
++mod choose_folders;
+ mod chrome;
+ mod home;
+ mod icons;
+@@ -844,6 +845,24 @@ fn hidden_items_at(socket: &std::path::Path) -> Result<Vec<HiddenItem>, String>
+     serde_json::from_value::<Reply>(reply).map(|r| r.items).map_err(|e| e.to_string())
+ }
+ 
++/// Listing a folder reads it from Proton Drive, which can take a moment.
++const REMOTE_CHILDREN_TIMEOUT: Duration = Duration::from_secs(60);
++
++/// What Choose folders says when the daemon is older than its route (it answers 404)
++const CHOOSE_NEEDS_RESTART: &str = "Restart Proton Drive to choose folders";
++
++/// A folder's children as Proton Drive has them (GET /remote/children on the control socket; it only reads, #569).
++fn remote_children_at(socket: &std::path::Path, path: &str) -> Result<Vec<choose_folders::RemoteChild>, String> {
++    #[derive(Deserialize)]
++    struct Reply {
++        children: Vec<choose_folders::RemoteChild>,
++    }
++    let route = format!("/remote/children?path={}", share::query_value(path));
++    let reply = control_request_at(socket, "GET", &route, None, REMOTE_CHILDREN_TIMEOUT)
++        .map_err(|e| if route_not_found(&e) { CHOOSE_NEEDS_RESTART.to_string() } else { e })?;
++    serde_json::from_value::<Reply>(reply).map(|r| r.children).map_err(|e| e.to_string())
++}
++
+ /// Sign-in answers once the browser has the sign-in page, or after 3 s without it.
+ const LOGIN_READ_TIMEOUT: Duration = Duration::from_secs(30);
+ /// Sign-out stops the sync engine first.
+@@ -1275,6 +1294,12 @@ enum WorkerCommand {
+     PinnedSummary,
+     /// What is hidden from this computer, for Settings (a read, over the control socket)
+     LoadHidden,
++    /// A folder's children as Proton Drive has them, for Choose folders window number `seq` (a read, over the control
++    /// socket, #569)
++    RemoteChildren { seq: u64, path: String },
++    /// What Choose folders' Apply sends: each (path, action) in turn, the next only once the last is answered, and none
++    /// after one that fails
++    ApplyChoices { steps: Vec<(String, String)> },
+     /// What to do about the files missing from the folder, as shown (POST /sync/files-missing)
+     ResolveFilesMissing { choice: MissingChoice, root: String, names: Vec<String> },
+     /// Start fresh with the account signed in to (POST /account/start-fresh, #35)
+@@ -1432,6 +1457,10 @@ enum WorkerEvent {
+     PinnedSummary(Result<(u32, bool), String>),
+     /// What is hidden from this computer, or why it couldn't be read
+     HiddenLoaded(Result<Vec<HiddenItem>, String>),
++    /// A folder's children for Choose folders window number `seq`, or why they couldn't be read
++    RemoteChildren { seq: u64, path: String, result: Result<Vec<choose_folders::RemoteChild>, String> },
++    /// Choose folders' step number `index` was answered
++    ChoiceDone { index: usize, result: Result<AvailabilityResult, String> },
+     /// The answer to `SaveSettings` number `seq`, which changed the settings named by `keys`
+     SettingsSaved { seq: u64, keys: Vec<String>, result: Result<SettingsReply, String> },
+     VirtualDriveSwitched(Result<SettingsReply, String>),
+@@ -1739,6 +1768,9 @@ struct ProtonDriveNativeApp {
+     last_poll: Instant,
+     /// The Share window, while one is open (#216)
+     share: Option<share::ShareWindow>,
++    /// The Choose folders window, while one is open (#569), and how many have been opened (numbering their listings)
++    choose: Option<choose_folders::ChooseFolders>,
++    choose_seq: u64,
+     /// What the Shared section lists (#253)
+     shared: shared::SharedPage,
+     /// What Shared with me lists (#487)
+@@ -1889,6 +1921,8 @@ impl ProtonDriveNativeApp {
+             share_left: Vec::new(),
+             share_notices: Vec::new(),
+             exit_shares: None,
++            choose: None,
++            choose_seq: 0,
+         }
+     }
+ 
+@@ -2257,6 +2291,8 @@ impl ProtonDriveNativeApp {
+                     self.hidden_loading = false;
+                     self.hidden = Some(result);
+                 }
++                WorkerEvent::RemoteChildren { seq, path, result } => self.choose_listed(seq, &path, result),
++                WorkerEvent::ChoiceDone { index, result } => self.choice_done(index, result),
+                 WorkerEvent::StartFreshDone(result) => {
+                     self.start_fresh_working = false;
+                     self.start_fresh_error = result.err();
+@@ -3252,6 +3288,7 @@ impl ProtonDriveNativeApp {
+ 
+         self.render_confirm_modal(ctx);
+         self.render_share(ctx);
++        self.render_choose_folders(ctx);
+         self.render_unofficial_notice(ctx);
+     }
+ 
+@@ -4905,6 +4942,25 @@ fn worker_loop(rx: Receiver<WorkerCommand>, tx: Sender<WorkerEvent>, ctx: egui::
+             WorkerCommand::LoadHidden => {
+                 off_thread(&tx, &ctx, || WorkerEvent::HiddenLoaded(hidden_items_at(&control_socket_path())))
+             }
++            WorkerCommand::RemoteChildren { seq, path } => off_thread(&tx, &ctx, move || {
++                let result = remote_children_at(&control_socket_path(), &path);
++                WorkerEvent::RemoteChildren { seq, path, result }
++            }),
++            WorkerCommand::ApplyChoices { steps } => {
++                // In order, on one thread: an unhide has to be done before a hide inside what it unhid
++                let (tx, ctx) = (tx.clone(), ctx.clone());
++                thread::spawn(move || {
++                    for (index, (path, action)) in steps.iter().enumerate() {
++                        let result = set_availability(path, action, None);
++                        let failed = result.is_err();
++                        let _ = tx.send(WorkerEvent::ChoiceDone { index, result });
++                        ctx.request_repaint();
++                        if failed {
++                            break;
++                        }
++                    }
++                });
++            }
+             WorkerCommand::LoadConflicts => {
+                 if let Ok(resp) = ureq::get(&format!("{}/api/conflicts", daemon_url())).call() {
+                     if let Ok(list) = resp.into_json::<Vec<ConflictRecord>>() {
+@@ -6160,6 +6216,8 @@ mod tests {
+                 share_left: Vec::new(),
+                 share_notices: Vec::new(),
+                 exit_shares: None,
++            choose: None,
++            choose_seq: 0,
+             };
+             let ctx = egui::Context::default();
+             configure_proton_theme(&ctx);
+@@ -6421,6 +6479,10 @@ mod tests {
+                         Some(format!("{action} {path:?}{}", if keep_pinned == Some(true) { " keep-pinned" } else { "" }))
+                     }
+                     WorkerCommand::PinnedSummary => Some("pinned summary".to_string()),
++                    WorkerCommand::ApplyChoices { steps } => Some(format!(
++                        "choose {}",
++                        steps.iter().map(|(path, action)| format!("{action} {path:?}")).collect::<Vec<_>>().join(", ")
++                    )),
+                     WorkerCommand::SaveSettings { changes, .. } => Some(format!("save {changes}")),
+                     WorkerCommand::SetVirtualDrive(on) => Some(format!("virtual drive {on}")),
+                     WorkerCommand::SetBlockedApps(apps) => Some(format!("blocked apps {}", apps.join(","))),
+@@ -7514,6 +7576,186 @@ mod tests {
+         assert_eq!(h.app.notice, None);
+     }
+ 
++    /// Settings with `hidden` listed as hidden, and Choose folders opened from its card, listing the drive's top as
++    /// `top`: Archive hidden, Music here, Work partly (Work/Secret hidden).
++    fn choose_folders(vfs: Option<VfsStatus>) -> Harness {
++        let mut h = Harness::settings(vfs, None);
++        h.event(WorkerEvent::HiddenLoaded(Ok(vec![hidden("Archive", "hidden"), hidden("Work/Secret", "hidden")])));
++        let _ = h.commands.try_iter().count();
++        h.click(h.text_at("Choose folders…").expect("the hidden card offers Choose folders"));
++        assert_eq!(listings_asked(&h), vec![String::new()], "it lists the top of the drive");
++        let seq = h.app.choose.as_ref().expect("the window is open").seq;
++        let top = vec![
++            remote_child("Archive", "folder", choose_folders::State::Hidden),
++            remote_child("Music", "folder", choose_folders::State::Here),
++            remote_child("Work", "folder", choose_folders::State::Partly),
++            remote_child("a.txt", "file", choose_folders::State::Here),
++        ];
++        h.event(WorkerEvent::RemoteChildren { seq, path: String::new(), result: Ok(top) });
++        h
++    }
++
++    fn remote_child(name: &str, kind: &str, state: choose_folders::State) -> choose_folders::RemoteChild {
++        choose_folders::RemoteChild { name: name.into(), kind: kind.into(), size: (kind == "file").then_some(3), state }
++    }
++
++    /// The folders the window asked the daemon to list since the last look.
++    fn listings_asked(h: &Harness) -> Vec<String> {
++        h.commands.try_iter().filter_map(|c| match c {
++            WorkerCommand::RemoteChildren { path, .. } => Some(path),
++            _ => None,
++        }).collect()
++    }
++
++    /// What the box named `name` shows, as screen readers hear it.
++    fn box_state(h: &Harness, name: &str) -> Option<egui::accesskit::Toggled> {
++        h.nodes_named(name).into_iter().find(|n| n.role() == egui::accesskit::Role::CheckBox).and_then(|n| n.toggled())
++    }
++
++    #[test]
++    fn choose_folders_shows_each_items_state_and_cancel_sends_nothing() {
++        use egui::accesskit::Toggled;
++        let mut h = choose_folders(None);
++        assert!(h.text_at("Choose folders").is_some());
++        assert_eq!(box_state(&h, "Archive"), Some(Toggled::False));
++        assert_eq!(box_state(&h, "Music"), Some(Toggled::True));
++        assert_eq!(box_state(&h, "Work"), Some(Toggled::Mixed));
++        assert_eq!(box_state(&h, "a.txt"), Some(Toggled::True));
++        assert!(h.text_at("3 B").is_some(), "a file shows its size");
++
++        // Ticking and unticking change the tree only; a name takes clicks for its box
++        h.click(h.widget_at("Music").unwrap());
++        h.click(h.widget_at("Archive").unwrap());
++        h.click(h.text_at("a.txt").unwrap());
++        assert_eq!(box_state(&h, "Music"), Some(Toggled::False));
++        assert_eq!(box_state(&h, "Archive"), Some(Toggled::True));
++        assert_eq!(box_state(&h, "a.txt"), Some(Toggled::False));
++        assert_eq!(h.sent(), Vec::<String>::new());
++
++        h.click(h.text_at("Cancel").unwrap());
++        assert!(h.app.choose.is_none());
++        assert_eq!(h.sent(), Vec::<String>::new());
++        assert!(h.text_at("Choose folders").is_none());
++    }
++
++    #[test]
++    fn choose_folders_apply_sends_exactly_what_changed_in_order_and_shows_each_going() {
++        let mut h = choose_folders(None);
++        h.click(h.widget_at("Music").unwrap());
++        h.click(h.widget_at("Archive").unwrap());
++        h.click(h.text_at("Apply").unwrap());
++        // In the plain folder online-only isn't here: what was hidden is unhidden and kept
++        assert_eq!(h.sent(), vec![r#"choose unhide "Archive", hide "Music", pin "Archive""#.to_string()]);
++        assert!(h.text_at("Unhiding…").is_some());
++        assert!(h.text_at("Unhiding… Archive (1 of 3)").is_some());
++        // Nothing more is sent, nor closed, while it goes
++        h.click(h.text_at("Apply").unwrap());
++        h.click(h.text_at("Cancel").unwrap());
++        assert_eq!(h.sent(), Vec::<String>::new());
++        assert!(h.app.choose.is_some());
++
++        let ok = || Ok(AvailabilityResult { state: "online-only".into(), kept: Vec::new(), refused: None });
++        h.event(WorkerEvent::ChoiceDone { index: 0, result: ok() });
++        assert!(h.text_at("Hiding…").is_some());
++        assert!(h.text_at("Unhiding…").is_none());
++        h.event(WorkerEvent::ChoiceDone { index: 1, result: ok() });
++        assert!(h.text_at("Downloading…").is_some());
++        assert!(h.app.choose.is_some());
++        let _ = h.commands.try_iter().count();
++        h.event(WorkerEvent::ChoiceDone { index: 2, result: ok() });
++        // Done: the window closes, and Settings reads its list again
++        assert!(h.app.choose.is_none());
++        assert!(h.commands.try_iter().any(|c| matches!(c, WorkerCommand::LoadHidden)));
++    }
++
++    #[test]
++    fn choose_folders_in_the_virtual_drive_unhides_without_keeping() {
++        let mut h = choose_folders(Some(vfs("virtual", true, None)));
++        h.click(h.widget_at("Archive").unwrap());
++        h.click(h.text_at("Apply").unwrap());
++        assert_eq!(h.sent(), vec![r#"choose unhide "Archive""#.to_string()]);
++    }
++
++    #[test]
++    fn choose_folders_ticking_inside_a_hidden_folder_unhides_it_and_hides_the_rest() {
++        use egui::accesskit::Toggled;
++        let mut h = choose_folders(None);
++        // Opening a folder lists it, once
++        h.click(h.widget_at("Open Archive").expect("a folder can be opened"));
++        assert_eq!(listings_asked(&h), vec!["Archive".to_string()]);
++        assert!(h.text_at("Loading…").is_some());
++        let seq = h.app.choose.as_ref().unwrap().seq;
++        let inside = vec![
++            remote_child("2024", "folder", choose_folders::State::Hidden),
++            remote_child("tax.pdf", "file", choose_folders::State::Hidden),
++            remote_child("old.txt", "file", choose_folders::State::Hidden),
++        ];
++        h.event(WorkerEvent::RemoteChildren { seq, path: "Archive".into(), result: Ok(inside) });
++        assert_eq!(box_state(&h, "tax.pdf"), Some(Toggled::False));
++
++        h.click(h.widget_at("tax.pdf").unwrap());
++        assert_eq!(box_state(&h, "tax.pdf"), Some(Toggled::True));
++        assert_eq!(box_state(&h, "Archive"), Some(Toggled::Mixed));
++        h.click(h.text_at("Apply").unwrap());
++        assert_eq!(
++            h.sent(),
++            vec![r#"choose unhide "Archive", hide "Archive/2024", hide "Archive/old.txt", pin "Archive/tax.pdf""#.to_string()]
++        );
++
++        // Closed and opened again, it isn't listed again
++        let mut h = choose_folders(None);
++        h.click(h.widget_at("Open Music").unwrap());
++        let seq = h.app.choose.as_ref().unwrap().seq;
++        h.event(WorkerEvent::RemoteChildren { seq, path: "Music".into(), result: Ok(Vec::new()) });
++        assert!(h.text_at("Nothing in this folder").is_some());
++        h.click(h.widget_at("Close Music").unwrap());
++        h.click(h.widget_at("Open Music").unwrap());
++        assert_eq!(listings_asked(&h), vec!["Music".to_string()]);
++    }
++
++    #[test]
++    fn choose_folders_stops_at_a_failure_and_says_so() {
++        let mut h = choose_folders(None);
++        h.click(h.widget_at("Archive").unwrap());
++        h.click(h.widget_at("Music").unwrap());
++        h.click(h.text_at("Apply").unwrap());
++        assert_eq!(h.sent().len(), 1);
++        h.event(WorkerEvent::ChoiceDone { index: 0, result: Err("Proton is unreachable".into()) });
++        assert!(h.text_at("Couldn't unhide Archive: Proton is unreachable").is_some());
++        assert!(h.text_at("Hiding…").is_none(), "the rest isn't sent");
++        assert!(h.commands.try_iter().any(|c| matches!(c, WorkerCommand::LoadHidden)));
++        h.click(h.text_at("Close").unwrap());
++        assert!(h.app.choose.is_none());
++
++        // A listing that fails says why; one from a window closed since is left out
++        let mut h = choose_folders(None);
++        let seq = h.app.choose.as_ref().unwrap().seq;
++        h.click(h.widget_at("Open Music").unwrap());
++        h.event(WorkerEvent::RemoteChildren { seq: seq - 1, path: "Music".into(), result: Ok(Vec::new()) });
++        assert!(h.text_at("Loading…").is_some());
++        h.event(WorkerEvent::RemoteChildren { seq, path: "Music".into(), result: Err(CHOOSE_NEEDS_RESTART.into()) });
++        assert!(h.text_at("Couldn't list this folder: Restart Proton Drive to choose folders").is_some());
++    }
++
++    #[test]
++    fn remote_children_reads_the_route_with_the_path_encoded() {
++        let reply = b"HTTP/1.1 200 OK\r\n\r\n{\"path\":\"My Docs\",\"children\":[{\"name\":\"a b\",\"type\":\"folder\",\"state\":\"partly\"},\
++{\"name\":\"c.txt\",\"type\":\"file\",\"size\":4,\"state\":\"here\"}]}";
++        let (sock, server) = serve_once(reply);
++        let children = remote_children_at(&sock, "My Docs/é").unwrap();
++        assert_eq!(children.len(), 2);
++        assert_eq!(children[0].state, choose_folders::State::Partly);
++        assert_eq!(children[1].size, Some(4));
++        let request = server.join().unwrap();
++        assert!(request.starts_with("GET /remote/children?path=My%20Docs%2F%C3%A9 HTTP/1.1\r\n"), "{request}");
++        let _ = std::fs::remove_file(&sock);
++
++        let (sock, server) = serve_once(b"HTTP/1.1 404 Not Found\r\n\r\n{\"error\":\"Not found\"}");
++        assert_eq!(remote_children_at(&sock, "").unwrap_err(), CHOOSE_NEEDS_RESTART);
++        server.join().unwrap();
++        let _ = std::fs::remove_file(&sock);
++    }
++
+     #[test]
+     fn unhide_waits_for_the_daemon() {
+         let mut h = Harness::settings(None, None);
+diff --git a/native-gui/src/settings.rs b/native-gui/src/settings.rs
+index 2ff2c2c..89bb2e8 100644
+--- a/native-gui/src/settings.rs
++++ b/native-gui/src/settings.rs
+@@ -773,9 +773,11 @@ impl ProtonDriveNativeApp {
+         });
+     }
+ 
+-    /// Hidden from this computer: each hidden item with Unhide (POST /availability, as the browser sent it).
++    /// Hidden from this computer: each hidden item with Unhide (POST /availability, as the browser sent it), and Choose
++    /// folders… to pick from a tree of the drive.
+     pub(crate) fn render_hidden_card(&mut self, ui: &mut egui::Ui) {
+         let mut unhide: Option<String> = None;
++        let mut choose = false;
+         card_frame().show(ui, |ui| {
+             ui.set_min_width(ui.available_width());
+             card_heading(
+@@ -831,7 +833,22 @@ impl ProtonDriveNativeApp {
+                 let color = if notice.error { DANGER_TEXT() } else { TEXT_MUTED() };
+                 ui.add(egui::Label::new(RichText::new(&notice.text).size(12.5).color(color)).wrap());
+             }
++            // A tree of the drive to tick and untick (#569): once the list is read, as it tells the window what a folder
++            // never opened there holds hidden
++            if matches!(self.hidden, Some(Ok(_))) {
++                ui.add_space(10.0);
++                let can = self.daemon_online && self.status.logged_in && self.working.is_empty();
++                let button = ui
++                    .add_enabled_ui(can, |ui| action_button(ui, ButtonKind::Secondary, Some(icons::FOLDER), "Choose folders…", 32.0))
++                    .inner;
++                if button.on_hover_text("Pick what is on this computer from a tree of your Proton Drive").clicked() {
++                    choose = true;
++                }
++            }
+         });
++        if choose {
++            self.open_choose_folders();
++        }
+         if let Some(path) = unhide {
+             self.unhide_notice = None;
+             self.unhiding = Some(path.clone());
+diff --git a/native-gui/src/share.rs b/native-gui/src/share.rs
+index 0a7528f..737a99b 100644
+--- a/native-gui/src/share.rs
++++ b/native-gui/src/share.rs
+@@ -263,7 +263,7 @@ pub fn settings_body(rel_path: &str, password: Option<Option<&str>>, expires_at:
+ }
+ 
+ /// A query parameter's value, percent-encoded (everything but letters, digits and `-._~`).
+-fn query_value(text: &str) -> String {
++pub(crate) fn query_value(text: &str) -> String {
+     text.bytes()
+         .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+         .collect()
+@@ -1148,7 +1148,7 @@ impl ProtonDriveNativeApp {
+     }
+ }
+ 
+-fn dialog_frame() -> Frame {
++pub(crate) fn dialog_frame() -> Frame {
+     Frame::NONE
+         .fill(BG_CARD())
+         .stroke(Stroke::new(1.0_f32, BORDER_SUBTLE()))
 diff --git a/src/daemon/controlServer.ts b/src/daemon/controlServer.ts
-index 8b66259..5a0a8d9 100644
+index 8b66259..93cf1fc 100644
 --- a/src/daemon/controlServer.ts
 +++ b/src/daemon/controlServer.ts
-@@ -44,6 +44,7 @@ export interface ControlServerOptions {
+@@ -44,7 +44,9 @@ export interface ControlServerOptions {
          | 'setAvailability'
          | 'availabilityOf'
          | 'hiddenItems'
 +        | 'remoteSize'
          | 'pinnedSummary'
++        | 'remoteChildren'
          | 'vfsChildren'
          | 'hydrate'
-@@ -528,6 +529,18 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{
+         | 'renameItem'
+@@ -528,6 +530,18 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{
              if (url.pathname === '/drive/settings') {
                  return driveSettingsRoute(req, opts.driveSettings);
              }
@@ -29,6 +1240,25 @@ index 8b66259..5a0a8d9 100644
              // What is hidden from this computer, for the app's list with Unhide (which is POST /availability). Reads only.
              if (url.pathname === '/availability/hidden') {
                  if (req.method !== 'GET') return jsonError('Method not allowed', 405);
+@@ -539,6 +553,18 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{
+                 if (req.method !== 'GET') return jsonError('Method not allowed', 405);
+                 return Response.json(engine.pinnedSummary());
+             }
++            // A folder's children as Proton Drive has them, with each one's state here, for the app's Choose folders
++            // (#569): read from the cloud and never recorded, so it lists below a hidden folder too. Reads only.
++            if (url.pathname === '/remote/children') {
++                if (req.method !== 'GET') return jsonError('Method not allowed', 405);
++                const relPath = url.searchParams.get('path');
++                if (relPath === null) return jsonError('Missing path');
++                try {
++                    return Response.json({ path: relPath, children: await engine.remoteChildren(relPath) });
++                } catch (err) {
++                    return jsonError(messageOf(err)); // Not in Proton Drive: <path>, or Not a folder: <path>
++                }
++            }
+             if (url.pathname !== '/availability') {
+                 return jsonError('Not found', 404);
+             }
 diff --git a/src/daemon/daemonServer.ts b/src/daemon/daemonServer.ts
 index 1897252..b897b33 100644
 --- a/src/daemon/daemonServer.ts
@@ -309,7 +1539,7 @@ index a8e67bf..b3afa9d 100644
          if (this.provider.canListenForEvents()) {
              await this.subscribeCoreEvents();
 diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
-index 0c49aac..5222c33 100644
+index 0c49aac..7ee1e4b 100644
 --- a/src/sync/syncEngine.ts
 +++ b/src/sync/syncEngine.ts
 @@ -103,6 +103,9 @@ const MAX_REPLAY_BACKOFF_MS = 60 * 60_000;
@@ -342,7 +1572,24 @@ index 0c49aac..5222c33 100644
  const SETTLE_MAX_QUIET_MS = 16_000;
  // A file that never stops changing (a log, say) uploads anyway after this long, and then at most this often
  const SETTLE_MAX_WAIT_MS = 2 * 60_000;
-@@ -313,6 +329,11 @@ export class ProtonDriveSyncEngine {
+@@ -286,6 +302,16 @@ interface OnlineOnlyFolder {
+     relPath: string;
+ }
+ 
++// One child of a folder as Proton Drive has it, for the app's Choose folders (#569): hidden by its own hide or one
++// above; partly (a folder with something hidden below it); online (not hidden, but none of it on this computer: online
++// only); some (a folder with some of it here and some online only); or here
++export interface RemoteChild {
++    name: string;
++    type: 'file' | 'folder';
++    size?: number;
++    state: 'hidden' | 'partly' | 'online' | 'some' | 'here';
++}
++
+ export interface AvailabilityResult {
+     state: ItemAvailability;
+     // What Free up space left on this computer (things not in Proton Drive yet, or the folders holding them); not what
+@@ -313,6 +339,11 @@ export class ProtonDriveSyncEngine {
      private unsubscribeDriveEvents: (() => void) | null = null;
      private reconcileRunning = false;
      private reconcileQueued = false;
@@ -354,7 +1601,7 @@ index 0c49aac..5222c33 100644
      // Full sync passes since start(). Folders that aren't on this computer are listed for the remote index only on
      // some passes (ruling R17): the first after start, one after a TreeRefresh or FastForward event, and every
      // ONLINE_ONLY_CRAWL_EVERY-th pass. Between them, change events re-list just the folder they happen in.
-@@ -359,6 +380,21 @@ export class ProtonDriveSyncEngine {
+@@ -359,6 +390,21 @@ export class ProtonDriveSyncEngine {
      private roomRefusalLoggedAt: number | null = null;
      // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
      private readonly localChangeSlots: Slots;
@@ -376,7 +1623,7 @@ index 0c49aac..5222c33 100644
      private readonly localWaiting = new Map<string, Promise<void>>();
      // Stopped: changes still waiting for their turn do nothing when it comes
      private stopped = false;
-@@ -370,6 +406,9 @@ export class ProtonDriveSyncEngine {
+@@ -370,6 +416,9 @@ export class ProtonDriveSyncEngine {
      // inFlight counts what started before, which the move waits for
      private held = false;
      private inFlight = 0;
@@ -386,7 +1633,7 @@ index 0c49aac..5222c33 100644
      // The move marker last found set (see holding), so that it is logged once
      private markerSeen: string | null = null;
      // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
-@@ -479,6 +518,17 @@ export class ProtonDriveSyncEngine {
+@@ -479,6 +528,17 @@ export class ProtonDriveSyncEngine {
              askWithActions?: typeof sendActionNotification;
              // How many local changes are handled at once (LOCAL_CHANGE_CONCURRENCY; for tests)
              localChangeConcurrency?: number;
@@ -404,7 +1651,7 @@ index 0c49aac..5222c33 100644
              // For tests: when the coalesced state changes go out (see StateEvents)
              stateEventSchedule?: (run: () => void, delayMs: number) => () => void;
              // For tests: how long what is missing while held is taken as known (FILES_MISSING_CACHE_MS; see stillMissing)
-@@ -509,6 +559,11 @@ export class ProtonDriveSyncEngine {
+@@ -509,6 +569,11 @@ export class ProtonDriveSyncEngine {
          this.index.onFoldersRemoved = (uids) => this.docs.removeInFolders(uids); // #436
          this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
          this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
@@ -416,7 +1663,7 @@ index 0c49aac..5222c33 100644
          this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
          const changed = (relPath: string, subtree: boolean) =>
              subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
-@@ -721,6 +776,10 @@ export class ProtonDriveSyncEngine {
+@@ -721,6 +786,10 @@ export class ProtonDriveSyncEngine {
      }
  
      private async startNow(options: { backgroundInitialReconcile?: boolean }): Promise<void> {
@@ -427,7 +1674,7 @@ index 0c49aac..5222c33 100644
          this.resumeIfPauseEnded();
          this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
          const settings = this.stateDb.getSettings();
-@@ -779,6 +838,9 @@ export class ProtonDriveSyncEngine {
+@@ -779,6 +848,9 @@ export class ProtonDriveSyncEngine {
              this.state = 'error';
              this.lastError = this.accountMismatch!.message;
          } else if (!settings.paused) {
@@ -437,7 +1684,7 @@ index 0c49aac..5222c33 100644
              if (options.backgroundInitialReconcile) {
                  void this.reconcileNow();
              } else {
-@@ -789,6 +851,104 @@ export class ProtonDriveSyncEngine {
+@@ -789,6 +861,104 @@ export class ProtonDriveSyncEngine {
          }
      }
  
@@ -542,7 +1789,7 @@ index 0c49aac..5222c33 100644
      async stop(): Promise<void> {
          this.stopped = true;
          this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
-@@ -1489,6 +1649,7 @@ export class ProtonDriveSyncEngine {
+@@ -1489,6 +1659,7 @@ export class ProtonDriveSyncEngine {
              }
  
              this.lastSyncAt = Date.now();
@@ -550,7 +1797,7 @@ index 0c49aac..5222c33 100644
              if (failed.length > 0) {
                  // Everything else synced; these are tried again at the next pass
                  const first = failed[0]!;
-@@ -1536,7 +1697,38 @@ export class ProtonDriveSyncEngine {
+@@ -1536,7 +1707,38 @@ export class ProtonDriveSyncEngine {
              }
              if (this.reconcileQueued) {
                  this.reconcileQueued = false;
@@ -589,7 +1836,7 @@ index 0c49aac..5222c33 100644
              }
          }
      }
-@@ -1623,6 +1815,11 @@ export class ProtonDriveSyncEngine {
+@@ -1623,6 +1825,11 @@ export class ProtonDriveSyncEngine {
              if (hiding) {
                  return;
              }
@@ -601,7 +1848,7 @@ index 0c49aac..5222c33 100644
              // New remote item: it comes to this computer only when pinned, and a folder also to hold something pinned
              // further down (it stays online-only itself). Hidden items never get here (checked above, as isPinned can
              // be true below a hidden folder).
-@@ -1853,7 +2050,11 @@ export class ProtonDriveSyncEngine {
+@@ -1853,7 +2060,11 @@ export class ProtonDriveSyncEngine {
                      const parentNode = await this.ensureParentFolderNode(relPath, remoteMap, since);
                      await this.uploadLocalToRemote(relPath, localFullPath, parentNode, since, remoteNode.uid);
                  } else if (!localChangedSinceSync && remoteChangedSinceSync) {
@@ -614,7 +1861,7 @@ index 0c49aac..5222c33 100644
                          await this.downloadRemoteToLocal(relPath, remoteNode, localFullPath, since);
                      } else {
                          this.clearPendingUpload(relPath);
-@@ -2687,6 +2888,39 @@ export class ProtonDriveSyncEngine {
+@@ -2687,6 +2898,39 @@ export class ProtonDriveSyncEngine {
          return null;
      }
  
@@ -654,7 +1901,7 @@ index 0c49aac..5222c33 100644
      // A trash Proton Drive refused for a node that is in its trash already, or gone: done, not a failure (#179)
      private async alreadyTrashed(uid: string, error: unknown): Promise<boolean> {
          return error instanceof ValidationError && (await this.liveNode(uid).catch(() => undefined)) === null;
-@@ -2699,6 +2933,7 @@ export class ProtonDriveSyncEngine {
+@@ -2699,6 +2943,7 @@ export class ProtonDriveSyncEngine {
                      throw res.error;
                  }
              }
@@ -662,7 +1909,7 @@ index 0c49aac..5222c33 100644
              this.stateDb.removeItemByPath(relPath);
              this.stateDb.logActivity({
                  action: 'trash-remote',
-@@ -2912,6 +3147,7 @@ export class ProtonDriveSyncEngine {
+@@ -2912,6 +3157,7 @@ export class ProtonDriveSyncEngine {
                      this.logger.warn(`Failed to trash remote node for ${item.relPath}: ${res.error}`);
                      continue;
                  }
@@ -670,7 +1917,7 @@ index 0c49aac..5222c33 100644
                  this.stateDb.removeItemByPath(item.relPath);
                  this.stateDb.logActivity({
                      action: 'trash-remote',
-@@ -3569,7 +3805,12 @@ export class ProtonDriveSyncEngine {
+@@ -3569,7 +3815,12 @@ export class ProtonDriveSyncEngine {
          if (this.filesGone()) {
              return; // The pass once the files are back catches up
          }
@@ -684,7 +1931,7 @@ index 0c49aac..5222c33 100644
      }
  
      private async handleRemoteDriveEventNow(event: DriveEvent): Promise<void> {
-@@ -3578,14 +3819,17 @@ export class ProtonDriveSyncEngine {
+@@ -3578,14 +3829,17 @@ export class ProtonDriveSyncEngine {
              return;
          }
  
@@ -708,7 +1955,7 @@ index 0c49aac..5222c33 100644
              await this.reconcileNow();
              return;
          }
-@@ -3618,6 +3862,20 @@ export class ProtonDriveSyncEngine {
+@@ -3618,6 +3872,20 @@ export class ProtonDriveSyncEngine {
  
              if (event.parentNodeUid) {
                  await this.indexChangeInOnlineOnlyFolder(event.parentNodeUid);
@@ -729,7 +1976,7 @@ index 0c49aac..5222c33 100644
              }
              // Trigger incremental reconcile
              await this.reconcileNow();
-@@ -4052,6 +4310,173 @@ export class ProtonDriveSyncEngine {
+@@ -4052,6 +4320,173 @@ export class ProtonDriveSyncEngine {
          });
      }
  
@@ -903,7 +2150,7 @@ index 0c49aac..5222c33 100644
      // The sync pass lists only the folders on this computer, and the crawl of the others runs only now and then, so a
      // change inside a folder that isn't here re-lists just that folder for the index: an item added in the cloud can
      // then be pinned at once. Hidden folders are never listed.
-@@ -6959,6 +7384,8 @@ export class ProtonDriveSyncEngine {
+@@ -6959,6 +7394,8 @@ export class ProtonDriveSyncEngine {
      // deleted in the cloud, isn't put back. A new node goes into its folder, if the index has that folder (if not, the
      // listing that adds the folder adds the file too).
      private indexUploaded(uid: string, parentUid: string, name: string, result: UploadResult): void {
@@ -912,7 +2159,7 @@ index 0c49aac..5222c33 100644
          const claimed = { size: result.size, mtimeMs: new Date(result.mtimeMs).getTime(), sha1: result.sha1 };
          const known = this.index.getByUid(uid);
          const parent = known || result.status !== 'uploaded' ? null : this.index.getByUid(parentUid);
-@@ -7226,6 +7653,7 @@ export class ProtonDriveSyncEngine {
+@@ -7226,6 +7663,7 @@ export class ProtonDriveSyncEngine {
                      throw result.error;
                  }
              }
@@ -920,7 +2167,7 @@ index 0c49aac..5222c33 100644
          } catch (error: unknown) {
              if (await this.alreadyTrashed(op.nodeUid, error)) {
                  // In the Proton Drive trash already, or gone (a trash sent before a restart, say): done (#179)
-@@ -7837,6 +8265,67 @@ export class ProtonDriveSyncEngine {
+@@ -7837,6 +8275,67 @@ export class ProtonDriveSyncEngine {
  
      // What is hidden from this computer, for the app's list with Unhide: each hidden item by its path, sorted, a hide
      // still waiting on uploads as hiding. Reads only.
@@ -988,7 +2235,104 @@ index 0c49aac..5222c33 100644
      hiddenItems(): Array<{ path: string; state: 'hidden' | 'hiding' }> {
          return this.policy
              .hiddenItems()
-@@ -7992,6 +8481,7 @@ export class ProtonDriveSyncEngine {
+@@ -7853,6 +8352,96 @@ export class ProtonDriveSyncEngine {
+         return this.policy.stateOf(relPath);
+     }
+ 
++    // The children of a folder of My files as Proton Drive has them, for the app's Choose folders (#569), folders first,
++    // each with its state here (see RemoteChild). Read from the cloud, never recorded: not in the remote index, the
++    // records, the skipped names or the log, so it lists below a hidden folder (which the index never holds) without
++    // changing what is hidden for the sync. The folder is found from its nearest indexed folder by listing down. Docs and
++    // Sheets, and names that can't be one on this computer, are left out as the index leaves them out (entryFromNode).
++    // Rejects with `Not in Proton Drive: <path>`, or `Not a folder: <path>` for a file.
++    async remoteChildren(relPath: string): Promise<RemoteChild[]> {
++        const folder = await this.remoteFolderAt(relPath);
++        const children = (await listFolderChildren(this.sdk, folder)).flatMap((child) => {
++            const entry = entryFromNode(child, relPath);
++            if (!entry) {
++                return [];
++            }
++            const state = this.remoteChildState(entry.relPath, entry.type);
++            const out: RemoteChild =
++                entry.type === 'folder' ? { name: entry.name, type: 'folder', state } : { name: entry.name, type: 'file', size: entry.size, state };
++            return [out];
++        });
++        return children.sort((a, b) =>
++            a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
++        );
++    }
++
++    private remoteChildState(relPath: string, type: 'file' | 'folder'): RemoteChild['state'] {
++        if (this.policy.hiddenBy(relPath)) {
++            return 'hidden';
++        }
++        if (type === 'folder' && this.policy.hiddenWithin(relPath).length > 0) {
++            return 'partly';
++        }
++        switch (this.policy.stateOf(relPath)) {
++            case 'online-only':
++                return 'online';
++            case 'partial':
++                return 'some';
++            default:
++                return 'here';
++        }
++    }
++
++    // The folder node at a path of My files, found by listing down from its nearest indexed folder; reads only.
++    private async remoteFolderAt(relPath: string): Promise<NodeEntity> {
++        const notThere = () => new Error(`Not in Proton Drive: ${relPath}`);
++        const segments = relPath === '' ? [] : relPath.split('/');
++        if (segments.some((segment) => remoteNameProblem(segment) !== null)) {
++            throw notThere();
++        }
++        let depth = segments.length;
++        let entry: RemoteIndexEntry | null = null;
++        for (; depth > 0; depth--) {
++            entry = this.index.getByPath(segments.slice(0, depth).join('/'));
++            if (entry && !isProvisional(entry.uid)) {
++                break;
++            }
++            entry = null;
++        }
++        let node: NodeEntity;
++        if (entry) {
++            if (entry.type !== 'folder') {
++                throw new Error(`Not a folder: ${relPath}`);
++            }
++            try {
++                node = await this.sdk.getNode(entry.uid);
++            } catch (error: unknown) {
++                if (error instanceof ValidationError) {
++                    throw notThere(); // Gone from Proton Drive since it was indexed
++                }
++                throw error;
++            }
++        } else {
++            node = await this.getRootFolder();
++        }
++        for (const segment of segments.slice(depth)) {
++            const child = (await listFolderChildren(this.sdk, node)).find(
++                (c) => !isUnsupportedRemoteNode(c) && syncableName(c) === segment,
++            );
++            if (!child) {
++                throw notThere();
++            }
++            if (child.type !== NodeType.Folder) {
++                throw new Error(`Not a folder: ${relPath}`);
++            }
++            node = child;
++        }
++        if (node.type !== NodeType.Folder) {
++            throw new Error(`Not a folder: ${relPath}`);
++        }
++        return node;
++    }
++
+     // Like existsLocally, for a path from outside the engine: one that could lead out of the sync folder is not in it.
+     private async existsInSyncFolder(relPath: string): Promise<boolean> {
+         let fullPath: string;
+@@ -7992,6 +8581,7 @@ export class ProtonDriveSyncEngine {
              if (!this.reconcileRunning && this.syncingFolders.size === 0) {
                  this.currentAction = null;
                  this.state = this.stateDb.getSettings().paused ? 'paused' : 'idle';
@@ -996,7 +2340,7 @@ index 0c49aac..5222c33 100644
              }
          }
      }
-@@ -8374,10 +8864,15 @@ export class ProtonDriveSyncEngine {
+@@ -8374,10 +8964,15 @@ export class ProtonDriveSyncEngine {
      // again once it is in: a rename or move through the drive meanwhile changed only where this computer has the folder
      // (none reached Proton Drive while the listing was out), so the listing is still the folder's own, recorded at its
      // new path; one deleted or hidden meanwhile is not recorded.
@@ -1012,7 +2356,7 @@ index 0c49aac..5222c33 100644
      ): Promise<boolean> {
          const { unsupportedIn, replayFirst = false } = opts;
          if (replayFirst) {
-@@ -8392,7 +8887,7 @@ export class ProtonDriveSyncEngine {
+@@ -8392,7 +8987,7 @@ export class ProtonDriveSyncEngine {
          }
          let children: NodeEntity[];
          try {
@@ -1021,7 +2365,7 @@ index 0c49aac..5222c33 100644
          } catch (error: unknown) {
              this.logger.warn(`Could not list ${relPath} for the remote index: ${error}`);
              return false;
-@@ -8414,11 +8909,23 @@ export class ProtonDriveSyncEngine {
+@@ -8414,11 +9009,23 @@ export class ProtonDriveSyncEngine {
          if (unsupportedIn && children.some((child) => entryFromNode(child, relPath) === null)) {
              unsupportedIn.add(relPath);
          }
@@ -1046,7 +2390,7 @@ index 0c49aac..5222c33 100644
              }
          }
          return complete;
-@@ -8434,6 +8941,8 @@ export class ProtonDriveSyncEngine {
+@@ -8434,6 +9041,8 @@ export class ProtonDriveSyncEngine {
          since: number,
          onlineOnly: OnlineOnlyFolder[],
          failed: SyncFailure[] = [],
@@ -1055,7 +2399,7 @@ index 0c49aac..5222c33 100644
      ): Promise<void> {
          const liveSettings = this.stateDb.getSettings();
          if (liveSettings.paused) {
-@@ -8451,7 +8960,7 @@ export class ProtonDriveSyncEngine {
+@@ -8451,7 +9060,7 @@ export class ProtonDriveSyncEngine {
          await mkdir(localDirFullPath, { recursive: true });
  
          this.currentAction = `Listing /my-files/${prefix || ''}`;
@@ -1064,7 +2408,7 @@ index 0c49aac..5222c33 100644
          // Record the whole listing (ignored children too) before any child is reconciled
          this.recordListing(folderNode, prefix, remoteChildren);
          const freshSettings = this.stateDb.getSettings();
-@@ -8471,6 +8980,34 @@ export class ProtonDriveSyncEngine {
+@@ -8471,6 +9080,34 @@ export class ProtonDriveSyncEngine {
          }
  
          const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
@@ -1099,7 +2443,7 @@ index 0c49aac..5222c33 100644
          const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
          for (const entry of localEntries) {
              const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-@@ -8489,19 +9026,15 @@ export class ProtonDriveSyncEngine {
+@@ -8489,19 +9126,15 @@ export class ProtonDriveSyncEngine {
              }
          }
  
@@ -1124,7 +2468,7 @@ index 0c49aac..5222c33 100644
              }
          }
  
-@@ -8548,10 +9081,13 @@ export class ProtonDriveSyncEngine {
+@@ -8548,10 +9181,13 @@ export class ProtonDriveSyncEngine {
          }
  
          const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
@@ -1138,7 +2482,7 @@ index 0c49aac..5222c33 100644
                  return;
              }
              const relPath = prefix ? `${prefix}/${name}` : name;
-@@ -8580,6 +9116,23 @@ export class ProtonDriveSyncEngine {
+@@ -8580,6 +9216,23 @@ export class ProtonDriveSyncEngine {
              const localChild = localChildByName.get(name);
              const dbRecord = dbChildByName.get(name);
  
@@ -1162,7 +2506,7 @@ index 0c49aac..5222c33 100644
              try {
                  await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
              } catch (error: unknown) {
-@@ -8606,6 +9159,8 @@ export class ProtonDriveSyncEngine {
+@@ -8606,6 +9259,8 @@ export class ProtonDriveSyncEngine {
              }
          }
  
@@ -1171,7 +2515,7 @@ index 0c49aac..5222c33 100644
          for (const sub of subFoldersToRecurse) {
              const nextSettings = this.stateDb.getSettings();
              if (nextSettings.paused) {
-@@ -8621,7 +9176,16 @@ export class ProtonDriveSyncEngine {
+@@ -8621,7 +9276,16 @@ export class ProtonDriveSyncEngine {
                  continue;
              }
              try {
@@ -1189,7 +2533,7 @@ index 0c49aac..5222c33 100644
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
-@@ -8640,6 +9204,7 @@ export class ProtonDriveSyncEngine {
+@@ -8640,6 +9304,7 @@ export class ProtonDriveSyncEngine {
      // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
      // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
      private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
@@ -1235,10 +2579,28 @@ index 1b22400..e65e22e 100644
      getItemsUnder(localRelPath: string): SyncedItemRecord[] {
          return this.db
 diff --git a/tests/controlServer.test.ts b/tests/controlServer.test.ts
-index da0426d..0dbf63c 100644
+index da0426d..198fb66 100644
 --- a/tests/controlServer.test.ts
 +++ b/tests/controlServer.test.ts
-@@ -151,6 +151,24 @@ describe('control socket', () => {
+@@ -36,6 +36,17 @@ function makeFake(rejectWith?: string) {
+         hiddenItems() {
+             return this.hidden;
+         },
++        // A folder's children as Proton Drive has them, for Choose folders (#569); each listing asked is noted
++        listed: [] as string[],
++        async remoteChildren(relPath: string) {
++            this.listed.push(relPath);
++            if (relPath === 'typo') throw new Error(`Not in Proton Drive: ${relPath}`);
++            return [
++                { name: 'Music', type: 'folder' as const, state: 'hidden' as const },
++                { name: 'Work', type: 'folder' as const, state: 'partly' as const },
++                { name: 'a.txt', type: 'file' as const, size: 3, state: 'here' as const },
++            ];
++        },
+         // How many items are marked Always keep below the top level, and whether the top level is (#296)
+         pinned: { items: 0, wholeDrive: false },
+         pinnedSummary() {
+@@ -151,6 +162,24 @@ describe('control socket', () => {
          expect(await res.json()).toEqual({ error: 'Not in Proton Drive: typo.txt' });
      });
  
@@ -1263,6 +2625,49 @@ index da0426d..0dbf63c 100644
      test('GET /availability/hidden lists what is hidden from this computer, and nothing when nothing is', async () => {
          const { socketPath, engine } = await start();
          let res = await call(socketPath, '/availability/hidden');
+@@ -184,6 +213,42 @@ describe('control socket', () => {
+         expect(engine.calls).toEqual([]);
+     });
+ 
++    test('GET /remote/children lists a folder as Proton Drive has it, and changes nothing', async () => {
++        const { socketPath, engine } = await start();
++        const res = await call(socketPath, `/remote/children?path=${encodeURIComponent('Work/é b')}`);
++        expect(res.status).toBe(200);
++        expect(await res.json()).toEqual({
++            path: 'Work/é b',
++            children: [
++                { name: 'Music', type: 'folder', state: 'hidden' },
++                { name: 'Work', type: 'folder', state: 'partly' },
++                { name: 'a.txt', type: 'file', size: 3, state: 'here' },
++            ],
++        });
++        expect((await call(socketPath, '/remote/children?path=')).status).toBe(200);
++        expect(engine.listed).toEqual(['Work/é b', '']);
++        expect(engine.calls).toEqual([]);
++    });
++
++    test('GET /remote/children on a path not in Proton Drive, or without one, is 400', async () => {
++        const { socketPath } = await start();
++        let res = await call(socketPath, '/remote/children?path=typo');
++        expect(res.status).toBe(400);
++        expect(await res.json()).toEqual({ error: 'Not in Proton Drive: typo' });
++        res = await call(socketPath, '/remote/children');
++        expect(res.status).toBe(400);
++        expect(await res.json()).toEqual({ error: 'Missing path' });
++    });
++
++    test('GET /remote/children is GET only', async () => {
++        const { socketPath, engine } = await start();
++        for (const method of ['POST', 'PUT', 'DELETE']) {
++            const res = await call(socketPath, '/remote/children?path=', { method });
++            expect(res.status).toBe(405);
++        }
++        expect(engine.listed).toEqual([]);
++    });
++
+     test('socket is user-only', async () => {
+         const { socketPath } = await start();
+         expect(statSync(socketPath).mode & 0o777).toBe(0o600);
 diff --git a/tests/peerPing.test.ts b/tests/peerPing.test.ts
 new file mode 100644
 index 0000000..e7cd680
@@ -1429,10 +2834,109 @@ index 0000000..e7cd680
 +    });
 +});
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
-index 97504d0..14a9eb0 100644
+index 97504d0..80d45be 100644
 --- a/tests/syncEngine.test.ts
 +++ b/tests/syncEngine.test.ts
-@@ -1037,7 +1037,16 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -985,6 +985,98 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+         });
+     });
+ 
++    // What the app's Choose folders lists (#569): a folder's children as Proton Drive has them, read from the cloud and
++    // never recorded, so below a hidden folder too
++    describe('remoteChildren', () => {
++        const setup = async () => {
++            const drive = makeMockDrive();
++            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
++            drive.add('welcome.txt', 'hello');
++            drive.add('Work/Plans/a.txt', 'a');
++            drive.add('Work/Secret/s.txt', 's');
++            drive.add('Archive/notes.txt', 'notes');
++            drive.add('Archive/2025/old.txt', 'old');
++            drive.add('Archive/2025/Deep/d.txt', 'd');
++            Object.assign(drive.add('Archive/plan', 'doc'), { mediaType: 'application/vnd.proton.doc' });
++            const long = 'x'.repeat(300);
++            drive.add(`Archive/${long}`, 'too long a name');
++            engine.availability.setPin(drive.root.uid, 'pinned', false); // Everything here, as a plain folder keeps it
++            // Hidden before the first sync, so nothing below Archive was ever listed for the index
++            engine.availability.setHide('vol~Archive', 'hidden');
++            await engine.reconcileNow();
++            engine.availability.setHide('vol~Work/Secret', 'hidden');
++            return { ...drive, engine };
++        };
++        // Every row of every table: what the engine records, all of it
++        const snapshot = () => {
++            const db = stateDb.connection;
++            const tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[];
++            return Object.fromEntries(tables.map(({ name }) => [name, db.query(`SELECT * FROM "${name}"`).all()]));
++        };
++
++        test('lists a folder with each child state: hidden, partly (something hidden below), or here', async () => {
++            const { engine } = await setup();
++            expect(await engine.remoteChildren('')).toEqual([
++                { name: 'Archive', type: 'folder', state: 'hidden' },
++                { name: 'Work', type: 'folder', state: 'partly' },
++                { name: 'welcome.txt', type: 'file', size: 5, state: 'here' },
++            ]);
++            expect(await engine.remoteChildren('Work')).toEqual([
++                { name: 'Plans', type: 'folder', state: 'here' },
++                { name: 'Secret', type: 'folder', state: 'hidden' },
++            ]);
++        });
++
++        test('tells what is not on this computer though not hidden: online (none of it), some (a folder partly here)', async () => {
++            const { engine, add } = await setup();
++            add('Work/Plans/b.txt', 'b');
++            add('Music/one.mp3', '1');
++            add('Music/two.mp3', '2');
++            await engine.reconcileNow();
++            await engine.setAvailability('Work/Plans', 'free');
++            await engine.setAvailability('Music/two.mp3', 'free');
++            expect(await engine.remoteChildren('')).toContainEqual({ name: 'Music', type: 'folder', state: 'some' });
++            expect(await engine.remoteChildren('Work')).toContainEqual({ name: 'Plans', type: 'folder', state: 'online' });
++            expect(await engine.remoteChildren('Music')).toEqual([
++                { name: 'one.mp3', type: 'file', size: 1, state: 'here' },
++                { name: 'two.mp3', type: 'file', size: 1, state: 'online' },
++            ]);
++        });
++
++        test('lists below a hidden folder, leaving out Docs and names that cannot be one here, and records nothing', async () => {
++            const { engine, calls, warnings } = await setup();
++            expect(engine.remoteIndex.getByPath('Archive/2025')).toBeNull();
++            calls.downloads.length = 0; // The first sync's; the listings below download nothing
++            const before = snapshot();
++            const warned = warnings.length;
++
++            expect(await engine.remoteChildren('Archive')).toEqual([
++                { name: '2025', type: 'folder', state: 'hidden' },
++                { name: 'notes.txt', type: 'file', size: 5, state: 'hidden' },
++            ]);
++            expect(await engine.remoteChildren('Archive/2025')).toEqual([
++                { name: 'Deep', type: 'folder', state: 'hidden' },
++                { name: 'old.txt', type: 'file', size: 3, state: 'hidden' },
++            ]);
++            expect(await engine.remoteChildren('Archive/2025/Deep')).toEqual([{ name: 'd.txt', type: 'file', size: 1, state: 'hidden' }]);
++            expect(await engine.remoteChildren('Work/Plans')).toEqual([{ name: 'a.txt', type: 'file', size: 1, state: 'here' }]);
++
++            expect(snapshot()).toEqual(before);
++            expect(warnings.length).toBe(warned);
++            expect(engine.remoteIndex.getByPath('Archive/2025')).toBeNull();
++            expect(calls.downloads).toEqual([]);
++        });
++
++        test('a path that is not a folder in Proton Drive is an error', async () => {
++            const { engine } = await setup();
++            await expect(engine.remoteChildren('Nope')).rejects.toThrow('Not in Proton Drive: Nope');
++            await expect(engine.remoteChildren('Archive/2025/nope')).rejects.toThrow('Not in Proton Drive: Archive/2025/nope');
++            await expect(engine.remoteChildren('Archive/plan')).rejects.toThrow('Not in Proton Drive: Archive/plan');
++            await expect(engine.remoteChildren('welcome.txt')).rejects.toThrow('Not a folder: welcome.txt');
++            await expect(engine.remoteChildren('Archive/notes.txt')).rejects.toThrow('Not a folder: Archive/notes.txt');
++        });
++    });
++
+     // Folders absent here are listed for the index only now and then (ruling R17), and after the local pass
+     describe('online-only crawl', () => {
+         // Stopped even when a test fails, so no watcher outlives the database
+@@ -1037,7 +1129,16 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
              expect(engine.remoteIndex.getByPath('Other/Deep/y.txt')).not.toBeNull();
          });
  
@@ -1450,7 +2954,7 @@ index 97504d0..14a9eb0 100644
              test(`a ${type} event forces a crawl of online-only folders`, async () => {
                  const { engine, add, log, listings, fire } = setup();
                  add('Other/x.txt', 'x');
-@@ -1087,8 +1096,387 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1087,8 +1188,387 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
              });
  
              expect(engine.remoteIndex.getByPath('Other/Deep/new.txt')).not.toBeNull();
@@ -1840,7 +3344,7 @@ index 97504d0..14a9eb0 100644
          });
      });
  
-@@ -1100,12 +1488,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1100,12 +1580,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          afterEach(async () => {
              while (engines.length) await engines.pop()!.stop();
          });
@@ -1855,7 +3359,7 @@ index 97504d0..14a9eb0 100644
              });
              engines.push(engine);
              // What the engine asks of Proton Drive and writes to the index, in order, each node named by the path it was
-@@ -1414,6 +1803,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1414,6 +1895,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
              expect(d.journal()).toEqual([]);
          });
  
@@ -1886,7 +3390,7 @@ index 97504d0..14a9eb0 100644
          test('a folder renamed through the drive while its own listing is on its way is recorded at its new path, with what is in it', async () => {
              const d = setup();
              d.add('A/a.txt', 'a');
-@@ -17525,6 +17938,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17525,6 +18030,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          });
      });
  
@@ -2250,7 +3754,7 @@ index 97504d0..14a9eb0 100644
      describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
          const pinning = async () => {
              stateDb.setMeta('driveLayout', 'virtual');
-@@ -17533,6 +18303,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17533,6 +18395,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                  backingDir: path.join(tempDir, 'files'),
                  moveToDesktopTrash: async () => false,
                  settle: { quietMs: 0 },
