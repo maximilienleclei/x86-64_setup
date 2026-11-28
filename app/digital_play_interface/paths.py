@@ -9,7 +9,7 @@ from pathlib import Path
 
 HOME = Path.home()
 
-CLOUD_ROOT = HOME / "cloud/Proton Drive"  # Where Proton Drive is mounted (save/proton_drive.py)
+CLOUD_ROOT = HOME / "cloud/Proton Drive"  # Proton Drive's folder, synced both ways (save/proton_drive.py)
 
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
 DIGITAL = CLOUD_ROOT / "consume/play/digital"

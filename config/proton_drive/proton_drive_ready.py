@@ -5,8 +5,9 @@ Run by x86-64-setup-proton-drive-ready.service, which the client's service
 upholds; the services that use the folder start after it. It never gives up (a
 first sign-in can take any time).
 
-Proton Drive is a plain folder (the package has no FUSE helper), so whatever is
-not hidden from this computer is downloaded. The folders listed in
+Proton Drive is a plain folder (the package has no FUSE helper): what is kept
+on this computer (pinned) is downloaded, the rest is online-only, not on disk.
+The first sync keeps the whole drive. The folders listed in
 /etc/x86-64-setup/proton-drive-excluded (the game library: more than the disk)
 must never be, not even on the first sync, which the client starts on its own as
 soon as it is signed in. So a fresh client starts paused
@@ -14,9 +15,9 @@ soon as it is signed in. So a fresh client starts paused
 
 1. ignores the excluded folders (an ignored item is never downloaded) and
    resumes;
-2. after the first full pass, which indexes them, hides them from this computer
-   (Digital Play Interface includes games back one by one) and stops ignoring
-   them;
+2. after the first full pass, which indexes them, makes them online-only
+   (`free`: in a plain folder, not on disk; Digital Play Interface keeps games
+   back one by one, `pin`) and stops ignoring them;
 3. records that it is done (MARKER), so it happens once per machine.
 
 Every run also sets the ignore list: unlike the client's default, .git folders
@@ -111,33 +112,29 @@ def set_ignored(patterns: list[str]) -> None:
     control("POST", "/drive/settings", {"ignorePatterns": patterns})
 
 
-def hidden() -> dict[str, str]:
-    return {item["path"]: item["state"] for item in control("GET", "/availability/hidden")["items"]}
-
-
 def exclude_once(paths: list[str]) -> None:
     """Steps 1-3 of the module docstring."""
     set_ignored([*IGNORED, *(pattern for path in paths for pattern in (path, f"{path}/**"))])
     protondrive("resume")
     first = wait_for("the first sync", lambda s: s.get("lastSyncAt") and s.get("state") == "idle")
     log(f"First sync done ({first['stats']['totalFiles']} files)")
+    online_only = []
     for path in paths:
         try:
-            protondrive("hide", f"/my-files/{path}")
+            protondrive("free", f"/my-files/{path}")
         except RuntimeError as e:
-            log(f"Not hidden, left ignored: {e}")  # Not in Proton Drive (yet): stays out all the same
+            log(f"Left ignored: {e}")  # Not in Proton Drive (yet): stays out all the same
             continue
-        while hidden().get(path) != "hidden":
-            time.sleep(POLL_S)
-        log(f"Hidden from this computer: {path}")
+        online_only.append(path)
+        log(f"Online-only on this computer: {path}")
+    MARKER.write_text("".join(f"{path}\n" for path in online_only))
     set_ignored(ignore_list(paths))
-    MARKER.write_text("\n".join(paths) + "\n")
 
 
 def ignore_list(paths: list[str]) -> list[str]:
-    """IGNORED, and the excluded folders that couldn't be hidden: they stay out all the same."""
-    shown = hidden()
-    return [*IGNORED, *(p for path in paths if path not in shown for p in (path, f"{path}/**"))]
+    """IGNORED, and the excluded folders not made online-only: they stay out all the same."""
+    online_only = set(MARKER.read_text().split()) if MARKER.exists() else set()
+    return [*IGNORED, *(p for path in paths if path not in online_only for p in (path, f"{path}/**"))]
 
 
 def main() -> None:

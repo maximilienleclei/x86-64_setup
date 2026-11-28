@@ -34,6 +34,7 @@ from typing import Callable
 
 import paths
 from play import hooks, scan
+from save import proton_drive
 
 log = logging.getLogger("play.storage")
 
@@ -178,14 +179,15 @@ _proton_space: Space | None = None  # The account's space, from the last fetch
 
 
 def fetch_proton_space() -> Space | None:
-    """The Proton account's space, from its mount: call it off the UI thread. None if it
-    isn't mounted (the last known value stays)."""
+    """The Proton account's space, from its client: call it off the UI thread. None if it
+    doesn't answer (the last known value stays)."""
     global _proton_space
     try:
-        if paths.CLOUD_ROOT.is_mount():
-            usage = shutil.disk_usage(paths.CLOUD_ROOT)
-            _proton_space = Space(usage.total, usage.free)
-    except OSError as e:
+        known = proton_drive.space()
+        if known:
+            used, total = known
+            _proton_space = Space(total, max(total - used, 0))
+    except proton_drive.ProtonDriveError as e:
         log.warning(f"Proton Drive space unavailable: {e}")
     return _proton_space
 

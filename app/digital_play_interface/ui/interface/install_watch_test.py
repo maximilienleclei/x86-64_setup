@@ -91,7 +91,7 @@ def test_new_platform_folder_gets_watched(app, roots):
 
 
 def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
-    """A game listed in Proton Drive's content folder is cloud-only until it's pinned."""
+    """A game listed in Proton Drive's content folder is cloud-only until it's kept here."""
     from play import proton_sync
     from ui.interface import install_watch
     windows, holder = roots
@@ -99,9 +99,12 @@ def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
     monkeypatch.setattr(proton_sync.paths, "CLOUD_CONTENT", holder)
     game = holder / "19941203 PlayStation" / "Crash Bandicoot"
     game.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(proton_sync.proton_drive, "is_mounted", lambda: True)
+    monkeypatch.setattr(proton_sync.proton_drive, "is_ready", lambda: True)
+    monkeypatch.setattr(proton_sync.proton_drive, "rel", lambda path: str(path))
+    monkeypatch.setattr(proton_sync.proton_drive, "children", lambda folder: [])
+    monkeypatch.setattr(proton_sync.proton_drive, "pin_flags", lambda: {})
     pins = set()
-    monkeypatch.setattr(proton_sync, "pinned", lambda: pins)
+    monkeypatch.setattr(proton_sync, "_kept_here", lambda path, flags: path in pins)
     watcher = install_watch.InstallWatcher(_games())
     watcher.rescan(wait=True)
     assert proton_sync.cloud_path("crash bandicoot") == game

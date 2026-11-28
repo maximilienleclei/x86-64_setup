@@ -133,21 +133,21 @@ class ProtonDriveTests(unittest.TestCase):
 
 
 class _FakeDaemon:
-    """The client as the readiness script sees it: settings, pause, sync passes, hides."""
+    """The client as the readiness script sees it: settings, pause, sync passes, free."""
 
     def __init__(self, drive: set[str]):
         self.drive = drive  # What Proton Drive has (paths)
         self.ignored: list[str] = []
         self.paused = True
         self.synced = False
-        self.hidden: dict[str, str] = {}
+        self.online_only: set[str] = set()
         self.events: list[str] = []
         self.downloaded: set[str] = set()
 
     def _sync_pass(self) -> None:
         # What a pass downloads: neither ignored nor hidden.
         for path in self.drive:
-            if path not in self.ignored and self.hidden.get(path) != "hidden":
+            if path not in self.ignored and path not in self.online_only:
                 self.downloaded.add(path)
         self.synced = True
 
@@ -156,8 +156,6 @@ class _FakeDaemon:
             self.ignored = list(body["ignorePatterns"])
             self.events.append(f"ignore {sorted(p for p in self.ignored if '/' in p and '*' not in p)}")
             return {"ok": True}
-        if route == "/availability/hidden":
-            return {"items": [{"path": p, "state": s} for p, s in self.hidden.items()]}
         raise AssertionError(route)
 
     def protondrive(self, *args):
@@ -166,12 +164,12 @@ class _FakeDaemon:
             self.events.append("resume")
             self._sync_pass()
             return ""
-        if args[0] == "hide":
+        if args[0] == "free":
             path = args[1].removeprefix("/my-files/")
             if path not in self.drive:
                 raise RuntimeError(f"Not in Proton Drive: {path}")
-            self.hidden[path] = "hidden"
-            self.events.append(f"hide {path}")
+            self.online_only.add(path)
+            self.events.append(f"free {path}")
             return ""
         raise AssertionError(args)
 
@@ -185,7 +183,7 @@ class _FakeDaemon:
 
 
 class ProtonDriveReadyTests(unittest.TestCase):
-    def _run(self, daemon: _FakeDaemon, excluded: list[str], marker: bool = False) -> Path:
+    def _run(self, daemon: _FakeDaemon, excluded: list[str], marker: str | None = None) -> Path:
         ready = _load_ready_script()
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -194,8 +192,8 @@ class ProtonDriveReadyTests(unittest.TestCase):
             state.mkdir(parents=True)
             excluded_list = home / "excluded"
             excluded_list.write_text("".join(f"{p}\n" for p in excluded))
-            if marker:
-                (state / "x86-64-setup-excluded").write_text("")
+            if marker is not None:
+                (state / "x86-64-setup-excluded").write_text(marker)
             with (
                 patch.object(ready, "FOLDER", home / "cloud/Proton Drive"),
                 patch.object(ready, "MARKER", state / "x86-64-setup-excluded"),
@@ -220,8 +218,8 @@ class ProtonDriveReadyTests(unittest.TestCase):
             [
                 "ignore ['consume/play/digital/content']",  # before the sync resumes
                 "resume",
-                "hide consume/play/digital/content",  # once the pass has indexed it
-                "ignore []",  # hidden now: games come back one by one
+                "free consume/play/digital/content",  # once the pass has indexed it
+                "ignore []",  # online-only now: games come back one by one
             ],
         )
         self.assertNotIn(".git", daemon.ignored)  # repositories sync
@@ -230,13 +228,13 @@ class ProtonDriveReadyTests(unittest.TestCase):
         daemon = _FakeDaemon({"produce"})
         self._run(daemon, ["consume/play/digital/content"])
 
-        self.assertEqual(daemon.hidden, {})
+        self.assertEqual(daemon.online_only, set())
         self.assertIn("consume/play/digital/content", daemon.ignored)
 
     def test_later_starts_only_set_the_ignore_list(self) -> None:
         daemon = _FakeDaemon({"produce", "consume/play/digital/content"})
-        daemon.paused, daemon.hidden = False, {"consume/play/digital/content": "hidden"}
-        self._run(daemon, ["consume/play/digital/content"], marker=True)
+        daemon.paused, daemon.online_only = False, {"consume/play/digital/content"}
+        self._run(daemon, ["consume/play/digital/content"], marker="consume/play/digital/content\n")
 
         self.assertEqual(daemon.events, ["ignore []"])
         self.assertNotIn(".git", daemon.ignored)

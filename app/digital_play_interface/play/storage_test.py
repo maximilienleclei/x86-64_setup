@@ -277,10 +277,11 @@ def test_size_cache_kept_across_restarts(tmp_path):
     assert again.get("a") == 5 and again.fresh("a") and again.get("b") is None
 
 
-def test_fetch_proton_space_needs_the_mount(tmp_path, monkeypatch):
-    """Not mounted, the folder's own disk is not the account's space."""
-    monkeypatch.setattr(storage.paths, "CLOUD_ROOT", tmp_path)
+def test_fetch_proton_space_is_the_account_s(monkeypatch):
+    """The client's answer, not the folder's own disk; without one, the last known value."""
     monkeypatch.setattr(storage, "_proton_space", None)
-    assert storage.fetch_proton_space() is None
-    monkeypatch.setattr(type(tmp_path), "is_mount", lambda self: True)
-    assert storage.fetch_proton_space().total > 0
+    assert storage.fetch_proton_space() is None  # (conftest: the client never answers)
+    monkeypatch.setattr(storage.proton_drive, "space", lambda: (300, 1000))
+    assert storage.fetch_proton_space() == storage.Space(1000, 700)
+    monkeypatch.setattr(storage.proton_drive, "space", lambda: None)
+    assert storage.fetch_proton_space() == storage.Space(1000, 700)

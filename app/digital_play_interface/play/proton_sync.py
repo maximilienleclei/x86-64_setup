@@ -1,11 +1,13 @@
-"""Games in Proton Drive's content folder (paths.CLOUD_CONTENT). All of them are listed there
-on every machine; a file downloads when it's opened. "On this machine" is what is kept offline
-(pinned, `pdfs pin`): a game that isn't, by itself or through its platform folder, is "cloud-only"
-and isn't counted as installed (local_games(), play.scan).
+"""Games in Proton Drive's content folder (paths.CLOUD_CONTENT). Proton Drive is a plain folder
+synced both ways: a game is on this machine when it's kept here (pinned, `protondrive pin`), by
+itself or through its platform folder; the others are "cloud-only": not on disk, listed from the
+daemon's index (save/proton_drive.py), not counted as installed (local_games(), play.scan). On
+every machine the content folder starts online-only (x86-64_setup's proton_drive_excluded).
 
-download() pins a game and waits until all its files are here. unsync() unpins it: it stays in
-Proton Drive and on the other machines. download_to() copies a cloud-only game onto another
-drive, a plain copy there (later changes in Proton Drive don't follow it).
+download() keeps a game and waits until all its files are here. unsync() makes it online-only
+again: it stays in Proton Drive and on the other machines. download_to() copies a cloud-only game
+onto another drive (kept here meanwhile), a plain copy there (later changes in Proton Drive don't
+follow it).
 
 Standard library only (no Qt); blocking: off the UI thread.
 """
@@ -26,32 +28,38 @@ POLL_S = 2
 _cloud_only: dict[str, Path] = {}  # normalized_title -> its folder or file (set_cloud_only)
 SIZES = storage.SizeCache(paths.CACHE_DIR / "proton_sizes.json")
 
-
-def pinned() -> set[Path] | None:
-    """What is kept on this machine (None: Proton Drive didn't answer)."""
-    try:
-        return {paths.CLOUD_ROOT / p["path"] for p in proton_drive.query("pins")["pins"]}
-    except (ProtonDriveError, KeyError, TypeError) as e:
-        log.info(f"No list of what's kept here: {e}")
-        return None
-
-
-def _is_kept(path: Path, pins: set[Path]) -> bool:
-    return path in pins or any(parent in pins for parent in path.parents)
-
-
 Games = list[tuple[str, str, str]]
 
 
+class _Entry:
+    """A node of Proton Drive as play.scan lists folder entries (name, path, is_dir())."""
+
+    def __init__(self, folder: Path, name: str, is_dir: bool):
+        self.name, self.path, self._is_dir = name, str(folder / name), is_dir
+
+    def is_dir(self) -> bool:
+        return self._is_dir
+
+
+def _kept_here(path: Path, flags: dict[str, bool]) -> bool:
+    return proton_drive.kept(proton_drive.rel(path), flags)
+
+
 def split(games: Games) -> tuple[Games, Games] | None:
-    """The content folder's games (play.scan.scan_root): those kept on this machine, the
-    cloud-only ones. None: Proton Drive didn't answer."""
-    pins = pinned()
-    if pins is None:
+    """The content folder's games (scan_content()): those kept on this machine, the cloud-only
+    ones. None: Proton Drive didn't answer."""
+    try:
+        flags = proton_drive.pin_flags()
+    except ProtonDriveError as e:
+        log.info(f"No list of what's kept here: {e}")
         return None
     kept, cloud = [], []
     for game in games:
-        (kept if _is_kept(Path(game[2]), pins) else cloud).append(game)
+        try:
+            here = _kept_here(Path(game[2]), flags)
+        except ProtonDriveError:
+            here = True  # Not in Proton Drive: on a drive of this machine
+        (kept if here else cloud).append(game)
     return kept, cloud
 
 
@@ -67,11 +75,10 @@ def cloud_path(normalized_title: str) -> Path | None:
 
 
 def fetch_size(path: Path) -> int | None:
-    """A cloud-only game's size: a file's own, a folder's as Proton adds it up (its encrypted
-    bytes: a little more). None: couldn't ask."""
+    """A cloud-only game's size, as Proton Drive's index has it. None: couldn't ask."""
     try:
-        size = proton_drive.query("du", str(path))["size"] if path.is_dir() else path.stat().st_size
-    except (ProtonDriveError, OSError, KeyError) as e:
+        size = sum(size for _, size in proton_drive.files(proton_drive.rel(path)))
+    except ProtonDriveError as e:
         log.warning(f"Can't get the size of {path} in Proton Drive: {e}")
         return None
     SIZES.set(str(path), size)
@@ -88,76 +95,104 @@ def size_is_fresh(path: Path) -> bool:
     return SIZES.fresh(str(path))
 
 
-def _files(path: Path) -> list[tuple[int, bool]]:
-    """(size, is it all here) of a file or of every file under a folder."""
-    if not path.is_dir():
-        entries = proton_drive.query("ls", str(path.parent))["entries"]
-        return [(e["size"], e["cached"]) for e in entries if e["name"] == path.name]
-    out, folders = [], [path]
-    while folders:
-        folder = folders.pop()
-        for e in proton_drive.query("ls", str(folder))["entries"]:
-            if e["is_dir"]:
-                folders.append(folder / e["name"])
-            else:
-                out.append((e["size"], e["cached"]))
-    return out
+def _progress(path: Path) -> tuple[int, int, bool]:
+    """(bytes here, bytes in Proton Drive, is it all here) of a game: a file is here once it has
+    its whole size (the client writes beside it, then puts it in place)."""
+    total = here = 0
+    complete = True
+    for relative, size in proton_drive.files(proton_drive.rel(path)):
+        total += size
+        try:
+            local = (paths.CLOUD_ROOT / relative).stat().st_size
+        except OSError:
+            local = None
+        if local == size:
+            here += size
+        else:
+            complete = False
+    return here, total, complete and total > 0
 
 
-def _pin(path: Path, pin: bool):
-    """pdfs says it can't by its text too: what counts is the list afterwards."""
+def _keep(path: Path, keep: bool):
+    """What counts is the index afterwards (the client says some refusals by its text only)."""
     try:
-        proton_drive.pdfs("pin" if pin else "unpin", str(path), timeout=300)
+        (proton_drive.pin if keep else proton_drive.free)(proton_drive.rel(path))
+        here = _kept_here(path, proton_drive.pin_flags())
     except ProtonDriveError as e:
         raise JobError(str(e))
-    pins = pinned()
-    if pins is None or (path in pins) != pin:
-        raise JobError(f"Proton Drive didn't {'keep' if pin else 'release'} {path.name}")
+    if here != keep:
+        raise JobError(f"Proton Drive didn't {'keep' if keep else 'release'} {path.name}")
 
 
 def download(path: Path, on_progress: Progress, cancel: threading.Event):
     """Keep a cloud-only game (folder or ROM file) on this machine; back when it's all here.
     Cancelled: released again."""
     on_progress(None, "Asking Proton Drive...")
-    _pin(path, True)
+    _keep(path, True)
     wait = POLL_S
     try:
         while True:
             try:
-                files = _files(path)
-            except (ProtonDriveError, OSError, KeyError) as e:
+                here, total, complete = _progress(path)
+            except ProtonDriveError as e:
                 raise JobError(f"Can't follow the download: {e} (it goes on)")
-            total, here = sum(s for s, _ in files), sum(s for s, cached in files if cached)
-            if files and all(cached or not size for size, cached in files):
+            if complete:
                 return
             on_progress(here / total if total else None,
                         f"Downloading from Proton Drive: {format_size(here)} / {format_size(total)}")
-            # (A game of many folders takes long to look through)
             if cancel.wait(wait):
                 raise Cancelled()
             wait = min(wait * 1.2, 20)
     except Cancelled:
         on_progress(None, "Removing what was downloaded...")
-        _pin(path, False)
+        _keep(path, False)
         raise
 
 
 def unsync(path: Path, on_progress: Progress, cancel: threading.Event):
     """Release a game (folder or ROM file) from this machine: it stays in Proton Drive."""
     on_progress(None, "Removing the copy on this machine...")
-    pins = pinned()
-    if pins is not None and path not in pins and _is_kept(path, pins):
+    try:
+        flags = proton_drive.pin_flags()
+        own = flags.get(proton_drive.rel(path))
+    except ProtonDriveError as e:
+        raise JobError(str(e))
+    if own is not True and _kept_here(path, flags):
         raise JobError(f"All of {path.parent.name} is kept here: release that folder in Proton Drive")
-    _pin(path, False)
+    _keep(path, False)
 
 
 def download_to(path: Path, loc: Location, on_progress: Progress, cancel: threading.Event) -> Path:
-    """Copy a cloud-only game onto another drive's location; returns where it is there."""
-    if not proton_drive.is_mounted():
-        raise JobError("Proton Drive isn't mounted")
-    return storage.copy(path, loc, on_progress, cancel)
+    """Copy a cloud-only game onto another drive's location; returns where it is there. It is
+    kept here while it's copied (it downloads first), and online-only again afterwards."""
+    if not proton_drive.is_ready():
+        raise JobError("Proton Drive isn't ready")
+    download(path, on_progress, cancel)
+    try:
+        return storage.copy(path, loc, on_progress, cancel)
+    finally:
+        on_progress(None, "Removing the copy on this machine...")
+        _keep(path, False)
 
 
 def scan_content() -> Games:
-    """The content folder's games, nothing if Proton Drive isn't mounted."""
-    return scan.scan_root(paths.CLOUD_CONTENT) if proton_drive.is_mounted() else []
+    """The content folder's games, kept here or not, nothing if Proton Drive isn't ready: what is
+    on disk, and from the index what isn't."""
+    if not proton_drive.is_ready():
+        return []
+    games = {g[2]: g for g in scan.scan_root(paths.CLOUD_CONTENT)}
+    content = proton_drive.rel(paths.CLOUD_CONTENT)
+    try:
+        for name, is_dir, _ in proton_drive.children(content):
+            platform = scan._platform_of(name)
+            if not (platform and is_dir):
+                continue
+            folder = paths.CLOUD_CONTENT / name
+            entries = [_Entry(folder, child, child_is_dir)
+                       for child, child_is_dir, _ in proton_drive.children(f"{content}/{name}")
+                       if not child.startswith(".") and child not in scan._SKIP]
+            for game in scan._game_entries(platform, entries):
+                games.setdefault(game[2], game)
+    except ProtonDriveError as e:
+        log.info(f"Cloud-only games not listed: {e}")
+    return list(games.values())

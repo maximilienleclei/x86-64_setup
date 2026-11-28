@@ -53,7 +53,7 @@ def _stub_side_effects():
 
     def no_proton(*args, **kwargs):
         raise proton_drive.ProtonDriveError("Not from the dev tools")
-    proton_drive.pdfs = no_proton
+    proton_drive.protondrive = proton_drive.control = proton_drive._index = no_proton
     storage.fetch_steam_size = lambda app_id: None  # No steamcmd (Download's size: none known)
     storage.STEAM_SIZES = storage.SizeCache(TMP / "steam_sizes.json")
     scan.save_cache = lambda *args, **kwargs: None

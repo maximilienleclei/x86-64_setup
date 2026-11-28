@@ -1,16 +1,28 @@
-"""Proton Drive through its client's `pdfs` command (x86-64_setup, config/proton_drive/): the
-sync status, what is kept on this machine (pinned), sizes. Blocking: off the UI thread."""
+"""Proton Drive through its client (x86-64_setup, config/proton_drive/): a plain folder,
+paths.CLOUD_ROOT, synced both ways: what is kept on this computer (pinned) is there, the rest is
+online-only (not on disk). The sync status and the account's space come from the `protondrive`
+command and its daemon's control socket; what Proton Drive holds and what is kept here, from the
+daemon's own index (its database, read only). Blocking: off the UI thread."""
 
+import http.client
 import json
 import logging
+import os
+import socket
+import sqlite3
 import subprocess
 import threading
+from contextlib import closing
 from enum import Enum, auto
+from pathlib import Path
 from typing import Callable
 
 import paths
 
 log = logging.getLogger("save.proton_drive")
+
+STATE_DB = paths.HOME / ".local/share/proton-drive-ubuntu/ubuntu-sync-state.sqlite"
+SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 
 
 class SyncStatus(Enum):
@@ -26,48 +38,154 @@ class ProtonDriveError(Exception):
     """The client isn't there, isn't signed in or refused a command."""
 
 
-def pdfs(*args: str, timeout: float = 60) -> str:
-    """One `pdfs` command's output."""
+def protondrive(*args: str, timeout: float = 60) -> str:
+    """One `protondrive` command's output."""
     try:
-        r = subprocess.run(["pdfs", *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run(["protondrive", *args], capture_output=True, text=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ProtonDriveError(f"Proton Drive didn't answer: {e}")
     if r.returncode != 0:
-        raise ProtonDriveError((r.stderr or r.stdout).strip().splitlines()[-1:] and
-                               (r.stderr or r.stdout).strip().splitlines()[-1] or "Proton Drive refused")
+        lines = (r.stderr or r.stdout).strip().splitlines()
+        raise ProtonDriveError(lines[-1] if lines else "Proton Drive refused")
     return r.stdout
 
 
-def query(*args: str, timeout: float = 60) -> dict:
-    """One `pdfs --json` command's answer."""
+class _UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path: Path, timeout: float):
+        super().__init__("localhost", timeout=timeout)
+        self._path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(str(self._path))
+
+
+def control(method: str, route: str, body: dict | None = None, timeout: float = 60) -> dict:
+    """One request on the daemon's control socket."""
+    connection = _UnixConnection(SOCKET, timeout)
     try:
-        return json.loads(pdfs("--json", *args, timeout=timeout))
-    except ValueError as e:
-        raise ProtonDriveError(f"Proton Drive's answer isn't understood: {e}")
+        payload = json.dumps(body) if body is not None else None
+        connection.request(method, route, payload, {"Content-Type": "application/json"} if payload else {})
+        response = connection.getresponse()
+        answer = json.loads(response.read() or b"{}")
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise ProtonDriveError(f"Proton Drive didn't answer: {e}")
+    finally:
+        connection.close()
+    if response.status != 200:
+        raise ProtonDriveError(answer.get("error") or f"Proton Drive refused ({response.status})")
+    return answer
 
 
-def is_mounted() -> bool:
-    return paths.CLOUD_ROOT.is_mount()
+def is_ready() -> bool:
+    """Signed in and synced on this machine at least once (its folder is there)."""
+    return STATE_DB.is_file() and (paths.CLOUD_ROOT / "consume").is_dir()
 
 
-def _parse_status(answer: dict) -> SyncStatus:
-    mount = answer.get("mount")
-    if not mount:
+def rel(path: Path) -> str:
+    """A path in paths.CLOUD_ROOT as Proton Drive names it ('' for the root)."""
+    try:
+        relative = path.relative_to(paths.CLOUD_ROOT).as_posix()
+    except ValueError:
+        raise ProtonDriveError(f"Not in Proton Drive: {path}")
+    return "" if relative == "." else relative
+
+
+# --- What Proton Drive holds: the daemon's index (every node, kept here or online-only) ---
+
+def _index() -> sqlite3.Connection:
+    try:
+        return sqlite3.connect(f"{STATE_DB.as_uri()}?mode=ro", uri=True, timeout=10)
+    except sqlite3.Error as e:
+        raise ProtonDriveError(f"Proton Drive's index can't be read: {e}")
+
+
+def children(folder: str) -> list[tuple[str, bool, int]]:
+    """(name, is a folder, size) of what a folder of Proton Drive holds."""
+    try:
+        with closing(_index()) as db:
+            parent = db.execute("SELECT uid FROM remote_nodes WHERE relPath = ?", (folder,)).fetchone()
+            if parent is None:
+                return []
+            return [(name, kind == "folder", size) for name, kind, size in db.execute(
+                "SELECT name, type, size FROM remote_nodes WHERE parentUid = ?", (parent[0],))]
+    except sqlite3.Error as e:
+        raise ProtonDriveError(f"Proton Drive's index can't be read: {e}")
+
+
+def files(path: str) -> list[tuple[str, int]]:
+    """(path, size) of a file, or of every file below a folder, as Proton Drive has them."""
+    pattern = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+    try:
+        with closing(_index()) as db:
+            return list(db.execute(
+                "SELECT relPath, size FROM remote_nodes WHERE type != 'folder' "
+                "AND (relPath = ? OR relPath LIKE ? ESCAPE '\\')", (path, pattern)))
+    except sqlite3.Error as e:
+        raise ProtonDriveError(f"Proton Drive's index can't be read: {e}")
+
+
+def pin_flags() -> dict[str, bool]:
+    """The client's own marks, by path: kept on this computer (True) or online-only (False).
+    The nearest mark at or above a path decides (kept()); the first sync keeps the whole drive."""
+    try:
+        with closing(_index()) as db:
+            return {path: pin == "pinned" for path, pin in db.execute(
+                "SELECT remote_nodes.relPath, availability.pin FROM availability "
+                "JOIN remote_nodes ON remote_nodes.uid = availability.nodeUid "
+                "WHERE availability.pin IS NOT NULL")}
+    except sqlite3.Error as e:
+        raise ProtonDriveError(f"Proton Drive's index can't be read: {e}")
+
+
+def kept(path: str, flags: dict[str, bool]) -> bool:
+    """Whether a path is kept on this computer (downloaded), by the nearest mark."""
+    while True:
+        if path in flags:
+            return flags[path]
+        if not path:
+            return True  # The whole drive, kept by the first sync
+        path = path.rpartition("/")[0]
+
+
+def pin(path: str):
+    """Keep on this computer: it downloads (in a plain folder, the folders above it are made to hold it)."""
+    protondrive("pin", f"/my-files/{path}", timeout=300)
+
+
+def free(path: str):
+    """Online-only: its copy here goes, it stays in Proton Drive."""
+    protondrive("free", f"/my-files/{path}", timeout=300)
+
+
+# --- Status ---
+
+def _parse_status(answer: dict | None) -> SyncStatus:
+    if not answer:
         return SyncStatus.OFFLINE
-    if mount.get("session_expired") or mount.get("failing_ops") or mount.get("parked_uploads"):
+    state = answer.get("state")
+    if not answer.get("loggedIn") or state == "error" or answer.get("accountMismatch") or answer.get("diskFull"):
         return SyncStatus.ERROR
-    if mount.get("paused"):
+    if state == "paused":
         return SyncStatus.PAUSED
-    if not mount.get("online", True):
-        return SyncStatus.OFFLINE
-    return SyncStatus.SYNC if mount.get("pending_changes") or mount.get("pending_uploads") else SyncStatus.OK
+    if state == "syncing" or answer.get("activeTransfers"):
+        return SyncStatus.SYNC
+    return SyncStatus.OK
 
 
 def get_status() -> SyncStatus:
     try:
-        return _parse_status(query("status", timeout=10))
-    except ProtonDriveError:
+        return _parse_status(json.loads(protondrive("status", "--json", timeout=10)))
+    except (ProtonDriveError, ValueError):
         return SyncStatus.OFFLINE
+
+
+def space() -> tuple[int, int] | None:
+    """(used, total) bytes of the Proton account, None if unknown."""
+    known = control("GET", "/vfs/space", timeout=20).get("space")
+    return (known["usedSpace"], known["maxSpace"]) if known else None
 
 
 class StatusPoller:
