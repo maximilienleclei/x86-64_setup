@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+import urllib.parse
 
 import pytest
 
@@ -65,8 +66,19 @@ def drive(tmp_path, monkeypatch):
                 (root / relative).write_bytes(b"x" * size)
         return found
     monkeypatch.setattr(proton_drive, "protondrive", protondrive)
-    monkeypatch.setattr(proton_drive, "control", lambda method, route, body=None, timeout=60: {
-        "items": [{"path": p, "state": "hidden"} for p in sorted(state["hidden"])]})
+    # In Proton Drive, a game left out holds what it always did (the index has nothing below it)
+    state["cloud_sizes"] = {f"{WINDOWS}/Game": 7, f"{NDS}/Rom.nds": 5}
+
+    def control(method, route, body=None, timeout=60):
+        if route.startswith("/remote/size?"):
+            if state.get("daemon_down"):
+                raise ProtonDriveError("Proton Drive didn't answer")
+            path = urllib.parse.unquote(route.partition("path=")[2])
+            if path not in state["cloud_sizes"]:
+                raise ProtonDriveError(f"Not in Proton Drive: {path}")
+            return {"path": path, "size": state["cloud_sizes"][path]}
+        return {"items": [{"path": p, "state": "hidden"} for p in sorted(state["hidden"])]}
+    monkeypatch.setattr(proton_drive, "control", control)
     monkeypatch.setattr(proton_drive, "files", files)
     state["content"] = paths.CLOUD_CONTENT
     return state
@@ -136,12 +148,22 @@ def test_unsync_refuses_a_game_of_a_kept_platform(drive):
         proton_sync.unsync(drive["content"] / "20041121 Nintendo DS/Rom.nds", lambda *a: None, threading.Event())
 
 
-def test_size_comes_from_the_index(drive):
+def test_a_game_left_out_has_its_size_from_proton_drive(drive, monkeypatch):
+    monkeypatch.setattr(proton_drive, "files", lambda path: [])  # left out before it was ever listed
+    drive["cloud_sizes"][f"{WINDOWS}/Game"] = 12_000_000_000
+    assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") == 12_000_000_000
+    assert proton_sync.cloud_size(drive["content"] / "19851120 Windows/Game") == 12_000_000_000
+    assert drive["hidden"] >= {f"{WINDOWS}/Game"}  # Still left out: nothing was brought back for it
+
+
+def test_without_the_client_the_size_comes_from_the_index(drive):
+    drive["daemon_down"] = True
     assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") == 7
 
 
-def test_a_game_the_index_knows_nothing_in_has_no_size_yet(drive, monkeypatch):
-    monkeypatch.setattr(proton_drive, "files", lambda path: [])  # left out before it was ever listed
+def test_neither_the_client_nor_the_index_knowing_is_no_size(drive, monkeypatch):
+    drive["daemon_down"] = True
+    monkeypatch.setattr(proton_drive, "files", lambda path: [])
     assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") is None
 
 

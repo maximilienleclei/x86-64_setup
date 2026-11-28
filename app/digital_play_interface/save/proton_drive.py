@@ -13,6 +13,7 @@ import socket
 import sqlite3
 import subprocess
 import threading
+import urllib.parse
 from contextlib import closing
 from enum import Enum, auto
 from pathlib import Path
@@ -205,6 +206,12 @@ def get_status() -> SyncStatus:
         return _parse_status(json.loads(protondrive("status", "--json", timeout=10)))
     except (ProtonDriveError, ValueError):
         return SyncStatus.OFFLINE
+
+
+def remote_size(path: str) -> int:
+    """How many bytes a file, or every file below a folder, takes in Proton Drive, hidden or not:
+    the daemon lists it afresh and only adds up (nothing is synced or recorded)."""
+    return int(control("GET", "/remote/size?path=" + urllib.parse.quote(path), timeout=300)["size"])
 
 
 def space() -> tuple[int, int] | None:
