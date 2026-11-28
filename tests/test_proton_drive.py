@@ -66,7 +66,8 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("makedepends=('bun')", recipe)
         self.assertIn('release/protondrive" "$pkgdir/usr/bin/protondrive"', recipe)
         patch_text = (folder / "parallel-new-downloads.patch").read_text()
-        self.assertIn("const NEW_DOWNLOAD_CONCURRENCY = 6;", patch_text)
+        self.assertIn("const NEW_DOWNLOAD_CONCURRENCY = 12;", patch_text)
+        self.assertIn("const LISTING_PREFETCH_CONCURRENCY = 8;", patch_text)
 
     def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
         with fake_build() as build:

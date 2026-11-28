@@ -7,7 +7,7 @@
 
 pkgname=kosidhar-protondrive
 pkgver=0.1.3
-pkgrel=2
+pkgrel=3
 pkgdesc="Proton Drive two-way sync to a plain folder, without the FUSE virtual drive"
 arch=('x86_64')
 url="https://github.com/kosidhar/proton-drive"
@@ -21,10 +21,10 @@ makedepends=('bun')
 options=('!strip' '!debug')
 source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz"
         "proton-drive-$pkgver.tar.gz::https://github.com/kosidhar/proton-drive/archive/refs/tags/v$pkgver.tar.gz"
-        "parallel-new-downloads.patch") # A sync pass downloads up to 6 new files of a folder at once
+        "parallel-new-downloads.patch") # Up to 12 new files of a folder at once; subfolder listings fetched ahead
 sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939'
             'd7a10a612465b500259b15c62b4584ebef902b8ea35ae2d681dcb2c45bd997ba'
-            '398728fc04304129cb88154ad70fa9880c3de3ec5cbd03e47fc1626796a5ae22')
+            '5b2dc21e835aacb3e3a4b4fae210fa85a22c74a27d74a2cca57c3af57a1002b6')
 
 prepare() {
   cd "proton-drive-$pkgver"
