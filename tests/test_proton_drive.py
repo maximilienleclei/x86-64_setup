@@ -45,13 +45,16 @@ class ProtonDriveTests(unittest.TestCase):
                 # The game library is more than any disk; the videos stay online everywhere.
                 self.assertIn("consume/play/digital/content/*/*", config.proton_drive_excluded)
                 self.assertIn("consume/watch/content", config.proton_drive_excluded)
+                # Each old project, so one can be kept (pinned) on a machine
+                self.assertIn("produce/[Archived]/*", config.proton_drive_excluded)
+                self.assertNotIn("produce/[Archived]", config.proton_drive_excluded)
 
-    def test_desktop_also_leaves_out_old_projects(self) -> None:
+    def test_no_host_adds_to_the_base_list(self) -> None:
         for host in HOSTS:
             with fake_build():
                 excluded = load_config(host).proton_drive_excluded
             with self.subTest(host=host):
-                self.assertEqual("produce/[Archived]" in excluded, host == "desktop")
+                self.assertEqual(len(excluded), 3)
                 # The ROMs Syncthing shares with the phones stay.
                 self.assertNotIn("consume#play#digital#content", excluded)
                 self.assertFalse(any(e.startswith("consume#play#digital#content") for e in excluded))
