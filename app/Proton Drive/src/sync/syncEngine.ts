@@ -859,6 +859,9 @@ export class ProtonDriveSyncEngine {
         await this.sweepHydrateStaging();
         this.reconcilePasses = 0;
         this.onlineOnlyCrawlDue = true;
+        if (this.stopped) {
+            return; // Stopped meanwhile: nothing more starts, and the database may be closed by now
+        }
 
         if (!this.auth.isLoggedIn()) {
             this.state = 'unauthenticated';
