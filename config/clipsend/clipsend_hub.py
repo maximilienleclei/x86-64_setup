@@ -76,7 +76,13 @@ MAX_BYTES = 1 << 30
 CLEAR_S = {"files": 3600}
 CLEAR_DEFAULT_S = 600
 CLEARED = " "
-ECHO_S = 1.5
+# A device writing a clip it received makes its log say it copied: that notice
+# is its own write, not a copy, for this long after it comes back waiting. Over
+# Proton VPN the notice can arrive seconds late (2.2 s and 4.3 s, seen on the
+# tablet); read for it, the reader comes to the front, and Brave turns a
+# full-screen video into picture-in-picture. A copy there this soon after a
+# clip arrived is missed, the lesser harm.
+ECHO_S = 8.0
 # Android logs each copy twice: one read.
 REPEAT_S = 1.5
 NOTICE_S = 3.0

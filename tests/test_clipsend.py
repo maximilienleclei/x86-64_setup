@@ -146,6 +146,25 @@ class HubTests(unittest.TestCase):
         self.hub.copied("phone-0", 26)  # its own write, just after
         self.assertIsNone(self.hub.wait("phone-26", clip.id, 0))
 
+    def test_writing_a_received_clip_is_not_read_back_over_a_slow_network(self) -> None:
+        # The tablet on Proton VPN: its write's two log lines reached the hub
+        # 2.2 s and 4.3 s after it came back waiting; the read that followed
+        # put Brave's full-screen video in picture-in-picture.
+        clip = self.hub.publish_text("desktop", "hello")
+        self.assertEqual(self.hub.wait("tablet", 0, 0)["id"], clip.id)
+        self.assertIsNone(self.hub.wait("tablet", clip.id, 0))  # back waiting
+        back = hub_module.time.monotonic()
+        for late in (2.2, 4.3):
+            self.hub.copied("tablet", 0, now=back + late)
+            self.assertIsNone(self.hub.wait("tablet", clip.id, 0))
+
+    def test_a_copy_well_after_a_received_clip_is_read(self) -> None:
+        clip = self.hub.publish_text("desktop", "hello")
+        self.assertEqual(self.hub.wait("tablet", 0, 0)["id"], clip.id)
+        self.assertIsNone(self.hub.wait("tablet", clip.id, 0))
+        self.hub.copied("tablet", 0, now=hub_module.time.monotonic() + hub_module.ECHO_S + 1)
+        self.assertEqual(self.hub.wait("tablet", clip.id, 0), {"read": True})
+
     def test_clearing_replaces_the_clip_with_a_space(self) -> None:
         clip = self.hub.publish_text("phone-26", "secret")
         self.hub.clear(clip.id)
