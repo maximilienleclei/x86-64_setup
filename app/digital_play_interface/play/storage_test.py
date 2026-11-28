@@ -274,7 +274,30 @@ def test_size_cache_kept_across_restarts(tmp_path):
     cache = storage.SizeCache(tmp_path / "sizes.json")
     cache.set("a", 5)
     again = storage.SizeCache(tmp_path / "sizes.json")
-    assert again.get("a") == 5 and again.fresh("a") and again.get("b") is None
+    assert again.get("a") == 5 and again.known("a") and again.get("b") is None and not again.known("b")
+
+
+def test_size_cache_keeps_a_size_for_good(tmp_path, monkeypatch):
+    cache = storage.SizeCache(tmp_path / "sizes.json")
+    cache.set("a", 5)
+    monkeypatch.setattr(storage.time, "time", lambda: 10 ** 12)  # Years later
+    assert storage.SizeCache(tmp_path / "sizes.json").known("a")
+
+
+def test_steam_sizes_of_many_games_in_one_steamcmd(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "STEAM_SIZES", storage.SizeCache(tmp_path / "steam.json"))
+    monkeypatch.setattr(storage, "steamcmd", lambda: "steamcmd")
+    runs = []
+
+    def run(args, **kwargs):
+        runs.append(args)
+        out = "\n".join(f'"{i}"\n{{\n "depots" {{ "1" {{ "manifests" {{ "public" {{ "size" "{i}0" }} }} }} }}\n}}'
+                        for i in (11, 12))
+        return storage.subprocess.CompletedProcess(args, 0, out, "")
+    monkeypatch.setattr(storage.subprocess, "run", run)
+    assert storage.fetch_steam_sizes([11, 12, 13]) == {11: 110, 12: 120}  # 13: no depot listed
+    assert len(runs) == 1 and runs[0].count("+app_info_print") == 3
+    assert storage.STEAM_SIZES.get("12") == 120 and not storage.STEAM_SIZES.known("13")
 
 
 def test_fetch_proton_space_is_the_account_s(monkeypatch):

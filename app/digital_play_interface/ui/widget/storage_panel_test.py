@@ -281,11 +281,9 @@ def proton_setup(app, setup, monkeypatch):
     monkeypatch.setattr(proton_sync, "unsync", unsync)
 
     def fetch_size(path):
-        proton_sync.SIZES.set(str(path), 1_500_000_000)
-        return 1_500_000_000
+        raise AssertionError("The panel never asks for a size: play.size_sweep found it")
     monkeypatch.setattr(proton_sync, "fetch_size", fetch_size)
-    from ui.widget import storage_panel
-    monkeypatch.setattr(storage_panel, "_sizes_asked", set())
+    proton_sync.SIZES.set(str(cloud), 1_500_000_000)  # As the sweep found it
     panel.set_game(panel.game)
     return panel, service, a, b, calls
 
@@ -297,13 +295,7 @@ def test_a_game_in_proton_downloads_there(app, proton_setup, monkeypatch):
     assert panel.install_location().storage == "proton"   # No row to pick
     assert panel.table.item(1, 0).text() == " Proton Drive" and panel.table.item(1, 3).text() == ""
     assert panel.install_source() == "proton"
-    changed = []
-    panel.actions_changed.connect(lambda: changed.append(panel.install_size()))
-    end = time.monotonic() + 5
-    while 1_500_000_000 not in changed and time.monotonic() < end:
-        app.processEvents()
-        time.sleep(0.01)
-    assert panel.install_size() == 1_500_000_000 and 1_500_000_000 in changed  # For the Download button
+    assert panel.install_size() == 1_500_000_000 and not panel.install_size_loading()  # For the Download button
     panel.install()
     _wait(app, service)
     assert calls == [("download", b / "Game")] and panel._message == ("Downloaded from Proton Drive", True)
@@ -368,27 +360,21 @@ def test_proton_row_selected_syncs_it_here(app, proton_setup):
 
 
 def test_a_steam_game_s_size_for_the_download_button(app, setup, monkeypatch):
-    from play import config
-    from ui.widget import storage_panel
+    from play import config, size_sweep
     panel, service, a, b = setup
-    monkeypatch.setattr(storage_panel, "_sizes_asked", set())
-    asked = []
 
-    def fetch(app_id):
-        asked.append(app_id)
-        storage.STEAM_SIZES.set(str(app_id), 700_000_000)
-        return 700_000_000
-    monkeypatch.setattr(storage, "fetch_steam_size", fetch)
+    def fetch(app_ids):
+        raise AssertionError("The panel never asks for a size: play.size_sweep finds it")
+    monkeypatch.setattr(storage, "fetch_steam_sizes", fetch)
     (a / "Game").rename(a.parent / "elsewhere")
     config._scanned = {}
     panel.refresh()
     assert panel.install_source() == "steam"
-    assert panel.install_size_loading() or panel.install_size() is not None  # (It may already be back)
-    end = time.monotonic() + 5
-    while (panel.install_size() is None or panel.install_size_loading()) and time.monotonic() < end:
-        app.processEvents()
-        time.sleep(0.01)
-    assert asked == [10] and panel.install_size() == 700_000_000
-    assert not panel.install_size_loading()
-    panel.refresh()
-    assert asked == [10]   # Known: not asked again
+    assert panel.install_size() is None and not panel.install_size_loading()  # Not known, no sweep running
+    size_sweep.SWEEPING.set()
+    try:
+        assert panel.install_size_loading()  # The sweep may still find it
+    finally:
+        size_sweep.SWEEPING.clear()
+    storage.STEAM_SIZES.set("10", 700_000_000)  # As the sweep found it
+    assert panel.install_size() == 700_000_000 and not panel.install_size_loading()

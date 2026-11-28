@@ -27,7 +27,7 @@ log = logging.getLogger("play.proton_sync")
 
 POLL_S = 2
 _cloud_only: dict[str, Path] = {}  # normalized_title -> its folder or file (set_cloud_only)
-SIZES = storage.SizeCache(paths.CACHE_DIR / "proton_sizes.json")
+SIZES = storage.SizeCache(paths.PROTON_SIZES)
 
 Games = list[tuple[str, str, str]]
 
@@ -81,33 +81,21 @@ def cloud_path(normalized_title: str) -> Path | None:
 
 
 def fetch_size(path: Path) -> int | None:
-    """A cloud-only game's size, left out (hidden) or not: Proton Drive's client lists it afresh
-    and adds it up. If it can't, the index's (which knows nothing below a game left out). None:
-    neither could say."""
+    """A game's size in Proton Drive, left out (hidden) or not: Proton Drive's client lists it
+    afresh and adds it up (play.size_sweep asks, once). Kept in SIZES. None: couldn't ask (never
+    the index's sum, which knows nothing below a game left out: a size is kept for good)."""
     try:
         size = proton_drive.remote_size(proton_drive.rel(path))
     except ProtonDriveError as e:
-        log.warning(f"Can't ask Proton Drive for the size of {path}, so the index is used: {e}")
-        try:
-            sizes = [size for _, size in proton_drive.files(proton_drive.rel(path))]
-        except ProtonDriveError as e:
-            log.warning(f"Can't get the size of {path} in Proton Drive: {e}")
-            return None
-        if not sizes:
-            return None
-        size = sum(sizes)
+        log.warning(f"Can't get the size of {path} in Proton Drive: {e}")
+        return None
     SIZES.set(str(path), size)
     return size
 
 
 def cloud_size(path: Path) -> int | None:
-    """fetch_size()'s last answer, even an old one (None: never asked, or couldn't)."""
+    """Its size, as play.size_sweep found it (None: not yet)."""
     return SIZES.get(str(path))
-
-
-def size_is_fresh(path: Path) -> bool:
-    """Its size was asked less than a week ago (no need to ask again)."""
-    return SIZES.fresh(str(path))
 
 
 def _progress(path: Path) -> tuple[int, int, bool]:

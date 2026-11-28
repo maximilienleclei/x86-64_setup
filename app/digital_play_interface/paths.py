@@ -55,6 +55,10 @@ ART_ALIASES = INTERFACE_DATA / "art_alias.json"            # Title aliases for a
 LOGO_POSITIONS = INTERFACE_DATA / "logo_position.json"     # Logo placement per game
 EXE_GUESS_SKIP_DIRS = INTERFACE_DATA / "exe_guess_skip_dirs.txt"  # More folders play/exe_guess.py skips, one per line
 ONLINE_GAMES = INTERFACE_DATA / "online.json"              # Games played online (play/online.py): the rest offline
+# Sizes of the games Download could get (play/size_sweep.py), found once and kept for good: here, as
+# data/ outlives a reboot and is the same on every machine (Proton Drive syncs it)
+PROTON_SIZES = INTERFACE_DATA / "proton_sizes.json"
+STEAM_SIZES = INTERFACE_DATA / "steam_sizes.json"
 HOOKS_DIR = INTERFACE_DATA / "hooks"                       # Optional personal hooks (play/hooks.py)
 STEAMWORKS_FILES = INTERFACE_DATA / "steamworks_files.txt"  # File names of Steam's API in a game (play/online.py)
 # SteamGridDB API key (art/util.py), the key alone

@@ -340,12 +340,12 @@ def steamcmd_env() -> dict:
 
 
 class SizeCache:
-    """Sizes of games not here yet (in Proton Drive, on Steam), kept in a JSON file across
-    restarts (asking takes from a second to a minute): key -> (size, time.time() asked).
-    Thread-safe; get() reads the file once."""
+    """Sizes of games not here yet (in Proton Drive, on Steam), found once by play.size_sweep
+    and kept for good in a JSON file: key -> (size, time.time() found). Thread-safe; get()
+    reads the file once."""
 
-    def __init__(self, file: Path, ttl_s: float = 7 * 24 * 3600):
-        self.file, self.ttl_s = file, ttl_s
+    def __init__(self, file: Path):
+        self.file = file
         self._sizes: dict[str, tuple[int, float]] | None = None
         self._lock = threading.Lock()
 
@@ -359,14 +359,12 @@ class SizeCache:
             return self._sizes
 
     def get(self, key: str) -> int | None:
-        """The last size known (even an old one)."""
+        """Its size (None: not found yet)."""
         known = self._load().get(key)
         return known[0] if known else None
 
-    def fresh(self, key: str) -> bool:
-        """Known, and asked less than ttl_s ago."""
-        known = self._load().get(key)
-        return known is not None and time.time() - known[1] < self.ttl_s
+    def known(self, key: str) -> bool:
+        return key in self._load()
 
     def set(self, key: str, size: int):
         sizes = self._load()
@@ -382,7 +380,7 @@ class SizeCache:
             log.warning(f"Can't keep sizes in {self.file}: {e}")
 
 
-STEAM_SIZES = SizeCache(paths.CACHE_DIR / "steam_sizes.json")
+STEAM_SIZES = SizeCache(paths.STEAM_SIZES)
 STEAMCMD_LOCK = threading.Lock()  # One steamcmd at a time (install, login, size): they share its home
 _VDF_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([{}])')
 
@@ -436,27 +434,36 @@ def steam_app_size(info: str, app_id: int) -> int | None:
     return total if found else None
 
 
-def fetch_steam_size(app_id: int) -> int | None:
-    """A Steam game's size, asked of Steam through steamcmd (anonymous: no account; a few
-    seconds, up to a minute when steamcmd updates itself): off the UI thread. Kept in
-    STEAM_SIZES. None: couldn't."""
+def fetch_steam_sizes(app_ids: list[int]) -> dict[int, int]:
+    """Steam games' sizes, asked of Steam through one steamcmd (anonymous: no account; a few
+    seconds, more for many games or when steamcmd updates itself): off the UI thread. Kept
+    in STEAM_SIZES. Those it couldn't find are left out."""
     exe = steamcmd()
-    if not exe:
-        return None
+    if not exe or not app_ids:
+        return {}
+    printing = [arg for app_id in app_ids for arg in ("+app_info_print", str(app_id))]
     try:
         with STEAMCMD_LOCK:
-            result = subprocess.run([exe, "+login", "anonymous", "+app_info_update", "1", "+app_info_print",
-                                     str(app_id), "+quit"], env=steamcmd_env(), stdin=subprocess.DEVNULL,
-                                    capture_output=True, text=True, errors="replace", timeout=300)
+            result = subprocess.run([exe, "+login", "anonymous", "+app_info_update", "1", *printing, "+quit"],
+                                    env=steamcmd_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                    errors="replace", timeout=300 + 10 * len(app_ids))
     except (OSError, subprocess.TimeoutExpired) as e:
-        log.warning(f"steamcmd app info for {app_id}: {e}")
-        return None
-    size = steam_app_size(result.stdout, app_id)
-    if size is None:
-        log.warning(f"No Windows depot size for Steam app {app_id}")
-    else:
-        STEAM_SIZES.set(str(app_id), size)
-    return size
+        log.warning(f"steamcmd app info for {len(app_ids)} game(s): {e}")
+        return {}
+    sizes = {}
+    for app_id in app_ids:
+        size = steam_app_size(result.stdout, app_id)
+        if size is None:
+            log.warning(f"No Windows depot size for Steam app {app_id}")
+        else:
+            STEAM_SIZES.set(str(app_id), size)
+            sizes[app_id] = size
+    return sizes
+
+
+def fetch_steam_size(app_id: int) -> int | None:
+    """One Steam game's size (fetch_steam_sizes). None: couldn't."""
+    return fetch_steam_sizes([app_id]).get(app_id)
 
 
 class NotLoggedIn(JobError):

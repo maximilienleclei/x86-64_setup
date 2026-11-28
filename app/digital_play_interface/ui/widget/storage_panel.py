@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 from library import Game
-from play import proton_sync, scan, storage
+from play import proton_sync, scan, size_sweep, storage
 from play.config import games_at, get_install_locations
 from ..interface.storage import StorageService, Job
 from ..theme import (
@@ -95,9 +95,6 @@ class _SizeBridge(QObject):
 
 
 _size_bridge: "_SizeBridge | None" = None
-_sizes_asked: set[str] = set()  # Games to download whose size was asked this session ("proton:<path>", "steam:<id>")
-_size_wanted: str | None = None  # The one shown: a Steam size asked for another game by now isn't (steamcmd takes turns)
-_sizes_loading: set[str] = set()  # Being asked right now (Download animates where its size goes)
 _proton_asked = -60.0  # time.monotonic() of the last fetch of Proton Drive's space
 
 
@@ -456,7 +453,6 @@ class StoragePanel(QWidget):
             size.setText(self._size_text(copy) if copy is not None else "")
             size.setForeground(QColor(TEXT if self._can_use(row) else TEXT_SECONDARY))
         self._measure([c for c in self._copies.values() if c not in self._sizes])
-        self._fetch_install_size()
         self._rebuild_actions()
         self._show_job()
 
@@ -506,45 +502,9 @@ class StoragePanel(QWidget):
             return storage.STEAM_SIZES.get(str(self.game.steam_app_id))
         return None
 
-    def _install_size_key(self) -> str | None:
-        source = self.install_source()
-        if source is None:
-            return None
-        return f"proton:{self._cloud_path()}" if source == "proton" else f"steam:{self.game.steam_app_id}"
-
     def install_size_loading(self) -> bool:
-        """The size of what Download gets is being asked right now."""
-        return self._install_size_key() in _sizes_loading
-
-    def _fetch_install_size(self):
-        """The size of the game Download would get, asked once a session unless known
-        from the last week, off the main thread: Proton Drive's client, or steamcmd (one at a
-        time, only for the game still shown). Then actions_changed (the button shows it)."""
-        global _size_wanted
-        source = self.install_source()
-        if source is None:
-            return
-        cloud, app_id = self._cloud_path(), self.game.steam_app_id
-        key = self._install_size_key()
-        _size_wanted = key
-        fresh = proton_sync.size_is_fresh(cloud) if source == "proton" else storage.STEAM_SIZES.fresh(str(app_id))
-        if key in _sizes_asked or fresh:
-            return
-        _sizes_asked.add(key)
-        _sizes_loading.add(key)
-
-        def fetch():
-            try:
-                if source == "proton":
-                    proton_sync.fetch_size(cloud)
-                elif _size_wanted == key:
-                    storage.fetch_steam_size(app_id)
-                else:
-                    _sizes_asked.discard(key)  # Not shown any more: asked again when it is
-            finally:
-                _sizes_loading.discard(key)
-                _bridge().ready.emit()  # (Its size, or none: Download stops animating)
-        threading.Thread(target=fetch, daemon=True).start()
+        """Its size isn't known yet, and the sweep that finds it is running (play.size_sweep)."""
+        return self.install_source() is not None and self.install_size() is None and size_sweep.SWEEPING.is_set()
 
     def _measure(self, paths: list[Path]):
         """Size of each copy, measured off the main thread (HDDs are slow)."""

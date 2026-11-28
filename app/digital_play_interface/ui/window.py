@@ -38,6 +38,7 @@ from .interface import ArtService, SavesService, GameRunner, StorageService
 from .interface.retroarch import RetroarchSavesService
 from .interface.auto_config import AutoConfigJob, IndexWarmup
 from .interface.install_watch import InstallWatcher, installed_storages as _installed_storages
+from .interface.size_sweep import SizeSweeper
 from .widget import Sidebar, GameDetail, HeroBackdrop, LudusaviStatus
 from .widget.ludusavi_status import STATUS_STYLES
 from .widget.frame_pacer import FramePacer
@@ -208,6 +209,10 @@ class MainWindow(QMainWindow):
         self.install_watcher.updated.connect(self._set_installed_games)
         self.storage_service.set_rescan(lambda: self.install_watcher.rescan(wait=True))
         self.install_watcher.start()
+        # The size of every game Download could get: found once, kept for good (Download shows it)
+        self.size_sweeper = SizeSweeper(self)
+        self.size_sweeper.sized.connect(self._refresh_play_button)
+        self.size_sweeper.start()
 
         if self.games:
             initial_game = self._last_focused_game() or self.games[0]
@@ -698,6 +703,8 @@ class MainWindow(QMainWindow):
             self._proton_poller.stop()
         if hasattr(self, "install_watcher"):
             self.install_watcher.stop()
+        if hasattr(self, "size_sweeper"):
+            self.size_sweeper.stop()
         self.retroarch_saves.cancel_all()
         self.art_service.cancel_all()
         for job in (self._auto_config_job, self._index_warmup):

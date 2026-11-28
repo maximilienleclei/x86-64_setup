@@ -2,7 +2,7 @@
 installs a fake game, which would call after_install), the list of online games
 is a temporary one (a window test may press the wifi button), and so are the log
 files (a game-runner test starts fake games); Proton Drive is never asked
-anything (its list of what is kept here is the real one); steamcmd's home is a temporary one."""
+anything (its list of what is kept here is the real one); steamcmd's home is a temporary one, and steamcmd never runs."""
 
 import pytest
 
@@ -24,3 +24,4 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     monkeypatch.setattr("play.proton_sync.SIZES", SizeCache(tmp_path / "proton_sizes.json"))
     monkeypatch.setattr("play.storage.STEAM_SIZES", SizeCache(tmp_path / "steam_sizes.json"))
     monkeypatch.setattr("paths.STEAMCMD_HOME", tmp_path / "steamcmd-home")  # Not the real logins
+    monkeypatch.setattr("play.storage.steamcmd", lambda: None)  # Nor the real steamcmd (a size sweep would ask it)

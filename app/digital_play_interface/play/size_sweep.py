@@ -1,0 +1,67 @@
+"""Sizes of every game of games.tsv that Download could get, found once and kept for good.
+
+Proton Drive: each game of the content folder that games.tsv has, here or not (one kept here
+can be unsynced later). Steam: each games.tsv "Steam (APPID, account)" Windows game. One that is
+known is never asked again; one that couldn't be found is asked at the next sweep. A sweep runs
+when the interface opens and when games.tsv changes (ui.interface.size_sweep), off the UI
+thread. Plain Python (no Qt)."""
+
+import logging
+import threading
+from pathlib import Path
+from typing import Callable
+
+from play import proton_sync, scan, storage
+from save import proton_drive
+
+log = logging.getLogger("play.size_sweep")
+
+STEAM_BATCH = 50  # Games asked of one steamcmd
+SWEEPING = threading.Event()  # A sweep is running: a size not known yet may still come
+
+
+def steam_ids(games) -> list[int]:
+    """The Steam games Download installs (as StoragePanel.needs_install), each once."""
+    return sorted({g.steam_app_id for g in games
+                   if g.steam_app_id is not None and g.steam_account and g.system == "Windows"})
+
+
+def proton_paths(games) -> list[Path]:
+    """Every games.tsv game's folder or file in Proton Drive's content folder, each once."""
+    found = scan.Matcher(games).match_all(proton_sync.scan_content())
+    return sorted({Path(path) for locations in found.values() for _, path in locations})
+
+
+def missing(games) -> tuple[list[Path] | None, list[int]]:
+    """What isn't known yet: Proton Drive paths (None: it isn't ready to ask), Steam ids."""
+    proton = None
+    if proton_drive.is_ready():
+        proton = [p for p in proton_paths(games) if not proton_sync.SIZES.known(str(p))]
+    return proton, [i for i in steam_ids(games) if not storage.STEAM_SIZES.known(str(i))]
+
+
+def sweep(games, on_size: Callable[[], None] = lambda: None,
+          stop: Callable[[], bool] = lambda: False) -> bool:
+    """Finds the size of each game not known yet, Proton Drive's first (seconds each), then
+    Steam's (a few steamcmd). on_size: after each size found. Returns whether Proton Drive was
+    asked (False: it isn't ready yet, so its games wait for another sweep)."""
+    SWEEPING.set()
+    try:
+        proton, steam = missing(games)
+        if proton:
+            log.info(f"Finding the size of {len(proton)} game(s) in Proton Drive")
+        for path in proton or []:
+            if stop():
+                return proton is not None
+            if proton_sync.fetch_size(path) is not None:
+                on_size()
+        if steam:
+            log.info(f"Finding the size of {len(steam)} Steam game(s)")
+        for start in range(0, len(steam), STEAM_BATCH):
+            if stop():
+                break
+            if storage.fetch_steam_sizes(steam[start:start + STEAM_BATCH]):
+                on_size()
+        return proton is not None
+    finally:
+        SWEEPING.clear()

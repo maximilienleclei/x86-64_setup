@@ -54,18 +54,32 @@ def _stub_side_effects():
     def no_proton(*args, **kwargs):
         raise proton_drive.ProtonDriveError("Not from the dev tools")
     proton_drive.protondrive = proton_drive.control = proton_drive._index = no_proton
-    storage.fetch_steam_size = lambda app_id: None  # No steamcmd (Download's size: none known)
+    storage.fetch_steam_sizes = lambda app_ids: {}  # No steamcmd (Download's size: none known)
     storage.STEAM_SIZES = storage.SizeCache(TMP / "steam_sizes.json")
+    from play import proton_sync
+    proton_sync.SIZES = storage.SizeCache(TMP / "proton_sizes.json")
     scan.save_cache = lambda *args, **kwargs: None
     hooks.HOOKS_DIR = TMP / "no-hooks"  # None of the personal hooks in data/hooks/ runs
     window.LAST_PLAYED_MARKER = TMP / "last_played"
     window.LAST_FOCUSED_MARKER = TMP / "last_focused"
+
+    class NoSweeper:
+        def __init__(self, *args, **kwargs):
+            from PyQt6.QtCore import QObject, pyqtSignal
+
+            class _Signals(QObject):
+                sized = pyqtSignal()
+            self._signals = _Signals()
+            self.sized = self._signals.sized
+        def start(self): pass
+        def stop(self): pass
 
     class NoPoller:
         def __init__(self, *args, **kwargs): pass
         def start(self): pass
         def stop(self): pass
     window.ProtonPoller = NoPoller
+    window.SizeSweeper = NoSweeper  # No sizes asked of Proton Drive or Steam
 
 
 def _stub_time():
