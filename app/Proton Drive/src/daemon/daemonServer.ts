@@ -17,6 +17,7 @@ import {
     sessionFields,
     THIRD_PARTY_DISCLOSURE,
 } from '../sdk';
+import { cachedFor } from '../sync/cachedFor';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
 import { backingDirFor, virtualDriveWanted } from '../sync/driveMode';
 import { ProtonDriveSyncEngine } from '../sync/syncEngine';
@@ -152,6 +153,9 @@ export async function startSyncDaemon(options: {
                 onHelperStart: () => engine.clearDriveWriting(),
             }),
     });
+
+    // Two systemctl runs: asked again at most every 30 s, not at each status the tray asks for every 2 s
+    const systemdStatus = cachedFor(30_000, () => getSystemdServiceStatus());
 
     let cachedAccount: ProtonAccountInfo | null = null;
     let lastAccountFetchMs = 0;
@@ -422,7 +426,7 @@ export async function startSyncDaemon(options: {
                     } else if (runtime.auth.isLoggedIn()) {
                         void refreshAccountInfo();
                     }
-                    const systemd = await getSystemdServiceStatus();
+                    const systemd = await systemdStatus();
                     return Response.json({
                         ...engine.getStatus(),
                         vfs: drive.status(),

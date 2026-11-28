@@ -40,6 +40,7 @@ import {
     LOCAL_RESERVE_BYTES,
     missingPlace,
     ProtonDriveSyncEngine,
+    STATUS_STATS_MAX_AGE_MS,
 } from '../src/sync/syncEngine';
 import { LAYOUT_MOVING } from '../src/sync/layoutMigration';
 import { RemoteOpsJournal } from '../src/sync/remoteOps';
@@ -317,6 +318,29 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         expect(welcomeExistsAfterDelete).toBe(false);
 
         await engine.stop();
+    });
+
+    // The status is asked for every 2 s by the tray: its counts over all the records are worked out at most every
+    // STATUS_STATS_MAX_AGE_MS, so a big sync isn't slowed by them nor the status by a big sync
+    test('the status counts the records at most every few seconds', () => {
+        const drive = makeMockDrive();
+        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
+        const counted = spyOn(stateDb, 'getSummaryStats');
+        const start = Date.now();
+        try {
+            setSystemTime(new Date(start));
+            expect(engine.getStatus().stats.totalFiles).toBe(0);
+            stateDb.upsertItem({ localRelPath: 'a.txt', nodeUid: 'n1', parentNodeUid: null, type: 'file', localSha1: null, remoteSha1: null, localMtimeMs: 0, remoteMtimeMs: 0, size: 3, syncStatus: 'synced', lastError: null });
+            setSystemTime(new Date(start + STATUS_STATS_MAX_AGE_MS - 1));
+            expect(engine.getStatus().stats.totalFiles).toBe(0); // seconds stale at most
+            expect(counted).toHaveBeenCalledTimes(1);
+            setSystemTime(new Date(start + STATUS_STATS_MAX_AGE_MS));
+            expect(engine.getStatus().stats).toMatchObject({ totalFiles: 1, totalBytes: 3 });
+            expect(counted).toHaveBeenCalledTimes(2);
+        } finally {
+            setSystemTime();
+            counted.mockRestore();
+        }
     });
 
     // An engine stopped while its start is still under way never starts its watcher afterwards: its changes would be
