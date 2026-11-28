@@ -18495,6 +18495,139 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await engine.stop();
             expect(engine.recordCleanStop()).toBe(false);
         });
+
+        test('a clean stop more than 7 days old walks everything: Proton Drive may no longer have the events since', async () => {
+            const d = await syncedThenStopped();
+            stateDb.setMeta('cleanStop', String(Date.now() - 8 * 24 * 3600_000));
+            await d.engine.start();
+            expect(d.listed.length).toBeGreaterThan(0);
+            expect(stateDb.getMeta('cleanStop')).toBeNull();
+        });
+
+        test('one 6 days old still catches up', async () => {
+            const d = await syncedThenStopped();
+            stateDb.setMeta('cleanStop', String(Date.now() - 6 * 24 * 3600_000));
+            await d.engine.start();
+            expect(d.listed).toEqual([]);
+        });
+
+        test('one whose time cannot be read walks everything', async () => {
+            const d = await syncedThenStopped();
+            stateDb.setMeta('cleanStop', 'garbled');
+            await d.engine.start();
+            expect(d.listed.length).toBeGreaterThan(0);
+        });
+
+        test('every 30th start in a row that would catch up walks everything instead, and a walk starts the count again', async () => {
+            const d = await syncedThenStopped();
+            expect(stateDb.getMeta('fastStarts')).toBeNull(); // the first pass got through everything
+            stateDb.setMeta('fastStarts', '29');
+            await d.engine.start();
+            expect(d.listed).toEqual([]);
+            expect(stateDb.getMeta('fastStarts')).toBe('30');
+            await d.engine.stop();
+            expect(d.engine.recordCleanStop()).toBe(true);
+            await d.engine.start();
+            expect(d.listed.length).toBeGreaterThan(0); // the 31st walks
+            expect(stateDb.getMeta('fastStarts')).toBeNull();
+        });
+
+        test('a start that catches up counts one', async () => {
+            const d = await syncedThenStopped();
+            await d.engine.start();
+            expect(stateDb.getMeta('fastStarts')).toBe('1');
+        });
+
+        test('a pass that failed on an item does not start the count again', async () => {
+            const d = await syncedThenStopped();
+            stateDb.setMeta('fastStarts', '5');
+            d.failListing.add(d.uid('Docs'));
+            await d.engine.reconcileNow();
+            expect(stateDb.getMeta('fastStarts')).toBe('5');
+        });
+
+        // A start while Proton Drive doesn't answer (offline, a timeout, 429, 5xx) used to walk everything at the first
+        // pass that reached it: the clean stop was taken at start. It now catches up at that pass, unless something since
+        // the start could have been missed by the events
+        describe('Proton Drive not answering at start', () => {
+            const unreachableAtStart = async () => {
+                const d = await syncedThenStopped();
+                const lookUp = (d.sdk as any).getMyFilesRootFolder;
+                const proton = { up: false };
+                (d.sdk as any).getMyFilesRootFolder = async () => {
+                    if (!proton.up) throw new Error('503 Service Unavailable');
+                    return lookUp();
+                };
+                await d.engine.start();
+                return { ...d, proton };
+            };
+
+            test('no walk at start, and the timer\'s pass once it answers catches up from the events', async () => {
+                const d = await unreachableAtStart();
+                expect(d.listed).toEqual([]);
+                await d.engine.reconcileNow({ mayCatchUp: true }); // still down: tried again at the next
+                expect(d.listed).toEqual([]);
+                d.proton.up = true;
+                await d.engine.reconcileNow({ mayCatchUp: true });
+                expect(d.listed).toEqual([]);
+                expect(d.engine.getStatus().state).toBe('idle');
+                await d.engine.reconcileNow({ mayCatchUp: true }); // the catch-up is had once: the next pass walks
+                expect(d.listed.length).toBeGreaterThan(0);
+            });
+
+            test('a file edited here meanwhile uploads at the catch-up', async () => {
+                const d = await unreachableAtStart();
+                await writeFile(d.local('Docs/a.txt'), 'a, edited while offline');
+                d.proton.up = true;
+                await d.engine.reconcileNow({ mayCatchUp: true });
+                await settled(d.engine);
+                expect(d.listed).toEqual([]);
+                expect(d.nodes.get(d.uid('Docs/a.txt'))?.content).toBe('a, edited while offline');
+            });
+
+            test('a cloud change dropped meanwhile (the account not checked yet) walks everything', async () => {
+                const d = await unreachableAtStart();
+                d.add('Docs/new.txt', 'new');
+                await d.fire({ type: DriveEventType.NodeCreated, nodeUid: d.uid('Docs/new.txt'), parentNodeUid: d.uid('Docs'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
+                d.proton.up = true;
+                await d.engine.reconcileNow({ mayCatchUp: true });
+                expect(d.listed.length).toBeGreaterThan(0);
+                expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
+            });
+
+            test('a pass asked for by anything else than the timer walks everything', async () => {
+                const d = await unreachableAtStart();
+                d.proton.up = true;
+                await d.engine.reconcileNow();
+                expect(d.listed.length).toBeGreaterThan(0);
+            });
+
+            test('a change here that failed meanwhile walks everything', async () => {
+                const d = await unreachableAtStart();
+                d.proton.up = true;
+                (d.engine as any).failingItems.set('Docs/a.txt', { message: 'x', failures: 1, retryAt: 0 });
+                await d.engine.reconcileNow({ mayCatchUp: true });
+                expect(d.listed.length).toBeGreaterThan(0);
+            });
+
+            test('a stop meanwhile, crash or not, leaves no clean stop: the next start walks everything', async () => {
+                const d = await unreachableAtStart();
+                expect(stateDb.getMeta('cleanStop')).toBeNull();
+                await d.engine.stop();
+                expect(d.engine.recordCleanStop()).toBe(false); // nothing was caught up
+                d.proton.up = true;
+                await d.engine.start();
+                expect(d.listed.length).toBeGreaterThan(0);
+            });
+
+            test('an availability change meanwhile walks everything', async () => {
+                const d = await unreachableAtStart();
+                d.proton.up = true;
+                await d.engine.setAvailability('Docs', 'pin').catch(() => {});
+                await d.engine.reconcileNow({ mayCatchUp: true });
+                expect(d.listed.length).toBeGreaterThan(0);
+            });
+        });
     });
 
     describe('a file deleted while its folder downloads is never downloaded (#179)', () => {

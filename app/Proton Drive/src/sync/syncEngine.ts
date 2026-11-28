@@ -121,6 +121,14 @@ const NEW_DOWNLOAD_CONCURRENCY = 6;
 // Meta key, set at a stop that left nothing half done (recordCleanStop), and taken at the next start: that start then
 // catches up without walking everything (see fastStart). Never there after a crash, as each start takes it away.
 const CLEAN_STOP = 'cleanStop';
+// A clean stop older than this is caught up by walking everything: Proton Drive keeps a volume's events for a limited
+// time, and asking for ones it no longer has only ends in a TreeRefresh and the walk anyway
+const FAST_START_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+// Meta key: how many starts in a row caught up from the events (fastStart) since the last sync pass that got through
+// everything. At FAST_STARTS_BETWEEN_WALKS the next start walks everything instead, so a change the events never told
+// of is found within that many starts at most
+const FAST_STARTS = 'fastStarts';
+const FAST_STARTS_BETWEEN_WALKS = 30;
 // How stale the status's counts over all the records (files, folders, bytes, conflicts, errors, cut-short files) may be:
 // they are counted at most this often, as the tray asks for the status every 2 s and each count reads every record
 export const STATUS_STATS_MAX_AGE_MS = 5000;
@@ -468,6 +476,11 @@ export class ProtonDriveSyncEngine {
     // Everything known acted on: since a pass got through everything, or a fast start (see fastStart), nothing failed
     // (an item, a cloud change being handled). What a clean stop is recorded by (recordCleanStop)
     private consistent = false;
+    // A start after a clean stop that couldn't look up the drive's root (offline, a timeout, a 429 or 5xx), so it
+    // couldn't catch up (fastStart): the next pass on the timer catches up instead of walking everything, unless
+    // something since could have been missed by the events (see catchUpLater). Kept in memory only: the clean stop was
+    // taken from the database at start, so a crash from then on still makes the next start walk everything
+    private catchUpPending = false;
     // The move marker last found set (see holding), so that it is logged once
     private markerSeen: string | null = null;
     // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
@@ -850,9 +863,10 @@ export class ProtonDriveSyncEngine {
 
     private async startNow(options: { backgroundInitialReconcile?: boolean }): Promise<void> {
         // Taken at once: a crash from here on leaves none, and the next start walks everything
-        const cleanStop = this.stateDb.getMeta(CLEAN_STOP) !== null;
+        const cleanStop = this.recentCleanStop();
         this.stateDb.deleteMeta(CLEAN_STOP);
         this.consistent = false;
+        this.catchUpPending = false;
         this.resumeIfPauseEnded();
         this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
         const settings = this.stateDb.getSettings();
@@ -917,10 +931,14 @@ export class ProtonDriveSyncEngine {
             if (cleanStop && root !== null && (await this.fastStart(root))) {
                 return;
             }
+            if (cleanStop && root === null) {
+                this.logger.info('Proton Drive did not answer at start: the sync catches up from where it stopped once it does');
+                this.catchUpPending = true;
+            }
             if (options.backgroundInitialReconcile) {
-                void this.reconcileNow();
+                void this.reconcileNow({ mayCatchUp: true });
             } else {
-                await this.reconcileNow();
+                await this.reconcileNow({ mayCatchUp: true });
             }
         } else {
             this.state = 'paused';
@@ -937,6 +955,11 @@ export class ProtonDriveSyncEngine {
     // as ever. Whether it caught up (false: the caller walks everything).
     private async fastStart(root: NodeEntity): Promise<boolean> {
         const scope = (root as { treeEventScopeId?: string }).treeEventScopeId;
+        const fastStarts = Number(this.stateDb.getMeta(FAST_STARTS) ?? 0);
+        if (!(fastStarts < FAST_STARTS_BETWEEN_WALKS)) {
+            this.logger.info(`${FAST_STARTS_BETWEEN_WALKS} starts in a row caught up from Proton Drive's events: this one walks everything`);
+            return false;
+        }
         if (
             !scope ||
             readDriveLayout(this.stateDb) !== 'plain' ||
@@ -953,6 +976,7 @@ export class ProtonDriveSyncEngine {
         }
         await this.eventsManager.subscribeDriveScope(scope);
         this.index.setRoot(root.uid);
+        this.stateDb.setMeta(FAST_STARTS, String(fastStarts + 1));
         this.consistent = true;
         this.state = 'idle';
         this.logger.info(`Started from where it stopped: ${changed.length} file(s) changed here meanwhile`);
@@ -1009,6 +1033,60 @@ export class ProtonDriveSyncEngine {
         return (await walk('')) ? changed : null;
     }
 
+    // A clean stop recorded (recordCleanStop) less than FAST_START_MAX_AGE_MS ago. One older, or whose time can't be
+    // read, is no clean stop: the start walks everything
+    private recentCleanStop(): boolean {
+        const recorded = this.stateDb.getMeta(CLEAN_STOP);
+        if (recorded === null) {
+            return false;
+        }
+        const age = Date.now() - Number(recorded);
+        if (!(age >= 0 && age < FAST_START_MAX_AGE_MS)) {
+            this.logger.info('Stopped too long ago to catch up from Proton Drive\'s events: this start walks everything');
+            return false;
+        }
+        return true;
+    }
+
+    // The pass on the timer after a start that couldn't catch up as Proton Drive didn't answer (catchUpPending): catches
+    // up now (fastStart) when nothing since the start could have been missed by the events, as if the start had done it
+    // and the engine had run since. Anything else since the start takes the catch-up away (a cloud change dropped or
+    // failed, a pass asked for for another reason, an availability change, a conflict resolved, a put-back), and so does
+    // anything still under way or failing here. Whether it caught up (false: the caller walks everything). Still not
+    // answering: tried again at the next pass on the timer.
+    private async catchUpLater(): Promise<boolean> {
+        if (
+            this.failingItems.size > 0 ||
+            this.quickAfterPass.size > 0 ||
+            this.localQueue.size > 0 ||
+            this.runningLooks.size > 0 ||
+            this.hydrations.size > 0 ||
+            this.replayRun !== null
+        ) {
+            this.catchUpPending = false;
+            return false;
+        }
+        const generation = this.accountGeneration;
+        const root = await this.getRootFolder().catch(() => null);
+        if (generation !== this.accountGeneration) {
+            this.catchUpPending = false;
+            return false;
+        }
+        if (root === null || !this.catchUpPending) {
+            return false; // Still not answering (kept for the next pass), or taken away while it looked
+        }
+        this.catchUpPending = false;
+        if (!this.recordsAreOf(root.uid)) {
+            return false; // The pass says so
+        }
+        this.accountVerified = true;
+        if (!(await this.fastStart(root))) {
+            return false;
+        }
+        this.lastError = null;
+        return true;
+    }
+
     // At a shutdown, once the engine is stopped and the uploads under way are done (waitForRunningLooks): records a
     // clean stop when nothing is half done (no pass, change, look, download or drive change running, nothing failing,
     // everything known acted on), so the next start catches up without walking everything (fastStart). Whether it did.
@@ -1027,6 +1105,7 @@ export class ProtonDriveSyncEngine {
 
     async stop(): Promise<void> {
         this.stopped = true;
+        this.catchUpPending = false;
         this.saveDeletionsHoldNow(); // the held paths that joined lately, before anything else can close the database
         this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
         this.watcher.stop();
@@ -1891,7 +1970,12 @@ export class ProtonDriveSyncEngine {
         }
     }
 
-    async reconcileNow(): Promise<void> {
+    // mayCatchUp: the pass of the start or of the timer, which may catch up from the events instead (see catchUpLater);
+    // a pass asked for by anything else walks everything
+    async reconcileNow(opts: { mayCatchUp?: boolean } = {}): Promise<void> {
+        if (!opts.mayCatchUp) {
+            this.catchUpPending = false;
+        }
         if (this.holding()) {
             return; // The pass after the move, at start(), looks at everything
         }
@@ -1916,6 +2000,26 @@ export class ProtonDriveSyncEngine {
         // item it touches failed: then the next pass does)
         const confirmation = this.missingConfirmed;
         let keepConfirmation = false;
+
+        if (this.catchUpPending && confirmation === null) {
+            this.reconcileRunning = true;
+            let caughtUp = false;
+            try {
+                caughtUp = await this.catchUpLater();
+            } finally {
+                this.reconcileRunning = false;
+            }
+            if (caughtUp) {
+                if (this.reconcileQueued) {
+                    this.reconcileQueued = false;
+                    void this.reconcileNow();
+                }
+                return;
+            }
+            if (this.stopped || this.stateDb.getSettings().paused) {
+                return;
+            }
+        }
 
         this.reconcileRunning = true;
         this.state = 'syncing';
@@ -1987,6 +2091,9 @@ export class ProtonDriveSyncEngine {
 
             this.lastSyncAt = Date.now();
             this.consistent = failed.length === 0;
+            if (failed.length === 0) {
+                this.stateDb.deleteMeta(FAST_STARTS); // Walked everything: the count starts again
+            }
             if (failed.length > 0) {
                 // Everything else synced; these are tried again at the next pass
                 const first = failed[0]!;
@@ -2070,6 +2177,7 @@ export class ProtonDriveSyncEngine {
                 });
             } catch (error: unknown) {
                 this.consistent = false;
+                this.catchUpPending = false;
                 this.logger.warn(`Could not sync a change in Proton Drive after a pass; the next full sync picks it up: ${error}`);
             }
         }
@@ -2776,6 +2884,7 @@ export class ProtonDriveSyncEngine {
         conflictId: number,
         choice: 'keep-both' | 'keep-local' | 'keep-remote',
     ): Promise<ConflictRecord> {
+        this.catchUpPending = false; // What it does is left to a walk, not to a catch-up from the events
         if (this.holding()) {
             throw new Error(BUSY_MOVING);
         }
@@ -4144,19 +4253,25 @@ export class ProtonDriveSyncEngine {
     }
 
     private async handleRemoteDriveEvent(event: DriveEvent): Promise<void> {
+        // Not acted on here, and its event id is kept already: only a walk sees it now, never a catch-up from the events
+        // (catchUpPending). One acted on is what a catch-up would do
         if (this.holding()) {
+            this.catchUpPending = false;
             return; // The pass after the move, at start(), catches up
         }
         if (!(await this.verifyAccount())) {
+            this.catchUpPending = false;
             return; // The account not checked to be the records' (#35): the pass, which checks it, catches up
         }
         if (this.filesGone()) {
+            this.catchUpPending = false;
             return; // The pass once the files are back catches up
         }
         try {
             await this.tracked(() => this.handleRemoteDriveEventNow(event));
         } catch (error: unknown) {
             this.consistent = false; // Its event id is kept already: only a pass picks this change up now
+            this.catchUpPending = false;
             throw error;
         }
     }
@@ -5192,6 +5307,7 @@ export class ProtonDriveSyncEngine {
     // (moved now, its writer would go on writing the copy), and while the files move or the account isn't checked. A
     // path that isn't held is skipped.
     async putBackCutShort(paths: string[]): Promise<void> {
+        this.catchUpPending = false; // What it does is left to a walk, not to a catch-up from the events
         this.refuseWhileHeld();
         this.refuseWhileFilesGone();
         const held: string[] = [];
@@ -8546,6 +8662,7 @@ export class ProtonDriveSyncEngine {
         action: AvailabilityAction,
         opts: { keepPinned?: boolean } = {},
     ): Promise<AvailabilityResult> {
+        this.catchUpPending = false; // What it does is left to a walk, not to a catch-up from the events
         if (this.holding()) {
             throw new Error(BUSY_MOVING);
         }
@@ -9704,6 +9821,7 @@ export class ProtonDriveSyncEngine {
     // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
     private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
         this.consistent = false;
+        this.catchUpPending = false;
         if (isTransient(error) && !permanentRefusal(error) && !unmappedApiCode(error)) {
             throw error;
         }
