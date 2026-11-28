@@ -309,7 +309,7 @@ index a8e67bf..b3afa9d 100644
          if (this.provider.canListenForEvents()) {
              await this.subscribeCoreEvents();
 diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
-index 0c49aac..75e76cf 100644
+index 0c49aac..5222c33 100644
 --- a/src/sync/syncEngine.ts
 +++ b/src/sync/syncEngine.ts
 @@ -103,6 +103,9 @@ const MAX_REPLAY_BACKOFF_MS = 60 * 60_000;
@@ -1099,7 +1099,32 @@ index 0c49aac..75e76cf 100644
          const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
          for (const entry of localEntries) {
              const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-@@ -8548,10 +9085,13 @@ export class ProtonDriveSyncEngine {
+@@ -8489,19 +9026,15 @@ export class ProtonDriveSyncEngine {
+             }
+         }
+ 
+-        // Direct children previously tracked in DB under this prefix
+-        const allDbItems = this.stateDb.getAllItems();
++        // Direct children previously tracked in DB under this prefix (only those: reading every record for each folder
++        // made a pass over many folders slower with every record)
+         const dbChildByName = new Map<string, SyncedItemRecord>();
+-        for (const item of allDbItems) {
++        for (const item of this.stateDb.getChildItems(prefix)) {
+             if (relPathProblem(item.localRelPath) !== null) {
+                 continue; // Never acted on (#536): dropped at the start of the pass
+             }
+-            const itemDir = path.posix.dirname(item.localRelPath);
+-            const expectedDir = prefix || '.';
+-            if (itemDir === expectedDir) {
+-                if (!matchesIgnorePatterns(item.localRelPath, freshSettings.ignorePatterns)) {
+-                    dbChildByName.set(path.posix.basename(item.localRelPath), item);
+-                }
++            if (!matchesIgnorePatterns(item.localRelPath, freshSettings.ignorePatterns)) {
++                dbChildByName.set(path.posix.basename(item.localRelPath), item);
+             }
+         }
+ 
+@@ -8548,10 +9081,13 @@ export class ProtonDriveSyncEngine {
          }
  
          const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
@@ -1113,7 +1138,7 @@ index 0c49aac..75e76cf 100644
                  return;
              }
              const relPath = prefix ? `${prefix}/${name}` : name;
-@@ -8580,6 +9120,23 @@ export class ProtonDriveSyncEngine {
+@@ -8580,6 +9116,23 @@ export class ProtonDriveSyncEngine {
              const localChild = localChildByName.get(name);
              const dbRecord = dbChildByName.get(name);
  
@@ -1137,7 +1162,7 @@ index 0c49aac..75e76cf 100644
              try {
                  await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
              } catch (error: unknown) {
-@@ -8606,6 +9163,8 @@ export class ProtonDriveSyncEngine {
+@@ -8606,6 +9159,8 @@ export class ProtonDriveSyncEngine {
              }
          }
  
@@ -1146,7 +1171,7 @@ index 0c49aac..75e76cf 100644
          for (const sub of subFoldersToRecurse) {
              const nextSettings = this.stateDb.getSettings();
              if (nextSettings.paused) {
-@@ -8621,7 +9180,16 @@ export class ProtonDriveSyncEngine {
+@@ -8621,7 +9176,16 @@ export class ProtonDriveSyncEngine {
                  continue;
              }
              try {
@@ -1164,7 +1189,7 @@ index 0c49aac..75e76cf 100644
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
-@@ -8640,6 +9208,7 @@ export class ProtonDriveSyncEngine {
+@@ -8640,6 +9204,7 @@ export class ProtonDriveSyncEngine {
      // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
      // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
      private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
@@ -1173,7 +1198,7 @@ index 0c49aac..75e76cf 100644
              throw error;
          }
 diff --git a/src/sync/syncStateDb.ts b/src/sync/syncStateDb.ts
-index 1b22400..839faa6 100644
+index 1b22400..e65e22e 100644
 --- a/src/sync/syncStateDb.ts
 +++ b/src/sync/syncStateDb.ts
 @@ -351,7 +351,7 @@ export class SyncStateDatabase {
@@ -1185,6 +1210,30 @@ index 1b22400..839faa6 100644
              paused: map.get('paused') === 'true',
              pausedUntil: storedTime(map.get('pausedUntil')),
              ignorePatterns,
+@@ -500,6 +500,23 @@ export class SyncStateDatabase {
+         return row.n;
+     }
+ 
++    // The records of a folder itself (not the folder's, nothing deeper), sorted by path: a range of the primary key, so a
++    // pass going into each folder doesn't read every record for each one. '' is the top of the drive.
++    getChildItems(folderRelPath: string): SyncedItemRecord[] {
++        if (folderRelPath === '') {
++            return this.db
++                .query("SELECT * FROM synced_items WHERE instr(localRelPath, '/') = 0 ORDER BY localRelPath ASC")
++                .all() as SyncedItemRecord[];
++        }
++        const { $lo, $hi } = selfOrDescendant(folderRelPath);
++        return this.db
++            .query(
++                `SELECT * FROM synced_items WHERE localRelPath >= $lo AND localRelPath < $hi
++                 AND instr(substr(localRelPath, length($lo) + 1), '/') = 0 ORDER BY localRelPath ASC`,
++            )
++            .all({ $lo, $hi }) as SyncedItemRecord[];
++    }
++
+     // The record at a path and every record under it.
+     getItemsUnder(localRelPath: string): SyncedItemRecord[] {
+         return this.db
 diff --git a/tests/controlServer.test.ts b/tests/controlServer.test.ts
 index da0426d..0dbf63c 100644
 --- a/tests/controlServer.test.ts
@@ -1380,7 +1429,7 @@ index 0000000..e7cd680
 +    });
 +});
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
-index 97504d0..dfaa74e 100644
+index 97504d0..14a9eb0 100644
 --- a/tests/syncEngine.test.ts
 +++ b/tests/syncEngine.test.ts
 @@ -1037,7 +1037,16 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
@@ -1401,7 +1450,7 @@ index 97504d0..dfaa74e 100644
              test(`a ${type} event forces a crawl of online-only folders`, async () => {
                  const { engine, add, log, listings, fire } = setup();
                  add('Other/x.txt', 'x');
-@@ -1087,8 +1096,365 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1087,8 +1096,387 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
              });
  
              expect(engine.remoteIndex.getByPath('Other/Deep/new.txt')).not.toBeNull();
@@ -1553,6 +1602,28 @@ index 97504d0..dfaa74e 100644
 +    });
 +
 +    // A change in Proton Drive to one item is synced on its own, not by a pass over everything (see syncOneRemoteChange)
++    test('a pass reads only the records of each folder it goes into, never all of them for each folder', async () => {
++        // Unhiding a folder of old projects (thousands of folders, every .git's): reading every record for each
++        // folder made the pass slower with every file it brought down, and the daemon too busy to answer the app
++        const drive = makeMockDrive();
++        const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
++        for (let i = 0; i < 30; i++) {
++            drive.add(`Projects/p${i}/src/deep/x${i}`, `${i}`);
++        }
++        engine.availability.setPin(drive.root.uid, 'pinned', false);
++        try {
++            await engine.start();
++            expect(await readFile(path.join(stateDb.getSettings().syncDir, 'Projects/p29/src/deep/x29'), 'utf8')).toBe('29');
++            const getAllItems = spyOn(stateDb, 'getAllItems');
++            await engine.reconcileNow();
++            // 91 folders: a handful of reads of every record for the whole pass, not one per folder
++            expect(getAllItems.mock.calls.length).toBeLessThan(10);
++            getAllItems.mockRestore();
++        } finally {
++            await engine.stop();
++        }
++    });
++
 +    describe('a change in Proton Drive syncs just that item', () => {
 +        const engines: ProtonDriveSyncEngine[] = [];
 +        afterEach(async () => {
@@ -1769,7 +1840,7 @@ index 97504d0..dfaa74e 100644
          });
      });
  
-@@ -1100,12 +1466,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1100,12 +1488,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          afterEach(async () => {
              while (engines.length) await engines.pop()!.stop();
          });
@@ -1784,7 +1855,7 @@ index 97504d0..dfaa74e 100644
              });
              engines.push(engine);
              // What the engine asks of Proton Drive and writes to the index, in order, each node named by the path it was
-@@ -1414,6 +1781,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1414,6 +1803,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
              expect(d.journal()).toEqual([]);
          });
  
@@ -1815,7 +1886,7 @@ index 97504d0..dfaa74e 100644
          test('a folder renamed through the drive while its own listing is on its way is recorded at its new path, with what is in it', async () => {
              const d = setup();
              d.add('A/a.txt', 'a');
-@@ -17525,6 +17916,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17525,6 +17938,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          });
      });
  
@@ -2179,7 +2250,7 @@ index 97504d0..dfaa74e 100644
      describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
          const pinning = async () => {
              stateDb.setMeta('driveLayout', 'virtual');
-@@ -17533,6 +18281,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17533,6 +18303,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                  backingDir: path.join(tempDir, 'files'),
                  moveToDesktopTrash: async () => false,
                  settle: { quietMs: 0 },
@@ -2187,6 +2258,28 @@ index 97504d0..dfaa74e 100644
              });
              d.add('Kept.txt', 'kept');
              d.add('Big/a.bin', 'a');
+diff --git a/tests/syncStateDb.test.ts b/tests/syncStateDb.test.ts
+index 79c1f82..99227c4 100644
+--- a/tests/syncStateDb.test.ts
++++ b/tests/syncStateDb.test.ts
+@@ -51,6 +51,17 @@ describe('SyncStateDatabase paths', () => {
+         expect(paths()).toEqual([...kept].sort());
+     });
+ 
++    test('getChildItems is the records of a folder itself, sorted: not the folder, nothing deeper, nothing named alike', () => {
++        for (const p of ['Photos', 'Photos/a.jpg', 'Photos/2025', 'Photos/2025/d.jpg', 'Photos0/x.jpg', 'Photos.txt', 'Photosynth/c', 'top.txt']) {
++            stateDb.upsertItem(record(p));
++        }
++        const childPaths = (folder: string) => stateDb.getChildItems(folder).map((i) => i.localRelPath);
++        expect(childPaths('Photos')).toEqual(['Photos/2025', 'Photos/a.jpg']);
++        expect(childPaths('Photos/2025')).toEqual(['Photos/2025/d.jpg']);
++        expect(childPaths('')).toEqual(['Photos', 'Photos.txt', 'top.txt']);
++        expect(childPaths('Nowhere')).toEqual([]);
++    });
++
+     test('hasItemsUnder matches the same way', () => {
+         stateDb.upsertItem(record('photos/b.jpg'));
+         stateDb.upsertItem(record('my-docs/y'));
 diff --git a/vendor/sdk/client/js/src/internal/events/eventManager.ts b/vendor/sdk/client/js/src/internal/events/eventManager.ts
 index 5e54ff8..a8f5d18 100644
 --- a/vendor/sdk/client/js/src/internal/events/eventManager.ts

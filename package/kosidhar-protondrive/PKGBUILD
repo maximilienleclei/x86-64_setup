@@ -14,7 +14,7 @@
 
 pkgname=kosidhar-protondrive
 pkgver=0.1.3
-pkgrel=12
+pkgrel=13
 pkgdesc="Proton Drive two-way sync to a plain folder, without the FUSE virtual drive"
 arch=('x86_64')
 url="https://github.com/kosidhar/proton-drive"
@@ -28,10 +28,10 @@ makedepends=('bun')
 options=('!strip' '!debug')
 source=("https://github.com/kosidhar/proton-drive/releases/download/v$pkgver/$pkgname-$pkgver-linux-$CARCH.tar.gz"
         "proton-drive-$pkgver.tar.gz::https://github.com/kosidhar/proton-drive/archive/refs/tags/v$pkgver.tar.gz"
-        "parallel-new-downloads.patch") # 6 new files of a folder at once; listings fetched ahead, 16 at a time; a full pass every 30 min; after a clean stop, a start catches up without one; a remote change synced on its own, polled every 10 s; peer pings; GET /remote/size; why a remote change needs nothing, logged
+        "parallel-new-downloads.patch") # 6 new files of a folder at once; listings fetched ahead, 16 at a time; a full pass every 30 min; after a clean stop, a start catches up without one; a remote change synced on its own, polled every 10 s; peer pings; GET /remote/size; why a remote change needs nothing, logged; a pass reads only each folder's own records
 sha256sums=('228fb2faf0165e51a2361682278ade638f511ec5c629ec90b8c37bb34a676939'
             'd7a10a612465b500259b15c62b4584ebef902b8ea35ae2d681dcb2c45bd997ba'
-            '360f9e6480f4ff22276f69049c68b39f41fefe252c1cf38a436cfc2a564cc47d')
+            '47962d96fd2beda6463c2bde7a9adf9c5d30ea426abc374e46487526a5318c6c')
 
 prepare() {
   cd "proton-drive-$pkgver"
