@@ -9,7 +9,6 @@ from util.testing import fake_build
 
 wrapper_step = importlib.import_module("step.na_setup_app_wrappers")
 app_data = importlib.import_module("step.ne_setup_app_data")
-dropbox = importlib.import_module("step.nd_setup_dropbox")
 cleanup = importlib.import_module("step.nf_cleanup_app_files")
 dot_desktop = importlib.import_module("util.dot_desktop")
 
@@ -118,7 +117,7 @@ class AppSetupPathTests(unittest.TestCase):
             for filename in package_entries:
                 self.assertFalse((applications_dir / filename).exists())
 
-    def test_emulator_homes_do_not_use_the_dropbox_game_tree(self) -> None:
+    def test_emulator_homes_do_not_use_the_old_game_tree(self) -> None:
         files = [
             self.project_root / "app/Emulator.sh",
             self.project_root / "app/RetroArch.sh",
@@ -158,7 +157,7 @@ class AppSetupPathTests(unittest.TestCase):
                     app_data.setup_retroarch("max")
 
     def test_retroarch_links_saves_and_states_without_touching_the_mount(self) -> None:
-        for old in (None, "/home/max/cloud/Dropbox/consume/play/digital/self/RetroArch"):
+        for old in (None, "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"):
             with self.subTest(old=old), fake_build() as build:
                 local = build.home() / "app/RetroArch/.config/retroarch"
                 local.mkdir(parents=True)
@@ -197,12 +196,9 @@ class AppSetupPathTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 app_data.setup_retroarch("max")
 
-    def test_qbittorrent_state_link_moves_from_dropbox_to_proton_drive(self) -> None:
+    def test_qbittorrent_state_links_into_proton_drive(self) -> None:
         with fake_build() as build:
             link = build.home() / "app/qBittorrent/.local/share/qBittorrent/BT_backup"
-            link.parent.mkdir(parents=True)
-            # The relative link older builds made.
-            link.symlink_to("../../../../../cloud/Dropbox/consume/qBittorrent/desktop")
 
             app_data.setup_qbittorrent("max", "desktop")
 
@@ -288,39 +284,6 @@ class AppSetupPathTests(unittest.TestCase):
                 "/home/max/app/Signal/.config/kdeglobals "
                 "/home/max/app/Steam/.config/kdeglobals "
                 "/home/max/app/WeChat/.config/kdeglobals"
-            )
-
-    def test_dropbox_state_is_native_and_has_no_home_aliases(self) -> None:
-        with fake_build() as build:
-            home = build.home("max")
-            dropbox_home = home / "app/Dropbox"
-            dropbox_home.mkdir(parents=True)
-            for state_dir in (".dropbox", ".dropbox-dist"):
-                (home / state_dir).mkdir()
-                (home / state_dir / "marker").write_text(state_dir)
-                (dropbox_home / state_dir).mkdir()
-
-            stale_link = home / ".dropbox-dist-old-j0btujkg"
-            stale_link.symlink_to("app/Dropbox/.dropbox-dist")
-            update_tmp = home / ".dropbox-dist-tmp-example"
-            update_tmp.mkdir()
-            (update_tmp / "marker").write_text("tmp")
-
-            dropbox._setup_dropbox_state_paths("max")
-
-            for state_dir in (".dropbox", ".dropbox-dist"):
-                state_path = home / state_dir
-                app_state_path = dropbox_home / state_dir
-                self.assertTrue(app_state_path.is_dir())
-                self.assertFalse(state_path.exists())
-                self.assertFalse(state_path.is_symlink())
-                self.assertEqual((app_state_path / "marker").read_text(), state_dir)
-
-            self.assertFalse(stale_link.exists())
-            self.assertFalse(stale_link.is_symlink())
-            self.assertFalse(update_tmp.exists())
-            self.assertEqual(
-                (dropbox_home / update_tmp.name / "marker").read_text(), "tmp"
             )
 
 

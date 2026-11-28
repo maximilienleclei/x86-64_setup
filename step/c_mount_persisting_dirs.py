@@ -5,9 +5,6 @@ from util.shell import run_cmd, write_file, build_path, BUILD_ROOT
 
 logger = logging.getLogger(__name__)
 
-_DROPBOX_STATE_DIRS = (".dropbox", ".dropbox-dist")
-
-
 def c_mount_persisting_dirs(
     persisting_dirs: list[str],
     username: str,
@@ -18,7 +15,6 @@ def c_mount_persisting_dirs(
     This runs BEFORE d_setup_os_core so pacman cache is available during pacstrap.
     """
     _migrate_persistent_home(legacy_username, username)
-    _migrate_legacy_dropbox_state(persisting_dirs, username)
     _mkdir_bind_persistence_dirs(persisting_dirs, username)
     _generate_persist_mount_script(persisting_dirs, username)
 
@@ -51,38 +47,6 @@ def _expand_path(dir_path: str, username: str) -> str:
     elif not dir_path.startswith("/"):
         return f"/home/{username}/{dir_path}"
     return dir_path
-
-
-def _migrate_legacy_dropbox_state(
-    persisting_dirs: list[str], username: str
-) -> None:
-    """Move Dropbox state from home dot-directories into its app home."""
-    configured_paths = {
-        _expand_path(dir_path, username).rstrip("/")
-        for dir_path in persisting_dirs
-    }
-    app_path = f"/home/{username}/app"
-    dropbox_app_path = f"{app_path}/Dropbox"
-    if app_path not in configured_paths and dropbox_app_path not in configured_paths:
-        return
-
-    persistent_home = BUILD_ROOT / "persist/home" / username
-    dropbox_home = persistent_home / "app/Dropbox"
-
-    for state_dir in _DROPBOX_STATE_DIRS:
-        legacy_path = persistent_home / state_dir
-        new_path = dropbox_home / state_dir
-        if not legacy_path.exists() and not legacy_path.is_symlink():
-            continue
-        if new_path.exists() or new_path.is_symlink():
-            raise RuntimeError(
-                "Cannot migrate Dropbox state: both "
-                f"{legacy_path} and {new_path} exist"
-            )
-
-        new_path.parent.mkdir(parents=True, exist_ok=True)
-        legacy_path.rename(new_path)
-        logger.info("Migrated Dropbox state %s to %s", legacy_path, new_path)
 
 
 def _mkdir_bind_persistence_dirs(persisting_dirs: list[str], username: str) -> None:

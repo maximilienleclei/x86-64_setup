@@ -287,7 +287,6 @@ class SessionBusRuleTests(unittest.TestCase):
     UNFILTERED = {
         "FortiClient.sh": "its pkexec bridge starts transient systemd units",
         "VSCodium.sh": "an editor with the real home directory and a terminal",
-        "Dropbox.sh": "not a security sandbox: it only relocates Dropbox's state",
     }
 
     def _texts(self) -> dict[str, str]:

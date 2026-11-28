@@ -149,17 +149,6 @@ BRAVE_WEB_APPS = (
         "https://www.reddit.com/",
     ),
     BraveWebApp(
-        "dropbox",
-        "Dropbox",
-        "Access files and collaborate in Dropbox",
-        "https://www.dropbox.com/home",
-        icon_url=(
-            "https://play-lh.googleusercontent.com/"
-            "A8rNctsbRVnv05n6gwR74kN68SuSaBW-B9NTdCrq62snoMxMnedV2PGZaatv-sPS9ygdVvXUomyRfGWa8Xul1Q=s0"
-        ),
-        icon_revision=2,
-    ),
-    BraveWebApp(
         "tailscale",
         "Tailscale",
         "Manage devices and access controls in Tailscale",

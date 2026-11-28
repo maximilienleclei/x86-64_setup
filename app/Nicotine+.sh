@@ -31,10 +31,6 @@ sandbox_require_proton_drive "Nicotine+"
 mkdir -p "$synced_state/config" "$synced_state/data" \
     "$nicotine_home/downloads" "$nicotine_home/incomplete" "$nicotine_home/received"
 for state in .config/nicotine .local/share/nicotine; do
-    # A link into ~/cloud/Dropbox, from an earlier version of this setup.
-    if [ -L "$nicotine_home/$state" ]; then
-        rm "$nicotine_home/$state"
-    fi
     mkdir -p "$nicotine_home/$state"
 done
 if [ ! -e "$synced_state/config/config" ]; then

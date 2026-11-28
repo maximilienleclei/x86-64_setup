@@ -4,7 +4,7 @@ default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
 # Proton Drive is a plain folder: what it holds is downloaded, except these (Proton
-# Drive paths), left out as Dropbox's selective sync left them out
+# Drive paths), left out as a selective sync leaves them out
 # (config/proton_drive/proton_drive_ready.py). The game library is more than any
 # disk: each game is left out ("/*/*": the folders two levels below), and Digital
 # Play Interface brings them back one by one. The videos stay online too, on every
@@ -46,7 +46,7 @@ persisting_dirs = [
     "~/Downloads",
     "~/cloud",
     "~/consume#play#digital#content#19851120 Windows",
-    "~/app", # Persistent application homes, including Dropbox state
+    "~/app", # Persistent application homes
     "~/mnt",
 ]
 
@@ -81,7 +81,6 @@ extra = [
     "zenity", # Host-side approval for Pi web requests
     "curl", # Native Claude Code and Codex installers
     "dolphin",
-    "dropbox", # Dropbox desktop client (AUR)
     "efibootmgr", # Without: can't manage UEFI boot entries, bootloader setup fails
     "emacs",
     # gnome-keyring may remain a transitive Proton/QtKeychain dependency; KWallet is the active provider
@@ -90,7 +89,7 @@ extra = [
     "iptables-nft", # Without: no firewall (fine on home network)
     "android-tools", # adb, used by scrcpy
     "kdeplasma-addons", # Weather Report widget
-    "libappindicator", # Dropbox/FortiClient tray integration under KDE Plasma
+    "libappindicator", # FortiClient tray integration under KDE Plasma
     "kate",
     "konsole",
     "kwalletmanager", # KWallet administration GUI
@@ -99,7 +98,6 @@ extra = [
     "nextcloud-client",
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",
-    "perl-file-mimeinfo", # Dropbox file-manager integration
     "kosidhar-protondrive", # Pinned: package/kosidhar-protondrive
     "pipewire-alsa", # Without: Wine/ALSA apps bypass PipeWire, no game audio
     "plasma-meta", # Without: no desktop environment (no GUI)
@@ -126,7 +124,7 @@ extra = [
     "unzip",
     "vscodium-bin",
     "wechat-bin", # Tencent WeChat official Linux binary (AUR)
-    "xdg-utils", # Dropbox links and file-manager integration
+    "xdg-utils", # xdg-open: links and files opened in their default app
     "wl-clipboard", # Pi clipboard access on Wayland (wl-copy / wl-paste)
     "xclip", # Pi clipboard access on X11
     "xdg-dbus-proxy", # Without: sandboxed/Flatpak apps may fail to launch or lose functionality

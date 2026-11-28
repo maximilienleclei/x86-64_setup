@@ -7,7 +7,7 @@ from pathlib import Path
 
 class PythonRuntimeTests(unittest.TestCase):
     project_root = Path(__file__).parents[1]
-    dropbox_root = Path("/home/max/cloud/Proton Drive")
+    synced_root = Path("/home/max/cloud/Proton Drive")
 
     def test_bashrc_sets_runtime_paths_before_noninteractive_return(self) -> None:
         bashrc = (self.project_root / "home_file/all/.bashrc").read_text()
@@ -23,13 +23,13 @@ class PythonRuntimeTests(unittest.TestCase):
         ):
             self.assertLess(bashrc.index(setting), noninteractive_guard)
 
-    def test_build_entrypoint_replaces_dropbox_runtime_paths(self) -> None:
+    def test_build_entrypoint_replaces_synced_folder_runtime_paths(self) -> None:
         environment = os.environ.copy()
         environment.update(
             {
-                "PYTHONPYCACHEPREFIX": str(self.dropbox_root / ".cache/python"),
-                "XDG_CACHE_HOME": str(self.dropbox_root / ".cache"),
-                "TMPDIR": str(self.dropbox_root / "temp"),
+                "PYTHONPYCACHEPREFIX": str(self.synced_root / ".cache/python"),
+                "XDG_CACHE_HOME": str(self.synced_root / ".cache"),
+                "TMPDIR": str(self.synced_root / "temp"),
             }
         )
         # Python applies PYTHONPYCACHEPREFIX before the entrypoint can run.
@@ -58,15 +58,15 @@ class PythonRuntimeTests(unittest.TestCase):
         paths = [Path(line) for line in result.stdout.splitlines()]
         self.assertEqual(len(paths), 3)
         for path in paths:
-            self.assertFalse(path.resolve().is_relative_to(self.dropbox_root))
+            self.assertFalse(path.resolve().is_relative_to(self.synced_root))
 
     def test_sync_entrypoint_configures_runtime_before_project_imports(self) -> None:
         environment = os.environ.copy()
         environment.update(
             {
-                "PYTHONPYCACHEPREFIX": str(self.dropbox_root / ".cache/python"),
-                "XDG_CACHE_HOME": str(self.dropbox_root / ".cache"),
-                "TMPDIR": str(self.dropbox_root / "temp"),
+                "PYTHONPYCACHEPREFIX": str(self.synced_root / ".cache/python"),
+                "XDG_CACHE_HOME": str(self.synced_root / ".cache"),
+                "TMPDIR": str(self.synced_root / "temp"),
             }
         )
         environment["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -92,7 +92,7 @@ class PythonRuntimeTests(unittest.TestCase):
         paths = [Path(line) for line in result.stdout.splitlines()]
         self.assertEqual(len(paths), 3)
         for path in paths:
-            self.assertFalse(path.resolve().is_relative_to(self.dropbox_root))
+            self.assertFalse(path.resolve().is_relative_to(self.synced_root))
 
     def test_live_installer_uses_external_runtime_locations(self) -> None:
         live_installer = (
@@ -104,7 +104,6 @@ class PythonRuntimeTests(unittest.TestCase):
             live_installer,
         )
         self.assertIn('log_dir="$payload_dir/logs"', live_installer)
-        self.assertNotIn("path_is_inside_dropbox", live_installer)
 
 
 if __name__ == "__main__":

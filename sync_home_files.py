@@ -6,14 +6,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-_DROPBOX_ROOT = Path("/home/max/cloud/Proton Drive").resolve()
+_SYNCED_ROOT = Path("/home/max/cloud/Proton Drive").resolve()
 _USER_RUNTIME_ROOT = Path("/home/max/.cache")
 _ROOT_RUNTIME_ROOT = Path("/var/tmp/x86-64-setup")
 
 
-def _is_inside_dropbox(path: Path) -> bool:
+def _is_inside_synced_folder(path: Path) -> bool:
     try:
-        return path.expanduser().resolve().is_relative_to(_DROPBOX_ROOT)
+        return path.expanduser().resolve().is_relative_to(_SYNCED_ROOT)
     except (OSError, RuntimeError, ValueError):
         return False
 
@@ -23,7 +23,7 @@ def _configure_python_runtime() -> None:
 
     build.py and sync_home_files.py each carry a copy of this block on
     purpose: it must run before the first project import, otherwise that
-    import would already write bytecode into the Dropbox-synced checkout.
+    import would already write bytecode into the Proton Drive-synced checkout.
     Keep the two copies identical.
     """
     runtime_root = (
@@ -31,17 +31,17 @@ def _configure_python_runtime() -> None:
     )
 
     pycache_prefix = os.environ.get("PYTHONPYCACHEPREFIX")
-    if not pycache_prefix or _is_inside_dropbox(Path(pycache_prefix)):
+    if not pycache_prefix or _is_inside_synced_folder(Path(pycache_prefix)):
         pycache_prefix = str(runtime_root / "python")
     os.environ["PYTHONPYCACHEPREFIX"] = pycache_prefix
     sys.pycache_prefix = pycache_prefix
 
     cache_home = os.environ.get("XDG_CACHE_HOME")
-    if not cache_home or _is_inside_dropbox(Path(cache_home)):
+    if not cache_home or _is_inside_synced_folder(Path(cache_home)):
         os.environ["XDG_CACHE_HOME"] = str(runtime_root)
 
     temp_dir = os.environ.get("TMPDIR")
-    if not temp_dir or _is_inside_dropbox(Path(temp_dir)):
+    if not temp_dir or _is_inside_synced_folder(Path(temp_dir)):
         os.environ["TMPDIR"] = "/tmp"
 
 

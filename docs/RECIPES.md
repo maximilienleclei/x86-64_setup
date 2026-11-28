@@ -306,8 +306,8 @@ Links and files that an app opens go through the desktop portal:
 `kde-open` inside the sandbox.
 
 Not filtered, on purpose: FortiClient (its pkexec bridge starts transient
-systemd units), VSCodium (it has the real home directory and a terminal) and
-Dropbox (its wrapper only relocates state). The **system** bus is passed
+systemd units) and VSCodium (it has the real home directory and a terminal).
+The **system** bus is passed
 through unchanged where a launcher binds it; polkit guards it.
 
 ## Remove an app

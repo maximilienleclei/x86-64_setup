@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 import step.na_setup_app_wrappers as wrappers
 import step.nb_setup_app_services as services
 import step.nc_setup_brave as brave
-import step.nd_setup_dropbox as dropbox
 import step.ne_setup_app_data as app_data
 import step.nf_cleanup_app_files as cleanup
 from util.shell import HostName
@@ -45,9 +44,6 @@ def n_setup_apps(
     app_data.install_vscodium_extensions(username)
     app_data.setup_apollo(username)
     app_data.setup_ludusavi(username)
-    dropbox.nd_setup_dropbox(username)
-    if hostname in ("legion", "deck", "macbook"):  # every Dropbox file online only
-        dropbox.setup_dropbox_exclude_all()
     brave.install_brave_profile_preferences(username)
     app_data.install_native_cli_tools(username)
     app_data.setup_proton(username)

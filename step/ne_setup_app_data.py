@@ -34,12 +34,7 @@ def create_app_directories(username: str) -> None:
 _RETROARCH_SHARED_DIRS = ("saves", "states")
 
 
-def _in_dropbox(path: Path) -> Path:
-    """Where ``path`` was before Proton Drive replaced Dropbox."""
-    return Path(str(path).replace("/cloud/Proton Drive/", "/cloud/Dropbox/", 1))
-
-
-def _link_into_proton_drive(local: Path, target: Path, legacy_target: Path) -> None:
+def _link_into_proton_drive(local: Path, target: Path) -> None:
     """Make ``local`` a link to ``target``, a folder in Proton Drive.
 
     Nothing is created in Proton Drive during the build: root's files there
@@ -51,9 +46,7 @@ def _link_into_proton_drive(local: Path, target: Path, legacy_target: Path) -> N
         # An older build's relative link resolves to a path in the build root.
         if link == target or link == build_path(str(target)):
             return
-        if link not in (legacy_target, build_path(str(legacy_target))):
-            raise RuntimeError(f"Cannot use {local}: it points to {link}")
-        local.unlink()
+        raise RuntimeError(f"Cannot use {local}: it points to {link}")
     elif local.exists():
         if not local.is_dir():
             raise RuntimeError(f"Cannot use {local}: it is not a directory")
@@ -79,7 +72,7 @@ def setup_retroarch(username: str) -> None:
 
     for name in _RETROARCH_SHARED_DIRS:
         path = Path(f"/home/{username}") / _RETROARCH_DATA_RELATIVE_PATH / name
-        _link_into_proton_drive(app_data / name, path, _in_dropbox(path))
+        _link_into_proton_drive(app_data / name, path)
 
     # ``app_data`` is a host-side build path, while ``chroot`` resolves
     # absolute paths from the target root.
@@ -298,7 +291,7 @@ def setup_qbittorrent(
     if config_dir.is_symlink() or (config_dir.exists() and not config_dir.is_dir()):
         raise RuntimeError(f"Cannot use qBittorrent configuration directory: {config_dir}")
     config_dir.mkdir(parents=True, exist_ok=True)
-    _link_into_proton_drive(data_dir / "BT_backup", state, _in_dropbox(state))
+    _link_into_proton_drive(data_dir / "BT_backup", state)
 
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.

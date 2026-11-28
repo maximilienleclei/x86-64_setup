@@ -41,7 +41,6 @@
 
 ;; --- Braille --- ;;
 
-;; (load "~/Dropbox/miscellaneous/linux/braille-chords")
 
 ;; --- Modes --- ;;
 

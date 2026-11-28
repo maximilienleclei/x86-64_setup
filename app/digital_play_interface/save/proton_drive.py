@@ -1,7 +1,7 @@
 """Proton Drive through its client (x86-64_setup, config/proton_drive/): a plain folder,
 paths.CLOUD_ROOT, synced both ways: what is kept on this computer (pinned) is there, the rest is
-online-only (not on disk), and what is hidden is left out altogether, as Dropbox's selective sync
-left a folder out (x86-64_setup leaves out each game of the library: proton_drive_excluded). The sync status and the account's space come from the `protondrive`
+online-only (not on disk), and what is hidden is left out altogether, as a selective sync leaves a
+folder out (x86-64_setup leaves out each game of the library: proton_drive_excluded). The sync status and the account's space come from the `protondrive`
 command and its daemon's control socket; what Proton Drive holds and what is kept here, from the
 daemon's own index (its database, read only). Blocking: off the UI thread."""
 
@@ -153,7 +153,7 @@ def kept(path: str, flags: dict[str, bool]) -> bool:
 
 
 def hidden() -> set[str]:
-    """What is hidden from this computer (left out, as Dropbox's selective sync left a folder out), by its path."""
+    """What is hidden from this computer (left out, as a selective sync leaves a folder out), by its path."""
     return {item["path"] for item in control("GET", "/availability/hidden")["items"]}
 
 

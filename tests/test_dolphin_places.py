@@ -28,17 +28,13 @@ class DolphinPlacesTests(unittest.TestCase):
 
         self.assertLess(
             content.index("<title>Nextcloud</title>"),
-            content.index("<title>Dropbox</title>"),
-        )
-        self.assertLess(
-            content.index("<title>Dropbox</title>"),
             content.index("<title>Proton Drive</title>"),
         )
+        self.assertNotIn("Dropbox", content)
         self.assertLess(
             content.index("<title>Proton Drive</title>"),
             content.index("<title>Trash</title>"),
         )
-        self.assertIn('<bookmark href="file:///home/max/cloud/Dropbox">', content)
         self.assertIn(
             '<bookmark href="file:///home/max/cloud/Proton Drive">', content
         )
@@ -52,7 +48,6 @@ class DolphinPlacesTests(unittest.TestCase):
             content,
         )
         self.assertIn('<bookmark:icon name="user-trash"/>', content)
-        self.assertIn('<bookmark:icon name="dropboxstatus-logo"/>', content)
         self.assertIn('<bookmark:icon name="nextcloud-logo"/>', content)
         self.assertIn('<bookmark:icon name="proton-drive-logo"/>', content)
         icons = Path(__file__).parents[1] / "home_file/all/.local/share/icons/hicolor/scalable/places"
@@ -85,7 +80,7 @@ class DolphinPlacesTests(unittest.TestCase):
         content = self._render(show_nextcloud=False, show_main_partition=True)
 
         self.assertNotIn("<title>Nextcloud</title>", content)
-        self.assertIn("<title>Dropbox</title>", content)
+        self.assertNotIn("<title>Dropbox</title>", content)
         self.assertIn("<title>Proton Drive</title>", content)
         self.assertIn('<bookmark href="trash:/">', content)
         self.assertIn(

@@ -72,7 +72,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | k | `k_configure_gpu` | GPU environment variables |
 | l | `l_configure_hardware` (+ `la`-`le`) | battery, keyboard, logind, per-host hardware fixes |
 | m | `m_copy_home_files` | copy `home_file/` into the home directory |
-| n | `n_setup_apps` (+ `na`-`nf`) | launcher commands, app services, Brave, Dropbox, app data |
+| n | `n_setup_apps` (+ `na`-`nf`) | launcher commands, app services, Brave, app data |
 | o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |
 | q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
@@ -225,9 +225,3 @@ hand over a change that depends on those.
   (a root timer publishes the node names); the other computers run it as a
   client (`setup_clipsend_client()`), with their certificate from
   `secrets/clipsend_devices/<host>.*`. The module's docstring has the rest.
-- `config/dropbox/` (legion, deck, macbook; `setup_dropbox_exclude_all()` in
-  step n): Dropbox on Linux has no online-only files, so a user service keeps
-  every top-level entry of the Dropbox folder in the daemon's selective-sync
-  ignore set: nothing stays downloaded, and a folder created later on another
-  device is excluded as soon as it appears. The desktop's exclusions were set
-  by hand.

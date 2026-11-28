@@ -25,7 +25,6 @@ class BraveWebAppTests(unittest.TestCase):
             "tiktok",
             "linkedin",
             "reddit",
-            "dropbox",
             "tailscale",
             "chatgpt",
             "ground-news",
@@ -84,7 +83,6 @@ class BraveWebAppTests(unittest.TestCase):
             "rbc": "play-lh.googleusercontent.com/eXROcu_vQR_c513JZxgxeIBBa9vRr1cXEjWGFGc1E0ovFHCYU2m1kG2jPo48Nk7ZnU7S2Rlm1onYOb71kktq6A=s0",
             "whatsapp": "play-lh.googleusercontent.com/Gqxk4T0uZsDwFp07DE-508hkyvcNmgFuRwPiwTEfF7D7OzGv1FdHDzEyMxNsSBZLOJlGpe3ULvVM2RgrRAlBqA=s0",
             "tiktok": "is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fe/27/16/fe27164a-3b4e-ab54-b5e0-4e8fa4e1556a/TikTok_AppIcon26-0-0-1x_U007epad-0-1-0-85-220.png/1024x1024bb-60.png",
-            "dropbox": "play-lh.googleusercontent.com/A8rNctsbRVnv05n6gwR74kN68SuSaBW-B9NTdCrq62snoMxMnedV2PGZaatv-sPS9ygdVvXUomyRfGWa8Xul1Q=s0",
             "jellyfin": "raw.githubusercontent.com/jellyfin/jellyfin-ux/master/branding/web/favicons/touchicon512.png",
             "simexp": "a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
             "neuromod": "a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
@@ -143,7 +141,6 @@ class BraveWebAppTests(unittest.TestCase):
         google_maps = apps["google-maps"]
         self.assertTrue(google_maps.start_menu)
         self.assertTrue(apps["chatgpt"].start_menu)
-        self.assertTrue(apps["dropbox"].start_menu)
         self.assertEqual(google_maps.url, "https://maps.google.com/")
 
         proton_docs = apps["proton-docs"]

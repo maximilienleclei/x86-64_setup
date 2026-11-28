@@ -7,10 +7,10 @@ first sign-in can take any time). Run again hourly (--hide-new, by
 x86-64-setup-proton-drive-hide-new.timer) for what appeared meanwhile.
 
 Proton Drive is a plain folder (the package has no FUSE helper), synced both
-ways as Dropbox's was. /etc/x86-64-setup/proton-drive-excluded is this machine's
+ways. /etc/x86-64-setup/proton-drive-excluded is this machine's
 selective sync: each line a Proton Drive path, where "*" stands for any name at
 that level ("consume/play/digital/content/*/*": each game of the library).
-Whatever a line matches is hidden from this computer, as a Dropbox exclusion is:
+Whatever a line matches is hidden from this computer, as a selective-sync exclusion is:
 never downloaded, never even listed. Each match is hidden once, when it is first
 seen: what is kept here (Digital Play Interface keeps a game by unhiding and
 pinning it), or unhidden by hand later, stays so.

@@ -95,21 +95,11 @@ APPS: tuple[App, ...] = (
         "claude",
         wrappers={
             "claude": "app/claude.sh",
-            "x86-64-setup-claude-browser": "app/DropboxBrowser.sh",
+            "x86-64-setup-claude-browser": "app/UserBrowser.sh",
         },
         app_home=False,
     ),
     App("codex", wrappers={"codex": "app/codex.sh"}, app_home=False),
-    # Dropbox runs with ~/app/Dropbox as its home; sign-in links open in the
-    # user's normal Brave profile through the second command.
-    App(
-        "Dropbox",
-        package="dropbox",
-        wrappers={
-            "dropbox": "app/Dropbox.sh",
-            "x86-64-setup-dropbox-browser": "app/DropboxBrowser.sh",
-        },
-    ),
     # Only on FORTICLIENT_HOSTS; its launchers are installed by
     # step/nb_setup_app_services.py.
     App("FortiClientVPN", package="forticlient-vpn", launcher="forticlient"),

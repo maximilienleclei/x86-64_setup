@@ -1,5 +1,5 @@
 # Hides the game folders that appeared in Proton Drive since the last look (from
-# another machine, say), as Dropbox's selective sync left out a folder created
+# another machine, say), as a selective sync leaves out a folder created
 # elsewhere: config/proton_drive/proton_drive_ready.py, --hide-new. Only while
 # Proton Drive is ready; never starts it.
 [Unit]

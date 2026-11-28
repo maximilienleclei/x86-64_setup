@@ -163,7 +163,7 @@ def apply_folders(api, devices: dict[str, str], folders=None) -> None:
                 "devices": [{"deviceID": device} for device in wanted],
             })
             continue
-        # Moved (from ~/cloud/Dropbox): only to a folder that has Syncthing's
+        # Moved: only to a folder that has Syncthing's
         # marker, hence is the synced one.
         if known[folder_id].get("path", str(path)) != str(path) and (path / ".stfolder").is_dir():
             print(f"Moving {folder_id} to {path}")
