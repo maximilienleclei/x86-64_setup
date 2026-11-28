@@ -29,7 +29,7 @@ index a8e67bf..50fbc69 100644
          if (this.provider.canListenForEvents()) {
              await this.subscribeCoreEvents();
 diff --git a/src/sync/syncEngine.ts b/src/sync/syncEngine.ts
-index 0c49aac..c8e473f 100644
+index 0c49aac..0867d86 100644
 --- a/src/sync/syncEngine.ts
 +++ b/src/sync/syncEngine.ts
 @@ -110,6 +110,17 @@ const SETTLE_QUIET_MS = 2000;
@@ -50,7 +50,7 @@ index 0c49aac..c8e473f 100644
  const SETTLE_MAX_QUIET_MS = 16_000;
  // A file that never stops changing (a log, say) uploads anyway after this long, and then at most this often
  const SETTLE_MAX_WAIT_MS = 2 * 60_000;
-@@ -359,6 +370,11 @@ export class ProtonDriveSyncEngine {
+@@ -359,6 +370,12 @@ export class ProtonDriveSyncEngine {
      private roomRefusalLoggedAt: number | null = null;
      // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
      private readonly localChangeSlots: Slots;
@@ -59,10 +59,11 @@ index 0c49aac..c8e473f 100644
 +    // Listings of subfolders fetched ahead (see LISTING_PREFETCH_CONCURRENCY)
 +    private readonly listingSlots: Slots;
 +    private readonly listingPrefetch: number;
++    private readonly quickRemoteChanges: boolean;
      private readonly localWaiting = new Map<string, Promise<void>>();
      // Stopped: changes still waiting for their turn do nothing when it comes
      private stopped = false;
-@@ -370,6 +386,9 @@ export class ProtonDriveSyncEngine {
+@@ -370,6 +387,9 @@ export class ProtonDriveSyncEngine {
      // inFlight counts what started before, which the move waits for
      private held = false;
      private inFlight = 0;
@@ -72,7 +73,7 @@ index 0c49aac..c8e473f 100644
      // The move marker last found set (see holding), so that it is logged once
      private markerSeen: string | null = null;
      // The files-missing hold (see filesGone): the local root, and the recorded items missing when it began (top-level
-@@ -479,6 +498,10 @@ export class ProtonDriveSyncEngine {
+@@ -479,6 +499,13 @@ export class ProtonDriveSyncEngine {
              askWithActions?: typeof sendActionNotification;
              // How many local changes are handled at once (LOCAL_CHANGE_CONCURRENCY; for tests)
              localChangeConcurrency?: number;
@@ -80,20 +81,24 @@ index 0c49aac..c8e473f 100644
 +            newDownloadConcurrency?: number;
 +            // How many subfolder listings are fetched ahead at once (LISTING_PREFETCH_CONCURRENCY; 0: none; for tests)
 +            listingPrefetchConcurrency?: number;
++            // Whether a change in Proton Drive to one item is synced on its own (see syncOneRemoteChange); false: a
++            // pass, as before (for tests)
++            quickRemoteChanges?: boolean;
              // For tests: when the coalesced state changes go out (see StateEvents)
              stateEventSchedule?: (run: () => void, delayMs: number) => () => void;
              // For tests: how long what is missing while held is taken as known (FILES_MISSING_CACHE_MS; see stillMissing)
-@@ -509,6 +532,9 @@ export class ProtonDriveSyncEngine {
+@@ -509,6 +536,10 @@ export class ProtonDriveSyncEngine {
          this.index.onFoldersRemoved = (uids) => this.docs.removeInFolders(uids); // #436
          this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
          this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
 +        this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
 +        this.listingPrefetch = options.listingPrefetchConcurrency ?? LISTING_PREFETCH_CONCURRENCY;
++        this.quickRemoteChanges = options.quickRemoteChanges ?? true;
 +        this.listingSlots = new Slots(Math.max(1, this.listingPrefetch));
          this.stateEvents = new StateEvents(options.stateEventSchedule ? { schedule: options.stateEventSchedule } : {});
          const changed = (relPath: string, subtree: boolean) =>
              subtree ? this.stateEvents.touchSubtree(relPath) : this.stateEvents.touch(relPath);
-@@ -721,6 +747,10 @@ export class ProtonDriveSyncEngine {
+@@ -721,6 +752,10 @@ export class ProtonDriveSyncEngine {
      }
  
      private async startNow(options: { backgroundInitialReconcile?: boolean }): Promise<void> {
@@ -104,7 +109,7 @@ index 0c49aac..c8e473f 100644
          this.resumeIfPauseEnded();
          this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
          const settings = this.stateDb.getSettings();
-@@ -779,6 +809,9 @@ export class ProtonDriveSyncEngine {
+@@ -779,6 +814,9 @@ export class ProtonDriveSyncEngine {
              this.state = 'error';
              this.lastError = this.accountMismatch!.message;
          } else if (!settings.paused) {
@@ -114,7 +119,7 @@ index 0c49aac..c8e473f 100644
              if (options.backgroundInitialReconcile) {
                  void this.reconcileNow();
              } else {
-@@ -789,6 +822,100 @@ export class ProtonDriveSyncEngine {
+@@ -789,6 +827,100 @@ export class ProtonDriveSyncEngine {
          }
      }
  
@@ -215,7 +220,7 @@ index 0c49aac..c8e473f 100644
      async stop(): Promise<void> {
          this.stopped = true;
          this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
-@@ -1489,6 +1616,7 @@ export class ProtonDriveSyncEngine {
+@@ -1489,6 +1621,7 @@ export class ProtonDriveSyncEngine {
              }
  
              this.lastSyncAt = Date.now();
@@ -223,7 +228,7 @@ index 0c49aac..c8e473f 100644
              if (failed.length > 0) {
                  // Everything else synced; these are tried again at the next pass
                  const first = failed[0]!;
-@@ -3569,7 +3697,12 @@ export class ProtonDriveSyncEngine {
+@@ -3569,7 +3702,12 @@ export class ProtonDriveSyncEngine {
          if (this.filesGone()) {
              return; // The pass once the files are back catches up
          }
@@ -237,7 +242,132 @@ index 0c49aac..c8e473f 100644
      }
  
      private async handleRemoteDriveEventNow(event: DriveEvent): Promise<void> {
-@@ -8374,10 +8507,15 @@ export class ProtonDriveSyncEngine {
+@@ -3618,6 +3756,9 @@ export class ProtonDriveSyncEngine {
+ 
+             if (event.parentNodeUid) {
+                 await this.indexChangeInOnlineOnlyFolder(event.parentNodeUid);
++                if (await this.syncOneRemoteChange(event.nodeUid, event.parentNodeUid)) {
++                    return;
++                }
+             }
+             // Trigger incremental reconcile
+             await this.reconcileNow();
+@@ -4052,6 +4193,114 @@ export class ProtonDriveSyncEngine {
+         });
+     }
+ 
++    // A change in Proton Drive to one item (new, or changed where it already was) is synced on its own, as a pass would
++    // sync it when it reached its folder, instead of a pass over everything: a pass over a big drive takes minutes, so
++    // a file added on another computer would take as long to come. Its folder is listed afresh (who is in it comes from
++    // the server, and the node from the SDK's cache that the event has just brought up to date), recorded as a pass
++    // records it, and that one item goes through reconcileSinglePath. A change in a folder that isn't here and isn't to
++    // be (online-only, or hidden) needs nothing more than the index, which indexChangeInOnlineOnlyFolder has seen to.
++    // Anything else is left to a pass, as before (false): a move or rename (the item recorded elsewhere, or another
++    // item recorded at its path), an item waiting on a drive change or failing, a pass or a pin's download running, or
++    // anything going wrong here.
++    private async syncOneRemoteChange(uid: string, parentUid: string): Promise<boolean> {
++        if (!this.quickRemoteChanges || this.reconcileRunning || this.syncingFolders.size > 0) {
++            return false;
++        }
++        const parent = this.index.getByUid(parentUid);
++        if (!parent || parent.type !== 'folder') {
++            return false;
++        }
++        const parentRel = parent.relPath;
++        const settings = this.stateDb.getSettings();
++        const recorded = this.stateDb.getItemByNodeUid(uid);
++        const hiddenBy = parentRel === '' ? null : this.policy.hiddenBy(parentRel);
++        const parentHere = parentRel === '' || (await this.existsLocally(parentRel));
++        if (parentRel !== '' && matchesIgnorePatterns(parentRel, settings.ignorePatterns)) {
++            return false;
++        }
++        if (hiddenBy !== null || !parentHere) {
++            // Nothing of it comes here: done, unless it was here before (moved in from a folder that is) or is to come
++            return recorded === null && (hiddenBy?.hide === 'hidden' || (!parentHere && !this.policy.isPinned(parentRel)));
++        }
++        if (parentRel !== '' && this.stateDb.getItemByPath(parentRel)?.nodeUid !== parentUid) {
++            return false; // The folder here isn't (yet) the one recorded at its path
++        }
++
++        let relPath: string | null = null;
++        try {
++            const parentNode = await this.sdk.getNode(parentUid);
++            const children = await listFolderChildren(this.sdk, parentNode);
++            if (this.reconcileRunning || this.syncingFolders.size > 0 || !this.recordListing(parentNode, parentRel, children)) {
++                return false;
++            }
++            const node = children.find((child) => child.uid === uid);
++            if (!node) {
++                return false; // Gone again, or moved on: the events after this one, or a pass, say where
++            }
++            if (this.skipsName(node, parentRel)) {
++                return recorded === null; // Never synced, as in a pass
++            }
++            const name = getName(node);
++            const itemRel = parentRel ? `${parentRel}/${name}` : name;
++            const atPath = this.stateDb.getItemByPath(itemRel);
++            const backingOff = this.failingItems.get(itemRel);
++            if (
++                (recorded && recorded.localRelPath !== itemRel) ||
++                (atPath && atPath.nodeUid !== uid) ||
++                this.awaitsRemoteOp(itemRel, uid) ||
++                this.isResolvingWithin(itemRel) ||
++                (backingOff && Date.now() < backingOff.retryAt)
++            ) {
++                return false;
++            }
++            if (matchesIgnorePatterns(itemRel, settings.ignorePatterns) || this.policy.hiddenBy(itemRel)?.hide === 'hidden') {
++                return recorded === null; // Skipped, as in a pass
++            }
++            // The exact path, so a pass started meanwhile skips it (as it does a pin's download), and the finally clears it
++            this.syncingFolders.add(itemRel);
++            relPath = itemRel;
++            this.state = 'syncing';
++            this.currentAction = `Syncing ${itemRel}`;
++            const localFullPath = this.localPath(itemRel);
++            const st = await stat(localFullPath).catch(() => null);
++            const localInfo = st
++                ? { isDirectory: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }
++                : undefined;
++            const remoteMap = new Map<string, NodeEntity>([[itemRel, node]]);
++            const onlineOnly: OnlineOnlyFolder[] = [];
++            const failed: SyncFailure[] = [];
++            await this.observingLocal(async (since) => {
++                await this.reconcileSinglePath(itemRel, node, localInfo, atPath ?? undefined, remoteMap, settings, since);
++                // A folder new here: all of what is in it, as a pass goes into a folder it has just made
++                const isLocalFolder = await stat(localFullPath).then(
++                    (s) => s.isDirectory(),
++                    () => false,
++                );
++                if (node.type === NodeType.Folder && !atPath && isLocalFolder) {
++                    await this.reconcileDirectoryIncremental(node, itemRel, remoteMap, settings, since, onlineOnly, failed);
++                }
++            });
++            if (failed.length > 0) {
++                this.consistent = false;
++                return false; // A pass tries again what failed, and reports it
++            }
++            this.forgetFailure(itemRel);
++            this.lastSyncAt = Date.now();
++            return true;
++        } catch (error: unknown) {
++            this.logger.warn(`Could not sync a change in Proton Drive on its own; a full sync picks it up: ${error}`);
++            return false;
++        } finally {
++            if (relPath !== null) {
++                this.syncingFolders.delete(relPath);
++                if (!this.reconcileRunning && this.syncingFolders.size === 0) {
++                    this.currentAction = null;
++                    this.state = this.stateDb.getSettings().paused ? 'paused' : 'idle';
++                }
++            }
++        }
++    }
++
+     // The sync pass lists only the folders on this computer, and the crawl of the others runs only now and then, so a
+     // change inside a folder that isn't here re-lists just that folder for the index: an item added in the cloud can
+     // then be pinned at once. Hidden folders are never listed.
+@@ -8374,10 +8623,15 @@ export class ProtonDriveSyncEngine {
      // again once it is in: a rename or move through the drive meanwhile changed only where this computer has the folder
      // (none reached Proton Drive while the listing was out), so the listing is still the folder's own, recorded at its
      // new path; one deleted or hidden meanwhile is not recorded.
@@ -253,7 +383,7 @@ index 0c49aac..c8e473f 100644
      ): Promise<boolean> {
          const { unsupportedIn, replayFirst = false } = opts;
          if (replayFirst) {
-@@ -8392,7 +8530,7 @@ export class ProtonDriveSyncEngine {
+@@ -8392,7 +8646,7 @@ export class ProtonDriveSyncEngine {
          }
          let children: NodeEntity[];
          try {
@@ -262,7 +392,7 @@ index 0c49aac..c8e473f 100644
          } catch (error: unknown) {
              this.logger.warn(`Could not list ${relPath} for the remote index: ${error}`);
              return false;
-@@ -8414,11 +8552,23 @@ export class ProtonDriveSyncEngine {
+@@ -8414,11 +8668,23 @@ export class ProtonDriveSyncEngine {
          if (unsupportedIn && children.some((child) => entryFromNode(child, relPath) === null)) {
              unsupportedIn.add(relPath);
          }
@@ -287,7 +417,7 @@ index 0c49aac..c8e473f 100644
              }
          }
          return complete;
-@@ -8434,6 +8584,8 @@ export class ProtonDriveSyncEngine {
+@@ -8434,6 +8700,8 @@ export class ProtonDriveSyncEngine {
          since: number,
          onlineOnly: OnlineOnlyFolder[],
          failed: SyncFailure[] = [],
@@ -296,7 +426,7 @@ index 0c49aac..c8e473f 100644
      ): Promise<void> {
          const liveSettings = this.stateDb.getSettings();
          if (liveSettings.paused) {
-@@ -8451,7 +8603,7 @@ export class ProtonDriveSyncEngine {
+@@ -8451,7 +8719,7 @@ export class ProtonDriveSyncEngine {
          await mkdir(localDirFullPath, { recursive: true });
  
          this.currentAction = `Listing /my-files/${prefix || ''}`;
@@ -305,7 +435,7 @@ index 0c49aac..c8e473f 100644
          // Record the whole listing (ignored children too) before any child is reconciled
          this.recordListing(folderNode, prefix, remoteChildren);
          const freshSettings = this.stateDb.getSettings();
-@@ -8471,6 +8623,34 @@ export class ProtonDriveSyncEngine {
+@@ -8471,6 +8739,34 @@ export class ProtonDriveSyncEngine {
          }
  
          const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
@@ -340,7 +470,7 @@ index 0c49aac..c8e473f 100644
          const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
          for (const entry of localEntries) {
              const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-@@ -8548,10 +8728,13 @@ export class ProtonDriveSyncEngine {
+@@ -8548,10 +8844,13 @@ export class ProtonDriveSyncEngine {
          }
  
          const subFoldersToRecurse: Array<{ node: NodeEntity; relPath: string; newlyCreated: boolean }> = [];
@@ -354,7 +484,7 @@ index 0c49aac..c8e473f 100644
                  return;
              }
              const relPath = prefix ? `${prefix}/${name}` : name;
-@@ -8580,6 +8763,23 @@ export class ProtonDriveSyncEngine {
+@@ -8580,6 +8879,23 @@ export class ProtonDriveSyncEngine {
              const localChild = localChildByName.get(name);
              const dbRecord = dbChildByName.get(name);
  
@@ -378,7 +508,7 @@ index 0c49aac..c8e473f 100644
              try {
                  await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
              } catch (error: unknown) {
-@@ -8606,6 +8806,8 @@ export class ProtonDriveSyncEngine {
+@@ -8606,6 +8922,8 @@ export class ProtonDriveSyncEngine {
              }
          }
  
@@ -387,7 +517,7 @@ index 0c49aac..c8e473f 100644
          for (const sub of subFoldersToRecurse) {
              const nextSettings = this.stateDb.getSettings();
              if (nextSettings.paused) {
-@@ -8621,7 +8823,16 @@ export class ProtonDriveSyncEngine {
+@@ -8621,7 +8939,16 @@ export class ProtonDriveSyncEngine {
                  continue;
              }
              try {
@@ -405,7 +535,7 @@ index 0c49aac..c8e473f 100644
              } catch (error: unknown) {
                  this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass
                  continue;
-@@ -8640,6 +8851,7 @@ export class ProtonDriveSyncEngine {
+@@ -8640,6 +8967,7 @@ export class ProtonDriveSyncEngine {
      // refusal of this one request (see permanentRefusal and unmappedApiCode) is this item's failure: an outage ends the
      // pass all the same, as the SDK answers with a plain ServerError once its requests keep failing.
      private itemFailed(relPath: string, error: unknown, failed: SyncFailure[]): void {
@@ -427,10 +557,182 @@ index 1b22400..839faa6 100644
              pausedUntil: storedTime(map.get('pausedUntil')),
              ignorePatterns,
 diff --git a/tests/syncEngine.test.ts b/tests/syncEngine.test.ts
-index 97504d0..18f669b 100644
+index 97504d0..700b99b 100644
 --- a/tests/syncEngine.test.ts
 +++ b/tests/syncEngine.test.ts
-@@ -1100,12 +1100,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1087,8 +1087,169 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+             });
+ 
+             expect(engine.remoteIndex.getByPath('Other/Deep/new.txt')).not.toBeNull();
+-            // Just that folder, not a crawl of the rest
+-            expect(listings().sort()).toEqual(['', 'Other/Deep']);
++            // Just that folder: neither a crawl of the rest nor a pass, as nothing of it is here (see syncOneRemoteChange)
++            expect(listings()).toEqual(['Other/Deep']);
++        });
++    });
++
++    // A change in Proton Drive to one item is synced on its own, not by a pass over everything (see syncOneRemoteChange)
++    describe('a change in Proton Drive syncs just that item', () => {
++        const engines: ProtonDriveSyncEngine[] = [];
++        afterEach(async () => {
++            while (engines.length) await engines.pop()!.stop();
++        });
++        const setup = async (options: { quickRemoteChanges?: boolean } = {}) => {
++            const drive = makeMockDrive();
++            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
++                ...uploadAtOnce,
++                ...options,
++            });
++            engines.push(engine);
++            const log: string[] = [];
++            const pathOfUid = (uid: string) => (uid === drive.root.uid ? '' : uid.replace(/^vol~/, ''));
++            const iterate = (drive.sdk as any).iterateFolderChildren;
++            (drive.sdk as any).iterateFolderChildren = (parent: NodeEntity | string) => {
++                log.push(`list:${pathOfUid(typeof parent === 'string' ? parent : parent.uid)}`);
++                return iterate(parent);
++            };
++            const listings = () => log.filter((entry) => entry.startsWith('list:')).map((entry) => entry.slice(5));
++            const local = (relPath: string) => path.join(stateDb.getSettings().syncDir, relPath);
++            const event = (type: DriveEventType.NodeCreated | DriveEventType.NodeUpdated, relPath: string, eventId: string) => {
++                const node = drive.nodes.get(drive.uid(relPath))!;
++                return drive.fire({
++                    type,
++                    nodeUid: node.uid,
++                    parentNodeUid: node.parentUid!,
++                    isTrashed: false,
++                    isShared: false,
++                    treeEventScopeId: 'scope-main',
++                    eventId,
++                } as DriveEvent);
++            };
++            // A new version of a file in Proton Drive
++            const editRemote = (relPath: string, content: string) => {
++                const old = drive.nodes.get(drive.uid(relPath))!;
++                const node = makeMockNode({ uid: old.uid, parentUid: old.parentUid, nameStr: drive.nameOf(old), type: NodeType.File, content });
++                (node as any).activeRevision = { ...node.activeRevision!, uid: `${old.uid}~rev2` };
++                drive.nodes.set(node.uid, node);
++            };
++            drive.add('Docs/a.txt', 'a');
++            drive.add('Other/b.txt', 'b');
++            engine.availability.setPin(drive.root.uid, 'pinned', false);
++            await engine.start();
++            log.length = 0;
++            return { ...drive, engine, log, listings, local, event, editRemote };
++        };
++
++        test('a file added in a folder here is downloaded, and only that folder is listed', async () => {
++            const d = await setup();
++            d.add('Docs/new.txt', 'new');
++            await d.event(DriveEventType.NodeCreated, 'Docs/new.txt', 'evt-1');
++            expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
++            expect(stateDb.getItemByPath('Docs/new.txt')?.syncStatus).toBe('synced');
++            expect(d.engine.remoteIndex.getByPath('Docs/new.txt')).not.toBeNull();
++            expect(d.listings()).toEqual(['Docs']);
++        });
++
++        test('a file added at the top of the drive is downloaded, listing just the top', async () => {
++            const d = await setup();
++            d.add('top.txt', 'top');
++            await d.event(DriveEventType.NodeCreated, 'top.txt', 'evt-1');
++            expect(await readFile(d.local('top.txt'), 'utf8')).toBe('top');
++            expect(d.listings()).toEqual(['']);
++        });
++
++        test('a file edited in Proton Drive comes down, and only its folder is listed', async () => {
++            const d = await setup();
++            d.editRemote('Docs/a.txt', 'edited elsewhere');
++            await d.event(DriveEventType.NodeUpdated, 'Docs/a.txt', 'evt-1');
++            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('edited elsewhere');
++            expect(d.listings()).toEqual(['Docs']);
++        });
++
++        test('a folder added with files in it comes down whole', async () => {
++            const d = await setup();
++            d.add('Docs/New/x.txt', 'x');
++            d.add('Docs/New/Deeper/y.txt', 'y');
++            await d.event(DriveEventType.NodeCreated, 'Docs/New', 'evt-1');
++            expect(await readFile(d.local('Docs/New/x.txt'), 'utf8')).toBe('x');
++            expect(await readFile(d.local('Docs/New/Deeper/y.txt'), 'utf8')).toBe('y');
++            expect(stateDb.getItemByPath('Docs/New/Deeper/y.txt')?.syncStatus).toBe('synced');
++            expect(d.listings()).toEqual(['Docs', 'Docs/New', 'Docs/New/Deeper']);
++        });
++
++        test('a file moved to another folder is left to a full pass', async () => {
++            const d = await setup();
++            const node = d.nodes.get(d.uid('Docs/a.txt'))!;
++            (node as any).parentUid = d.uid('Other');
++            await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: node.uid, parentNodeUid: d.uid('Other'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
++            expect(d.listings()).toContain('');
++            expect(await readFile(d.local('Other/a.txt'), 'utf8')).toBe('a');
++            expect(await stat(d.local('Docs/a.txt')).catch(() => null)).toBeNull();
++        });
++
++        test('a file renamed where it is is left to a full pass', async () => {
++            const d = await setup();
++            const node = d.nodes.get(d.uid('Docs/a.txt'))!;
++            (node as any).name = { ok: true, value: 'renamed.txt' };
++            await d.event(DriveEventType.NodeUpdated, 'Docs/a.txt', 'evt-1');
++            expect(d.listings()).toContain('');
++            expect(await readFile(d.local('Docs/renamed.txt'), 'utf8')).toBe('a');
++            expect(await stat(d.local('Docs/a.txt')).catch(() => null)).toBeNull();
++        });
++
++        test('a file added in a hidden folder needs no pass, and nothing comes down', async () => {
++            const d = await setup();
++            await d.engine.setAvailability('Other', 'hide');
++            d.log.length = 0;
++            d.add('Other/new.txt', 'new');
++            await d.event(DriveEventType.NodeCreated, 'Other/new.txt', 'evt-1');
++            expect(d.listings()).toEqual([]);
++            expect(await stat(d.local('Other/new.txt')).catch(() => null)).toBeNull();
++        });
++
++        test('a file added in a folder that is not here is only indexed', async () => {
++            const d = await setup();
++            d.add('Away/x.txt', 'x');
++            // A folder that was never here: not pinned once the root is not
++            d.engine.availability.setPin(d.root.uid, 'unpinned', false);
++            d.engine.availability.setPin(d.uid('Docs'), 'pinned', false);
++            await d.engine.reconcileNow();
++            d.log.length = 0;
++            d.add('Away/y.txt', 'y');
++            await d.event(DriveEventType.NodeCreated, 'Away/y.txt', 'evt-1');
++            expect(d.listings()).toEqual(['Away']);
++            expect(d.engine.remoteIndex.getByPath('Away/y.txt')).not.toBeNull();
++            expect(await stat(d.local('Away/y.txt')).catch(() => null)).toBeNull();
++        });
++
++        test('a change arriving while a pass runs is left to the pass after it', async () => {
++            const d = await setup();
++            let release!: () => void;
++            const gate = new Promise<void>((resolve) => (release = resolve));
++            const getRoot = (d.sdk as any).getMyFilesRootFolder;
++            (d.sdk as any).getMyFilesRootFolder = async () => {
++                await gate;
++                return getRoot();
++            };
++            const pass = d.engine.reconcileNow();
++            d.add('Docs/new.txt', 'new');
++            await d.event(DriveEventType.NodeCreated, 'Docs/new.txt', 'evt-1');
++            expect(d.listings()).toEqual([]); // nothing on its own
++            release();
++            await pass;
++            // The pass queued behind it, once over
++            for (let i = 0; i < 200 && (!(await stat(d.local('Docs/new.txt')).catch(() => null)) || (d.engine as any).reconcileRunning); i++) await Bun.sleep(5);
++            expect((d.engine as any).reconcileRunning).toBe(false);
++            expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
++        });
++
++        test('without quickRemoteChanges, a change is a full pass, as before', async () => {
++            const d = await setup({ quickRemoteChanges: false });
++            d.add('Docs/new.txt', 'new');
++            await d.event(DriveEventType.NodeCreated, 'Docs/new.txt', 'evt-1');
++            expect(d.listings()).toContain('');
++            expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
+         });
+     });
+ 
+@@ -1100,12 +1261,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          afterEach(async () => {
              while (engines.length) await engines.pop()!.stop();
          });
@@ -445,7 +747,7 @@ index 97504d0..18f669b 100644
              });
              engines.push(engine);
              // What the engine asks of Proton Drive and writes to the index, in order, each node named by the path it was
-@@ -1414,6 +1415,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -1414,6 +1576,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
              expect(d.journal()).toEqual([]);
          });
  
@@ -476,7 +778,7 @@ index 97504d0..18f669b 100644
          test('a folder renamed through the drive while its own listing is on its way is recorded at its new path, with what is in it', async () => {
              const d = setup();
              d.add('A/a.txt', 'a');
-@@ -17525,6 +17550,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17525,6 +17711,363 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
          });
      });
  
@@ -840,7 +1142,7 @@ index 97504d0..18f669b 100644
      describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
          const pinning = async () => {
              stateDb.setMeta('driveLayout', 'virtual');
-@@ -17533,6 +17915,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
+@@ -17533,6 +18076,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                  backingDir: path.join(tempDir, 'files'),
                  moveToDesktopTrash: async () => false,
                  settle: { quietMs: 0 },
@@ -848,3 +1150,17 @@ index 97504d0..18f669b 100644
              });
              d.add('Kept.txt', 'kept');
              d.add('Big/a.bin', 'a');
+diff --git a/vendor/sdk/client/js/src/internal/events/index.ts b/vendor/sdk/client/js/src/internal/events/index.ts
+index 2c75ea1..cb401ee 100644
+--- a/vendor/sdk/client/js/src/internal/events/index.ts
++++ b/vendor/sdk/client/js/src/internal/events/index.ts
+@@ -23,7 +23,8 @@ export { isInternalDriveEvent } from './interface';
+ export { InternalEventType } from './interface';
+ export { DriveEventType } from './interface';
+ 
+-const OWN_VOLUME_POLLING_INTERVAL = 30;
++// 10 s instead of 30: a change made on another computer comes that much sooner (one small request a poll)
++const OWN_VOLUME_POLLING_INTERVAL = 10;
+ const OTHER_VOLUME_POLLING_INTERVAL = 60;
+ const CORE_POLLING_INTERVAL = 30;
+ 
