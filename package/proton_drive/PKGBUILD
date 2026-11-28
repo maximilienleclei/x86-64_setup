@@ -37,6 +37,8 @@ package() {
   install -Dm755 linux/tray/proton_drive_tray.py "$pkgdir/usr/share/proton_drive/proton_drive_tray.py"
   install -Dm755 linux/chooser/choose_files.py "$pkgdir/usr/share/proton_drive/choose_files.py"
   install -Dm644 linux/dolphin/proton_drive.desktop "$pkgdir/usr/share/kio/servicemenus/proton_drive.desktop"
+  # Hidden: what KDE shows for the Choose files window (its desktop file name), never a menu entry
+  install -Dm644 linux/chooser/proton_drive-choose-files.desktop "$pkgdir/usr/share/applications/proton_drive-choose-files.desktop"
   install -d "$pkgdir/usr/share/icons" "$pkgdir/usr/share/proton_drive/tray" "$pkgdir/usr/share/icons/hicolor/64x64/apps"
   cp -R assets/app-icon/hicolor "$pkgdir/usr/share/icons/"
   install -m644 assets/app-icon/tray/*.png "$pkgdir/usr/share/proton_drive/tray/"

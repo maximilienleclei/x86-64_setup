@@ -431,5 +431,27 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(w.apply_button.isEnabled())
 
 
+
+class DesktopEntryTest(unittest.TestCase):
+    """The window's desktop file name names a hidden desktop entry installed with it: KDE takes the window's icon and
+    name from it, and Qt registers the app with the desktop portal by it (without one: "App info not found")."""
+
+    def test_the_desktop_file_name_has_a_hidden_entry_beside_the_window(self):
+        from configparser import ConfigParser
+
+        path = os.path.join(HERE, f"{cf.DESKTOP_FILE_NAME}.desktop")
+        self.assertTrue(os.path.isfile(path), path)
+        entry = ConfigParser(interpolation=None)
+        entry.optionxform = str
+        entry.read(path, encoding="utf-8")
+        e = entry["Desktop Entry"]
+        self.assertEqual(e["Type"], "Application")
+        self.assertEqual(e["NoDisplay"], "true")  # never in the menu: the tray and Dolphin open it
+        self.assertEqual(e["Exec"], "/usr/share/proton_drive/choose_files.py")
+        icon = os.path.join(HERE, "..", "..", "assets", "app-icon", "hicolor", "128x128", "apps", f"{e['Icon']}.png")
+        self.assertTrue(os.path.isfile(icon), icon)
+        self.assertTrue(e["Name"])
+
+
 if __name__ == "__main__":
     unittest.main()
