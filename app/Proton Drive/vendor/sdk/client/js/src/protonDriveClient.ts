@@ -433,7 +433,7 @@ export class ProtonDriveClient {
     }
 
     /**
-     * Fetches the subscribed updates now instead of at the next poll: for a
+     * Local patch (not in upstream SDK): fetches the subscribed updates now instead of at the next poll: for a
      * client told by another of the user's devices that something changed.
      */
     pollEventsNow(): void {

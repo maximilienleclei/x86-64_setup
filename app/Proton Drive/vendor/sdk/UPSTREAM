@@ -1,0 +1,10 @@
+Proton Drive SDK, vendored from https://github.com/ProtonDriveApps/sdk
+Tag js/v0.24.0 (commit 39933bb1ab7e4d08321c2ce43317c09ee5bac7d4, npm @protontech/drive-sdk 0.24.0).
+Copied: client/js, config/js, incubating/account/js, LICENSE.md (as LICENSE).
+Left out: client/js/bun.lock, client/js/src/tests, client/js/src/integration-tests.
+
+Local patches, each marked "Local patch (not in upstream SDK)" in the code:
+- client/js/src/internal/events/eventManager.ts: pollNow(); no timer after stop(); timer handle
+  cleared when it fires; +-20% jitter on the poll interval.
+- client/js/src/internal/events/index.ts: OWN_VOLUME_POLLING_INTERVAL exported; DriveEventsService.pollNow().
+- client/js/src/protonDriveClient.ts: pollEventsNow().

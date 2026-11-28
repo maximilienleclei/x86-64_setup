@@ -23,6 +23,7 @@ export { isInternalDriveEvent } from './interface';
 export { InternalEventType } from './interface';
 export { DriveEventType } from './interface';
 
+// Local patch (not in upstream SDK): exported for tests/peerPing.test.ts.
 // 30 s, as Proton's own SDK polls and asks of third-party apps (more often risks the account being rate-limited).
 // The user's own computers tell each other of a change at once (src/daemon/peerPing.ts), so theirs don't wait for it
 export const OWN_VOLUME_POLLING_INTERVAL = 30;
@@ -115,7 +116,7 @@ export class DriveEventsService {
     }
 
     /**
-     * Fetches the events of every subscription now, instead of at their next
+     * Local patch (not in upstream SDK): fetches the events of every subscription now, instead of at their next
      * poll (see EventManager.pollNow).
      */
     pollNow(): void {

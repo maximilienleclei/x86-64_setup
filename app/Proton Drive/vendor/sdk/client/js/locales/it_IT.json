@@ -89,11 +89,23 @@
       "Failed to decrypt revision metadata": [
         "Impossibile decifrare i metadati della revisione."
       ],
+      "Failed to get invitee keys": [
+        "Impossibile ottenere le chiavi degli invitati"
+      ],
       "Failed to get inviter keys": [
         "Recupero delle chiavi dell'invitante non riuscito"
       ],
+      "Failed to load the membership": [
+        "Impossibile caricare l'iscrizione"
+      ],
+      "Failed to load the membership data": [
+        "Impossibile caricare i dati relativi all'iscrizione"
+      ],
       "Failed to verify invitation": [
         "Impossibile verificare l'invito"
+      ],
+      "Failed to verify membership": [
+        "Impossibile verificare l'iscrizione"
       ],
       "File download failed due to empty response": [
         "Scaricamento del file fallito a causa di una risposta vuota."
@@ -192,6 +204,9 @@
       "Some file parts failed to upload. Please try again.": [
         "Alcune parti del file non sono state caricate. Riprova."
       ],
+      "Some invitations could not be loaded": [
+        "Non è stato possibile caricare alcuni inviti"
+      ],
       "Some items could not be loaded": [
         "Impossibile caricare alcuni elementi."
       ],
@@ -254,6 +269,9 @@
       ],
       "You do not have access to this shared item": [
         "Non hai accesso a questo elemento condiviso."
+      ],
+      "Your browser does not support features required for the search.": [
+        "Il tuo browser non supporta le funzionalità necessarie per la ricerca."
       ]
     },
     "Info": {

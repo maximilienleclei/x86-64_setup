@@ -25,6 +25,7 @@ export class EventManager<T extends Event> {
     private processPromise?: Promise<void>;
     private listeners: Listener<T>[] = [];
     private retryIndex: number = 0;
+    // Local patch (not in upstream SDK): set by stop() and pollNow()
     private stopped = false;
     private pollAgain = false;
 
@@ -61,8 +62,9 @@ export class EventManager<T extends Event> {
     }
 
     /**
-     * Fetches events now instead of at the next poll (a client told by
-     * another of the user's devices that something changed). While a fetch
+     * Local patch (not in upstream SDK): fetches events now instead of at
+     * the next poll (a client told by another of the user's devices that
+     * something changed). While a fetch
      * is going, one more follows it. Does nothing before start() has an event
      * id, or after stop().
      */
@@ -142,6 +144,8 @@ export class EventManager<T extends Event> {
         if (this.timeoutHandle) {
             clearTimeout(this.timeoutHandle);
         }
+        // Local patch (not in upstream SDK): no timer after stop(), an immediate one when pollNow() came mid-fetch,
+        // and the handle cleared when the timer fires (pollNow() tells a waiting timer from a running fetch by it)
         if (this.stopped) {
             this.timeoutHandle = undefined;
             return;
@@ -158,8 +162,9 @@ export class EventManager<T extends Event> {
     }
 
     /**
-     * Polling timeout is using exponential backoff with Fibonacci sequence, each wait varied by up to a fifth either
-     * way, so clients started together (a whole household's computers after a power cut) don't poll in step.
+     * Polling timeout is using exponential backoff with Fibonacci sequence.
+     * Local patch (not in upstream SDK): each wait varied by up to a fifth either way, so clients started together
+     * (a whole household's computers after a power cut) don't poll in step.
      */
     private get nextPollTimeout(): number {
         const retryIndex = Math.min(this.retryIndex, FIBONACCI_LIST.length - 1);

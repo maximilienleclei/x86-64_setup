@@ -9,6 +9,7 @@ import {
     DecryptedUnparsedNode,
     DecryptedUnparsedRevision,
     EncryptedNode,
+    EncryptedRevision,
     NodeSigningKeys,
     SharesService,
 } from './interface';
@@ -72,6 +73,11 @@ describe('nodesCryptoService', () => {
                     verified: VERIFICATION_STATUS.SIGNED_AND_VALID,
                 }),
             ),
+            verifyAcceptInvitation: jest.fn(async () =>
+                Promise.resolve({
+                    verified: VERIFICATION_STATUS.SIGNED_AND_VALID,
+                }),
+            ),
         };
         // @ts-expect-error No need to implement all methods for mocking
         account = {
@@ -84,6 +90,12 @@ describe('nodesCryptoService', () => {
                     keys: [ownPrivateAddressKey],
                 },
             ]),
+            getOwnAddress: jest.fn(async () => ({
+                email: 'acceptedEmail',
+                addressId: 'addressId',
+                primaryKeyIndex: 0,
+                keys: [ownPrivateAddressKey],
+            })),
         };
         // @ts-expect-error No need to implement all methods for mocking
         sharesService = {
@@ -155,6 +167,7 @@ describe('nodesCryptoService', () => {
                     },
                     membership: {
                         inviterEmail: 'inviterEmail',
+                        acceptedByAddressId: 'addressId',
                         base64MemberSharePassphraseKeyPacket: 'base64MemberSharePassphraseKeyPacket',
                         armoredInviterSharePassphraseKeyPacketSignature:
                             'armoredInviterSharePassphraseKeyPacketSignature',
@@ -182,6 +195,7 @@ describe('nodesCryptoService', () => {
                         role: MemberRole.Admin,
                         inviteTime: new Date(1234567890000),
                         sharedBy: { ok: true, value: 'inviterEmail' },
+                        acceptedBy: { ok: true, value: 'acceptedEmail' },
                     },
                     activeRevision: undefined,
                     errors: undefined,
@@ -211,19 +225,21 @@ describe('nodesCryptoService', () => {
                     nameAuthor: { ok: true, value: 'signatureEmail' },
                 });
 
-                expect(account.getPublicKeys).toHaveBeenCalledTimes(2); // signatureEmail (for both key and name) and inviterEmail
+                expect(account.getPublicKeys).toHaveBeenCalledTimes(3); // signatureEmail (for both key and name), inviterEmail, inviteeEmail
                 expect(account.getPublicKeys).toHaveBeenCalledWith('signatureEmail');
                 expect(account.getPublicKeys).toHaveBeenCalledWith('inviterEmail');
+                expect(account.getPublicKeys).toHaveBeenCalledWith('acceptedEmail');
                 expect(telemetry.recordMetric).not.toHaveBeenCalled();
             });
 
             it('different authors on key and name', async () => {
                 const result = await cryptoService.decryptNode(encryptedNode, parentKey);
                 verifyResult(result);
-                expect(account.getPublicKeys).toHaveBeenCalledTimes(3); // signatureEmail, nameSignatureEmail, inviterEmail
+                expect(account.getPublicKeys).toHaveBeenCalledTimes(4); // signatureEmail, nameSignatureEmail, inviterEmail, inviteeEmail
                 expect(account.getPublicKeys).toHaveBeenCalledWith('signatureEmail');
                 expect(account.getPublicKeys).toHaveBeenCalledWith('nameSignatureEmail');
                 expect(account.getPublicKeys).toHaveBeenCalledWith('inviterEmail');
+                expect(account.getPublicKeys).toHaveBeenCalledWith('acceptedEmail');
                 expect(telemetry.recordMetric).not.toHaveBeenCalled();
             });
         });
@@ -460,10 +476,38 @@ describe('nodesCryptoService', () => {
                                 error: 'Signature verification for membership failed: verification error',
                             },
                         },
+                        acceptedBy: { ok: true, value: 'acceptedEmail' },
                     },
                 });
                 verifyLogEventVerificationError({
                     field: 'membershipInviter',
+                    error: 'verification error',
+                });
+            });
+
+            it('on membership acceptance', async () => {
+                driveCrypto.verifyAcceptInvitation = jest.fn().mockResolvedValue({
+                    verified: VERIFICATION_STATUS.SIGNED_AND_INVALID,
+                    verificationErrors: [new Error('verification error')],
+                });
+
+                const result = await cryptoService.decryptNode(encryptedNode, parentKey);
+                verifyResult(result, {
+                    membership: {
+                        role: MemberRole.Admin,
+                        inviteTime: new Date(1234567890000),
+                        sharedBy: { ok: true, value: 'inviterEmail' },
+                        acceptedBy: {
+                            ok: false,
+                            error: {
+                                claimedAuthor: 'acceptedEmail',
+                                error: 'Signature verification for membership failed: verification error',
+                            },
+                        },
+                    },
+                });
+                verifyLogEventVerificationError({
+                    field: 'membershipInvitee',
                     error: 'verification error',
                 });
             });
@@ -568,6 +612,7 @@ describe('nodesCryptoService', () => {
                             ok: false,
                             error: { claimedAuthor: 'inviterEmail', error: 'Failed to verify invitation' },
                         },
+                        acceptedBy: { ok: true, value: 'acceptedEmail' },
                     },
                 });
                 verifyLogEventVerificationError({
@@ -699,6 +744,98 @@ describe('nodesCryptoService', () => {
                 expect(account.getPublicKeys).toHaveBeenCalledWith('nameSignatureEmail');
                 expect(account.getPublicKeys).toHaveBeenCalledWith('revisionSignatureEmail');
                 expect(telemetry.recordMetric).not.toHaveBeenCalled();
+            });
+
+            describe('revision without extended attributes', () => {
+                const encryptedNodeWithoutExtendedAttributes = {
+                    ...encryptedNode,
+                    encryptedCrypto: {
+                        ...encryptedNode.encryptedCrypto,
+                        activeRevision: {
+                            ...(encryptedNode.encryptedCrypto as { activeRevision: object }).activeRevision,
+                            armoredExtendedAttributes: undefined,
+                        },
+                    },
+                } as EncryptedNode;
+
+                it('without fetching revision signer keys', async () => {
+                    const expectedNode: Parameters<typeof verifyResult>[1] = {
+                        activeRevision: {
+                            uid: 'revisionUid',
+                            state: RevisionState.Active,
+                            extendedAttributes: undefined,
+                            contentAuthor: { ok: true, value: 'revisionSignatureEmail' },
+                        },
+                    };
+
+                    const result = await cryptoService.decryptNode(encryptedNodeWithoutExtendedAttributes, parentKey);
+
+                    verifyResult(result, expectedNode);
+                    expect(account.getPublicKeys).not.toHaveBeenCalledWith('revisionSignatureEmail');
+                    expect(driveCrypto.decryptExtendedAttributes).not.toHaveBeenCalled();
+                    expect(telemetry.recordMetric).not.toHaveBeenCalled();
+                });
+
+                it('without error when revision signer keys cannot be fetched', async () => {
+                    account.getPublicKeys = jest.fn(async (email: string) => {
+                        if (email === 'revisionSignatureEmail') {
+                            throw new Error('Failed to load keys');
+                        }
+                        return [publicAddressKey];
+                    });
+
+                    const result = await cryptoService.decryptNode(encryptedNodeWithoutExtendedAttributes, parentKey);
+
+                    verifyResult(result, {
+                        activeRevision: {
+                            uid: 'revisionUid',
+                            state: RevisionState.Active,
+                            extendedAttributes: undefined,
+                            contentAuthor: { ok: true, value: 'revisionSignatureEmail' },
+                        },
+                        errors: undefined,
+                    });
+                    expect(result.node.errors).toBeUndefined();
+                    expect(telemetry.recordMetric).not.toHaveBeenCalled();
+                });
+            });
+        });
+
+        describe('decryptRevision', () => {
+            const encryptedRevision = {
+                uid: 'revisionUid',
+                state: RevisionState.Active,
+                creationTime: revisionCreationTime,
+                signatureEmail: 'revisionSignatureEmail',
+            } as EncryptedRevision;
+
+            it('should return signer as content author without error when no extended attributes and keys cannot be fetched', async () => {
+                account.getPublicKeys = jest.fn().mockRejectedValue(new Error('Failed to load keys'));
+
+                const result = await cryptoService.decryptRevision('volumeId~nodeId', encryptedRevision, parentKey);
+
+                expect(result.error).toBeUndefined();
+                expect(result.revision.contentAuthor).toEqual({ ok: true, value: 'revisionSignatureEmail' });
+                expect(account.getPublicKeys).not.toHaveBeenCalled();
+                expect(telemetry.recordMetric).not.toHaveBeenCalled();
+            });
+
+            it('should return error when extended attributes are present and keys cannot be fetched', async () => {
+                const error = new Error('Failed to load keys');
+                account.getPublicKeys = jest.fn().mockRejectedValue(error);
+
+                const result = await cryptoService.decryptRevision(
+                    'volumeId~nodeId',
+                    { ...encryptedRevision, armoredExtendedAttributes: 'encryptedExtendedAttributes' },
+                    parentKey,
+                );
+
+                expect(account.getPublicKeys).toHaveBeenCalledWith('revisionSignatureEmail');
+                expect(result.error).toBe(error);
+                expect(result.revision.contentAuthor).toEqual({
+                    ok: false,
+                    error: { claimedAuthor: 'revisionSignatureEmail', error: 'Failed to decrypt revision metadata' },
+                });
             });
         });
 
