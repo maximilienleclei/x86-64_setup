@@ -7,8 +7,9 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # Drive paths), left out as Dropbox's selective sync left them out
 # (config/proton_drive/proton_drive_ready.py). The game library is more than any
 # disk: each game is left out ("/*/*": the folders two levels below), and Digital
-# Play Interface brings them back one by one. Host lists are added to this one.
-proton_drive_excluded = ["consume/play/digital/content/*/*"]
+# Play Interface brings them back one by one. The videos stay online too, on every
+# machine. Host lists are added to this one.
+proton_drive_excluded = ["consume/play/digital/content/*/*", "consume/watch/content"]
 
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",
