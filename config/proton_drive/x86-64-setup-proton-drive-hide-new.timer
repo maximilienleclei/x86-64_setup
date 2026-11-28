@@ -1,0 +1,9 @@
+[Unit]
+Description=Leave out new game folders of Proton Drive, every hour
+
+[Timer]
+OnUnitActiveSec=1h
+OnStartupSec=15min
+
+[Install]
+WantedBy=timers.target

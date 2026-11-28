@@ -1,11 +1,12 @@
 """Games in Proton Drive's content folder (paths.CLOUD_CONTENT). Proton Drive is a plain folder
-synced both ways: a game is on this machine when it's kept here (pinned, `protondrive pin`), by
-itself or through its platform folder; the others are "cloud-only": not on disk, listed from the
-daemon's index (save/proton_drive.py), not counted as installed (local_games(), play.scan). On
-every machine the content folder starts online-only (x86-64_setup's proton_drive_excluded).
+synced both ways, and each game of the library is left out of every machine (hidden, as Dropbox's
+selective sync excluded a folder: x86-64_setup's proton_drive_excluded), until it is kept here. A
+game is on this machine when it isn't hidden and is kept (pinned), by itself or through its platform
+folder; the others are "cloud-only": not on disk, listed from the daemon's index (save/proton_drive.py,
+which knows the games without what is in them), not counted as installed (local_games(), play.scan).
 
-download() keeps a game and waits until all its files are here. unsync() makes it online-only
-again: it stays in Proton Drive and on the other machines. download_to() copies a cloud-only game
+download() brings a game back (unhide) and keeps it, and waits until all its files are here.
+unsync() leaves it out again (free, then hide): it stays in Proton Drive and on the other machines. download_to() copies a cloud-only game
 onto another drive (kept here meanwhile), a plain copy there (later changes in Proton Drive don't
 follow it).
 
@@ -41,22 +42,27 @@ class _Entry:
         return self._is_dir
 
 
-def _kept_here(path: Path, flags: dict[str, bool]) -> bool:
-    return proton_drive.kept(proton_drive.rel(path), flags)
+def _kept_here(path: Path, flags: dict[str, bool], hidden: set[str]) -> bool:
+    relative = proton_drive.rel(path)
+    return not proton_drive.is_hidden(relative, hidden) and proton_drive.kept(relative, flags)
+
+
+def _state() -> tuple[dict[str, bool], set[str]]:
+    return proton_drive.pin_flags(), proton_drive.hidden()
 
 
 def split(games: Games) -> tuple[Games, Games] | None:
     """The content folder's games (scan_content()): those kept on this machine, the cloud-only
     ones. None: Proton Drive didn't answer."""
     try:
-        flags = proton_drive.pin_flags()
+        flags, hidden = _state()
     except ProtonDriveError as e:
         log.info(f"No list of what's kept here: {e}")
         return None
     kept, cloud = [], []
     for game in games:
         try:
-            here = _kept_here(Path(game[2]), flags)
+            here = _kept_here(Path(game[2]), flags, hidden)
         except ProtonDriveError:
             here = True  # Not in Proton Drive: on a drive of this machine
         (kept if here else cloud).append(game)
@@ -75,12 +81,16 @@ def cloud_path(normalized_title: str) -> Path | None:
 
 
 def fetch_size(path: Path) -> int | None:
-    """A cloud-only game's size, as Proton Drive's index has it. None: couldn't ask."""
+    """A cloud-only game's size, as Proton Drive's index has it. None: couldn't ask, or the index
+    doesn't know what is in it (a game left out was never listed: its size shows once it was)."""
     try:
-        size = sum(size for _, size in proton_drive.files(proton_drive.rel(path)))
+        sizes = [size for _, size in proton_drive.files(proton_drive.rel(path))]
     except ProtonDriveError as e:
         log.warning(f"Can't get the size of {path} in Proton Drive: {e}")
         return None
+    if not sizes:
+        return None
+    size = sum(sizes)
     SIZES.set(str(path), size)
     return size
 
@@ -114,10 +124,17 @@ def _progress(path: Path) -> tuple[int, int, bool]:
 
 
 def _keep(path: Path, keep: bool):
-    """What counts is the index afterwards (the client says some refusals by its text only)."""
+    """Bring a game back and keep it (unhide, pin), or leave it out again (free, hide). What counts is
+    the client's state afterwards (it says some refusals by its text only)."""
+    relative = proton_drive.rel(path)
     try:
-        (proton_drive.pin if keep else proton_drive.free)(proton_drive.rel(path))
-        here = _kept_here(path, proton_drive.pin_flags())
+        if keep:
+            proton_drive.unhide(relative)
+            proton_drive.pin(relative)
+        else:
+            proton_drive.free(relative)
+            proton_drive.hide(relative)
+        here = _kept_here(path, *_state())
     except ProtonDriveError as e:
         raise JobError(str(e))
     if here != keep:
@@ -153,11 +170,11 @@ def unsync(path: Path, on_progress: Progress, cancel: threading.Event):
     """Release a game (folder or ROM file) from this machine: it stays in Proton Drive."""
     on_progress(None, "Removing the copy on this machine...")
     try:
-        flags = proton_drive.pin_flags()
+        flags, hidden = _state()
         own = flags.get(proton_drive.rel(path))
     except ProtonDriveError as e:
         raise JobError(str(e))
-    if own is not True and _kept_here(path, flags):
+    if own is not True and _kept_here(path, flags, hidden):
         raise JobError(f"All of {path.parent.name} is kept here: release that folder in Proton Drive")
     _keep(path, False)
 

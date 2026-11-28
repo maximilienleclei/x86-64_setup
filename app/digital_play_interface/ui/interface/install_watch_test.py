@@ -103,8 +103,9 @@ def test_games_in_proton_drive_count_as_here_once_kept(app, roots, monkeypatch):
     monkeypatch.setattr(proton_sync.proton_drive, "rel", lambda path: str(path))
     monkeypatch.setattr(proton_sync.proton_drive, "children", lambda folder: [])
     monkeypatch.setattr(proton_sync.proton_drive, "pin_flags", lambda: {})
+    monkeypatch.setattr(proton_sync.proton_drive, "hidden", lambda: set())
     pins = set()
-    monkeypatch.setattr(proton_sync, "_kept_here", lambda path, flags: path in pins)
+    monkeypatch.setattr(proton_sync, "_kept_here", lambda path, flags, hidden: path in pins)
     watcher = install_watch.InstallWatcher(_games())
     watcher.rescan(wait=True)
     assert proton_sync.cloud_path("crash bandicoot") == game

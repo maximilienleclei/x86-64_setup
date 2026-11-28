@@ -4,9 +4,11 @@ default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
 # Proton Drive is a plain folder: what it holds is downloaded, except these (Proton
-# Drive paths). The game library is more than any disk: Digital Play Interface
-# brings its games back one by one. Host lists are added to this one.
-proton_drive_excluded = ["consume/play/digital/content"]
+# Drive paths), left out as Dropbox's selective sync left them out
+# (config/proton_drive/proton_drive_ready.py). The game library is more than any
+# disk: each game is left out ("/*/*": the folders two levels below), and Digital
+# Play Interface brings them back one by one. Host lists are added to this one.
+proton_drive_excluded = ["consume/play/digital/content/*/*"]
 
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",

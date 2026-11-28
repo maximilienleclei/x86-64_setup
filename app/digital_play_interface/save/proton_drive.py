@@ -1,6 +1,7 @@
 """Proton Drive through its client (x86-64_setup, config/proton_drive/): a plain folder,
 paths.CLOUD_ROOT, synced both ways: what is kept on this computer (pinned) is there, the rest is
-online-only (not on disk). The sync status and the account's space come from the `protondrive`
+online-only (not on disk), and what is hidden is left out altogether, as Dropbox's selective sync
+left a folder out (x86-64_setup leaves out each game of the library: proton_drive_excluded). The sync status and the account's space come from the `protondrive`
 command and its daemon's control socket; what Proton Drive holds and what is kept here, from the
 daemon's own index (its database, read only). Blocking: off the UI thread."""
 
@@ -148,6 +149,30 @@ def kept(path: str, flags: dict[str, bool]) -> bool:
         if not path:
             return True  # The whole drive, kept by the first sync
         path = path.rpartition("/")[0]
+
+
+def hidden() -> set[str]:
+    """What is hidden from this computer (left out, as Dropbox's selective sync left a folder out), by its path."""
+    return {item["path"] for item in control("GET", "/availability/hidden")["items"]}
+
+
+def is_hidden(path: str, hidden_paths: set[str]) -> bool:
+    """Hidden by itself or by a folder above it."""
+    while path:
+        if path in hidden_paths:
+            return True
+        path = path.rpartition("/")[0]
+    return False
+
+
+def hide(path: str):
+    """Leave out of this computer: its copy here goes, the client stops even listing it."""
+    protondrive("hide", f"/my-files/{path}", timeout=300)
+
+
+def unhide(path: str):
+    """Bring back what was left out: the client lists it again (online-only until it is kept, pin())."""
+    protondrive("unhide", f"/my-files/{path}", timeout=300)
 
 
 def pin(path: str):

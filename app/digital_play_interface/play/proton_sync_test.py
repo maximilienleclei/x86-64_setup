@@ -14,8 +14,9 @@ WINDOWS = "consume/play/digital/content/19851120 Windows"
 
 @pytest.fixture
 def drive(tmp_path, monkeypatch):
-    """A fake client: its index (the daemon's own tables, in a real database), pin and free
-    (which write it), and a plain folder where a kept file arrives once asked for twice."""
+    """A fake client: its index (the daemon's own tables, in a real database), pin and free (which
+    write it), hide and unhide, and a plain folder where a kept file arrives once asked for twice.
+    As on every machine, each game of the library starts left out (hidden)."""
     root = tmp_path / "Proton Drive"
     (root / "consume").mkdir(parents=True)
     db_path = tmp_path / "ubuntu-sync-state.sqlite"
@@ -31,8 +32,6 @@ def drive(tmp_path, monkeypatch):
         kind = "file" if size else "folder"
         db.execute("INSERT INTO remote_nodes VALUES (?, ?, ?, ?, ?, ?, 0, NULL)",
                    (rel, parent or "root", rel, rel.rpartition("/")[2], kind, size))
-    # As on every machine: the content folder online-only
-    db.execute("INSERT INTO availability VALUES ('consume/play/digital/content', 'unpinned', NULL)")
     db.commit()
     db.close()
     monkeypatch.setattr(paths, "CLOUD_ROOT", root)
@@ -40,13 +39,16 @@ def drive(tmp_path, monkeypatch):
     monkeypatch.setattr(proton_drive, "STATE_DB", db_path)
     monkeypatch.setattr(proton_drive, "_index", lambda: sqlite3.connect(db_path))
     monkeypatch.setattr(proton_sync, "POLL_S", 0.01)
-    state = {"asked": 0, "refuse": False, "commands": []}
+    state = {"asked": 0, "refuse": False, "commands": [], "hidden": {f"{NDS}/Rom.nds", f"{WINDOWS}/Game"}}
 
     def protondrive(*args, timeout=60):
         state["commands"].append(args)
         action, path = args[0], args[1].removeprefix("/my-files/")
         if state["refuse"]:
             return ""  # (it may say it can't and exit 0)
+        if action in ("hide", "unhide"):
+            (state["hidden"].add if action == "hide" else state["hidden"].discard)(path)
+            return ""
         with sqlite3.connect(db_path) as db:
             db.execute("INSERT INTO availability VALUES (?, ?, NULL) ON CONFLICT(nodeUid) DO UPDATE SET pin = ?",
                        (path, *(("pinned",) * 2 if action == "pin" else ("unpinned",) * 2)))
@@ -63,6 +65,8 @@ def drive(tmp_path, monkeypatch):
                 (root / relative).write_bytes(b"x" * size)
         return found
     monkeypatch.setattr(proton_drive, "protondrive", protondrive)
+    monkeypatch.setattr(proton_drive, "control", lambda method, route, body=None, timeout=60: {
+        "items": [{"path": p, "state": "hidden"} for p in sorted(state["hidden"])]})
     monkeypatch.setattr(proton_drive, "files", files)
     state["content"] = paths.CLOUD_CONTENT
     return state
@@ -77,10 +81,12 @@ def test_cloud_only_games_are_listed_from_the_index(drive):
     assert sorted(proton_sync.scan_content()) == sorted(_games(drive["content"]))
 
 
-def test_only_kept_games_are_on_this_machine(drive):
+def test_only_games_brought_back_and_kept_are_on_this_machine(drive):
     games = _games(drive["content"])
+    assert proton_sync.split(games) == ([], games)  # every game left out
+    proton_drive.pin(NDS)  # The whole platform kept, but its game still left out
     assert proton_sync.split(games) == ([], games)
-    proton_drive.pin(NDS)  # The whole platform
+    proton_drive.unhide(f"{NDS}/Rom.nds")
     assert proton_sync.split(games) == (games[:1], games[1:])
 
 
@@ -91,11 +97,11 @@ def test_no_answer_is_not_an_empty_list(drive, monkeypatch):
     assert proton_sync.split([]) is None
 
 
-def test_download_keeps_the_game_and_waits_for_every_file(drive):
+def test_download_brings_the_game_back_keeps_it_and_waits_for_every_file(drive):
     seen = []
     game = drive["content"] / "19851120 Windows/Game"
     proton_sync.download(game, lambda fraction, text: seen.append(fraction), threading.Event())
-    assert ("pin", f"/my-files/{WINDOWS}/Game") in drive["commands"]
+    assert drive["commands"][:2] == [("unhide", f"/my-files/{WINDOWS}/Game"), ("pin", f"/my-files/{WINDOWS}/Game")]
     assert (game / "sub/b").stat().st_size == 4
     assert 0 in seen
 
@@ -105,7 +111,7 @@ def test_cancelled_download_is_released(drive):
     cancel.set()
     with pytest.raises(storage.Cancelled):
         proton_sync.download(drive["content"] / "19851120 Windows/Game", lambda *a: None, cancel)
-    assert drive["commands"][-1] == ("free", f"/my-files/{WINDOWS}/Game")
+    assert drive["commands"][-2:] == [("free", f"/my-files/{WINDOWS}/Game"), ("hide", f"/my-files/{WINDOWS}/Game")]
 
 
 def test_a_pin_that_did_not_happen_is_an_error(drive):
@@ -114,22 +120,29 @@ def test_a_pin_that_did_not_happen_is_an_error(drive):
         proton_sync.download(drive["content"] / "19851120 Windows/Game", lambda *a: None, threading.Event())
 
 
-def test_unsync_makes_it_online_only(drive):
+def test_unsync_leaves_it_out_again(drive):
     rom = drive["content"] / "20041121 Nintendo DS/Rom.nds"
+    proton_drive.unhide(f"{NDS}/Rom.nds")
     proton_drive.pin(f"{NDS}/Rom.nds")
     proton_sync.unsync(rom, lambda *a: None, threading.Event())
-    assert drive["commands"][-1] == ("free", f"/my-files/{NDS}/Rom.nds")
+    assert drive["commands"][-2:] == [("free", f"/my-files/{NDS}/Rom.nds"), ("hide", f"/my-files/{NDS}/Rom.nds")]
     assert proton_sync.split(_games(drive["content"]))[0] == []
 
 
 def test_unsync_refuses_a_game_of_a_kept_platform(drive):
     proton_drive.pin(NDS)
+    proton_drive.unhide(f"{NDS}/Rom.nds")
     with pytest.raises(storage.JobError):
         proton_sync.unsync(drive["content"] / "20041121 Nintendo DS/Rom.nds", lambda *a: None, threading.Event())
 
 
 def test_size_comes_from_the_index(drive):
     assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") == 7
+
+
+def test_a_game_the_index_knows_nothing_in_has_no_size_yet(drive, monkeypatch):
+    monkeypatch.setattr(proton_drive, "files", lambda path: [])  # left out before it was ever listed
+    assert proton_sync.fetch_size(drive["content"] / "19851120 Windows/Game") is None
 
 
 def test_content_is_not_scanned_before_proton_drive_is_ready(drive, tmp_path):

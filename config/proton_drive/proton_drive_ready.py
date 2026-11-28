@@ -1,24 +1,28 @@
 #!/usr/bin/python
-"""Proton Drive is ready: signed in, set up on this machine once, its folder there.
+"""Proton Drive is ready: signed in, set up on this machine, its folder there.
 
 Run by x86-64-setup-proton-drive-ready.service, which the client's service
 upholds; the services that use the folder start after it. It never gives up (a
-first sign-in can take any time).
+first sign-in can take any time). Run again hourly (--hide-new, by
+x86-64-setup-proton-drive-hide-new.timer) for what appeared meanwhile.
 
-Proton Drive is a plain folder (the package has no FUSE helper): what is kept
-on this computer (pinned) is downloaded, the rest is online-only, not on disk.
-The first sync keeps the whole drive. The folders listed in
-/etc/x86-64-setup/proton-drive-excluded (the game library: more than the disk)
-must never be, not even on the first sync, which the client starts on its own as
-soon as it is signed in. So a fresh client starts paused
-(x86-64-setup-proton-drive-first-run), and this, once signed in:
+Proton Drive is a plain folder (the package has no FUSE helper), synced both
+ways as Dropbox's was. /etc/x86-64-setup/proton-drive-excluded is this machine's
+selective sync: each line a Proton Drive path, where "*" stands for any name at
+that level ("consume/play/digital/content/*/*": each game of the library).
+Whatever a line matches is hidden from this computer, as a Dropbox exclusion is:
+never downloaded, never even listed. Each match is hidden once, when it is first
+seen: what is kept here (Digital Play Interface keeps a game by unhiding and
+pinning it), or unhidden by hand later, stays so.
 
-1. ignores the excluded folders (an ignored item is never downloaded) and
-   resumes;
-2. after the first full pass, which indexes them, makes them online-only
-   (`free`: in a plain folder, not on disk; Digital Play Interface keeps games
-   back one by one, `pin`) and stops ignoring them;
-3. records that it is done (MARKER), so it happens once per machine.
+None of it may be downloaded, not even by the first sync, which the client starts
+on its own as soon as it is signed in. So a fresh client starts paused
+(x86-64-setup-proton-drive-first-run), and this, once signed in, ignores what the
+lines match (an ignored item is never downloaded, but the folders above it are
+still listed, so the matches get known), resumes, and after the first full pass
+hides the matches and stops ignoring them. SEEN records each match handled, so
+it is never hidden again. A machine set up before hiding (only online-only then,
+OLD_MARKER) gets its matches hidden once, without a new first sync.
 
 Every run also sets the ignore list: unlike the client's default, .git folders
 sync (the repositories in produce/ are worked on in place).
@@ -28,6 +32,7 @@ import http.client
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -36,7 +41,9 @@ from pathlib import Path
 HOME = Path.home()
 FOLDER = HOME / "cloud/Proton Drive"
 STATE = HOME / ".local/share/proton-drive-ubuntu"
-MARKER = STATE / "x86-64-setup-excluded"
+SEEN = STATE / "x86-64-setup-excluded.v2"  # Matches handled: never hidden again
+OLD_MARKER = STATE / "x86-64-setup-excluded"  # Before hiding: the excluded paths were only made online-only
+INDEX = STATE / "ubuntu-sync-state.sqlite"
 EXCLUDED_LIST = Path("/etc/x86-64-setup/proton-drive-excluded")
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 # The client's default without .git: node_modules is rebuilt, backups (*~) stay here.
@@ -110,49 +117,103 @@ def excluded() -> list[str]:
 
 def glob_escape(path: str) -> str:
     """A path as an ignore pattern that matches it only (they are globs: "[Archived]" is one)."""
-    return "".join(f"\\{c}" if c in "[]*?{}!()\\" else c for c in path)
+    return "".join(f"\\{c}" if c in "[]?{}!()\\" else c for c in path)  # (* is kept: "any name at that level")
 
 
-def path_patterns(path: str) -> list[str]:
-    """The folder and everything in it."""
-    return [glob_escape(path), f"{glob_escape(path)}/**"]
+def entry_patterns(entry: str) -> list[str]:
+    """What the first sync ignores for a line: what it matches, and what is in that."""
+    at = glob_escape(entry)
+    return [at, f"{at}/**"]
 
 
 def set_ignored(patterns: list[str]) -> None:
     control("POST", "/drive/settings", {"ignorePatterns": patterns})
 
 
-def exclude_once(paths: list[str]) -> None:
-    """Steps 1-3 of the module docstring."""
-    set_ignored([*IGNORED, *(pattern for path in paths for pattern in path_patterns(path))])
+def hidden() -> dict[str, str]:
+    return {item["path"]: item["state"] for item in control("GET", "/availability/hidden")["items"]}
+
+
+def _index() -> sqlite3.Connection:
+    return sqlite3.connect(f"{INDEX.as_uri()}?mode=ro", uri=True, timeout=30)
+
+
+def matches(entry: str) -> list[str]:
+    """What Proton Drive has that a line matches, as the client's index knows it (levels: name, or * for any)."""
+    found = [""]
+    with _index() as db:
+        for name in entry.split("/"):
+            below = []
+            for parent in found:
+                rows = db.execute(
+                    "SELECT relPath, name FROM remote_nodes WHERE parentUid = "
+                    "(SELECT uid FROM remote_nodes WHERE relPath = ?)", (parent,))
+                below += [rel for rel, child in rows if name in ("*", child)]
+            found = below
+    return found
+
+
+def kept_here(path: str) -> bool:
+    """Kept here by its own mark (Digital Play Interface pins a game it keeps): not the whole drive's."""
+    with _index() as db:
+        row = db.execute(
+            "SELECT availability.pin FROM availability JOIN remote_nodes"
+            " ON remote_nodes.uid = availability.nodeUid WHERE remote_nodes.relPath = ?", (path,)).fetchone()
+    return bool(row) and row[0] == "pinned"
+
+
+def hide(path: str) -> bool:
+    try:
+        protondrive("hide", f"/my-files/{path}")
+    except RuntimeError as e:
+        log(f"Not hidden: {e}")
+        return False
+    while hidden().get(path) != "hidden":
+        time.sleep(POLL_S)
+    log(f"Hidden from this computer: {path}")
+    return True
+
+
+def seen() -> set[str]:
+    return set(SEEN.read_text().split("\n")) - {""} if SEEN.exists() else set()
+
+
+def hide_new(entries: list[str]) -> list[str]:
+    """Hides each match not seen before, unless it is kept here; records what was handled. Returns the matches
+    that couldn't be hidden (Proton Drive didn't answer, say): left ignored, so not downloaded meanwhile."""
+    handled = seen()
+    already = hidden()
+    failed = []
+    for entry in entries:
+        for path in matches(entry):
+            if path in handled:
+                continue
+            if path in already or kept_here(path) or hide(path):
+                handled.add(path)
+            else:
+                failed.append(path)
+    SEEN.write_text("".join(f"{path}\n" for path in sorted(handled)))
+    return failed
+
+
+def first_sync(entries: list[str]) -> None:
+    """The module docstring's first sync."""
+    set_ignored([*IGNORED, *(pattern for entry in entries for pattern in entry_patterns(entry))])
     protondrive("resume")
     first = wait_for("the first sync", lambda s: s.get("lastSyncAt") and s.get("state") == "idle")
     log(f"First sync done ({first['stats']['totalFiles']} files)")
-    online_only = []
-    for path in paths:
-        try:
-            protondrive("free", f"/my-files/{path}")
-        except RuntimeError as e:
-            log(f"Left ignored: {e}")  # Not in Proton Drive (yet): stays out all the same
-            continue
-        online_only.append(path)
-        log(f"Online-only on this computer: {path}")
-    MARKER.write_text("".join(f"{path}\n" for path in online_only))
-    set_ignored(ignore_list(paths))
-
-
-def ignore_list(paths: list[str]) -> list[str]:
-    """IGNORED, and the excluded folders not made online-only: they stay out all the same."""
-    online_only = set(MARKER.read_text().split()) if MARKER.exists() else set()
-    return [*IGNORED, *(p for path in paths if path not in online_only for p in path_patterns(path))]
+    set_ignored([*IGNORED, *(p for path in hide_new(entries) for p in entry_patterns(path))])
 
 
 def main() -> None:
     wait_for("sign-in (open Proton Drive, or run: protondrive auth login)", lambda s: s.get("loggedIn"))
-    if not MARKER.exists():
-        exclude_once(excluded())
+    entries = excluded()
+    if not SEEN.exists() and not OLD_MARKER.exists():
+        first_sync(entries)
     else:
-        set_ignored(ignore_list(excluded()))
+        set_ignored([*IGNORED, *(p for path in hide_new(entries) for p in entry_patterns(path))])
+    if "--hide-new" in sys.argv[1:]:
+        return
     while not (FOLDER / "consume").is_dir():
         time.sleep(POLL_S)
     log(f"Proton Drive is ready at {FOLDER}")
