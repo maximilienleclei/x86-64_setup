@@ -225,6 +225,51 @@ export class FilesMissingRefused extends Error {
     }
 }
 
+// The bulk-delete guard (see holdsDeletion): more than BULK_DELETE_LIMIT synced records deleted here within
+// BULK_DELETE_WINDOW_MS (outside git working trees) are not sent to the Proton Drive trash, but held for the user
+export const BULK_DELETE_LIMIT = 500;
+export const BULK_DELETE_WINDOW_MS = 60_000;
+
+// Meta key for the held deletions (see holdsDeletion), as JSON { since, paths }: the topmost paths deleted here that wait
+// for the user. Saved as each joins, so the hold survives a restart of the daemon (and holds the CLI's own engine too).
+export const DELETIONS_HOLD = 'deletionsHold';
+
+// What the user can do about the held deletions (POST /sync/held-deletions): delete them from Proton Drive too
+// (deleteHeldInCloud), or bring them back here from Proton Drive (restoreHeldDeletions)
+export type HeldDeletionsAction = 'delete-in-cloud' | 'restore';
+export const HELD_DELETIONS_ACTIONS: readonly string[] = ['delete-in-cloud', 'restore'] satisfies HeldDeletionsAction[];
+
+// What the status says while deletions are held: how many synced records are at and under the held paths, up to five of
+// those paths, and when the hold began
+export interface DeletionsHeldStatus {
+    items: number;
+    sample: string[];
+    since: number;
+}
+
+// An answer about held deletions with nothing held, or for another hold than the one the user was shown: 409
+export class HeldDeletionsRefused extends Error {
+    readonly status = 409;
+    constructor(message: string) {
+        super(message);
+        this.name = 'HeldDeletionsRefused';
+    }
+}
+
+// A hold saved in meta DELETIONS_HOLD, or null for none (one unreadable holds nothing: it is a guard, not a record)
+function parseDeletionsHold(raw: string | null): { since: number; paths: string[] } | null {
+    try {
+        const saved: unknown = JSON.parse(raw ?? 'null');
+        const { since, paths } = (saved ?? {}) as { since?: unknown; paths?: unknown };
+        if (typeof since === 'number' && Array.isArray(paths) && paths.every((p) => typeof p === 'string' && p !== '')) {
+            return { since, paths };
+        }
+    } catch {
+        // Unreadable: nothing held
+    }
+    return null;
+}
+
 // Whether a folder is there. Any failure to look counts as not there: this only ever holds back.
 function isFolderAt(dir: string): boolean {
     try {
@@ -302,7 +347,7 @@ interface OnlineOnlyFolder {
     relPath: string;
 }
 
-// One child of a folder as Proton Drive has it, for the app's Choose folders (#569): hidden by its own hide or one
+// One child of a folder as Proton Drive has it, for the app's Choose files (#569): hidden by its own hide or one
 // above; partly (a folder with something hidden below it); online (not hidden, but none of it on this computer: online
 // only); some (a folder with some of it here and some online only); or here
 export interface RemoteChild {
@@ -439,6 +484,15 @@ export class ProtonDriveSyncEngine {
     private missingKnown: { hold: object; at: number; missing: MissingItems } | null = null; // see stillMissing
     // Missing items the user said were deleted on purpose, for the next sync pass to take for deletes
     private missingConfirmed: { root: string; names: Set<string> } | null = null;
+    // The bulk-delete guard (see holdsDeletion): the paths deleted here lately that were let through to the Proton Drive
+    // trash, with when and how many records each counted for; the held deletions (as saved in meta DELETIONS_HOLD,
+    // read once: deletionsHoldRead); and the paths the user said to delete in Proton Drive (deleteHeldInCloud), which
+    // the guard lets through until their records are gone
+    private readonly recentDeletes = new Map<string, { at: number; items: number }>();
+    private deletionsHold: { since: number; paths: string[] } | null = null;
+    private deletionsHoldRead = false;
+    private cancelDeletionsHoldSave: (() => void) | null = null; // a save of the held paths that joined lately
+    private readonly releasedDeletions = new Set<string>();
     // Conflicts being resolved by hand right now, so that a second request for the same one is refused
     private readonly resolvingConflicts = new Set<number>();
     // The paths of conflicts being resolved right now, by hand or by the strategy in a sync pass: never both at once,
@@ -543,6 +597,9 @@ export class ProtonDriveSyncEngine {
             stateEventSchedule?: (run: () => void, delayMs: number) => () => void;
             // For tests: how long what is missing while held is taken as known (FILES_MISSING_CACHE_MS; see stillMissing)
             filesMissingCacheMs?: number;
+            // The bulk-delete guard (see holdsDeletion): how many records deleted here within how long are held
+            // (BULK_DELETE_LIMIT, BULK_DELETE_WINDOW_MS), and, for tests, the clock it is timed by
+            bulkDelete?: { limit?: number; windowMs?: number; now?: () => number };
             // How long a changed file must stay as it is before it uploads (see stillBeingWritten); quietMs 0 uploads
             // at once. For tests: the clock it is timed by, and how the look once it should have settled is scheduled.
             // markNow: the clock the drive's marks of files open for writing are timed by (see writingMarks); by
@@ -720,6 +777,7 @@ export class ProtonDriveSyncEngine {
             stats,
             settings,
             filesMissing,
+            deletionsHeld: this.deletionsHeld(),
             accountMismatch: this.accountMismatch,
             diskFull: this.diskFull(),
         };
@@ -961,6 +1019,7 @@ export class ProtonDriveSyncEngine {
 
     async stop(): Promise<void> {
         this.stopped = true;
+        this.saveDeletionsHoldNow(); // the held paths that joined lately, before anything else can close the database
         this.forgetAccount(); // signed out, maybe to sign in to another account: looked up again (#35)
         this.watcher.stop();
         for (const settling of this.settlingFiles.values()) {
@@ -1348,6 +1407,266 @@ export class ProtonDriveSyncEngine {
         return { root: hold.root, missing };
     }
 
+    // The bulk-delete guard, at the one point where a delete here becomes a trash in Proton Drive (trashForDeletedLocal,
+    // which the sync pass and the watcher both come through). Answers whether the delete of the item at relPath is held
+    // rather than sent. Each delete let through is counted by the synced records at and under its path (a folder counts
+    // its subtree; what within it was counted already and is still recorded isn't counted twice, and what within a path
+    // counted already isn't counted again). Once the records counted within the window would be more than the limit,
+    // that delete and every later one is held: nothing of it is trashed in Proton Drive, and its records stay. A record
+    // kept for a file that is gone is what reads as a delete, so it is never left to anything but this guard: every look
+    // at it (a pass, the watcher, the engine after a restart, as the hold is saved in meta DELETIONS_HOLD) comes back
+    // here and is held again, and nothing else drops its records. The deletes let through before the limit was
+    // crossed have gone to the Proton Drive trash already, or are on their way: they stay sent (the trash in Proton
+    // Drive keeps them). Never counted nor held: a delete inside a git working tree (a folder above it, inside the sync
+    // folder, has a .git, a folder or a file), as checkouts, cleans and rebases make them by the hundred, though a whole
+    // repository deleted (its .git with it) counts; an item back here (the caller then trashes nothing either); and what
+    // the user said to delete (deleteHeldInCloud, or missing files confirmed as deleted). From the count to the save
+    // nothing awaits, so two deletes can't both slip under the limit.
+    // An item back here meanwhile is counted and held all the same (the caller looks again before it trashes anything,
+    // and the pass after it lets go of what is all back: see reviewDeletionsHold).
+    private async holdsDeletion(relPath: string): Promise<boolean> {
+        if (this.deletionReleased(relPath) || this.inGitWorkTree(relPath)) {
+            return false;
+        }
+        const hold = this.readDeletionsHold();
+        if (hold !== null) {
+            if (!hold.paths.some((p) => isWithin(relPath, p))) {
+                hold.paths = [...hold.paths.filter((p) => !isWithin(p, relPath)), relPath];
+                // Saved within a second, not at each one (thousands join at once): the hold itself is saved already, so
+                // after a crash meanwhile a path left out is held again at the next look at it, as its record stays
+                this.saveDeletionsHoldSoon();
+            }
+            return true;
+        }
+        const now = this.bulkDeleteNow();
+        const windowMs = this.options.bulkDelete?.windowMs ?? BULK_DELETE_WINDOW_MS;
+        for (const [counted, seen] of this.recentDeletes) {
+            if (now - seen.at >= windowMs) {
+                this.recentDeletes.delete(counted);
+            }
+        }
+        if ([...this.recentDeletes.keys()].some((counted) => isWithin(relPath, counted))) {
+            return false; // Counted already (a retry, or within a folder counted)
+        }
+        let items = this.stateDb.countItemsUnder(relPath);
+        for (const counted of this.recentDeletes.keys()) {
+            if (isWithin(counted, relPath)) {
+                items -= this.stateDb.countItemsUnder(counted); // still recorded: on its way, and counted already
+            }
+        }
+        items = Math.max(0, items);
+        const total = [...this.recentDeletes.values()].reduce((sum, seen) => sum + seen.items, items);
+        if (total <= (this.options.bulkDelete?.limit ?? BULK_DELETE_LIMIT)) {
+            this.recentDeletes.set(relPath, { at: now, items });
+            return false;
+        }
+        const held = { since: now, paths: [relPath] };
+        this.stateDb.setMeta(DELETIONS_HOLD, JSON.stringify(held)); // saved before anything is said or skipped
+        this.deletionsHold = held;
+        const seconds = Math.round(windowMs / 1000);
+        const details = `${total} items were deleted on this computer within ${seconds} s: the deletions from now on are waiting, and are not made in Proton Drive until you choose to delete them there too or to bring them back (in the tray, or with proton_drive held-deletions). What was deleted before this went to the Proton Drive trash.`;
+        this.logger.warn(details);
+        this.stateDb.logActivity({ action: 'error', localRelPath: relPath, details });
+        sendDesktopNotification({
+            title: 'Proton Drive: many files deleted here',
+            body: `${total} items were deleted on this computer within ${seconds} s. Proton Drive is waiting before it deletes the rest in the cloud too: choose in the tray menu.`,
+            urgency: 'critical',
+            enabled: this.stateDb.getSettings().notificationsEnabled,
+        });
+        return true;
+    }
+
+    private bulkDeleteNow(): number {
+        return this.options.bulkDelete?.now?.() ?? Date.now();
+    }
+
+    // What the user said to delete: held deletions they confirmed (deleteHeldInCloud), and missing files they confirmed
+    // as deleted (confirmFilesMissingDeleted)
+    private deletionReleased(relPath: string): boolean {
+        if ([...this.releasedDeletions].some((p) => isWithin(relPath, p))) {
+            return true;
+        }
+        const confirmed = this.missingConfirmed;
+        return confirmed !== null && confirmed.root === this.localRoot() && [...confirmed.names].some((name) => isWithin(relPath, name));
+    }
+
+    // Whether a folder above the item, inside the sync folder (not the sync folder itself), has a .git (a folder, or a
+    // file as a worktree or submodule has): the item is in a git working tree. Any failure to look counts as not.
+    private inGitWorkTree(relPath: string): boolean {
+        for (let dir = parentOf(relPath); dir !== ''; dir = parentOf(dir)) {
+            try {
+                if (lstatSync(path.join(this.localPath(dir), '.git'), { throwIfNoEntry: false }) !== undefined) {
+                    return true;
+                }
+            } catch {
+                // Can't look: not taken as a git working tree
+            }
+        }
+        return false;
+    }
+
+    private saveDeletionsHoldSoon(): void {
+        if (this.cancelDeletionsHoldSave !== null) {
+            return;
+        }
+        const timer = setTimeout(() => this.saveDeletionsHoldNow(), 1000);
+        timer.unref?.();
+        this.cancelDeletionsHoldSave = () => clearTimeout(timer);
+    }
+
+    private saveDeletionsHoldNow(): void {
+        if (this.cancelDeletionsHoldSave === null) {
+            return;
+        }
+        this.cancelDeletionsHoldSave();
+        this.cancelDeletionsHoldSave = null;
+        try {
+            if (this.deletionsHold !== null) {
+                this.stateDb.setMeta(DELETIONS_HOLD, JSON.stringify(this.deletionsHold));
+            }
+        } catch (error: unknown) {
+            this.logger.warn(`Could not save the held deletions; they are held again as they are looked at: ${error}`);
+        }
+    }
+
+    // The held deletions, as saved in meta DELETIONS_HOLD: read once, then kept here as they change
+    private readDeletionsHold(): { since: number; paths: string[] } | null {
+        if (!this.deletionsHoldRead) {
+            this.deletionsHoldRead = true;
+            this.deletionsHold = parseDeletionsHold(this.stateDb.getMeta(DELETIONS_HOLD));
+        }
+        return this.deletionsHold;
+    }
+
+    // Whether the item, recorded here, is gone from this computer; any failure to look counts as gone (held on)
+    private recordedItemGone(relPath: string): boolean {
+        try {
+            return !this.localItemExists(relPath);
+        } catch {
+            return true;
+        }
+    }
+
+    // The held deletions for the status: how many records are at and under the held paths, up to five of them, and since
+    // when; null when nothing is held
+    deletionsHeld(): DeletionsHeldStatus | null {
+        const hold = this.readDeletionsHold();
+        if (hold === null) {
+            return null;
+        }
+        const items = hold.paths.reduce((sum, p) => sum + this.stateDb.countItemsUnder(p), 0);
+        return { items, sample: hold.paths.slice(0, 5), since: hold.since };
+    }
+
+    private endDeletionsHold(): void {
+        this.cancelDeletionsHoldSave?.();
+        this.cancelDeletionsHoldSave = null;
+        this.stateDb.deleteMeta(DELETIONS_HOLD);
+        this.deletionsHold = null;
+        this.deletionsHoldRead = true;
+        this.recentDeletes.clear(); // What was counted towards this hold isn't counted towards the next
+    }
+
+    // At the end of every sync pass: a held path with no records left (deleted in Proton Drive too, or moved there) or
+    // with all of it back here leaves the hold, which ends once none is left. What the user said to delete is let
+    // through only while it has records.
+    private reviewDeletionsHold(): void {
+        for (const p of this.releasedDeletions) {
+            if (this.stateDb.countItemsUnder(p) === 0) {
+                this.releasedDeletions.delete(p);
+            }
+        }
+        const hold = this.readDeletionsHold();
+        if (hold === null) {
+            return;
+        }
+        const left = hold.paths.filter((p) => this.stateDb.getItemsUnder(p).some((record) => this.recordedItemGone(record.localRelPath)));
+        if (left.length === hold.paths.length) {
+            return;
+        }
+        if (left.length === 0) {
+            this.endDeletionsHold();
+            this.logger.info('The deletions that were waiting are back on this computer, or gone from Proton Drive too: nothing waits any more');
+            return;
+        }
+        hold.paths = left;
+        this.cancelDeletionsHoldSave?.();
+        this.cancelDeletionsHoldSave = null;
+        this.stateDb.setMeta(DELETIONS_HOLD, JSON.stringify(hold));
+    }
+
+    // The held deletions, checked against what the user was shown (deletionsHeld's since and items, when given) before
+    // acting on them. Throws HeldDeletionsRefused (409) when nothing is held, or for another hold than shown.
+    private shownHeld(expected: { since?: number; items?: number }): { hold: { since: number; paths: string[] }; shown: DeletionsHeldStatus } {
+        const hold = this.readDeletionsHold();
+        const shown = this.deletionsHeld();
+        if (hold === null || shown === null) {
+            throw new HeldDeletionsRefused('Nothing deleted on this computer is waiting');
+        }
+        if ((expected.since !== undefined && expected.since !== shown.since) || (expected.items !== undefined && expected.items !== shown.items)) {
+            throw new HeldDeletionsRefused(
+                `What is waiting has changed (now ${shown.items} item(s)): nothing was done; look again`,
+            );
+        }
+        return { hold, shown };
+    }
+
+    // The user says the held deletions were meant (POST /sync/held-deletions {action: 'delete-in-cloud'}): the hold ends,
+    // and the sync pass started here takes them for deletes, moving them to the Proton Drive trash as any delete here
+    // (the guard lets them through until their records are gone). Answers what was waiting. Throws HeldDeletionsRefused
+    // (409) when nothing is held or it changed; DriveOpError (EIO) while the account can't be checked to be the records'.
+    async deleteHeldInCloud(expected: { since?: number; items?: number } = {}): Promise<DeletionsHeldStatus> {
+        await this.refuseUntilAccountChecked(); // about the records of the account they are of (#35)
+        const { hold, shown } = this.shownHeld(expected);
+        // In memory only: after a restart before the pass has sent them, they are counted again, and may be held again
+        // (asked again, never trashed unasked)
+        for (const p of hold.paths) {
+            this.releasedDeletions.add(p);
+        }
+        this.endDeletionsHold();
+        const details = `The ${shown.items} item(s) deleted on this computer that were waiting go to the Proton Drive trash too`;
+        this.logger.warn(details);
+        this.stateDb.logActivity({ action: 'sync', localRelPath: '/', details });
+        void this.reconcileNow();
+        return shown;
+    }
+
+    // The user brings the held deletions back (POST /sync/held-deletions {action: 'restore'}): nothing is trashed, and
+    // what of them is gone from this computer comes back from Proton Drive. Records before files: the records of what is
+    // gone here go (what is back here keeps its own, and syncs as found), so the pass started here finds them in Proton
+    // Drive and not here, with no record, which is an item to download, never a delete. In the sync folder only what is
+    // kept here downloads, so an item not kept by a folder above it is marked to keep; in the virtual drive an item with
+    // no record shows online-only, there to open. Answers what was waiting. Throws as deleteHeldInCloud.
+    async restoreHeldDeletions(expected: { since?: number; items?: number } = {}): Promise<DeletionsHeldStatus> {
+        await this.refuseUntilAccountChecked(); // about the records of the account they are of (#35)
+        const { hold, shown } = this.shownHeld(expected);
+        const plain = !this.inBackingStore();
+        this.stateDb.connection.transaction(() => {
+            for (const p of hold.paths) {
+                const gone: SyncedItemRecord[] = [];
+                for (const record of this.stateDb.getItemsUnder(p)) {
+                    const rel = record.localRelPath; // parents come before what is in them
+                    if (!gone.some((g) => isWithin(rel, g.localRelPath)) && this.recordedItemGone(rel)) {
+                        gone.push(record);
+                    }
+                }
+                for (const record of gone) {
+                    if (plain && !isProvisional(record.nodeUid) && !this.policy.isPinned(record.localRelPath)) {
+                        this.policy.setPin(record.nodeUid, 'pinned', false);
+                    }
+                    this.stateDb.removeItemByPath(record.localRelPath);
+                }
+            }
+            this.stateDb.deleteMeta(DELETIONS_HOLD);
+        })();
+        this.endDeletionsHold();
+        const details = `The ${shown.items} item(s) deleted on this computer that were waiting come back from Proton Drive: nothing was deleted there`;
+        this.logger.info(details);
+        this.stateDb.logActivity({ action: 'sync', localRelPath: '/', details });
+        void this.reconcileNow();
+        return shown;
+    }
+
     // What would make something in the local root is refused while the files are missing from it
     private refuseWhileFilesGone(): void {
         if (this.filesGone()) {
@@ -1695,6 +2014,11 @@ export class ProtonDriveSyncEngine {
                 this.lookAfterHold(confirmation);
             } catch (error: unknown) {
                 this.logger.warn(`Could not look at what is missing after the files came back; the next pass looks again: ${error}`);
+            }
+            try {
+                this.reviewDeletionsHold();
+            } catch (error: unknown) {
+                this.logger.warn(`Could not look at the held deletions; the next pass looks again: ${error}`);
             }
             if (confirmation !== null && this.missingConfirmed === confirmation && !keepConfirmation) {
                 this.missingConfirmed = null;
@@ -3004,6 +3328,12 @@ export class ProtonDriveSyncEngine {
         const { uids, paths } = this.journal.guard();
         if (uids.has(remoteNode.uid) || paths.some((p) => isWithin(p, relPath))) {
             this.logger.warn(`Not trashing ${relPath} yet: changes made through the drive in it are on their way`);
+            return;
+        }
+        // Many deleted here at once: held for the user, its records kept (see holdsDeletion). Every delete here that
+        // reaches the Proton Drive trash comes through this point: the sync pass's, the watcher's, and the files-missing
+        // confirmation's (which the guard lets through)
+        if (await this.holdsDeletion(relPath)) {
             return;
         }
         if (remoteNode.type !== NodeType.Folder) {
@@ -5190,7 +5520,12 @@ export class ProtonDriveSyncEngine {
                 this.stateDb.setMeta(PIN_ROOT_ON_FIRST_SYNC, '1'); // syncs everything, as a fresh install does
                 this.stateDb.setMeta(ACCOUNT_ROOT, root.uid);
                 this.stateDb.deleteMeta(ACCOUNT_MISMATCH);
+                this.stateDb.deleteMeta(DELETIONS_HOLD); // held deletions of the other account's records: none left
             })();
+            this.cancelDeletionsHoldSave?.();
+            this.cancelDeletionsHoldSave = null;
+            this.deletionsHold = null;
+            this.recentDeletes.clear();
             this.keepBothCopies.clear(); // the index, journal and policy are read from their tables: nothing else to drop
             this.pendingUploads.clear();
             this.givenUpMoves.clear();
@@ -8352,7 +8687,7 @@ export class ProtonDriveSyncEngine {
         return this.policy.stateOf(relPath);
     }
 
-    // The children of a folder of My files as Proton Drive has them, for the app's Choose folders (#569), folders first,
+    // The children of a folder of My files as Proton Drive has them, for the app's Choose files (#569), folders first,
     // each with its state here (see RemoteChild). Read from the cloud, never recorded: not in the remote index, the
     // records, the skipped names or the log, so it lists below a hidden folder (which the index never holds) without
     // changing what is hidden for the sync. The folder is found from its nearest indexed folder by listing down. Docs and

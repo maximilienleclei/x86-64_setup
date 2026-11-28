@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tests of Choose folders: what its boxes show and what Apply sends (ported from the app's choose_folders.rs), its
+"""Tests of Choose files: what its boxes show and what Apply sends (ported from the app's choose_files.rs), its
 control socket client against a fake daemon on a temporary Unix socket, and the window itself, offscreen.
 
-Run: python3 linux/chooser/test_choose_folders.py
+Run: python3 linux/chooser/test_choose_files.py
 The window tests need PyQt6 and are skipped without it.
 """
 import importlib.util
@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-spec = importlib.util.spec_from_file_location("choose_folders", os.path.join(HERE, "choose_folders.py"))
+spec = importlib.util.spec_from_file_location("choose_files", os.path.join(HERE, "choose_files.py"))
 cf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cf)
 
@@ -340,7 +340,7 @@ class WindowTest(unittest.TestCase):
         self.fail("timed out")
 
     def open(self, daemon):
-        window = cf.ChooseFoldersWindow(cf.ControlClient(daemon.path))
+        window = cf.ChooseFilesWindow(cf.ControlClient(daemon.path))
         window.show()
         self.addCleanup(window.close)
         return window
@@ -356,7 +356,7 @@ class WindowTest(unittest.TestCase):
         )
         self.addCleanup(daemon.close)
         w = self.open(daemon)
-        self.assertEqual(w.windowTitle(), "Choose folders — Proton Drive")
+        self.assertEqual(w.windowTitle(), "Choose files — Proton Drive")
         root = w.tree.invisibleRootItem()
         self.wait(lambda: root.childCount() == 4)
         # Folders first, then files; sizes shown; boxes from the states
@@ -424,7 +424,7 @@ class WindowTest(unittest.TestCase):
     def test_an_unreachable_daemon_is_said_in_the_window(self):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        w = cf.ChooseFoldersWindow(cf.ControlClient(os.path.join(d, "control.sock")))
+        w = cf.ChooseFilesWindow(cf.ControlClient(os.path.join(d, "control.sock")))
         w.show()
         self.addCleanup(w.close)
         self.wait(lambda: "Can't reach" in w.message.text())

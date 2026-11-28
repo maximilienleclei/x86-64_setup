@@ -1,19 +1,19 @@
 # Proton Drive
 
 Two-way sync of Proton Drive to a plain folder on Linux, made for KDE and working like Dropbox: a sync daemon and
-CLI (`proton_drive`), a tray icon, a Choose folders window to pick what is kept on this computer, and a Dolphin
-service menu (Sync Now, Choose folders).
+CLI (`proton_drive`), a tray icon, a Choose files window to pick what is kept on this computer, and a Dolphin
+service menu (Sync Now, Choose files).
 
 On top of what it was built from, it adds:
 
 - per-item remote sync: a single change in Proton Drive is applied on its own, without a full pass;
-- event polling every 10 s;
+- event polling every 30 s (as Proton asks of third-party apps), varied a little so machines drift apart;
 - peer "look now" pings: your computers tell each other over a tailnet to fetch Proton Drive's events at once
   (`PROTONDRIVE_PEERS`, `PROTONDRIVE_PEER_PORT`);
 - guards against stale answers, so an older listing never undoes a newer change;
 - parallel downloads and listing prefetch;
 - read-only routes that list a remote folder and give an item's size (`/remote/children`, `/remote/size` on the
-  control socket), which the Choose folders window uses.
+  control socket), which the Choose files window uses.
 
 It is a third-party app, not made or supported by Proton, and identifies itself to Proton as one.
 
@@ -27,7 +27,7 @@ Drive SDK (MIT), https://github.com/ProtonDriveApps/sdk. See [LICENSE](LICENSE) 
 
 - `src/`: the daemon and CLI (Bun/TypeScript); `vendor/sdk/`: Proton's Drive SDK.
 - `linux/tray/`: the tray (Python, AppIndicator).
-- `linux/chooser/`: the Choose folders window (Python, PyQt6).
+- `linux/chooser/`: the Choose files window (Python, PyQt6).
 - `linux/dolphin/`: the Dolphin service menu.
 - `assets/app-icon/`: the icons the tray, menu and notifications use.
 
@@ -46,7 +46,7 @@ This writes the standalone executable `release/proton_drive`. Run `proton_drive 
 bun test tests
 bunx tsc --noEmit
 python3 linux/tray/test_proton_drive_tray.py
-python3 linux/chooser/test_choose_folders.py
+python3 linux/chooser/test_choose_files.py
 ```
 
 The chooser's tests need PyQt6. Working rules are in [AGENTS.md](AGENTS.md).

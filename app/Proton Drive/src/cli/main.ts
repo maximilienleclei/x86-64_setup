@@ -25,6 +25,7 @@ import {
     uploadLocalFileToDrive,
 } from '../sdk';
 import { APP_PACKAGE_VERSION } from '../version';
+import { runHoldCommand } from './holdCommands';
 import { openDoc } from './openDoc';
 import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand } from './availabilityCommands';
 import { controlSocketDirProblem, daemonRunning, MOVING_FILES_MESSAGE, pendingMoveMarker, syncPassError } from './daemonProbe';
@@ -135,7 +136,7 @@ Usage:
 
 Daemon & Desktop GUI Commands:
   daemon                         Run two-way folder sync daemon & local control server
-  gui                            Open the Choose folders window (starts daemon if needed)
+  gui                            Open the Choose files window (starts daemon if needed)
   status [--json]                Show sync status, local folder, and synced file counts
   status <path>                  Show whether a file or folder is kept, downloaded, online only or hidden
   pin <path>                     Always keep a file or folder on this device
@@ -145,6 +146,12 @@ Daemon & Desktop GUI Commands:
   sync                           Trigger an immediate two-way synchronization pass
   pause                          Pause background synchronization
   resume                         Resume background synchronization
+  held-deletions                 Show the items deleted here that wait (too many at once)
+  held-deletions delete-in-cloud Delete them from Proton Drive too
+  held-deletions restore         Bring them back from Proton Drive
+  files-missing                  Show the files missing from the Proton Drive folder
+  files-missing delete-in-cloud  Delete them from Proton Drive too
+  files-missing keep-online-only Keep them in Proton Drive, online only
 
 Files Commands:
   open-doc <file>                Open a Proton Docs or Sheets placeholder in the browser
@@ -221,16 +228,16 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
 
     if (cmd === 'gui') {
         if (await isDaemonRunning()) {
-            console.log(`[proton_drive] Opening Choose folders (${DAEMON_BASE_URL})...`);
+            console.log(`[proton_drive] Opening Choose files (${DAEMON_BASE_URL})...`);
             ensureSystemTrayIndicator();
             launchDesktopWindow(DAEMON_BASE_URL);
             await new Promise((r) => setTimeout(r, 200));
             return;
         }
-        console.log(`[proton_drive] Starting sync daemon and opening Choose folders...`);
+        console.log(`[proton_drive] Starting sync daemon and opening Choose files...`);
         const daemon = await startSyncDaemon({ enableConsoleLog: verboseFlag });
         launchDesktopWindow(daemon.url);
-        console.log(`[proton_drive] Choose folders opened (daemon at ${daemon.url})`);
+        console.log(`[proton_drive] Choose files opened (daemon at ${daemon.url})`);
         console.log(`[proton_drive] Syncing ${daemon.stateDb.getSettings().syncDir} in the background (keep open or install systemd service).`);
         const shutdown = async () => {
             await daemon.stop();
@@ -299,6 +306,20 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
         } finally {
             await runtime.dispose();
         }
+        return;
+    }
+
+    // The holds the daemon asks about: shown from its status, answered over its control socket
+    if (cmd === 'held-deletions' || cmd === 'files-missing') {
+        if (!(await isDaemonRunning())) {
+            console.error(DAEMON_NOT_RUNNING_MESSAGE);
+            process.exit(2);
+        }
+        const code = await runHoldCommand(cmd, args[1], {
+            status: async () => (await fetch(`${DAEMON_BASE_URL}/api/status`)).json() as Promise<Record<string, unknown>>,
+            json: jsonFlag,
+        });
+        if (code !== 0) process.exit(code);
         return;
     }
 

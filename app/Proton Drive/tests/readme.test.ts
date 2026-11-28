@@ -79,7 +79,7 @@ describe('the README and docs', () => {
             'bun test tests',
             'bunx tsc --noEmit',
             'python3 linux/tray/test_proton_drive_tray.py',
-            'python3 linux/chooser/test_choose_folders.py',
+            'python3 linux/chooser/test_choose_files.py',
         ]) {
             expect(agents).toContain(`\`${check}\``);
         }

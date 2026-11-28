@@ -63,8 +63,8 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertNotIn("source=", recipe)
         self.assertIn("makedepends=('bun')", recipe)
         self.assertIn('install -Dm755 release/proton_drive "$pkgdir/usr/bin/proton_drive"', recipe)
-        # The daemon, its tray, Choose folders and Dolphin's menu; no app, no FUSE helper
-        self.assertIn("linux/chooser/choose_folders.py", recipe)
+        # The daemon, its tray, Choose files and Dolphin's menu; no app, no FUSE helper
+        self.assertIn("linux/chooser/choose_files.py", recipe)
         self.assertIn("linux/tray/proton_drive_tray.py", recipe)
         self.assertIn("'python-pyqt6'", recipe)
         for gone in ("protondrive-gui", "protondrive-vfs", "cargo", "fuse3"):

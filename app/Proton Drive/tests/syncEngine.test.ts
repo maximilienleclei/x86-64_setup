@@ -32,8 +32,10 @@ import { matchesIgnorePatterns } from '../src/sync/localWatcher';
 import {
     type AvailabilityResult,
     diskFreeAt,
+    DELETIONS_HOLD,
     FILES_HOLD,
     filesMissingMessage,
+    HeldDeletionsRefused,
     LOCAL_MOVE_IN_PROGRESS,
     LOCAL_RESERVE_BYTES,
     missingPlace,
@@ -985,7 +987,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
     });
 
-    // What the app's Choose folders lists (#569): a folder's children as Proton Drive has them, read from the cloud and
+    // What the app's Choose files lists (#569): a folder's children as Proton Drive has them, read from the cloud and
     // never recorded, so below a hidden folder too
     describe('remoteChildren', () => {
         const setup = async () => {
@@ -19045,6 +19047,247 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(logged).toContainEqual(['free-up', 'Docs']);
             expect(logged).toContainEqual(['hide', 'Music']);
             expect(logged.filter(([action]) => action === 'delete-local')).toEqual([]);
+        });
+    });
+    // Many local deletes at once (a wrong rm -rf, an app emptying a folder) are held before they reach the Proton Drive
+    // trash, and the user is asked: more than the limit of synced records deleted here within the window, outside git
+    // working trees, are held; what was sent before stays sent. The hold outlives a restart.
+    describe('a bulk delete here is held for the user', () => {
+        const exists = (p: string) => stat(p).then(() => true, () => false);
+        const setup = async (files: string[], opts: { limit?: number } = {}) => {
+            const drive = makeMockDrive();
+            let now = 1_000_000;
+            const clock = { advance: (ms: number) => void (now += ms) };
+            const make = () =>
+                new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
+                    ...uploadAtOnce,
+                    ...roomyDisk,
+                    bulkDelete: { limit: opts.limit ?? 5, windowMs: 60_000, now: () => now },
+                });
+            // Something that stays at the top: with every top-level item gone, the files-missing hold is what holds
+            drive.add('keep.txt', 'kept');
+            for (const rel of files) drive.add(rel, `content of ${rel}`);
+            const engine = make();
+            engine.availability.setPin(drive.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            const syncRoot = stateDb.getSettings().syncDir;
+            for (const rel of files) expect(await exists(path.join(syncRoot, rel))).toBe(true);
+            drive.calls.trashed.length = 0;
+            drive.calls.uploads.length = 0;
+            return { ...drive, engine, make, clock, local: (rel: string) => path.join(syncRoot, rel) };
+        };
+        const many = (dir: string, n: number) => Array.from({ length: n }, (_, i) => `${dir}/f${i + 1}.txt`);
+        // Deletes each file here and lets the watcher's handling see it, one after another
+        const deleteHere = async (d: Awaited<ReturnType<typeof setup>>, rels: string[], engine = d.engine) => {
+            for (const rel of rels) {
+                await rm(d.local(rel), { recursive: true, force: true });
+                await (engine as any).handleLocalFileChange(rel);
+            }
+        };
+        const trashedCount = (d: { calls: { trashed: string[][] } }) => d.calls.trashed.flat().length;
+        // Waits for the passes running or queued to be over, the engine left running
+        const passesOver = async (engine: ProtonDriveSyncEngine) => {
+            while ((engine as any).reconcileRunning || (engine as any).reconcileQueued) await new Promise((r) => setTimeout(r, 5));
+        };
+
+        test('over the limit within the window: the rest are held, persisted, and a restart keeps holding them', async () => {
+            const notify = spyOn(notifications, 'sendDesktopNotification').mockImplementation(() => {});
+            try {
+                const files = many('Big', 10);
+                const d = await setup(files);
+                await deleteHere(d, files);
+                // The first five went (the limit is "more than 5"); the sixth pushed it over and is held with the rest
+                expect(trashedCount(d)).toBe(5);
+                expect(d.calls.trashed.flat()).toEqual(files.slice(0, 5).map((f) => d.uid(f)));
+                for (const rel of files.slice(5)) expect(stateDb.getItemByPath(rel)).not.toBeNull();
+                expect(d.engine.getStatus().deletionsHeld).toEqual({ items: 5, sample: files.slice(5), since: 1_000_000 });
+                expect(stateDb.getMeta(DELETIONS_HOLD)).not.toBeNull();
+                const told = notify.mock.calls.filter(([n]) => n.title.includes('deleted'));
+                expect(told).toHaveLength(1);
+                expect(d.warnings.filter((w) => w.includes('waiting'))).toHaveLength(1);
+
+                // A pass leaves them alone too
+                await d.engine.reconcileNow();
+                expect(trashedCount(d)).toBe(5);
+                expect(d.engine.getStatus().deletionsHeld?.items).toBe(5);
+                await d.engine.stop();
+
+                // A restart: the hold is still there, and neither a pass nor the watcher trashes them
+                const again = d.make();
+                await again.reconcileNow();
+                await deleteHere(d, [files[9]!], again);
+                expect(trashedCount(d)).toBe(5);
+                expect(again.getStatus().deletionsHeld).toEqual({ items: 5, sample: files.slice(5), since: 1_000_000 });
+                for (const rel of files.slice(5)) expect(stateDb.getItemByPath(rel)).not.toBeNull();
+                expect(notify.mock.calls.filter(([n]) => n.title.includes('deleted'))).toHaveLength(1); // said once
+                await again.stop();
+            } finally {
+                notify.mockRestore();
+            }
+        });
+
+        test('a folder counts its subtree, and the pass holds it as the watcher does', async () => {
+            const files = many('Photos', 8);
+            const d = await setup(files);
+            await rm(d.local('Photos'), { recursive: true });
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.engine.getStatus().deletionsHeld).toMatchObject({ items: 9, sample: ['Photos'] });
+            expect(stateDb.getItemByPath('Photos/f1.txt')).not.toBeNull();
+        });
+
+        test('at or under the limit: deleted in Proton Drive as usual', async () => {
+            const files = many('Small', 5);
+            const d = await setup(files);
+            await deleteHere(d, files);
+            expect(trashedCount(d)).toBe(5);
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+            expect(stateDb.getMeta(DELETIONS_HOLD)).toBeNull();
+        });
+
+        test('spread over more than the window: deleted in Proton Drive as usual', async () => {
+            const files = many('Spread', 8);
+            const d = await setup(files);
+            await deleteHere(d, files.slice(0, 4));
+            d.clock.advance(61_000);
+            await deleteHere(d, files.slice(4));
+            expect(trashedCount(d)).toBe(8);
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+        });
+
+        test('inside a git working tree: never held, however many, even while a hold is on', async () => {
+            const repo = many('Code/repo/src', 12);
+            const others = many('Big', 7);
+            const d = await setup([...repo, ...others]);
+            await mkdir(d.local('Code/repo/.git'), { recursive: true });
+            await deleteHere(d, repo);
+            expect(trashedCount(d)).toBe(12);
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+            // A hold begun by other deletes holds nothing in the repo
+            await deleteHere(d, others);
+            expect(d.engine.getStatus().deletionsHeld).not.toBeNull();
+            const before = trashedCount(d);
+            d.add('Code/repo/src/late.txt', 'late');
+            await d.engine.reconcileNow();
+            await deleteHere(d, ['Code/repo/src/late.txt']);
+            expect(trashedCount(d)).toBe(before + 1);
+        });
+
+        test('a .git file (a worktree or submodule) counts as a git working tree too', async () => {
+            const repo = many('wt/src', 8);
+            const d = await setup(repo);
+            await writeFile(d.local('wt/.git'), 'gitdir: /elsewhere\n');
+            await deleteHere(d, repo);
+            expect(trashedCount(d)).toBe(8);
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+        });
+
+        test('a whole repository deleted, its .git with it, counts', async () => {
+            const repo = many('Code/repo/src', 8);
+            const d = await setup(repo);
+            await mkdir(d.local('Code/repo/.git'), { recursive: true });
+            await rm(d.local('Code/repo'), { recursive: true });
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.engine.getStatus().deletionsHeld).toMatchObject({ sample: ['Code/repo'] });
+        });
+
+        test('delete-in-cloud: the held deletions go to the Proton Drive trash and the hold ends', async () => {
+            const files = many('Big', 10);
+            const d = await setup(files);
+            await deleteHere(d, files);
+            const shown = d.engine.getStatus().deletionsHeld!;
+            expect(await d.engine.deleteHeldInCloud({ since: shown.since, items: shown.items })).toEqual(shown);
+            await passesOver(d.engine); // the pass the answer started
+            expect(d.calls.trashed.flat().sort()).toEqual(files.map((f) => d.uid(f)).sort());
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+            expect(stateDb.getMeta(DELETIONS_HOLD)).toBeNull();
+            for (const rel of files) expect(stateDb.getItemByPath(rel)).toBeNull();
+            // Not held again on what was already counted: a few more deletes go at once
+            d.add('Big/later.txt', 'later');
+            await d.engine.reconcileNow();
+            expect(await exists(d.local('Big/later.txt'))).toBe(true);
+            await deleteHere(d, ['Big/later.txt']);
+            expect(d.calls.trashed.flat()).toContain(d.uid('Big/later.txt'));
+        });
+
+        test('restore: the held items come back from Proton Drive, synced, and nothing more is trashed', async () => {
+            const files = many('Big', 10);
+            const d = await setup(files);
+            await deleteHere(d, files);
+            await rm(d.local('Big'), { recursive: true });
+            await (d.engine as any).handleLocalFileChange('Big');
+            expect(trashedCount(d)).toBe(5);
+            const shown = d.engine.getStatus().deletionsHeld!;
+            expect(shown.sample).toEqual(['Big']);
+            await d.engine.restoreHeldDeletions({ since: shown.since, items: shown.items });
+            await d.engine.holdForMove(); // waits for the pass the answer started
+            d.engine.releaseHold();
+            expect(trashedCount(d)).toBe(5);
+            for (const rel of files.slice(5)) {
+                expect(await readFile(d.local(rel), 'utf8')).toBe(`content of ${rel}`);
+                expect(stateDb.getItemByPath(rel)).toMatchObject({ syncStatus: 'synced', nodeUid: d.uid(rel) });
+            }
+            expect(stateDb.getItemByPath('Big')).toMatchObject({ syncStatus: 'synced' });
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+            expect(stateDb.getMeta(DELETIONS_HOLD)).toBeNull();
+        });
+
+        test('restore of an item that is not kept here by its folder brings it back all the same', async () => {
+            const d = await setup([]);
+            for (const rel of many('Loose', 8)) d.add(rel, `content of ${rel}`);
+            d.engine.availability.setPin(d.root.uid, null, true);
+            d.engine.availability.setPin(d.uid('Loose'), 'pinned', false);
+            await d.engine.reconcileNow();
+            d.engine.availability.setPin(d.uid('Loose'), 'unpinned', true); // recorded, but not kept here now
+            await rm(d.local('Loose'), { recursive: true });
+            await d.engine.reconcileNow();
+            const shown = d.engine.getStatus().deletionsHeld!;
+            expect(shown.sample).toEqual(['Loose']);
+            await d.engine.restoreHeldDeletions(shown);
+            await d.engine.holdForMove();
+            d.engine.releaseHold();
+            expect(await exists(d.local('Loose/f1.txt'))).toBe(true);
+            expect(d.calls.trashed).toEqual([]);
+        });
+
+        test('an answer with nothing held, or for another hold than shown, is refused and does nothing', async () => {
+            const files = many('Big', 10);
+            const d = await setup(files);
+            await expect(d.engine.deleteHeldInCloud()).rejects.toBeInstanceOf(HeldDeletionsRefused);
+            await expect(d.engine.restoreHeldDeletions()).rejects.toBeInstanceOf(HeldDeletionsRefused);
+            await deleteHere(d, files.slice(0, 7));
+            const shown = d.engine.getStatus().deletionsHeld!;
+            await deleteHere(d, files.slice(7)); // more joined since the user looked
+            await expect(d.engine.deleteHeldInCloud({ since: shown.since, items: shown.items })).rejects.toBeInstanceOf(HeldDeletionsRefused);
+            await expect(d.engine.restoreHeldDeletions({ since: shown.since + 1 })).rejects.toBeInstanceOf(HeldDeletionsRefused);
+            expect(trashedCount(d)).toBe(5);
+            expect(d.engine.getStatus().deletionsHeld?.items).toBe(5);
+        });
+
+        test('during the hold, other local changes and changes in Proton Drive keep syncing', async () => {
+            const files = many('Big', 10);
+            const d = await setup(files);
+            await deleteHere(d, files);
+            expect(d.engine.getStatus().deletionsHeld).not.toBeNull();
+            await writeFile(d.local('new here.txt'), 'new');
+            await (d.engine as any).handleLocalFileChange('new here.txt');
+            expect(d.calls.uploads).toContain('new here.txt');
+            d.add('From cloud/c.txt', 'cloud');
+            await d.engine.reconcileNow();
+            expect(await readFile(d.local('From cloud/c.txt'), 'utf8')).toBe('cloud');
+            expect(trashedCount(d)).toBe(5);
+        });
+
+        test('items brought back here by the user end the hold at the next pass', async () => {
+            const files = many('Big', 10);
+            const d = await setup(files);
+            await deleteHere(d, files);
+            for (const rel of files.slice(5)) await writeFile(d.local(rel), `content of ${rel}`);
+            await d.engine.reconcileNow();
+            expect(d.engine.getStatus().deletionsHeld).toBeNull();
+            expect(trashedCount(d)).toBe(5);
+            for (const rel of files.slice(5)) expect(stateDb.getItemByPath(rel)).not.toBeNull();
         });
     });
 });

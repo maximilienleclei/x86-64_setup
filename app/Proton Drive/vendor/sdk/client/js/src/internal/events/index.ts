@@ -23,8 +23,9 @@ export { isInternalDriveEvent } from './interface';
 export { InternalEventType } from './interface';
 export { DriveEventType } from './interface';
 
-// 10 s instead of 30: a change made on another computer comes that much sooner (one small request a poll)
-const OWN_VOLUME_POLLING_INTERVAL = 10;
+// 30 s, as Proton's own SDK polls and asks of third-party apps (more often risks the account being rate-limited).
+// The user's own computers tell each other of a change at once (src/daemon/peerPing.ts), so theirs don't wait for it
+export const OWN_VOLUME_POLLING_INTERVAL = 30;
 const OTHER_VOLUME_POLLING_INTERVAL = 60;
 const CORE_POLLING_INTERVAL = 30;
 

@@ -158,11 +158,12 @@ export class EventManager<T extends Event> {
     }
 
     /**
-     * Polling timeout is using exponential backoff with Fibonacci sequence.
+     * Polling timeout is using exponential backoff with Fibonacci sequence, each wait varied by up to a fifth either
+     * way, so clients started together (a whole household's computers after a power cut) don't poll in step.
      */
     private get nextPollTimeout(): number {
         const retryIndex = Math.min(this.retryIndex, FIBONACCI_LIST.length - 1);
-        // FIXME jitter
-        return this.pollingIntervalInSeconds * 1000 * FIBONACCI_LIST[retryIndex];
+        const jitter = 0.8 + Math.random() * 0.4;
+        return Math.round(this.pollingIntervalInSeconds * 1000 * FIBONACCI_LIST[retryIndex] * jitter);
     }
 }

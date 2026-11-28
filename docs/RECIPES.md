@@ -178,11 +178,11 @@ Proton Drive is this repository's own client, in `app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
 rules and checks). `package/proton_drive/PKGBUILD` builds it from that folder
 (`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
-installs the sync daemon (`proton_drive`), its tray icon, the Choose folders
+installs the sync daemon (`proton_drive`), its tray icon, the Choose files
 window and Dolphin's menu; `~/cloud/Proton Drive` is a plain folder synced both
 ways. `proton_drive_excluded` (`config/base.toml`) lists what is never
 downloaded (the game library); everything else each machine chooses for itself
-(Choose folders), kept on that machine. `proton_drive status` says what it is
+(Choose files), kept on that machine. `proton_drive status` says what it is
 doing.
 
 ## Add a sandboxed app

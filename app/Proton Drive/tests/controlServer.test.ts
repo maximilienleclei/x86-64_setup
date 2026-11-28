@@ -7,7 +7,14 @@ import path from 'node:path';
 import { defaultControlSocketPath, startControlServer } from '../src/daemon/controlServer';
 import { ListCancelled, type ShareService } from '../src/daemon/shareService';
 import { DriveOpError, type VfsEntry } from '../src/sync/driveOps';
-import { type AvailabilityAction, type AvailabilityResult, type FilesMissingAction, FilesMissingRefused } from '../src/sync/syncEngine';
+import {
+    type AvailabilityAction,
+    type AvailabilityResult,
+    type FilesMissingAction,
+    FilesMissingRefused,
+    type HeldDeletionsAction,
+    HeldDeletionsRefused,
+} from '../src/sync/syncEngine';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -36,7 +43,7 @@ function makeFake(rejectWith?: string) {
         hiddenItems() {
             return this.hidden;
         },
-        // A folder's children as Proton Drive has them, for Choose folders (#569); each listing asked is noted
+        // A folder's children as Proton Drive has them, for Choose files (#569); each listing asked is noted
         listed: [] as string[],
         async remoteChildren(relPath: string) {
             this.listed.push(relPath);
@@ -936,6 +943,80 @@ describe('POST /sync/files-missing', () => {
         expect((await call(socketPath, '/sync/files-missing')).status).toBe(405);
         expect(calls).toBe(0);
         expect((await post(await startWith(), JSON.stringify({ action: 'keep-online-only', ...shown }))).status).toBe(404);
+    });
+});
+
+// Many deletes here at once are held (see holdsDeletion): the user deletes them in Proton Drive too, or brings them
+// back. since and items, when sent, are what the user was shown: another hold, or one that grew, is refused
+describe('POST /sync/held-deletions', () => {
+    type Expected = { since?: number; items?: number };
+    type Resolve = (action: HeldDeletionsAction, expected: Expected) => Promise<{ items: number; sample: string[]; since: number }>;
+    async function startWith(resolve?: Resolve) {
+        const root = mkdtempSync(path.join(os.tmpdir(), 'pd-control-'));
+        cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+        const socketPath = path.join(root, 'control.sock');
+        const server = await startControlServer({ socketPath, engine: makeFake() as never, resolveHeldDeletions: resolve });
+        cleanups.push(() => server.stop());
+        return socketPath;
+    }
+    const post = (socketPath: string, body: string) => call(socketPath, '/sync/held-deletions', { method: 'POST', body });
+    const held = { items: 600, sample: ['Photos', 'Docs/a.txt'], since: 1700000000000 };
+
+    test('delete-in-cloud and restore each pass on what was shown, and answer what was waiting', async () => {
+        const seen: Array<[HeldDeletionsAction, Expected]> = [];
+        const socketPath = await startWith(async (action, expected) => {
+            seen.push([action, expected]);
+            return held;
+        });
+        for (const action of ['delete-in-cloud', 'restore'] as const) {
+            const res = await post(socketPath, JSON.stringify({ action, since: held.since, items: held.items }));
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ ok: true, ...held });
+        }
+        expect((await post(socketPath, JSON.stringify({ action: 'restore' }))).status).toBe(200);
+        expect(seen).toEqual([
+            ['delete-in-cloud', { since: held.since, items: held.items }],
+            ['restore', { since: held.since, items: held.items }],
+            ['restore', {}],
+        ]);
+    });
+
+    test('with nothing held, or another hold than shown, either action is 409 with the reason', async () => {
+        for (const action of ['delete-in-cloud', 'restore']) {
+            const socketPath = await startWith(async () => {
+                throw new HeldDeletionsRefused('Nothing deleted on this computer is waiting');
+            });
+            const res = await post(socketPath, JSON.stringify({ action }));
+            expect({ action, status: res.status }).toEqual({ action, status: 409 });
+            expect(await res.json()).toEqual({ error: 'Nothing deleted on this computer is waiting', code: 'EEXIST' });
+        }
+        const failing = await startWith(async () => {
+            throw new Error('Network unreachable');
+        });
+        expect((await post(failing, JSON.stringify({ action: 'restore' }))).status).toBe(500);
+    });
+
+    test('anything but {action: "delete-in-cloud" | "restore", since?, items?} is 400 and does nothing; only POST', async () => {
+        let calls = 0;
+        const socketPath = await startWith(async () => {
+            calls++;
+            return held;
+        });
+        const bodies = ['{}', 'not json', '[]', '{"action":"trash"}', '{"action":"keep-online-only"}', '{"action":"RESTORE"}'];
+        for (const action of ['delete-in-cloud', 'restore']) {
+            bodies.push(
+                JSON.stringify({ action, since: 'yesterday' }),
+                JSON.stringify({ action, items: '600' }),
+                JSON.stringify({ action, items: -1 }),
+                JSON.stringify({ action, since: 1.5 }),
+            );
+        }
+        for (const body of bodies) {
+            expect({ body, status: (await post(socketPath, body)).status }).toEqual({ body, status: 400 });
+        }
+        expect((await call(socketPath, '/sync/held-deletions')).status).toBe(405);
+        expect(calls).toBe(0);
+        expect((await post(await startWith(), JSON.stringify({ action: 'restore' }))).status).toBe(404);
     });
 });
 

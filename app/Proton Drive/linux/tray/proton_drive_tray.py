@@ -34,13 +34,20 @@ DAEMON_URL = os.environ.get("PROTON_DRIVE_DAEMON_URL", "http://127.0.0.1:49152")
 OPEN_DRIVE_LABEL = "Open Proton Drive"
 VIEW_ONLINE_LABEL = "View Online"
 ONLINE_URL = "https://drive.proton.me"
-# What of the drive is on this computer: the Choose folders window (linux/chooser/choose_folders.py)
-CHOOSE_FOLDERS_LABEL = "Choose folders…"
-INSTALLED_CHOOSER = "/usr/share/proton_drive/choose_folders.py"
+# What of the drive is on this computer: the Choose files window (linux/chooser/choose_files.py)
+CHOOSE_FILES_LABEL = "Choose files…"
+INSTALLED_CHOOSER = "/usr/share/proton_drive/choose_files.py"
 
 # #205: what Pause Sync offers, and the request each sends (pause_body)
 PAUSE_CHOICES = (("For 1 hour", "hour"), ("Until tomorrow", "tomorrow"), ("Until I resume", "resume"))
 RESUME_LABEL = "Resume Sync"
+
+# The answers to the engine's two holds (POST /sync/files-missing, POST /sync/held-deletions)
+FILES_DELETE_LABEL = "Delete them from Proton Drive too…"
+FILES_KEEP_LABEL = "Keep them in Proton Drive (online only)"
+HELD_DELETE_LABEL = "Delete them from Proton Drive too…"
+HELD_RESTORE_LABEL = "Bring them back"
+DELETE_BUTTON_LABEL = "Delete from Proton Drive"
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
@@ -82,9 +89,9 @@ def paused_line(until_ms, now: datetime.datetime) -> str:
 
 
 def chooser_candidates():
-    """Where the Choose folders window may be: installed, else in the source tree next to this file's folder."""
+    """Where the Choose files window may be: installed, else in the source tree next to this file's folder."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return [INSTALLED_CHOOSER, os.path.abspath(os.path.join(here, "..", "chooser", "choose_folders.py"))]
+    return [INSTALLED_CHOOSER, os.path.abspath(os.path.join(here, "..", "chooser", "choose_files.py"))]
 
 
 CONTROL_CONNECT_TIMEOUT = 2.0
@@ -286,12 +293,59 @@ def status_line(status: dict, now=None):
         return "Moving files…", "protondrive-tray-syncing"
     if status.get("state") == "syncing":
         return _transfers_line(status.get("activeTransfers") or []), "protondrive-tray-syncing"
-    if problem_count(status):
+    if problem_count(status) or status.get("deletionsHeld"):
         # The count is on the clickable item just below (problems_label), so this line doesn't repeat it
         return "Needs attention", "protondrive-tray-error"
     if status.get("state") == "error":
         return "Sync stopped", "protondrive-tray-error"
     return "Up to date", "protondrive-tray-idle"
+
+
+def held_deletions_line(held: dict) -> str:
+    """The menu line while deletions made here wait, as too many at once (the status's deletionsHeld)."""
+    items = int(held.get("items") or 0)
+    return "⚠ 1 item deleted here is waiting" if items == 1 else f"⚠ {items} items deleted here are waiting"
+
+
+def files_missing_confirmation(missing: dict):
+    """The title, message and destructive button of the dialog before the missing files are deleted in Proton Drive."""
+    names = [str(n) for n in missing.get("names") or []]
+    shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    items = int(missing.get("items") or 0)
+    message = (
+        f"{items} items ({shown}) are missing from {missing.get('root') or 'the Proton Drive folder'}. "
+        "If you deleted them on purpose, they go to the Proton Drive trash too, on every device. "
+        "If they are only on a disk that isn't there, keep them instead."
+    )
+    return "Delete the missing files from Proton Drive?", message, DELETE_BUTTON_LABEL
+
+
+def held_deletions_confirmation(held: dict):
+    """The title, message and destructive button of the dialog before the held deletions are made in Proton Drive:
+    the count and up to five of the paths."""
+    items = int(held.get("items") or 0)
+    sample = [str(p) for p in (held.get("sample") or [])[:5]]
+    message = (
+        f"{items} items deleted on this computer are waiting. They go to the Proton Drive trash too, "
+        "and from your other devices:\n\n" + "\n".join(sample)
+    )
+    return "Delete them from Proton Drive too?", message, DELETE_BUTTON_LABEL
+
+
+def confirm_destructive(title: str, message: str, button: str) -> bool:
+    """A modal dialog asking before something is deleted in Proton Drive: Cancel is the default, the delete button is
+    marked destructive. True only when the user chose the delete."""
+    dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE, text=title)
+    dialog.format_secondary_text(message)
+    dialog.set_title("Proton Drive")
+    dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+    delete = dialog.add_button(button, Gtk.ResponseType.ACCEPT)
+    delete.get_style_context().add_class("destructive-action")
+    dialog.set_default_response(Gtk.ResponseType.CANCEL)
+    try:
+        return dialog.run() == Gtk.ResponseType.ACCEPT
+    finally:
+        dialog.destroy()
 
 
 def problems_label(count: int) -> str:
@@ -396,6 +450,17 @@ class ProtonDriveTrayIndicator:
         self.problems_item.set_no_show_all(True)
         self.menu.append(self.problems_item)
 
+        # What the engine holds for the user to answer, each shown only while it holds (see poll_status): what was last
+        # shown, which an answer names, so a hold that changed meanwhile is refused rather than acted on
+        self.files_missing = None
+        self.deletions_held = None
+        self.files_delete_item = self._hold_item(FILES_DELETE_LABEL, self.on_files_missing_delete)
+        self.files_keep_item = self._hold_item(FILES_KEEP_LABEL, self.on_files_missing_keep)
+        self.held_item = self._hold_item("", None)
+        self.held_item.set_sensitive(False)
+        self.held_delete_item = self._hold_item(HELD_DELETE_LABEL, self.on_held_delete)
+        self.held_restore_item = self._hold_item(HELD_RESTORE_LABEL, self.on_held_restore)
+
         self.menu.append(Gtk.SeparatorMenuItem())
 
         open_drive_item = Gtk.MenuItem(label=OPEN_DRIVE_LABEL)
@@ -406,9 +471,9 @@ class ProtonDriveTrayIndicator:
         view_online_item.connect("activate", self.on_view_online)
         self.menu.append(view_online_item)
 
-        self.choose_folders_item = Gtk.MenuItem(label=CHOOSE_FOLDERS_LABEL)
-        self.choose_folders_item.connect("activate", self.on_choose_folders)
-        self.menu.append(self.choose_folders_item)
+        self.choose_files_item = Gtk.MenuItem(label=CHOOSE_FILES_LABEL)
+        self.choose_files_item.connect("activate", self.on_choose_files)
+        self.menu.append(self.choose_files_item)
 
         self.menu.append(Gtk.SeparatorMenuItem())
 
@@ -443,6 +508,24 @@ class ProtonDriveTrayIndicator:
         self.poll_status()
         GLib.timeout_add_seconds(2, self.poll_status)
 
+    def _hold_item(self, label, handler):
+        item = Gtk.MenuItem(label=label)
+        if handler is not None:
+            item.connect("activate", handler)
+        item.set_no_show_all(True)
+        self.menu.append(item)
+        return item
+
+    def _show_holds(self, files_missing, deletions_held):
+        self.files_missing = files_missing if isinstance(files_missing, dict) else None
+        self.deletions_held = deletions_held if isinstance(deletions_held, dict) else None
+        for item in (self.files_delete_item, self.files_keep_item):
+            item.set_visible(self.files_missing is not None)
+        if self.deletions_held is not None:
+            self.held_item.set_label(held_deletions_line(self.deletions_held))
+        for item in (self.held_item, self.held_delete_item, self.held_restore_item):
+            item.set_visible(self.deletions_held is not None)
+
     def poll_status(self) -> bool:
         try:
             req = urllib.request.Request(f"{DAEMON_URL}/api/status", method="GET")
@@ -464,6 +547,10 @@ class ProtonDriveTrayIndicator:
             problems = 0 if signed_out(data) else problem_count(data)
             self.problems_item.set_label(problems_label(problems))
             self.problems_item.set_visible(problems > 0)
+            if signed_out(data):
+                self._show_holds(None, None)
+            else:
+                self._show_holds(data.get("filesMissing"), data.get("deletionsHeld"))
 
             self.pause_item.set_visible(not self.paused)
             self.resume_item.set_visible(self.paused)
@@ -473,7 +560,50 @@ class ProtonDriveTrayIndicator:
             self.status_item.set_label(offline)
             self.storage_item.set_visible(False)
             self.problems_item.set_visible(False)
+            self._show_holds(None, None)
         return True
+
+    def on_files_missing_delete(self, _widget):
+        """The missing files were deleted on purpose: asked first, then they go to the Proton Drive trash."""
+        missing = self.files_missing
+        if not missing:
+            return
+        if not confirm_destructive(*files_missing_confirmation(missing)):
+            return
+        self._answer("/sync/files-missing",
+                     {"action": "delete-in-cloud", "root": missing.get("root"), "names": missing.get("names")})
+
+    def on_files_missing_keep(self, _widget):
+        """The missing files stay in Proton Drive, online only: nothing is deleted, so nothing is asked."""
+        missing = self.files_missing
+        if not missing:
+            return
+        self._answer("/sync/files-missing",
+                     {"action": "keep-online-only", "root": missing.get("root"), "names": missing.get("names")})
+
+    def on_held_delete(self, _widget):
+        """The deletions made here that wait go to the Proton Drive trash too: asked first."""
+        held = self.deletions_held
+        if not held:
+            return
+        if not confirm_destructive(*held_deletions_confirmation(held)):
+            return
+        self._answer("/sync/held-deletions", {"action": "delete-in-cloud", "since": held.get("since"), "items": held.get("items")})
+
+    def on_held_restore(self, _widget):
+        """The deletions made here that wait come back from Proton Drive: nothing is deleted, so nothing is asked."""
+        held = self.deletions_held
+        if not held:
+            return
+        self._answer("/sync/held-deletions", {"action": "restore", "since": held.get("since"), "items": held.get("items")})
+
+    def _answer(self, path, body):
+        """Sends an answer over the control socket; the daemon's refusal (what is held changed, say) is shown."""
+        try:
+            control_request("POST", path, body)
+        except ControlError as err:
+            notify("Proton Drive couldn't do that", str(err))
+        self.poll_status()
 
     def on_open_drive(self, _widget):
         """The drive itself, in Files (#98)."""
@@ -482,17 +612,17 @@ class ProtonDriveTrayIndicator:
     def on_view_online(self, _widget):
         spawn_detached(["xdg-open", ONLINE_URL])
 
-    def on_choose_folders(self, _widget):
-        """The Choose folders window, installed or from the source tree; it keeps itself to one window."""
+    def on_choose_files(self, _widget):
+        """The Choose files window, installed or from the source tree; it keeps itself to one window."""
         for script in chooser_candidates():
             if os.path.isfile(script):
                 try:
                     spawn_detached([script])
                     return
                 except OSError as err:
-                    notify("Couldn't open Choose folders", str(err))
+                    notify("Couldn't open Choose files", str(err))
                     return
-        notify("Couldn't open Choose folders", "The Choose folders window isn't installed")
+        notify("Couldn't open Choose files", "The Choose files window isn't installed")
 
     def on_sync_now(self, _widget):
         try:

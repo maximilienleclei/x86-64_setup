@@ -157,3 +157,23 @@ describe('the real UDP socket', () => {
         expect(true).toBe(true); // Still here
     });
 });
+
+describe("how often Proton Drive's events are fetched", () => {
+    test("every 30 s for the own volume, as Proton asks of third-party apps (peer pings bring the user's own changes sooner)", async () => {
+        const { OWN_VOLUME_POLLING_INTERVAL } = await import('@protontech/drive-sdk/internal/events/index');
+        expect(OWN_VOLUME_POLLING_INTERVAL).toBe(30);
+    });
+
+    test('each wait varies by up to a fifth either way, so clients started together drift apart', () => {
+        const specialized = {
+            getLogger: () => ({ info: () => {}, error: () => {}, warn: () => {}, debug: () => {} }),
+            getLatestEventId: async () => 'e0',
+            async *getEvents() {},
+        };
+        const m = new EventManager(specialized as never, 30, 'e0');
+        const waits = Array.from({ length: 200 }, () => (m as any).nextPollTimeout as number);
+        expect(Math.min(...waits)).toBeGreaterThanOrEqual(24_000);
+        expect(Math.max(...waits)).toBeLessThanOrEqual(36_000);
+        expect(new Set(waits).size).toBeGreaterThan(50);
+    });
+});

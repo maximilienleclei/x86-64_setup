@@ -1,12 +1,12 @@
 #!/usr/bin/python3
-"""Choose folders: what of Proton Drive is on this computer, as a tree of the drive with a box per item. Ticked is on
+"""Choose files: what of Proton Drive is on this computer, as a tree of the drive with a box per item. Ticked is on
 this computer, unticked hidden from it, mixed something hidden (or online only) below it.
 
 Folders are listed as they are opened (GET /remote/children on the daemon's control socket, which only reads). Ticking
 and unticking change the tree alone; Apply sends the difference as unhides, hides and pins (POST /availability), one
 after the other, stopping at the first that fails. Cancel sends nothing.
 
-The tick and plan logic (Choice) is a port of upstream's native-gui/src/choose_folders.rs (not carried here), for the plain folder layout.
+The tick and plan logic (Choice) is a port of upstream's native-gui/src/choose_files.rs (not carried here), for the plain folder layout.
 Only the standard library and PyQt6 are used; the logic and the client work without PyQt6.
 """
 import fcntl
@@ -29,7 +29,7 @@ STATES = (HIDDEN, PARTLY, ONLINE, SOME, HERE)
 # How far a folder's children are known
 NOT_ASKED, LOADING, FAILED, LISTED = "not-asked", "loading", "failed", "listed"
 
-TITLE = "Choose folders — Proton Drive"
+TITLE = "Choose files — Proton Drive"
 
 
 def child_path(parent: str, name: str) -> str:
@@ -457,7 +457,7 @@ else:
         progress = pyqtSignal(str)
         finished = pyqtSignal(object, object)  # notices, failure
 
-    class ChooseFoldersWindow(QWidget):
+    class ChooseFilesWindow(QWidget):
         def __init__(self, client: ControlClient):
             super().__init__()
             self.client = client
@@ -689,7 +689,7 @@ def _single_instance():
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
     directory = runtime_dir if runtime_dir and os.path.isdir(runtime_dir) else "/tmp"
     # Upstream's lock name, kept on purpose: an older window still open holds the same lock.
-    path = os.path.join(directory, f"protondrive-choose-folders-{os.getuid()}.lock")
+    path = os.path.join(directory, f"protondrive-choose-files-{os.getuid()}.lock")
     lock = open(path, "a+")
     try:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -702,15 +702,15 @@ def _single_instance():
 def main(argv=None):
     argv = sys.argv if argv is None else argv
     if QT_IMPORT_ERROR is not None:
-        print(f"Choose folders needs PyQt6 (python-pyqt6): {QT_IMPORT_ERROR}", file=sys.stderr)
+        print(f"Choose files needs PyQt6 (python-pyqt6): {QT_IMPORT_ERROR}", file=sys.stderr)
         return 1
     lock = _single_instance()
     if lock is None:
         return 0  # already open
     app = QApplication(argv)
-    app.setApplicationName("Choose folders")
+    app.setApplicationName("Choose files")
     app.setDesktopFileName("protondrive")
-    window = ChooseFoldersWindow(ControlClient(os.environ.get("PROTONDRIVE_CONTROL_SOCKET") or None))
+    window = ChooseFilesWindow(ControlClient(os.environ.get("PROTONDRIVE_CONTROL_SOCKET") or None))
     window.show()
     code = app.exec()
     lock.close()

@@ -2,12 +2,12 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-/** Where the Choose folders window may be: installed, else in the source tree (run from it, or next to release/). */
+/** Where the Choose files window may be: installed, else in the source tree (run from it, or next to release/). */
 export function chooserCandidates(): string[] {
     return [
-        '/usr/share/proton_drive/choose_folders.py',
-        path.join(process.cwd(), 'linux', 'chooser', 'choose_folders.py'),
-        path.resolve(path.dirname(process.execPath), '..', 'linux', 'chooser', 'choose_folders.py'),
+        '/usr/share/proton_drive/choose_files.py',
+        path.join(process.cwd(), 'linux', 'chooser', 'choose_files.py'),
+        path.resolve(path.dirname(process.execPath), '..', 'linux', 'chooser', 'choose_files.py'),
     ];
 }
 
@@ -24,13 +24,13 @@ interface LaunchDeps {
 const realDeps: LaunchDeps = { exists: existsSync, spawn };
 
 /**
- * Opens the desktop window, which is the Choose folders window (linux/chooser/choose_folders.py, a script with its own
+ * Opens the desktop window, which is the Choose files window (linux/chooser/choose_files.py, a script with its own
  * #!/usr/bin/python3, that keeps itself to one window). Whether one was found to run.
  */
 export function launchDesktopWindow(_url?: string, deps: LaunchDeps = realDeps): boolean {
     const script = chooserCandidates().find((p) => deps.exists(p));
     if (!script) {
-        console.error('[proton_drive] The Choose folders window is not installed (/usr/share/proton_drive/choose_folders.py)');
+        console.error('[proton_drive] The Choose files window is not installed (/usr/share/proton_drive/choose_files.py)');
         return false;
     }
     const child = deps.spawn(script, [], { detached: true, stdio: 'ignore' });

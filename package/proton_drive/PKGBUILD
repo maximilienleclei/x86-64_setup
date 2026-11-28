@@ -6,11 +6,11 @@
 pkgname=proton_drive
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Proton Drive two-way sync to a plain folder: daemon, tray icon and Choose folders window"
+pkgdesc="Proton Drive two-way sync to a plain folder: daemon, tray icon and Choose files window"
 arch=('x86_64')
 license=('MIT')
 # glib2 (gio) moves files to the desktop Trash, libsecret keeps the session in KWallet, libnotify shows
-# notifications; the tray is Python with GTK and libayatana-appindicator, Choose folders Python with Qt.
+# notifications; the tray is Python with GTK and libayatana-appindicator, Choose files Python with Qt.
 depends=('glibc' 'gcc-libs' 'glib2' 'libsecret' 'libnotify' 'hicolor-icon-theme'
          'python' 'python-gobject' 'gtk3' 'libayatana-appindicator' 'python-pyqt6')
 makedepends=('bun')
@@ -33,9 +33,9 @@ build() {
 package() {
   cd "$srcdir/proton_drive"
   install -Dm755 release/proton_drive "$pkgdir/usr/bin/proton_drive"
-  # The daemon starts the tray itself; the tray and Dolphin open Choose folders
+  # The daemon starts the tray itself; the tray and Dolphin open Choose files
   install -Dm755 linux/tray/proton_drive_tray.py "$pkgdir/usr/share/proton_drive/proton_drive_tray.py"
-  install -Dm755 linux/chooser/choose_folders.py "$pkgdir/usr/share/proton_drive/choose_folders.py"
+  install -Dm755 linux/chooser/choose_files.py "$pkgdir/usr/share/proton_drive/choose_files.py"
   install -Dm644 linux/dolphin/proton_drive.desktop "$pkgdir/usr/share/kio/servicemenus/proton_drive.desktop"
   install -d "$pkgdir/usr/share/icons" "$pkgdir/usr/share/proton_drive/tray" "$pkgdir/usr/share/icons/hicolor/64x64/apps"
   cp -R assets/app-icon/hicolor "$pkgdir/usr/share/icons/"
