@@ -335,7 +335,9 @@ class ProtonDriveReadyTests(unittest.TestCase):
                 "ignore []",
             ],
         )
-        self.assertNotIn(".git", d.ignored)  # repositories sync
+        # A repository's files sync, its .git doesn't: commits go through its git remote
+        self.assertIn(".git", d.ignored)
+        self.assertIn(".git/**", d.ignored)
 
     def test_a_match_kept_or_unhidden_here_stays_and_a_new_one_is_hidden(self) -> None:
         self._run(_EXCLUDED)

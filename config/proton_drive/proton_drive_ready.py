@@ -24,8 +24,12 @@ hides the matches and stops ignoring them. SEEN records each match handled, so
 it is never hidden again. A machine set up before hiding (only online-only then,
 OLD_MARKER) gets its matches hidden once, without a new first sync.
 
-Every run also sets the ignore list: unlike the client's default, .git folders
-sync (the repositories in produce/ are worked on in place).
+Every run also sets the ignore list, the client's default: a repository's
+files sync, its .git doesn't. Each machine keeps its own .git, and commits go
+between machines through the repository's remote (git fetch, then git reset
+origin/main, which leaves the files as they are). A .git synced too changed
+under git on every machine at once: each git command on one of them rewrote
+.git/index and its siblings everywhere, and made conflict copies.
 """
 
 import http.client
@@ -46,8 +50,9 @@ OLD_MARKER = STATE / "x86-64-setup-excluded"  # Before hiding: the excluded path
 INDEX = STATE / "ubuntu-sync-state.sqlite"
 EXCLUDED_LIST = Path("/etc/x86-64-setup/proton-drive-excluded")
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
-# The client's default without .git: node_modules is rebuilt, backups (*~) stay here.
-IGNORED = ["node_modules", "node_modules/**", "*~"]
+# The client's default: .git stays on each machine (see above), node_modules is rebuilt,
+# backups (*~) stay here.
+IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~"]
 POLL_S = 2
 
 

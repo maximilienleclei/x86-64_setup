@@ -2,6 +2,9 @@ If `$HOSTNAME` returns one of `desktop`, `legion`, `macbook` & `deck`, then the 
 Commit your changes upon every new bugfix/feature.
 Other agents may be working on the same branch as you, be careful not to mix git commands.
 Use a separate Git worktree for each concurrent agent; never share this working directory.
+Put worktrees outside `~/cloud/Proton Drive` (`/tmp`, say): files there sync to every machine.
+This checkout's files sync between the machines through Proton Drive, its `.git` doesn't:
+on a machine whose git is behind, `git fetch origin && git reset origin/main` (it keeps the files).
 Make sure to merge your changes into main at the end, then finish the job:
 `git push origin main` (the remote is the only copy outside this machine),
 `git worktree remove <your worktree>` and `git branch -d <your branch>`.
