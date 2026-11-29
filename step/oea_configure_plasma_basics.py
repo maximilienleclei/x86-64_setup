@@ -1,4 +1,10 @@
-from util.shell import HostName, chroot
+import json
+
+from util.shell import PROJECT_ROOT, HostName, chroot
+
+# {"latitude": .., "longitude": ..}: where Night Light takes sunset and
+# sunrise (git-ignored, synced by Proton Drive; rough is enough).
+LOCATION = PROJECT_ROOT / "secrets/location.json"
 
 
 _CRITICAL_BATTERY_LEVEL = 25
@@ -102,17 +108,19 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
         hostname,
     )
 
-    # Night Color (blue light filter, 2500K from 6pm to 7am)
-    for key, value in (
-        ("Active", "true"),
-        ("Mode", "Times"),
-        ("NightTemperature", "2500"),
-        ("EveningBeginFixed", "1800"),
-        ("MorningBeginFixed", "0700"),
-    ):
+    # Night Light (blue light filter, 2500K) from sunset to sunrise at the
+    # coordinates in secrets/location.json, computed here: nothing is looked up
+    # online. Without that file, from 6pm to 7am. Since Plasma 6.5 the schedule
+    # is in knighttimerc; kwinrc keeps the filter itself.
+    for key, value in (("Active", "true"), ("NightTemperature", "2500")):
         chroot(
             f"sudo -u {username} kwriteconfig6 --file kwinrc --group NightColor "
             f"--key {key} {value}"
+        )
+    for group, key, value in _night_time():
+        chroot(
+            f"sudo -u {username} kwriteconfig6 --file knighttimerc --group {group} "
+            f"--key {key} -- {value}"
         )
 
     # Disable sticky edges between monitors
@@ -129,6 +137,22 @@ def _setup_plasma_basics(username: str, hostname: HostName) -> None:
     chroot(
         f"sudo -u {username} kwriteconfig6 --file plasma-welcomerc "
         "--group General --key LastSeenVersion 999.0.0"
+    )
+
+
+def _night_time() -> tuple[tuple[str, str, str], ...]:
+    if not LOCATION.is_file():
+        return (
+            ("General", "Source", "Times"),
+            ("Times", "SunsetStart", "18:00:00"),
+            ("Times", "SunriseStart", "07:00:00"),
+        )
+    location = json.loads(LOCATION.read_text())
+    return (
+        ("General", "Source", "Location"),
+        ("Location", "Automatic", "false"),
+        ("Location", "Latitude", f"{float(location['latitude']):.2f}"),
+        ("Location", "Longitude", f"{float(location['longitude']):.2f}"),
     )
 
 

@@ -21,6 +21,24 @@ class SessionSystemConfigurationTests(unittest.TestCase):
 
         self.assertNotIn("ForegroundNegative", "\n".join(commands))
 
+    def test_night_light_follows_the_sun_at_the_private_location(self) -> None:
+        night = "sudo -u max kwriteconfig6 --file knighttimerc --group "
+        with TemporaryDirectory() as directory:
+            location = Path(directory) / "location.json"
+            location.write_text('{"latitude": 12.345, "longitude": -67.891}')
+            with patch.object(plasma_basics, "LOCATION", location), fake_build() as build:
+                plasma_basics._setup_plasma_basics("max", "desktop")
+            commands = build.chroot_commands
+            self.assertIn(night + "General --key Source -- Location", commands)
+            # Never looked up online.
+            self.assertIn(night + "Location --key Automatic -- false", commands)
+            self.assertIn(night + "Location --key Latitude -- 12.35", commands)
+            self.assertIn(night + "Location --key Longitude -- -67.89", commands)
+            # Without it, fixed times.
+            with patch.object(plasma_basics, "LOCATION", Path(directory) / "none"), fake_build() as build:
+                plasma_basics._setup_plasma_basics("max", "desktop")
+            self.assertIn(night + "General --key Source -- Times", build.chroot_commands)
+
     def test_disables_idle_screen_locking(self) -> None:
         with fake_build() as build:
             plasma_settings._disable_idle_screen_lock("max")
