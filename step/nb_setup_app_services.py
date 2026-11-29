@@ -280,6 +280,10 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
     certificates = f"/home/{username}/.local/share/krdpserver"
     for key, value in (
         ("Autostart", "true"),
+        # The stream's quality ceiling (KRDP adapts below it; its default is
+        # 75): lighter to encode for the slower machines, which stream their
+        # whole screen whatever the client's 720p window.
+        ("Quality", "50"),
         ("Certificate", f"{certificates}/krdp.crt"),
         ("CertificateKey", f"{certificates}/krdp.key"),
     ):

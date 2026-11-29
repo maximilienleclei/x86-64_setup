@@ -66,6 +66,7 @@ class KrdpServerTests(unittest.TestCase):
                 "--key CertificateKey /home/max/.local/share/krdpserver/krdp.key", commands
             )
             self.assertNotIn("SystemUserEnabled", commands)
+            self.assertIn("--group General --key Quality 50", commands)
 
     def test_an_entry_for_each_other_machine(self) -> None:
         with fake_build() as build:
