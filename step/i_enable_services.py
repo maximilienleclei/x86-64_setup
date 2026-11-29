@@ -37,6 +37,12 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         build_path("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf"),
         f"HostKey {_SSH_HOST_KEY}\n",
     )
+    # Drop a client that stopped answering after 90 s: a phone that loses its
+    # network would otherwise keep holding its reverse-forwarded port.
+    write_file(
+        build_path("/etc/ssh/sshd_config.d/11-x86-64-setup-keepalive.conf"),
+        "ClientAliveInterval 30\nClientAliveCountMax 3\n",
+    )
     write_file(
         build_path("/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"),
         "[Unit]\n"

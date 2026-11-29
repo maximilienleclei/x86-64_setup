@@ -42,10 +42,14 @@ class CommunicationServiceTests(unittest.TestCase):
                 self.assertIn(str(Path(key).parent), load_config(hostname).persisting_dirs)
                 enable_services.i_enable_services("max", hostname)
                 config = build.read("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf")
+                keepalive = build.read(
+                    "/etc/ssh/sshd_config.d/11-x86-64-setup-keepalive.conf"
+                )
                 unit = build.read(
                     "/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"
                 )
             self.assertEqual(config, f"HostKey {key}\n")
+            self.assertEqual(keepalive, "ClientAliveInterval 30\nClientAliveCountMax 3\n")
             self.assertIn(f"ConditionPathExists=\nConditionPathExists=!{key}\n", unit)
             self.assertIn("ExecStart=\nExecStart=/usr/bin/ssh-keygen", unit)
 
