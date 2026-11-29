@@ -111,15 +111,22 @@ async function runAvailabilityCli(action: 'pin' | 'free' | 'hide' | 'unhide' | '
     if (code !== 0) process.exit(code);
 }
 
-async function createStandaloneRuntime(verbose = false) {
-    return await initSdkRuntime({
+// A command run without the daemon (or before it answers, as at login) never follows the changes in Proton Drive:
+// only the daemon does. Holding the events lock, even for a moment, kept a daemon starting meanwhile from following
+// them for as long as it ran, and moving the saved event position on would skip changes the daemon never applied.
+export function standaloneRuntimeOptions(verbose: boolean) {
+    return {
         appVersion: DEFAULT_APP_VERSION,
         sdkVersion: DEFAULT_SDK_VERSION,
         clientUidPrefix: DEFAULT_CLIENT_UID_PREFIX,
-        enablePersistedEvents: true,
+        enablePersistedEvents: false,
         enableConsoleLog: verbose,
         enableMetrics: false,
-    });
+    };
+}
+
+async function createStandaloneRuntime(verbose = false) {
+    return await initSdkRuntime(standaloneRuntimeOptions(verbose));
 }
 
 // The line under "Account:" saying where the session is kept; nothing when signed out or unknown

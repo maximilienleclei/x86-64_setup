@@ -58,6 +58,16 @@ export async function tryAcquireEventsLock(cacheDir: string): Promise<boolean> {
     return true;
 }
 
+// The process the lock names, as text for a log line ("unknown" when it can't be read)
+export async function eventsLockHolder(cacheDir: string): Promise<string> {
+    try {
+        const parsed = JSON.parse(await fs.readFile(eventsLockPath(cacheDir), 'utf8')) as { pid?: unknown };
+        return typeof parsed?.pid === 'number' ? String(parsed.pid) : 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
 function eventsLockPath(cacheDir: string): string {
     return path.join(cacheDir, EVENTS_LOCK_FILE);
 }

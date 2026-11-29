@@ -1,7 +1,7 @@
 import { Logger } from '@protontech/drive-sdk';
 
 import type { EventsContext, EventsProvider } from './interface';
-import { releaseEventsLock, tryAcquireEventsLock } from './lock';
+import { eventsLockHolder, releaseEventsLock, tryAcquireEventsLock } from './lock';
 import { EventsFileStore } from './storage';
 
 /**
@@ -19,6 +19,9 @@ export class PersistedEventsProvider implements EventsProvider {
     static async open(logger: Logger, cacheDir: string): Promise<PersistedEventsProvider> {
         const lockingResult = await tryAcquireEventsLock(cacheDir);
         if (!lockingResult) {
+            logger.warn(
+                `The events lock is held by process ${await eventsLockHolder(cacheDir)}: this one won't follow the changes in Proton Drive`,
+            );
             return new PersistedEventsProvider(logger, cacheDir, EventsFileStore.empty(cacheDir), false);
         }
         const store = await EventsFileStore.load(cacheDir);
