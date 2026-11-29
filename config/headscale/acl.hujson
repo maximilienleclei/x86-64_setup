@@ -5,7 +5,9 @@
 //                                                      no screen lock / older
 //                                                      OS; the Pixel's
 //                                                      profiles, phone-<ID>)
-// A device without a tag reaches nothing.
+// A device without a tag reaches nothing. The S9, S10, tablet and TV no longer
+// run Tailscale (they are on Proton VPN and reach the desktop's public ports);
+// their nodes stay because Clip Send only accepts a device whose node exists.
 {
   "tagOwners": {
     "tag:trusted": ["max@"],
@@ -17,9 +19,9 @@
   "acls": [
     // The trusted devices reach everything, as before Headscale.
     {"action": "accept", "src": ["tag:trusted"], "dst": ["*:*"]},
-    // The limited ones reach only what they use on the desktop, and the
-    // internet through it (exit node). No SSH, no other device: a lost or
-    // compromised one cannot get further.
+    // The limited ones that still run Tailscale reach only what they use on
+    // the desktop, and the internet through it (exit node). No SSH, no other
+    // device: a lost or compromised one cannot get further.
     {
       "action": "accept",
       "src": ["tag:limited"],

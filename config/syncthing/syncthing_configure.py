@@ -48,15 +48,10 @@ FOLDERS = {
 }
 
 
-# Devices that are on the Headscale tailnet are dialed there first (direct and
-# encrypted, at home or away; the TV uses the desktop as exit node), then
-# by discovery. The 100.64.x addresses only exist inside the tailnet.
-TAILNET = {
-    "s9": "100.64.0.5",
-    "s10": "100.64.0.6",
-    "tablet": "100.64.0.7",
-    "tv": "100.64.0.17",  # On Tailscale with lockdown: the home network is blocked
-}
+# The devices are on Proton VPN (with its lockdown) or away: they dial the
+# desktop at its public address (port 22000, forwarded by headscale_ddns.py),
+# not the other way round. Each is found by discovery and its own dialing.
+DIAL = ["dynamic"]
 SERVER = "http://127.0.0.1:8384"
 START_WAIT = 60  # Seconds Syncthing has to start
 
@@ -95,31 +90,20 @@ def wait_for_syncthing(config: Path, server: str) -> Api:
             time.sleep(1)
 
 
-def addresses(name: str) -> list[str] | None:
-    """Where Syncthing dials the device: its tailnet address, then discovery."""
-    if name not in TAILNET:
-        return None
-    return [f"tcp://{TAILNET[name]}:22000", "dynamic"]
-
-
 def apply_devices(api, devices: dict[str, str]) -> None:
     known = {device["deviceID"]: device for device in api("GET", "config/devices")}
     for name, device_id in devices.items():
-        wanted = addresses(name)
         if device_id not in known:
             print(f"Adding device {name}")
-            device = {"deviceID": device_id, "name": name}
-            if wanted:
-                device["addresses"] = wanted
-            api("POST", "config/devices", device)
+            api("POST", "config/devices", {"deviceID": device_id, "name": name})  # Addresses: dynamic, the default
             continue
         changes = {}
         if known[device_id]["name"] != name:
             print(f"Renaming device {known[device_id]['name']} to {name}")
             changes["name"] = name
-        if wanted and known[device_id].get("addresses") != wanted:
-            print(f"Dialing {name} at {wanted[0]} first")
-            changes["addresses"] = wanted
+        if known[device_id].get("addresses", DIAL) != DIAL:
+            print(f"Leaving {name} to dial in (no address of its own)")
+            changes["addresses"] = DIAL
         if changes:
             api("PATCH", f"config/devices/{device_id}", changes)
 

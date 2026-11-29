@@ -81,24 +81,16 @@ class SyncthingConfigureTests(unittest.TestCase):
             },
         )
 
-    def test_tailnet_devices_are_dialed_at_their_tailnet_address_first(self) -> None:
-        api = FakeApi([{"deviceID": "ID9", "name": "s9", "addresses": ["dynamic"]}])
-        configure.apply_devices(api, {"s9": "ID9", "s10": "ID10", "deck": "IDDECK"})
+    def test_devices_dial_in_and_old_tailnet_addresses_go(self) -> None:
+        # On Proton VPN with lockdown, the devices can't be dialed: they dial the desktop
+        api = FakeApi([{"deviceID": "ID9", "name": "s9", "addresses": ["tcp://100.64.0.5:22000", "dynamic"]}])
+        configure.apply_devices(api, {"s9": "ID9", "s10": "ID10"})
 
         self.assertEqual(api.writes, [
-            ("PATCH", "config/devices/ID9",
-             {"addresses": ["tcp://100.64.0.5:22000", "dynamic"]}),
-            ("POST", "config/devices", {
-                "deviceID": "ID10", "name": "s10",
-                "addresses": ["tcp://100.64.0.6:22000", "dynamic"],
-            }),
-            ("POST", "config/devices", {"deviceID": "IDDECK", "name": "deck"}),
+            ("PATCH", "config/devices/ID9", {"addresses": ["dynamic"]}),
+            ("POST", "config/devices", {"deviceID": "ID10", "name": "s10"}),
         ])
 
-    def test_the_pixels_profiles_are_no_syncthing_devices(self) -> None:
-        # They got only the shared drop folder, which Clip Send replaced: Syncthing-Fork is gone from them
-        self.assertIsNone(configure.addresses("phone-10"))
-        self.assertFalse(any(name.startswith("phone-") for name in configure.TAILNET))
     def test_a_folder_moves_only_where_its_marker_is(self) -> None:
         with TemporaryDirectory() as directory:
             folders = {"a#b": (Path(directory), "sendonly")}
