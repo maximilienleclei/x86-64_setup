@@ -1,0 +1,151 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+mode="${1:---hook}"
+patch_root=/usr/share/x86-64-setup/krdp
+config_file=/etc/x86-64-setup/krdp.conf
+state_file=/var/lib/arch-setup/krdp.state
+lock_file=/run/lock/x86-64-setup-krdp.lock
+patch_file="$patch_root/krdp-no-tray-icon.patch"
+pkgbuild_template="$patch_root/PKGBUILD.in"
+
+log() {
+    /usr/bin/logger -t x86-64-setup-krdp -- "$*" 2>/dev/null || true
+    /usr/bin/printf 'x86-64-setup-krdp: %s\n' "$*" >&2
+}
+
+fail() {
+    log "$*"
+    if [[ "$mode" == "--initial" ]]; then
+        exit 1
+    fi
+    exit 0
+}
+
+handle_error() {
+    local status=$?
+    log "rebuild failed at line $1 (status $status); leaving the installed package unchanged"
+    if [[ "$mode" == "--initial" ]]; then
+        exit "$status"
+    fi
+    exit 0
+}
+
+trap 'handle_error "$LINENO"' ERR
+
+/usr/bin/install -d -m 0755 /run/lock /var/lib/arch-setup
+exec 9>"$lock_file"
+/usr/bin/flock -n 9 || exit 0
+
+if [[ ! -r "$config_file" || ! -r "$patch_file" || ! -r "$pkgbuild_template" ]]; then
+    fail "patch assets are missing; leaving the distribution krdp package unchanged"
+fi
+
+build_user=$(/usr/bin/sed -n 's/^BUILD_USER=//p' "$config_file" | /usr/bin/head -n 1)
+if [[ -z "$build_user" ]] || ! /usr/bin/id "$build_user" >/dev/null 2>&1; then
+    fail "configured build user is unavailable"
+fi
+
+installed_version=$(/usr/bin/pacman -Q krdp 2>/dev/null | /usr/bin/awk '{print $2}')
+if [[ -z "$installed_version" ]]; then
+    fail "krdp is not installed"
+fi
+
+patch_hash=$(/usr/bin/sha256sum "$patch_file" | /usr/bin/awk '{print $1}')
+previous_source_version=''
+previous_patch_hash=''
+previous_package_version=''
+if [[ -r "$state_file" ]]; then
+    # The state file is positional; the patch hash field is not needed here.
+    # shellcheck disable=SC2034
+    IFS='|' read -r previous_source_version previous_patch_hash previous_package_version previous_cache_key < "$state_file" || true
+fi
+
+# If the installed package is our previous rebuild, retain the upstream
+# version used to create it. This prevents local release suffixes from growing
+# every time the patch source changes.
+if [[ "$previous_package_version" == "$installed_version" \
+      && -n "$previous_source_version" ]]; then
+    source_version="$previous_source_version"
+else
+    source_version="$installed_version"
+fi
+
+if [[ "$source_version" != *-* ]]; then
+    fail "cannot parse krdp package version: $source_version"
+fi
+
+source_pkgver="${source_version%-*}"
+source_pkgrel="${source_version##*-}"
+if [[ ! "$source_pkgrel" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    fail "cannot parse krdp package release: $source_pkgrel"
+fi
+if [[ "$source_pkgrel" == *.* ]]; then
+    release_epoch="${source_pkgrel%%.*}"
+    release_revision="${source_pkgrel#*.}"
+    target_pkgrel="${release_epoch}.$((10#$release_revision + 1))"
+else
+    target_pkgrel="${source_pkgrel}.1"
+fi
+target_version="${source_pkgver}-${target_pkgrel}"
+kde_dirver=$(/usr/bin/printf '%s\n' "$source_pkgver" | /usr/bin/cut -d. -f1-3)
+source_url="https://download.kde.org/stable/plasma/${kde_dirver}/krdp-${source_pkgver}.tar.xz"
+
+for build_dependency in extra-cmake-modules plasma-wayland-protocols; do
+    if ! /usr/bin/pacman -Q "$build_dependency" >/dev/null 2>&1; then
+        fail "$build_dependency is missing; cannot rebuild krdp safely"
+    fi
+done
+
+source /usr/share/x86-64-setup/patched-cache.sh
+cache_package=krdp
+cache_root="/var/cache/pacman/pkg/arch-setup-patched/$cache_package"
+cache_key=$(patched_cache_key)
+cache_entry="$cache_root/$cache_key"
+if [[ "$previous_package_version" == "$installed_version" \
+      && "${previous_cache_key:-}" == "$cache_key" ]]; then
+    exit 0
+fi
+if patched_cache_restore; then
+    /usr/bin/pacman -U --noconfirm "$cache_entry/package.pkg.tar"
+    patched_cache_state
+    exit 0
+fi
+
+source_hash=$(/usr/bin/curl --fail --silent --show-error --location --retry 3 \
+    "${source_url}.sha256" | /usr/bin/awk 'NF { print $1; exit }') || \
+    fail "could not retrieve the KDE checksum for krdp ${source_pkgver}"
+if [[ ! "$source_hash" =~ ^[[:xdigit:]]{64}$ ]]; then
+    fail "KDE returned an invalid checksum for krdp ${source_pkgver}"
+fi
+
+workdir="/var/tmp/x86-64-setup-krdp-${target_version//[^[:alnum:].-]/_}-$$"
+cleanup() {
+    /usr/bin/rm -rf "$workdir"
+}
+trap cleanup EXIT
+
+/usr/bin/install -d -m 0755 "$workdir"
+/usr/bin/install -m 0644 "$patch_file" "$workdir/krdp-no-tray-icon.patch"
+/usr/bin/sed \
+    -e "s/@PKGVER@/$source_pkgver/g" \
+    -e "s/@PKGREL@/$target_pkgrel/g" \
+    -e "s/@SOURCE_SHA256@/$source_hash/g" \
+    -e "s/@PATCH_SHA256@/$patch_hash/g" \
+    "$pkgbuild_template" > "$workdir/PKGBUILD"
+/usr/bin/chown -R "$build_user:$build_user" "$workdir"
+
+log "building patched krdp ${target_version} from KDE ${source_pkgver}"
+/usr/bin/runuser -u "$build_user" -- /usr/bin/makepkg \
+    --dir "$workdir" --cleanbuild --noconfirm
+
+package_file=$(/usr/bin/find "$workdir" -maxdepth 1 -type f \
+    -name "krdp-${source_pkgver}-*.pkg.tar.*" -print -quit)
+if [[ -z "$package_file" ]]; then
+    fail "makepkg produced no krdp package"
+fi
+
+/usr/bin/pacman -U --noconfirm "$package_file"
+patched_cache_store
+patched_cache_state
+log "installed patched krdp ${target_version}"

@@ -202,8 +202,8 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
 
    Read the script you copy from top to bottom: everything the app may see
    is listed explicitly, and anything not bound is invisible to it.
-   `app/Proton Pass.sh`, `app/Signal.sh`, `app/WeChat.sh` and
-   `app/KDEConnect.sh` take their common blocks from `app/lib/sandbox.sh`
+   `app/Proton Pass.sh`, `app/Signal.sh` and `app/WeChat.sh` take their
+   common blocks from `app/lib/sandbox.sh`
    (`sandbox_gpu_binds`, `sandbox_audio_binds`, ...). A launcher has a
    capability only if it calls the function and passes the resulting array
    to `bwrap`. Give an app less by deleting those two lines; give it

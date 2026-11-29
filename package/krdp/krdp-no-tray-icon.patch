@@ -1,0 +1,27 @@
+diff --git a/server/SessionController.cpp b/server/SessionController.cpp
+index ea7f331..e3b411a 100644
+--- a/server/SessionController.cpp
++++ b/server/SessionController.cpp
+@@ -103,19 +103,9 @@ SessionController::SessionController(KRdp::Server *server, SessionType sessionTy
+     , m_sessionType(sessionType)
+ {
+     connect(m_server, &KRdp::Server::newConnectionCreated, this, &SessionController::onNewConnection);
+-    // Status notification item
+-    m_sni = new KStatusNotifierItem(u"krdpserver"_s, this);
+-    auto menu = new QMenu(u"quitMenu"_s);
+-    // Disable default quit button since it has confirmation dialog
+-    m_sni->setStandardActionsEnabled(false);
+-    m_sni->setTitle(i18n("RDP Server"));
+-    m_sni->setIconByName(u"preferences-system-network-remote"_s);
+-    m_sni->setStatus(KStatusNotifierItem::Passive);
+-    auto quitAction = new QAction(i18n("Quit"), menu);
+-    quitAction->setIcon(QIcon::fromTheme(QStringLiteral("application-exit")));
+-    connect(quitAction, &QAction::triggered, this, &SessionController::stopFromSNI);
+-    menu->addAction(quitAction);
+-    m_sni->setContextMenu(menu);
++    // x86-64_setup: no tray icon. It only said the server runs and offered Quit;
++    // System Settings' Remote Desktop page stops the server.
++    m_sni = nullptr;
+ }
+ 
+ SessionController::~SessionController() noexcept

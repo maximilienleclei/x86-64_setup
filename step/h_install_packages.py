@@ -72,6 +72,15 @@ _PATCHED_PACKAGES = (
     # usage; the patch keeps the normal state-dependent palette. The helper
     # restarts the KDE desktop portal so file choosers do not keep an old
     # KIO library mapped in memory.
+    # KRDP's tray icon (the remote screens' server, step/nb_setup_app_services.py)
+    # only says the server runs and offers Quit; it does nothing when clicked,
+    # and Plasma can only move it into the tray's overflow, not hide it. The
+    # patch leaves it out; System Settings' Remote Desktop page stops the server.
+    PatchedPackage(
+        "krdp",
+        "krdp-no-tray-icon.patch",
+        ("extra-cmake-modules", "plasma-wayland-protocols"),
+    ),
     PatchedPackage(
         "kio",
         "kio-capacitybar-blue.patch",

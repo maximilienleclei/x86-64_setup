@@ -1,0 +1,28 @@
+pkgname=krdp
+pkgver=@PKGVER@
+pkgrel=@PKGREL@
+pkgdesc='Library and examples for creating an RDP server'
+arch=(x86_64)
+url='https://kde.org/plasma-desktop/'
+license=(LGPL-2.0-or-later)
+depends=(freerdp glibc kcmutils kconfig kcoreaddons kcrash kguiaddons ki18n kirigami kirigami-addons kpipewire kstatusnotifieritem libei libstdc++ libxkbcommon pam qt6-base qt6-declarative qtkeychain-qt6 systemd-libs wayland)
+makedepends=(extra-cmake-modules plasma-wayland-protocols)
+groups=(plasma)
+source=("https://download.kde.org/stable/plasma/${pkgver}/krdp-${pkgver}.tar.xz"
+        'krdp-no-tray-icon.patch')
+sha256sums=('@SOURCE_SHA256@'
+            '@PATCH_SHA256@')
+
+prepare() {
+  patch -d "krdp-${pkgver}" -p1 < "$srcdir/krdp-no-tray-icon.patch"
+}
+
+build() {
+  cmake -B build -S "krdp-${pkgver}" \
+    -DBUILD_TESTING=OFF
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

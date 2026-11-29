@@ -1,0 +1,10 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = krdp
+
+[Action]
+Description = Reapplying x86-64_setup KRDP no-tray-icon patch...
+When = PostTransaction
+Exec = /usr/local/sbin/x86-64-setup-patch-krdp --hook
