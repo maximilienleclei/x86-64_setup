@@ -46,6 +46,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from xml.etree import ElementTree
 
 JELLYFIN_HOME = Path("/home/max/app/Jellyfin")
 CONFIG_DIR = JELLYFIN_HOME / ".config/jellyfin"
@@ -53,7 +54,7 @@ DATA_DIR = JELLYFIN_HOME / ".local/share/jellyfin"
 DATABASE = DATA_DIR / "data/jellyfin.db"
 LOCAL_DIR = JELLYFIN_HOME / "mirror"
 MIRROR_DIR = Path("/home/max/cloud/Proton Drive/consume/watch/Jellyfin")  # Only the desktop runs Jellyfin
-SERVER = "http://127.0.0.1:8096"
+SERVER = "http://127.0.0.1:8096"  # Plus its Base URL (server_url())
 SERVICE = "jellyfin.service"
 
 INTERVAL = 60  # Seconds between passes
@@ -264,13 +265,25 @@ def split_image_name(file_name: str) -> tuple[str, int]:
 
 # --- Jellyfin's API ---
 
+def server_url() -> str:
+    """Jellyfin's address with its Base URL (network.xml), the secret path of
+    its proxy (config/jellyfin/jellyfin_proxy.Caddyfile): without it, Jellyfin
+    redirects, and a redirected POST arrives as a GET."""
+    try:
+        base = ElementTree.parse(CONFIG_DIR / "network.xml").findtext("BaseUrl") or ""
+    except (OSError, ElementTree.ParseError):
+        base = ""
+    base = base.strip().strip("/")
+    return f"{SERVER}/{base}" if base else SERVER
+
+
 class Api:
     def __init__(self, key: str):
         self.key = key
 
     def request(self, method: str, path: str, params: dict | None = None, body=None,
                 content_type: str = "application/json", raw: bool = False):
-        url = SERVER + path
+        url = server_url() + path
         if params:
             url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
         data = None

@@ -198,6 +198,24 @@ class MirrorKeyTests(unittest.TestCase):
         self.assertEqual(mirror.merge_members(["a", "b", "gone"], ["a"], {"a", "b"}), ["a", "gone"])
 
 
+class ServerUrlTests(unittest.TestCase):
+    def _url(self, network: str | None) -> str:
+        with tempfile.TemporaryDirectory() as config:
+            if network is not None:
+                (Path(config) / "network.xml").write_text(network)
+            with mock.patch.object(mirror, "CONFIG_DIR", Path(config)):
+                return mirror.server_url()
+
+    def test_the_base_url_is_part_of_every_request(self):
+        # Set for the public proxy's secret path: without it Jellyfin redirects
+        network = '<?xml version="1.0"?>\n<NetworkConfiguration><BaseUrl>/s3cret</BaseUrl></NetworkConfiguration>'
+        self.assertEqual(self._url(network), "http://127.0.0.1:8096/s3cret")
+
+    def test_no_base_url(self):
+        self.assertEqual(self._url("<NetworkConfiguration><BaseUrl /></NetworkConfiguration>"), "http://127.0.0.1:8096")
+        self.assertEqual(self._url(None), "http://127.0.0.1:8096")
+
+
 class JellyfinMirrorSetupTests(unittest.TestCase):
     def test_the_mirror_is_installed_and_runs_with_jellyfin(self):
         with fake_build() as build:
