@@ -153,17 +153,17 @@ def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:
 
 def install_native_cli_tools(username: str) -> None:
     """Install Claude Code, Codex and Pi with their upstream installers."""
-    claude_home = f"/home/{username}/app/Claude"
-    codex_home = f"/home/{username}/app/Codex"
+    claude_home = shlex.quote(f"/home/{username}/app/Claude Code")
+    codex_home = f"/home/{username}/app/Codex CLI"
 
-    chroot_user(f"mkdir -p {claude_home} {codex_home}", username)
+    chroot_user(f"mkdir -p {claude_home} {shlex.quote(codex_home)}", username)
     chroot_user(
         f"curl -fsSL https://claude.ai/install.sh | env HOME={claude_home} bash",
         username,
     )
     chroot_user(
         "curl -fsSL https://chatgpt.com/codex/install.sh | "
-        f"env CODEX_HOME={codex_home} CODEX_INSTALL_DIR={codex_home}/bin "
+        f"env CODEX_HOME={shlex.quote(codex_home)} CODEX_INSTALL_DIR={shlex.quote(codex_home + '/bin')} "
         "CODEX_NON_INTERACTIVE=1 sh",
         username,
     )
@@ -189,7 +189,7 @@ def _remove_codex_installer_path(username: str) -> None:
     CODEX_HOME to the app-local directory.
     """
     home = user_home(username)
-    codex_path_line = f'export PATH="/home/{username}/app/Codex/bin:$PATH"'
+    codex_path_line = f'export PATH="/home/{username}/app/Codex CLI/bin:$PATH"'
     start_marker = "# >>> Codex installer >>>"
     end_marker = "# <<< Codex installer <<<"
 

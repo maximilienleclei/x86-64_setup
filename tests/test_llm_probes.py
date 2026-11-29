@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE=Path(__file__).resolve().parents[1]/'app/llm/flash_next_probe.py'
+SOURCE=Path(__file__).resolve().parents[1]/'app/Local AI/flash_next_probe.py'
 spec=importlib.util.spec_from_file_location('flash_probe_fixture',SOURCE)
 probe=importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
 

@@ -7,7 +7,7 @@ import subprocess
 from unittest.mock import MagicMock, patch
 
 
-source = Path(__file__).parents[1] / 'app/llm/preset_tune_queue.py'
+source = Path(__file__).parents[1] / 'app/Local AI/preset_tune_queue.py'
 spec = importlib.util.spec_from_file_location('preset_queue', source)
 queue = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(queue)

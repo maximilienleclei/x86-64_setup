@@ -146,7 +146,7 @@ restoration for incomplete MTP state is not claimed.
 
 Raw reports, exact commands, generated output, failed attempts, RAM/IO/clock
 telemetry and review records are under:
-`/home/max/app/llm/preset-tuning/overnight-20261107`.
+`/home/max/app/Local AI/preset-tuning/overnight-20261107`.
 Per-preset settings and qualification summaries are versioned in
 [profiles.json](profiles.json). The engine pins remain unchanged: the Flash
 Daniel Han revision plus protocol-78 stage patch, and the independent 27B pin.

@@ -48,11 +48,11 @@ First prepare the standard trial as described in [FLASH_NEXT_TRIAL.md](../../../
 Then, from the repository on desktop:
 
 ```sh
-python3 app/llm/stage_rpc/build.py --reuse-cuda
+python3 "app/Local AI/stage_rpc/build.py" --reuse-cuda
 ```
 
 This creates a separate worktree at
-`/home/max/app/llm/flash-next/stage-source`, applies the recorded patch, builds
+`/home/max/app/Local AI/flash-next/stage-source`, applies the recorded patch, builds
 the Vulkan server, transfers that source to Legion and builds its RPC worker.
 `--reuse-cuda` links the existing trial's CUDA kernels after checking the original
 source/ABI headers; it rebuilds the core, RPC and CPU components. It changes no
@@ -71,10 +71,10 @@ uncommitted edits in an installed runtime. The original engine is preserved.
 On desktop:
 
 ```sh
-python3 app/llm/stage_rpc/check.py
-python3 app/llm/stage_rpc/check.py --local-rpc-copies
-python3 app/llm/stage_rpc/check.py --local-rpc-copies --compress
-python3 app/llm/stage_rpc/check.py --local-rpc-copies --compress --cuda-graphs
+python3 "app/Local AI/stage_rpc/check.py"
+python3 "app/Local AI/stage_rpc/check.py" --local-rpc-copies
+python3 "app/Local AI/stage_rpc/check.py" --local-rpc-copies --compress
+python3 "app/Local AI/stage_rpc/check.py" --local-rpc-copies --compress --cuda-graphs
 ```
 
 The check alternates twelve additions between the actual remote CUDA and CPU
@@ -95,22 +95,22 @@ Stop the previous trial before changing modes. The default launch is still the
 standard engine; stage execution requires explicit flags.
 
 ```sh
-python3 app/llm/flash_next_trial.py stop
-python3 app/llm/flash_next_trial.py start --engine stage
+python3 "app/Local AI/flash_next_trial.py" stop
+python3 "app/Local AI/flash_next_trial.py" start --engine stage
 # Wait for /health, then collect the patched engine with bundling disabled:
-python3 app/llm/stage_rpc/benchmark.py --label stage-off
+python3 "app/Local AI/stage_rpc/benchmark.py" --label stage-off
 
-python3 app/llm/flash_next_trial.py stop
-python3 app/llm/flash_next_trial.py start --engine stage --stage-execution --stage-trace
+python3 "app/Local AI/flash_next_trial.py" stop
+python3 "app/Local AI/flash_next_trial.py" start --engine stage --stage-execution --stage-trace
 # Wait for /health, then compare against the JSON path printed above:
-python3 app/llm/stage_rpc/benchmark.py --label stage-on --compare /absolute/path/to/stage-off.json
+python3 "app/Local AI/stage_rpc/benchmark.py" --label stage-on --compare /absolute/path/to/stage-off.json
 ```
 
 To measure local copies independently, restart with:
 
 ```sh
-python3 app/llm/flash_next_trial.py stop
-python3 app/llm/flash_next_trial.py start --engine stage --local-rpc-copies
+python3 "app/Local AI/flash_next_trial.py" stop
+python3 "app/Local AI/flash_next_trial.py" start --engine stage --local-rpc-copies
 ```
 
 Add `--stage-execution --stage-trace` to test both features together. The
@@ -137,8 +137,8 @@ does not validate throughput with 50K occupied tokens; use the existing
 To return to the standard trial:
 
 ```sh
-python3 app/llm/flash_next_trial.py stop
-python3 app/llm/flash_next_trial.py start
+python3 "app/Local AI/flash_next_trial.py" stop
+python3 "app/Local AI/flash_next_trial.py" start
 ```
 
 ## Design references

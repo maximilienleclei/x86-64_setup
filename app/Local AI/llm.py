@@ -22,8 +22,8 @@ import sys
 import time
 import urllib.request
 
-ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/llm'))
-ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/llama.cpp'))
+ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/Local AI'))
+ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/Local AI/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
     'desktop': {'IQ4_XS':'27b-iq4', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',

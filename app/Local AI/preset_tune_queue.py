@@ -12,7 +12,7 @@ import time
 spec=importlib.util.spec_from_file_location('sweep',Path(__file__).with_name('mtp_sweep.py'))
 sweep=importlib.util.module_from_spec(spec);spec.loader.exec_module(sweep)
 llm=sweep.llm
-ROOT=Path('/home/max/app/llm/preset-tuning')
+ROOT=Path('/home/max/app/Local AI/preset-tuning')
 
 
 def auto_ffn_experiment(job):

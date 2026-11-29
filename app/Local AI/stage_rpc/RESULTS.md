@@ -83,7 +83,7 @@ The compact [results.json](results.json) records timings, Ethernet counters,
 stage counts and output hashes, including unchanged-baseline controls. It also
 identifies the pinned model/base and final source patch. Historical rows include
 incremental prototype builds. Full requests, outputs, logs, build receipts and
-raw reports remain in `/home/max/app/llm/flash-next` outside Git.
+raw reports remain in `/home/max/app/Local AI/flash-next` outside Git.
 
 The [README](README.md) gives build, tensor-check, comparison and restore commands.
 The patch applies to a clean pinned source worktree. The recorded source matches

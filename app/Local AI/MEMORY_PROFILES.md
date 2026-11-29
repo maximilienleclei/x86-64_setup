@@ -59,5 +59,5 @@ See [the rollout report](ROLLOUT.md) for speed qualification and headroom polici
 
 Sources: the per-context `validation.report_path` and `occupied_validation`
 records in `profiles.json`, plus
-`/home/max/app/llm/preset-tuning/xl-restoration-20261107/memory-for-profiles.json`
+`/home/max/app/Local AI/preset-tuning/xl-restoration-20261107/memory-for-profiles.json`
 for the current XL snapshot.

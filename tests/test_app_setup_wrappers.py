@@ -321,7 +321,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("--unshare-net", wrapper)
 
     def test_claude_uses_only_app_local_xdg_directories(self) -> None:
-        wrapper = (self.project_root / "app/claude.sh").read_text()
+        wrapper = (self.project_root / "app/Claude Code.sh").read_text()
 
         for setting in (
             'CLAUDE_XDG_CONFIG_HOME="$CLAUDE_HOME/.config"',

@@ -12,7 +12,7 @@ import sys
 import time
 import urllib.request
 
-ROOT = Path('/home/max/app/llm/flash-next')
+ROOT = Path('/home/max/app/Local AI/flash-next')
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'HostName=10.42.0.2', 'legion']
 SERVER = 'x86-64-setup-flash-next-trial'
 RPC = 'x86-64-setup-flash-next-rpc-trial'
@@ -146,7 +146,7 @@ print(json.dumps({'pid':int(pid),'command':(p/'cmdline').read_bytes().decode().s
     chosen=unit or RPC+'.service'
     code=code.replace(repr(RPC+'.service'),repr(chosen))
     if chosen=='x86-64-setup-llm-rpc.service':
-        code=code.replace("p=Path('/proc')/pid","pid=str(json.loads(Path('/home/max/app/llm/rpc-process.json').read_text())['pid'])\np=Path('/proc')/pid")
+        code=code.replace("p=Path('/proc')/pid","pid=str(json.loads(Path('/home/max/app/Local AI/rpc-process.json').read_text())['pid'])\np=Path('/proc')/pid")
     return json.loads(remote(['python3','-c',code],capture_output=True,text=True).stdout)
 
 

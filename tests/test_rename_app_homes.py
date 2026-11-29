@@ -1,6 +1,7 @@
 import importlib
 import os
 import unittest
+from unittest.mock import patch
 
 from config.apps import RENAMED_APP_HOMES, app_home_names
 from util.testing import fake_build
@@ -22,18 +23,18 @@ class RenameAppHomesTests(unittest.TestCase):
 
             app_homes.rename_app_homes("max")
 
-            new = build.home() / "app/Claude"
+            new = build.home() / "app/Claude Code"
             self.assertEqual(
                 os.readlink(new / ".local/bin/claude"),
-                "/home/max/app/Claude/.local/share/claude/versions/2.1",
+                "/home/max/app/Claude Code/.local/share/claude/versions/2.1",
             )
             self.assertEqual(
                 (new / "settings.json").read_text(),
-                '{"dir": "/home/max/app/Claude/plugins", "x": "/home/max/app/claudex"}',
+                '{"dir": "/home/max/app/Claude Code/plugins", "x": "/home/max/app/claudex"}',
             )
             self.assertEqual((new / "projects/old.json").read_text(), "/home/max/app/claude/kept")
             # The running system's programs still find it until the reboot.
-            self.assertEqual(os.readlink(claude), "Claude")
+            self.assertEqual(os.readlink(claude), "Claude Code")
 
     def test_a_second_build_changes_nothing(self) -> None:
         with fake_build() as build:
@@ -71,10 +72,43 @@ class RenameAppHomesTests(unittest.TestCase):
             self.assertEqual((syncthing / ".config/syncthingtray.ini").read_text(), "tray")
             self.assertEqual(os.readlink(build.home() / "app/SyncthingTray"), "Syncthing")
 
+    def test_llama_cpp_moves_into_local_ai_with_its_library_path(self) -> None:
+        with fake_build() as build:
+            (build.home() / "app/llm/models").mkdir(parents=True)
+            (build.home() / "app/llm/verified").mkdir()
+            (build.home() / "app/llm/verified/a.json").write_text('{"path": "/home/max/app/llama.cpp/m.gguf"}')
+            bin_dir = build.home() / "app/llama.cpp/build-vulkan-1/bin"
+            bin_dir.mkdir(parents=True)
+            elf = b"\x7fELF" + b"\0" * 12 + b"\x02\0" + b"/home/max/app/llama.cpp/build-vulkan-1/bin"
+            (bin_dir / "llama-server").write_bytes(elf)
+            (bin_dir / "llama.o").write_bytes(b"\x7fELF" + b"\0" * 12 + b"\x01\0" + b"/home/max/app/llama.cpp")
+
+            with patch.object(app_homes, "chroot") as chroot:
+                chroot.return_value.output = "/home/max/app/llama.cpp/build-vulkan-1/bin\n"
+                app_homes.rename_app_homes("max")
+
+            local_ai = build.home() / "app/Local AI"
+            self.assertTrue((local_ai / "models").is_dir())
+            # Its download receipts follow llama.cpp, which moved after it.
+            self.assertEqual(
+                (local_ai / "verified/a.json").read_text(),
+                '{"path": "/home/max/app/Local AI/llama.cpp/m.gguf"}',
+            )
+            self.assertTrue((local_ai / "llama.cpp/build-vulkan-1/bin/llama-server").is_file())
+            self.assertEqual(os.readlink(build.home() / "app/llama.cpp"), "Local AI/llama.cpp")
+            binary = "'/home/max/app/Local AI/llama.cpp/build-vulkan-1/bin/llama-server'"
+            commands = [c.args[0] for c in chroot.call_args_list]
+            self.assertIn(f"patchelf --print-rpath {binary}", commands)
+            self.assertIn(
+                f"patchelf --set-rpath '/home/max/app/Local AI/llama.cpp/build-vulkan-1/bin' {binary}",
+                commands,
+            )
+            self.assertFalse(any("llama.o" in c for c in commands))  # Object files: no
+
     def test_two_real_folders_stop_the_build(self) -> None:
         with fake_build() as build:
             (build.home() / "app/codex").mkdir(parents=True)
-            (build.home() / "app/Codex").mkdir()
+            (build.home() / "app/Codex CLI").mkdir()
 
             with self.assertRaises(RuntimeError):
                 app_homes.rename_app_homes("max")

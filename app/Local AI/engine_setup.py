@@ -49,7 +49,9 @@ def ensure_engine(root, backend, update=False):
     staging=root/f'build-{backend}-{time.time_ns()}'
     options=['-DGGML_RPC=ON','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TOOLS=ON',
              '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF',
-             '-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release']
+             '-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release',
+             # Libraries found next to the binary: the folder can move.
+             '-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON']
     options += ['-DGGML_VULKAN=ON'] if backend=='vulkan' else ['-DGGML_CUDA=ON','-DCMAKE_CUDA_ARCHITECTURES=120a-real']
     if backend=='cuda' and Path('/opt/cuda/bin/nvcc').exists():options+=['-DCMAKE_CUDA_COMPILER=/opt/cuda/bin/nvcc']
     run(['cmake','-S',str(source),'-B',str(staging),'-G','Ninja',*options])

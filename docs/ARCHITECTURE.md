@@ -185,8 +185,8 @@ hand over a change that depends on those.
 
 - `app/pi/`, `app/pi.sh`: the Pi coding-agent sandbox and its gateway
   (`app/pi/README.md`).
-- `app/llm/`: local LLM controller, profiles and tuning records
-  (`app/llm/README.md`). Trial reports and raw measurement results are in
+- `app/Local AI/`: local LLM controller, profiles and tuning records
+  (`app/Local AI/README.md`). Trial reports and raw measurement results are in
   `docs/llm-trials/`; they are records, not code.
 - `package/<name>/`: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h).

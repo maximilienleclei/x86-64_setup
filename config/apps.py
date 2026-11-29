@@ -78,18 +78,18 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("Cemu.desktop", "info.cemu.Cemu.desktop"),
     ),
     # Claude Code and Codex are installed by their upstream installers into
-    # ~/app/Claude and ~/app/Codex (step/ne_setup_app_data.py).
+    # ~/app/Claude Code and ~/app/Codex CLI (step/ne_setup_app_data.py).
     # Sign-in links open in the user's normal Brave profile: Claude's private
     # XDG directories hide the default-browser setting from xdg-open.
     App(
-        "Claude",
+        "Claude Code",
         wrappers={
-            "claude": "app/claude.sh",
+            "claude": "app/Claude Code.sh",
             "x86-64-setup-claude-browser": "app/UserBrowser.sh",
         },
         app_home=False,
     ),
-    App("Codex", wrappers={"codex": "app/codex.sh"}, app_home=False),
+    App("Codex CLI", wrappers={"codex": "app/Codex CLI.sh"}, app_home=False),
     # Only on FORTICLIENT_HOSTS; its launchers are installed by
     # step/nb_setup_app_services.py.
     App("FortiClientVPN", package="forticlient-vpn", launcher="forticlient"),
@@ -267,9 +267,12 @@ def app_wrappers() -> dict[str, str]:
 #: (its home) replaces ``SteamCMD`` (an older install of the program itself).
 RENAMED_APP_HOMES: dict[str, str] = {
     "adb": "Android Debug Bridge",
-    "claude": "Claude",
-    "codex": "Codex",
+    "claude": "Claude Code",
+    "codex": "Codex CLI",
     "digital_play_interface": "Digital Play Interface",
+    # Local AI holds the engine too: llama.cpp goes inside once llm is renamed.
+    "llm": "Local AI",
+    "llama.cpp": "Local AI/llama.cpp",
     "pi": "Pi",
     "ProtonPass": "Proton Pass",
     "ProtonVPN": "Proton VPN",

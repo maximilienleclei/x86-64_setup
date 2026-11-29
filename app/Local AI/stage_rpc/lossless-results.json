@@ -9,11 +9,11 @@
       "runtime": {
         "pid": 523171,
         "command": [
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/llama-server",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/llama-server",
           "--model",
-          "/home/max/app/llm/flash-next/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+          "/home/max/app/Local AI/flash-next/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
           "--model-draft",
-          "/home/max/app/llm/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
+          "/home/max/app/Local AI/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
           "--alias",
           "flash-next-q4-k-xl",
           "--host",
@@ -93,16 +93,16 @@
         },
         "binary_sha256": "a2a011a994854d64fdbfdb8675146c77e2338950e19b3a1be976371fae8d9db6",
         "libraries": {
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-base.so.0.24.0": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-cpu.so.0.24.0": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-rpc.so.0.24.0": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-vulkan.so.0.24.0": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libllama.so.0.4.1": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-base.so.0.24.0": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-cpu.so.0.24.0": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-rpc.so.0.24.0": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-vulkan.so.0.24.0": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libllama.so.0.4.1": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
         },
         "rpc_runtime": {
           "pid": 380862,
           "command": [
-            "/home/max/app/llm/flash-next/stage-build-cuda/bin/ggml-rpc-server",
+            "/home/max/app/Local AI/flash-next/stage-build-cuda/bin/ggml-rpc-server",
             "--host",
             "10.42.0.2",
             "--port",
@@ -513,11 +513,11 @@
       "runtime": {
         "pid": 523805,
         "command": [
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/llama-server",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/llama-server",
           "--model",
-          "/home/max/app/llm/flash-next/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+          "/home/max/app/Local AI/flash-next/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
           "--model-draft",
-          "/home/max/app/llm/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
+          "/home/max/app/Local AI/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
           "--alias",
           "flash-next-q4-k-xl",
           "--host",
@@ -597,16 +597,16 @@
         },
         "binary_sha256": "a2a011a994854d64fdbfdb8675146c77e2338950e19b3a1be976371fae8d9db6",
         "libraries": {
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-base.so.0.24.0": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-cpu.so.0.24.0": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-rpc.so.0.24.0": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-vulkan.so.0.24.0": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libllama.so.0.4.1": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-base.so.0.24.0": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-cpu.so.0.24.0": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-rpc.so.0.24.0": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-vulkan.so.0.24.0": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libllama.so.0.4.1": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
         },
         "rpc_runtime": {
           "pid": 381238,
           "command": [
-            "/home/max/app/llm/flash-next/stage-build-cuda/bin/ggml-rpc-server",
+            "/home/max/app/Local AI/flash-next/stage-build-cuda/bin/ggml-rpc-server",
             "--host",
             "10.42.0.2",
             "--port",
@@ -1017,11 +1017,11 @@
       "runtime": {
         "pid": 524452,
         "command": [
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/llama-server",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/llama-server",
           "--model",
-          "/home/max/app/llm/flash-next/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+          "/home/max/app/Local AI/flash-next/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
           "--model-draft",
-          "/home/max/app/llm/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
+          "/home/max/app/Local AI/flash-next/models/MTP/mtp-Qwen3.8-Flash-Next-shared-Q4_K_M.gguf",
           "--alias",
           "flash-next-q4-k-xl",
           "--host",
@@ -1101,16 +1101,16 @@
         },
         "binary_sha256": "a2a011a994854d64fdbfdb8675146c77e2338950e19b3a1be976371fae8d9db6",
         "libraries": {
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-base.so.0.24.0": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-cpu.so.0.24.0": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-rpc.so.0.24.0": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libggml-vulkan.so.0.24.0": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
-          "/home/max/app/llm/flash-next/stage-build-vulkan/bin/libllama.so.0.4.1": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-base.so.0.24.0": "8429369492d2b3fa9a680cc32c5511296368ed83110fe4c3fd0cc7ff00cf20d3",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-cpu.so.0.24.0": "0700e58fe544b2240eb7097f3ab5b1197c7c3a5e78d22c8fb41dbe1b51177783",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-rpc.so.0.24.0": "cf353c90060e6e5b37b017015698a87cca420281cf71107bf3b5655c32e37c4a",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libggml-vulkan.so.0.24.0": "a7ff50287183195d4eb334832c73f8834b149d6ae1d2af9915f1d20e732c2fd6",
+          "/home/max/app/Local AI/flash-next/stage-build-vulkan/bin/libllama.so.0.4.1": "9630caf6d57bacef3011ed2170de71a3c81925f3aac9798e3a85f5e388ca78e7"
         },
         "rpc_runtime": {
           "pid": 381627,
           "command": [
-            "/home/max/app/llm/flash-next/stage-build-cuda/bin/ggml-rpc-server",
+            "/home/max/app/Local AI/flash-next/stage-build-cuda/bin/ggml-rpc-server",
             "--host",
             "10.42.0.2",
             "--port",

@@ -60,7 +60,7 @@ def install_llm_wrapper() -> None:
     for filename in ("llm.py", "engine_setup.py", "profiles.json", "README.md", "ROLLOUT.md", "MEMORY_PROFILES.md", "flash_profiles.py",
                      "flash_next_trial.py", "stage_rpc/build.py", "stage_rpc/ggml-stage-v1.patch",
                      "stage_rpc/smoke.cpp", "stage_rpc/stage_codec_smoke.cpp", "stage_rpc/vulkan_staging_smoke.cpp"):
-        source = PROJECT_ROOT / "app" / "llm" / filename
+        source = PROJECT_ROOT / "app" / "Local AI" / filename
         write_file(
             build_path(f"/usr/local/lib/x86-64-setup-llm/{filename}"),
             source.read_text(),

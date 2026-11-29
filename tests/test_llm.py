@@ -12,7 +12,7 @@ import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODULE = Path(__file__).parents[1] / 'app/llm/llm.py'
+MODULE = Path(__file__).parents[1] / 'app/Local AI/llm.py'
 spec = importlib.util.spec_from_file_location('llm', MODULE)
 llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(llm)
@@ -642,7 +642,7 @@ class ControllerTests(unittest.TestCase):
     def test_two_controllers_cannot_hold_the_same_host_lock(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = MODULE.read_text().replace("ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/llm'))", f'ROOT = Path({str(root)!r})')
+            source = MODULE.read_text().replace("ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/Local AI'))", f'ROOT = Path({str(root)!r})')
             script = root/'llm.py';script.write_text(source)
             (root/'profiles.json').write_text(MODULE.with_name('profiles.json').read_text())
             command = ['python3',str(script),'_lock','e30=']

@@ -19,7 +19,7 @@ def runtime():
     pid=subprocess.check_output(['systemctl','--user','show',probe.SERVER_UNIT,
         '-p','MainPID','--value'],text=True).strip()
     if probe.SERVER_UNIT == 'x86-64-setup-llm-server.service':
-        pid=str(json.loads(Path('/home/max/app/llm/server-process.json').read_text())['pid'])
+        pid=str(json.loads(Path('/home/max/app/Local AI/server-process.json').read_text())['pid'])
     proc=Path('/proc')/pid
     args=proc.joinpath('cmdline').read_bytes().decode().strip('\0').split('\0')
     environment=dict(item.split('=',1) for item in proc.joinpath('environ').read_bytes().decode().split('\0') if '=' in item)

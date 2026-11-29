@@ -5,7 +5,7 @@ import json
 import tempfile
 from unittest.mock import patch, MagicMock
 
-spec=importlib.util.spec_from_file_location('mtp_sweep',Path(__file__).parents[1]/'app/llm/mtp_sweep.py')
+spec=importlib.util.spec_from_file_location('mtp_sweep',Path(__file__).parents[1]/'app/Local AI/mtp_sweep.py')
 sweep=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sweep)
 

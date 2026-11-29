@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-ROOT = Path('/home/max/app/llm/flash-next')
+ROOT = Path('/home/max/app/Local AI/flash-next')
 
 
 def main():

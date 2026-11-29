@@ -113,10 +113,10 @@ The previous AMD policy is restored when its service exits. The independent
 27B engine remains pinned to `4ceb1719101f32637b841206c172f3f058ffc182`.
 
 GGUFs, verified download receipts and the Flash-Next runtime live under
-`/home/max/app/llm/flash-next`. The selected model shards are downloaded and
+`/home/max/app/Local AI/flash-next`. The selected model shards are downloaded and
 SHA-256 verified on the server host; the peer receives assigned tensors via
 RPC. Transfers are cached on the worker's disk for reuse across starts. The
-old 27B artifacts remain under `/home/max/app/llama.cpp`.
+old 27B artifacts remain under `/home/max/app/Local AI/llama.cpp`.
 
 Live conversation prefixes reuse their KV/recurrent/MTP state. Context
 checkpoints support editing a follow-up near the end of a prefix. This is
@@ -160,7 +160,7 @@ Flash-Next trial services on 8081/50053 after waiting for their requests.
 
 The internal model ID remains `qwen-desktop-legion`. Start a new Pi session
 after switching profiles. See [Pi setup](../pi/README.md). Active state and
-logs live under `/home/max/app/llm`; `llm status` reports both hosts and GPU
+logs live under `/home/max/app/Local AI`; `llm status` reports both hosts and GPU
 headroom. Failed launches clean up participants and do not publish a new Pi
 configuration.
 
@@ -168,7 +168,7 @@ configuration.
 
 Machine setup installs the controller and supporting source assets under
 `/usr/local/lib/x86-64-setup-llm`, with `/usr/local/bin/llm` as its launcher.
-`python3 app/llm/llm.py` runs the same controller from the checkout. Missing
+`python3 "app/Local AI/llm.py"` runs the same controller from the checkout. Missing
 artifacts are prepared using pinned source/model revisions; existing verified
 builds are reused. Personal sessions deleted from runtime storage are not
 recoverable by reinstalling software.
@@ -185,10 +185,10 @@ Current rollout measurements and limits: [ROLLOUT.md](ROLLOUT.md).
 
 ## Coding/Linux MTP experiments
 
-`python3 app/llm/mtp_sweep.py` runs the configured targets serially and restores
+`python3 "app/Local AI/mtp_sweep.py"` runs the configured targets serially and restores
 the original active profile in a `finally` block. It changes managed model
 services while testing. Results and the saved profile are under
-`/home/max/app/llm/mtp-sweep`; completed experiment files are reused on resume.
+`/home/max/app/Local AI/mtp-sweep`; completed experiment files are reused on resume.
 Use `--profile legtop/flash-q4` to limit the target, `--depths 3,2,4,5,6,1`
 to set the screening order, and `--phase short`, `confidence`, or `occupied`
 to run a stage. The default runs all three stages across all configured models.
@@ -218,8 +218,8 @@ existing power policy and continues if another app keeps the GPU busy.
 
 ### Preset tuning queue
 
-`python3 app/llm/preset_tune_queue.py` consumes JSON jobs from
-`/home/max/app/llm/preset-tuning/queue`, saving reports to `results` and
+`python3 "app/Local AI/preset_tune_queue.py"` consumes JSON jobs from
+`/home/max/app/Local AI/preset-tuning/queue`, saving reports to `results` and
 moving completed jobs to `processed`. It restores the previous profile when
 the queue has been empty for 60 seconds. Jobs specify `label`, `mode`,
 `model`, `context` and `phase`: `allocation` checks startup/headroom,

@@ -39,14 +39,14 @@ file-backed and near the host's RAM limit.
 
 ## Validation
 
-The build produces these checks under `/home/max/app/llm/flash-next`:
+The build produces these checks under `/home/max/app/Local AI/flash-next`:
 
 ```sh
-/home/max/app/llm/flash-next/stage-codec-smoke
-/home/max/app/llm/flash-next/vulkan-staging-smoke
-GGML_VK_TRIM_LOAD_STAGING=1 /home/max/app/llm/flash-next/vulkan-staging-smoke
-python3 app/llm/stage_rpc/check.py --local-rpc-copies --compress
-python3 app/llm/stage_rpc/check.py --local-rpc-copies --compress --cuda-graphs
+"/home/max/app/Local AI/flash-next/stage-codec-smoke"
+"/home/max/app/Local AI/flash-next/vulkan-staging-smoke"
+GGML_VK_TRIM_LOAD_STAGING=1 "/home/max/app/Local AI/flash-next/vulkan-staging-smoke"
+python3 "app/Local AI/stage_rpc/check.py" --local-rpc-copies --compress
+python3 "app/Local AI/stage_rpc/check.py" --local-rpc-copies --compress --cuda-graphs
 ```
 
 The codec check covers eight exact compressed round trips, thirteen raw

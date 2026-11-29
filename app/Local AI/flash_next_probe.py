@@ -10,7 +10,7 @@ import subprocess
 import time
 import urllib.request
 
-ROOT=Path('/home/max/app/llm/flash-next')
+ROOT=Path('/home/max/app/Local AI/flash-next')
 API_URL=os.environ.get('LLM_API_URL','http://127.0.0.1:8081').rstrip('/')
 SERVER_UNIT=os.environ.get('LLM_SERVER_UNIT','x86-64-setup-flash-next-trial.service')
 LOG_PATH=Path(os.environ.get('LLM_LOG_FILE',str(ROOT/'server.log')))

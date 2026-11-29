@@ -9,7 +9,7 @@ import unittest
 
 class CodexWrapperTests(unittest.TestCase):
     def test_trust_and_argument_forwarding(self):
-        source = (Path(__file__).parents[1] / "app/codex.sh").read_text()
+        source = (Path(__file__).parents[1] / "app/Codex CLI.sh").read_text()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "bin").mkdir()
@@ -18,7 +18,7 @@ class CodexWrapperTests(unittest.TestCase):
             destination.mkdir()
             (root / "alias").symlink_to(destination, target_is_directory=True)
             script = source.replace(
-                'codex_home="/home/max/app/Codex"',
+                'codex_home="/home/max/app/Codex CLI"',
                 "codex_home=" + str(root),
             )
             # Intercept exec so verification never starts a Codex session.
