@@ -3,9 +3,12 @@ jellyfin_home="/home/max/app/Jellyfin"
 mkdir -p "$jellyfin_home"/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
 media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"
 
+# Read-only: Jellyfin keeps its metadata, art and subtitles in its own folders
+# (no library saves them with the media), and nothing reached from the
+# internet can delete or change the media.
 storage_binds=()
 if [ -d "$media_path" ]; then
-  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,rw")
+  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")
 else
   # The user service retries failed starts while the media drive mounts.
   printf 'Jellyfin media directory is unavailable: %s; retrying via systemd\n' "$media_path" >&2
@@ -25,9 +28,13 @@ fi
 /usr/local/bin/x86-64-setup-jellyfin-mirror prepare ||
   printf 'Jellyfin mirror: prepare failed, starting Jellyfin anyway\n' >&2
 
+# Rootless podman: the container's root is the user, who owns every mounted
+# folder, so Jellyfin needs no capability, and gains none from a setuid file.
 exec podman run --rm --replace \
   --name jellyfin \
   --network=host \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
   --entrypoint /jellyfin/jellyfin \
   -v "$jellyfin_home/.config/jellyfin:/config" \
   -v "$jellyfin_home/.local/share/jellyfin:/data" \

@@ -345,7 +345,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
-    def test_jellyfin_exposes_watch_content_read_write(self) -> None:
+    def test_jellyfin_exposes_watch_content_read_only(self) -> None:
         wrapper = (self.project_root / "app/Jellyfin.sh").read_text()
 
         self.assertIn(
@@ -354,9 +354,13 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         self.assertIn('if [ -d "$media_path" ]; then', wrapper)
         self.assertIn(
-            'storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,rw")',
+            'storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")',
             wrapper,
         )
+        self.assertNotIn(",rw", wrapper)
+        # Reached from the internet: no capability, none gained later
+        self.assertIn("--cap-drop=ALL", wrapper)
+        self.assertIn("--security-opt=no-new-privileges", wrapper)
         self.assertNotIn("watch-content; do", wrapper)
         self.assertNotIn("/home/max/mnt/*/watch-content", wrapper)
         self.assertNotIn("watch-content", wrapper)
