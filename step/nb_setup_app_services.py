@@ -239,8 +239,9 @@ KRDP_PASSWORD = PROJECT_ROOT / "secrets/krdp_password"
 
 
 def setup_krdp_server(username: str, hostname: HostName) -> None:
-    """KRDP, Plasma's RDP server, and KRDC, its client: each machine views and
-    controls the others' screens, over the tailnet only.
+    """KRDP, Plasma's RDP server: each machine views and controls the others'
+    screens at 720p (FreeRDP's client, config/krdp/remote_screen.sh), over the
+    tailnet only.
 
     The server starts with the desktop session and accepts the user with a
     password the machines share (secrets/krdp_password, git-ignored, synced by
@@ -295,12 +296,12 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
             "[Desktop Entry]\n"
             "Type=Application\n"
             f"Name=Remote screen - {other}\n"
-            f"Comment=Show and control {other}'s screen from this computer (KRDC)\n"
+            f"Comment=Show and control {other}'s screen from this computer\n"
             f"Exec=/usr/local/bin/x86-64-setup-remote-screen {other}\n"
             "Icon=krdc\n"
             "Terminal=false\n"
             "Categories=Network;RemoteAccess;\n"
-            "Keywords=rdp;krdp;krdc;remote;desktop;screen;\n",
+            "Keywords=rdp;krdp;freerdp;remote;desktop;screen;\n",
         )
 
 def setup_proton_pass_tray() -> None:
