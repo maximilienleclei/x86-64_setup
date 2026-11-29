@@ -1,6 +1,6 @@
 {
-  "defaultProvider": "local",
-  "defaultModel": "legtop-flash-q4-100k",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
   "defaultThinkingLevel": "medium",
   "packages": [],
   "defaultProjectTrust": "never"

@@ -1,5 +1,8 @@
 # Pi with local models, Anthropic and approved web access
 
+Pi starts on Claude Opus 5.5 (`claude-opus-5-5`, set by `DEFAULT_MODEL` in `pi.py`). `pi --model PRESET`
+starts on a local preset instead, and `/model` switches between local and Claude models at any time.
+
 ## Local models: `/model` loads, closing Pi stops
 
 Every local preset (`desktop-27b-iq3xs-84k`, `legtop-flash-q4-100k`, ...) is listed under the `local`
@@ -23,8 +26,8 @@ its own list, never arbitrary arguments.
 The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
-pi                                      # opens on the running preset, else legtop-flash-q4-100k; pick any local or Claude model in /model
-pi --model desktop-27b-iq3xs-84k        # choose the starting local preset
+pi                                      # opens on claude-opus-5-5; pick any local or Claude model in /model
+pi --model desktop-27b-iq3xs-84k        # start on a local preset instead
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --providers                          # choices and credential status
 pi --free                               # unrestricted host session, including internet
@@ -50,7 +53,7 @@ Free sessions share a loopback gateway bridge managed by `pi-gateway-bridge.serv
 so multiple sessions can coexist without competing for the same listening port.
 
 A Unix socket exposes the model providers and two web tools. Both local and Claude models appear in
-`/model`, so you can switch inside a session. There are no provider launch flags. A session that picks a Claude model gets
+`/model`, so you can switch inside a session. There are no provider launch flags. A session on a Claude model (the default) gets
 a host dialog on its first cloud request ("Send this Pi conversation to Anthropic?"); **Allow this session**
 remembers it for that session only, **Block** returns an error and nothing leaves the machine. There is no
 automatic cloud fallback when local inference fails. Selecting Anthropic sends its conversation and tool

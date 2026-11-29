@@ -221,6 +221,9 @@ class BootstrapTests(unittest.TestCase):
             with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'install') as install, patch.object(pi,'local_presets',return_value=presets), \
                  patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[])
+                default=execute.call_args.args[0]
+                pi.launch(SOURCE,[],model='desktop-27b-iq3xs-56k')
+                chosen=execute.call_args.args[0]
             install.assert_not_called()
             request.assert_not_called()
             self.assertTrue((root/'home').is_dir())
@@ -232,7 +235,11 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotIn('tok/s',models[1]['name'])
             overrides=json.loads((root/'config/settings.json').read_text())['compaction']['modelOverrides']
             self.assertEqual(set(overrides),{'local/desktop-27b-iq3xs-56k','local/legion-flash-iq1-50k'})
-            self.assertIn(pi.DEFAULT_PRESET,execute.call_args.args[0])
+            # Pi starts on Opus; a local preset given with --model starts on the local provider.
+            self.assertEqual(default[default.index('PI_SELECTED_MODEL')+1],'claude-opus-5-5')
+            self.assertEqual(default[default.index('PI_SELECTED_PROVIDER')+1],'anthropic')
+            self.assertEqual(chosen[chosen.index('PI_SELECTED_MODEL')+1],'desktop-27b-iq3xs-56k')
+            self.assertEqual(chosen[chosen.index('PI_SELECTED_PROVIDER')+1],'local')
             for name in ('web.ts','llm.ts','gateway.py'):
                 self.assertTrue(((root/'config'/name) if name.endswith('.ts') else (root/name)).is_file())
 
@@ -253,13 +260,3 @@ class BootstrapTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):pi.run_session(['bwrap'])
                 stop.assert_called_once()
                 self.assertEqual(list(other.iterdir()),[])
-
-    def test_launch_defaults_to_the_running_preset(self):
-        import shutil
-        with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
-            root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
-            shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
-            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'local_presets',return_value=[]), \
-                 patch.object(pi,'llm_output',return_value='desktop-27b-iq3xs-84k\n'), patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
-                pi.launch(SOURCE,[])
-            self.assertIn('desktop-27b-iq3xs-84k',execute.call_args.args[0])

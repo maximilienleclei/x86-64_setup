@@ -27,7 +27,8 @@ SEARCH_PORT = int(os.environ.get('PI_SEARCH_PORT', '18088'))
 UNIT = os.environ.get('PI_UNIT', 'pi-gateway')
 UNIT_DIR = Path('/home/max/.config/systemd/user')
 LLM_SCRIPT = Path(os.environ.get('PI_LLM', '/usr/local/lib/x86-64-setup-llm/llm.py'))
-DEFAULT_PRESET = 'legtop-flash-q4-100k'
+# Pi starts on this Claude model; --model PRESET starts on a local preset instead.
+DEFAULT_MODEL = 'claude-opus-5-5'
 
 
 def provider_config():
@@ -70,12 +71,8 @@ def preset_entry(preset):
             'compat': {'supportsDeveloperRole': False}}
 
 
-def default_preset():
-    current = (llm_output('current') or '').strip()
-    return current or DEFAULT_PRESET
-
-
 def ensure_models():
+    """Write Pi's model list; return the local preset names."""
     path = ROOT/'config/models.json'
     template = json.loads((ASSETS/'models.json').read_text())
     data = json.loads(path.read_text()) if path.exists() else template
@@ -92,6 +89,7 @@ def ensure_models():
         providers['local']['models'] = [preset_entry(preset) for preset in presets]
         provider_config().configure_local_compaction(ROOT, {preset['name']: preset['context'] for preset in presets})
     write_json(path, data)
+    return {preset['name'] for preset in presets}
 
 
 def sync_runtime_assets():
@@ -246,7 +244,7 @@ def runtime_ready():
                 and all((ROOT/name).is_file() for name in required))
 
 
-def sandbox_command(workspace, arguments, readonly=False, model=None, token=None):
+def sandbox_command(workspace, arguments, readonly=False, model=None, token=None, provider='anthropic'):
     # Host files retain their real paths and normal user permissions.
     command=['bwrap','--unshare-all','--die-with-parent','--new-session','--cap-drop','ALL','--clearenv',
         '--ro-bind' if readonly else '--bind','/','/',
@@ -270,14 +268,14 @@ def sandbox_command(workspace, arguments, readonly=False, model=None, token=None
     if token:
         position = command.index('/bin/bash')
         command[position:position] = ['--setenv', 'PI_GATEWAY_TOKEN', token,
-            '--setenv', 'PI_SELECTED_MODEL', model or DEFAULT_PRESET]
+            '--setenv', 'PI_SELECTED_PROVIDER', provider, '--setenv', 'PI_SELECTED_MODEL', model or DEFAULT_MODEL]
     return command+arguments
 
 
-def free_command(workspace,arguments,model,token):
+def free_command(workspace,arguments,model,token,provider='anthropic'):
     return ['/usr/bin/env','--chdir='+str(workspace),'PI_FREE=1',
             'PI_RUNTIME_DIR='+str(ROOT),'PI_GATEWAY_TOKEN='+token,
-            'PI_SELECTED_MODEL='+model,'/bin/bash',str(ROOT/'inside.sh'),*arguments]
+            'PI_SELECTED_PROVIDER='+provider,'PI_SELECTED_MODEL='+model,'/bin/bash',str(ROOT/'inside.sh'),*arguments]
 
 
 def other_local_sessions(sessions):
@@ -322,9 +320,9 @@ def launch(workspace, arguments, readonly=False, model=None, free=False):
         (ROOT/folder).mkdir(parents=True,exist_ok=True)
     (ROOT/'secrets').mkdir(parents=True,exist_ok=True,mode=0o700)
     changed=sync_runtime_assets()
-    ensure_models()
-    if not model:
-        model = default_preset()
+    local=ensure_models()
+    model=model or DEFAULT_MODEL
+    provider='local' if model in local else 'anthropic'
     # Import only GUI variables needed for host-side approval dialogs.
     keys=[key for key in ('DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS') if key in os.environ]
     if keys:run(['systemctl','--user','import-environment',*keys])
@@ -339,9 +337,9 @@ def launch(workspace, arguments, readonly=False, model=None, free=False):
     token=provider_config().create_session(ROOT,'free' if free else 'local')
     if free:
         ensure_free_bridge_unit()
-        run_session(free_command(workspace,arguments,model,token))
+        run_session(free_command(workspace,arguments,model,token,provider))
     else:
-        run_session(sandbox_command(workspace,arguments,readonly,model,token))
+        run_session(sandbox_command(workspace,arguments,readonly,model,token,provider))
 
 
 def main():
@@ -351,7 +349,7 @@ def main():
     parser.add_argument('--update',action='store_true',help='Explicitly fetch current upstream versions')
     parser.add_argument('--read-only',action='store_true',help='Make host files read-only, except Pi state and temporary files')
     parser.add_argument('--free',action='store_true',help='Run directly on the host with internet, project trust and no gateway approval prompts')
-    parser.add_argument('--model',help='Starting local preset (default: the running one). Switch to any local or Claude model in /model')
+    parser.add_argument('--model',help='Starting model: a local preset or a Claude model (default: '+DEFAULT_MODEL+'). Switch to any local or Claude model in /model')
     parser.add_argument('--workspace',help='Working directory; defaults to the current directory')
     parser.add_argument('--set-anthropic-key',action='store_true',help='Securely save an API key from a hidden prompt or ANTHROPIC_API_KEY')
     parser.add_argument('--providers',action='store_true',help='Show provider choices without starting a session')
@@ -368,8 +366,8 @@ def main():
         except ValueError as error:raise RuntimeError(str(error)) from None
         print('Anthropic API key saved privately. Pick a Claude model in /model to use it.')
     elif args.providers:
-        print('local (default): choose a preset with /model; it loads then and stops when the last local session closes')
-        print('claude (pick in /model; host approval per session): '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
+        print('claude (default: '+DEFAULT_MODEL+'; host approval per session): '+('key configured' if provider_config().key_path(ROOT).exists() else 'run pi --set-anthropic-key'))
+        print('local: choose a preset with /model; it loads then and stops when the last local session closes')
     elif args.install_runtime:install_pi()
     elif args.setup or args.update:install(args.update)
     else:
