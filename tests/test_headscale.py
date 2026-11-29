@@ -1,3 +1,4 @@
+from pathlib import Path
 import importlib
 import unittest
 from unittest.mock import patch
@@ -40,6 +41,19 @@ class HeadscaleTests(unittest.TestCase):
             self.assertIn("net.ipv4.ip_forward = 1", sysctl)
             hook = root / "etc/NetworkManager/dispatcher.d/90-headscale-return-route"
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
+
+    def test_the_router_forwards_and_the_reply_route_cover_the_same_ports(self) -> None:
+        import importlib.util
+        import re
+        root = Path(__file__).parents[1]
+        spec = importlib.util.spec_from_file_location("headscale_ddns", root / "config/headscale/headscale_ddns.py")
+        ddns = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ddns)
+        hook = (root / "config/desktop/NetworkManager/dispatcher.d/90-headscale-return-route").read_text()
+        marked = re.search(r"tcp dport \{ ([0-9, ]+) \}", hook).group(1)
+        # Syncthing too: the devices on Proton VPN reach the desktop only through the internet
+        self.assertEqual({p.strip() for p in marked.split(",")}, set(ddns.PORTS))
+        self.assertIn("22000", ddns.PORTS)
 
     def test_state_folder_is_left_to_systemd(self) -> None:
         with patch.object(services, "PORKBUN_KEY") as key, fake_build() as build:

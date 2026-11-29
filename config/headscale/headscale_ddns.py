@@ -2,8 +2,9 @@
 """Keep Headscale reachable: the router's ports and the DNS record.
 
 Run every 5 minutes by x86-64-setup-headscale-ddns.timer (desktop only).
-First it asks the router over UPnP to forward ports 8443 (Headscale) and 1765
-(Clip Send's hub, x86-64-setup-clipsend) to this machine (the router forgets
+First it asks the router over UPnP to forward ports 8443 (Headscale), 1765
+(Clip Send's hub, x86-64-setup-clipsend) and 22000 (Syncthing, for the devices
+on Proton VPN) to this machine (the router forgets
 them after a restart, and refuses UPnP for port 443). Then it
 points headscale.maximilien.leclei.net at the home's public IPv4: the
 desktop's own traffic leaves through Proton VPN, so the home IP is asked for
@@ -24,7 +25,7 @@ SUBDOMAIN = "headscale.maximilien"
 TTL = "600"
 API = "https://api.porkbun.com/api/json/v3"
 VPN_PREFIXES = ("proton", "pvpn", "tailscale", "wg")
-PORTS = {"8443": "headscale", "1765": "clipsend"}
+PORTS = {"8443": "headscale", "1765": "clipsend", "22000": "syncthing"}
 
 
 def router_interface() -> str:
