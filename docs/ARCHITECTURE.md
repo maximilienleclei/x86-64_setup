@@ -201,9 +201,10 @@ hand over a change that depends on those.
   lego) renews the Let's Encrypt certificate through Porkbun's DNS; the
   NetworkManager dispatcher `90-headscale-return-route` sends replies to
   internet clients back through the router instead of Proton VPN. The Porkbun
-  key is `secrets/porkbun_api.json`. Only the computers are on the tailnet
-  (the phones, tablet and TV are on Proton VPN and reach the desktop's
-  public ports). Devices: `sudo headscale nodes list`; add one with
+  key is `secrets/porkbun_api.json`. Only the computers and the Pixel's
+  Tailscale profile (`phone-20`) are on the tailnet; the desktop is that
+  profile's exit node (`90-tailscale-exit-node.conf`). The other phones,
+  tablet and TV are on Proton VPN and reach the desktop's public ports. Devices: `sudo headscale nodes list`; add one with
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted`); `acl.hujson` lets an
   untagged device reach nothing.

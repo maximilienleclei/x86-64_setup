@@ -1,9 +1,10 @@
-// Who may reach what on the tailnet: only the computers (desktop, legion,
-// deck, macbook) are on it, each tagged when it joins:
+// Who may reach what on the tailnet: the computers (desktop, legion, deck,
+// macbook) and the Pixel's Tailscale profile (phone-20, Acode, the desktop as
+// exit node), each tagged when it joins:
 //   sudo headscale nodes tag -i <id> -t tag:trusted
-// A device without a tag reaches nothing. The phones, tablet and TV are not
-// on the tailnet: they are on Proton VPN and reach the desktop's public ports
-// (Clip Send, Syncthing, Jellyfin).
+// A device without a tag reaches nothing. The other phones, tablet and TV are
+// not on the tailnet: they are on Proton VPN and reach the desktop's public
+// ports (Clip Send, Syncthing, Jellyfin).
 {
   "tagOwners": {
     "tag:trusted": ["max@"],
