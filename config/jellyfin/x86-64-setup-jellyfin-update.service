@@ -1,0 +1,8 @@
+[Unit]
+Description=Update Jellyfin's container image, and restart Jellyfin if it changed
+Wants=network-online.target
+After=network-online.target jellyfin.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-jellyfin-update

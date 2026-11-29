@@ -215,6 +215,18 @@ WantedBy=jellyfin.service x86-64-setup-proton-drive-ready.service
     # Also when Proton Drive is ready: at login Jellyfin is often there first.
     for target in ("jellyfin.service", _PROTON_DRIVE_READY):
         enable_unit(home / ".config/systemd/user", target, "jellyfin-mirror.service")
+    # Its updates: a daily pull of the image, and a restart when it changed
+    # (config/jellyfin/jellyfin_update.sh)
+    copy_project_file(
+        "config/jellyfin/jellyfin_update.sh",
+        build_path("/usr/local/bin/x86-64-setup-jellyfin-update"),
+        mode=0o755,
+    )
+    for unit in ("x86-64-setup-jellyfin-update.service", "x86-64-setup-jellyfin-update.timer"):
+        copy_project_file(f"config/jellyfin/{unit}", home / ".config/systemd/user" / unit)
+    enable_unit(
+        home / ".config/systemd/user", "timers.target", "x86-64-setup-jellyfin-update.timer"
+    )
 
     chroot(f"chown -R {username}:{username} /home/{username}/.config/systemd/user")
 

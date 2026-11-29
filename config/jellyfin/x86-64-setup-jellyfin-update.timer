@@ -1,0 +1,11 @@
+[Unit]
+Description=Update Jellyfin daily
+
+[Timer]
+# At night, when nobody is watching; a missed run happens at the next start.
+OnCalendar=*-*-* 04:30
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
