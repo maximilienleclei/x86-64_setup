@@ -6,7 +6,7 @@ First it asks the router over UPnP to forward ports 8443 (Headscale), 1765
 (Clip Send's hub, x86-64-setup-clipsend) and 22000 (Syncthing, for the devices
 on Proton VPN) to this machine (the router forgets
 them after a restart, and refuses UPnP for port 443). Then it
-points headscale.maximilien.leclei.net at the home's public IPv4: the
+points headscale.maximilien.leclei.net and jellyfin.maximilien.leclei.net at the home's public IPv4: the
 desktop's own traffic leaves through Proton VPN, so the home IP is asked for
 through the router's interface, and the record is changed through Porkbun's
 API only when it differs. The API key (secrets/porkbun_api.json of the checkout)
@@ -21,7 +21,9 @@ import urllib.request
 
 KEY_FILE = "/etc/x86-64-setup/porkbun_api.json"
 DOMAIN = "leclei.net"
-SUBDOMAIN = "headscale.maximilien"
+# Each name pointed at the home: Headscale and Clip Send, and Jellyfin (behind
+# its client-certificate relay)
+SUBDOMAINS = ("headscale.maximilien", "jellyfin.maximilien")
 TTL = "600"
 API = "https://api.porkbun.com/api/json/v3"
 VPN_PREFIXES = ("proton", "pvpn", "tailscale", "wg")
@@ -93,16 +95,22 @@ def main() -> int:
     interface = router_interface()
     forward_ports(interface)
     ip = home_ip(interface)
-    records = porkbun(f"dns/retrieveByNameType/{DOMAIN}/A/{SUBDOMAIN}", keys)["records"]
+    for subdomain in SUBDOMAINS:
+        point(subdomain, ip, keys)
+    return 0
+
+
+def point(subdomain: str, ip: str, keys: dict) -> None:
+    """Make subdomain's A record the home IP, changing it only when it differs."""
+    records = porkbun(f"dns/retrieveByNameType/{DOMAIN}/A/{subdomain}", keys)["records"]
     current = [record["content"] for record in records]
     if current == [ip]:
-        return 0
+        return
     if records:
-        porkbun(f"dns/editByNameType/{DOMAIN}/A/{SUBDOMAIN}", keys, content=ip, ttl=TTL)
+        porkbun(f"dns/editByNameType/{DOMAIN}/A/{subdomain}", keys, content=ip, ttl=TTL)
     else:
-        porkbun(f"dns/create/{DOMAIN}", keys, name=SUBDOMAIN, type="A", content=ip, ttl=TTL)
-    print(f"{SUBDOMAIN}.{DOMAIN}: {current or 'none'} -> {ip}")
-    return 0
+        porkbun(f"dns/create/{DOMAIN}", keys, name=subdomain, type="A", content=ip, ttl=TTL)
+    print(f"{subdomain}.{DOMAIN}: {current or 'none'} -> {ip}")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,10 @@ set -euo pipefail
 # reachable. Run daily by x86-64-setup-headscale-cert.timer; renews 30 days
 # before expiry and then restarts Headscale, which reads the certificate at start.
 
+# One certificate for both names: Headscale's, and Jellyfin's relay (its own
+# name, the same home address)
 readonly domain=headscale.maximilien.leclei.net
+readonly also=jellyfin.maximilien.leclei.net
 readonly dir=/var/lib/x86-64-setup-headscale-cert
 readonly key_file=/etc/x86-64-setup/porkbun_api.json
 
@@ -18,6 +21,6 @@ export PORKBUN_API_KEY PORKBUN_SECRET_API_KEY
 # are left; the deploy hook runs only when a certificate was obtained or renewed
 # (--no-block: Headscale is ordered after this job, so waiting would deadlock).
 mkdir -p "$dir"
-lego run --accept-tos --dns porkbun --domains "$domain" --path "$dir" \
-    --renew-days 30 \
+lego run --accept-tos --dns porkbun --domains "$domain" --domains "$also" --path "$dir" \
+    --renew-days 30 --force-cert-domains \
     --deploy-hook "systemctl restart --no-block x86-64-setup-headscale.service"
