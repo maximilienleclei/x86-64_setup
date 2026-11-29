@@ -70,7 +70,7 @@ def install_llm_wrapper() -> None:
 
 def install_pi_wrapper() -> None:
     """Install everything required for a first-run Pi bootstrap."""
-    for source in sorted((PROJECT_ROOT / "app/pi").iterdir()):
+    for source in sorted((PROJECT_ROOT / "app/Pi").iterdir()):
         if source.is_file():
             write_file(build_path(f"/usr/local/lib/x86-64-setup-pi/{source.name}"), source.read_text(), mode=0o644)
-    write_file(build_path("/usr/local/bin/pi"), (PROJECT_ROOT / "app/pi.sh").read_text(), mode=0o755)
+    write_file(build_path("/usr/local/bin/pi"), (PROJECT_ROOT / "app/Pi.sh").read_text(), mode=0o755)

@@ -18,7 +18,7 @@ class AppSetupPathTests(unittest.TestCase):
 
     def test_sandboxed_wrappers_have_stable_install_commands(self) -> None:
         expected = {
-            "x86-64-setup-proton-pass": "app/ProtonPass.sh",
+            "x86-64-setup-proton-pass": "app/Proton Pass.sh",
             "x86-64-setup-signal": "app/Signal.sh",
             "signal-desktop": "app/Signal.sh",
             "x86-64-setup-wechat": "app/WeChat.sh",

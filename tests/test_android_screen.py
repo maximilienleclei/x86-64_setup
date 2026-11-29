@@ -11,7 +11,7 @@ from util.testing import fake_build
 services = importlib.import_module("step.nb_setup_app_services")
 
 
-_PATH = Path(__file__).parents[1] / "app/AndroidScreen.py"
+_PATH = Path(__file__).parents[1] / "app/SCRCPY device.py"
 _loader = importlib.machinery.SourceFileLoader("android_screen", str(_PATH))
 _spec = importlib.util.spec_from_loader(_loader.name, _loader)
 screen = importlib.util.module_from_spec(_spec)

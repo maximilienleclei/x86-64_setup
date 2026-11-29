@@ -16,7 +16,7 @@ class ProtonPassTests(unittest.TestCase):
         self.assertIn("bubblewrap", packages)
 
     def test_wrapper_isolates_the_official_package_home(self) -> None:
-        wrapper = (self.project_root / "app/ProtonPass.sh").read_text()
+        wrapper = (self.project_root / "app/Proton Pass.sh").read_text()
 
         self.assertIn('proton_pass_home="/home/max/app/Proton Pass"', wrapper)
         self.assertIn('--ro-bind /opt/proton-pass /opt/proton-pass', wrapper)

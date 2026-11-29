@@ -85,7 +85,7 @@ APPS: tuple[App, ...] = (
         "Claude Code",
         wrappers={
             "claude": "app/Claude Code.sh",
-            "x86-64-setup-claude-browser": "app/UserBrowser.sh",
+            "x86-64-setup-claude-browser": "app/Claude Code browser.sh",
         },
         app_home=False,
     ),
@@ -147,7 +147,7 @@ APPS: tuple[App, ...] = (
     App(
         "Proton Pass",
         package="proton-pass-bin",
-        wrappers={"x86-64-setup-proton-pass": "app/ProtonPass.sh"},
+        wrappers={"x86-64-setup-proton-pass": "app/Proton Pass.sh"},
         launcher="ProtonPass",
         vendor_desktop_files=("proton-pass.desktop",),
     ),
@@ -156,7 +156,7 @@ APPS: tuple[App, ...] = (
     App(
         "Proton VPN",
         package="proton-vpn-gtk-app",
-        wrappers={"protonvpn": "app/ProtonVPN.sh"},
+        wrappers={"protonvpn": "app/Proton VPN.sh"},
         vendor_desktop_files=("proton.vpn.app.gtk.desktop",),
     ),
     # ~/app/qBittorrent is created by setup_qbittorrent (step/ne_setup_app_data.py).
@@ -195,9 +195,9 @@ APPS: tuple[App, ...] = (
         "SCRCPY",
         package="scrcpy",
         wrappers={
-            "x86-64-setup-scrcpy": "app/Scrcpy.sh",
+            "x86-64-setup-scrcpy": "app/SCRCPY.sh",
             # Runs inside that sandbox: picks the device's best link.
-            "x86-64-setup-android-screen": "app/AndroidScreen.py",
+            "x86-64-setup-android-screen": "app/SCRCPY device.py",
         },
         vendor_desktop_files=("scrcpy.desktop", "scrcpy-console.desktop"),
     ),

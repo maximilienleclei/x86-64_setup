@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SOURCE = Path(__file__).resolve().parents[1] / 'app/pi'
+SOURCE = Path(__file__).resolve().parents[1] / 'app/Pi'
 spec = importlib.util.spec_from_file_location('pi_launcher', SOURCE/'pi.py')
 pi = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pi)

@@ -183,8 +183,8 @@ hand over a change that depends on those.
 
 ## 6. Other components
 
-- `app/pi/`, `app/pi.sh`: the Pi coding-agent sandbox and its gateway
-  (`app/pi/README.md`).
+- `app/Pi/`, `app/Pi.sh`: the Pi coding-agent sandbox and its gateway
+  (`app/Pi/README.md`).
 - `app/Local AI/`: local LLM controller, profiles and tuning records
   (`app/Local AI/README.md`). Trial reports and raw measurement results are in
   `docs/llm-trials/`; they are records, not code.

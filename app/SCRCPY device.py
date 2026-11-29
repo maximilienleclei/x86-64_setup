@@ -3,7 +3,7 @@
 
 Usage: x86-64-setup-scrcpy <device>    (a key of DEVICES)
 
-Runs inside the scrcpy sandbox (app/Scrcpy.sh) as
+Runs inside the scrcpy sandbox (app/SCRCPY.sh) as
 /usr/local/bin/x86-64-setup-android-screen.
 
 The link is chosen in this order:

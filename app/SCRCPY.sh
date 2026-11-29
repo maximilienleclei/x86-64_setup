@@ -1,6 +1,6 @@
 #!/bin/bash
 # Show and control an Android device's screen: x86-64-setup-scrcpy <device>
-# (a key of DEVICES in app/AndroidScreen.py; one menu entry per device).
+# (a key of DEVICES in app/SCRCPY device.py; one menu entry per device).
 
 set -euo pipefail
 

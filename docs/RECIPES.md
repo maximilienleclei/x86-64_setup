@@ -197,12 +197,12 @@ Example: an app "Foo" from the package `foo-bin` whose binary is
      `app/Emulator.sh` (the simplest script; for another standalone emulator
      just add a line to its `case` block);
    - app that needs the network, notifications, tray, or opening links:
-     `app/ProtonPass.sh` (least access) or `app/Signal.sh` (adds audio,
+     `app/Proton Pass.sh` (least access) or `app/Signal.sh` (adds audio,
      camera and the system bus).
 
    Read the script you copy from top to bottom: everything the app may see
    is listed explicitly, and anything not bound is invisible to it.
-   `app/ProtonPass.sh`, `app/Signal.sh`, `app/WeChat.sh` and
+   `app/Proton Pass.sh`, `app/Signal.sh`, `app/WeChat.sh` and
    `app/KDEConnect.sh` take their common blocks from `app/lib/sandbox.sh`
    (`sandbox_gpu_binds`, `sandbox_audio_binds`, ...). A launcher has a
    capability only if it calls the function and passes the resulting array

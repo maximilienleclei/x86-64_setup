@@ -1,7 +1,7 @@
 # Local inference on desktop and Legion
 
 > The `llm` shell command is gone. Pi loads a preset when you select it in `/model` and stops it when the
-> last local session closes (see `app/pi/README.md`). Commands below show what each operation does; run them
+> last local session closes (see `app/Pi/README.md`). Commands below show what each operation does; run them
 > as `python3 /usr/local/lib/x86-64-setup-llm/llm.py ...`.
 
 `llm start legtop-flash-q4-100k` runs Qwen3.8-Flash-Next across desktop and Legion.
