@@ -55,6 +55,15 @@ class HeadscaleTests(unittest.TestCase):
         self.assertEqual({p.strip() for p in marked.split(",")}, set(ddns.PORTS))
         self.assertIn("22000", ddns.PORTS)
 
+    def test_the_certificate_script_has_every_command_it_runs(self) -> None:
+        # Without jq it failed at its first line and the certificate was never renewed
+        from config.loader import load_config
+        from util.testing import fake_build
+        with fake_build():
+            packages = load_config("desktop").packages.extra
+        for command in ("lego", "jq"):
+            self.assertIn(command, packages)
+
     def test_state_folder_is_left_to_systemd(self) -> None:
         with patch.object(services, "PORKBUN_KEY") as key, fake_build() as build:
             key.is_file.return_value = False
