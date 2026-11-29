@@ -1,8 +1,6 @@
 import importlib.machinery
 import importlib.util
 import importlib
-import json
-import os
 from pathlib import Path
 import sys
 import unittest
@@ -22,28 +20,16 @@ _loader.exec_module(screen)
 
 
 class FakeAdb:
-    """adb, tailscale and the devices they reach.
+    """adb and the devices it reaches.
 
     ``reachable`` maps an address to the model adb finds there.
     """
 
-    def __init__(self, connected=(), reachable=None, mdns=(), tailnet=None):
+    def __init__(self, connected=(), reachable=None, mdns=()):
         self.connected = dict(connected)  # serial -> "model:X usb:1-2" etc.
         self.reachable = reachable or {}
         self.mdns = list(mdns)
-        self.tailnet = tailnet or {}
         self.disconnected = []
-
-    def tailnet_status(self):
-        peers = {
-            name: {
-                "DNSName": f"{name}.tailnet.example.",
-                "Online": True,
-                "TailscaleIPs": [ip, "fd7a::1"],
-            }
-            for name, ip in self.tailnet.items()
-        }
-        return json.dumps({"Peer": peers})
 
     def __call__(self, *command, timeout=10):
         args = command[1:]
@@ -67,11 +53,9 @@ class FakeAdb:
 
 
 def best(device, adb, open_hosts=()):
-    status = {screen.TAILNET_STATUS: adb.tailnet_status()}
     with (
         mock.patch.object(screen, "run", adb),
         mock.patch.object(screen, "open_hosts", lambda: list(open_hosts)),
-        mock.patch.dict(os.environ, status),
     ):
         return screen.best_serial(screen.DEVICES[device])
 
@@ -87,14 +71,13 @@ class AndroidScreenTests(unittest.TestCase):
         )
         self.assertEqual(best("tablet", adb), "R52")
 
-    def test_home_network_before_tailnet(self):
+    def test_home_network_before_the_tunnel(self):
         adb = FakeAdb(
-            connected={"100.64.0.7:5555": "model:SM_X810"},
-            reachable={"192.168.2.9:5555": "SM_X810", "100.64.0.7:5555": "SM_X810"},
-            mdns=[("adb-R52", "_adb._tcp", "192.168.2.9:5555")],
-            tailnet={"tablet": "100.64.0.7"},
+            connected={"localhost:15555": "model:Pixel_8"},
+            reachable={"192.168.2.26:5555": "Pixel_8"},
+            mdns=[("adb-3919", "_adb._tcp", "192.168.2.26:5555")],
         )
-        self.assertEqual(best("tablet", adb), "192.168.2.9:5555")
+        self.assertEqual(best("pixel8", adb), "192.168.2.26:5555")
 
     def test_other_devices_found_on_the_way_are_disconnected(self):
         adb = FakeAdb(
@@ -107,12 +90,9 @@ class AndroidScreenTests(unittest.TestCase):
         self.assertEqual(best("s10", adb), "192.168.2.6:5555")
         self.assertEqual(adb.disconnected, ["192.168.2.5:5555"])
 
-    def test_tailnet_away_from_home(self):
-        adb = FakeAdb(
-            reachable={"100.64.0.5:5555": "SM_G960F"},
-            tailnet={"s9": "100.64.0.5", "s10": "100.64.0.6"},
-        )
-        self.assertEqual(best("s9", adb), "100.64.0.5:5555")
+    def test_the_tunnel_away_from_home(self):
+        adb = FakeAdb(reachable={"localhost:15555": "Pixel_8"})
+        self.assertEqual(best("pixel8", adb), "localhost:15555")
 
     def test_paired_wireless_debugging_connection_is_reused(self):
         serial = "adb-3919-x._adb-tls-connect._tcp"

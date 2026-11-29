@@ -12,7 +12,8 @@ The link is chosen in this order:
    devices announce by mDNS (adb's tcpip mode and wireless debugging), then
    every address on the network with adb's port open (the Pixel's address
    changes with the profile in front, and mDNS can still give the old one);
-3. the tailnet, by the device's Tailscale name (works away from home);
+3. the Pixel's reverse tunnel, away from home: `tunnel` in its Acode
+   profile carries its adb port to this computer's localhost:15555;
 4. any other connection adb still has.
 
 Devices are recognised by the model adb reports, so no address or serial
@@ -26,8 +27,6 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import ipaddress
-import json
-import os
 import socket
 import subprocess
 import sys
@@ -37,23 +36,22 @@ import sys
 class Device:
     name: str
     model: str  # As in `adb devices -l` ("model:SM_G960F")
-    tailnet_name: str | None = None
+    tunnel: str | None = None  # An adb address on this computer
     scrcpy_args: tuple[str, ...] = ()
 
 
 DEVICES = {
     # The TV plays its own sound; the computer only shows it.
     "tv": Device("TV", "BRAVIA_4K_VH22", scrcpy_args=("--no-audio",)),
-    "pixel8": Device("Pixel 8", "Pixel_8"),
-    "s9": Device("S9", "SM_G960F", tailnet_name="s9"),
-    "s10": Device("S10", "SM_G973F", tailnet_name="s10"),
-    "tablet": Device("Tablet", "SM_X810", tailnet_name="tablet"),
+    "pixel8": Device("Pixel 8", "Pixel_8", tunnel="localhost:15555"),
+    "s9": Device("S9", "SM_G960F"),
+    "s10": Device("S10", "SM_G973F"),
+    "tablet": Device("Tablet", "SM_X810"),
 }
 TCPIP_PORT = 5555  # `adb tcpip 5555`
 CONNECT_TIMEOUT = 4  # Seconds
 PROBE_TIMEOUT = 0.5  # Seconds, per address of the home network
-TAILNET_PREFIX = "100."  # Headscale hands out 100.64.0.0/10
-TAILNET_STATUS = "X86_64_SETUP_TAILNET_STATUS"
+LOCAL_HOSTS = ("localhost", "127.0.0.1")  # A tunnel, not the home network
 
 
 @dataclass(frozen=True)
@@ -67,8 +65,8 @@ class Transport:
         return "usb" in self.attributes
 
     @property
-    def tailnet(self) -> bool:
-        return self.serial.startswith(TAILNET_PREFIX)
+    def tunnel(self) -> bool:
+        return self.host in LOCAL_HOSTS
 
     @property
     def host(self) -> str | None:
@@ -113,23 +111,6 @@ def mdns_services() -> list[tuple[str, str, str]]:
     return sorted(services, key=lambda s: s[1] != "_adb._tcp")
 
 
-def tailnet_address(name: str) -> str | None:
-    """IPv4 address of the online tailnet peer called ``name``.
-
-    The launcher passes `tailscale status --json`: the sandbox cannot ask.
-    """
-    try:
-        status = json.loads(os.environ.get(TAILNET_STATUS, "{}"))
-    except json.JSONDecodeError:
-        return None
-    for peer in (status.get("Peer") or {}).values():
-        if peer.get("DNSName", "").split(".")[0] == name and peer.get("Online"):
-            ipv4 = [ip for ip in peer.get("TailscaleIPs", []) if "." in ip]
-            if ipv4:
-                return ipv4[0]
-    return None
-
-
 def responds(serial: str) -> bool:
     """True if the device answers (a stale connection after a move does not)."""
     return run("adb", "-s", serial, "shell", "true", timeout=CONNECT_TIMEOUT) is not None
@@ -149,7 +130,7 @@ def matching(device: Device, want) -> str | None:
 
 
 def lan(transport: Transport) -> bool:
-    return not transport.usb and not transport.tailnet
+    return not transport.usb and not transport.tunnel
 
 
 def connect(address: str) -> None:
@@ -201,7 +182,7 @@ def home_networks() -> set[ipaddress.IPv4Network]:
             address = ipaddress.ip_address(host)
         except ValueError:
             continue
-        if address.version == 4 and address.is_private and not host.startswith(TAILNET_PREFIX):
+        if address.version == 4 and address.is_private and not address.is_loopback:
             networks.add(ipaddress.ip_network(f"{host}/24", strict=False))
     return networks
 
@@ -227,11 +208,8 @@ def scan_lan(device: Device) -> str | None:
 def best_serial(device: Device) -> str | None:
     serial = matching(device, lambda t: t.usb) or matching(device, lan)
     serial = serial or connect_on_lan(device) or scan_lan(device)
-    if serial is None and device.tailnet_name:
-        address = tailnet_address(device.tailnet_name)
-        if address:
-            connect(f"{address}:{TCPIP_PORT}")
-            serial = matching(device, lambda t: t.host == address)
+    if serial is None and device.tunnel:
+        serial = matching(device, lambda t: t.tunnel) or try_address(device, device.tunnel)
     return serial or matching(device, lambda t: True)
 
 

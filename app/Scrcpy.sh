@@ -24,9 +24,6 @@ if ! systemctl --user start "$adb_server"; then
     exit 1
 fi
 
-# The tailnet addresses, read here: the sandbox gets no access to Tailscale.
-tailnet_status=$(tailscale status --json 2>/dev/null || echo '{}')
-
 display_binds=()
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
     display_binds+=(
@@ -71,10 +68,10 @@ sandbox_environment_args
 sandbox_etc_binds
 sandbox_namespace_args
 
-# The host network: the adb server on localhost and the devices themselves.
+# The host network: the adb server on localhost and the devices themselves
+# (the Pixel's tunnel too, on localhost).
 exec bwrap \
     "${environment_args[@]}" \
-    --setenv X86_64_SETUP_TAILNET_STATUS "$tailnet_status" \
     "${usr_binds[@]}" \
     --ro-bind /usr/local/bin/x86-64-setup-android-screen /usr/local/bin/x86-64-setup-android-screen \
     "${share_binds[@]}" \
