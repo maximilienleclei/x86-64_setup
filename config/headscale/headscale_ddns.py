@@ -97,7 +97,23 @@ def main() -> int:
     ip = home_ip(interface)
     for subdomain in SUBDOMAINS:
         point(subdomain, ip, keys)
+        allow_letsencrypt(subdomain, keys)
     return 0
+
+
+# maximilien.leclei.net points at Codeberg Pages, whose CAA records (allowing only
+# Codeberg's own certificate accounts) every name below it inherits: each name
+# here gets its own, allowing Let's Encrypt for headscale_cert.sh
+CAA = '0 issue "letsencrypt.org"'
+
+
+def allow_letsencrypt(subdomain: str, keys: dict) -> None:
+    """Give subdomain its own CAA record allowing Let's Encrypt, once."""
+    records = porkbun(f"dns/retrieveByNameType/{DOMAIN}/CAA/{subdomain}", keys)["records"]
+    if any(record["content"].replace('"', "") == CAA.replace('"', "") for record in records):
+        return
+    porkbun(f"dns/create/{DOMAIN}", keys, name=subdomain, type="CAA", content=CAA, ttl=TTL)
+    print(f"{subdomain}.{DOMAIN}: CAA allows Let's Encrypt")
 
 
 def point(subdomain: str, ip: str, keys: dict) -> None:
