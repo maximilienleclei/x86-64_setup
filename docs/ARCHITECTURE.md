@@ -225,3 +225,24 @@ hand over a change that depends on those.
   (a root timer publishes the node names); the other computers run it as a
   client (`setup_clipsend_client()`), with their certificate from
   `secrets/clipsend_devices/<host>.*`. The module's docstring has the rest.
+- `config/jellyfin/` (desktop only): Jellyfin runs in rootless podman
+  (`app/Jellyfin.sh`, user service `jellyfin.service`, port 8096) with no
+  capability, `no-new-privileges` and the media mounted read-only (it keeps
+  its metadata, art and subtitles in its own folders). For the devices on
+  Proton VPN, whose apps can't present a client certificate, Caddy
+  (`x86-64-setup-jellyfin-proxy.service`, `setup_jellyfin_proxy()` in step n:
+  a throwaway user, no capability, read-only system) answers on port 8920
+  (forwarded by `headscale_ddns.py`, replies routed by
+  `90-headscale-return-route`) with Headscale's certificate, which also names
+  `jellyfin.maximilien.leclei.net`. Only `https://jellyfin.maximilien.leclei.net:8920/<secret>/…`
+  reaches Jellyfin, path unchanged (its Base URL is `/<secret>`, and
+  127.0.0.1 is its known proxy, so it sees the clients' addresses);
+  anything else is an empty 404 that names no software. The administration
+  API (settings, restart, logs, plugins, tasks, API keys, devices,
+  libraries, user policies, ...) and deleting items are refused even under
+  the secret. The secret is `secrets/jellyfin_path` (32 or more URL-safe
+  characters), installed root-only as `/etc/x86-64-setup/jellyfin_proxy.env`;
+  without it the proxy never starts. **A lost device:** write a new secret,
+  rebuild, set Jellyfin's Base URL to it, and enter the new address on every
+  device. A daily user timer (`jellyfin_update.sh`) pulls the image and
+  restarts Jellyfin when it changed.

@@ -54,6 +54,8 @@ class HeadscaleTests(unittest.TestCase):
         # Syncthing too: the devices on Proton VPN reach the desktop only through the internet
         self.assertEqual({p.strip() for p in marked.split(",")}, set(ddns.PORTS))
         self.assertIn("22000", ddns.PORTS)
+        # Jellyfin's proxy, for the same devices
+        self.assertIn("8920", ddns.PORTS)
 
     def test_the_certificate_script_has_every_command_it_runs(self) -> None:
         # Without jq it failed at its first line and the certificate was never renewed

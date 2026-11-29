@@ -1,0 +1,57 @@
+[Unit]
+Description=Jellyfin from the internet, under its secret path only (Caddy)
+Wants=network-online.target
+After=network-online.target x86-64-setup-headscale-cert.service
+# No certificate yet (first boot): x86-64-setup-headscale-cert starts it.
+ConditionPathExists=/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.crt
+# No secret path (secrets/jellyfin_path missing at build time): nothing is exposed.
+ConditionPathExists=/etc/x86-64-setup/jellyfin_proxy.env
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/caddy run --config /etc/x86-64-setup/jellyfin_proxy.Caddyfile --adapter caddyfile
+# JELLYFIN_PATH, root-only; read by systemd before it drops to the throwaway user.
+EnvironmentFile=/etc/x86-64-setup/jellyfin_proxy.env
+LoadCredential=cert:/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.crt
+LoadCredential=key:/var/lib/x86-64-setup-headscale-cert/certificates/headscale.maximilien.leclei.net.key
+# Caddy keeps nothing worth persisting: its data and config folders are in /run.
+RuntimeDirectory=x86-64-setup-jellyfin-proxy
+Environment=XDG_DATA_HOME=%t/x86-64-setup-jellyfin-proxy XDG_CONFIG_HOME=%t/x86-64-setup-jellyfin-proxy HOME=%t/x86-64-setup-jellyfin-proxy
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10s
+LimitNOFILE=1048576
+
+# A throwaway user without any capability (8920 is not a privileged port),
+# who sees no home, no devices, no other process and can't write the system.
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

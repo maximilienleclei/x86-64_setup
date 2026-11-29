@@ -1,10 +1,11 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-# Headscale (port 8443), Clip Send's hub (1765) and Syncthing (22000, for the
-# devices on Proton VPN, which can't reach the home network) are reached from
-# the internet through the router, but the desktop's routes send everything into
-# Proton VPN, where the replies would be dropped. Connections that arrive on
+# Headscale (port 8443), Clip Send's hub (1765), Syncthing (22000) and
+# Jellyfin's proxy (8920; these two for the devices on Proton VPN, which can't
+# reach the home network) are reached from the internet through the router,
+# but the desktop's routes send everything into Proton VPN, where the replies
+# would be dropped. Connections that arrive on
 # the router's interface for these ports are marked, and their replies take a
 # table whose only route is the router.
 
@@ -50,7 +51,7 @@ delete table inet x86_64_setup_headscale
 table inet x86_64_setup_headscale {
     chain incoming {
         type filter hook prerouting priority mangle; policy accept;
-        iifname "$wan" tcp dport { 8443, 1765, 22000 } ct state new ct mark set $mark
+        iifname "$wan" tcp dport { 8443, 1765, 22000, 8920 } ct state new ct mark set $mark
     }
     chain replies {
         type route hook output priority mangle; policy accept;

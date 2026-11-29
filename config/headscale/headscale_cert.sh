@@ -4,10 +4,11 @@ set -euo pipefail
 # Headscale's Let's Encrypt certificate through the DNS challenge: lego adds a
 # temporary TXT record with Porkbun's API key, so no port 80 or 443 has to be
 # reachable. Run daily by x86-64-setup-headscale-cert.timer; renews 30 days
-# before expiry and then restarts Headscale, which reads the certificate at start.
+# before expiry and then restarts Headscale and Jellyfin's proxy, which read the
+# certificate at start.
 
-# One certificate for both names: Headscale's, and Jellyfin's relay (its own
-# name, the same home address)
+# One certificate for both names: Headscale's, and Jellyfin's proxy (its own
+# name, the same home address; config/jellyfin/jellyfin_proxy.Caddyfile)
 readonly domain=headscale.maximilien.leclei.net
 readonly also=jellyfin.maximilien.leclei.net
 readonly dir=/var/lib/x86-64-setup-headscale-cert
@@ -19,8 +20,9 @@ export PORKBUN_API_KEY PORKBUN_SECRET_API_KEY
 
 # lego 5: "run" obtains the certificate, or renews it once 30 days or fewer
 # are left; the deploy hook runs only when a certificate was obtained or renewed
-# (--no-block: Headscale is ordered after this job, so waiting would deadlock).
+# (--no-block: both are ordered after this job, so waiting would deadlock). The
+# proxy's unit exists even without its secret path, which it then skips.
 mkdir -p "$dir"
 lego run --accept-tos --dns porkbun --domains "$domain" --domains "$also" --path "$dir" \
     --renew-days 30 --force-cert-domains \
-    --deploy-hook "systemctl restart --no-block x86-64-setup-headscale.service"
+    --deploy-hook "systemctl restart --no-block x86-64-setup-headscale.service x86-64-setup-jellyfin-proxy.service"

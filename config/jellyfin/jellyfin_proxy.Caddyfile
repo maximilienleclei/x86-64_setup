@@ -1,0 +1,67 @@
+# Jellyfin from the internet (x86-64-setup-jellyfin-proxy.service, desktop only),
+# for the devices on Proton VPN, which can't reach the home network. Jellyfin's
+# apps can't present a client certificate: only requests under the secret path
+# (secrets/jellyfin_path, given as JELLYFIN_PATH; Jellyfin's Base URL is the
+# same path) reach it, and never its administration API.
+{
+	# Nothing to manage at run time: no admin endpoint, no ACME (the
+	# certificate is headscale_cert.sh's), no port 80 redirect, no QUIC.
+	admin off
+	auto_https off
+	persist_config off
+	ocsp_stapling off
+	servers {
+		protocols h1 h2
+	}
+}
+
+:8920 {
+	tls /run/credentials/x86-64-setup-jellyfin-proxy.service/cert /run/credentials/x86-64-setup-jellyfin-proxy.service/key {
+		protocols tls1.2
+	}
+
+	# No answer says what runs here (deletions apply to Jellyfin's answers too).
+	header {
+		-Server
+		-X-Powered-By
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	# Exactly the secret path (case-sensitive, unlike the path matcher).
+	@jellyfin expression `{path} == "/{$JELLYFIN_PATH}" || {path}.startsWith("/{$JELLYFIN_PATH}/")`
+
+	# Paths Jellyfin would read differently from the matchers below: dot
+	# segments (Kestrel resolves them), doubled slashes, backslashes, and the
+	# two letters that .NET's case-insensitive routing takes for ASCII ones
+	# (dotless ı for I, long ſ for S).
+	@ambiguous expression `{path}.contains("/.") || {path}.contains("//") || {path}.contains("\\") || {path}.contains("ı") || {path}.contains("ſ")`
+
+	# The administration API, under the secret path (its first segment),
+	# whatever the case: server settings, restart and shutdown, logs, plugins
+	# and their repositories, scheduled tasks, the first-start wizard, API
+	# keys, authentication providers, devices, libraries, the server's file
+	# system, new users and user policies, backups, live TV sources.
+	@admin path_regexp (?i)^/[^/]+/(System/(Configuration|Restart|Shutdown|Logs|ActivityLog|MediaEncoder)|Plugins|Packages|Repositories|ScheduledTasks|Startup|Auth/(Keys|Providers|PasswordResetProviders)|Devices|Library/(VirtualFolders|Refresh|Media)|Environment|Users/New|Users/[^/]+/Policy|Backup|LiveTv/(TunerHosts|ListingProviders))(/|$)
+
+	# Deleting items deletes the media files.
+	@delete_items {
+		method DELETE
+		path_regexp (?i)^/[^/]+/Items(/|$)
+	}
+
+	handle @jellyfin {
+		respond @ambiguous 404
+		respond @admin 404
+		respond @delete_items 404
+		# Websockets (/<secret>/socket) included. The client's address goes
+		# as X-Forwarded-For (Jellyfin's known proxy: 127.0.0.1), set by
+		# Caddy alone: a client's own is dropped.
+		reverse_proxy 127.0.0.1:8096 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

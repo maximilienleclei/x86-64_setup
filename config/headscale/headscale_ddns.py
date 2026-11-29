@@ -3,8 +3,9 @@
 
 Run every 5 minutes by x86-64-setup-headscale-ddns.timer (desktop only).
 First it asks the router over UPnP to forward ports 8443 (Headscale), 1765
-(Clip Send's hub, x86-64-setup-clipsend) and 22000 (Syncthing, for the devices
-on Proton VPN) to this machine (the router forgets
+(Clip Send's hub, x86-64-setup-clipsend), 22000 (Syncthing, for the devices
+on Proton VPN) and 8920 (Jellyfin's proxy, x86-64-setup-jellyfin-proxy) to
+this machine (the router forgets
 them after a restart, and refuses UPnP for port 443). Then it
 points headscale.maximilien.leclei.net and jellyfin.maximilien.leclei.net at the home's public IPv4: the
 desktop's own traffic leaves through Proton VPN, so the home IP is asked for
@@ -22,12 +23,12 @@ import urllib.request
 KEY_FILE = "/etc/x86-64-setup/porkbun_api.json"
 DOMAIN = "leclei.net"
 # Each name pointed at the home: Headscale and Clip Send, and Jellyfin (behind
-# its client-certificate relay)
+# its secret-path proxy)
 SUBDOMAINS = ("headscale.maximilien", "jellyfin.maximilien")
 TTL = "600"
 API = "https://api.porkbun.com/api/json/v3"
 VPN_PREFIXES = ("proton", "pvpn", "tailscale", "wg")
-PORTS = {"8443": "headscale", "1765": "clipsend", "22000": "syncthing"}
+PORTS = {"8443": "headscale", "1765": "clipsend", "22000": "syncthing", "8920": "jellyfin"}
 
 
 def router_interface() -> str:

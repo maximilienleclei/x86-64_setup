@@ -1,4 +1,5 @@
 import logging
+import re
 
 from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
 from util.shell import (
@@ -436,6 +437,45 @@ def setup_media_ranking_export() -> None:
             f"config/media_ranking/{unit}", build_path(f"/etc/systemd/user/{unit}")
         )
         enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
+
+
+JELLYFIN_PATH = PROJECT_ROOT / "secrets/jellyfin_path"
+# URL-safe, long enough not to be guessed (and safe inside the Caddyfile)
+_JELLYFIN_PATH_FORMAT = re.compile(r"[A-Za-z0-9_-]{32,}")
+
+
+def setup_jellyfin_proxy() -> None:
+    """Jellyfin from the internet, for the devices on Proton VPN (desktop only).
+
+    Caddy (config/jellyfin/jellyfin_proxy.Caddyfile) answers on port 8920 with
+    Headscale's certificate, and passes on only what is under the secret path
+    (secrets/jellyfin_path, git-ignored, synced by Proton Drive; Jellyfin's Base
+    URL is the same path), never the administration API. Without the secret
+    the unit is installed but never starts (its ConditionPathExists=), so the
+    certificate job can always restart it.
+    """
+    unit = "x86-64-setup-jellyfin-proxy.service"
+    copy_project_file(
+        "config/jellyfin/jellyfin_proxy.Caddyfile",
+        build_path("/etc/x86-64-setup/jellyfin_proxy.Caddyfile"),
+    )
+    copy_project_file(f"config/jellyfin/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    enable_unit(build_path("/etc/systemd/system"), "multi-user.target", unit)
+    if not JELLYFIN_PATH.is_file():
+        logger.warning("%s missing: Jellyfin is not reachable from the internet", JELLYFIN_PATH)
+        return
+    secret = JELLYFIN_PATH.read_text().strip()
+    if not _JELLYFIN_PATH_FORMAT.fullmatch(secret):
+        logger.warning(
+            "%s is not 32 or more of A-Z a-z 0-9 _ -: Jellyfin is not reachable from the internet",
+            JELLYFIN_PATH,
+        )
+        return
+    write_file(
+        build_path("/etc/x86-64-setup/jellyfin_proxy.env"),
+        f"JELLYFIN_PATH={secret}\n",
+        mode=0o600,
+    )
 
 
 PORKBUN_KEY = PROJECT_ROOT / "secrets/porkbun_api.json"
