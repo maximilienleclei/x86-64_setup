@@ -42,6 +42,7 @@ persisting_dirs = [
     "~/.local/share/containers/",
     "~/.local/share/keyrings",
     "~/.local/share/krdpserver", # KRDP's TLS certificate: clients trust it once, not at every boot
+    "~/.config/freerdp", # The KRDP certificates KRDC was told to remember
     "~/.local/share/kwalletd",
     "~/.pki",
     "~/.ssh",
@@ -94,7 +95,7 @@ extra = [
     "libappindicator", # FortiClient tray integration under KDE Plasma
     "kate",
     "krdc", # Remote desktop client: views the other machines' screens (their KRDP)
-    "krdp", # Remote desktop server: lets the other machines view this screen (RDP, port 3389)
+    "krdp", # Remote desktop server: lets the other machines view this screen (RDP, tailnet only)
     "konsole",
     "kwalletmanager", # KWallet administration GUI
     "networkmanager", # Without: no network connectivity (no WiFi/Ethernet management)

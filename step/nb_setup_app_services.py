@@ -1,7 +1,7 @@
 import logging
 import re
 
-from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
+from config.hosts import FORTICLIENT_HOSTS, HOSTS, TAILSCALE_HOSTS
 from util.shell import (
     PROJECT_ROOT,
     HostName,
@@ -236,20 +236,34 @@ def setup_adb_server() -> None:
 
 
 _KRDP_SERVICE = "app-org.kde.krdpserver.service"
+KRDP_PASSWORD = PROJECT_ROOT / "secrets/krdp_password"
 
 
-def setup_krdp_server(username: str) -> None:
-    """KRDP, Plasma's RDP server: the other machines view and control this screen.
+def setup_krdp_server(username: str, hostname: HostName) -> None:
+    """KRDP, Plasma's RDP server, and KRDC, its client: each machine views and
+    controls the others' screens, over the tailnet only.
 
-    It starts with the desktop session. Clients sign in as the user with the
-    login password (PAM). config/krdp/prepare.sh keeps its certificate across
-    reboots and pre-authorizes it, so no one has to accept on this screen.
+    The server starts with the desktop session and accepts the user with a
+    password the machines share (secrets/krdp_password, git-ignored, synced by
+    Proton Drive). The "Remote screen - <host>" menu entries send it, so there
+    is no login to type. config/krdp/krdp_server.sh has the rest.
     """
-    copy_project_file(
-        "config/krdp/prepare.sh",
-        build_path("/usr/local/bin/x86-64-setup-krdp-prepare"),
-        mode=0o755,
+    if not KRDP_PASSWORD.is_file():
+        logger.warning("%s missing: no remote screens", KRDP_PASSWORD)
+        return
+    write_file(
+        build_path("/etc/x86-64-setup/krdp_password"),
+        KRDP_PASSWORD.read_text(),
+        mode=0o640,
     )
+    chroot(f"chown root:{username} /etc/x86-64-setup/krdp_password")
+    for script, command in (
+        ("krdp_server.sh", "x86-64-setup-krdp-server"),
+        ("remote_screen.sh", "x86-64-setup-remote-screen"),
+    ):
+        copy_project_file(
+            f"config/krdp/{script}", build_path(f"/usr/local/bin/{command}"), mode=0o755
+        )
     copy_project_file(
         "config/krdp/10-x86-64-setup.conf",
         build_path(f"/etc/systemd/user/{_KRDP_SERVICE}.d/10-x86-64-setup.conf"),
@@ -261,9 +275,10 @@ def setup_krdp_server(username: str) -> None:
     remove_path(link)
     link.symlink_to(f"/usr/lib/systemd/user/{_KRDP_SERVICE}")
 
+    # What System Settings' Remote Desktop page shows. Its changes do not
+    # last: the home directory is rebuilt at every boot.
     certificates = f"/home/{username}/.local/share/krdpserver"
     for key, value in (
-        ("SystemUserEnabled", "true"),
         ("Autostart", "true"),
         ("Certificate", f"{certificates}/krdp.crt"),
         ("CertificateKey", f"{certificates}/krdp.key"),
@@ -273,6 +288,21 @@ def setup_krdp_server(username: str) -> None:
             f"--group General --key {key} {value}"
         )
 
+    for other in HOSTS:
+        if other == hostname:
+            continue
+        write_file(
+            build_path(f"/usr/local/share/applications/x86-64-setup-remote-screen-{other}.desktop"),
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            f"Name=Remote screen - {other}\n"
+            f"Comment=Show and control {other}'s screen from this computer (KRDC)\n"
+            f"Exec=/usr/local/bin/x86-64-setup-remote-screen {other}\n"
+            "Icon=krdc\n"
+            "Terminal=false\n"
+            "Categories=Network;RemoteAccess;\n"
+            "Keywords=rdp;krdp;krdc;remote;desktop;screen;\n",
+        )
 
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
