@@ -239,7 +239,7 @@ export class FilesMissingRefused extends Error {
 
 // The bulk-delete guard (see holdsDeletion): more than BULK_DELETE_LIMIT synced records deleted here within
 // BULK_DELETE_WINDOW_MS (outside git working trees) are not sent to the Proton Drive trash, but held for the user
-export const BULK_DELETE_LIMIT = 500;
+export const BULK_DELETE_LIMIT = 1000;
 export const BULK_DELETE_WINDOW_MS = 60_000;
 
 // Meta key for the held deletions (see holdsDeletion), as JSON { since, paths }: the topmost paths deleted here that wait
