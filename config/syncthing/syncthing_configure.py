@@ -43,38 +43,18 @@ FOLDERS = {
         CLOUD / "consume#play#digital#content",
         "sendonly",
     ),
-    # Drop a file on one device, find it on all of them (KDE Connect only
-    # shares the clipboard with the phones). The computers get it through
-    # Proton Drive itself.
-    "Syncthing": (CLOUD / "Syncthing", "sendreceive"),
+    # Files dropped for every device go through Clip Send now (Share -> Copy
+    # everywhere), not a shared folder.
 }
-# The Pixel's other profiles (phone-<profile ID>) have no RetroArch: they get
-# only the Syncthing folder. Every other device gets every folder.
-PROFILE_PREFIX = "phone-"
-PROFILE_FOLDERS = {"Syncthing"}
 
-
-def shares(name: str, folder_id: str) -> bool:
-    """Whether the device with this name gets this folder."""
-    return not name.startswith(PROFILE_PREFIX) or folder_id in PROFILE_FOLDERS
 
 # Devices that are on the Headscale tailnet are dialed there first (direct and
-# encrypted, at home or away; the phones use the desktop as exit node), then
+# encrypted, at home or away; the TV uses the desktop as exit node), then
 # by discovery. The 100.64.x addresses only exist inside the tailnet.
-# The Pixel's profiles share one network stack, so each listens on its own
-# port (22100 + profile ID), set in its Syncthing-Fork; the others use 22000.
 TAILNET = {
     "s9": "100.64.0.5",
     "s10": "100.64.0.6",
     "tablet": "100.64.0.7",
-    "phone-10": "100.64.0.8",
-    "phone-13": "100.64.0.9",
-    "phone-22": "100.64.0.10",
-    "phone-31": "100.64.0.11",
-    "phone-26": "100.64.0.13",
-    "phone-24": "100.64.0.12",
-    "phone-29": "100.64.0.14",
-    "phone-0": "100.64.0.15",
     "tv": "100.64.0.17",  # On Tailscale with lockdown: the home network is blocked
 }
 SERVER = "http://127.0.0.1:8384"
@@ -119,8 +99,7 @@ def addresses(name: str) -> list[str] | None:
     """Where Syncthing dials the device: its tailnet address, then discovery."""
     if name not in TAILNET:
         return None
-    port = 22100 + int(name[len(PROFILE_PREFIX):]) if name.startswith(PROFILE_PREFIX) else 22000
-    return [f"tcp://{TAILNET[name]}:{port}", "dynamic"]
+    return [f"tcp://{TAILNET[name]}:22000", "dynamic"]
 
 
 def apply_devices(api, devices: dict[str, str]) -> None:
@@ -149,7 +128,7 @@ def apply_folders(api, devices: dict[str, str], folders=None) -> None:
     folders = FOLDERS if folders is None else folders
     known = {folder["id"]: folder for folder in api("GET", "config/folders")}
     for folder_id, (path, kind) in folders.items():
-        wanted = [device for name, device in devices.items() if shares(name, folder_id)]
+        wanted = list(devices.values())  # Every device gets every folder
         if folder_id not in known:
             if not path.is_dir():  # Proton Drive has not synced it yet: next login
                 print(f"Not adding {folder_id} yet: {path} does not exist")

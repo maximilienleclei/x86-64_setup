@@ -29,7 +29,6 @@ BindPaths=%h/app/Syncthing
 BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/saves"
 BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/states"
 BindPaths="-%h/cloud/Proton Drive/consume#play#digital#content"
-BindPaths="-%h/cloud/Proton Drive/Syncthing"
 ProtectSystem=strict
 PrivateTmp=yes
 NoNewPrivileges=yes
