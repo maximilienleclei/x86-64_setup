@@ -7990,6 +7990,44 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                     expect(d.tries()).toBe(13);
                 });
 
+                // A pass's "Could not sync" stayed in the status, and the tray said a problem needed the user, after the
+                // item had synced on its own (#2511 for a .git/index replaced while it uploaded)
+                test('the error goes once what failed has synced on its own', async () => {
+                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
+                    await d.engine.start();
+                    expect(d.engine.getStatus()).toMatchObject({ state: 'error' });
+                    expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
+
+                    d.heal();
+                    later(2 * 60_000); // Past its first wait
+                    await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: d.uid('A/bad.txt'), parentNodeUid: d.uid('A'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
+
+                    expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
+                    expect(d.engine.getStatus().lastError).toBeNull();
+                    expect(d.engine.getStatus().state).not.toBe('error');
+                    await d.engine.stop();
+                });
+
+                test('the error stays while another item it names still fails', async () => {
+                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
+                    d.add('A/worse.txt', 'worse');
+                    const real = (d.sdk as any).getFileRevisionDownloader;
+                    (d.sdk as any).getFileRevisionDownloader = async (revisionUid: string) => {
+                        if (revisionUid.startsWith('vol~A/worse.txt')) throw new Error('Integrity check failed');
+                        return real(revisionUid);
+                    };
+                    await d.engine.start();
+                    expect(d.engine.getStatus().lastError).toContain('2 items');
+
+                    d.heal();
+                    later(2 * 60_000); // Past its first wait
+                    await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: d.uid('A/bad.txt'), parentNodeUid: d.uid('A'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
+
+                    expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
+                    expect(d.engine.getStatus().lastError).toContain('2 items');
+                    await d.engine.stop();
+                });
+
                 test('a local change to an item backing off has it looked at again at once', async () => {
                     const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
                     await d.engine.reconcileNow();

@@ -282,11 +282,12 @@ class MenuTest(unittest.TestCase):
         item.connect.assert_any_call("activate", indicator.on_choose_files)
         indicator.menu.append.assert_any_call(item)
 
-    def test_the_problems_item_is_hidden_until_there_are_problems_and_opens_the_sync_folder(self):
+    def test_the_problems_item_is_hidden_until_there_are_problems_and_says_what_they_are(self):
         indicator = self.build()
         item = indicator.problems_item
         item.set_no_show_all.assert_called_with(True)
-        item.connect.assert_any_call("activate", indicator.on_open_drive)
+        # Not the sync folder: what the problems are, and what can be done
+        item.connect.assert_any_call("activate", indicator.on_problems)
 
     def test_nothing_spawns_or_stops_the_old_app(self):
         with open(os.path.join(HERE, "proton_drive_tray.py"), encoding="utf-8") as f:
@@ -355,6 +356,36 @@ class StatusLineTest(unittest.TestCase):
                          ("Needs attention", "protondrive-tray-error"))
         self.assertEqual(tray.problems_label(1), "⚠ 1 problem needs you")
         self.assertEqual(tray.problems_label(3), "⚠ 3 problems need you")
+
+    def test_each_problem_counted_is_said_in_words(self):
+        cases = [
+            status(lastError="Could not sync Docs/a.txt: File or folder not found"),
+            status(stats={"unresolvedConflicts": 2, "errorItems": 0}),
+            status(stats={"cutShortFiles": 5, "errorItems": 0}),
+            status(stats={"errorItems": 3}, lastError="Could not sync 3 items (a: x, and others)"),
+            status(filesMissing={"root": "/x", "names": ["Docs"], "items": 2}, lastError="2 items are missing"),
+            status(vfs={"mode": "virtual", "mounted": False, "reason": "fuse-unavailable"}),
+        ]
+        for case in cases:
+            with self.subTest(case=case):
+                lines = tray.problem_lines(case)
+                self.assertTrue(lines)  # every problem counted is said
+                self.assertEqual(len(lines), len(set(lines)))
+                self.assertLessEqual(len(lines), tray.problem_count(case))
+        self.assertEqual(tray.problem_lines(status()), [])
+
+    def test_a_sync_error_is_shown_as_it_is_and_can_be_tried_again(self):
+        error = "Could not sync Docs/a.txt: File or folder not found"
+        self.assertIn(error, tray.problem_lines(status(lastError=error)))
+        self.assertTrue(tray.can_try_again(status(lastError=error)))
+        self.assertTrue(tray.can_try_again(status(stats={"errorItems": 1})))
+        self.assertFalse(tray.can_try_again(status(stats={"unresolvedConflicts": 1, "errorItems": 0})))
+
+    def test_conflicts_say_how_to_choose(self):
+        lines = tray.problem_lines(status(stats={"unresolvedConflicts": 2, "errorItems": 0}))
+        self.assertEqual(len(lines), 1)
+        self.assertIn("2 files", lines[0])
+        self.assertIn("proton_drive conflicts", lines[0])
 
     def test_an_error_with_no_message_is_not_up_to_date(self):
         self.assertEqual(tray.status_line(status(state="error"))[0], "Sync stopped")

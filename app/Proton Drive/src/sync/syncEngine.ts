@@ -533,6 +533,10 @@ export class ProtonDriveSyncEngine {
     // syncs, or changes here.
     private readonly loggedFailures = new Map<string, string>();
     private readonly failingItems = new Map<string, { message: string; failures: number; retryAt: number }>();
+    // The items the last pass couldn't sync, while the status says so (lastError is passFailureError): once all have
+    // synced on their own (an event, the watcher), the message goes, so a problem gone is not shown as needing the user
+    private passFailedPaths = new Set<string>();
+    private passFailureError: string | null = null;
     // Local files waiting to stay as they are before they upload (see stillBeingWritten): what they were at the last look
     // (size and times), since when (by the settle clock), how long they must stay so, and the next look
     // A file let through (settled) is kept a while with what it was then, so that looking at it again doesn't wait
@@ -2025,6 +2029,8 @@ export class ProtonDriveSyncEngine {
         this.state = 'syncing';
         this.currentAction = 'Starting sync...';
         this.lastError = null;
+        this.passFailureError = null;
+        this.passFailedPaths.clear();
         this.reconcilePasses += 1;
         // Taken now, so a crawl asked for while this pass runs is left to the next one
         const crawl = this.onlineOnlyCrawlDue || this.reconcilePasses % ONLINE_ONLY_CRAWL_EVERY === 0;
@@ -2101,6 +2107,8 @@ export class ProtonDriveSyncEngine {
                     failed.length === 1
                         ? `Could not sync ${first.relPath}: ${first.message}`
                         : `Could not sync ${failed.length} items (${first.relPath}: ${first.message}, and others)`;
+                this.passFailureError = this.lastError;
+                this.passFailedPaths = new Set(failed.map((f) => f.relPath));
                 this.currentAction = null;
                 this.state = 'error';
             } else if (this.syncingFolders.size === 0) {
@@ -9850,6 +9858,17 @@ export class ProtonDriveSyncEngine {
     private forgetFailure(relPath: string): void {
         this.loggedFailures.delete(relPath);
         this.failingItems.delete(relPath);
+        if (!this.passFailedPaths.delete(relPath) || this.passFailedPaths.size > 0) {
+            return;
+        }
+        // The last of what the pass couldn't sync has synced: its message goes, unless something else said since
+        if (this.passFailureError !== null && this.lastError === this.passFailureError) {
+            this.lastError = null;
+            if (this.state === 'error') {
+                this.state = this.stateDb.getSettings().paused ? 'paused' : 'idle';
+            }
+        }
+        this.passFailureError = null;
     }
 }
 

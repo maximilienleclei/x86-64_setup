@@ -280,6 +280,50 @@ def problem_count(status: dict) -> int:
     return count
 
 
+def problem_lines(status: dict) -> list:
+    """What problem_count counts, in words: one line for each kind of problem, saying what it is and what to do."""
+    lines = []
+    mismatch = status.get("accountMismatch")
+    if mismatch:
+        message = mismatch.get("message") if isinstance(mismatch, dict) else str(mismatch)
+        lines.append(message or "This folder's records are of another Proton account: sign in with that account.")
+    if status.get("filesMissing"):
+        lines.append("Files are missing from the Proton Drive folder: choose in the menu whether they were deleted on "
+                     "purpose or are to be kept online only.")
+    vfs = status.get("vfs")
+    if isinstance(vfs, dict):
+        reason = vfs.get("reason")
+        move = vfs.get("move")
+        move_error = str(move.get("error") or "").strip() if isinstance(move, dict) else ""
+        if (isinstance(move, dict) and (move.get("actions") or move_error)) or reason == "move-failed":
+            lines.append("Moving the files between the drive and the folder stopped"
+                         + (f": {move_error}" if move_error else "") + ". Open Choose files to finish or undo it.")
+        if vfs.get("mode") == "virtual" and not vfs.get("mounted") and reason not in ("move-failed", "starting", "moving"):
+            lines.append(f"The Proton Drive virtual drive isn't mounted ({reason or 'unknown reason'}).")
+    stats = status.get("stats") or {}
+    conflicts = int(stats.get("unresolvedConflicts") or 0)
+    if conflicts:
+        lines.append(f"{conflicts} files changed here and in Proton Drive at once: choose which to keep with "
+                     "`proton_drive conflicts` in a terminal.")
+    held = int(stats.get("cutShortFiles") or 0)
+    if held:
+        lines.append(f"{held} files couldn't be downloaded completely: the disk was full. Free some space; they "
+                     "download again by themselves.")
+    errors = int(stats.get("errorItems") or 0)
+    if errors > 0:
+        lines.append(f"{errors} files couldn't be synced. They are tried again by themselves; Try again now does it at once.")
+    error = str(status.get("lastError") or "").strip()
+    if not status.get("filesMissing") and not status.get("accountMismatch") and error:
+        lines.append(error)
+    return lines
+
+
+def can_try_again(status: dict) -> bool:
+    """Whether a sync pass now could solve something the problems window shows: a sync error or files that failed."""
+    stats = status.get("stats") or {}
+    return int(stats.get("errorItems") or 0) > 0 or bool(str(status.get("lastError") or "").strip())
+
+
 def status_line(status: dict, now=None):
     """The tray's status line and icon, the first that applies of: signed out, paused, disk almost full, moving files,
     what moves, problems, sync stopped, up to date. In upstream's app words (its native-gui/src/home.rs status_summary), except
@@ -353,7 +397,7 @@ def confirm_destructive(title: str, message: str, button: str) -> bool:
 
 
 def problems_label(count: int) -> str:
-    """The menu item that opens the sync folder while something needs the user."""
+    """The menu item that shows what needs the user (on_problems), while something does."""
     return "⚠ 1 problem needs you" if count == 1 else f"⚠ {count} problems need you"
 
 
@@ -450,7 +494,7 @@ class ProtonDriveTrayIndicator:
 
         # Only while something needs the user: opens the sync folder
         self.problems_item = Gtk.MenuItem(label="")
-        self.problems_item.connect("activate", self.on_open_drive)
+        self.problems_item.connect("activate", self.on_problems)
         self.problems_item.set_no_show_all(True)
         self.menu.append(self.problems_item)
 
@@ -611,6 +655,30 @@ class ProtonDriveTrayIndicator:
             control_request("POST", path, body)
         except ControlError as err:
             notify("Proton Drive couldn't do that", str(err))
+        self.poll_status()
+
+    def on_problems(self, _widget):
+        """What needs the user, in words, with Try again now when a sync pass could solve it."""
+        try:
+            status = json.loads(urllib.request.urlopen(f"{DAEMON_URL}/api/status", timeout=5).read())
+        except (OSError, ValueError) as err:
+            notify("Proton Drive isn't answering", str(err))
+            return
+        lines = problem_lines(status)
+        dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+                                   text=problems_label(problem_count(status)).lstrip("⚠ ") if lines else "Nothing needs you now")
+        dialog.format_secondary_text("\n\n".join(lines))
+        dialog.set_title("Proton Drive")
+        if lines and can_try_again(status):
+            dialog.add_button("Try again now", Gtk.ResponseType.ACCEPT)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        try:
+            answer = dialog.run()
+        finally:
+            dialog.destroy()
+        if answer == Gtk.ResponseType.ACCEPT:
+            self.on_sync_now(None)
         self.poll_status()
 
     def on_open_drive(self, _widget):
