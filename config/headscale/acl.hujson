@@ -1,5 +1,5 @@
 // Who may reach what on the tailnet: the computers (desktop, legion, deck,
-// macbook) and the Pixel's Tailscale profile (phone-20, Acode, the desktop as
+// macbook) and the Pixel's Tailscale profile (phone, Acode, the desktop as
 // exit node), each tagged when it joins:
 //   sudo headscale nodes tag -i <id> -t tag:trusted
 // A device without a tag reaches nothing. The other phones, tablet and TV are
