@@ -43,6 +43,22 @@ FOLDERS = {
         CLOUD / "consume#play#digital#content",
         "sendonly",
     ),
+    # The Android devices' RetroArch settings: core options, overrides,
+    # remaps and shader presets (each one's config directory), the shaders
+    # those presets load, and the BIOS files. The desktop only passes them
+    # on: its own RetroArch keeps its settings in its app home.
+    "consume#play#digital#self#RetroArch#config": (
+        CLOUD / "consume/play/digital/self/RetroArch/config",
+        "sendreceive",
+    ),
+    "consume#play#digital#self#RetroArch#shaders": (
+        CLOUD / "consume/play/digital/self/RetroArch/shaders",
+        "sendreceive",
+    ),
+    "consume#play#digital#self#RetroArch#system": (
+        CLOUD / "consume/play/digital/self/RetroArch/system",
+        "sendreceive",
+    ),
     # Files dropped for every device go through Clip Send now (Share -> Copy
     # everywhere), not a shared folder.
 }

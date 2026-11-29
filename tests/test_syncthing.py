@@ -77,6 +77,9 @@ class SyncthingConfigureTests(unittest.TestCase):
             {
                 "consume#play#digital#self#RetroArch#saves",
                 "consume#play#digital#self#RetroArch#states",
+                "consume#play#digital#self#RetroArch#config",
+                "consume#play#digital#self#RetroArch#shaders",
+                "consume#play#digital#self#RetroArch#system",
                 "consume#play#digital#content",
             },
         )
