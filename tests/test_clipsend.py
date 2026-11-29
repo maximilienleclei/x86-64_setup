@@ -191,6 +191,15 @@ class HubTests(unittest.TestCase):
         self.assertFalse((Path(self.directory.name) / str(clips[0].id)).exists())
         self.assertIsNotNone(self.hub.item(clips[-1].id, 0))
 
+    def test_a_clear_leaves_nothing_older(self) -> None:
+        older = self.hub.publish_text("phone-26", "older")
+        clip = self.hub.publish_text("phone-26", "secret")
+        self.hub.clear(clip.id)
+        for gone in (older, clip):
+            self.assertIsNone(self.hub.item(gone.id, 0))
+            self.assertFalse((Path(self.directory.name) / str(gone.id)).exists())
+        self.assertEqual(list(self.hub.clips), [self.hub.current.id])
+
 
 class AccessTests(unittest.TestCase):
     def test_only_listed_devices(self) -> None:

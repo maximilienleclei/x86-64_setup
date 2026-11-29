@@ -203,14 +203,15 @@ class Hub:
         with self.lock:
             self.clips[clip.id] = clip
             self.current = clip
-            for old in sorted(self.clips)[:-KEEP_CLIPS]:
+            # Once cleared, nothing older is kept: only the clear remains.
+            for old in sorted(self.clips)[:-kept(clip)]:
                 gone = self.clips.pop(old)
                 if gone.owned:
                     shutil.rmtree(self.cache / str(old), ignore_errors=True)
             self.lock.notify_all()
         if clip.origin != DESKTOP and self.clipboard is not None:
             self.clipboard.write(clip)
-        if not (clip.kind == "text" and clip.items[0].path.read_bytes() == CLEARED.encode()):
+        if not is_cleared(clip):
             delay = CLEAR_S.get(clip.kind, CLEAR_DEFAULT_S)
             timer = threading.Timer(delay, self.clear, args=(clip.id,))
             timer.daemon = True
@@ -383,6 +384,16 @@ class Clipboard:
             except Exception as error:  # noqa: BLE001 (one bad copy: keep watching)
                 print(f"clipboard: {error!r}", flush=True)
         raise SystemExit("wl-paste --watch ended")
+
+
+def is_cleared(clip: Clip) -> bool:
+    """The clear: what replaces a clip once its time is up."""
+    return clip.kind == "text" and clip.items[0].path.read_bytes() == CLEARED.encode()
+
+
+def kept(clip: Clip) -> int:
+    """How many clips to keep, this one included."""
+    return 1 if is_cleared(clip) else KEEP_CLIPS
 
 
 def _copy(command: list[str], data: bytes) -> None:
@@ -613,10 +624,12 @@ class Client:
             finally:
                 connection.close()
             items.append(Item(target.name, str(info.get("type") or ""), target))
-        self.clipboard.write(Clip(clip_id, str(meta.get("origin")), meta["kind"], items))
+        clip = Clip(clip_id, str(meta.get("origin")), meta["kind"], items)
+        self.clipboard.write(clip)
         self.after = max(self.after, clip_id)
-        # Keep the received files a paste may still read: the last few.
-        for old in sorted((self.cache / "in").iterdir(), key=lambda d: int(d.name))[:-KEEP_CLIPS]:
+        # Keep the received files a paste may still read: the last few, none
+        # older than a clear.
+        for old in sorted((self.cache / "in").iterdir(), key=lambda d: int(d.name))[:-kept(clip)]:
             shutil.rmtree(old, ignore_errors=True)
 
     def wait(self) -> None:
