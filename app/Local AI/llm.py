@@ -79,7 +79,7 @@ def start_profile(preset):
     mode=preset.partition('-')[0]
     if mode in MANIFEST['profiles'] and named_preset_choice(mode,preset):
         return resolve_profile(mode,preset)
-    raise argparse.ArgumentTypeError('Unknown preset. Run llm profiles for choices; e.g. desktop-27b-iq3xs-112k.')
+    raise argparse.ArgumentTypeError('Unknown preset. Run llm.py profiles for choices; e.g. desktop-27b-iq3xs-112k.')
 
 
 def measured_speed_summary(validation):
@@ -176,7 +176,7 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
         raise ValueError(f'Unknown profile: {mode}; choose {", ".join(MANIFEST["profiles"])}')
     spec = MANIFEST['profiles'][mode]
     if not model:
-        raise ValueError('A model preset is required. Run llm profiles for choices.')
+        raise ValueError('A model preset is required. Run llm.py profiles for choices.')
     selected=named_preset_choice(mode,model)
     if selected:
         model,selected_context=selected
@@ -1072,7 +1072,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required full preset, e.g. desktop-27b-iq3xs-84k. Run llm profiles for choices.')
+    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required full preset, e.g. desktop-27b-iq3xs-84k. Run llm.py profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     listing = commands.add_parser('profiles', help='List available model/context presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')
@@ -1084,7 +1084,7 @@ def main():
     args = parser.parse_args()
     if args.action == 'update':
         if any(unit_state(role).get('ActiveState') in ('active','activating') for role in UNITS):
-            raise RuntimeError('Run llm stop before updating this host.')
+            raise RuntimeError('Run llm.py stop before updating this host.')
         from engine_setup import ensure_engine
         with Host(local_host()).lock():
             ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True)
