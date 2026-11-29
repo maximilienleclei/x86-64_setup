@@ -92,7 +92,7 @@ APPS: tuple[App, ...] = (
     App("Codex CLI", wrappers={"codex": "app/Codex CLI.sh"}, app_home=False),
     # Only on FORTICLIENT_HOSTS; its launchers are installed by
     # step/nb_setup_app_services.py.
-    App("FortiClientVPN", package="forticlient-vpn", launcher="forticlient"),
+    App("FortiClient VPN", package="forticlient-vpn", launcher="forticlient"),
     # Runs in a podman container; the service exists on the desktop only
     # (step/nb_setup_app_services.py).
     App(
@@ -269,6 +269,7 @@ RENAMED_APP_HOMES: dict[str, str] = {
     "adb": "Android Debug Bridge",
     "claude": "Claude Code",
     "codex": "Codex CLI",
+    "FortiClientVPN": "FortiClient VPN",
     "digital_play_interface": "Digital Play Interface",
     # Local AI holds the engine too: llama.cpp goes inside once llm is renamed.
     "llm": "Local AI",

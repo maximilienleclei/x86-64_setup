@@ -12,8 +12,7 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
     exit 1
 fi
 
-forticlient_home="/home/max/app/FortiClientVPN"
-legacy_app_home="/home/max/app/FortiClient"
+forticlient_home="/home/max/app/FortiClient VPN"
 mkdir -p "$forticlient_home"
 
 # The tray supervisor uses this marker to distinguish an intentional Quit
@@ -22,22 +21,9 @@ mkdir -p "$forticlient_home"
 shutdown_marker="$forticlient_home/.forticlient-shutdown-requested"
 rm -f "$shutdown_marker"
 
-# Keep state from the original app directory if this wrapper has already
-# been launched before the directory was renamed to FortiClientVPN.
-if [ -d "$legacy_app_home" ] && [ -z "$(find "$forticlient_home" -mindepth 1 -print -quit 2>/dev/null)" ]; then
-    cp -a "$legacy_app_home/." "$forticlient_home/"
-fi
-
+# FortiClient keeps its profiles, SAML cookies and Chromium state below
+# ~/.config/FortiClient of its sandboxed home.
 mkdir -p "$forticlient_home/.config/FortiClient"
-
-# Preserve state created by the old unsandboxed launcher on the first
-# sandboxed launch.  FortiClient keeps its profiles, SAML cookies, and
-# Chromium state below ~/.config/FortiClient.
-legacy_config="/home/max/.config/FortiClient"
-sandbox_config="$forticlient_home/.config/FortiClient"
-if [ -d "$legacy_config" ] && [ -z "$(find "$sandbox_config" -mindepth 1 -print -quit 2>/dev/null)" ]; then
-    cp -a "$legacy_config/." "$sandbox_config/"
-fi
 
 # FortiClient's GUI and its GTK2 tray are X11 applications.  Plasma on
 # Wayland supplies XWayland, so pass through only the X11 socket and cookie.

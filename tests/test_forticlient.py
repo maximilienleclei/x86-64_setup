@@ -50,8 +50,7 @@ class FortiClientTests(unittest.TestCase):
             'forticlient_runtime_binds+=(--ro-bind "$path" "$path")',
             wrapper,
         )
-        self.assertIn('forticlient_home="/home/max/app/FortiClientVPN"', wrapper)
-        self.assertIn('legacy_app_home="/home/max/app/FortiClient"', wrapper)
+        self.assertIn('forticlient_home="/home/max/app/FortiClient VPN"', wrapper)
         self.assertIn("for path in /run/forticlient", wrapper)
         self.assertIn("--dev-bind /dev/net/tun /dev/net/tun", wrapper)
         self.assertIn("--cap-drop ALL", wrapper)
