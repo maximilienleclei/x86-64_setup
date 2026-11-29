@@ -76,12 +76,6 @@ BRAVE_WEB_APPS = (
         "https://www.youtube.com/",
     ),
     BraveWebApp(
-        "tidal",
-        "TIDAL",
-        "Stream high-fidelity music and discover new artists",
-        "https://tidal.com/",
-    ),
-    BraveWebApp(
         "outlook",
         "Outlook Mail",
         "Read and send email with Outlook",
@@ -147,12 +141,6 @@ BRAVE_WEB_APPS = (
         "Reddit",
         "Communities, discussions, and links",
         "https://www.reddit.com/",
-    ),
-    BraveWebApp(
-        "tailscale",
-        "Tailscale",
-        "Manage devices and access controls in Tailscale",
-        "https://console.tailscale.com/admin/machines",
     ),
     BraveWebApp(
         "chatgpt",
