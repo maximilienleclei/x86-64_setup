@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local llama.cpp profiles for desktop, Legion, and RPC across both."""
+"""Local llama.cpp profiles for desktop, Legion, RPC across both, and the standalone Deck and MacBook."""
 import argparse
 import base64
 import contextlib
@@ -31,7 +31,20 @@ MODEL_NAMES = {
     'legion': {'IQ3_XXS':'27b-iq3xxs', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
                'FLASH_IQ1':'flash-iq1', 'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
     'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'27b-q6'},
+    'deck': {'QWEN35_9B':'qwen-9b', 'QWEN35_4B':'qwen-4b'},
+    'macbook': {'QWEN35_4B':'qwen-4b'},
 }
+
+
+def mode_hosts(mode):
+    """The machines a preset of this target runs on."""
+    return {'desktop', 'legion'} if mode == 'legtop' else {mode}
+
+
+def visible_modes(host):
+    """Targets a host can start: its own and its peers' (desktop and Legion share the cable)."""
+    reachable = {host, *MANIFEST['hosts'][host].get('peers', [])}
+    return [mode for mode in MANIFEST['profiles'] if mode_hosts(mode) <= reachable]
 
 
 def model_choice(profile):
@@ -202,7 +215,7 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
     if cut < 0 or context < 4096 or context % 256:
         raise ValueError('The resulting context must be at least 4096 and a multiple of 256 tokens.')
     profile = {'mode': mode, 'model': model, 'ceiling': ceiling, 'cut': cut,
-            'context': context, 'server_host': 'legion' if mode == 'legion' else 'desktop',
+            'context': context, 'server_host': mode if mode in MANIFEST['hosts'] else 'desktop',
             'tensor_split': spec.get('tensor_split'),
             'reserve_vram_mib':spec.get('reserve_vram_mib',MANIFEST['settings']['reserve_mib']),
             'reserve_ram_mib':spec.get('reserve_ram_mib',MANIFEST['settings'].get('reserve_ram_mib',3072))}
@@ -321,22 +334,26 @@ def server_command(profile):
         return flash_profiles().command(profile)
     settings = MANIFEST['settings']
     backend = MANIFEST['hosts'][profile['server_host']]['backend']
+    depth = profile.get('mtp_depth', settings['mtp_depth'])
     command = [str(ENGINE / f'build-{backend}/bin/llama-server'),
                '--model', str(model_path(profile)), '--alias', 'qwen-desktop-legion',
-               '--fit', 'off', '--n-gpu-layers', '99', '--ctx-size', str(profile['context']),
+               '--fit', 'off', '--n-gpu-layers', '0' if backend == 'cpu' else '99', '--ctx-size', str(profile['context']),
                '--parallel', '1', '--flash-attn', 'on', '--cache-type-k', settings['cache'],
-               '--cache-type-v', settings['cache'], '--spec-type', 'draft-mtp',
-               '--spec-draft-n-max', str(profile.get('mtp_depth', settings['mtp_depth'])),
-               '--spec-draft-p-min', str(profile.get('mtp_p_min', 0.0)),
-               '--cache-type-k-draft', profile.get('draft_cache', settings['cache']), '--cache-type-v-draft', profile.get('draft_cache', settings['cache']),
-               '--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
-               '--host', '127.0.0.1', '--port', '8080',
-               '--chat-template-kwargs', '{"reasoning_effort":"medium"}', '--ctx-checkpoints', '2', '--cache-ram', '0', '-lv', '4']
+               '--cache-type-v', settings['cache']]
+    if depth:
+        command += ['--spec-type', 'draft-mtp', '--spec-draft-n-max', str(depth),
+                    '--spec-draft-p-min', str(profile.get('mtp_p_min', 0.0)),
+                    '--cache-type-k-draft', profile.get('draft_cache', settings['cache']), '--cache-type-v-draft', profile.get('draft_cache', settings['cache'])]
+    command += ['--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
+                '--host', '127.0.0.1', '--port', '8080']
+    if 'repository' not in profile:  # the Qwen3.8 27B's template; other families keep their defaults
+        command += ['--chat-template-kwargs', '{"reasoning_effort":"medium"}']
+    command += ['--ctx-checkpoints', '2', '--cache-ram', '0', '-lv', '4']
     if profile['mode'] == 'legtop':
         command += ['--rpc', MANIFEST['hosts']['legion']['address'] + ':50052',
                     '--device', 'RPC0,Vulkan0', '--split-mode', 'layer',
                     '--tensor-split', profile['tensor_split']]
-    else:
+    elif backend != 'cpu':
         command += ['--device', 'CUDA0' if backend == 'cuda' else 'Vulkan0']
     for key,flag in (('threads','--threads'),('threads_batch','--threads-batch')):
         if key in profile:command += [flag,str(profile[key])]
@@ -359,7 +376,7 @@ SELF = Path(__file__).resolve()
 def local_host():
     host = socket.gethostname().split('.')[0]
     if host not in MANIFEST['hosts']:
-        raise RuntimeError(f'Unknown host {host!r}; expected desktop or legion.')
+        raise RuntimeError(f'Unknown host {host!r}; expected one of {", ".join(MANIFEST["hosts"])}.')
     return host
 
 
@@ -589,7 +606,7 @@ def check_engine(role, profile=None):
     name = 'ggml-rpc-server' if role == 'rpc' else 'llama-server'
     binary = ENGINE / f'build-{backend}/bin' / name
     from engine_setup import ensure_engine
-    ensure_engine(ENGINE, backend)
+    ensure_engine(ENGINE, backend, host=local_host())
     if not binary.is_file():
         raise RuntimeError(f'Engine build did not provide {binary}.')
     return str(binary)
@@ -716,7 +733,9 @@ def agent(action, data):
         text = (ROOT / 'server.log').read_text()
         state = agent('state', {})
         flash = any('Qwen3.8-Flash-Next' in arg for arg in process['command'])
-        if not flash and 'offloaded 66/66 layers to GPU' not in text:
+        offload = re.search(r'offloaded (\d+)/(\d+) layers to GPU', text)
+        gpu = MANIFEST['hosts'][local_host()]['backend'] != 'cpu'
+        if not flash and gpu and not (offload and offload[1] == offload[2]):
             raise RuntimeError('Full GPU layer placement has not been confirmed.')
         mem = gpu_memory(process['pid'])
         available = next(int(line.split()[1]) / 1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
@@ -956,7 +975,8 @@ def run_start(profile):
                 if name == caller and caller != profile['server_host']:
                     hosts[name].call('launch', {'role':'tunnel','profile':profile})
                 memory = hosts[name].call('status')['memory']
-                if roles[name] and ('server' in roles[name] or 'rpc' in roles[name]):
+                # Unified memory (Deck APU, MacBook CPU): the RAM reserve below is the margin.
+                if roles[name] and ('server' in roles[name] or 'rpc' in roles[name]) and not MANIFEST['hosts'][name].get('unified_memory'):
                     gpu = memory.get(name)
                     unresident = residency.get('unresident_mib', 0) if name == 'desktop' else 0
                     reserve = vram_reserve(profile, name)
@@ -1034,9 +1054,12 @@ def run_status():
 
 
 def profile_groups():
-    """Selectable presets per machine, fastest first; unmeasured presets last."""
+    """Presets this host can start, per machine, fastest first; unmeasured presets last."""
     groups=[]
-    for mode,spec in MANIFEST['profiles'].items():
+    try:modes=visible_modes(local_host())
+    except RuntimeError:modes=list(MANIFEST['profiles'])
+    for mode in modes:
+        spec=MANIFEST['profiles'][mode]
         rows=[]
         for name,(model,size) in named_presets(mode).items():
             variant=resolve_profile(mode,name)
@@ -1087,7 +1110,7 @@ def main():
             raise RuntimeError('Run llm.py stop before updating this host.')
         from engine_setup import ensure_engine
         with Host(local_host()).lock():
-            ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True)
+            ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True, host=local_host())
             if args.models:
                 for quant in MANIFEST['profiles'][local_host()]['contexts']:
                     candidate=resolve_profile(local_host(), quant)

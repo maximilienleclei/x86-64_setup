@@ -5,8 +5,9 @@ starts on a local preset instead, and `/model` switches between local and Claude
 
 ## Local models: `/model` loads, closing Pi stops
 
-Every local preset (`desktop-27b-iq3xs-84k`, `legtop-flash-q4-100k`, ...) is listed under the `local`
-provider in `/model`, with its context size, MTP depth and measured speed.
+Every local preset this machine can start (`desktop-27b-iq3xs-84k`, `legtop-flash-q4-100k`, ... on desktop
+and Legion; `deck-…` on the Deck, `macbook-…` on the MacBook) is listed under the `local` provider in
+`/model`, with its context size, MTP depth and measured speed.
 
 - **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent
   meanwhile waits for the same load. If another preset is running it is stopped first (never mid-generation).

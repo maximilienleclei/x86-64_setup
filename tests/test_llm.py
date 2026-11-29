@@ -329,6 +329,54 @@ class ProfileTests(unittest.TestCase):
         self.assertNotIn('--mmproj',args)
         self.assertIn('--model-draft',args)
 
+    def test_standalone_small_hosts_run_alone_without_mtp(self):
+        deck=llm.server_command(llm.resolve_profile('deck','deck-qwen-9b-64k'))
+        self.assertEqual(deck[deck.index('--device')+1],'Vulkan0')
+        self.assertEqual(deck[deck.index('--n-gpu-layers')+1],'99')
+        mac=llm.server_command(llm.resolve_profile('macbook','macbook-qwen-4b-16k'))
+        self.assertEqual(mac[mac.index('--n-gpu-layers')+1],'0')
+        self.assertNotIn('--device',mac)
+        for args in (deck,mac):
+            self.assertNotIn('--spec-type',args)
+            self.assertNotIn('--chat-template-kwargs',args)
+            self.assertNotIn('--rpc',args)
+        self.assertEqual(llm.resolve_profile('deck','deck-qwen-9b-64k')['server_host'],'deck')
+        dense=llm.server_command(llm.resolve_profile('desktop','desktop-27b-iq3xs-84k'))
+        self.assertIn('--spec-type',dense);self.assertIn('--chat-template-kwargs',dense)
+
+    def test_each_host_lists_only_the_presets_it_can_start(self):
+        self.assertEqual(set(llm.visible_modes('desktop')),{'desktop','legion','legtop'})
+        self.assertEqual(set(llm.visible_modes('legion')),{'desktop','legion','legtop'})
+        self.assertEqual(llm.visible_modes('deck'),['deck'])
+        self.assertEqual(llm.visible_modes('macbook'),['macbook'])
+        with patch.object(llm,'local_host',return_value='deck'):
+            self.assertEqual({row['mode'] for rows in llm.profile_groups() for row in rows},{'deck'})
+
+    def test_unified_memory_host_is_checked_against_ram_not_vram(self):
+        for available,accepted in ((9000,True),(2000,False)):
+            with self.subTest(available=available):
+                saves=[]
+                class FakeHost:
+                    def __init__(self,name):self.name=name
+                    @contextlib.contextmanager
+                    def lock(self):yield
+                    def call(self,action,data=None,timeout=60):
+                        if action=='save':saves.append(self.name)
+                        if action=='state':return None
+                        if action=='ready':return {'health':{'status':'ok'},'memory':{}}
+                        if action=='status':return {'memory':{}}
+                        if action=='ram':return {'available_mib':available}
+                        return True
+                profile=llm.resolve_profile('deck','deck-qwen-9b-64k')
+                with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='deck'), \
+                     patch.object(llm,'agent',return_value=None), \
+                     patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
+                                  {'default_generation_settings':{'n_ctx':profile['context']}}):
+                    if accepted:
+                        llm.run_start(profile);self.assertEqual(saves,['deck'])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'insufficient application RAM'):llm.run_start(profile)
+
     def test_dry_run_has_no_side_effects(self):
         result = subprocess.run(['python3',str(MODULE),'start','legion-27b-iq3xs-32k','--dry-run'],capture_output=True,text=True,check=True)
         self.assertEqual(json.loads(result.stdout)['profile']['context'],32768)

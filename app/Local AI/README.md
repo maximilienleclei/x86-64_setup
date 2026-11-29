@@ -1,7 +1,10 @@
-# Local inference on desktop and Legion
+# Local inference on every machine
 
-Local models run on desktop (AMD GPU, Vulkan), on Legion (NVIDIA GPU, CUDA), or on
-both joined by a direct Ethernet cable (the `legtop` target). You use them through
+Local models run on desktop (AMD GPU, Vulkan), on Legion (NVIDIA GPU, CUDA), on
+both joined by a direct Ethernet cable (the `legtop` target), and on their own on
+the Deck (APU, Vulkan) and the MacBook (CPU only). Each machine lists only the
+presets it can start: desktop and Legion see each other's and legtop's, the Deck
+and the MacBook only their own. You use them through
 Pi: selecting a preset in `/model` loads it, and closing the last Pi session stops
 it ([Pi's README](../Pi/README.md)). The OpenAI-compatible API is always at
 `http://127.0.0.1:8080/v1`.
@@ -42,10 +45,19 @@ is optional. K is 1,024 tokens, shared by input and output.
 | legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
 | legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
 | legtop | `flash-q4` | 100K | 3 | 13.8 at 100K occupied; 17.1 warm at 4K |
+| deck | `qwen-4b` | 64K | – | 18.6 with 8K occupied |
+| deck | `qwen-9b` | 64K | – | 11.4 with 8K occupied |
+| macbook | `qwen-4b` | 16K | – | 4.5; 3.0–3.7 with 4K occupied |
 
 `27b` is Qwen 27B (dense); `flash` is Qwen3.8-Flash-Next (MoE). Quantizations:
 `flash-q2` Q2_0, `flash-iq2` IQ2_XS, `flash-iq1` IQ1_S, `flash-iq4` IQ4_XS,
-`flash-q4` Q4_K_XL.
+`flash-q4` Q4_K_XL. `qwen-4b` and `qwen-9b` are Qwen3.5 4B and 9B (dense, Q4_K_M).
+
+The Deck and the MacBook are slower by nature, and below the 10 tok/s floor of the
+others where noted; they passed the same coding, shell, tool-call and cache checks.
+On the MacBook, prefill is ~13 tok/s: a fresh Pi session's first message takes
+minutes, follow-ups reuse the cache. Measurements and rejected models (Inkling 2
+Mini, Gemma 4 E4B): [the small-machine report](../../docs/llm-trials/SMALL_HOSTS_2026_11_29.md).
 
 Speeds are harmonic means of decode speed over short coding/edit conversations,
 with the whole context allocated but mostly empty: a filled window is slower.
@@ -61,7 +73,8 @@ retired models stay on disk. Details and rejected settings:
 A preset must leave this free after warm-up, so the desktop's apps keep running
 (nothing is killed, and later app growth is not reserved against):
 
-- standalone: 896 MiB VRAM and 3 GiB available RAM per host;
+- standalone: 896 MiB VRAM and 3 GiB available RAM per host; the Deck (APU) and the
+  MacBook (CPU) share one memory, so only their 3 GiB RAM reserve is checked;
 - legtop `27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;
 - legtop `flash-q4` (the restored November 5 setup: MTP3, F16 draft cache,
@@ -83,6 +96,10 @@ is 192K (a filled 256K fell below the RAM reserve).
   Shared Q4_K_M MTP, Q8 main KV, one slot, two recurrent context checkpoints. The
   AMD high-performance power policy is set while it runs and restored after.
 - 27B: upstream llama.cpp `4ceb1719101f32637b841206c172f3f058ffc182`.
+- Deck and MacBook: upstream llama.cpp v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
+  pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on the
+  Deck, a CPU-only build on the MacBook. No MTP drafting: the Qwen3.5 repositories
+  have no separate MTP file, and it was not tried.
 - Files: Flash-Next GGUFs, download receipts and runtime under
   `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp`.
   Shards are SHA-256 verified on the server host; the peer receives its tensors over
@@ -112,8 +129,8 @@ full prefill batch before checking the reserves.
 
 ### After wiping the machines
 
-Each machine alone (`desktop-…`, `legion-…` presets) needs nothing more than its
-host configuration. For legtop, once per machine:
+Each machine alone (`desktop-…`, `legion-…`, `deck-…`, `macbook-…` presets) needs
+nothing more than its host configuration. For legtop, once per machine:
 
 1. Direct link (replace `INTERFACE` with the cable's, from `nmcli device status`;
    use `10.42.0.2/24` on Legion). Internet stays on another interface.

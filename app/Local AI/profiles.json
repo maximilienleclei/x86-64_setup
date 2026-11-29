@@ -5,12 +5,32 @@
     "desktop": {
       "ssh": "desktop",
       "address": "10.42.0.1",
-      "backend": "vulkan"
+      "backend": "vulkan",
+      "peers": [
+        "legion"
+      ]
     },
     "legion": {
       "ssh": "legion",
       "address": "10.42.0.2",
-      "backend": "cuda"
+      "backend": "cuda",
+      "peers": [
+        "desktop"
+      ]
+    },
+    "deck": {
+      "ssh": "deck",
+      "address": "deck",
+      "backend": "vulkan",
+      "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8",
+      "unified_memory": true
+    },
+    "macbook": {
+      "ssh": "macbook",
+      "address": "macbook",
+      "backend": "cpu",
+      "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8",
+      "unified_memory": true
     }
   },
   "models": {
@@ -34,6 +54,24 @@
       "microbatch": 64,
       "batch": 128,
       "cuda_graphs": false
+    },
+    "QWEN35_4B": {
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "repository": "unsloth/Qwen3.5-4B-GGUF",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "bytes": 2740937888,
+      "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "directory": "qwen3.5-4b",
+      "mtp_depth": 0
+    },
+    "QWEN35_9B": {
+      "file": "Qwen3.5-9B-Q4_K_M.gguf",
+      "repository": "unsloth/Qwen3.5-9B-GGUF",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "bytes": 5680522464,
+      "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+      "directory": "qwen3.5-9b",
+      "mtp_depth": 0
     }
   },
   "profiles": {
@@ -2172,6 +2210,184 @@
       "reserve_vram_mib_by_host": {
         "desktop": 768,
         "legion": 256
+      }
+    },
+    "deck": {
+      "contexts": {
+        "QWEN35_9B": 65536,
+        "QWEN35_4B": 65536
+      },
+      "context_presets": {
+        "QWEN35_9B": [
+          65536
+        ],
+        "QWEN35_4B": [
+          65536
+        ]
+      },
+      "context_tuning": {
+        "QWEN35_9B": {
+          "65536": {
+            "settings": {},
+            "validation": {
+              "report": "deck-qwen-9b-64k-ctx8192",
+              "report_path": "/home/max/app/Local AI/qualify/deck-qwen-9b-64k-ctx8192.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 8192,
+              "coding_tps": [
+                11.411680713168405,
+                11.399309522154136,
+                11.335745502749827,
+                11.289430903209208
+              ],
+              "mean_task_seconds": 61.914979541999855,
+              "all_output_and_cache_checks_passed": true,
+              "min_sampled_available_ram_mib": {
+                "deck": 7043.41015625
+              },
+              "correction_count": 0,
+              "prefill_tps": [
+                113.5,
+                52.4,
+                75.5,
+                94.3,
+                55.4,
+                58.2,
+                51.3,
+                74.1,
+                92.3,
+                54.7,
+                57.7
+              ],
+              "validation_scope": "Two short coding/Linux/tool conversations with 8192 tokens already in the window (append-only); allocation is not a full-context speed guarantee.",
+              "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8"
+            }
+          }
+        },
+        "QWEN35_4B": {
+          "65536": {
+            "settings": {},
+            "validation": {
+              "report": "deck-qwen-4b-64k-ctx8192",
+              "report_path": "/home/max/app/Local AI/qualify/deck-qwen-4b-64k-ctx8192.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 8192,
+              "coding_tps": [
+                18.66164631789252,
+                18.54071711131265,
+                18.656419915935555,
+                18.532279560640564,
+                18.40279213523735
+              ],
+              "mean_task_seconds": 41.40008517299975,
+              "all_output_and_cache_checks_passed": true,
+              "min_sampled_available_ram_mib": {
+                "deck": 9216.7421875
+              },
+              "correction_count": 1,
+              "prefill_tps": [
+                189.8,
+                77.9,
+                107.8,
+                120.5,
+                71.9,
+                85.9,
+                77.2,
+                105.3,
+                139.6,
+                71.2,
+                84.0
+              ],
+              "validation_scope": "Two short coding/Linux/tool conversations with 8192 tokens already in the window (append-only); allocation is not a full-context speed guarantee.",
+              "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8"
+            }
+          }
+        }
+      }
+    },
+    "macbook": {
+      "contexts": {
+        "QWEN35_4B": 16384
+      },
+      "context_presets": {
+        "QWEN35_4B": [
+          16384
+        ]
+      },
+      "context_tuning": {
+        "QWEN35_4B": {
+          "16384": {
+            "settings": {},
+            "validation": {
+              "report": "macbook-qwen-4b-16k-ctx0",
+              "report_path": "/home/max/app/Local AI/qualify/macbook-qwen-4b-16k-ctx0.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 0,
+              "coding_tps": [
+                4.871821834132816,
+                4.880656669496109,
+                4.309850568338688,
+                4.336815585211004,
+                4.36586344634684,
+                4.500988867254136
+              ],
+              "mean_task_seconds": 230.34327976650047,
+              "all_output_and_cache_checks_passed": true,
+              "min_sampled_available_ram_mib": {
+                "macbook": 4465.796875
+              },
+              "correction_count": 2,
+              "prefill_tps": [
+                13.9,
+                12.9,
+                12.9,
+                13.6,
+                11.3,
+                12.5,
+                10.7,
+                16.8,
+                17.2,
+                13.8
+              ],
+              "validation_scope": "Two short coding/Linux/tool conversations; allocation is not a full-context speed guarantee.",
+              "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8",
+              "occupied_validation": {
+                "report": "macbook-qwen-4b-16k-ctx4096",
+                "report_path": "/home/max/app/Local AI/qualify/macbook-qwen-4b-16k-ctx4096.json",
+                "benchmark_version": 5,
+                "occupied_tokens": 4096,
+                "coding_tps": [
+                  3.7194558072858257,
+                  3.6477410409253217,
+                  3.602449465152159,
+                  3.313170890619246,
+                  3.242454903772726
+                ],
+                "mean_task_seconds": 328.1482919780001,
+                "all_output_and_cache_checks_passed": true,
+                "min_sampled_available_ram_mib": {
+                  "macbook": 4418.8046875
+                },
+                "correction_count": 1,
+                "prefill_tps": [
+                  12.8,
+                  7.7,
+                  7.7,
+                  7.4,
+                  6.5,
+                  6.5,
+                  6.8,
+                  6.9,
+                  6.7,
+                  5.7,
+                  5.9
+                ],
+                "validation_scope": "Two short coding/Linux/tool conversations with 4096 tokens already in the window (append-only); allocation is not a full-context speed guarantee.",
+                "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8"
+              }
+            }
+          }
+        }
       }
     }
   },

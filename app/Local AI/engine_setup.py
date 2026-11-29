@@ -1,4 +1,4 @@
-"""Build and verify the tested llama.cpp revision shared by both hosts."""
+"""Build and verify the tested llama.cpp revision of a host (Vulkan, CUDA or CPU only)."""
 import json
 import os
 import re
@@ -8,8 +8,10 @@ import subprocess
 import time
 
 
-def pinned_revision():
-    revision=json.loads(Path(__file__).with_name('profiles.json').read_text())['llama_revision']
+def pinned_revision(host=None):
+    """The manifest's revision, or the host's own when it pins one (newer model families)."""
+    manifest=json.loads(Path(__file__).with_name('profiles.json').read_text())
+    revision=manifest['hosts'].get(host,{}).get('llama_revision',manifest['llama_revision'])
     if not re.fullmatch(r'[0-9a-f]{40}',revision):
         raise RuntimeError('llama_revision must be a full Git commit SHA.')
     return revision
@@ -18,12 +20,12 @@ def pinned_revision():
 def matches_revision(binary, revision):
     if not binary.is_file():return False
     result=subprocess.run([str(binary),'--version'],capture_output=True,text=True,timeout=15)
-    match=re.search(r'commit ([0-9a-f]{7,40})\b',result.stdout+'\n'+result.stderr)
+    match=re.search(r'(?:commit |\()([0-9a-f]{7,40})\b',result.stdout+'\n'+result.stderr)
     return result.returncode==0 and match is not None and revision.startswith(match[1])
 
 
-def ensure_engine(root, backend, update=False):
-    revision=pinned_revision()
+def ensure_engine(root, backend, update=False, host=None):
+    revision=pinned_revision(host)
     root=Path(root);build=root/f'build-{backend}'
     expected=[build/'bin/llama-server']
     if backend=='cuda':expected.append(build/'bin/ggml-rpc-server')
@@ -52,7 +54,8 @@ def ensure_engine(root, backend, update=False):
              '-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release',
              # Libraries found next to the binary: the folder can move.
              '-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON']
-    options += ['-DGGML_VULKAN=ON'] if backend=='vulkan' else ['-DGGML_CUDA=ON','-DCMAKE_CUDA_ARCHITECTURES=120a-real']
+    options += {'vulkan':['-DGGML_VULKAN=ON'],'cpu':[],
+                'cuda':['-DGGML_CUDA=ON','-DCMAKE_CUDA_ARCHITECTURES=120a-real']}[backend]
     if backend=='cuda' and Path('/opt/cuda/bin/nvcc').exists():options+=['-DCMAKE_CUDA_COMPILER=/opt/cuda/bin/nvcc']
     run(['cmake','-S',str(source),'-B',str(staging),'-G','Ninja',*options])
     targets=['llama-server']+(['ggml-rpc-server'] if backend=='cuda' else [])

@@ -22,6 +22,9 @@ core = [
 
 extra = [
     "vulkan-radeon", # RADV Vulkan driver for AMD APU (Van Gogh RDNA 2)
+    "vulkan-headers", # llama.cpp Vulkan build (local AI)
+    "shaderc", # glslc for llama.cpp shaders
+    "spirv-headers", # llama.cpp v1.1+ Vulkan build needs its CMake package
     "qt6-virtualkeyboard", # Virtual keyboard for SDDM lock screen
     "plasma-keyboard", # Virtual keyboard for KDE Plasma desktop
 ]

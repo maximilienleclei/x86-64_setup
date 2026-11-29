@@ -16,6 +16,18 @@ class EnginePinTests(unittest.TestCase):
                 with self.subTest(commit=commit), patch.object(engine.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='',stderr=f'version: 0.4.1-dev (commit {commit})')):
                     self.assertEqual(engine.matches_revision(binary,engine.pinned_revision()),expected)
 
+    def test_hosts_with_their_own_pin_build_that_revision(self):
+        import json
+        manifest=json.loads((Path(engine.__file__).with_name('profiles.json')).read_text())
+        self.assertEqual(engine.pinned_revision('desktop'),manifest['llama_revision'])
+        self.assertEqual(engine.pinned_revision('deck'),manifest['hosts']['deck']['llama_revision'])
+        self.assertNotEqual(engine.pinned_revision('deck'),engine.pinned_revision())
+        binary_output='version: 1 (074f1f3)'
+        with tempfile.TemporaryDirectory() as d:
+            binary=Path(d)/'llama-server';binary.touch()
+            with patch.object(engine.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=binary_output,stderr='')):
+                self.assertTrue(engine.matches_revision(binary,engine.pinned_revision('deck')))
+
     def test_matching_existing_build_does_not_fetch(self):
         with tempfile.TemporaryDirectory() as d:
             binary=Path(d)/'build-vulkan/bin/llama-server';binary.parent.mkdir(parents=True);binary.touch()
@@ -23,7 +35,7 @@ class EnginePinTests(unittest.TestCase):
                 engine.ensure_engine(d,'vulkan')
                 run.assert_not_called()
 
-    def build(self,root,version_matches):
+    def build(self,root,version_matches,backend='vulkan'):
         calls=[]
         def run(args,**kwargs):
             calls.append(args)
@@ -33,7 +45,7 @@ class EnginePinTests(unittest.TestCase):
         def output(args,**kwargs):
             return '' if 'status' in args else engine.pinned_revision()+'\n'
         with patch.object(engine.shutil,'which',return_value='/usr/bin/tool'), patch.object(engine.subprocess,'run',side_effect=run), patch.object(engine.subprocess,'check_output',side_effect=output), patch.object(engine,'matches_revision',return_value=version_matches):
-            engine.ensure_engine(root,'vulkan',update=True)
+            engine.ensure_engine(root,backend,update=True)
         return calls
 
     def test_fresh_build_fetches_exact_pin_and_promotes_verified_binary(self):
@@ -42,6 +54,12 @@ class EnginePinTests(unittest.TestCase):
             fetch=next(c for c in calls if 'fetch' in c)
             self.assertEqual(fetch[-1],engine.pinned_revision())
             self.assertTrue((Path(d)/'build-vulkan').is_symlink())
+
+    def test_cpu_build_enables_no_gpu_backend(self):
+        with tempfile.TemporaryDirectory() as d:
+            configure=next(c for c in self.build(Path(d),True,'cpu') if c[:2]==['cmake','-S'])
+            self.assertFalse([o for o in configure if 'VULKAN' in o or 'CUDA' in o])
+            self.assertTrue((Path(d)/'build-cpu').is_symlink())
 
     def test_failed_version_check_preserves_previous_build(self):
         with tempfile.TemporaryDirectory() as d:
