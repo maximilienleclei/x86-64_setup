@@ -159,7 +159,7 @@ when the server is elsewhere. A legtop start also retires owned disposable
 Flash-Next trial services on 8081/50053 after waiting for their requests.
 
 The internal model ID remains `qwen-desktop-legion`. Start a new Pi session
-after switching profiles. See [Pi setup](../pi/README.md). Active state and
+after switching profiles. See [Pi setup](../Pi/README.md). Active state and
 logs live under `/home/max/app/Local AI`; `llm status` reports both hosts and GPU
 headroom. Failed launches clean up participants and do not publish a new Pi
 configuration.
