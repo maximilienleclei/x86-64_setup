@@ -2,7 +2,7 @@
 Description=Local Pi model and approved web gateway
 After=network.target
 [Service]
-ExecStart=/home/max/app/pi/venv/bin/python /home/max/app/pi/gateway.py
+ExecStart=/home/max/app/Pi/venv/bin/python /home/max/app/Pi/gateway.py
 UMask=0077
 NoNewPrivileges=yes
 Restart=on-failure

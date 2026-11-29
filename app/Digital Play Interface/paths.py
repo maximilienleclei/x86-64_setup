@@ -31,7 +31,7 @@ PROTON_DIRS = [PROTON_VERSIONS]             # Folders holding Proton versions
 # --- Steam: installed natively, or sandboxed with its HOME remapped ---
 # steamcmd's home (its own files, cached logins, app info): in ~/app, kept across reboots
 # (its default, ~/.steam, is on the system image, rebuilt at every boot: logins forgotten)
-STEAMCMD_HOME = HOME / "app/steamcmd"
+STEAMCMD_HOME = HOME / "app/SteamCMD"
 STEAM_SANDBOX_HOME = HOME / "app/Steam"         # x86-64_setup's Steam sandbox (app/Steam.sh) keeps its home here
 STEAM_SANDBOXED = STEAM_SANDBOX_HOME / ".local/share/Steam"
 

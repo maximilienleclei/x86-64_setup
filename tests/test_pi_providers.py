@@ -305,7 +305,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_installed_pi_sdk_cloud_tool_roundtrip_without_external_network(self):
         from aiohttp import web
-        runtime=Path('/home/max/app/pi')
+        runtime=Path('/home/max/app/Pi')
         if not all(shutil.which(x) for x in ['bwrap','socat']) or not (runtime/'runtime/install/current-version').exists():
             self.skipTest('Installed Pi and sandbox tools are required for the SDK integration check')
         version=(runtime/'runtime/install/current-version').read_text().strip()

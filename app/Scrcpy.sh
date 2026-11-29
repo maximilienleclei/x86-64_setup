@@ -8,7 +8,7 @@ set -euo pipefail
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
-scrcpy_home="/home/max/app/Scrcpy"
+scrcpy_home="/home/max/app/SCRCPY"
 sandbox_home="/home/max"
 adb_server="x86-64-setup-adb-server.service"
 
@@ -17,7 +17,7 @@ sandbox_require_session "scrcpy"
 mkdir -p "$scrcpy_home"
 
 # The devices are reached through the adb server, a separate sandboxed user
-# service that alone holds the key they have authorised (~/app/adb). An adb
+# service that alone holds the key they have authorised (~/app/Android Debug Bridge). An adb
 # command in here would otherwise start its own server, with a new key.
 if ! systemctl --user start "$adb_server"; then
     notify-send --app-name=scrcpy --icon=scrcpy scrcpy "The adb server ($adb_server) does not start."

@@ -62,7 +62,7 @@ class App:
 APPS: tuple[App, ...] = (
     # The adb server's home: the key the Android devices have authorised.
     # The server runs as a sandboxed user service (config/adb/).
-    App("adb", package="android-tools"),
+    App("Android Debug Bridge", package="android-tools"),
     App(
         "Brave",
         package="brave-bin",
@@ -78,18 +78,18 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("Cemu.desktop", "info.cemu.Cemu.desktop"),
     ),
     # Claude Code and Codex are installed by their upstream installers into
-    # ~/app/claude and ~/app/codex (step/ne_setup_app_data.py).
+    # ~/app/Claude and ~/app/Codex (step/ne_setup_app_data.py).
     # Sign-in links open in the user's normal Brave profile: Claude's private
     # XDG directories hide the default-browser setting from xdg-open.
     App(
-        "claude",
+        "Claude",
         wrappers={
             "claude": "app/claude.sh",
             "x86-64-setup-claude-browser": "app/UserBrowser.sh",
         },
         app_home=False,
     ),
-    App("codex", wrappers={"codex": "app/codex.sh"}, app_home=False),
+    App("Codex", wrappers={"codex": "app/codex.sh"}, app_home=False),
     # Only on FORTICLIENT_HOSTS; its launchers are installed by
     # step/nb_setup_app_services.py.
     App("FortiClientVPN", package="forticlient-vpn", launcher="forticlient"),
@@ -145,7 +145,7 @@ APPS: tuple[App, ...] = (
         },
     ),
     App(
-        "ProtonPass",
+        "Proton Pass",
         package="proton-pass-bin",
         wrappers={"x86-64-setup-proton-pass": "app/ProtonPass.sh"},
         launcher="ProtonPass",
@@ -154,7 +154,7 @@ APPS: tuple[App, ...] = (
     # Our launcher keeps the vendor file name (proton.vpn.app.gtk.desktop in
     # home_file/) so it overrides the packaged entry for every lookup.
     App(
-        "ProtonVPN",
+        "Proton VPN",
         package="proton-vpn-gtk-app",
         wrappers={"protonvpn": "app/ProtonVPN.sh"},
         vendor_desktop_files=("proton.vpn.app.gtk.desktop",),
@@ -192,7 +192,7 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("ryujinx.desktop",),
     ),
     App(
-        "Scrcpy",
+        "SCRCPY",
         package="scrcpy",
         wrappers={
             "x86-64-setup-scrcpy": "app/Scrcpy.sh",
@@ -258,6 +258,25 @@ def app_wrappers() -> dict[str, str]:
         for command, script in app.wrappers.items()
     }
 
+
+#: ``{old: new}`` names of ``~/app`` homes that were renamed (2026-11-29).
+#: step/ma_rename_app_homes.py moves each machine's folder at its next build
+#: and leaves a link at the old name for the programs of the system still
+#: running; the next boot removes the links (config/app_homes/). Two of them
+#: are merges: the tray's settings join Syncthing's home, and ``steamcmd``
+#: (its home) replaces ``SteamCMD`` (an older install of the program itself).
+RENAMED_APP_HOMES: dict[str, str] = {
+    "adb": "Android Debug Bridge",
+    "claude": "Claude",
+    "codex": "Codex",
+    "digital_play_interface": "Digital Play Interface",
+    "pi": "Pi",
+    "ProtonPass": "Proton Pass",
+    "ProtonVPN": "Proton VPN",
+    "Scrcpy": "SCRCPY",
+    "steamcmd": "SteamCMD",
+    "SyncthingTray": "Syncthing",
+}
 
 def app_home_names() -> list[str]:
     """Return the apps whose ``~/app/<name>`` directory the build creates."""

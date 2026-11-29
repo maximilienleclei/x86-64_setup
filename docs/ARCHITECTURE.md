@@ -71,7 +71,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | j | `j_configure_system` | hostname, locale, timezone |
 | k | `k_configure_gpu` | GPU environment variables |
 | l | `l_configure_hardware` (+ `la`-`le`) | battery, keyboard, logind, per-host hardware fixes |
-| m | `m_copy_home_files` | copy `home_file/` into the home directory |
+| m | `m_copy_home_files` | rename `~/app` homes listed in `RENAMED_APP_HOMES` (`ma_rename_app_homes`); copy `home_file/` into the home directory |
 | n | `n_setup_apps` (+ `na`-`nf`) | launcher commands, app services, Brave, app data |
 | o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |

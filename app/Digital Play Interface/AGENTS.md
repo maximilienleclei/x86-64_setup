@@ -9,7 +9,7 @@ Make sure to merge your changes into main at the end.
 
 ## Working on this codebase (read this first)
 
-Run everything from this folder with the venv's Python: `/home/max/app/digital_play_interface/venv/bin/python` (outside the repository, made by `run.sh`; worktrees use the same one). Personal data is in `data/` here, gitignored (the repository is public) and synced by Proton Drive: launch configs, art and its aliases, logo positions, API keys (`paths.py`, `INTERFACE_DATA`: the main checkout's, by absolute path), so a worktree sees them too.
+Run everything from this folder with the venv's Python: `/home/max/app/Digital Play Interface/venv/bin/python` (outside the repository, made by `run.sh`; worktrees use the same one). Personal data is in `data/` here, gitignored (the repository is public) and synced by Proton Drive: launch configs, art and its aliases, logo positions, API keys (`paths.py`, `INTERFACE_DATA`: the main checkout's, by absolute path), so a worktree sees them too.
 
 **Before committing a change, run these three** (all offscreen: no window opens, no game is launched, no save or game folder is touched):
 
@@ -144,7 +144,7 @@ app/Digital Play Interface/
 │   ├── window.py                        # MainWindow coordinator (its central widget: ScaledHost around the HeroBackdrop); only wires widgets and services together
 │   └── theme.py                         # Stylesheet (font: Hack, as in Konsole; 11px), colours, button styles, ranking SOURCES (name + colour), set_style()
 ├── main.py
-└── run.sh                               # Starts the interface (it stays open while games run); makes its venv in ~/app/digital_play_interface/venv from requirements.txt when missing or outdated
+└── run.sh                               # Starts the interface (it stays open while games run); makes its venv in ~/app/Digital Play Interface/venv from requirements.txt when missing or outdated
 ```
 
 ---
@@ -172,7 +172,7 @@ app/Digital Play Interface/
 ### Storage (play/storage.py, storage panel under Previous/Next Title)
 - Download (Play's place): `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir '<location>/<games.tsv Game>' +login <account> +app_update <APPID> validate +quit` (steamcmd is in x86-64_setup's base packages); downloaded into `.<game>.partial`, renamed once complete; a cancelled install removes it, one that failed half-way keeps it (Download again resumes)
 - A Steam game's size (on Download, before it's installed): steamcmd `+login anonymous +app_info_print APPID`, its Windows depots' public manifest sizes without other languages, low-violence versions or DLC (storage.steam_app_size(); kept a week in ~/.cache/digital_play_interface/steam_sizes.json); steamcmd runs take turns (storage.STEAMCMD_LOCK: install, login, size share its home)
-- Each Steam game's account is in games.tsv: Source `Steam (APPID, account)` (from each account's `steamcmd +licenses_print`: account_a for the games only it owns, else account_b, which also gets the family-shared ones); steamcmd needs one interactive login per account, then uses its cached credentials (kept in its home, paths.STEAMCMD_HOME = ~/app/steamcmd, which survives reboots; its default ~/.steam is on the system image, rebuilt at every boot): Download (Play's place) runs steamcmd and, when the account has none cached (NotLoggedIn), opens the login terminal (`konsole --separate`, steam_login() waits for it to close; Cancel Job closes it) and installs again
+- Each Steam game's account is in games.tsv: Source `Steam (APPID, account)` (from each account's `steamcmd +licenses_print`: account_a for the games only it owns, else account_b, which also gets the family-shared ones); steamcmd needs one interactive login per account, then uses its cached credentials (kept in its home, paths.STEAMCMD_HOME = ~/app/SteamCMD, which survives reboots; its default ~/.steam is on the system image, rebuilt at every boot): Download (Play's place) runs steamcmd and, when the account has none cached (NotLoggedIn), opens the login terminal (`konsole --separate`, steam_login() waits for it to close; Cancel Job closes it) and installs again
 - Every game but Web Browser ones has the panel, listing every drive (its space); drives that can't hold the game's platform are greyed out and never a destination; Download (on Play) only for Steam Windows games
 - Copy/move use rsync (into `.<game>.partial`, renamed once verified: a half-written copy never shows as installed); a move only deletes the original after the copy has the same size and file count
 - A folder bundling several games ("DOOM, DOOM II, Final DOOM") is deleted as a whole: the confirmation says "Delete N Games"

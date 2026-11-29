@@ -6,7 +6,7 @@ set -euo pipefail
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
-proton_pass_home="/home/max/app/ProtonPass"
+proton_pass_home="/home/max/app/Proton Pass"
 sandbox_home="/home/max"
 
 sandbox_require_session "Proton Pass"

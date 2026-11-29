@@ -19,7 +19,7 @@ import time
 import urllib.request
 
 ASSETS = Path(__file__).resolve().parent
-ROOT = Path(os.environ.get('PI_HOME', '/home/max/app/pi'))
+ROOT = Path(os.environ.get('PI_HOME', '/home/max/app/Pi'))
 PACKAGE = '@earendil-works/pi-coding-agent'
 IMAGE = 'docker.io/searxng/searxng:latest'
 CONTAINER = os.environ.get('PI_CONTAINER', 'pi-searxng')
@@ -117,7 +117,7 @@ def write_json(path, data):
 
 def ensure_gateway_unit():
     unit = UNIT_DIR / (UNIT + '.service')
-    content = (ASSETS/'gateway.service').read_text().replace('/home/max/app/pi', str(ROOT)).replace(
+    content = (ASSETS/'gateway.service').read_text().replace('/home/max/app/Pi', str(ROOT)).replace(
         '[Service]', '[Service]\nEnvironment=PI_HOME='+str(ROOT)+' PI_SEARCH_PORT='+str(SEARCH_PORT))
     if not unit.exists() or unit.read_text() != content:
         unit.parent.mkdir(parents=True, exist_ok=True)
@@ -127,7 +127,7 @@ def ensure_gateway_unit():
 
 def ensure_free_bridge_unit():
     unit=UNIT_DIR/(UNIT+'-bridge.service')
-    content=(ASSETS/'gateway-bridge.service').read_text().replace('/home/max/app/pi',str(ROOT))
+    content=(ASSETS/'gateway-bridge.service').read_text().replace('/home/max/app/Pi',str(ROOT))
     if not unit.exists() or unit.read_text()!=content:
         unit.parent.mkdir(parents=True,exist_ok=True);unit.write_text(content)
         run(['systemctl','--user','daemon-reload'])

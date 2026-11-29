@@ -2,6 +2,6 @@
 Description=Pi host session gateway bridge
 After=network.target
 [Service]
-ExecStart=/usr/bin/socat TCP4-LISTEN:18080,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/home/max/app/pi/run/gateway.sock
+ExecStart=/usr/bin/socat TCP4-LISTEN:18080,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/home/max/app/Pi/run/gateway.sock
 Restart=on-failure
 RestartSec=3

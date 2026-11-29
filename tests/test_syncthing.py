@@ -154,14 +154,14 @@ class SyncthingTests(unittest.TestCase):
             unit = build.read(_TRAY_UNIT)
             self.assertIn("ExecStart=/usr/bin/syncthingtray", unit)
             self.assertIn(
-                "Environment=XDG_CONFIG_HOME=%h/app/SyncthingTray/.config", unit
+                "Environment=XDG_CONFIG_HOME=%h/app/Syncthing/.config", unit
             )
             link = build.path(
                 "/etc/systemd/user/graphical-session.target.wants/"
                 "x86-64-setup-syncthingtray.service"
             )
             self.assertTrue(link.is_symlink())
-            self.assertTrue((build.home() / "app/SyncthingTray").is_dir())
+            self.assertFalse((build.home() / "app/SyncthingTray").exists())
 
     def test_only_the_desktop_runs_syncthing_with_its_package(self) -> None:
         for host in HOSTS:

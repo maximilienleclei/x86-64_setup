@@ -4,7 +4,7 @@
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
-mkdir -p ~/app/ProtonVPN
+mkdir -p "$HOME/app/Proton VPN"
 
 # Dynamically resolve GPU sysfs paths
 gpu_binds=()
@@ -107,7 +107,7 @@ exec bwrap \
   --ro-bind /etc/ca-certificates /etc/ca-certificates \
   --ro-bind /etc/passwd /etc/passwd \
   --ro-bind /etc/group /etc/group \
-  --bind ~/app/ProtonVPN /home/max \
+  --bind "$HOME/app/Proton VPN" /home/max \
   --tmpfs /tmp \
   --ro-bind "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" \
   "${session_bus_binds[@]}" \

@@ -18,7 +18,7 @@ class CodexWrapperTests(unittest.TestCase):
             destination.mkdir()
             (root / "alias").symlink_to(destination, target_is_directory=True)
             script = source.replace(
-                "codex_home=/home/max/app/codex",
+                'codex_home="/home/max/app/Codex"',
                 "codex_home=" + str(root),
             )
             # Intercept exec so verification never starts a Codex session.

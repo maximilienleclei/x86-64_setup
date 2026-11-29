@@ -221,11 +221,10 @@ def setup_syncthing(username: str) -> None:
         build_path("/usr/local/bin/x86-64-setup-syncthing-configure"),
         mode=0o755,
     )
-    # Their keys, device ID, folder list and tray settings: ~/app is kept
-    # across reboots.
-    for app_home in ("Syncthing", "SyncthingTray"):
-        (user_home(username) / f"app/{app_home}").mkdir(parents=True, exist_ok=True)
-        chroot(f"chown {username}:{username} /home/{username}/app/{app_home}")
+    # Their keys, device ID, folder list and, in its .config, the tray's
+    # settings: ~/app is kept across reboots.
+    (user_home(username) / "app/Syncthing").mkdir(parents=True, exist_ok=True)
+    chroot(f"chown {username}:{username} /home/{username}/app/Syncthing")
 
 
 def setup_adb_server() -> None:

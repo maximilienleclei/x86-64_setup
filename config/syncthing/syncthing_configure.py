@@ -23,7 +23,7 @@ from pathlib import Path
 
 HOME = Path("/home/max")
 SYNCTHING_CONFIG = HOME / "app/Syncthing/config.xml"
-TRAY_CONFIG = HOME / "app/SyncthingTray/.config/syncthingtray.ini"
+TRAY_CONFIG = HOME / "app/Syncthing/.config/syncthingtray.ini"
 DEVICES_FILE = (
     HOME / "cloud/Proton Drive/produce/x86-64_setup/secrets/syncthing_devices.json"
 )

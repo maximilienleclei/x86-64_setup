@@ -134,10 +134,10 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual((root/'secrets/anthropic-api-key').read_text(),'fixture-key-private')
 
     def test_readonly_covers_host_files_but_preserves_pi_state(self):
-        with patch.object(pi,'ROOT',Path('/home/max/app/pi')):
+        with patch.object(pi,'ROOT',Path('/home/max/app/Pi')):
             cmd=pi.sandbox_command(Path('/home/max'),[],readonly=True)
         self.assertEqual(cmd[cmd.index('--ro-bind')+1:cmd.index('--ro-bind')+3],['/','/'])
-        self.assertEqual(cmd[cmd.index('--bind')+1:cmd.index('--bind')+3],['/home/max/app/pi/home']*2)
+        self.assertEqual(cmd[cmd.index('--bind')+1:cmd.index('--bind')+3],['/home/max/app/Pi/home']*2)
 
     def test_current_node_install_is_reused_without_network(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)):

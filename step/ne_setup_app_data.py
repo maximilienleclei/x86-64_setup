@@ -1,4 +1,5 @@
 import os
+import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -28,7 +29,7 @@ def create_app_directories(username: str) -> None:
         app_home = home / f"app/{app}"
         app_home.mkdir(parents=True, exist_ok=True)
         # Made by root here: the setup scripts run as the user write into it.
-        chroot(f"chown {username}:{username} /home/{username}/app/{app}")
+        chroot(f"chown {username}:{username} {shlex.quote(f'/home/{username}/app/{app}')}")
 
 
 _RETROARCH_SHARED_DIRS = ("saves", "states")
@@ -152,8 +153,8 @@ def _set_ludusavi_backup_paths(config_path: Path, backup_path: str) -> None:
 
 def install_native_cli_tools(username: str) -> None:
     """Install Claude Code, Codex and Pi with their upstream installers."""
-    claude_home = f"/home/{username}/app/claude"
-    codex_home = f"/home/{username}/app/codex"
+    claude_home = f"/home/{username}/app/Claude"
+    codex_home = f"/home/{username}/app/Codex"
 
     chroot_user(f"mkdir -p {claude_home} {codex_home}", username)
     chroot_user(
@@ -188,7 +189,7 @@ def _remove_codex_installer_path(username: str) -> None:
     CODEX_HOME to the app-local directory.
     """
     home = user_home(username)
-    codex_path_line = f'export PATH="/home/{username}/app/codex/bin:$PATH"'
+    codex_path_line = f'export PATH="/home/{username}/app/Codex/bin:$PATH"'
     start_marker = "# >>> Codex installer >>>"
     end_marker = "# <<< Codex installer <<<"
 
@@ -241,7 +242,7 @@ LookAndFeelPackage=org.kde.breezedark.desktop
         write_file(home / f"app/{app}/.config/kdeglobals", content)
 
     config_files = [
-        f"/home/{username}/app/{app}/.config/kdeglobals" for app in apps
+        shlex.quote(f"/home/{username}/app/{app}/.config/kdeglobals") for app in apps
     ]
     chroot(f"chown {username}:{username} " + " ".join(config_files))
 

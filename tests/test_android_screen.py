@@ -135,7 +135,7 @@ class AdbServerTests(unittest.TestCase):
             services.setup_adb_server()
 
             unit = build.read("/etc/systemd/user/x86-64-setup-adb-server.service")
-            self.assertIn("Environment=HOME=%h/app/adb\n", unit)
+            self.assertIn('Environment="HOME=%h/app/Android Debug Bridge"\n', unit)
             self.assertIn("TemporaryFileSystem=%h:ro\n", unit)
             wants = build.path(
                 "/etc/systemd/user/default.target.wants/x86-64-setup-adb-server.service"

@@ -19,7 +19,7 @@ The link is chosen in this order:
 Devices are recognised by the model adb reports, so no address or serial
 number is written here. The adb server is a separate sandboxed service
 (config/adb/): it alone holds the key the devices have authorised, in
-~/app/adb.
+~/app/Android Debug Bridge.
 """
 
 from __future__ import annotations

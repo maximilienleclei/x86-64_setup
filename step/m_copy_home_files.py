@@ -4,6 +4,8 @@ from pathlib import Path
 from util.shell import PROJECT_ROOT, run_cmd, chroot, user_home, HostName
 from util.dot_desktop import install_hidden_menu, remove_uninstalled_desktop_files
 
+import step.ma_rename_app_homes as app_homes
+
 logger = logging.getLogger(__name__)
 
 _OBSOLETE_HOME_DESKTOP_FILES = (
@@ -17,6 +19,9 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
     """Copy pre-configured home files to user's home directory."""
     home_file_dir = PROJECT_ROOT / "home_file"
     home = user_home(username)
+
+    # Before anything is written into ~/app (home_file/all/app/ is).
+    app_homes.rename_app_homes(username)
 
     # Copy home files for all machines
     run_cmd(f"cp -r {shlex.quote(str(home_file_dir))}/all/. {home}/")

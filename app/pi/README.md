@@ -34,7 +34,7 @@ Machine setup installs current Node.js LTS and Pi using the official `curl -fsSL
 
 System dependencies come from the repository's base package configuration: Podman, Bubblewrap, socat, Zenity, ripgrep, fd, Python/pip, Git, wl-clipboard and xclip. Clipboard helpers receive the graphical session settings in both regular and free sessions. Arch's normal user creation allocates subordinate IDs for rootless Podman; `/etc/subuid` and `/etc/subgid` must contain a range for max. Run as max inside the graphical desktop session so the approval dialogs can appear.
 
-Pi opens in the directory you launch it from. The host filesystem is available at its real paths with your user permissions, including other projects, your real home and SSH files. Pi settings and sessions remain under `/home/max/app/pi/home`. `pi --read-only` makes the host filesystem read-only except Pi state and temporary files.
+Pi opens in the directory you launch it from. The host filesystem is available at its real paths with your user permissions, including other projects, your real home and SSH files. Pi settings and sessions remain under `/home/max/app/Pi/home`. `pi --read-only` makes the host filesystem read-only except Pi state and temporary files.
 
 Regular Pi uses Bubblewrap's separate network and process namespaces, and offline flags disable Pi startup network operations. Direct Internet/LAN connections are blocked. Full filesystem access exposes host Unix sockets and writable host configuration, so this is no longer a strong containment boundary against bypassing the approved web gateway through host services.
 
@@ -59,7 +59,7 @@ API. Without a saved key no dialog appears; run `pi --set-anthropic-key` first.
 
 `--set-anthropic-key` uses a hidden terminal prompt (or reads
 `ANTHROPIC_API_KEY` for that explicit command) and atomically stores the key at
-`/home/max/app/pi/secrets/anthropic-api-key`, mode 600 in a mode-700 directory.
+`/home/max/app/Pi/secrets/anthropic-api-key`, mode 600 in a mode-700 directory.
 The real key stays in the host gateway. Pi receives a per-launch capability,
 not the API key; a local capability cannot reach Anthropic until you approve it on the host. Keys
 are not passed in command-line arguments, copied into model configuration or
@@ -99,7 +99,7 @@ otherwise retains the wrapper's existing permissions.
 
 ## Runtime and diagnostics
 
-Runtime and private sessions live under `/home/max/app/pi/`. User settings and the SearXNG secret survive repeated setup. Switching models needs no new Pi session. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/pi/logs/web-requests.jsonl`.
+Runtime and private sessions live under `/home/max/app/Pi/`. User settings and the SearXNG secret survive repeated setup. Switching models needs no new Pi session. The gateway and SearXNG start on demand; no boot startup is enabled. Gateway logs: `journalctl --user -u pi-gateway`; web decisions: `/home/max/app/Pi/logs/web-requests.jsonl`.
 
 Each launch restores a missing gateway user service independently of runtime bootstrap, so deleting the service file does not require reinstalling Pi.
 
@@ -121,13 +121,13 @@ Upstream: https://pi.dev/ and https://docs.searxng.org/admin/installation-docker
 
 ## Disposable runtime home
 
-All files under `/home/max/app/pi/` can be deleted. On the next `pi` launch, missing runtime files trigger bootstrap from the assets installed by this repository. A surviving SearXNG container is recreated and a surviving gateway service is restarted against the regenerated files. Sessions and user customizations that were deleted are not restored; defaults are recreated. No manual scripts or saved secrets from previous experiments are required.
+All files under `/home/max/app/Pi/` can be deleted. On the next `pi` launch, missing runtime files trigger bootstrap from the assets installed by this repository. A surviving SearXNG container is recreated and a surviving gateway service is restarted against the regenerated files. Sessions and user customizations that were deleted are not restored; defaults are recreated. No manual scripts or saved secrets from previous experiments are required.
 
 ## Provider verification
 
 ```sh
 python3 -m unittest discover -s tests -p test_pi.py -v
-/home/max/app/pi/venv/bin/python -m unittest discover -s tests -p test_pi_providers.py -v
+/home/max/app/Pi/venv/bin/python -m unittest discover -s tests -p test_pi_providers.py -v
 ```
 
 The provider tests use a fake Anthropic server and the installed Pi SDK inside

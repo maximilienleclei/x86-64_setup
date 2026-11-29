@@ -1,5 +1,5 @@
 #!/bin/bash
-codex_home=/home/max/app/codex
+codex_home="/home/max/app/Codex"
 codex_bin="$codex_home/bin/codex"
 if [ ! -x "$codex_bin" ]; then
     echo "Codex CLI is not installed at $codex_bin" >&2

@@ -18,7 +18,7 @@ class ProtonPassTests(unittest.TestCase):
     def test_wrapper_isolates_the_official_package_home(self) -> None:
         wrapper = (self.project_root / "app/ProtonPass.sh").read_text()
 
-        self.assertIn('proton_pass_home="/home/max/app/ProtonPass"', wrapper)
+        self.assertIn('proton_pass_home="/home/max/app/Proton Pass"', wrapper)
         self.assertIn('--ro-bind /opt/proton-pass /opt/proton-pass', wrapper)
         self.assertIn('    "${environment_args[@]}" \\\n', wrapper)
         self.assertIn('--bind "$proton_pass_home" "$sandbox_home"', wrapper)
@@ -48,7 +48,7 @@ class ProtonPassTests(unittest.TestCase):
         self.assertIn("X-KDE-autostart-phase=2", autostart)
 
     def test_proton_pass_home_is_created_with_other_persistent_app_homes(self) -> None:
-        self.assertIn("ProtonPass", app_home_names())
+        self.assertIn("Proton Pass", app_home_names())
 
 
 if __name__ == "__main__":
