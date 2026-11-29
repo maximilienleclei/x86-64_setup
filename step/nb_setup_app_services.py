@@ -235,6 +235,45 @@ def setup_adb_server() -> None:
     enable_unit(build_path("/etc/systemd/user"), "default.target", unit)
 
 
+_KRDP_SERVICE = "app-org.kde.krdpserver.service"
+
+
+def setup_krdp_server(username: str) -> None:
+    """KRDP, Plasma's RDP server: the other machines view and control this screen.
+
+    It starts with the desktop session. Clients sign in as the user with the
+    login password (PAM). config/krdp/prepare.sh keeps its certificate across
+    reboots and pre-authorizes it, so no one has to accept on this screen.
+    """
+    copy_project_file(
+        "config/krdp/prepare.sh",
+        build_path("/usr/local/bin/x86-64-setup-krdp-prepare"),
+        mode=0o755,
+    )
+    copy_project_file(
+        "config/krdp/10-x86-64-setup.conf",
+        build_path(f"/etc/systemd/user/{_KRDP_SERVICE}.d/10-x86-64-setup.conf"),
+    )
+    # The unit is the package's (its preset disables it), so the link that
+    # `systemctl --global enable` would write points into /usr/lib.
+    link = build_path(f"/etc/systemd/user/plasma-workspace.target.wants/{_KRDP_SERVICE}")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    remove_path(link)
+    link.symlink_to(f"/usr/lib/systemd/user/{_KRDP_SERVICE}")
+
+    certificates = f"/home/{username}/.local/share/krdpserver"
+    for key, value in (
+        ("SystemUserEnabled", "true"),
+        ("Autostart", "true"),
+        ("Certificate", f"{certificates}/krdp.crt"),
+        ("CertificateKey", f"{certificates}/krdp.key"),
+    ):
+        chroot(
+            f"sudo -u {username} kwriteconfig6 --file krdpserverrc "
+            f"--group General --key {key} {value}"
+        )
+
+
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(
