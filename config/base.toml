@@ -114,8 +114,6 @@ extra = [
     "signal-desktop", # Signal Private Messenger desktop client
     "sddm",
     "scrcpy", # Mirror and control an Android screen over adb (USB or Wi-Fi)
-    "apollo", # Self-hosted game stream server
-    "moonlight-qt", # Game-streaming client
     "steam",
     "steamcmd", # Steam command-line client (AUR): the game interface installs Steam games with it
     "umu-launcher", # Runs Proton without the Steam client (app/Proton.sh): the game interface plays Windows games with it

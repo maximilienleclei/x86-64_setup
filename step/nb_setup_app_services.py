@@ -17,38 +17,6 @@ from util.shell import (
 logger = logging.getLogger(__name__)
 
 
-def install_apollo_service(
-    username: str,
-    output_name: str | None = None,
-) -> None:
-    """Run Apollo with host DRM access and start it with the desktop session."""
-    dropin_path = build_path(
-        "/etc/systemd/user/apollo.service.d/10-kms.conf"
-    )
-    remove_path(build_path("/etc/systemd/user/apollo.service.d/10-bwrap.conf"))
-
-    output_environment = (
-        f"Environment=APOLLO_OUTPUT_NAME={output_name}\n"
-        if output_name is not None
-        else ""
-    )
-    dropin = f"""[Service]
-ExecStart=
-{output_environment}# KMS capture needs the host namespace; the Apollo executable owns only the
-# cap_sys_admin file capability required by its DRM capture path.
-ExecStart=/usr/bin/newgrp input -c /usr/local/bin/x86-64-setup-apollo
-"""
-    write_file(dropin_path, dropin)
-
-    wants_path = user_home(username) / (
-        ".config/systemd/user/xdg-desktop-autostart.target.wants/"
-        "apollo.service"
-    )
-    wants_path.parent.mkdir(parents=True, exist_ok=True)
-    remove_path(wants_path)
-    wants_path.symlink_to("/usr/lib/systemd/user/apollo.service")
-
-
 def disable_forticlient_autostart(hostname: HostName) -> None:
     """Keep FortiClient installed but require an explicit user launch.
 

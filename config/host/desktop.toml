@@ -8,9 +8,6 @@ gpu_env_vars = """\
 AMD_VULKAN_ICD=RADV
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
-# Apollo's KMS monitor 2 selects HDMI-A-1 independently of Plasma's primary
-# display. The local primary display is the AOC on DP-1.
-apollo_output_name = "2"
 # Headscale's keys, devices and certificate (systemd's DynamicUser keeps its
 # StateDirectory under /var/lib/private).
 persisting_dirs = [

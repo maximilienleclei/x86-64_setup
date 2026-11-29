@@ -22,8 +22,6 @@ class CommunicationAppTests(unittest.TestCase):
         packages = self._extra_packages("base")
 
         for package in (
-            "apollo",
-            "moonlight-qt",
             "bubblewrap",
             "signal-desktop",
             "wechat-bin",
@@ -215,33 +213,6 @@ class CommunicationAppTests(unittest.TestCase):
         self.assertIn('--setenv QT_QPA_PLATFORM "$qt_platform"', wrapper)
         self.assertIn("camera_binds", wrapper)
         self.assertIn("audio_binds", wrapper)
-
-    def test_moonlight_keeps_network_and_streaming_device_access_inside_bwrap(self) -> None:
-        wrapper = (self.project_root / "app/Moonlight.sh").read_text()
-
-        for option in (
-            "exec bwrap",
-            'moonlight_home="/home/max/app/Moonlight"',
-            '--bind "$moonlight_home" "$sandbox_home"',
-            '--dev-bind "$path" "$path"',
-            "/dev/input",
-            "/dev/snd",
-            "--unshare-pid",
-            "--unshare-ipc",
-            "--unshare-uts",
-            "--unshare-cgroup",
-            "--cap-drop ALL",
-            "--new-session",
-            "--die-with-parent",
-            "-- /usr/bin/moonlight",
-        ):
-            self.assertIn(option, wrapper)
-
-        self.assertIn("pipewire-0", wrapper)
-        self.assertIn('PULSE_SERVER "unix:$XDG_RUNTIME_DIR/pulse/native"', wrapper)
-        self.assertNotIn("--unshare-net", wrapper)
-        self.assertNotIn("--ro-bind /home/max /home/max", wrapper)
-        self.assertNotIn("$HOME", wrapper)
 
 
 if __name__ == "__main__":

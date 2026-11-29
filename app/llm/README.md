@@ -76,8 +76,7 @@ after warm-up. Tuned legtop IQ4_XS and 27B permit **768 MiB free Desktop VRAM** 
 Both machines still require 3 GiB available RAM. Flash presets can require extra startup RAM for prefill workspace.
 Each context has its own measured expert/FFN placement and MTP settings.
 Smaller windows can run faster; they do not simply reuse the largest placement.
-Desktop's apps stay running. Legion's Apollo remains stopped at the user's
-request. These checks provide headroom at launch rather than reserving memory
+Desktop's apps stay running. These checks provide headroom at launch rather than reserving memory
 against future application growth.
 
 **Restored XL exception:** `flash-q4` uses the November 5 placement at 100K,

@@ -209,7 +209,6 @@ if __name__ == "__main__":
             config.hostname,
             config.volume_storage,
             config.main_disk_name,
-            config.apollo_output_name,
             config.proton_drive_excluded,
         )
         o_configure_session(

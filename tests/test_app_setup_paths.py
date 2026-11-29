@@ -31,9 +31,6 @@ class AppSetupPathTests(unittest.TestCase):
             "x86-64-setup-shadps4": "app/Emulator.sh",
             "x86-64-setup-qbittorrent": "app/qBittorrent.sh",
             "x86-64-setup-jellyfin": "app/Jellyfin.sh",
-            "x86-64-setup-apollo": "app/Apollo.sh",
-            "x86-64-setup-moonlight": "app/Moonlight.sh",
-            "moonlight": "app/Moonlight.sh",
             "x86-64-setup-ludusavi": "app/Ludusavi.sh",
         }
 
@@ -53,7 +50,7 @@ class AppSetupPathTests(unittest.TestCase):
         self.assertIn('-- "$emulator" "$@"', wrapper)
         self.assertNotIn("/usr/bin/Cemu", wrapper)
 
-    def test_nextcloud_installs_the_shared_portal_url_wrapper_for_apollo(self) -> None:
+    def test_nextcloud_installs_the_shared_portal_url_wrapper(self) -> None:
         with fake_build() as build:
             root = build.root
             wrapper_step.install_app_wrappers()
@@ -81,8 +78,6 @@ class AppSetupPathTests(unittest.TestCase):
             "Steam.desktop": "/usr/local/bin/x86-64-setup-steam %U",
             "VSCodium.desktop": "/usr/local/bin/code %F",
             "WeChat.desktop": "/usr/local/bin/x86-64-setup-wechat %U",
-            "Apollo.desktop": "/usr/bin/systemctl --user start --no-block apollo.service",
-            "Moonlight.desktop": "/usr/local/bin/x86-64-setup-moonlight",
             "Ludusavi.desktop": "/usr/local/bin/x86-64-setup-ludusavi",
         }
 
@@ -100,7 +95,6 @@ class AppSetupPathTests(unittest.TestCase):
                 "com.libretro.RetroArch.desktop": "RetroArch",
                 "com.mtkennerly.ludusavi.desktop": "Ludusavi",
                 "info.cemu.Cemu.desktop": "Cemu",
-                "com.moonlight_stream.Moonlight.desktop": "Moonlight",
             }
             for filename, name in package_entries.items():
                 (applications_dir / filename).write_text(
@@ -209,20 +203,6 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertFalse((build.home() / "cloud").exists())
             config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
             self.assertIn("/home/max/app/qBittorrent", config.read_text())
-
-    def test_apollo_config_lives_in_its_persistent_app_home(self) -> None:
-        with fake_build() as build:
-            app_data.setup_apollo("max")
-
-            self.assertTrue(
-                (build.home("max") / "app/Apollo/.config/sunshine").is_dir()
-            )
-            self.assertIn(
-                "usermod --append --groups input max", build.chroot_commands
-            )
-            self.assertIn(
-                "chown -R max:max /home/max/app/Apollo", build.chroot_commands
-            )
 
     def test_ludusavi_backup_paths_are_set_without_losing_settings(self) -> None:
         with fake_build() as build:

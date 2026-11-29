@@ -92,7 +92,6 @@ def _run_configuration_steps(config) -> None:
         host,
         config.volume_storage,
         config.main_disk_name,
-        config.apollo_output_name,
         config.proton_drive_excluded,
     )
     step.o_configure_session(

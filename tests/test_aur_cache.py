@@ -14,9 +14,9 @@ class AurCacheTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.cache = Path(temporary.name)
-        self.archive = self.cache / "apollo-0.4.8-3-x86_64.pkg.tar.zst"
+        self.archive = self.cache / "cubeb-0.4.8-3-x86_64.pkg.tar.zst"
         self.archive.write_bytes(b"archive")
-        self.info = {"Name": "apollo", "PackageBase": "apollo", "Version": "0.4.8-3", "LastModified": 1}
+        self.info = {"Name": "cubeb", "PackageBase": "cubeb", "Version": "0.4.8-3", "LastModified": 1}
         self.remote = self.enterContext(patch.object(module, "_json", return_value={"results": [self.info]}))
         self.enterContext(patch.object(module, "build_path", return_value=self.cache))
         self.commands = []
@@ -28,7 +28,7 @@ class AurCacheTests(unittest.TestCase):
             if text == "pacman -Slq":
                 output = self.repository
             elif text.startswith("pacman -Q"):
-                output = "apollo 0.4.8-3\n"
+                output = "cubeb 0.4.8-3\n"
             else:
                 output = ""
             return SimpleNamespace(output=output, returncode=int(self.fail_install and text.startswith("pacman -U")))
@@ -37,57 +37,57 @@ class AurCacheTests(unittest.TestCase):
         self.install = Mock()
 
     def seed(self):
-        module.install_with_cache(["apollo"], "max", self.install)
+        module.install_with_cache(["cubeb"], "max", self.install)
         self.install.reset_mock()
         self.commands.clear()
 
     def test_first_run_records_then_hit_skips_paru(self):
         self.seed()
-        module.install_with_cache(["apollo"], "max", self.install)
+        module.install_with_cache(["cubeb"], "max", self.install)
         self.install.assert_not_called()
         self.assertTrue(any(c.startswith("pacman -U") for c in self.commands))
 
     def test_recipe_change_and_corruption_miss(self):
         self.seed()
         self.info["LastModified"] = 2
-        module.install_with_cache(["apollo"], "max", self.install)
-        self.install.assert_called_once_with(["apollo"], "max")
+        module.install_with_cache(["cubeb"], "max", self.install)
+        self.install.assert_called_once_with(["cubeb"], "max")
         self.install.reset_mock()
         self.archive.write_bytes(b"corrupt")
-        module.install_with_cache(["apollo"], "max", self.install)
+        module.install_with_cache(["cubeb"], "max", self.install)
         self.install.assert_called_once()
 
     def test_repository_package_does_not_use_aur_cache(self):
-        self.repository = "apollo\n"
-        module.install_with_cache(["apollo"], "max", self.install)
+        self.repository = "cubeb\n"
+        module.install_with_cache(["cubeb"], "max", self.install)
         self.remote.assert_not_called()
-        self.install.assert_called_once_with(["apollo"], "max")
+        self.install.assert_called_once_with(["cubeb"], "max")
 
     def test_api_failure_uses_normal_install(self):
         self.remote.side_effect = OSError("offline")
-        module.install_with_cache(["apollo"], "max", self.install)
+        module.install_with_cache(["cubeb"], "max", self.install)
         self.install.assert_called_once()
 
     def test_missing_runtime_dependency_falls_back_to_paru(self):
         self.seed()
         self.fail_install = True
-        module.install_with_cache(["apollo"], "max", self.install)
-        self.install.assert_called_once_with(["apollo"], "max")
+        module.install_with_cache(["cubeb"], "max", self.install)
+        self.install.assert_called_once_with(["cubeb"], "max")
 
     def test_failed_build_does_not_create_manifest(self):
         self.install.side_effect = CommandError("paru", 1)
         with self.assertRaises(CommandError):
-            module.install_with_cache(["apollo"], "max", self.install)
-        self.assertFalse((self.cache / "x86-64-setup-apollo.json").exists())
+            module.install_with_cache(["cubeb"], "max", self.install)
+        self.assertFalse((self.cache / "x86-64-setup-cubeb.json").exists())
 
     def test_manifest_write_failure_does_not_fail_install(self):
         with patch.object(Path, "write_text", side_effect=OSError("disk full")):
-            module.install_with_cache(["apollo"], "max", self.install)
-        self.install.assert_called_once_with(["apollo"], "max")
+            module.install_with_cache(["cubeb"], "max", self.install)
+        self.install.assert_called_once_with(["cubeb"], "max")
 
     def test_other_packages_installed_before_cached_packages(self):
         self.seed()
-        module.install_with_cache(["retroarch", "apollo"], "max", self.install)
+        module.install_with_cache(["retroarch", "cubeb"], "max", self.install)
         self.install.assert_called_once_with(["retroarch"], "max")
 
     def test_dynamic_release_fingerprint_ignores_download_count(self):

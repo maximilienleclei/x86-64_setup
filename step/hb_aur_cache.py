@@ -74,7 +74,7 @@ def _hit(cache, fingerprint, name):
 
 
 def install_with_cache(packages, username, install):
-    candidates = [p for p in packages if p in ("apollo", "cubeb") or p.endswith("-bin")]
+    candidates = [p for p in packages if p == "cubeb" or p.endswith("-bin")]
     if not candidates:
         install(packages, username)
         return

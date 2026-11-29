@@ -49,7 +49,6 @@ class Config:
     packages: PackagesConfig
     gpu_env_vars: str
     default_session: str
-    apollo_output_name: str | None = None
     main_partition_name: str | None = None
     dolphin_show_nextcloud: bool = True
     # Proton Drive paths never downloaded to this machine (step/nb_setup_app_services.py)

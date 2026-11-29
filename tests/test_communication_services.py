@@ -163,8 +163,6 @@ class CommunicationServiceTests(unittest.TestCase):
                     app_data.create_app_directories("max")
 
             for app in (
-                "Apollo",
-                "Moonlight",
                 "Signal",
                 "WeChat",
             ):

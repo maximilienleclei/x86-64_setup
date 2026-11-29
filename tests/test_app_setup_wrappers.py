@@ -1,8 +1,6 @@
 import importlib
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 from config.apps import app_wrappers as registered_wrappers
 
@@ -365,66 +363,6 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertNotIn("/home/max/mnt/*/watch-content", wrapper)
         self.assertNotIn("watch-content", wrapper)
 
-    def test_apollo_uses_host_kms_and_sandboxed_helpers(self) -> None:
-        wrapper = (self.project_root / "app/Apollo.sh").read_text()
-
-        self.assertIn('export XDG_CONFIG_HOME="$apollo_home/.config"', wrapper)
-        self.assertIn(
-            'ln -sfn /usr/local/bin/x86-64-setup-steam "$apollo_bin/steam"',
-            wrapper,
-        )
-        self.assertIn(
-            'ln -sfn /usr/local/bin/x86-64-setup-apollo-open-url "$apollo_bin/xdg-open"',
-            wrapper,
-        )
-        self.assertIn("capture_args=(capture=kms)", wrapper)
-        self.assertIn(
-            'capture_args+=(output_name="$APOLLO_OUTPUT_NAME")', wrapper
-        )
-        self.assertIn(
-            'exec "$apollo_binary" "${capture_args[@]}" "$@"', wrapper
-        )
-        self.assertIn('apollo_binary="$(readlink -f /usr/bin/apollo', wrapper)
-        self.assertNotIn("bwrap", wrapper)
-        self.assertNotIn("capture=x11", wrapper)
-
-    def test_apollo_service_dropin_uses_the_installed_wrapper(self) -> None:
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            home = root / "home/max"
-            legacy_dropin = (
-                root / "etc/systemd/user/apollo.service.d/10-bwrap.conf"
-            )
-            legacy_dropin.parent.mkdir(parents=True)
-            legacy_dropin.write_text("legacy\n")
-            with patch.object(
-                app_services,
-                "build_path",
-                side_effect=lambda path: root / path.lstrip("/"),
-            ), patch.object(app_services, "user_home", return_value=home):
-                app_services.install_apollo_service("max", "2")
-
-            dropin = (
-                root / "etc/systemd/user/apollo.service.d/10-kms.conf"
-            ).read_text()
-            self.assertFalse(legacy_dropin.exists())
-            self.assertIn("ExecStart=\n", dropin)
-            self.assertIn("Environment=APOLLO_OUTPUT_NAME=2\n", dropin)
-            self.assertIn(
-                "ExecStart=/usr/bin/newgrp input -c /usr/local/bin/x86-64-setup-apollo",
-                dropin,
-            )
-            self.assertIn("cap_sys_admin", dropin)
-            self.assertNotIn("SupplementaryGroups=", dropin)
-            wants_path = home / (
-                ".config/systemd/user/xdg-desktop-autostart.target.wants/"
-                "apollo.service"
-            )
-            self.assertTrue(wants_path.is_symlink())
-            self.assertEqual(
-                wants_path.readlink(),
-                Path("/usr/lib/systemd/user/apollo.service"),
-            )
 
 
 if __name__ == "__main__":

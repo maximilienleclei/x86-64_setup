@@ -93,20 +93,6 @@ def install_vscodium_extensions(username: str) -> None:
     )
 
 
-def setup_apollo(username: str) -> None:
-    """Prepare Apollo's config directory in its persistent application home."""
-    home = user_home(username)
-    app_home = home / "app/Apollo"
-    app_config = app_home / ".config/sunshine"
-
-    app_config.mkdir(parents=True, exist_ok=True)
-    # Apollo's udev rules grant virtual input devices to this group.
-    chroot(f"usermod --append --groups input {username}")
-    # ``app_home`` is a host-side build path (under /mnt/build), while
-    # ``chroot`` resolves absolute paths from the target root.
-    chroot(f"chown -R {username}:{username} /home/{username}/app/Apollo")
-
-
 def setup_ludusavi(username: str) -> None:
     """Set the backup paths in Ludusavi's config in its app home."""
     home = user_home(username)

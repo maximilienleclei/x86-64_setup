@@ -23,7 +23,6 @@ def n_setup_apps(
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
-    apollo_output_name: str | None = None,
     proton_drive_excluded: list[str] | None = None,
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
@@ -33,7 +32,6 @@ def n_setup_apps(
     wrappers.install_pi_wrapper()
     services.install_tailscaled_wrapper(hostname)
     services.install_tailscale_systray(username, hostname)
-    services.install_apollo_service(username, apollo_output_name)
     services.install_forticlient_wrapper(hostname)
     services.disable_forticlient_autostart(hostname)
     brave.install_brave_policies()
@@ -42,7 +40,6 @@ def n_setup_apps(
     app_data.create_app_directories(username)
     app_data.setup_retroarch(username)
     app_data.install_vscodium_extensions(username)
-    app_data.setup_apollo(username)
     app_data.setup_ludusavi(username)
     brave.install_brave_profile_preferences(username)
     app_data.install_native_cli_tools(username)

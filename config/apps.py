@@ -64,16 +64,6 @@ APPS: tuple[App, ...] = (
     # The server runs as a sandboxed user service (config/adb/).
     App("adb", package="android-tools"),
     App(
-        "Apollo",
-        package="apollo",
-        wrappers={
-            "x86-64-setup-apollo": "app/Apollo.sh",
-            "x86-64-setup-apollo-open-url": "app/ApolloOpenURL.sh",
-        },
-        launcher="Apollo",
-        vendor_desktop_files=("apollo.desktop",),
-    ),
-    App(
         "Brave",
         package="brave-bin",
         wrappers={"brave": "app/Brave.sh"},
@@ -118,16 +108,6 @@ APPS: tuple[App, ...] = (
         vendor_desktop_files=("com.mtkennerly.ludusavi.desktop",),
     ),
     App(
-        "Moonlight",
-        package="moonlight-qt",
-        wrappers={
-            "x86-64-setup-moonlight": "app/Moonlight.sh",
-            "moonlight": "app/Moonlight.sh",
-        },
-        launcher="Moonlight",
-        vendor_desktop_files=("com.moonlight_stream.Moonlight.desktop",),
-    ),
-    App(
         "Nicotine+",
         package="nicotine+",
         wrappers={
@@ -143,7 +123,7 @@ APPS: tuple[App, ...] = (
         wrappers={
             "nextcloud": "app/Nextcloud.sh",
             # Portal URL/file opener: xdg-open inside the sandboxes
-            # (sandbox_url_opener_binds) and for Apollo.
+            # (sandbox_url_opener_binds).
             "nextcloud-open-url": "app/OpenURL.sh",
             "x86-64-setup-open-url": "app/OpenURL.sh",
         },
