@@ -12273,6 +12273,31 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await d.expectEveryRecordHasItsFile();
         });
 
+        // The repositories' .git synced, then the ignore list took it out (each machine keeps its own): nothing of it
+        // may be trashed, here or in Proton Drive, and its changes on either side stay where they are
+        test('synced files whose pattern becomes ignored stay as they are on both sides', async () => {
+            const d = setup();
+            stateDb.updateSettings({ ignorePatterns: [] }); // as the machines had it: .git synced
+            d.add('Repo/.git/HEAD', 'ref: main');
+            d.add('Repo/.git/index', 'v1');
+            d.add('Repo/code.py', 'print(1)');
+            await pinnedAndSynced(d, d.add('Repo').uid);
+
+            stateDb.updateSettings({ ignorePatterns: ['.git', '.git/**'] });
+            await d.engine.reconcileNow();
+            await writeFile(d.local('Repo/.git/index'), 'v2 here');
+            d.add('Repo/.git/HEAD', 'ref: other'); // and changed in Proton Drive
+            await d.engine.reconcileNow();
+
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.calls.uploads).toEqual([]);
+            expect(await readFile(d.local('Repo/.git/index'), 'utf8')).toBe('v2 here');
+            expect(await readFile(d.local('Repo/.git/HEAD'), 'utf8')).toBe('ref: main');
+            expect(d.nodes.has('vol~Repo/.git/index')).toBe(true);
+            expect(await readFile(d.local('Repo/code.py'), 'utf8')).toBe('print(1)');
+            await d.engine.stop?.();
+        });
+
         test('when the move on disk fails, the records, the journal and the index are put back as they were', async () => {
             const d = setup();
             d.add('Docs/a.txt', 'a');
