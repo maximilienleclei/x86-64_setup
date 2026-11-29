@@ -84,8 +84,12 @@ def _merge(source: Path, target: Path) -> None:
     for path in sorted(source.rglob("*")):
         destination = target / path.relative_to(source)
         if path.is_dir() and not path.is_symlink():
-            destination.mkdir(exist_ok=True)
-            shutil.copystat(path, destination)
+            if not destination.exists():
+                destination.mkdir()
+                # Made by root here: the owner too, not only the mode, or the user's programs can't write in it
+                owner = path.stat()
+                os.chown(destination, owner.st_uid, owner.st_gid)
+                shutil.copystat(path, destination)
         elif not destination.exists() and not destination.is_symlink():
             os.rename(path, destination)
     shutil.rmtree(source)

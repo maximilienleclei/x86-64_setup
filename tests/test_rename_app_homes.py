@@ -72,6 +72,20 @@ class RenameAppHomesTests(unittest.TestCase):
             self.assertEqual((syncthing / ".config/syncthingtray.ini").read_text(), "tray")
             self.assertEqual(os.readlink(build.home() / "app/SyncthingTray"), "Syncthing")
 
+    def test_a_folder_the_merge_makes_belongs_to_the_folder_merged(self) -> None:
+        # The build runs as root: the tray's .config, made in Syncthing's home, was root's, and Syncthing's
+        # setup (run as the user) could no longer write the tray's settings
+        with fake_build() as build:
+            (build.home() / "app/Syncthing").mkdir(parents=True)
+            (build.home() / "app/SyncthingTray/.config").mkdir(parents=True)
+            (build.home() / "app/SyncthingTray/.config/syncthingtray.ini").write_text("tray")
+            owner = (build.home() / "app/SyncthingTray/.config").stat()
+
+            with patch.object(app_homes.os, "chown") as chown:
+                app_homes.rename_app_homes("max")
+
+            chown.assert_any_call(build.home() / "app/Syncthing/.config", owner.st_uid, owner.st_gid)
+
     def test_llama_cpp_moves_into_local_ai_with_its_library_path(self) -> None:
         with fake_build() as build:
             (build.home() / "app/llm/models").mkdir(parents=True)
