@@ -88,7 +88,7 @@ probe files predate that error field.
 
 ## Reproduce
 
-The opt-in [RPC host-stage prototype](../../app/llm/stage_rpc/README.md) has separate builds,
+The opt-in [RPC host-stage prototype](STAGE_RPC_PROTOTYPE.md) has separate builds,
 tensor integration checks and a paired model benchmark. It is an experimental
 extension; the commands below continue to use the standard engine by default.
 The subsequent [hybrid placement experiment](HYBRID_PLACEMENT.md) changes GPU/CPU

@@ -18,7 +18,7 @@ Missing speed measurements display `?`.
 Unmeasured presets appear last; XL is sorted by its warm smoke speed.
 Most speeds are harmonic means over short coding/edit responses. Restored XL
 shows its warm smoke measurement as a single rate. These are not live or
-filled-window speed guarantees. [Memory observations for every preset](MEMORY_PROFILES.md)
+filled-window speed guarantees. [Memory observations for every preset](../../docs/llm-trials/MEMORY_PROFILES_2026_11_07.md)
 separate measured system GPU usage from available RAM and explain file-cache accounting.
 
 ```sh
@@ -65,7 +65,7 @@ with the complete context allocation present. They are not predictions of speed
 at a filled window. The tuned presets other than the explicitly restored XL passed executable coding and shell
 checks, a structured tool call, live prefix-cache reuse, and the measured
 10 coding tok/s floor. Runtime speed varies with prompt, output, app memory,
-and reclaimable weight-cache residency. See [the rollout report](ROLLOUT.md)
+and reclaimable weight-cache residency. See [the rollout report](../../docs/llm-trials/ROLLOUT_2026_11_07.md)
 for rejected settings and occupied-context evidence.
 
 ## Context and application headroom
@@ -181,91 +181,15 @@ Measurement reports: [tuning](../../docs/llm-trials/TUNING_2026_11_05.md), [occu
 [light occupancy with 100K allocated](../../docs/llm-trials/100K_LIGHT_TRIAL.md), and
 [CPU weight residency](../../docs/llm-trials/XL_RESIDENCY_TRIAL.md).
 
-Current rollout measurements and limits: [ROLLOUT.md](ROLLOUT.md).
+Current rollout measurements and limits: [the rollout report](../../docs/llm-trials/ROLLOUT_2026_11_07.md).
 
-## Coding/Linux MTP experiments
-
-`python3 "app/Local AI/mtp_sweep.py"` runs the configured targets serially and restores
-the original active profile in a `finally` block. It changes managed model
-services while testing. Results and the saved profile are under
-`/home/max/app/Local AI/mtp-sweep`; completed experiment files are reused on resume.
-Use `--profile legtop/flash-q4` to limit the target, `--depths 3,2,4,5,6,1`
-to set the screening order, and `--phase short`, `confidence`, or `occupied`
-to run a stage. The default runs all three stages across all configured models.
-
-The screen measures two repetitions of Python implementation/editing, Bash
-file selection, a structured tool call and a cached tool follow-up. Generated
-code runs in an isolated network namespace against read-only fixtures. Version
-2 permits one check-driven correction per generated artifact, preserves both
-answers and counts the correction's full latency in task time. The version 1
-reports used first-attempt validation. Current version 5 allows complete coding,
-editing and tool responses and explicitly asks the shell task to sort basenames. A failed correction, truncated answer
-or detected server error excludes a setting
-from the task-time ranking. Finalists are tested at 8K and up to 32K occupied
-context; these are not full-window capacity tests. Raw responses retain
-streaming time to first output, elapsed time, server timings/draft acceptance,
-and NVIDIA clock/power samples. These tasks are a focused regression workload,
-not a broad model-quality evaluation. The sweep records temporary depth/confidence overrides; qualified settings
-are promoted explicitly into the preset manifest.
-
-The preset queue stops a candidate after a code/edit generation falls below
-10 tok/s. An incomplete suite cannot qualify for the task-time ranking.
+## Flash-Next startup
 
 Flash-Next startup warms a complete prefill batch before checking reserves.
 Before Legion model loads, the launcher allows up to 60 seconds for existing
 automatic GPU runtime power management to idle the device. It retains the
 existing power policy and continues if another app keeps the GPU busy.
 
-### Preset tuning queue
+The MTP sweep and preset-tuning queue that produced the presets were removed on
+2026-11-29 (git history has them); their reports are in `docs/llm-trials/`.
 
-`python3 "app/Local AI/preset_tune_queue.py"` consumes JSON jobs from
-`/home/max/app/Local AI/preset-tuning/queue`, saving reports to `results` and
-moving completed jobs to `processed`. It restores the previous profile when
-the queue has been empty for 60 seconds. Jobs specify `label`, `mode`,
-`model`, `context` and `phase`: `allocation` checks startup/headroom,
-`screen` runs one task repetition, and other phases run two. `occupied`
-sets the initial repository-prefix size. Leave at least 4K tokens for two
-repetitions of the growing conversation.
-
-Private jobs can override placement, MTP depth/confidence, threads and
-draft-cache precision. `cpu_ffn_layers` permits explicit 27B feed-forward
-weights on CPU while retaining GPU attention. This is an experimental
-placement option, not an automatic fallback. Each job requires at least
-896 MiB VRAM and 3 GiB available RAM at startup (768 MiB Desktop / 256 MiB Legion VRAM for legtop). A standalone Flash capacity
-trial can use `capacity_trial: true` to investigate contexts beyond the
-provisional public ceiling, up to the model's native 256K limit. These
-experiments do not expose arbitrary contexts in the user-facing CLI.
-
-For standalone Legion jobs, `native_client: true` runs the benchmark on
-Legion itself and copies its report back, avoiding a desktop API tunnel.
-It uses an immutable source snapshot and stops the native test services
-after the job. Jobs remain serial across both machines.
-
-Loading/warm-up NVIDIA telemetry is streamed to each job's
-`startup-gpu.jsonl`. A failed run preserves server/worker log tails, checks
-CUDA availability, and halts the queue if the device is unavailable.
-It does not automatically reset or reboot a GPU. See the
-[PMU investigation](../../docs/llm-trials/LEGION_PMU_INVESTIGATION.md) and
-[Legion AC power policy](../../config/legion/README.md).
-
-Occupied suites use one append-only conversation with a stable tool schema.
-The earlier branching workload could evict the recurrent checkpoint needed
-to return to the shared prefix, causing full prompt reprocessing despite
-identical prefix text. Follow-ups now require at least 90% prefix reuse;
-a miss stops the suite immediately after that response. Cache validity,
-all output validators, and at least 10 tok/s on every code/edit response
-are required for a passing report. A passing short screen alone does not
-qualify a model/context at full occupancy. Production preset tuning belongs
-in the manifest's per-model/per-context `context_tuning` records only after
-the corresponding measurements have been reviewed.
-
-Combined Flash placements can move individual CPU down projections between
-hosts using `local_expert_down_layers` and `remote_expert_down_layers`.
-The layer must already have its down projection on CPU; its gate/up weights
-and attention stay on their assigned GPUs. This permits finer RAM balancing
-than relocating a complete expert layer.
-
-The Flash placement `layer_boundary` sets the attention/shared layer boundary
-(default 25). GPU expert ranges and CPU ownership follow the same boundary.
-Dense legtop presets can select a context-specific `tensor_split`. Both controls
-let placement searches account for the different GPU capacities.

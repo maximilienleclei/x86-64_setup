@@ -104,4 +104,4 @@ reduction support further testing on IQ4 and occupied contexts.
 
 Runtime fingerprints, actual remote configurations, per-case disk/page-fault
 counters, comparisons and memory snapshots are in
-[lossless-results.json](lossless-results.json).
+[lossless-results.json](stage-rpc-lossless-results.json).

@@ -57,7 +57,7 @@ def install_app_wrappers() -> None:
 
 def install_llm_wrapper() -> None:
     """Install the local LLM controller and profile manifest (driven by Pi's /llm and model picker; no shell command)."""
-    for filename in ("llm.py", "engine_setup.py", "profiles.json", "README.md", "ROLLOUT.md", "MEMORY_PROFILES.md", "flash_profiles.py",
+    for filename in ("llm.py", "engine_setup.py", "profiles.json", "README.md", "flash_profiles.py",
                      "flash_next_trial.py", "stage_rpc/build.py", "stage_rpc/ggml-stage-v1.patch",
                      "stage_rpc/smoke.cpp", "stage_rpc/stage_codec_smoke.cpp", "stage_rpc/vulkan_staging_smoke.cpp"):
         source = PROJECT_ROOT / "app" / "Local AI" / filename

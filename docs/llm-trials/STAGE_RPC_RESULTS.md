@@ -5,7 +5,7 @@ but these tests **did not establish a useful end-to-end speedup**. The standard
 trial was restored after this initial testing; the prototype remains opt-in.
 
 These results apply to the original layer placement. The later
-[hybrid placement experiment](../../../docs/llm-trials/HYBRID_PLACEMENT.md) tests larger host-local
+[hybrid placement experiment](HYBRID_PLACEMENT.md) tests larger host-local
 groups after moving attention/shared paths onto GPUs; its results are separate.
 
 Both the normal and prototype trials used Unsloth IQ4_XS, shared Q4_K_M MTP,
@@ -79,13 +79,13 @@ if its measured serialization cost justifies it.
 
 ## Evidence
 
-The compact [results.json](results.json) records timings, Ethernet counters,
+The compact [results.json](stage-rpc-results.json) records timings, Ethernet counters,
 stage counts and output hashes, including unchanged-baseline controls. It also
 identifies the pinned model/base and final source patch. Historical rows include
 incremental prototype builds. Full requests, outputs, logs, build receipts and
 raw reports remain in `/home/max/app/Local AI/flash-next` outside Git.
 
-The [README](README.md) gives build, tensor-check, comparison and restore commands.
+The [README](STAGE_RPC_PROTOTYPE.md) gives build, tensor-check, comparison and restore commands.
 The patch applies to a clean pinned source worktree. The recorded source matches
 the built experiment; CUDA kernels were reused from the original matching trial,
 while the core, RPC and CPU components were rebuilt.

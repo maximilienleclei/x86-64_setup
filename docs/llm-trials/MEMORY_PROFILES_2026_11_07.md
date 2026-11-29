@@ -55,7 +55,7 @@ Each model's largest listed context is its default.
 The model's **assigned** CPU weights can exceed currently resident pages when
 mmap/NVMe paging is active. Flash-Next therefore uses RAM and storage even
 when the available-RAM column looks large. For runtime values, use `llm status`.
-See [the rollout report](ROLLOUT.md) for speed qualification and headroom policies.
+See [the rollout report](ROLLOUT_2026_11_07.md) for speed qualification and headroom policies.
 
 Sources: the per-context `validation.report_path` and `occupied_validation`
 records in `profiles.json`, plus
