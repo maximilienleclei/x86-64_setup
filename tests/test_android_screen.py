@@ -66,9 +66,13 @@ class FakeAdb:
         raise AssertionError(command)
 
 
-def best(device, adb):
+def best(device, adb, open_hosts=()):
     status = {screen.TAILNET_STATUS: adb.tailnet_status()}
-    with mock.patch.object(screen, "run", adb), mock.patch.dict(os.environ, status):
+    with (
+        mock.patch.object(screen, "run", adb),
+        mock.patch.object(screen, "open_hosts", lambda: list(open_hosts)),
+        mock.patch.dict(os.environ, status),
+    ):
         return screen.best_serial(screen.DEVICES[device])
 
 
@@ -117,6 +121,21 @@ class AndroidScreenTests(unittest.TestCase):
             mdns=[("adb-3919-x", "_adb-tls-connect._tcp", "192.168.2.48:40000")],
         )
         self.assertEqual(best("pixel8", adb), serial)
+
+    def test_a_stale_mdns_address_is_passed_over_for_the_scanned_one(self):
+        # The Pixel moved to another address with a profile switch; mDNS
+        # still gives the old one.
+        adb = FakeAdb(
+            reachable={"192.168.2.26:5555": "Pixel_8", "192.168.2.47:5555": "SM_G960F"},
+            mdns=[("adb-3919", "_adb._tcp", "192.168.2.25:5555")],
+        )
+        serial = best("pixel8", adb, open_hosts=["192.168.2.26", "192.168.2.47"])
+        self.assertEqual(serial, "192.168.2.26:5555")
+
+    def test_other_devices_found_by_the_scan_are_disconnected(self):
+        adb = FakeAdb(reachable={"192.168.2.47:5555": "SM_G960F", "192.168.2.26:5555": "Pixel_8"})
+        self.assertEqual(best("pixel8", adb, open_hosts=["192.168.2.47", "192.168.2.26"]), "192.168.2.26:5555")
+        self.assertEqual(adb.disconnected, ["192.168.2.47:5555"])
 
     def test_not_found(self):
         self.assertIsNone(best("tv", FakeAdb()))
