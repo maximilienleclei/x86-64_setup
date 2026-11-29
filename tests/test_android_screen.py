@@ -143,6 +143,14 @@ class AdbServerTests(unittest.TestCase):
             )
             self.assertTrue(wants.is_symlink())
 
+    def test_server_replaces_a_stray_one_and_survives_kill_server(self):
+        with fake_build() as build:
+            services.setup_adb_server()
+
+            unit = build.read("/etc/systemd/user/x86-64-setup-adb-server.service")
+            self.assertIn("ExecStartPre=-/usr/bin/adb kill-server\n", unit)
+            self.assertIn("Restart=always\n", unit)
+
 
 if __name__ == "__main__":
     unittest.main()

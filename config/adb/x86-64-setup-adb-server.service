@@ -11,8 +11,13 @@ After=network-online.target
 
 [Service]
 Environment=HOME=%h/app/adb
+# `adb kill-server` ends this server with a clean exit, and the next adb
+# command would then start its own server, with another home and key, on
+# localhost:5037: this one would then crash on every start (port in use).
+# So it always comes back, and first ends any other server on its port.
+ExecStartPre=-/usr/bin/adb kill-server
 ExecStart=/usr/bin/adb server nodaemon
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 TemporaryFileSystem=%h:ro
