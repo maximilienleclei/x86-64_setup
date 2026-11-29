@@ -52,6 +52,7 @@ def n_setup_apps(
     services.setup_proton_drive(proton_drive_excluded or [])
     services.setup_forwarded_port()
     services.setup_adb_server()
+    services.setup_proton_pass_tray()
     services.setup_krdp_server(username, hostname)
     if hostname == "desktop":
         services.setup_jellyfin(username)

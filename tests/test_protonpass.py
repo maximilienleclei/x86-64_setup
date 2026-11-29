@@ -1,8 +1,10 @@
+import importlib
 import tomllib
 import unittest
 from pathlib import Path
 
 from config.apps import app_home_names, vendor_desktop_files
+from util.testing import fake_build
 
 
 class ProtonPassTests(unittest.TestCase):
@@ -49,6 +51,28 @@ class ProtonPassTests(unittest.TestCase):
 
     def test_proton_pass_home_is_created_with_other_persistent_app_homes(self) -> None:
         self.assertIn("Proton Pass", app_home_names())
+
+
+
+class StartInTrayTests(unittest.TestCase):
+    def test_login_starts_it_through_the_tray_helper(self) -> None:
+        entry = Path(__file__).parents[1] / "home_file/all/.config/autostart/protonpass.desktop"
+        self.assertIn("Exec=/usr/local/bin/x86-64-setup-proton-pass-tray\n", entry.read_text())
+
+    def test_the_helper_and_its_kwin_script_are_installed(self) -> None:
+        services = importlib.import_module("step.nb_setup_app_services")
+        with fake_build() as build:
+            services.setup_proton_pass_tray()
+
+            helper = build.path("/usr/local/bin/x86-64-setup-proton-pass-tray")
+            self.assertTrue(helper.stat().st_mode & 0o111)
+            text = helper.read_text()
+            self.assertIn("/usr/local/bin/x86-64-setup-proton-pass &", text)
+            # After Proton VPN: its session doesn't resume while the VPN connects
+            self.assertLess(text.index("vpn_connected && break"), text.index("x86-64-setup-proton-pass &"))
+            script = build.read("/usr/local/lib/x86-64-setup/proton_pass_to_tray.js")
+            self.assertIn('"proton-pass"', script)
+            self.assertIn("closeWindow()", script)
 
 
 if __name__ == "__main__":

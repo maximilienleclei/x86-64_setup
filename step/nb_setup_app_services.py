@@ -303,6 +303,20 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
             "Keywords=rdp;krdp;krdc;remote;desktop;screen;\n",
         )
 
+def setup_proton_pass_tray() -> None:
+    """Proton Pass starts at login once Proton VPN is connected, and in its tray
+    rather than with its window open (home_file's autostart entry runs
+    config/proton_pass/start_in_tray.sh)."""
+    copy_project_file(
+        "config/proton_pass/start_in_tray.sh",
+        build_path("/usr/local/bin/x86-64-setup-proton-pass-tray"),
+        mode=0o755,
+    )
+    copy_project_file(
+        "config/proton_pass/to_tray.js",
+        build_path("/usr/local/lib/x86-64-setup/proton_pass_to_tray.js"),
+    )
+
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(
