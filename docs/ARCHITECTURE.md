@@ -245,4 +245,8 @@ hand over a change that depends on those.
   without it the proxy never starts. **A lost device:** write a new secret,
   rebuild, set Jellyfin's Base URL to it, and enter the new address on every
   device. A daily user timer (`jellyfin_update.sh`) pulls the image and
-  restarts Jellyfin when it changed.
+  restarts Jellyfin when it changed. Jellyfin's users (its own settings, not
+  this repository): `max`, which the devices log in with, is not an
+  administrator and is locked after 5 failed logins; `admin` is the
+  administrator, refused from the internet (Jellyfin's *remote access* off), its
+  password in `secrets/jellyfin_admin_password`.
