@@ -23,7 +23,7 @@ class HeadscaleTests(unittest.TestCase):
             self.assertIn("listen_addr: 0.0.0.0:8443", config)
             self.assertIn("path: /etc/headscale/acl.hujson", config)
             policy = (root / "etc/headscale/acl.hujson").read_text()
-            self.assertIn('"src": ["tag:limited"]', policy)
+            self.assertNotIn("tag:limited", policy)  # Only the computers are on the tailnet
             self.assertIn("/run/credentials/x86-64-setup-headscale.service/cert", config)
             for name in ("x86-64-setup-headscale-ddns", "x86-64-setup-headscale-cert"):
                 self.assertEqual(
@@ -37,8 +37,8 @@ class HeadscaleTests(unittest.TestCase):
                 self.assertTrue((root / "etc/systemd/system" / link).is_symlink(), link)
             secret = root / "etc/x86-64-setup/porkbun_api.json"
             self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
-            sysctl = (root / "etc/sysctl.d/90-tailscale-exit-node.conf").read_text()
-            self.assertIn("net.ipv4.ip_forward = 1", sysctl)
+            # No exit node: the phones, tablet and TV are on Proton VPN
+            self.assertFalse((root / "etc/sysctl.d/90-tailscale-exit-node.conf").exists())
             hook = root / "etc/NetworkManager/dispatcher.d/90-headscale-return-route"
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
 

@@ -201,14 +201,12 @@ hand over a change that depends on those.
   lego) renews the Let's Encrypt certificate through Porkbun's DNS; the
   NetworkManager dispatcher `90-headscale-return-route` sends replies to
   internet clients back through the router instead of Proton VPN. The Porkbun
-  key is `secrets/porkbun_api.json`. The desktop is also the tailnet's exit
-  node (`90-tailscale-exit-node.conf`): the phones' traffic leaves through its
-  Proton VPN. Devices: `sudo headscale nodes list`; add one with
+  key is `secrets/porkbun_api.json`. Only the computers are on the tailnet
+  (the phones, tablet and TV are on Proton VPN and reach the desktop's
+  public ports). Devices: `sudo headscale nodes list`; add one with
   `sudo headscale auth register --auth-id … --user max`, then tag it
-  (`sudo headscale nodes tag -i <id> -t tag:trusted` or `tag:limited`):
-  `acl.hujson` lets limited devices (the Pixel's profiles) reach only the
-  desktop's Syncthing, Jellyfin, Clip Send and the exit node, and an
-  untagged device nothing.
+  (`sudo headscale nodes tag -i <id> -t tag:trusted`); `acl.hujson` lets an
+  untagged device reach nothing.
 - `config/media_ranking/` (desktop only, `setup_media_ranking_export()` in
   step n): a path unit watches Brave's `Bookmarks` file and publishes the
   `consume` folder to the public `media_ranking` repository (its checkout is

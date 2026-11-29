@@ -1,35 +1,14 @@
-// Who may reach what on the tailnet. Every device is tagged when it joins:
-//   sudo headscale nodes tag -i <id> -t tag:trusted   (desktop, legion, deck,
-//                                                      macbook, Pixel)
-//   sudo headscale nodes tag -i <id> -t tag:limited   (the Pixel's profiles,
-//                                                      phone-<ID>: Android
-//                                                      profiles share one
-//                                                      screen lock)
-// A device without a tag reaches nothing. The S9, S10, tablet and TV are not on
-// the tailnet: they are on Proton VPN and reach the desktop's public ports.
+// Who may reach what on the tailnet: only the computers (desktop, legion,
+// deck, macbook) are on it, each tagged when it joins:
+//   sudo headscale nodes tag -i <id> -t tag:trusted
+// A device without a tag reaches nothing. The phones, tablet and TV are not
+// on the tailnet: they are on Proton VPN and reach the desktop's public ports
+// (Clip Send, Syncthing, Jellyfin).
 {
   "tagOwners": {
     "tag:trusted": ["max@"],
-    "tag:limited": ["max@"],
-  },
-  "hosts": {
-    "desktop": "100.64.0.1/32",
   },
   "acls": [
-    // The trusted devices reach everything, as before Headscale.
     {"action": "accept", "src": ["tag:trusted"], "dst": ["*:*"]},
-    // The limited ones that still run Tailscale reach only what they use on
-    // the desktop, and the internet through it (exit node). No SSH, no other
-    // device: a lost or compromised one cannot get further.
-    {
-      "action": "accept",
-      "src": ["tag:limited"],
-      "dst": [
-        "desktop:22000",       // Syncthing (TCP and QUIC)
-        "desktop:8096",        // Jellyfin
-        "desktop:1765",        // Clip Send (the shared clipboard)
-        "autogroup:internet:*",
-      ],
-    },
   ],
 }
