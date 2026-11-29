@@ -50,6 +50,11 @@ class InstallTests(unittest.TestCase):
                 "ExecStart=/usr/local/bin/x86-64-setup-clipsend",
                 (root / "etc/systemd/user" / unit).read_text(),
             )
+            # wl-copy cannot make its directory in the read-only /tmp
+            self.assertIn(
+                "Environment=TMPDIR=%C/x86-64-setup-clipsend",
+                (root / "etc/systemd/user" / unit).read_text(),
+            )
             self.assertTrue(
                 (root / "etc/systemd/user/graphical-session.target.wants" / unit).is_symlink()
             )
@@ -87,6 +92,11 @@ class ClientInstallTests(unittest.TestCase):
             unit = "x86-64-setup-clipsend-client.service"
             self.assertIn(
                 "ExecStart=/usr/local/bin/x86-64-setup-clipsend client",
+                (root / "etc/systemd/user" / unit).read_text(),
+            )
+            # wl-copy cannot make its directory in the read-only /tmp
+            self.assertIn(
+                "Environment=TMPDIR=%C/x86-64-setup-clipsend",
                 (root / "etc/systemd/user" / unit).read_text(),
             )
             self.assertTrue((root / "etc/systemd/user/graphical-session.target.wants" / unit).is_symlink())

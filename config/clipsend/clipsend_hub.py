@@ -52,6 +52,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -323,10 +324,9 @@ class Clipboard:
         else:
             data = "".join(f"{i.path.as_uri()}\r\n" for i in clip.items).encode()
             self.written = digest("files", file_list(data.decode()))
-            subprocess.run(["wl-copy", "--type", "text/uri-list"], input=data, check=False)
+            _copy(["wl-copy", "--type", "text/uri-list"], data)
             return
-        with open(item.path, "rb") as stdin:
-            subprocess.run(command, stdin=stdin, check=False)
+        _copy(command, item.path.read_bytes())
 
     def read(self, origin: str, new_dir: Callable[[], tuple[int, Path]]) -> Clip | None:
         """The new copy as a clip (its files in new_dir()), or None: nothing
@@ -383,6 +383,16 @@ class Clipboard:
             except Exception as error:  # noqa: BLE001 (one bad copy: keep watching)
                 print(f"clipboard: {error!r}", flush=True)
         raise SystemExit("wl-paste --watch ended")
+
+
+def _copy(command: list[str], data: bytes) -> None:
+    """Run wl-copy; say why if it fails. Its errors go to a file, not a pipe:
+    the copy it leaves running would hold a pipe open, and the wait with it."""
+    with tempfile.TemporaryFile() as errors:
+        result = subprocess.run(command, input=data, stdout=subprocess.DEVNULL, stderr=errors, check=False)
+        if result.returncode:
+            errors.seek(0)
+            print(f"clipboard: wl-copy failed: {errors.read().decode(errors='replace').strip()}", flush=True)
 
 
 def as_png(path: Path) -> Path:

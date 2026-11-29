@@ -11,6 +11,9 @@ RestartSec=5
 # cache, reads home (copied files are sent from where they are) and talks to
 # the Wayland clipboard.
 CacheDirectory=x86-64-setup-clipsend
+# wl-copy keeps what it offers in a directory it makes under $TMPDIR, /tmp
+# by default, which is read-only here: without this, nothing arrives.
+Environment=TMPDIR=%C/x86-64-setup-clipsend
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
