@@ -349,16 +349,8 @@ def setup_clipsend(username: str) -> None:
     unit = "x86-64-setup-clipsend.service"
     copy_project_file(f"config/clipsend/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
-    # Headscale's node names, which decide whose device certificates the hub
-    # accepts (deleting a node revokes the device): listing them needs root.
-    copy_project_file(
-        "config/clipsend/clipsend_nodes.py",
-        build_path("/usr/local/bin/x86-64-setup-clipsend-nodes"),
-        mode=0o755,
-    )
-    for name in ("x86-64-setup-clipsend-nodes.service", "x86-64-setup-clipsend-nodes.timer"):
-        copy_project_file(f"config/clipsend/{name}", build_path(f"/etc/systemd/system/{name}"))
-    enable_unit(build_path("/etc/systemd/system"), "timers.target", "x86-64-setup-clipsend-nodes.timer")
+    # Whose certificates the hub accepts: ~/app/Clip Send/devices, kept by
+    # clipsend_device_cert.sh (deleting a line revokes the device).
     # The key shared with the app (git-ignored, synced by Proton Drive). The
     # hub runs as the user, hence the group.
     if CLIPBOARD_PUSH_KEY.is_file():
@@ -396,7 +388,7 @@ CLIPSEND_DEVICES = PROJECT_ROOT / "secrets/clipsend_devices"
 def setup_clipsend_client(username: str, hostname: HostName) -> None:
     """Clip Send on the other computers: their clipboard joins the desktop's
     hub (text, images, files), as the phones' do. Their certificate, named
-    after their Headscale node, comes from
+    after the host, comes from
     `config/clipsend/clipsend_device_cert.sh <host> secrets/clipsend_devices`.
     """
     copy_project_file(

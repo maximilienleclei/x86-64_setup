@@ -31,12 +31,11 @@ of a profile can reach it too. Hence:
 
 - HTTPS with the hub's own certificate, which the app pins.
 - Each device has its own client certificate (config/clipsend/
-  clipsend_device_cert.sh), named after its Headscale node, and a
-  connection without one is refused in the TLS handshake, before this code
-  sees it. A certificate is accepted only while a Headscale node of that name
-  exists (NODES, published by x86-64-setup-clipsend-nodes as root): deleting
-  a lost device's node revokes it here too. Headscale stays the one place to
-  revoke a device.
+  clipsend_device_cert.sh), named after the device, and a connection
+  without one is refused in the TLS handshake, before this code sees it. A
+  certificate is accepted only while its name is in DEVICES, one per line,
+  which clipsend_device_cert.sh adds it to: deleting a lost device's line
+  revokes it, from the next request on. No list, no one.
 - A device waits, posts and notifies only under its own name.
 - The token, derived from a key shared with the app, is checked too.
 """
@@ -69,7 +68,7 @@ CA_CERT = "/etc/x86-64-setup/clipsend_ca.crt"
 DEVICE_CERT = "/etc/x86-64-setup/clipsend_device.crt"
 DEVICE_KEY = "/etc/x86-64-setup/clipsend_device.key"
 CLIENT_HOSTS = ("100.64.0.1", "headscale.maximilien.leclei.net")
-NODES = "/run/x86-64-setup-clipsend/nodes"
+DEVICES = Path.home() / "app/Clip Send/devices"
 ADDRESS = ("0.0.0.0", 1765)
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "x86-64-setup-clipsend"
 MAX_BYTES = 1 << 30
@@ -138,13 +137,13 @@ def safe_name(name: str) -> str:
     return re.sub(r"[\x00-\x1f/\\]", "_", name)[:200] or "file"
 
 
-def current_nodes(path: str = NODES) -> set[str]:
-    """Headscale's node names; none (everyone refused) if unknown."""
+def current_devices(path: Path = DEVICES) -> set[str]:
+    """The devices still allowed; none (everyone refused) if unknown."""
     try:
-        with open(path) as file:
-            return {line.strip() for line in file if line.strip()}
+        lines = path.read_text().splitlines()
     except OSError:
         return set()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
 
 
 def certificate_name(certificate: dict | None) -> str | None:
@@ -429,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
         device = certificate_name(self.connection.getpeercert())
         if (
             device is not None
-            and device in current_nodes()
+            and device in current_devices()
             and (name is None or name == device)
             and hmac.compare_digest(self.headers.get("X-Clip-Token", ""), self.token)
         ):
@@ -524,7 +523,7 @@ class Client:
     """The other computers (`x86-64-setup-clipsend client`): their clipboard
     goes to the hub and back, like a phone's, without the log trick (a
     computer can watch its own clipboard). Over the tailnet, else the
-    internet, with this computer's certificate (CN: its Headscale node)."""
+    internet, with this computer's certificate (CN: its host name)."""
 
     def __init__(self, name: str, token_value: str, cache: Path) -> None:
         self.name = name

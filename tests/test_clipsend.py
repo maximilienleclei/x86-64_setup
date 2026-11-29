@@ -60,11 +60,8 @@ class InstallTests(unittest.TestCase):
                 "chown root:max /etc/x86-64-setup/clipboard_push.key", build.chroot_commands
             )
             self.assertEqual((root / "etc/x86-64-setup/clipsend_ca.crt").read_text(), "CA")
-            self.assertTrue(
-                (root / "etc/systemd/system/timers.target.wants/x86-64-setup-clipsend-nodes.timer").is_symlink()
-            )
-            nodes = root / "usr/local/bin/x86-64-setup-clipsend-nodes"
-            self.assertEqual(nodes.stat().st_mode & 0o777, 0o755)
+            # Who may connect is the hub's own list, not a root timer's
+            self.assertFalse((root / "usr/local/bin/x86-64-setup-clipsend-nodes").exists())
             tls_key = root / "etc/x86-64-setup/clipsend_tls.key"
             self.assertEqual(tls_key.read_text(), "KEY")
             self.assertEqual(tls_key.stat().st_mode & 0o777, 0o640)
@@ -186,27 +183,17 @@ class HubTests(unittest.TestCase):
 
 
 class AccessTests(unittest.TestCase):
-    def test_only_current_headscale_nodes(self) -> None:
+    def test_only_listed_devices(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            nodes = Path(directory) / "nodes"
-            self.assertEqual(hub_module.current_nodes(str(nodes)), set())  # fail closed
-            nodes.write_text("phone-26\ns9\n")
-            self.assertEqual(hub_module.current_nodes(str(nodes)), {"phone-26", "s9"})
+            devices = Path(directory) / "devices"
+            self.assertEqual(hub_module.current_devices(devices), set())  # fail closed
+            devices.write_text("# lost: s10\nphone-26\n\ns9 \n")
+            self.assertEqual(hub_module.current_devices(devices), {"phone-26", "s9"})
 
     def test_the_certificate_names_the_device(self) -> None:
         certificate = {"subject": ((("commonName", "s9"),),)}
         self.assertEqual(hub_module.certificate_name(certificate), "s9")
         self.assertIsNone(hub_module.certificate_name(None))
-
-    def test_node_names_from_headscale(self) -> None:
-        spec = importlib.util.spec_from_file_location(
-            "clipsend_nodes", PROJECT_ROOT / "config/clipsend/clipsend_nodes.py"
-        )
-        nodes = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(nodes)
-        listing = '[{"given_name": "s9"}, {"given_name": "phone-0"}]'
-        self.assertEqual(nodes.node_names(listing), ["phone-0", "s9"])
-        self.assertEqual(nodes.node_names("null"), [])
 
 
 class FileListTests(unittest.TestCase):

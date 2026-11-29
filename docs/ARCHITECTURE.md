@@ -206,7 +206,7 @@ hand over a change that depends on those.
   Proton VPN. Devices: `sudo headscale nodes list`; add one with
   `sudo headscale auth register --auth-id … --user max`, then tag it
   (`sudo headscale nodes tag -i <id> -t tag:trusted` or `tag:limited`):
-  `acl.hujson` lets limited devices (the phones, tablet, TV) reach only the
+  `acl.hujson` lets limited devices (the Pixel's profiles) reach only the
   desktop's Syncthing, Jellyfin, Clip Send and the exit node, and an
   untagged device nothing.
 - `config/media_ranking/` (desktop only, `setup_media_ranking_export()` in
@@ -221,8 +221,9 @@ hand over a change that depends on those.
   every computer and Android device (whose app is AArch64_setup's
   `clipsend/`). The desktop runs the hub (`setup_clipsend()` in step n),
   reachable from the internet on port 1765 behind per-device client
-  certificates that it accepts only while the device's Headscale node exists
-  (a root timer publishes the node names); the other computers run it as a
+  certificates that it accepts only while the device is listed in
+  `~/app/Clip Send/devices` (`clipsend_device_cert.sh` adds it; deleting its
+  line revokes it); the other computers run it as a
   client (`setup_clipsend_client()`), with their certificate from
   `secrets/clipsend_devices/<host>.*`. The module's docstring has the rest.
 - `config/jellyfin/` (desktop only): Jellyfin runs in rootless podman

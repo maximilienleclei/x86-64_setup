@@ -1,13 +1,12 @@
 // Who may reach what on the tailnet. Every device is tagged when it joins:
 //   sudo headscale nodes tag -i <id> -t tag:trusted   (desktop, legion, deck,
 //                                                      macbook, Pixel)
-//   sudo headscale nodes tag -i <id> -t tag:limited   (S9, S10, tablet, TV:
-//                                                      no screen lock / older
-//                                                      OS; the Pixel's
-//                                                      profiles, phone-<ID>)
-// A device without a tag reaches nothing. The S9, S10, tablet and TV no longer
-// run Tailscale (they are on Proton VPN and reach the desktop's public ports);
-// their nodes stay because Clip Send only accepts a device whose node exists.
+//   sudo headscale nodes tag -i <id> -t tag:limited   (the Pixel's profiles,
+//                                                      phone-<ID>: Android
+//                                                      profiles share one
+//                                                      screen lock)
+// A device without a tag reaches nothing. The S9, S10, tablet and TV are not on
+// the tailnet: they are on Proton VPN and reach the desktop's public ports.
 {
   "tagOwners": {
     "tag:trusted": ["max@"],
