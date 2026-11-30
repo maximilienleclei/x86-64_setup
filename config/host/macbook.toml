@@ -21,6 +21,10 @@ extra = [
     "forticlient-vpn", # FortiClient VPN-only client (AUR)
     "gtk2", # FortiClient's legacy GTK2 tray component
     "intel-media-driver", # Intel GPU hardware acceleration for video decode/encode
+    "vulkan-intel", # ANV Vulkan driver for the Iris Plus 640 (local AI runs on it)
+    "vulkan-headers", # llama.cpp Vulkan build (local AI)
+    "shaderc", # glslc for llama.cpp shaders
+    "spirv-headers", # llama.cpp v1.1+ Vulkan build needs its CMake package
     "applesmc-next-dkms", # Battery charge threshold support for Intel MacBooks
     "upower", # Desktop battery/power service
     "tlp", # Advanced power management

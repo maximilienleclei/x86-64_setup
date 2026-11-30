@@ -359,11 +359,16 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(deck[deck.index('--device')+1],'Vulkan0')
         self.assertEqual(deck[deck.index('--n-gpu-layers')+1],'99')
         mac=llm.server_command(llm.resolve_profile('macbook','3.5_4b-64k'))
-        self.assertEqual(mac[mac.index('--n-gpu-layers')+1],'0')
-        self.assertNotIn('--device',mac)
-        # The Deck drafts with its MTP head (a K Q8 / V Q4 cache fits 128K under its GPU limit); the MacBook's CPU is faster without.
+        # The MacBook runs on its Iris Plus 640 (Vulkan): faster than its 2 cores at both prefill and decode.
+        self.assertEqual(mac[mac.index('--n-gpu-layers')+1],'99')
+        self.assertEqual(mac[mac.index('--device')+1],'Vulkan0')
+        # The Deck drafts with its MTP head (with a 12 GiB GTT ceiling a Q8 cache fits 128K); the MacBook is faster without.
         self.assertEqual(deck[deck.index('--spec-type')+1],'draft-mtp')
-        self.assertEqual((deck[deck.index('--cache-type-k')+1],deck[deck.index('--cache-type-v')+1]),('q8_0','q4_0'))
+        self.assertEqual((deck[deck.index('--cache-type-k')+1],deck[deck.index('--cache-type-v')+1]),('q8_0','q8_0'))
+        # Its 27B has no MTP head: n-gram lookup is its only drafting (MTP plus n-gram broke the 9B's output there).
+        dense=llm.server_command(llm.resolve_profile('deck','3.8_27b-iq2xs-128k'))
+        self.assertEqual(dense[dense.index('--spec-type')+1],'ngram-mod')
+        self.assertNotIn('ngram',deck[deck.index('--spec-type')+1])
         self.assertNotIn('--spec-type',mac)
         for args in (deck,mac):
             self.assertNotIn('--chat-template-kwargs',args)
@@ -736,7 +741,7 @@ class ControllerTests(unittest.TestCase):
              patch.object(llm,'api',return_value={'status':'ok'}), patch.object(llm,'gpu_memory',return_value={}):
             root=Path(directory)
             (root/'server-process.json').write_text(json.dumps({'pid':1,'command':['llama-server']}))
-            (root/'server.log').write_bytes('tokens = ["<｜start▁'.encode()[:-1]+b'...\n')
+            (root/'server.log').write_bytes('tokens = ["<｜start▁'.encode()[:-1]+b'...\nload_tensors: offloaded 33/33 layers to GPU\n')
             self.assertEqual(llm.agent('ready',{})['health'],{'status':'ok'})
 
     def test_stop_does_not_touch_inactive_or_foreign_processes(self):

@@ -44,8 +44,9 @@ is optional. K is 1,024 tokens, shared by input and output.
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
 | legtop | `flash-q4` | 128K | 3 | Q8 | 9–12 once warm (the first answers after a start: 4–6) |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
-| deck | `3.5_9b` | 128K | 2 | K Q8 / V Q4 | –; 16.5 (8.2 with 64K) |
-| macbook | `3.5_4b` | 64K | – | Q8 | –; 3.2 with 4K |
+| deck | `3.5_9b` | 128K | 2 | Q8 | –; 16.8 (8.6 with 64K) |
+| deck | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 4.7 (edits 5.0) |
+| macbook | `3.5_4b` | 64K | – | Q8 | –; 3.6 with 4K (GPU) |
 
 Every model comes from unsloth. `3.8_27b` is Qwen3.8-27B (dense, `unsloth/Qwen3.8-27B-GGUF`):
 `iq3xxs`, `q3kxl`, `iq2xs`, `q2kxl` and `q6` are its UD-IQ3_XXS, UD-Q3_K_XL, UD-IQ2_XS,
@@ -68,8 +69,11 @@ and n-gram drafting".
 
 The Deck and the MacBook are slower by nature, and below the 10 tok/s floor of the
 others where noted; they passed the same coding, shell, tool-call and cache checks.
-On the MacBook, prefill is ~13 tok/s: a fresh Pi session's first message takes
-minutes, follow-ups reuse the cache. Measurements and rejected models (Inkling 2
+The MacBook runs on its Iris Plus 640 (Vulkan, Mesa's ANV): prefill ~15 tok/s against
+~9 on its two cores, so a fresh Pi session's first message still takes minutes; follow-ups
+reuse the cache. The Deck's GPU may borrow up to 12 GiB of RAM (`config/deck/ttm-gpu-memory.conf`;
+the kernel default is half of RAM), which fits the 9B's Q8 cache and the 27B at 128K; the
+27B (unsloth's UD-IQ2_XS, the 128K Legion file) is the smartest and slowest Deck option. Measurements and rejected models (Inkling 2
 Mini, Gemma 4 E4B, Spark-X2.6-4B): [the small-machine report](../../docs/llm-trials/SMALL_HOSTS_2026_11_29.md).
 
 Speeds are harmonic means of decode speed over short coding/edit conversations,
@@ -114,9 +118,9 @@ is 192K (a filled 256K fell below the RAM reserve).
   AMD high-performance power policy is set while it runs and restored after.
 - 27B: upstream llama.cpp `4ceb1719101f32637b841206c172f3f058ffc182`.
 - Deck and MacBook: upstream llama.cpp v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
-  pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on the
-  Deck, a CPU-only build on the MacBook. The Deck drafts with the MTP head of
-  unsloth's Qwen3.5 MTP builds; on the MacBook's CPU drafting was slower, so it doesn't.
+  pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on both.
+  The Deck drafts with the MTP head of unsloth's Qwen3.5 MTP builds; on the MacBook
+  drafting was slower, so it doesn't.
 - Files: Flash-Next GGUFs, download receipts and runtime under
   `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp/qwen3.8-27b`.
   Every file is pinned in `profiles.json` (Hugging Face revision, size and SHA-256) to

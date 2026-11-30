@@ -22,7 +22,7 @@
     "macbook": {
       "ssh": "macbook",
       "address": "macbook",
-      "backend": "cpu",
+      "backend": "vulkan",
       "llama_revision": "074f1f3f730c1d17f34645d62c1859c74bedbdd8",
       "unified_memory": true
     }
@@ -838,7 +838,8 @@
     "deck": {
       "contexts": {
         "QWEN35_9B_MTP": 131072,
-        "QWEN35_4B_MTP": 131072
+        "QWEN35_4B_MTP": 131072,
+        "UD_IQ2_XS": 131072
       },
       "context_presets": {
         "QWEN35_9B_MTP": [
@@ -846,51 +847,56 @@
         ],
         "QWEN35_4B_MTP": [
           131072
+        ],
+        "UD_IQ2_XS": [
+          131072
         ]
       },
       "context_tuning": {
         "QWEN35_9B_MTP": {
           "131072": {
-            "settings": {
-              "cache_k": "q8_0",
-              "cache_v": "q4_0",
-              "draft_cache": "q4_0"
-            },
+            "settings": {},
             "validation": {
-              "report": "deck-9b-mtp-128k-k8v4",
-              "report_path": "/home/max/app/Local AI/qualify/deck-9b-mtp-128k-k8v4.json",
+              "report": "deck-9b-128k-q8-gtt12",
+              "report_path": "/home/max/app/Local AI/qualify/deck-9b-128k-q8-gtt12.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
               "coding_tps": [
-                16.407804605802493,
-                16.44989915157927,
-                16.614369804826026,
-                16.645363846557196
+                16.785079069361704,
+                16.577206833809665,
+                16.98195883796298,
+                16.85659827159964
               ],
-              "mean_task_seconds": 47.08387661800407,
+              "mean_task_seconds": 48.24727625801461,
               "all_output_and_cache_checks_passed": true,
               "min_sampled_available_ram_mib": {
-                "deck": 5848.93359375
+                "deck": 4663.40625
               },
               "correction_count": 0,
+              "max_sampled_gtt_used_mib": {
+                "deck": 7840.6796875
+              },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
               "long_occupied_validation": {
-                "report": "deck-9b-mtp-128k-k8v4-occ64k",
-                "report_path": "/home/max/app/Local AI/qualify/deck-9b-mtp-128k-k8v4-occ64k.json",
+                "report": "deck-9b-128k-q8-gtt12-occ64k",
+                "report_path": "/home/max/app/Local AI/qualify/deck-9b-128k-q8-gtt12-occ64k.json",
                 "benchmark_version": 5,
                 "occupied_tokens": 65536,
                 "coding_tps": [
-                  8.174611125693477,
-                  8.12650483056909,
-                  8.207774729821763,
-                  8.314332335407313
+                  8.36751813136585,
+                  8.656005821795828,
+                  8.833601759148694,
+                  8.87739604404157
                 ],
-                "mean_task_seconds": 111.569624208998,
+                "mean_task_seconds": 99.1750655880096,
                 "all_output_and_cache_checks_passed": true,
                 "min_sampled_available_ram_mib": {
-                  "deck": 5808.55078125
+                  "deck": 4454.3203125
                 },
-                "correction_count": 0
+                "correction_count": 0,
+                "max_sampled_gtt_used_mib": {
+                  "deck": 8273.1640625
+                }
               }
             }
           }
@@ -919,6 +925,38 @@
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee."
             }
           }
+        },
+        "UD_IQ2_XS": {
+          "131072": {
+            "settings": {
+              "mtp_depth": 0,
+              "cache_k": "q4_0",
+              "cache_v": "q4_0",
+              "ngram": "ngram-mod"
+            },
+            "validation": {
+              "report": "deck-27b-iq2xs-128k-ngram",
+              "report_path": "/home/max/app/Local AI/qualify/deck-27b-iq2xs-128k-ngram.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 8192,
+              "coding_tps": [
+                4.675492195977931,
+                4.99141447000359,
+                7.128490795587264,
+                10.151946540574656
+              ],
+              "mean_task_seconds": 113.67068780549744,
+              "all_output_and_cache_checks_passed": true,
+              "min_sampled_available_ram_mib": {
+                "deck": 2786.37109375
+              },
+              "correction_count": 0,
+              "max_sampled_gtt_used_mib": {
+                "deck": 9656.8984375
+              },
+              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee."
+            }
+          }
         }
       },
       "reserve_ram_mib": 1536
@@ -937,24 +975,25 @@
           "65536": {
             "settings": {},
             "validation": {
-              "report": "3.5_4b-64k-ctx4096",
-              "report_path": "/home/max/app/Local AI/qualify/3.5_4b-64k-ctx4096.json",
+              "report": "mac-vk-4b-64k-default",
+              "report_path": "/home/max/app/Local AI/qualify/mac-vk-4b-64k-default.json",
               "benchmark_version": 5,
               "occupied_tokens": 4096,
               "coding_tps": [
-                3.3049595298738623,
-                3.239555606802479,
-                3.171307116275286,
-                3.066689987774248,
-                2.9982716137383516
+                3.681497039425038,
+                3.700386613007352,
+                3.650467080632629,
+                3.5705751774633825,
+                3.511179243593678
               ],
-              "mean_task_seconds": 396.9423943945021,
+              "mean_task_seconds": 281.76507984251657,
               "all_output_and_cache_checks_passed": true,
               "min_sampled_available_ram_mib": {
-                "macbook": 3500.9375
+                "macbook": 1109.41796875
               },
               "correction_count": 1,
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee."
+              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
+              "engine_note": "Measured with a desktop-built Vulkan engine of the same llama.cpp revision and the same Mesa 26.3.1 ANV driver; the MacBook builds its own at its next engine update."
             }
           }
         }
