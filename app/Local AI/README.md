@@ -36,7 +36,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | --- | --- | --- | --- | --- | --- |
 | desktop | `3.8_27b-iq3xxs` | 128K | 4 | Q4 | 76.1; 72.3 |
 | desktop | `3.8_27b-q3kxl` | 64K | 4 | Q4 | 63.0; 61.6 |
-| desktop | `flash-q2` | 128K | 6 | Q8 | 24.7; 22.5 |
+| desktop | `flash-q2` | 128K | 6 | Q8 | 11–19 once warm (the first answers after a start: 4–7) |
 | legion | `3.8_27b-iq2xs` | 128K | – | Q4 | 30.5; 28.5 |
 | legion | `3.8_27b-q2kxl` | 64K | – | Q4 | 28.4; 26.4 |
 | legion | `flash-iq1` | 128K | 3 | Q8 | 15.2; 14.7 |

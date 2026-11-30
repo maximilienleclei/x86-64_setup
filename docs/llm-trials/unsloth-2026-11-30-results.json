@@ -4156,6 +4156,521 @@
      5.6
     ]
    ]
+  },
+  {
+   "host": "desktop",
+   "label": "desktop-flash-q2-128k-g7-confirm",
+   "preset": "flash-q2-128k",
+   "model_file": "Q2_0",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": 7,
+     "cpu_expert_down_layers": [],
+     "local_expert_down_layers": [],
+     "remote_expert_down_layers": []
+    },
+    "mtp_depth": 6,
+    "draft_cache": "q8_0",
+    "microbatch": 32,
+    "batch": 512,
+    "threads": 12
+   },
+   "occupied_tokens": 0,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 124.07567355849824,
+   "coding_tps": [
+    4.015764929328962,
+    10.981419730653595,
+    7.287897839128508,
+    12.732828623071914
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26814.33203125,
+   "min_free_vram_mib": 1442.37109375,
+   "cases": [
+    [
+     "code",
+     true,
+     "stop",
+     4.0,
+     3.6,
+     65.4
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     11.0,
+     11.8,
+     39.1
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     12.0,
+     18.7,
+     8.1
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     6.1,
+     9.9,
+     35.4
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     5.4,
+     6.7,
+     8.3
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     7.3,
+     21.2,
+     25.2
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     12.7,
+     12.7,
+     33.9
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     12.6,
+     24.1,
+     6.8
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     9.8,
+     16.6,
+     21.2
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     9.6,
+     11.8,
+     4.7
+    ]
+   ]
+  },
+  {
+   "host": "desktop",
+   "label": "desktop-flash-q2-128k-g7",
+   "preset": "flash-q2-128k",
+   "model_file": "Q2_0",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": 7,
+     "cpu_expert_down_layers": [],
+     "local_expert_down_layers": [],
+     "remote_expert_down_layers": []
+    },
+    "mtp_depth": 6,
+    "draft_cache": "q8_0",
+    "microbatch": 32,
+    "batch": 512,
+    "threads": 12
+   },
+   "occupied_tokens": 8192,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 64.89783321000141,
+   "coding_tps": [
+    7.104920500582018,
+    18.83488473731906,
+    18.649014526734636,
+    15.111377883549613
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26774.53515625,
+   "min_free_vram_mib": 1440.9453125,
+   "cases": [
+    [
+     "occupied_prefill",
+     true,
+     "stop",
+     0.9,
+     30.6,
+     278.8
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     7.1,
+     6.5,
+     36.4
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     18.8,
+     17.6,
+     23.8
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     20.0,
+     25.3,
+     4.3
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     17.2,
+     18.5,
+     3.1
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     8.1,
+     12.4,
+     4.6
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     18.6,
+     21.2,
+     13.0
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     15.1,
+     28.3,
+     27.6
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     10.6,
+     13.8,
+     7.9
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     12.2,
+     13.5,
+     4.4
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     21.0,
+     11.2,
+     4.6
+    ]
+   ]
+  },
+  {
+   "host": "desktop",
+   "label": "desktop-flash-q2-128k-g8d1",
+   "preset": "flash-q2-128k",
+   "model_file": "Q2_0",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": 8,
+     "cpu_expert_down_layers": [
+      40
+     ],
+     "local_expert_down_layers": [],
+     "remote_expert_down_layers": []
+    },
+    "mtp_depth": 6,
+    "draft_cache": "q8_0",
+    "microbatch": 32,
+    "batch": 512,
+    "threads": 12
+   },
+   "occupied_tokens": 8192,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 135.32435145550335,
+   "coding_tps": [
+    2.183050327277482,
+    8.185268239672839,
+    7.8018970138661565,
+    6.4900048131230745
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26912.796875,
+   "min_free_vram_mib": 931.00390625,
+   "cases": [
+    [
+     "occupied_prefill",
+     true,
+     "stop",
+     0.2,
+     21.8,
+     393.6
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     2.2,
+     3.9,
+     91.3
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     8.2,
+     8.0,
+     51.6
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     8.3,
+     12.8,
+     9.0
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     9.1,
+     14.1,
+     5.0
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     9.2,
+     11.0,
+     5.0
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     7.8,
+     18.0,
+     24.4
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     6.5,
+     7.5,
+     63.8
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     10.2,
+     13.0,
+     8.2
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     7.7,
+     13.8,
+     5.6
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     7.3,
+     13.5,
+     6.8
+    ]
+   ]
+  },
+  {
+   "host": "desktop",
+   "label": "recheck-desktop-flash-q2-128k",
+   "preset": "flash-q2-128k",
+   "model_file": "Q2_0",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": 8,
+     "cpu_expert_down_layers": [],
+     "local_expert_down_layers": [],
+     "remote_expert_down_layers": []
+    },
+    "mtp_depth": 6,
+    "draft_cache": "q8_0",
+    "microbatch": 32,
+    "batch": 512,
+    "threads": 12
+   },
+   "occupied_tokens": 0,
+   "passed": false,
+   "error": "RuntimeError('desktop: insufficient free VRAM (705 MiB free after pending GPU allocations; 705 MiB raw free, 0 MiB unresident, 896 MiB required). Choose a smaller context preset or model; no automatic fallback was applied.')",
+   "mean_task_seconds": null,
+   "coding_tps": [],
+   "correction_count": 0,
+   "min_available_ram_mib": null,
+   "min_free_vram_mib": null,
+   "cases": []
+  },
+  {
+   "host": "desktop",
+   "label": "recheck-legtop-flash-iq4-192k",
+   "preset": "flash-iq4-192k",
+   "model_file": "IQ4_XS",
+   "context": 196608,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": [
+      5,
+      5
+     ],
+     "cpu_expert_down_layers": [
+      29
+     ],
+     "local_expert_layers": [
+      46,
+      47
+     ]
+    },
+    "mtp_depth": 6,
+    "mtp_p_min": 0.1,
+    "draft_cache": "q8_0",
+    "microbatch": 64,
+    "batch": 512,
+    "threads": 8
+   },
+   "occupied_tokens": 0,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 93.7601101279979,
+   "coding_tps": [
+    3.420457905652706,
+    14.094557598574623,
+    23.43721735738296,
+    23.40664644044964
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26763.96875,
+   "min_free_vram_mib": 2895.81640625,
+   "cases": [
+    [
+     "code",
+     true,
+     "stop",
+     3.4,
+     2.7,
+     80.5
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     14.1,
+     26.0,
+     34.4
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     14.0,
+     24.7,
+     7.4
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     16.7,
+     21.2,
+     16.2
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     10.9,
+     17.1,
+     3.4
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     23.4,
+     35.1,
+     9.2
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     23.4,
+     42.2,
+     21.3
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     23.4,
+     36.6,
+     4.7
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     21.9,
+     44.3,
+     8.2
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     19.2,
+     22.5,
+     2.5
+    ]
+   ]
   }
  ]
 }

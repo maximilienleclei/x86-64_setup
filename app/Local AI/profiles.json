@@ -123,7 +123,7 @@
           "131072": {
             "settings": {
               "placement": {
-                "gpu_expert_layers": 8,
+                "gpu_expert_layers": 7,
                 "cpu_expert_down_layers": [],
                 "local_expert_down_layers": [],
                 "remote_expert_down_layers": []
@@ -137,53 +137,46 @@
               "batch": 512
             },
             "validation": {
-              "report": "v5-desktop-flash-q2-128k-confirm-03f5ad4f4e10",
-              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/desktop-advanced/results/v5-desktop-flash-q2-128k-confirm-03f5ad4f4e10.json",
+              "report": "desktop-flash-q2-128k-g7-confirm",
+              "report_path": "/home/max/app/Local AI/qualify/desktop-flash-q2-128k-g7-confirm.json",
               "benchmark_version": 5,
               "occupied_tokens": 0,
               "coding_tps": [
-                18.550385711073634,
-                26.352893427912505,
-                28.098882418812142,
-                28.938700250002512
+                4.015764929328962,
+                10.981419730653595,
+                7.287897839128508,
+                12.732828623071914
               ],
-              "mean_task_seconds": 42.36001964251045,
+              "mean_task_seconds": 124.07567355849824,
               "all_output_and_cache_checks_passed": true,
               "min_sampled_available_ram_mib": {
-                "desktop": 28148.87109375
-              },
-              "post_benchmark_free_vram_mib": {
-                "desktop": 1006.9453125
-              },
-              "post_benchmark_available_ram_mib": {
-                "desktop": 28120.57421875
+                "desktop": 26814.33203125
               },
               "correction_count": 0,
+              "min_sampled_free_vram_mib": {
+                "desktop": 1442.37109375
+              },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "reserve_vram_mib": 896,
-              "reserve_vram_mib_by_host": {},
-              "reserve_ram_mib": 3072,
               "occupied_validation": {
-                "report": "v5-desktop-flash-q2-128k-occupied-check-7c75da8918ed",
-                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/desktop-advanced/results/v5-desktop-flash-q2-128k-occupied-check-7c75da8918ed.json",
+                "report": "desktop-flash-q2-128k-g7",
+                "report_path": "/home/max/app/Local AI/qualify/desktop-flash-q2-128k-g7.json",
                 "benchmark_version": 5,
-                "occupied_tokens": 2048,
+                "occupied_tokens": 8192,
                 "coding_tps": [
-                  20.23394580107686,
-                  25.374651790573836
+                  7.104920500582018,
+                  18.83488473731906,
+                  18.649014526734636,
+                  15.111377883549613
                 ],
-                "mean_task_seconds": 38.91807447292376,
+                "mean_task_seconds": 64.89783321000141,
                 "all_output_and_cache_checks_passed": true,
                 "min_sampled_available_ram_mib": {
-                  "desktop": 28084.83984375
+                  "desktop": 26774.53515625
                 },
-                "post_benchmark_free_vram_mib": {
-                  "desktop": 1006.6171875
-                },
-                "post_benchmark_available_ram_mib": {
-                  "desktop": 28084.90625
-                },
-                "correction_count": 0
+                "correction_count": 0,
+                "min_sampled_free_vram_mib": {
+                  "desktop": 1440.9453125
+                }
               }
             }
           }
