@@ -13,6 +13,7 @@ import sys
 import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -445,6 +446,38 @@ class PollTest(unittest.TestCase):
 
         with mock.patch.object(tray.urllib.request, "urlopen", urlopen):
             tray.ProtonDriveTrayIndicator.poll_status(indicator)
+
+    def test_syncing_turns_the_badge_until_it_is_done(self):
+        tray.GLib.reset_mock()
+        tray.GLib.timeout_add.return_value = 42
+        ind = self.poll(status(state="syncing"))
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-syncing-0", "Checking for changes…")
+        tray.GLib.timeout_add.assert_called_once()
+        interval, step = tray.GLib.timeout_add.call_args.args
+        self.assertEqual(interval, tray.SYNCING_FRAME_MS)
+
+        # Each tick shows the next frame, round and round
+        for n in range(1, tray.SYNCING_FRAMES + 1):
+            self.assertTrue(step())
+            ind.indicator.set_icon_full.assert_called_with(
+                f"protondrive-tray-syncing-{n % tray.SYNCING_FRAMES}", "Checking for changes…")
+
+        # Still syncing: the same animation goes on (no second timer), with the new line
+        self.poll_again(ind, status(state="syncing", activeTransfers=[{"direction": "upload", "relPath": "a.txt"}]))
+        tray.GLib.timeout_add.assert_called_once()
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-syncing-0", "Uploading a.txt")
+        step()
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-syncing-1", "Uploading a.txt")
+
+        # Done: the timer goes and the idle icon stays
+        self.poll_again(ind, status())
+        tray.GLib.source_remove.assert_called_once_with(42)
+        ind.indicator.set_icon_full.assert_called_with("protondrive-tray-idle", "Up to date")
+
+    def test_every_syncing_frame_is_shipped(self):
+        assets = Path(__file__).resolve().parents[2] / "assets/app-icon/tray"
+        for n in range(tray.SYNCING_FRAMES):
+            self.assertTrue((assets / f"protondrive-tray-syncing-{n}.png").is_file(), n)
 
     def test_up_to_date_with_storage_and_no_problems(self):
         gb = 1024 ** 3

@@ -29,6 +29,10 @@ except (ValueError, ImportError):
         sys.exit(0)
 
 DAEMON_URL = os.environ.get("PROTON_DRIVE_DAEMON_URL", "http://127.0.0.1:49152")
+# While syncing, the badge's arrow turns: protondrive-tray-syncing-<n>.png, made by scripts/tray_syncing_frames.py
+SYNCING_ICON = "protondrive-tray-syncing"
+SYNCING_FRAMES = 12
+SYNCING_FRAME_MS = 125  # A turn in 1.5 s
 
 # #98: the drive itself is what people open most
 OPEN_DRIVE_LABEL = "Open Proton Drive"
@@ -587,7 +591,7 @@ class ProtonDriveTrayIndicator:
 
             text, icon = status_line(data)
             self.status_item.set_label(text)
-            self.indicator.set_icon_full(icon, text)
+            self._show_icon(icon, text)
 
             storage = storage_line(data.get("account") or {})
             self.storage_item.set_label(storage or "")
@@ -608,11 +612,30 @@ class ProtonDriveTrayIndicator:
             if self.missed_polls < UNREACHABLE_AFTER:
                 return True  # What it showed stays until several in a row are missed
             offline = "Can't reach Proton Drive's background service"
-            self.indicator.set_icon_full("protondrive-tray-error", offline)
+            self._show_icon("protondrive-tray-error", offline)
             self.status_item.set_label(offline)
             self.storage_item.set_visible(False)
             self.problems_item.set_visible(False)
             self._show_holds(None, None)
+        return True
+
+    def _show_icon(self, icon, text):
+        """The icon, turning while it is the syncing one (until another is shown)."""
+        self.icon_text = text
+        if icon == SYNCING_ICON:
+            if getattr(self, "syncing_timer", None) is None:
+                self.syncing_frame = 0
+                self.syncing_timer = GLib.timeout_add(SYNCING_FRAME_MS, self._next_syncing_frame)
+            self.indicator.set_icon_full(f"{SYNCING_ICON}-{self.syncing_frame}", text)
+            return
+        if getattr(self, "syncing_timer", None) is not None:
+            GLib.source_remove(self.syncing_timer)
+            self.syncing_timer = None
+        self.indicator.set_icon_full(icon, text)
+
+    def _next_syncing_frame(self) -> bool:
+        self.syncing_frame = (self.syncing_frame + 1) % SYNCING_FRAMES
+        self.indicator.set_icon_full(f"{SYNCING_ICON}-{self.syncing_frame}", self.icon_text)
         return True
 
     def on_files_missing_delete(self, _widget):
