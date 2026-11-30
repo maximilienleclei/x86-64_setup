@@ -222,7 +222,7 @@ class BootstrapTests(unittest.TestCase):
     def test_launch_recreates_home_and_lists_every_preset_without_a_running_server(self):
         import shutil
         presets=[{'name':'3.8_27b-iq3xs-112k','mode':'desktop','model':'3.8_27b-iq3xs','context':114688,'mtp':4,'tps':74.3},
-                 {'name':'flash-iq1-50k','mode':'legion','model':'flash-iq1','context':51200,'mtp':3,'tps':None}]
+                 {'name':'flash-iq1-64k','mode':'legion','model':'flash-iq1','context':65536,'mtp':3,'tps':None}]
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
             root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
             shutil.copy2(SOURCE/'models.json',root/'config/models.json')
@@ -238,13 +238,13 @@ class BootstrapTests(unittest.TestCase):
             request.assert_not_called()
             self.assertTrue((root/'home').is_dir())
             models=json.loads((root/'config/models.json').read_text())['providers']['local']['models']
-            self.assertEqual([m['id'] for m in models],['3.8_27b-iq3xs-112k','flash-iq1-50k'])
+            self.assertEqual([m['id'] for m in models],['3.8_27b-iq3xs-112k','flash-iq1-64k'])
             self.assertEqual(models[0]['contextWindow'],114688)
             self.assertEqual(models[0]['maxTokens'],8192)
             self.assertIn('~74 tok/s',models[0]['name'])
             self.assertNotIn('tok/s',models[1]['name'])
             overrides=json.loads((root/'config/settings.json').read_text())['compaction']['modelOverrides']
-            self.assertEqual(set(overrides),{'local/3.8_27b-iq3xs-112k','local/flash-iq1-50k'})
+            self.assertEqual(set(overrides),{'local/3.8_27b-iq3xs-112k','local/flash-iq1-64k'})
             # Pi starts on Opus; a local preset given with --model starts on the local provider.
             self.assertEqual(default[default.index('PI_SELECTED_MODEL')+1],'claude-opus-5-5')
             self.assertEqual(default[default.index('PI_SELECTED_PROVIDER')+1],'anthropic')

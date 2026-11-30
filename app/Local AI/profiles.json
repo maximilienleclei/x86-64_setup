@@ -89,8 +89,7 @@
         "IQ3_XS": 114688,
         "IQ3_S": 98304,
         "IQ4_XS": 57344,
-        "FLASH_NEXT": 262144,
-        "FLASH_IQ2": 51200
+        "FLASH_NEXT": 262144
       },
       "context_presets": {
         "IQ3_XS": [
@@ -107,9 +106,6 @@
           262144,
           196608,
           131072
-        ],
-        "FLASH_IQ2": [
-          51200
         ]
       },
       "context_tuning": {
@@ -567,81 +563,6 @@
               }
             }
           }
-        },
-        "FLASH_IQ2": {
-          "51200": {
-            "settings": {
-              "placement": {
-                "gpu_expert_layers": 8,
-                "cpu_expert_down_layers": [],
-                "local_expert_down_layers": [],
-                "remote_expert_down_layers": []
-              },
-              "mtp_depth": 4,
-              "threads": 12,
-              "threads_batch": 12,
-              "rpc_threads": 16,
-              "draft_cache": "q8_0",
-              "microbatch": 128,
-              "batch": 512
-            },
-            "validation": {
-              "report": "v5-desktop-flash-iq2-50k-confirm-b495d3c00547",
-              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/desktop-flash/results/v5-desktop-flash-iq2-50k-confirm-b495d3c00547.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                10.53306796599954,
-                20.47345802289677,
-                18.488838945585236,
-                18.125404732048846
-              ],
-              "mean_task_seconds": 68.32456102539436,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "desktop": 28123.88671875
-              },
-              "post_benchmark_free_vram_mib": {
-                "desktop": 1409.92578125
-              },
-              "post_benchmark_available_ram_mib": {
-                "desktop": 28208.6953125
-              },
-              "correction_count": 0,
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "reserve_vram_mib": 896,
-              "reserve_vram_mib_by_host": {},
-              "reserve_ram_mib": 3072,
-              "occupied_validation": {
-                "report": "v5-desktop-flash-iq2-50k-occupied-check-177cb297fba6",
-                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/desktop-flash/results/v5-desktop-flash-iq2-50k-occupied-check-177cb297fba6.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 2048,
-                "coding_tps": [
-                  10.271281084316266,
-                  17.05254285109397
-                ],
-                "mean_task_seconds": 70.14433732599718,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "desktop": 28102.12109375
-                },
-                "post_benchmark_free_vram_mib": {
-                  "desktop": 1399.9140625
-                },
-                "post_benchmark_available_ram_mib": {
-                  "desktop": 28097.63671875
-                },
-                "correction_count": 0
-              }
-            }
-          }
-        }
-      },
-      "flash_options": {
-        "FLASH_IQ2": {
-          "quant": "IQ2_XS",
-          "gpu_expert_layers": 8
         }
       },
       "flash_next": {
@@ -667,13 +588,11 @@
           24576
         ],
         "IQ3_S": [
-          16384,
-          12288
+          16384
         ],
         "FLASH_IQ1": [
           98304,
-          65536,
-          51200
+          65536
         ]
       },
       "context_tuning": {
@@ -1034,213 +953,9 @@
                 "correction_count": 0
               }
             }
-          },
-          "12288": {
-            "settings": {
-              "mtp_depth": 8,
-              "mtp_p_min": 0.3,
-              "threads": 16,
-              "threads_batch": 16,
-              "cpu_ffn_layers": [
-                50,
-                51,
-                52,
-                53,
-                54,
-                55,
-                56,
-                57,
-                58,
-                59,
-                60,
-                61,
-                62,
-                63
-              ]
-            },
-            "validation": {
-              "report": "v5-legion-27b-iq3s-12k-confirm-435c97f50411",
-              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-advanced/results/v5-legion-27b-iq3s-12k-confirm-435c97f50411.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                39.17801329893664,
-                54.04531529696962,
-                42.451017806469274,
-                53.995047916212805
-              ],
-              "mean_task_seconds": 17.61545580949678,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "legion": 25517.12890625
-              },
-              "post_benchmark_free_vram_mib": {
-                "legion": 983.0
-              },
-              "post_benchmark_available_ram_mib": {
-                "legion": 25540.52734375
-              },
-              "correction_count": 0,
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "reserve_vram_mib": 896,
-              "reserve_vram_mib_by_host": {},
-              "reserve_ram_mib": 3072,
-              "occupied_validation": {
-                "report": "v5-legion-27b-iq3s-12k-occupied-check-88cd81c2cbc6",
-                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-advanced/results/v5-legion-27b-iq3s-12k-occupied-check-88cd81c2cbc6.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 4096,
-                "coding_tps": [
-                  39.61566708212328,
-                  54.39647684898745
-                ],
-                "mean_task_seconds": 16.70260738500656,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "legion": 25443.69140625
-                },
-                "post_benchmark_free_vram_mib": {
-                  "legion": 975.0
-                },
-                "post_benchmark_available_ram_mib": {
-                  "legion": 25462.43359375
-                },
-                "correction_count": 0
-              }
-            }
           }
         },
         "FLASH_IQ1": {
-          "65536": {
-            "settings": {
-              "placement": {
-                "gpu_expert_layers": 5,
-                "cpu_expert_down_layers": []
-              },
-              "mtp_depth": 2,
-              "threads": 8,
-              "threads_batch": 8,
-              "rpc_threads": 16,
-              "draft_cache": "q8_0",
-              "microbatch": 32,
-              "batch": 512
-            },
-            "validation": {
-              "report": "v5-legion-flash-iq1-64k-joint-confirm-d6d5202674f8",
-              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-joint/results/v5-legion-flash-iq1-64k-joint-confirm-d6d5202674f8.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                14.45944938995101,
-                16.798988781082752,
-                14.418372928908866,
-                14.03967888833748
-              ],
-              "mean_task_seconds": 74.68970514001558,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "legion": 25423.68359375
-              },
-              "post_benchmark_free_vram_mib": {
-                "legion": 941.0
-              },
-              "post_benchmark_available_ram_mib": {
-                "legion": 25399.84375
-              },
-              "correction_count": 0,
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "reserve_vram_mib": 896,
-              "reserve_vram_mib_by_host": {},
-              "reserve_ram_mib": 3072,
-              "occupied_validation": {
-                "report": "v5-legion-flash-iq1-64k-joint-occupied-check-94fb229c43ea",
-                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-joint/results/v5-legion-flash-iq1-64k-joint-occupied-check-94fb229c43ea.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 2048,
-                "coding_tps": [
-                  12.240868273034764,
-                  18.143493964075883
-                ],
-                "mean_task_seconds": 48.942195170980995,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "legion": 25382.55859375
-                },
-                "post_benchmark_free_vram_mib": {
-                  "legion": 941.0
-                },
-                "post_benchmark_available_ram_mib": {
-                  "legion": 25359.4453125
-                },
-                "correction_count": 0
-              }
-            }
-          },
-          "51200": {
-            "settings": {
-              "placement": {
-                "gpu_expert_layers": 5,
-                "cpu_expert_down_layers": []
-              },
-              "mtp_depth": 3,
-              "threads": 8,
-              "threads_batch": 8,
-              "rpc_threads": 16,
-              "draft_cache": "q8_0",
-              "microbatch": 32,
-              "batch": 512
-            },
-            "validation": {
-              "report": "v5-legion-flash-iq1-50k-joint-confirm-ee9bfcfd2d6d",
-              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-joint/results/v5-legion-flash-iq1-50k-joint-confirm-ee9bfcfd2d6d.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                15.81047498777587,
-                21.042988760811326,
-                19.107661994121464,
-                19.46269035814706
-              ],
-              "mean_task_seconds": 61.7783860234922,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "legion": 25392.58203125
-              },
-              "post_benchmark_free_vram_mib": {
-                "legion": 1103.0
-              },
-              "post_benchmark_available_ram_mib": {
-                "legion": 25401.80859375
-              },
-              "correction_count": 0,
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "reserve_vram_mib": 896,
-              "reserve_vram_mib_by_host": {},
-              "reserve_ram_mib": 3072,
-              "occupied_validation": {
-                "report": "v5-legion-flash-iq1-50k-joint-occupied-check-28c41323d2cc",
-                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-joint/results/v5-legion-flash-iq1-50k-joint-occupied-check-28c41323d2cc.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 2048,
-                "coding_tps": [
-                  11.604896135435684,
-                  14.487787554366655
-                ],
-                "mean_task_seconds": 60.30020905401034,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "legion": 25222.6484375
-                },
-                "post_benchmark_free_vram_mib": {
-                  "legion": 1103.0
-                },
-                "post_benchmark_available_ram_mib": {
-                  "legion": 25363.96875
-                },
-                "correction_count": 0
-              }
-            }
-          },
           "98304": {
             "settings": {
               "placement": {
@@ -1303,6 +1018,71 @@
                 },
                 "post_benchmark_available_ram_mib": {
                   "legion": 25323.10546875
+                },
+                "correction_count": 0
+              }
+            }
+          },
+          "65536": {
+            "settings": {
+              "placement": {
+                "gpu_expert_layers": 5,
+                "cpu_expert_down_layers": []
+              },
+              "mtp_depth": 2,
+              "threads": 8,
+              "threads_batch": 8,
+              "rpc_threads": 16,
+              "draft_cache": "q8_0",
+              "microbatch": 32,
+              "batch": 512
+            },
+            "validation": {
+              "report": "v5-legion-flash-iq1-64k-joint-confirm-d6d5202674f8",
+              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-joint/results/v5-legion-flash-iq1-64k-joint-confirm-d6d5202674f8.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 0,
+              "coding_tps": [
+                14.45944938995101,
+                16.798988781082752,
+                14.418372928908866,
+                14.03967888833748
+              ],
+              "mean_task_seconds": 74.68970514001558,
+              "all_output_and_cache_checks_passed": true,
+              "min_sampled_available_ram_mib": {
+                "legion": 25423.68359375
+              },
+              "post_benchmark_free_vram_mib": {
+                "legion": 941.0
+              },
+              "post_benchmark_available_ram_mib": {
+                "legion": 25399.84375
+              },
+              "correction_count": 0,
+              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
+              "reserve_vram_mib": 896,
+              "reserve_vram_mib_by_host": {},
+              "reserve_ram_mib": 3072,
+              "occupied_validation": {
+                "report": "v5-legion-flash-iq1-64k-joint-occupied-check-94fb229c43ea",
+                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/collected-legion-joint/results/v5-legion-flash-iq1-64k-joint-occupied-check-94fb229c43ea.json",
+                "benchmark_version": 5,
+                "occupied_tokens": 2048,
+                "coding_tps": [
+                  12.240868273034764,
+                  18.143493964075883
+                ],
+                "mean_task_seconds": 48.942195170980995,
+                "all_output_and_cache_checks_passed": true,
+                "min_sampled_available_ram_mib": {
+                  "legion": 25382.55859375
+                },
+                "post_benchmark_free_vram_mib": {
+                  "legion": 941.0
+                },
+                "post_benchmark_available_ram_mib": {
+                  "legion": 25359.4453125
                 },
                 "correction_count": 0
               }

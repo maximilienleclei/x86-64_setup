@@ -431,7 +431,7 @@ class ProfileTests(unittest.TestCase):
     def test_cli_accepts_only_context_presets(self):
         self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','flash-iq4')), (196608,))
         self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','3.8_27b-q6')), (94208,))
-        self.assertEqual(llm.context_presets(llm.resolve_profile('legion','3.8_27b-iq3s')), (16384,12288))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legion','3.8_27b-iq3s')), (16384,))
         for arguments in (['--context','128k'],['--context','50%'],['--context','4096'],['--cut-ctx','10k']):
             result=subprocess.run(['python3',str(MODULE),'start','legtop',*arguments,'--dry-run'],capture_output=True,text=True)
             self.assertEqual(result.returncode,2,result.stdout+result.stderr)

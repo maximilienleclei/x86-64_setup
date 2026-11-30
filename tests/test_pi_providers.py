@@ -134,7 +134,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.running='';self.llm_calls=[];self.start_exit=0
         async def fake_llm(*arguments,sink=None):
             self.llm_calls.append(arguments)
-            if arguments[0]=='profiles':return 0,json.dumps([{'name':'3.8_27b-iq3xs-112k'},{'name':'flash-iq1-50k'}])
+            if arguments[0]=='profiles':return 0,json.dumps([{'name':'3.8_27b-iq3xs-112k'},{'name':'flash-iq1-64k'}])
             if arguments[0]=='current':return 0,self.running
             if arguments[0]=='start' and '--dry-run' not in arguments:
                 if sink:await sink('Loading')
@@ -209,16 +209,16 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.client.post('/v1/chat/completions',json=body,headers=headers)).status,200)
         self.assertEqual(self.started(),['3.8_27b-iq3xs-112k'])
         self.assertEqual(self.calls[0]['body']['model'],'qwen-desktop-legion')
-        body['model']='flash-iq1-50k'
+        body['model']='flash-iq1-64k'
         await self.client.post('/v1/chat/completions',json=body,headers=headers)
-        self.assertEqual(self.started(),['3.8_27b-iq3xs-112k','flash-iq1-50k'])
+        self.assertEqual(self.started(),['3.8_27b-iq3xs-112k','flash-iq1-64k'])
 
     async def test_streaming_switch_failure_is_reported_in_stream(self):
         self.start_exit=1
-        response=await self.client.post('/v1/chat/completions',json={'model':'flash-iq1-50k','stream':True,'messages':[]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'flash-iq1-64k','stream':True,'messages':[]},headers={'Authorization':'Bearer '+self.local})
         text=await response.text()
         self.assertIn('out of memory',text);self.assertEqual(self.calls,[])
-        response=await self.client.post('/v1/chat/completions',json={'model':'flash-iq1-50k','messages':[]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'flash-iq1-64k','messages':[]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,502)
         self.assertEqual(self.calls,[])
 
@@ -230,11 +230,11 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.started(),[])
 
     async def test_model_selection_start_needs_a_session_and_streams_progress(self):
-        self.assertEqual((await self.client.post('/llm/start',json={'preset':'flash-iq1-50k'})).status,401)
+        self.assertEqual((await self.client.post('/llm/start',json={'preset':'flash-iq1-64k'})).status,401)
         headers={'Authorization':'Bearer '+self.local}
-        text=await (await self.client.post('/llm/start',json={'preset':'flash-iq1-50k'},headers=headers)).text()
-        self.assertIn('Loading',text);self.assertIn('Ready: flash-iq1-50k',text)
-        self.assertEqual(self.running,'flash-iq1-50k')
+        text=await (await self.client.post('/llm/start',json={'preset':'flash-iq1-64k'},headers=headers)).text()
+        self.assertIn('Loading',text);self.assertIn('Ready: flash-iq1-64k',text)
+        self.assertEqual(self.running,'flash-iq1-64k')
         self.start_exit=1
         text=await (await self.client.post('/llm/start',json={'preset':'3.8_27b-iq3xs-112k'},headers=headers)).text()
         self.assertIn('FAILED',text)

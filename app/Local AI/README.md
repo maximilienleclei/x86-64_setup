@@ -38,11 +38,10 @@ is optional. K is 1,024 tokens, shared by input and output.
 | desktop | `3.8_27b-iq3s` | 96K | 2 | 69.1 |
 | desktop | `3.8_27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
 | desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
-| desktop | `flash-iq2` | 50K | 4 | 15.8 |
 | legion | `3.8_27b-iq3xxs` | 40K, 30K | 2, 2 | 39.5, 48.8 |
 | legion | `3.8_27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
-| legion | `3.8_27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
-| legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
+| legion | `3.8_27b-iq3s` | 16K | 8 | 44.1 |
+| legion | `flash-iq1` | 96K, 64K | 3, 2 | 14.8, 14.9 |
 | legtop | `3.8_27b-q6` | 92K | 4 | 49.6 |
 | legtop | `flash-iq4` | 192K | 6 | 25.3 |
 | legtop | `flash-q4` | 100K | 3 | 13.8 at 100K occupied; 17.1 warm at 4K |
@@ -51,7 +50,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | macbook | `3.5_4b` | 16K | – | 4.5; 3.0–3.7 with 4K occupied |
 
 `3.8_27b` is Qwen3.8-27B (dense); `flash` is Qwen3.8-Flash-Next (MoE). Quantizations:
-`flash-q2` Q2_0, `flash-iq2` IQ2_XS, `flash-iq1` IQ1_S, `flash-iq4` IQ4_XS,
+`flash-q2` Q2_0, `flash-iq1` IQ1_S, `flash-iq4` IQ4_XS,
 `flash-q4` Q4_K_XL. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B (dense, Q4_K_M).
 
 The Deck and the MacBook are slower by nature, and below the 10 tok/s floor of the
