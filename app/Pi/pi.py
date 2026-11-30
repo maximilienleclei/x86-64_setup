@@ -65,7 +65,7 @@ def preset_entry(preset):
     speed = f' | ~{preset["tps"]:.0f} tok/s' if preset.get('tps') else ''
     context = preset['context']
     return {'id': preset['name'],
-            'name': f'{preset["mode"]} {preset["model"]} | {context // 1024}K | MTP{preset["mtp"]}{speed}',
+            'name': f'{preset["model"]} | {context // 1024}K | MTP{preset["mtp"]}{speed}',
             'reasoning': True, 'input': ['text'], 'contextWindow': context, 'maxTokens': min(8192, context // 4),
             'cost': {'input': 0, 'output': 0, 'cacheRead': 0, 'cacheWrite': 0},
             'compat': {'supportsDeveloperRole': False}}

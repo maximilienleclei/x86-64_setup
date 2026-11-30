@@ -5,18 +5,12 @@
     "desktop": {
       "ssh": "desktop",
       "address": "10.42.0.1",
-      "backend": "vulkan",
-      "peers": [
-        "legion"
-      ]
+      "backend": "vulkan"
     },
     "legion": {
       "ssh": "legion",
       "address": "10.42.0.2",
-      "backend": "cuda",
-      "peers": [
-        "desktop"
-      ]
+      "backend": "cuda"
     },
     "deck": {
       "ssh": "deck",

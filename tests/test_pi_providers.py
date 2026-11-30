@@ -134,7 +134,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.running='';self.llm_calls=[];self.start_exit=0
         async def fake_llm(*arguments,sink=None):
             self.llm_calls.append(arguments)
-            if arguments[0]=='profiles':return 0,json.dumps([{'name':'desktop-27b-iq3xs-84k'},{'name':'legion-flash-iq1-50k'}])
+            if arguments[0]=='profiles':return 0,json.dumps([{'name':'27b-iq3xs-84k'},{'name':'flash-iq1-50k'}])
             if arguments[0]=='current':return 0,self.running
             if arguments[0]=='start' and '--dry-run' not in arguments:
                 if sink:await sink('Loading')
@@ -168,7 +168,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.session_patch.stop();self.directory.cleanup()
 
     async def test_local_cache_enabled_and_usage_forwarded(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[{'role':'user','content':[{'type':'text','text':'hello'}]}]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'27b-iq3xs-84k','messages':[{'role':'user','content':[{'type':'text','text':'hello'}]}]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,200)
         self.assertTrue(self.calls[0]['body']['cache_prompt'])
         self.assertEqual(self.calls[0]['body']['messages'][0]['content'],'hello')
@@ -195,7 +195,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             approve.assert_not_awaited()
 
     async def test_explicit_cold_control_and_stream_usage(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'27b-iq3xs-84k','messages':[],'cache_prompt':False,'stream':True},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(await response.read(),self.payload)
         self.assertFalse(self.calls[0]['body']['cache_prompt'])
         self.assertTrue(self.calls[0]['body']['stream_options']['include_usage'])
@@ -203,22 +203,22 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
     def started(self):return [c[1] for c in self.llm_calls if c[0]=='start']
 
     async def test_first_message_loads_the_selected_preset_once(self):
-        body={'model':'desktop-27b-iq3xs-84k','messages':[{'role':'user','content':'hi'}]}
+        body={'model':'27b-iq3xs-84k','messages':[{'role':'user','content':'hi'}]}
         headers={'Authorization':'Bearer '+self.local}
         for _ in range(2):
             self.assertEqual((await self.client.post('/v1/chat/completions',json=body,headers=headers)).status,200)
-        self.assertEqual(self.started(),['desktop-27b-iq3xs-84k'])
+        self.assertEqual(self.started(),['27b-iq3xs-84k'])
         self.assertEqual(self.calls[0]['body']['model'],'qwen-desktop-legion')
-        body['model']='legion-flash-iq1-50k'
+        body['model']='flash-iq1-50k'
         await self.client.post('/v1/chat/completions',json=body,headers=headers)
-        self.assertEqual(self.started(),['desktop-27b-iq3xs-84k','legion-flash-iq1-50k'])
+        self.assertEqual(self.started(),['27b-iq3xs-84k','flash-iq1-50k'])
 
     async def test_streaming_switch_failure_is_reported_in_stream(self):
         self.start_exit=1
-        response=await self.client.post('/v1/chat/completions',json={'model':'legion-flash-iq1-50k','stream':True,'messages':[]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'flash-iq1-50k','stream':True,'messages':[]},headers={'Authorization':'Bearer '+self.local})
         text=await response.text()
         self.assertIn('out of memory',text);self.assertEqual(self.calls,[])
-        response=await self.client.post('/v1/chat/completions',json={'model':'legion-flash-iq1-50k','messages':[]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'flash-iq1-50k','messages':[]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,502)
         self.assertEqual(self.calls,[])
 
@@ -230,13 +230,13 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.started(),[])
 
     async def test_model_selection_start_needs_a_session_and_streams_progress(self):
-        self.assertEqual((await self.client.post('/llm/start',json={'preset':'legion-flash-iq1-50k'})).status,401)
+        self.assertEqual((await self.client.post('/llm/start',json={'preset':'flash-iq1-50k'})).status,401)
         headers={'Authorization':'Bearer '+self.local}
-        text=await (await self.client.post('/llm/start',json={'preset':'legion-flash-iq1-50k'},headers=headers)).text()
-        self.assertIn('Loading',text);self.assertIn('Ready: legion-flash-iq1-50k',text)
-        self.assertEqual(self.running,'legion-flash-iq1-50k')
+        text=await (await self.client.post('/llm/start',json={'preset':'flash-iq1-50k'},headers=headers)).text()
+        self.assertIn('Loading',text);self.assertIn('Ready: flash-iq1-50k',text)
+        self.assertEqual(self.running,'flash-iq1-50k')
         self.start_exit=1
-        text=await (await self.client.post('/llm/start',json={'preset':'desktop-27b-iq3xs-84k'},headers=headers)).text()
+        text=await (await self.client.post('/llm/start',json={'preset':'27b-iq3xs-84k'},headers=headers)).text()
         self.assertIn('FAILED',text)
         self.assertEqual((await self.client.post('/llm/stop',json={},headers=headers)).status,404)
 
@@ -297,9 +297,9 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.calls),1)
 
     async def test_unknown_session_and_local_images_rejected(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k'})
+        response=await self.client.post('/v1/chat/completions',json={'model':'27b-iq3xs-84k'})
         self.assertEqual(response.status,401)
-        response=await self.client.post('/v1/chat/completions',json={'model':'desktop-27b-iq3xs-84k','messages':[{'role':'user','content':[{'type':'image_url','image_url':{'url':'fixture'}}]}]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'27b-iq3xs-84k','messages':[{'role':'user','content':[{'type':'image_url','image_url':{'url':'fixture'}}]}]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,400)
         self.assertEqual(self.calls,[])
 

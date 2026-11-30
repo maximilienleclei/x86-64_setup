@@ -41,10 +41,27 @@ def mode_hosts(mode):
     return {'desktop', 'legion'} if mode == 'legtop' else {mode}
 
 
+def legion_cable():
+    """Whether the desktop's direct Ethernet link to Legion is up: the interface holding the
+    desktop's link address has carrier."""
+    address = MANIFEST['hosts']['desktop']['address']
+    try:
+        interfaces = json.loads(subprocess.run(['ip', '-j', '-4', 'addr', 'show'], capture_output=True,
+                                               text=True, check=True, timeout=5).stdout)
+        for interface in interfaces:
+            if any(entry.get('local') == address for entry in interface.get('addr_info', [])):
+                return Path(f'/sys/class/net/{interface["ifname"]}/carrier').read_text().strip() == '1'
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def visible_modes(host):
-    """Targets a host can start: its own and its peers' (desktop and Legion share the cable)."""
-    reachable = {host, *MANIFEST['hosts'][host].get('peers', [])}
-    return [mode for mode in MANIFEST['profiles'] if mode_hosts(mode) <= reachable]
+    """The one target a host offers: the desktop runs both machines while the cable to Legion
+    is plugged and alone otherwise; every other host runs its own presets."""
+    if host == 'desktop':
+        return ['legtop' if legion_cable() else 'desktop']
+    return [host]
 
 
 def model_choice(profile):
@@ -68,12 +85,12 @@ def context_label(size):
 
 
 def named_presets(mode):
-    return {f'{mode}-{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key,size)
+    return {f'{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key,size)
             for key,sizes in MANIFEST['profiles'][mode]['context_presets'].items() for size in sizes}
 
 
 def preset_label(profile):
-    return f'{profile["mode"]}-{model_label(profile)}-{context_label(profile["context"]).lower()}'
+    return f'{model_label(profile)}-{context_label(profile["context"]).lower()}'
 
 
 def named_preset_choice(mode, name):
@@ -81,18 +98,19 @@ def named_preset_choice(mode, name):
         return None
     name=name.lower()
     for label,choice in named_presets(mode).items():
-        short=label[len(mode)+1:]
-        if name in (label,label[:-1],short,short[:-1]):
+        if name in (label,label[:-1]):
             return choice
     return None
 
 
 def start_profile(preset):
-    preset=preset.lower()
-    mode=preset.partition('-')[0]
-    if mode in MANIFEST['profiles'] and named_preset_choice(mode,preset):
-        return resolve_profile(mode,preset)
-    raise argparse.ArgumentTypeError('Unknown preset. Run llm.py profiles for choices; e.g. desktop-27b-iq3xs-112k.')
+    """A preset of the target this host offers now (see visible_modes)."""
+    modes=visible_modes(local_host())
+    for mode in modes:
+        if named_preset_choice(mode,preset):
+            return resolve_profile(mode,preset)
+    example=next(iter(named_presets(modes[0])))
+    raise argparse.ArgumentTypeError(f'Unknown preset on this machine. Run llm.py profiles for choices; e.g. {example}.')
 
 
 def measured_speed_summary(validation):
@@ -1075,7 +1093,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required full preset, e.g. desktop-27b-iq3xs-84k. Run llm.py profiles for choices.')
+    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required preset, e.g. 27b-iq3xs-84k. Run llm.py profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     listing = commands.add_parser('profiles', help='List available model/context presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')

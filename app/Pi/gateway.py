@@ -6,7 +6,7 @@ from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
 from provider_config import read_key,session_provider
 R=Path(os.environ.get('PI_HOME','/home/max/app/Pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock(); cloud_approved=set()
-LLM=os.environ.get('PI_LLM','/usr/local/lib/x86-64-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}; catalogue=None
+LLM=os.environ.get('PI_LLM','/usr/local/lib/x86-64-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}
 
 def authorise(req,cloud=False):
  token=req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')
@@ -113,12 +113,10 @@ async def llm_run(*arguments,sink=None):
   if sink:await sink(line)
  return await p.wait(),'\n'.join(lines)
 async def presets():
- global catalogue
- if catalogue is None:
-  code,out=await llm_run('profiles','--json')
-  if code:raise web.HTTPServiceUnavailable(text='Cannot list local presets: '+out[-500:])
-  catalogue={x['name'] for x in json.loads(out)}
- return catalogue
+ # Not cached: the desktop's list changes when the cable to Legion is plugged or unplugged.
+ code,out=await llm_run('profiles','--json')
+ if code:raise web.HTTPServiceUnavailable(text='Cannot list local presets: '+out[-500:])
+ return {x['name'] for x in json.loads(out)}
 async def current():
  code,out=await llm_run('current');return out.strip() if code==0 else ''
 class SwitchFailed(Exception):pass

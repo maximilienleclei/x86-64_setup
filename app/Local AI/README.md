@@ -2,9 +2,10 @@
 
 Local models run on desktop (AMD GPU, Vulkan), on Legion (NVIDIA GPU, CUDA), on
 both joined by a direct Ethernet cable (the `legtop` target), and on their own on
-the Deck (APU, Vulkan) and the MacBook (CPU only). Each machine lists only the
-presets it can start: desktop and Legion see each other's and legtop's, the Deck
-and the MacBook only their own. You use them through
+the Deck (APU, Vulkan) and the MacBook (CPU only). Each machine offers one target:
+the desktop offers legtop while the cable to Legion is plugged (the interface
+holding its link address has carrier) and its own presets otherwise; Legion, the
+Deck and the MacBook offer only their own. You use them through
 Pi: selecting a preset in `/model` loads it, and closing the last Pi session stops
 it ([Pi's README](../Pi/README.md)). The OpenAI-compatible API is always at
 `http://127.0.0.1:8080/v1`.
@@ -18,15 +19,15 @@ run it directly (or `python3 "app/Local AI/llm.py"` from the checkout):
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
 python3 $LLM profiles                          # every preset, fastest first per machine
 python3 $LLM status                            # processes and GPU headroom on both hosts
-python3 $LLM start desktop-27b-iq3xs-84k --dry-run   # resolved settings, starts nothing
-python3 $LLM start desktop-27b-iq3xs-84k       # what Pi's /model does
+python3 $LLM start 27b-iq3xs-84k --dry-run    # resolved settings, starts nothing
+python3 $LLM start 27b-iq3xs-84k              # what Pi's /model does
 python3 $LLM stop
 python3 $LLM update                           # rebuild the pinned engine
 ```
 
 ## Presets
 
-A preset name (`<target>-<model>-<context>k`) fixes the machine, model, quantization,
+A preset name (`<model>-<context>k`, the machine's current target implied) fixes the machine, model, quantization,
 context, MTP depth and tensor placement together; it is the only way to choose any
 of them. There is no default preset. Names are case insensitive and the `k` suffix
 is optional. K is 1,024 tokens, shared by input and output.

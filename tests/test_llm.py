@@ -17,6 +17,28 @@ spec = importlib.util.spec_from_file_location('llm', MODULE)
 llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(llm)
 
+# The machine, and for the desktop the cable to Legion, that offers each target.
+TARGETS = {'desktop':('desktop',False), 'legtop':('desktop',True), 'legion':('legion',False),
+           'deck':('deck',False), 'macbook':('macbook',False)}
+
+
+@contextlib.contextmanager
+def on_host(host, cable=False):
+    with patch.object(llm,'local_host',return_value=host), patch.object(llm,'legion_cable',return_value=cable):
+        yield
+
+
+def run_cli(*arguments, target='desktop'):
+    """llm.py's command line, in process, on the machine that offers target."""
+    out,err=io.StringIO(),io.StringIO()
+    with on_host(*TARGETS[target]), patch.object(llm.sys,'argv',['llm',*arguments]), \
+         contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            llm.main();code=0
+        except SystemExit as exit:
+            code=exit.code or 0
+    return code,out.getvalue(),err.getvalue()
+
 
 def standalone_flash_fixture(host):
     """Exercise CUDA command construction even when no Legion Flash preset qualifies."""
@@ -97,47 +119,36 @@ class ProfileTests(unittest.TestCase):
 
     def test_profiles_displays_context_specific_mtp_depth(self):
         tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}},'196608':{'settings':{'mtp_depth':3}}}}
-        output=io.StringIO()
-        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning), \
-             patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
-            llm.main()
-        self.assertRegex(output.getvalue(),r'flash-iq4-64k\s+6')
+        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
+            _,text,_=run_cli('profiles',target='legtop')
+        self.assertRegex(text,r'flash-iq4-64k\s+6')
 
     def test_profiles_displays_each_contexts_speed_without_raw_token_counts(self):
         tuning={'IQ3_XS':{'114688':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
                           '86016':{'validation':{'benchmark_version':5,'coding_tps':[20,40]}}}}
-        output=io.StringIO()
-        with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning), \
-             patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
-            llm.main()
-        text=output.getvalue()
-        self.assertRegex(text,r'~13\s+desktop-27b-iq3xs-112k\s+2')
-        self.assertRegex(text,r'~27\s+desktop-27b-iq3xs-84k\s+2')
-        self.assertRegex(text,r'\?\s+desktop-27b-iq3xs-56k\s+2')
+        with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning):
+            _,text,_=run_cli('profiles',target='desktop')
+        self.assertRegex(text,r'~13\s+27b-iq3xs-112k\s+2')
+        self.assertRegex(text,r'~27\s+27b-iq3xs-84k\s+2')
+        self.assertRegex(text,r'\?\s+27b-iq3xs-56k\s+2')
         self.assertLess(text.index('27b-iq3xs-84k'),text.index('~13'))
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
 
-    def test_profiles_sorts_each_machine_by_speed_with_aligned_columns(self):
-        output=io.StringIO()
-        with patch.object(llm.sys,'argv',['llm','profiles']),contextlib.redirect_stdout(output):
-            llm.main()
-        sections={}
-        for line in output.getvalue().splitlines():
-            if line.startswith('  ') and line.split()[0]!='tok/s':
-                mode=line.split()[1].partition('-')[0]
-                sections.setdefault(mode,[]).append(line)
-        self.assertEqual(set(sections),{'desktop','legion','legtop'})
-        self.assertEqual(output.getvalue().count('  tok/s name'),1)
-        for mode,lines in sections.items():
-            expected=[]
-            for name,(model,size) in llm.named_presets(mode).items():
-                validation=llm.MANIFEST['profiles'][mode]['context_tuning'][model][str(size)].get('validation',{})
-                expected.append((name,llm.measured_speed_summary(validation)[0]))
-            expected.sort(key=lambda row:-row[1])
-            actual=[line.split()[1] for line in lines]
-            self.assertEqual(actual,[name for name,speed in expected],mode)
-            self.assertEqual(len({line.index(name) for line,name in zip(lines,actual)}),1,mode)
+    def test_profiles_sorts_by_speed_with_aligned_columns(self):
+        for mode in TARGETS:
+            with self.subTest(mode=mode):
+                _,text,_=run_cli('profiles',target=mode)
+                lines=[line for line in text.splitlines() if line.startswith('  ') and line.split()[0]!='tok/s']
+                self.assertEqual(text.count('  tok/s name'),1)
+                expected=[]
+                for name,(model,size) in llm.named_presets(mode).items():
+                    validation=llm.MANIFEST['profiles'][mode]['context_tuning'][model][str(size)].get('validation',{})
+                    expected.append((name,llm.measured_speed_summary(validation)[0]))
+                expected.sort(key=lambda row:-row[1])
+                actual=[line.split()[1] for line in lines]
+                self.assertEqual(actual,[name for name,speed in expected])
+                self.assertEqual(len({line.index(name) for line,name in zip(lines,actual)}),1)
         self.assertEqual(llm.measured_speed_summary({})[0],-llm.math.inf)
         self.assertEqual(llm.measured_speed_summary({'restoration_smoke':{
             'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}})[0],15.46)
@@ -331,30 +342,43 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('--model-draft',args)
 
     def test_standalone_small_hosts_run_alone_without_mtp(self):
-        deck=llm.server_command(llm.resolve_profile('deck','deck-qwen-9b-64k'))
+        deck=llm.server_command(llm.resolve_profile('deck','qwen-9b-64k'))
         self.assertEqual(deck[deck.index('--device')+1],'Vulkan0')
         self.assertEqual(deck[deck.index('--n-gpu-layers')+1],'99')
-        mac=llm.server_command(llm.resolve_profile('macbook','macbook-qwen-4b-16k'))
+        mac=llm.server_command(llm.resolve_profile('macbook','qwen-4b-16k'))
         self.assertEqual(mac[mac.index('--n-gpu-layers')+1],'0')
         self.assertNotIn('--device',mac)
         for args in (deck,mac):
             self.assertNotIn('--spec-type',args)
             self.assertNotIn('--chat-template-kwargs',args)
             self.assertNotIn('--rpc',args)
-        self.assertEqual(llm.resolve_profile('deck','deck-qwen-9b-64k')['server_host'],'deck')
-        dense=llm.server_command(llm.resolve_profile('desktop','desktop-27b-iq3xs-84k'))
+        self.assertEqual(llm.resolve_profile('deck','qwen-9b-64k')['server_host'],'deck')
+        dense=llm.server_command(llm.resolve_profile('desktop','27b-iq3xs-84k'))
         self.assertIn('--spec-type',dense);self.assertIn('--chat-template-kwargs',dense)
         # The 27B keeps its template setting whichever repository its file comes from.
-        unsloth=llm.server_command(llm.resolve_profile('legtop','legtop-27b-q6-46k'))
+        unsloth=llm.server_command(llm.resolve_profile('legtop','27b-q6-46k'))
         self.assertIn('--chat-template-kwargs',unsloth)
 
-    def test_each_host_lists_only_the_presets_it_can_start(self):
-        self.assertEqual(set(llm.visible_modes('desktop')),{'desktop','legion','legtop'})
-        self.assertEqual(set(llm.visible_modes('legion')),{'desktop','legion','legtop'})
-        self.assertEqual(llm.visible_modes('deck'),['deck'])
-        self.assertEqual(llm.visible_modes('macbook'),['macbook'])
-        with patch.object(llm,'local_host',return_value='deck'):
-            self.assertEqual({row['mode'] for rows in llm.profile_groups() for row in rows},{'deck'})
+    def test_each_host_lists_only_its_own_presets(self):
+        for mode,(host,cable) in TARGETS.items():
+            with self.subTest(mode=mode), on_host(host,cable):
+                self.assertEqual(llm.visible_modes(host),[mode])
+                self.assertEqual({row['mode'] for rows in llm.profile_groups() for row in rows},{mode})
+                self.assertEqual({row['name'] for rows in llm.profile_groups() for row in rows},set(llm.named_presets(mode)))
+        # Legion never offers the dual-machine presets, cable or not.
+        with on_host('legion',True):self.assertEqual(llm.visible_modes('legion'),['legion'])
+
+    def test_legion_cable_is_the_carrier_of_the_link_address(self):
+        from types import SimpleNamespace
+        addresses=json.dumps([{'ifname':'wlan0','addr_info':[{'local':'192.168.2.12'}]},
+                              {'ifname':'enp16s0','addr_info':[{'local':llm.MANIFEST['hosts']['desktop']['address']}]}])
+        for carrier,plugged in (('1\n',True),('0\n',False)):
+            with self.subTest(carrier=carrier), patch.object(llm.subprocess,'run',return_value=SimpleNamespace(stdout=addresses)), \
+                 patch.object(llm.Path,'read_text',lambda path,*a,**k:carrier if str(path)=='/sys/class/net/enp16s0/carrier' else ''):
+                self.assertEqual(llm.legion_cable(),plugged)
+        # Unplugged, NetworkManager drops the address: no interface holds it.
+        with patch.object(llm.subprocess,'run',return_value=SimpleNamespace(stdout='[{"ifname":"wlan0","addr_info":[]}]')):
+            self.assertFalse(llm.legion_cable())
 
     def test_unified_memory_host_is_checked_against_ram_not_vram(self):
         for available,accepted in ((9000,True),(1600,True),(1400,False)):
@@ -371,7 +395,7 @@ class ProfileTests(unittest.TestCase):
                         if action=='status':return {'memory':{}}
                         if action=='ram':return {'available_mib':available}
                         return True
-                profile=llm.resolve_profile('deck','deck-qwen-9b-64k')
+                profile=llm.resolve_profile('deck','qwen-9b-64k')
                 with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='deck'), \
                      patch.object(llm,'agent',return_value=None), \
                      patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
@@ -382,8 +406,8 @@ class ProfileTests(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError,'insufficient application RAM'):llm.run_start(profile)
 
     def test_dry_run_has_no_side_effects(self):
-        result = subprocess.run(['python3',str(MODULE),'start','legion-27b-iq3xs-32k','--dry-run'],capture_output=True,text=True,check=True)
-        self.assertEqual(json.loads(result.stdout)['profile']['context'],32768)
+        code,out,err=run_cli('start','27b-iq3xs-32k','--dry-run',target='legion')
+        self.assertEqual(code,0,err);self.assertEqual(json.loads(out)['profile']['context'],32768)
 
     def test_cli_requires_a_full_preset_without_machine_defaults(self):
         for arguments in ([],['desktop'],['legion'],['legtop']):
@@ -410,8 +434,8 @@ class ProfileTests(unittest.TestCase):
         for arguments in (['--context','128k'],['--context','50%'],['--context','4096'],['--cut-ctx','10k']):
             result=subprocess.run(['python3',str(MODULE),'start','legtop',*arguments,'--dry-run'],capture_output=True,text=True)
             self.assertEqual(result.returncode,2,result.stdout+result.stderr)
-        result=subprocess.run(['python3',str(MODULE),'start','legtop-flash-iq4-128k','--dry-run'],capture_output=True,text=True,check=True)
-        self.assertEqual(json.loads(result.stdout)['profile']['context'],131072)
+        code,out,err=run_cli('start','flash-iq4-128k','--dry-run',target='legtop')
+        self.assertEqual(code,0,err);self.assertEqual(json.loads(out)['profile']['context'],131072)
         result=subprocess.run(['python3',str(MODULE),'start','--help'],capture_output=True,text=True,check=True)
         self.assertNotIn('--context',result.stdout)
         self.assertNotIn('--model',result.stdout)
@@ -425,14 +449,19 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(llm.resolve_profile(mode,name.upper()),expected)
                     self.assertEqual(llm.resolve_profile(mode,name[:-1]),expected)
                     self.assertEqual(llm.preset_label(expected),name)
-                    self.assertEqual(llm.start_profile(name),expected)
-                    self.assertEqual(llm.start_profile(name.upper()),expected)
-                    self.assertEqual(llm.start_profile(name[:-1]),expected)
+                    with on_host(*TARGETS[mode]):
+                        self.assertEqual(llm.start_profile(name),expected)
+                        self.assertEqual(llm.start_profile(name.upper()),expected)
+                        self.assertEqual(llm.start_profile(name[:-1]),expected)
             self.assertNotIn('default_model',llm.MANIFEST['profiles'][mode])
-            with self.assertRaises(llm.argparse.ArgumentTypeError):llm.start_profile(mode)
+            with on_host(*TARGETS[mode]), self.assertRaises(llm.argparse.ArgumentTypeError):llm.start_profile(mode)
             with self.assertRaisesRegex(ValueError,'preset is required'):llm.resolve_profile(mode)
-        for name in ['dual','27b-iq3xs-112k','legion-27b-iq3xs-112k','desktop-flash-iq4-64k','legtop-flash-q4-200k']:
-            with self.subTest(name=name),self.assertRaises(llm.argparse.ArgumentTypeError):llm.start_profile(name)
+        # Only the target the machine offers now; the old host-prefixed names are gone.
+        for target,name in [('desktop','dual'),('desktop','flash-iq4-64k'),('legtop','27b-iq3xs-112k'),
+                            ('legion','27b-iq3xs-112k'),('legion','27b-q6-46k'),('deck','qwen-4b-16k'),
+                            ('desktop','desktop-27b-iq3xs-112k'),('legtop','flash-q4-200k')]:
+            with self.subTest(target=target,name=name),on_host(*TARGETS[target]),self.assertRaises(llm.argparse.ArgumentTypeError):
+                llm.start_profile(name)
         self.assertEqual(llm.resolve_profile('desktop','27b-iq4-42k')['mtp_depth'],3)
         self.assertEqual(llm.resolve_profile('legion','flash-iq1-64k')['mtp_depth'],2)
         for name in ['27b-iq3xs-80k','27b-iq3xs-4096','flash-iq4-64k']:
@@ -441,12 +470,12 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):llm.resolve_profile('desktop','27b-iq3xs-84k',cut=256)
 
     def test_named_presets_work_in_cli_and_reject_context_override(self):
-        result=subprocess.run(['python3',str(MODULE),'start','desktop-27b-iq3xs-84k','--dry-run'],capture_output=True,text=True,check=True)
-        p=json.loads(result.stdout)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ3_XS',86016,4))
-        result=subprocess.run(['python3',str(MODULE),'start','desktop-27b-iq3xs-84k','--context','112k','--dry-run'],capture_output=True,text=True)
-        self.assertEqual(result.returncode,2);self.assertIn('unrecognized arguments: --context',result.stderr)
-        result=subprocess.run(['python3',str(MODULE),'start','desktop-27b-iq3xs-84k','--model','27b-iq3xs-84k','--dry-run'],capture_output=True,text=True)
-        self.assertEqual(result.returncode,2);self.assertIn('unrecognized arguments: --model',result.stderr)
+        code,out,err=run_cli('start','27b-iq3xs-84k','--dry-run')
+        p=json.loads(out)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ3_XS',86016,4))
+        code,out,err=run_cli('start','27b-iq3xs-84k','--context','112k','--dry-run')
+        self.assertEqual(code,2);self.assertIn('unrecognized arguments: --context',err)
+        code,out,err=run_cli('start','27b-iq3xs-84k','--model','27b-iq3xs-84k','--dry-run')
+        self.assertEqual(code,2);self.assertIn('unrecognized arguments: --model',err)
 
     def test_quant_names_select_the_correct_model_family(self):
         desktop=llm.resolve_profile('desktop', 'IQ4_XS')
@@ -476,17 +505,15 @@ class ProfileTests(unittest.TestCase):
                            ('legtop','27b-iq4'), ('legtop','flash-q2')]:
             with self.subTest(mode=mode, name=name), self.assertRaises(ValueError):
                 llm.resolve_profile(mode, name)
-        result = subprocess.run(['python3', str(MODULE), 'start', 'legtop-flash-iq4-64k', '--dry-run'],
-                                capture_output=True, text=True, check=True)
-        profile = json.loads(result.stdout)['profile']
+        code, out, err = run_cli('start', 'flash-iq4-64k', '--dry-run', target='legtop')
+        profile = json.loads(out)['profile']
         self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
-        listing = subprocess.run(['python3', str(MODULE), 'profiles'],
-                                 capture_output=True, text=True, check=True).stdout
+        self.assertIn('flash-q2', run_cli('profiles', target='desktop')[1])
+        listing = run_cli('profiles', target='legtop')[1]
         self.assertNotIn('legtop:\n', listing)
         self.assertNotIn('desktop:\n', listing)
         self.assertNotIn('legion:\n', listing)
         self.assertNotIn('default', listing)
-        self.assertIn('flash-q2', listing)
         for line in listing.splitlines():
             if line.startswith('  ') and line.split()[0]!='tok/s':
                 self.assertNotIn('contexts:',line)
@@ -675,8 +702,9 @@ class ControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             link = Path(directory)/'llm'
             link.symlink_to(MODULE)
-            result = subprocess.run(['python3',str(link),'start','desktop-27b-iq3xs-112k','--dry-run'],capture_output=True,text=True,check=True)
-            self.assertEqual(json.loads(result.stdout)['profile']['model'],'IQ3_XS')
+            # Any machine lists presets; an unknown one lists every target.
+            result = subprocess.run(['python3',str(link),'profiles','--json'],capture_output=True,text=True,check=True)
+            self.assertTrue(json.loads(result.stdout))
 
     def test_unmanaged_listener_rejected(self):
         with socket.socket() as listener:
