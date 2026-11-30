@@ -51,6 +51,22 @@ looped graph. IQ3_XXS (11.7 GB) was downloaded but not tried, being larger.
 ~25 tok/s, decode ~5.3), but its code and edit answers failed the checks in both
 rounds, even after the correction. Lowest available RAM 3.7 GiB.
 
+**Spark-X2.6-4B (Deck, then MacBook; official `XHToken/Spark-X2.6-4B-GGUF`,
+revision `9d71677`).** Tried later the same day after its maker's benchmarks
+(BFCL v4 71.8, SWE-bench Verified 62.8, all self-reported). The official
+"Q4_K_M" file is really Q8_0 plus BF16 (3.3 GiB, 6.36 bits per weight). It is a
+36-layer model with mostly 512-token sliding-window attention, so its 64K cache
+takes only 1.2 GiB. The engine reads it as is (`spark2_5` architecture). On the
+Deck, with 8K tokens already in the window, it decoded at 17.2–18.1 tok/s and
+prefilled at 186 tok/s, with 8.8 GiB of RAM left. Shell, tool-call and
+follow-up answers passed. Code and edit answers failed in both rounds, even after
+the correction: it skipped empty items (`80,,443`) instead of rejecting them, and
+it compared range ends as strings. With thinking on (temperature 0, 6,000-token
+limit), low effort never reached an answer. High effort passed the code task
+after 2,300 tokens (2 minutes) and ran out on the edit. On the MacBook it
+decoded at about 5 tok/s and prefilled at about 10 tok/s. That run was stopped
+once the Deck result was known.
+
 ## Notes
 
 - Qwen3.5's hybrid attention is slow on the MacBook's CPU (prefill half of

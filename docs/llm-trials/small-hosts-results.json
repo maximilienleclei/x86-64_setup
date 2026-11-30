@@ -1384,5 +1384,250 @@
   "label": "deck-inkling-q2-32k-cpu-moe-8",
   "preset": "deck-inkling-q2-32k",
   "note": "Manual probe, not a suite run: --n-cpu-moe 8 --no-host --no-op-offload; 28-token prompt at 3.73 tok/s, 120 tokens decoded at 3.06 tok/s, GPU 99-100% busy at 1040-1180 MHz; graph nodes 11923."
+ },
+ {
+  "label": "deck-spark-4b-64k-ctx8192",
+  "preset": "deck-spark-4b-64k",
+  "occupied_tokens": 8192,
+  "passed": false,
+  "error": null,
+  "mean_task_seconds": null,
+  "coding_tps": [
+   18.094568023886943,
+   17.913192396164334,
+   17.899992122874128,
+   17.800640463674675,
+   17.61250051929987,
+   17.50727888507233,
+   17.480396589944085,
+   17.475437638432204
+  ],
+  "correction_count": 4,
+  "min_available_ram_mib": 8989.07421875,
+  "server_command": [
+   "/home/max/app/Local AI/llama.cpp/build-vulkan/bin/llama-server",
+   "--model",
+   "/home/max/app/Local AI/llama.cpp/spark-x2.6-4b/Spark-X2.6-4B-Q4_K_M.gguf",
+   "--alias",
+   "qwen-desktop-legion",
+   "--fit",
+   "off",
+   "--n-gpu-layers",
+   "99",
+   "--ctx-size",
+   "65536",
+   "--parallel",
+   "1",
+   "--flash-attn",
+   "on",
+   "--cache-type-k",
+   "q8_0",
+   "--cache-type-v",
+   "q8_0",
+   "--batch-size",
+   "256",
+   "--ubatch-size",
+   "128",
+   "--host",
+   "127.0.0.1",
+   "--port",
+   "8080",
+   "--ctx-checkpoints",
+   "2",
+   "--cache-ram",
+   "0",
+   "-lv",
+   "4",
+   "--device",
+   "Vulkan0"
+  ],
+  "cases": [
+   {
+    "name": "occupied_prefill",
+    "ok": true,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 0,
+     "prompt_n": 8300,
+     "prompt_ms": 44535.061,
+     "prompt_per_token_ms": 5.365670000000001,
+     "prompt_per_second": 186.37001530097825,
+     "predicted_n": 3,
+     "predicted_ms": 117.275,
+     "predicted_per_token_ms": 58.6375,
+     "predicted_per_second": 17.053933063312726
+    }
+   },
+   {
+    "name": "code",
+    "ok": false,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 8302,
+     "prompt_n": 77,
+     "prompt_ms": 929.98,
+     "prompt_per_token_ms": 12.077662337662337,
+     "prompt_per_second": 82.79747951568851,
+     "predicted_n": 138,
+     "predicted_ms": 7571.333,
+     "predicted_per_token_ms": 55.26520437956204,
+     "predicted_per_second": 18.094568023886943
+    }
+   },
+   {
+    "name": "edit",
+    "ok": false,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 8799,
+     "prompt_n": 55,
+     "prompt_ms": 687.24,
+     "prompt_per_token_ms": 12.495272727272727,
+     "prompt_per_second": 80.03026599150225,
+     "predicted_n": 318,
+     "predicted_ms": 17709.505,
+     "predicted_per_token_ms": 55.86594637223975,
+     "predicted_per_second": 17.899992122874128
+    }
+   },
+   {
+    "name": "shell",
+    "ok": true,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 9621,
+     "prompt_n": 67,
+     "prompt_ms": 710.149,
+     "prompt_per_token_ms": 10.599238805970149,
+     "prompt_per_second": 94.34639772780078,
+     "predicted_n": 28,
+     "predicted_ms": 1520.012,
+     "predicted_per_token_ms": 56.29674074074074,
+     "predicted_per_second": 17.763017660386893
+    }
+   },
+   {
+    "name": "tool",
+    "ok": true,
+    "finish_reason": "tool_calls",
+    "timings": {
+     "cache_n": 9715,
+     "prompt_n": 26,
+     "prompt_ms": 575.235,
+     "prompt_per_token_ms": 22.124423076923076,
+     "prompt_per_second": 45.19891870279103,
+     "predicted_n": 14,
+     "predicted_ms": 746.499,
+     "predicted_per_token_ms": 57.423,
+     "predicted_per_second": 17.41462480190864
+    }
+   },
+   {
+    "name": "tool_followup",
+    "ok": true,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 9754,
+     "prompt_n": 41,
+     "prompt_ms": 696.915,
+     "prompt_per_token_ms": 16.99792682926829,
+     "prompt_per_second": 58.83070388784859,
+     "predicted_n": 8,
+     "predicted_ms": 398.649,
+     "predicted_per_token_ms": 56.94985714285714,
+     "predicted_per_second": 17.559306557899305
+    }
+   },
+   {
+    "name": "code",
+    "ok": false,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 9802,
+     "prompt_n": 77,
+     "prompt_ms": 958.26,
+     "prompt_per_token_ms": 12.444935064935065,
+     "prompt_per_second": 80.3539749128629,
+     "predicted_n": 132,
+     "predicted_ms": 7437.899,
+     "predicted_per_token_ms": 56.77785496183206,
+     "predicted_per_second": 17.61250051929987
+    }
+   },
+   {
+    "name": "edit",
+    "ok": false,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 10274,
+     "prompt_n": 55,
+     "prompt_ms": 703.168,
+     "prompt_per_token_ms": 12.784872727272727,
+     "prompt_per_second": 78.2174387912988,
+     "predicted_n": 318,
+     "predicted_ms": 18134.6,
+     "predicted_per_token_ms": 57.20694006309148,
+     "predicted_per_second": 17.480396589944085
+    }
+   },
+   {
+    "name": "shell",
+    "ok": true,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 11096,
+     "prompt_n": 67,
+     "prompt_ms": 735.107,
+     "prompt_per_token_ms": 10.971746268656716,
+     "prompt_per_second": 91.14319412003968,
+     "predicted_n": 28,
+     "predicted_ms": 1549.857,
+     "predicted_per_token_ms": 57.40211111111111,
+     "predicted_per_second": 17.420962062951613
+    }
+   },
+   {
+    "name": "tool",
+    "ok": true,
+    "finish_reason": "tool_calls",
+    "timings": {
+     "cache_n": 11190,
+     "prompt_n": 26,
+     "prompt_ms": 591.22,
+     "prompt_per_token_ms": 22.73923076923077,
+     "prompt_per_second": 43.97686140522986,
+     "predicted_n": 14,
+     "predicted_ms": 755.024,
+     "predicted_per_token_ms": 58.07876923076923,
+     "predicted_per_second": 17.217995719341374
+    }
+   },
+   {
+    "name": "tool_followup",
+    "ok": true,
+    "finish_reason": "stop",
+    "timings": {
+     "cache_n": 11229,
+     "prompt_n": 41,
+     "prompt_ms": 723.973,
+     "prompt_per_token_ms": 17.657878048780486,
+     "prompt_per_second": 56.63194621898884,
+     "predicted_n": 8,
+     "predicted_ms": 405.97,
+     "predicted_per_token_ms": 57.99571428571429,
+     "predicted_per_second": 17.242653398034335
+    }
+   }
+  ]
+ },
+ {
+  "label": "deck-spark-4b-64k-thinking",
+  "preset": "deck-spark-4b-64k",
+  "note": "Manual probe, not a suite run: code then edit with thinking on, temperature 0, 6000-token limit. reasoning_effort low: both ran out at 6000 tokens without an answer. high: code passed after 2287 tokens (117 s), edit ran out at 6000 tokens."
+ },
+ {
+  "label": "macbook-spark-4b-16k-ctx0",
+  "preset": "macbook-spark-4b-16k",
+  "note": "Stopped after the Deck result; last logged request: prefill 10.4 tok/s, decode 5.0 tok/s."
  }
 ]
