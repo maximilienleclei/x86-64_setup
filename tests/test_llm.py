@@ -65,7 +65,7 @@ class ProfileTests(unittest.TestCase):
         for desktop_free,legion_free,unresident,accepted,model,legion_ram in [(1500,400,0,True,'flash-iq4',16384),(740,400,0,False,'flash-iq4',16384),
                                                            (1500,200,0,False,'flash-iq4',16384),(1500,400,700,True,'flash-iq4',16384),
                                                            (1500,400,800,False,'flash-iq4',16384),
-                                                           (1500,400,0,True,'flash-q4',1200),(1500,400,1804,True,'flash-q4',1200),(1500,400,0,False,'flash-q4',900)]:
+                                                           (1500,400,0,True,'flash-q4',1200),(1500,400,1804,False,'flash-q4',1200),(1500,400,0,False,'flash-q4',900)]:
             with self.subTest(desktop=desktop_free,legion=legion_free,unresident=unresident):
                 saves=[]
                 class FakeHost:
@@ -89,7 +89,7 @@ class ProfileTests(unittest.TestCase):
                         llm.run_start(profile);self.assertEqual(set(saves),{'desktop','legion'})
                     else:
                         with self.assertRaisesRegex(RuntimeError,'insufficient application RAM' if legion_ram<1024 else 'insufficient free VRAM') as failure:llm.run_start(profile)
-                        if unresident:
+                        if unresident and model=='flash-iq4':
                             self.assertIn('700 MiB free after pending GPU allocations',str(failure.exception))
                             self.assertIn('1500 MiB raw free, 800 MiB unresident, 768 MiB required',str(failure.exception))
                         self.assertEqual(saves,[])
@@ -107,9 +107,10 @@ class ProfileTests(unittest.TestCase):
 
     def test_restored_xl_has_scoped_legacy_memory_policy(self):
         p=llm.resolve_profile('legtop','flash-q4')
-        self.assertEqual((p['context'],p['mtp_depth'],p['draft_cache'],p['microbatch']),(102400,3,'f16',256))
-        self.assertEqual(p['placement'],{'gpu_expert_layers':[7,6],'cpu_expert_down_layers':[18,29,30],'local_expert_layers':[47],'local_expert_down_layers':[29,30]})
-        self.assertTrue(p['allow_gpu_paging'])
+        self.assertEqual((p['context'],p['mtp_depth'],p['draft_cache'],p['microbatch']),(131072,3,'q8_0',256))
+        self.assertEqual(p['placement'],{'gpu_expert_layers':[5,5],'cpu_expert_down_layers':[18,29,30],'local_expert_layers':[47],'local_expert_down_layers':[29,30]})
+        # Paged (unresident) VRAM made 128K crawl at 3-4 tok/s; this preset fits in real VRAM.
+        self.assertFalse(p.get('allow_gpu_paging',False))
         self.assertFalse(llm.resolve_profile('legtop','flash-iq4').get('allow_gpu_paging',False))
         self.assertEqual([llm.ram_reserve(p,h) for h in ['desktop','legion']],[3072,1024])
         self.assertEqual([llm.vram_reserve(p,h) for h in ['desktop','legion']],[256,256])

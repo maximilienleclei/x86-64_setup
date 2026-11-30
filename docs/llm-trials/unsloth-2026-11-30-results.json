@@ -3713,6 +3713,449 @@
      20.3
     ]
    ]
+  },
+  {
+   "host": "desktop",
+   "label": "dual-flashq4-100k-baseline",
+   "preset": "flash-q4-100k",
+   "model_file": "Q4_K_XL",
+   "context": 102400,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": [
+      7,
+      6
+     ],
+     "cpu_expert_down_layers": [
+      18,
+      29,
+      30
+     ],
+     "local_expert_layers": [
+      47
+     ],
+     "local_expert_down_layers": [
+      29,
+      30
+     ]
+    },
+    "mtp_depth": 3,
+    "mtp_p_min": 0.0,
+    "draft_cache": "f16",
+    "microbatch": 256,
+    "batch": 512,
+    "threads": 8,
+    "allow_gpu_paging": true
+   },
+   "occupied_tokens": 8192,
+   "passed": false,
+   "error": "RuntimeError('desktop: insufficient free VRAM (8 MiB free after pending GPU allocations; 8 MiB raw free, 1318 MiB unresident, 256 MiB required). Choose a smaller context preset or model; no automatic fallback was applied.')",
+   "mean_task_seconds": null,
+   "coding_tps": [],
+   "correction_count": 0,
+   "min_available_ram_mib": null,
+   "min_free_vram_mib": null,
+   "cases": []
+  },
+  {
+   "host": "desktop",
+   "label": "dual-flashq4-128k-45-nopage",
+   "preset": "flash-q4-128k",
+   "model_file": "Q4_K_XL",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": [
+      4,
+      5
+     ],
+     "cpu_expert_down_layers": [
+      18,
+      29,
+      30
+     ],
+     "local_expert_layers": [
+      47
+     ],
+     "local_expert_down_layers": [
+      29,
+      30
+     ]
+    },
+    "mtp_depth": 3,
+    "mtp_p_min": 0.0,
+    "draft_cache": "q8_0",
+    "microbatch": 256,
+    "batch": 512,
+    "threads": 8
+   },
+   "occupied_tokens": 8192,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 264.56986426000003,
+   "coding_tps": [
+    0.797495867041164,
+    5.119191544155283,
+    4.711505514472094,
+    3.9743632360388146
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26504.96484375,
+   "min_free_vram_mib": 2291.5078125,
+   "cases": [
+    [
+     "occupied_prefill",
+     true,
+     "stop",
+     0.5,
+     22.9,
+     373.2
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     0.8,
+     2.0,
+     234.3
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     5.1,
+     2.8,
+     92.9
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     7.4,
+     9.6,
+     10.6
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     7.7,
+     7.3,
+     7.4
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     6.0,
+     8.3,
+     6.8
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     4.7,
+     11.6,
+     39.7
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     4.0,
+     9.4,
+     99.4
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     4.4,
+     5.4,
+     19.0
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     5.1,
+     5.6,
+     10.4
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     5.6,
+     6.4,
+     8.6
+    ]
+   ]
+  },
+  {
+   "host": "desktop",
+   "label": "dual-flashq4-128k-55-nopage-confirm",
+   "preset": "flash-q4-128k",
+   "model_file": "Q4_K_XL",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": [
+      5,
+      5
+     ],
+     "cpu_expert_down_layers": [
+      18,
+      29,
+      30
+     ],
+     "local_expert_layers": [
+      47
+     ],
+     "local_expert_down_layers": [
+      29,
+      30
+     ]
+    },
+    "mtp_depth": 3,
+    "mtp_p_min": 0.0,
+    "draft_cache": "q8_0",
+    "microbatch": 256,
+    "batch": 512,
+    "threads": 8
+   },
+   "occupied_tokens": 0,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 129.46478860149728,
+   "coding_tps": [
+    4.8144298997680925,
+    8.557648669838747,
+    9.079523992458105,
+    12.04199559951075
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26814.7109375,
+   "min_free_vram_mib": 826.44921875,
+   "cases": [
+    [
+     "code",
+     true,
+     "stop",
+     4.8,
+     6.2,
+     47.2
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     8.6,
+     7.3,
+     51.2
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     4.8,
+     8.4,
+     18.8
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     5.2,
+     11.3,
+     32.5
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     5.8,
+     8.1,
+     7.0
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     9.1,
+     11.4,
+     25.2
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     12.0,
+     14.5,
+     34.3
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     11.4,
+     10.6,
+     12.1
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     8.9,
+     14.8,
+     23.9
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     4.6,
+     8.6,
+     6.9
+    ]
+   ]
+  },
+  {
+   "host": "desktop",
+   "label": "dual-flashq4-128k-55-nopage",
+   "preset": "flash-q4-128k",
+   "model_file": "Q4_K_XL",
+   "context": 131072,
+   "settings": {
+    "placement": {
+     "gpu_expert_layers": [
+      5,
+      5
+     ],
+     "cpu_expert_down_layers": [
+      18,
+      29,
+      30
+     ],
+     "local_expert_layers": [
+      47
+     ],
+     "local_expert_down_layers": [
+      29,
+      30
+     ]
+    },
+    "mtp_depth": 3,
+    "mtp_p_min": 0.0,
+    "draft_cache": "q8_0",
+    "microbatch": 256,
+    "batch": 512,
+    "threads": 8
+   },
+   "occupied_tokens": 8192,
+   "passed": true,
+   "error": null,
+   "mean_task_seconds": 107.9823743449997,
+   "coding_tps": [
+    3.8635485387199475,
+    5.6879888891264985,
+    10.501232641462442,
+    10.052680209774444
+   ],
+   "correction_count": 0,
+   "min_available_ram_mib": 26505.41015625,
+   "min_free_vram_mib": 790.6640625,
+   "cases": [
+    [
+     "occupied_prefill",
+     true,
+     "stop",
+     1.0,
+     40.3,
+     211.9
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     3.9,
+     7.9,
+     49.6
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     5.7,
+     10.8,
+     68.9
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     10.4,
+     17.0,
+     6.9
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     11.6,
+     15.4,
+     4.2
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     11.3,
+     14.6,
+     3.8
+    ],
+    [
+     "code",
+     true,
+     "stop",
+     10.5,
+     21.2,
+     18.3
+    ],
+    [
+     "edit",
+     true,
+     "stop",
+     10.1,
+     10.9,
+     41.3
+    ],
+    [
+     "shell",
+     true,
+     "stop",
+     8.2,
+     9.3,
+     11.0
+    ],
+    [
+     "tool",
+     true,
+     "tool_calls",
+     8.4,
+     9.4,
+     6.3
+    ],
+    [
+     "tool_followup",
+     true,
+     "stop",
+     8.5,
+     9.8,
+     5.6
+    ]
+   ]
   }
  ]
 }

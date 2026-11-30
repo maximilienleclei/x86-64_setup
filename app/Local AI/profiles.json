@@ -514,7 +514,7 @@
       "contexts": {
         "27B": 131072,
         "IQ4_XS": 196608,
-        "Q4_K_XL": 102400
+        "Q4_K_XL": 131072
       },
       "tensor_split": "47,53",
       "flash_placements": {
@@ -533,8 +533,8 @@
         },
         "Q4_K_XL": {
           "gpu_expert_layers": [
-            7,
-            6
+            5,
+            5
           ],
           "cpu_expert_down_layers": [
             18,
@@ -560,7 +560,7 @@
           196608
         ],
         "Q4_K_XL": [
-          102400
+          131072
         ]
       },
       "context_tuning": {
@@ -735,12 +735,12 @@
           }
         },
         "Q4_K_XL": {
-          "102400": {
+          "131072": {
             "settings": {
               "placement": {
                 "gpu_expert_layers": [
-                  7,
-                  6
+                  5,
+                  5
                 ],
                 "cpu_expert_down_layers": [
                   18,
@@ -760,7 +760,7 @@
               "threads": 8,
               "threads_batch": 8,
               "rpc_threads": 16,
-              "draft_cache": "f16",
+              "draft_cache": "q8_0",
               "cuda_graphs": true,
               "batch": 512,
               "microbatch": 256,
@@ -772,44 +772,55 @@
               "reserve_ram_mib_by_host": {
                 "desktop": 3072,
                 "legion": 1024
-              },
-              "allow_gpu_paging": true
+              }
             },
             "validation": {
-              "date": "2026-11-05",
-              "validation_scope": "Historical 100K coding predecessor; current restoration moves CPU down projections 29 and 30 to Desktop to recover Legion RAM. Historical speeds do not measure that adjustment.",
-              "occupied_tokens": 100104,
+              "report": "dual-flashq4-128k-55-nopage-confirm",
+              "report_path": "/home/max/app/Local AI/qualify/dual-flashq4-128k-55-nopage-confirm.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 0,
               "coding_tps": [
-                13.79
+                4.8144298997680925,
+                8.557648669838747,
+                9.079523992458105,
+                12.04199559951075
               ],
-              "historical_50k_coding_tps": 16.6,
-              "historical_warm_4k_coding_tps": 17.12,
-              "historical_legion_available_ram_gib": [
-                1.42,
-                1.98
-              ],
-              "historical_legion_free_vram_mib": [
-                327,
-                455
-              ],
-              "report": "docs/llm-trials/XL_100K_TRIAL.md",
-              "warm_report": "docs/llm-trials/100K_LIGHT_TRIAL.md",
-              "restoration_adjustment": "local_expert_down_layers [29,30]; original historical placement left only 460 MiB RAM available on Legion in the restoration attempt.",
-              "restoration_smoke": {
-                "date": "2026-11-07",
-                "scope": "Short Python port-parser request, executable checks, cached follow-up and warm coding repeat. Not a new filled-100K benchmark.",
-                "first_short_coding_tps": 10.364986906150156,
-                "warm_short_coding_tps": 15.458932353905517,
-                "cached_followup_tokens": 249,
-                "legion_available_ram_mib": 1662.42578125,
-                "report": "/home/max/app/Local AI/preset-tuning/xl-restoration-20261107/smoke-result.json",
-                "warm_report": "/home/max/app/Local AI/preset-tuning/xl-restoration-20261107/warm-code-result.json"
+              "mean_task_seconds": 129.46478860149728,
+              "all_output_and_cache_checks_passed": true,
+              "min_sampled_available_ram_mib": {
+                "desktop": 26814.7109375
+              },
+              "correction_count": 0,
+              "min_sampled_free_vram_mib": {
+                "desktop": 826.44921875
+              },
+              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
+              "occupied_validation": {
+                "report": "dual-flashq4-128k-55-nopage",
+                "report_path": "/home/max/app/Local AI/qualify/dual-flashq4-128k-55-nopage.json",
+                "benchmark_version": 5,
+                "occupied_tokens": 8192,
+                "coding_tps": [
+                  3.8635485387199475,
+                  5.6879888891264985,
+                  10.501232641462442,
+                  10.052680209774444
+                ],
+                "mean_task_seconds": 107.9823743449997,
+                "all_output_and_cache_checks_passed": true,
+                "min_sampled_available_ram_mib": {
+                  "desktop": 26505.41015625
+                },
+                "correction_count": 0,
+                "min_sampled_free_vram_mib": {
+                  "desktop": 790.6640625
+                }
               }
             }
           }
         }
       },
-      "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md. Q4_K_XL restores the November 5 100K placement at the user request: 256 MiB VRAM each; 3 GiB Desktop / 1 GiB Legion available RAM minimum, no extra prefill reserve. Other models retain their tuned policy.",
+      "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md. Q4_K_XL runs 128K with 5 GPU expert layers per host and no GPU paging (Nov 30): 256 MiB VRAM each; 3 GiB Desktop / 1 GiB Legion available RAM minimum, no extra prefill reserve. Other models retain their tuned policy.",
       "reserve_vram_mib_by_host": {
         "desktop": 768,
         "legion": 256

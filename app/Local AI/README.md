@@ -42,7 +42,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | legion | `flash-iq1` | 128K | 3 | Q8 | 15.2; 14.7 |
 | legtop | `3.8_27b-q6` | 128K | 4 | Q4 | 50.7; 50.0 |
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
-| legtop | `flash-q4` | 100K | 3 | Q8 | 13.8 at 100K occupied; 17.1 warm at 4K |
+| legtop | `flash-q4` | 128K | 3 | Q8 | 9–12 once warm (the first answers after a start: 4–6) |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
 | deck | `3.5_9b` | 128K | 2 | K Q8 / V Q4 | –; 16.5 (8.2 with 64K) |
 | macbook | `3.5_4b` | 64K | – | Q8 | –; 3.2 with 4K |
@@ -68,7 +68,7 @@ Mini, Gemma 4 E4B, Spark-X2.6-4B): [the small-machine report](../../docs/llm-tri
 
 Speeds are harmonic means of decode speed over short coding/edit conversations,
 with the whole context allocated but mostly empty: a filled window is slower.
-Each preset (except `flash-q4`, see below) passed coding, shell, tool-call and
+Each preset passed coding, shell, tool-call and
 prefix-cache checks and the 10 tok/s floor. Each context has its own measured
 placement and MTP; smaller windows can be faster. Only passing sizes are listed;
 retired models stay on disk. Details and rejected settings:
@@ -86,10 +86,12 @@ A preset must leave this free after warm-up, so the desktop's apps keep running
   MacBook (8 GB);
 - legtop `3.8_27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;
-- legtop `flash-q4` (the restored November 5 setup: MTP3, F16 draft cache,
-  microbatch 256, CPU down projections 29 and 30 on desktop): 256 MiB raw VRAM per
-  host, RAM-backed Vulkan allocations allowed, 3 GiB RAM on desktop and 1 GiB on
-  Legion. It is exempt from the short-task qualification at the user's request.
+- legtop `flash-q4` (5 GPU expert layers per host, MTP3, microbatch 256, CPU down
+  projections 29 and 30 on desktop): 256 MiB VRAM per host, 3 GiB RAM on desktop and
+  1 GiB on Legion. It no longer allows RAM-backed (paged) Vulkan allocations: the old
+  100K placement relied on them and no longer fits next to today's desktop session,
+  and paging made 128K crawl at 3–4 tok/s. It passed the suite, but below the 10 tok/s
+  floor until its experts are cached in RAM.
 
 Flash's routed experts and the lazily fetched token embeddings live in VRAM, RAM
 and NVMe-backed pages: "available RAM" includes reclaimable weight cache, so other
