@@ -264,6 +264,9 @@ def setup_steam_library_dirs(
         )
 
 
+PROTON_VPN_INTERFACE = "proton0"  # The WireGuard interface Proton VPN makes
+
+
 def setup_qbittorrent(
     username: str,
     hostname: str,
@@ -296,7 +299,9 @@ def _generate_qbittorrent_conf(username: str) -> str:
     """Generate qBittorrent.conf with functional settings.
 
     The native GUI starts hidden in the system tray. Downloads stay in
-    qBittorrent's persistent application directory.
+    qBittorrent's persistent application directory. Torrent traffic only goes
+    through Proton VPN's interface: none before it connects or while it
+    reconnects.
 
     """
     return f"""[Application]
@@ -312,6 +317,9 @@ GUI\\Notifications\\TorrentAdded=false
 [BitTorrent]
 MergeTrackersEnabled=true
 Session\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads
+Session\\Interface={PROTON_VPN_INTERFACE}
+Session\\InterfaceAddress=
+Session\\InterfaceName={PROTON_VPN_INTERFACE}
 Session\\Preallocation=true
 Session\\QueueingSystemEnabled=false
 Session\\StartPaused=false

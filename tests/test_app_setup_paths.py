@@ -204,6 +204,16 @@ class AppSetupPathTests(unittest.TestCase):
             config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
             self.assertIn("/home/max/app/qBittorrent", config.read_text())
 
+    def test_qbittorrent_only_uses_the_vpn(self) -> None:
+        with fake_build() as build:
+            app_data.setup_qbittorrent("max", "desktop")
+
+            config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
+            text = config.read_text()
+            bittorrent = text.split("[BitTorrent]\n", 1)[1].split("\n[", 1)[0]
+            self.assertIn("Session\\Interface=proton0\n", bittorrent)
+            self.assertIn("Session\\InterfaceName=proton0\n", bittorrent)
+
     def test_ludusavi_backup_paths_are_set_without_losing_settings(self) -> None:
         with fake_build() as build:
             app_config = build.home("max") / "app/Ludusavi/.config/ludusavi"
