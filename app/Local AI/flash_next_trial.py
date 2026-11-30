@@ -17,7 +17,7 @@ SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'HostName=1
 SERVER = 'x86-64-setup-flash-next-trial'
 RPC = 'x86-64-setup-flash-next-rpc-trial'
 SOURCE_REVISION = '6fcaa16f4b360649933a54d1f91ad40ed35c0e11'
-MODEL_REVISION = 'd96201194f103c906994f283f504209dc8d2a10c'
+MODEL_REVISION = 'f5d175de2cf7f720d45d6064019a81fcf056e986'  # files unchanged since d962011 (Nov 13)
 MODEL_REPOSITORY = 'unsloth/Qwen3.8-Flash-Next-GGUF'
 MODEL_SHARDS = {'IQ1_S':3, 'IQ1_M':3, 'IQ2_XS':3, 'Q2_0':3, 'Q2_K_XL':4,
     'IQ3_XXS':4, 'Q3_K_XL':4, 'IQ4_XS':4, 'Q4_K_XL':4, 'Q5_K_XL':6, 'Q6_K_XL':6}

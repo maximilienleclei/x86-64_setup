@@ -19,8 +19,8 @@ run it directly (or `python3 "app/Local AI/llm.py"` from the checkout):
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
 python3 $LLM profiles                          # this machine's presets, fastest first
 python3 $LLM status                            # processes and GPU headroom on both hosts
-python3 $LLM start 3.8_27b-iq3xs-112k --dry-run  # resolved settings, starts nothing
-python3 $LLM start 3.8_27b-iq3xs-112k            # what Pi's /model does
+python3 $LLM start 3.8_27b-iq3xxs-128k --dry-run  # resolved settings, starts nothing
+python3 $LLM start 3.8_27b-iq3xxs-128k           # what Pi's /model does
 python3 $LLM stop
 python3 $LLM update                           # rebuild the pinned engine
 ```
@@ -32,32 +32,39 @@ context, MTP depth and tensor placement together; it is the only way to choose a
 of them. There is no default preset. Names are case insensitive and the `k` suffix
 is optional. K is 1,024 tokens, shared by input and output.
 
-| Target | Model | Contexts | MTP | Coding tok/s |
-| --- | --- | --- | --- | --- |
-| desktop | `3.8_27b-iq3xs` | 112K | 4 | 74.3 |
-| desktop | `3.8_27b-iq3s` | 96K | 2 | 69.1 |
-| desktop | `3.8_27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
-| desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
-| legion | `3.8_27b-iq3xxs` | 40K, 30K | 2, 2 | 39.5, 48.8 |
-| legion | `3.8_27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
-| legion | `3.8_27b-iq3s` | 16K | 8 | 44.1 |
-| legion | `flash-iq1` | 96K, 64K | 3, 2 | 14.8, 14.9 |
-| legtop | `3.8_27b-q6` | 92K | 4 | 49.6 |
-| legtop | `flash-iq4` | 192K | 6 | 25.3 |
-| legtop | `flash-q4` | 100K | 3 | 13.8 at 100K occupied; 17.1 warm at 4K |
-| deck | `3.5_4b` | 64K | – | 18.6 with 8K occupied |
-| deck | `3.5_9b` | 64K | – | 11.4 with 8K occupied |
-| macbook | `3.5_4b` | 16K | – | 4.5; 3.0–3.7 with 4K occupied |
+| Target | Model | Context | MTP | KV cache | Coding tok/s (empty; with 8K in context) |
+| --- | --- | --- | --- | --- | --- |
+| desktop | `3.8_27b-iq3xxs` | 128K | 4 | Q4 | 76.1; 72.3 |
+| desktop | `3.8_27b-q3kxl` | 64K | 4 | Q4 | 63.0; 61.6 |
+| desktop | `flash-q2` | 128K | 6 | Q8 | 24.7; 22.5 |
+| legion | `3.8_27b-iq2xs` | 128K | – | Q4 | 30.5; 28.5 |
+| legion | `3.8_27b-q2kxl` | 64K | – | Q4 | 28.4; 26.4 |
+| legion | `flash-iq1` | 128K | 3 | Q8 | 15.2; 14.7 |
+| legtop | `3.8_27b-q6` | 128K | 4 | Q4 | 50.7; 50.0 |
+| legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
+| legtop | `flash-q4` | 100K | 3 | Q8 | 13.8 at 100K occupied; 17.1 warm at 4K |
+| deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
+| deck | `3.5_9b` | 128K | 2 | K Q8 / V Q4 | –; 16.5 (8.2 with 64K) |
+| macbook | `3.5_4b` | 64K | – | Q8 | –; 3.2 with 4K |
 
-`3.8_27b` is Qwen3.8-27B (dense); `flash` is Qwen3.8-Flash-Next (MoE). Quantizations:
-`flash-q2` Q2_0, `flash-iq1` IQ1_S, `flash-iq4` IQ4_XS,
-`flash-q4` Q4_K_XL. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B (dense, Q4_K_M).
+Every model comes from unsloth. `3.8_27b` is Qwen3.8-27B (dense, `unsloth/Qwen3.8-27B-GGUF`):
+`iq3xxs`, `q3kxl`, `iq2xs`, `q2kxl` and `q6` are its UD-IQ3_XXS, UD-Q3_K_XL, UD-IQ2_XS,
+UD-Q2_K_XL and UD-Q6_K files. The desktop and Legion 27B presets run entirely on the GPU
+(no CPU layers). `flash` is Qwen3.8-Flash-Next (MoE): `flash-q2` Q2_0, `flash-iq1` IQ1_S,
+`flash-iq4` IQ4_XS, `flash-q4` Q4_K_XL. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B
+(dense, Q4_K_M); on the Deck, the MTP builds (`unsloth/Qwen3.5-*-MTP-GGUF`).
+
+The 27B choices trade quality (KL divergence from Q8_0) for context and speed: a Q4 KV
+cache costs far less than a smaller weight quant, so the long presets keep the larger
+weights and quantize the cache. Unsloth's IQ1/IQ2 files have no MTP head, hence no
+drafting on Legion. Measurements:
+[the November 30 report](../../docs/llm-trials/UNSLOTH_2026_11_30.md).
 
 The Deck and the MacBook are slower by nature, and below the 10 tok/s floor of the
 others where noted; they passed the same coding, shell, tool-call and cache checks.
 On the MacBook, prefill is ~13 tok/s: a fresh Pi session's first message takes
 minutes, follow-ups reuse the cache. Measurements and rejected models (Inkling 2
-Mini, Gemma 4 E4B): [the small-machine report](../../docs/llm-trials/SMALL_HOSTS_2026_11_29.md).
+Mini, Gemma 4 E4B, Spark-X2.6-4B): [the small-machine report](../../docs/llm-trials/SMALL_HOSTS_2026_11_29.md).
 
 Speeds are harmonic means of decode speed over short coding/edit conversations,
 with the whole context allocated but mostly empty: a filled window is slower.
@@ -100,10 +107,10 @@ is 192K (a filled 256K fell below the RAM reserve).
 - 27B: upstream llama.cpp `4ceb1719101f32637b841206c172f3f058ffc182`.
 - Deck and MacBook: upstream llama.cpp v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on the
-  Deck, a CPU-only build on the MacBook. No MTP drafting: the Qwen3.5 repositories
-  have no separate MTP file, and it was not tried.
+  Deck, a CPU-only build on the MacBook. The Deck drafts with the MTP head of
+  unsloth's Qwen3.5 MTP builds; on the MacBook's CPU drafting was slower, so it doesn't.
 - Files: Flash-Next GGUFs, download receipts and runtime under
-  `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp`.
+  `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp/qwen3.8-27b`.
   Every file is pinned in `profiles.json` (Hugging Face revision, size and SHA-256) to
   the one that was measured, so an upstream re-upload changes nothing until it is
   measured and pinned.

@@ -26,12 +26,10 @@ ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/Local AI'))
 ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/Local AI/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
-    'desktop': {'IQ4_XS':'3.8_27b-iq4', 'IQ3_XS':'3.8_27b-iq3xs', 'IQ3_S':'3.8_27b-iq3s', 'FLASH_NEXT':'flash-q2',
-                'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
-    'legion': {'IQ3_XXS':'3.8_27b-iq3xxs', 'IQ3_XS':'3.8_27b-iq3xs', 'IQ3_S':'3.8_27b-iq3s', 'FLASH_NEXT':'flash-q2',
-               'FLASH_IQ1':'flash-iq1', 'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
+    'desktop': {'UD_Q3_K_XL':'3.8_27b-q3kxl', 'UD_IQ3_XXS':'3.8_27b-iq3xxs', 'FLASH_NEXT':'flash-q2'},
+    'legion': {'UD_Q2_K_XL':'3.8_27b-q2kxl', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'FLASH_IQ1':'flash-iq1'},
     'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'3.8_27b-q6'},
-    'deck': {'QWEN35_9B':'3.5_9b', 'QWEN35_4B':'3.5_4b'},
+    'deck': {'QWEN35_9B_MTP':'3.5_9b', 'QWEN35_4B_MTP':'3.5_4b'},
     'macbook': {'QWEN35_4B':'3.5_4b'},
 }
 
@@ -87,6 +85,13 @@ def context_label(size):
 def named_presets(mode):
     return {f'{MODEL_NAMES[mode][key]}-{context_label(size).lower()}': (key,size)
             for key,sizes in MANIFEST['profiles'][mode]['context_presets'].items() for size in sizes}
+
+
+def cache_label(profile):
+    """The KV cache types: Q8 unless a preset sets its own (K and V shown apart when they differ)."""
+    default=MANIFEST['settings']['cache']
+    k,v=(profile.get('cache_k',default),profile.get('cache_v',default))
+    return (k if k==v else f'K {k} / V {v}').upper().replace('_0','')
 
 
 def preset_label(profile):
@@ -178,7 +183,8 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
                'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
-               'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host', 'allow_gpu_paging'}
+               'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host', 'allow_gpu_paging',
+               'cache_k', 'cache_v'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
@@ -285,7 +291,7 @@ def verified(path, spec):
 
 
 def model_path(spec):
-    return ENGINE / spec.get('directory','byteshape') / spec['file']
+    return ENGINE / spec.get('directory', 'qwen3.8-27b') / spec['file']
 
 
 def model_metadata(spec):
@@ -339,15 +345,15 @@ def server_command(profile):
     command = [str(ENGINE / f'build-{backend}/bin/llama-server'),
                '--model', str(model_path(profile)), '--alias', 'qwen-desktop-legion',
                '--fit', 'off', '--n-gpu-layers', '0' if backend == 'cpu' else '99', '--ctx-size', str(profile['context']),
-               '--parallel', '1', '--flash-attn', 'on', '--cache-type-k', settings['cache'],
-               '--cache-type-v', settings['cache']]
+               '--parallel', '1', '--flash-attn', 'on', '--cache-type-k', profile.get('cache_k', settings['cache']),
+               '--cache-type-v', profile.get('cache_v', settings['cache'])]
     if depth:
         command += ['--spec-type', 'draft-mtp', '--spec-draft-n-max', str(depth),
                     '--spec-draft-p-min', str(profile.get('mtp_p_min', 0.0)),
                     '--cache-type-k-draft', profile.get('draft_cache', settings['cache']), '--cache-type-v-draft', profile.get('draft_cache', settings['cache'])]
     command += ['--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
                 '--host', '127.0.0.1', '--port', '8080']
-    if profile['file'].startswith('Qwen3.8-27B-'):  # its template, byteshape or unsloth; other families keep their defaults
+    if profile['file'].startswith('Qwen3.8-27B-'):  # its chat template; other families keep their defaults
         command += ['--chat-template-kwargs', '{"reasoning_effort":"medium"}']
     command += ['--ctx-checkpoints', '2', '--cache-ram', '0', '-lv', '4']
     if profile['mode'] == 'legtop':
@@ -937,7 +943,7 @@ def run_start(profile):
             idle=hosts['legion'].call('gpu_idle',{'timeout':60},timeout=75)
             print(f'Legion GPU: {idle["status"]} after {idle["waited_s"]:.0f}s; existing power policy retained.',flush=True)
         profile['hosts'] = sorted(name for name in names if roles[name])
-        print(f'{preset_label(profile)}: MTP{profile.get("mtp_depth",2)}, Q8, text only.', flush=True)
+        print(f'{preset_label(profile)}: MTP{profile.get("mtp_depth",2)}, {cache_label(profile)}, text only.', flush=True)
         try:
             if profile['mode'] == 'legtop':
                 hosts['legion'].call('launch', {'role':'rpc','profile':profile})
@@ -1031,7 +1037,7 @@ def run_status():
     state = agent('state', {})
     names = state['hosts'] if state else [local_host()]
     if state:
-        print(f'{preset_label(state)} / MTP{state.get("mtp_depth",2)} / Q8')
+        print(f'{preset_label(state)} / MTP{state.get("mtp_depth",2)} / {cache_label(state)}')
     else:
         print('No active managed profile.')
     for name in names:
