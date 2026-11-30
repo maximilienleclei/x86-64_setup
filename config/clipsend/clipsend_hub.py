@@ -3,7 +3,7 @@
 computers (Legion, MacBook, Deck: `x86-64-setup-clipsend client`).
 
 Copy text, formatted text, an image or files on any of them, paste on all.
-The Clip Send app (AArch64_setup, clipsend/) is the phone side; this is the
+The Clip Send app (AArch64_setup, `Clip Send/`) is the phone side; this is the
 desktop side, and the only place a copy is kept.
 
 - The desktop clipboard is watched (wl-paste --watch); each new copy becomes

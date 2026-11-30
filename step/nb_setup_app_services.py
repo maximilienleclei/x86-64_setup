@@ -394,7 +394,7 @@ CLIPSEND_CA = PROJECT_ROOT / "secrets/clipsend_ca"
 
 def setup_clipsend(username: str) -> None:
     """Clip Send's hub: one clipboard (text, images, files) for the desktop and
-    the Pixel's profiles, whose app is AArch64_setup/clipsend.
+    the Pixel's profiles, whose app is in AArch64_setup/Clip Send.
     """
     copy_project_file(
         "config/clipsend/clipsend_hub.py",

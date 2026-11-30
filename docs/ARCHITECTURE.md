@@ -218,7 +218,7 @@ hand over a change that depends on those.
   machine's bookmarks to the desktop.
 - `config/clipsend/`: Clip Send, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's
-  `clipsend/`). The desktop runs the hub (`setup_clipsend()` in step n),
+  `Clip Send/`). The desktop runs the hub (`setup_clipsend()` in step n),
   reachable from the internet on port 1765 behind per-device client
   certificates that it accepts only while the device is listed in
   `~/app/Clip Send/devices` (`clipsend_device_cert.sh` adds it; deleting its
