@@ -34,13 +34,13 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 | Target | Model | Context | MTP | KV cache | Coding tok/s (empty; with 8K in context) |
 | --- | --- | --- | --- | --- | --- |
-| desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | 75.3; 71.2 |
-| desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | 63.1; 61.0 |
+| desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | –; 78.4 |
+| desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | –; 73.1 |
 | desktop | `flash-q2` | 128K | 6 | Q8 | 11–19 once warm (the first answers after a start: 4–7) |
-| legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | 33.1; 30.3 |
-| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | 42.0; 42.2 (10 FFN layers on the CPU) |
+| legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 |
+| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 42.5 (10 FFN layers on the CPU) |
 | legion | `flash-iq1` | 128K | 3 | Q8 | 15.2; 14.7 |
-| legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | 51.2; 48.7 |
+| legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | –; 51.0 |
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
 | legtop | `flash-q4` | 128K | 3 | Q8 | 9–12 once warm (the first answers after a start: 4–6) |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
@@ -116,7 +116,9 @@ is 192K (a filled 256K fell below the RAM reserve).
   decode in its short legtop Q4 test, [report](../../docs/llm-trials/STAGE_RPC_LOSSLESS_TRANSPORT.md)).
   Shared Q4_K_M MTP, Q8 main KV, one slot, two recurrent context checkpoints. The
   AMD high-performance power policy is set while it runs and restored after.
-- 27B: upstream llama.cpp `4ceb1719101f32637b841206c172f3f058ffc182`.
+- 27B: upstream llama.cpp b12868 (`3e23348afe000eb584a1536f2ee07edb01b01a26`); the 27B presets
+  were re-measured on it (8K in context), and it is 10–30 % faster on the desktop than the
+  September pin.
 - Deck and MacBook: upstream llama.cpp v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on both.
   The Deck drafts with the MTP head of unsloth's Qwen3.5 MTP builds; on the MacBook

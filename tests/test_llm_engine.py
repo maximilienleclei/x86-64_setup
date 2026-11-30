@@ -12,7 +12,7 @@ class EnginePinTests(unittest.TestCase):
     def test_version_check_rejects_other_or_unparseable_build(self):
         with tempfile.TemporaryDirectory() as d:
             binary=Path(d)/'llama-server';binary.touch()
-            for commit,expected in [('4ceb171',True),('9575389',False),('unknown',False)]:
+            for commit,expected in [('3e23348',True),('9575389',False),('unknown',False)]:
                 with self.subTest(commit=commit), patch.object(engine.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='',stderr=f'version: 0.4.1-dev (commit {commit})')):
                     self.assertEqual(engine.matches_revision(binary,engine.pinned_revision()),expected)
 
