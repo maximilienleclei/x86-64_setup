@@ -270,29 +270,12 @@ def model_path(spec):
     return ENGINE / spec.get('directory','byteshape') / spec['file']
 
 
-def model_metadata(spec, refresh=False):
-    """Resolve today's upstream artifact once; retain metadata for safe resume."""
-    if 'sha256' in spec and 'bytes' in spec and not refresh:
-        return spec
-    quant=spec['model'];cache=ROOT/'models'/(quant+'.json')
-    if cache.exists() and not refresh:
-        return {**spec,**{k:v for k,v in json.loads(cache.read_text()).items() if k in ('model','file','bytes','sha256','revision')}}
-    print(f'Resolving current {quant} metadata from Hugging Face...',file=sys.stderr,flush=True)
-    url=f'https://huggingface.co/api/models/{spec.get("repository", MANIFEST["repository"])}?blobs=true'
-    with urllib.request.urlopen(url,timeout=30) as response:data=json.load(response)
-    prefix='Qwen3.8-27B-'+quant+'-'
-    candidates=[f for f in data['siblings'] if (f['rfilename']==spec['file'] or f['rfilename'].startswith(prefix)) and f['rfilename'].endswith('.gguf') and '/' not in f['rfilename']]
-    if len(candidates)!=1:raise RuntimeError(f'Expected one {quant} GGUF upstream, found {len(candidates)}. No file selected.')
-    file=candidates[0];lfs=file.get('lfs',{});digest=lfs.get('sha256',lfs.get('oid',''));size=lfs.get('size',file.get('size'))
-    if not re.fullmatch(r'[0-9a-f]{64}',digest) or not isinstance(size,int) or size<=0:
-        raise RuntimeError('Upstream did not provide a SHA-256 and size; refusing an unverified download.')
-    resolved={'file':file['rfilename'],'bytes':size,'sha256':digest,'revision':data['sha'],'model':quant}
-    if refresh and cache.exists():
-        old=json.loads(cache.read_text());path=model_path({**spec,**old})
-        if old['sha256']!=digest and path.exists():
-            path.rename(path.with_name(path.name+'.previous-'+str(time.time_ns())))
-    atomic_json(cache,resolved)
-    return {**spec,**resolved}
+def model_metadata(spec):
+    """Every GGUF is pinned in profiles.json to the revision, size and SHA-256 that were measured."""
+    missing = [key for key in ('revision', 'bytes', 'sha256') if key not in spec]
+    if missing:
+        raise RuntimeError(f'{spec.get("model", spec["file"])} is not pinned in profiles.json (missing {", ".join(missing)}).')
+    return spec
 
 
 def model_url(spec):
@@ -635,9 +618,6 @@ def agent(action, data):
         return True
     if action == 'partial':
         spec = resolve_profile(local_host(), data['model'])
-        if data.get('metadata'):
-            spec.update(data['metadata'])
-            atomic_json(ROOT / 'models' / (spec['model'] + '.json'), spec)
         spec = model_metadata(spec)
         path = model_path(spec).with_suffix('.gguf.partial')
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -847,7 +827,7 @@ def relay_flash(host, profile):
 
 def relay_model(host, profile):
     profile = model_metadata(profile)
-    info = host.call('partial', {'model':profile['model'], 'metadata':profile})
+    info = host.call('partial', {'model':profile['model']})
     profile.update(info['spec'])
     offset = info['offset']
     source = model_path(profile)
@@ -1100,8 +1080,7 @@ def main():
     listing = commands.add_parser('profiles', help='List available model/context presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')
     commands.add_parser('current', help='Print the running preset name, if any')
-    update = commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
-    update.add_argument('--models', action='store_true', help='Also refresh metadata; changed weights download at next start')
+    commands.add_parser('update', help='Rebuild the pinned, tested llama.cpp revision')
     commands.add_parser('stop', help='Stop the managed profile')
     commands.add_parser('status', help='Show processes and VRAM on participating hosts')
     args = parser.parse_args()
@@ -1111,13 +1090,6 @@ def main():
         from engine_setup import ensure_engine
         with Host(local_host()).lock():
             ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True, host=local_host())
-            if args.models:
-                for quant in MANIFEST['profiles'][local_host()]['contexts']:
-                    candidate=resolve_profile(local_host(), quant)
-                    if candidate.get('engine') == 'flash-next':
-                        flash_profiles().trial().model_manifest(candidate['model']).unlink(missing_ok=True)
-                    else:
-                        model_metadata(candidate, refresh=True)
         return
     if args.action == 'stop':
         return run_stop()

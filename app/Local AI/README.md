@@ -21,7 +21,7 @@ python3 $LLM status                            # processes and GPU headroom on b
 python3 $LLM start desktop-27b-iq3xs-84k --dry-run   # resolved settings, starts nothing
 python3 $LLM start desktop-27b-iq3xs-84k       # what Pi's /model does
 python3 $LLM stop
-python3 $LLM update [--models]                 # rebuild the pinned engine; refresh model metadata
+python3 $LLM update                           # rebuild the pinned engine
 ```
 
 ## Presets
@@ -104,6 +104,9 @@ is 192K (a filled 256K fell below the RAM reserve).
   have no separate MTP file, and it was not tried.
 - Files: Flash-Next GGUFs, download receipts and runtime under
   `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp`.
+  Every file is pinned in `profiles.json` (Hugging Face revision, size and SHA-256) to
+  the one that was measured, so an upstream re-upload changes nothing until it is
+  measured and pinned.
   Shards are SHA-256 verified on the server host; the peer receives its tensors over
   RPC and caches them on disk across starts. Missing artifacts are built or
   downloaded at the next start (first start needs Internet); verified ones are reused.

@@ -35,16 +35,28 @@
   },
   "models": {
     "IQ3_XXS": {
-      "file": "Qwen3.8-27B-IQ3_XXS-2.88bpw.gguf"
+      "file": "Qwen3.8-27B-IQ3_XXS-2.88bpw.gguf",
+      "revision": "3fdfbd9b4a618303ad36edb151e95d134ece8c18",
+      "bytes": 9919481216,
+      "sha256": "8f230e79ed04775bb0999fdf7687d795ffea1dfff80638297f87d30b09241055"
     },
     "IQ3_XS": {
-      "file": "Qwen3.8-27B-IQ3_XS-3.01bpw.gguf"
+      "file": "Qwen3.8-27B-IQ3_XS-3.01bpw.gguf",
+      "revision": "3fdfbd9b4a618303ad36edb151e95d134ece8c18",
+      "bytes": 10353001856,
+      "sha256": "830eec2d0fff9ed82ca54a2e2557bfba26ec888fca473acb2c8e9a75b4021a0d"
     },
     "IQ3_S": {
-      "file": "Qwen3.8-27B-IQ3_S-3.23bpw.gguf"
+      "file": "Qwen3.8-27B-IQ3_S-3.23bpw.gguf",
+      "revision": "3fdfbd9b4a618303ad36edb151e95d134ece8c18",
+      "bytes": 11035354496,
+      "sha256": "40171062abb191d5fb8a04b19efea377a16daebf1fd17d5e8b25808537aa782f"
     },
     "IQ4_XS": {
-      "file": "Qwen3.8-27B-IQ4_XS-3.84bpw.gguf"
+      "file": "Qwen3.8-27B-IQ4_XS-3.84bpw.gguf",
+      "revision": "3fdfbd9b4a618303ad36edb151e95d134ece8c18",
+      "bytes": 13083052416,
+      "sha256": "89434f23dc89c5f990894e3fe9fdad19d88c370f0d3638a176f29933f218b78b"
     },
     "UD-Q6_K": {
       "file": "Qwen3.8-27B-UD-Q6_K.gguf",
@@ -53,7 +65,10 @@
       "tensor_split": "47,53",
       "microbatch": 64,
       "batch": 128,
-      "cuda_graphs": false
+      "cuda_graphs": false,
+      "revision": "4ca720788d1e01f1bff70c033e0d0028fd02e502",
+      "bytes": 21983677344,
+      "sha256": "c9c206812fbe4ac7b76a729e25928b63f2ae89d37f69da7a71c20aec763cd436"
     },
     "QWEN35_4B": {
       "file": "Qwen3.5-4B-Q4_K_M.gguf",

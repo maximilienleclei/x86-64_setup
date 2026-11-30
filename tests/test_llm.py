@@ -574,7 +574,7 @@ class ModelFilesTests(unittest.TestCase):
         for name, value in [('ROOT',root/'control'),('ENGINE',root/'engine')]:
             p = patch.object(llm,name,value);p.start();self.addCleanup(p.stop)
         self.contents = b'GGUF-test-data-not-a-real-model'
-        self.model = {'file':'fixture.gguf','bytes':len(self.contents),'sha256':hashlib.sha256(self.contents).hexdigest()}
+        self.model = {'file':'fixture.gguf','bytes':len(self.contents),'sha256':hashlib.sha256(self.contents).hexdigest(),'revision':'0'*40}
         self.path = llm.model_path(self.model)
         self.path.parent.mkdir(parents=True)
 
@@ -604,7 +604,7 @@ class ModelFilesTests(unittest.TestCase):
         def resume(args, **kwargs):
             self.assertEqual(partial.read_bytes(),self.contents[:8])
             self.assertIn('--continue-at',args)
-            self.assertIn('/resolve/main/',args[-1])
+            self.assertIn('/resolve/'+'0'*40+'/',args[-1])
             partial.write_bytes(self.contents)
         with patch.object(llm.subprocess,'run',side_effect=resume):
             llm.prepare_model(self.model)
@@ -790,25 +790,23 @@ class ControllerTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
-class CurrentMetadataTests(unittest.TestCase):
-    def test_current_metadata_is_cached_without_overriding_context(self):
+class PinnedModelTests(unittest.TestCase):
+    def test_every_model_file_is_pinned_and_resolved_offline(self):
+        for key,spec in llm.MANIFEST['models'].items():
+            with self.subTest(model=key):
+                self.assertRegex(spec['revision'],r'^[0-9a-f]{40}$')
+                self.assertRegex(spec['sha256'],r'^[0-9a-f]{64}$')
+                self.assertGreater(spec['bytes'],0)
         profile=llm.resolve_profile('desktop','IQ3_XS')
-        artifact={'sha':'current-revision','siblings':[{'rfilename':profile['file'],'lfs':{'sha256':'a'*64,'size':123}}]}
-        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)):
-            with patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO(json.dumps(artifact)))) as request:
-                resolved=llm.model_metadata(profile)
-                self.assertEqual(resolved['revision'],'current-revision')
-                self.assertEqual(request.call_count,1)
-            with patch.object(llm.urllib.request,'urlopen') as request:
-                smaller=llm.model_metadata({**profile,'context':8192})
-                self.assertEqual(smaller['context'],8192)
-                request.assert_not_called()
+        with patch.object(llm.urllib.request,'urlopen') as request:
+            self.assertEqual(llm.model_metadata(profile),profile)
+            request.assert_not_called()
+        self.assertIn('/byteshape/Qwen3.8-27B-GGUF/resolve/'+profile['revision']+'/',llm.model_url(profile))
 
-    def test_ambiguous_upstream_fails_without_selecting_weights(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)):
-            with patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO('{"siblings":[]}'))):
-                with self.assertRaisesRegex(RuntimeError,'Expected one'):
-                    llm.model_metadata(llm.resolve_profile('desktop','IQ3_XS'))
+    def test_an_unpinned_model_is_refused(self):
+        profile={k:v for k,v in llm.resolve_profile('desktop','IQ3_XS').items() if k!='sha256'}
+        with self.assertRaisesRegex(RuntimeError,'not pinned'):
+            llm.model_metadata(profile)
 
 class UnslothLegtopTests(unittest.TestCase):
     def test_q6_is_explicit_legtop_option_with_separate_storage(self):
@@ -831,15 +829,6 @@ class UnslothLegtopTests(unittest.TestCase):
                 profile=llm.resolve_profile('legtop',model);profile['cuda_graphs']=graphs
                 llm.agent('launch',{'role':'rpc','profile':profile})
                 self.assertEqual(start.call_args.kwargs['disable_cuda_graphs'],not graphs)
-
-    def test_unsloth_metadata_selects_exact_filename(self):
-        spec=llm.resolve_profile('legtop','UD-Q6_K')
-        artifact={'sha':'test-revision','siblings':[{'rfilename':spec['file'],'lfs':{'sha256':'b'*64,'size':123}}]}
-        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)), patch.object(llm.urllib.request,'urlopen',return_value=contextlib.closing(io.StringIO(json.dumps(artifact)))) as request:
-            result=llm.model_metadata(spec)
-            self.assertIn('/unsloth/Qwen3.8-27B-GGUF?',request.call_args.args[0])
-            self.assertEqual(result['file'],spec['file'])
-            self.assertEqual(result['sha256'],'b'*64)
 
     def test_legtop_preparation_uses_legtop_profile_on_desktop(self):
         with patch.object(llm,'local_host',return_value='desktop'), patch.object(llm,'prepare_model',return_value='downloaded') as prepare:
