@@ -5,6 +5,7 @@ import step.lb_configure_desktop_io as desktop_io
 import step.lc_configure_keyboard as keyboard
 import step.ld_configure_logind as logind
 import step.le_configure_legion_gpu as legion_gpu
+import step.lf_configure_deck_gpu_memory as deck_gpu_memory
 from util.shell import HostName
 
 
@@ -36,6 +37,7 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
 
     if hostname == "deck":
         logind.setup_power_button_logind()
+        deck_gpu_memory.setup_deck_gpu_memory()
 
     if hostname in ("legion", "deck"):
         battery.setup_battery_charge_limit(hostname)
