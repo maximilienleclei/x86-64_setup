@@ -59,5 +59,21 @@ rounds, even after the correction. Lowest available RAM 3.7 GiB.
   (now in `config/host/deck.toml` with `vulkan-headers` and `shaderc`). Until the
   Deck is rebuilt, a local copy of SPIRV-Headers under
   `/home/max/app/Local AI/llama.cpp/spirv-headers` was used for the build.
-- Not tried: Vulkan on the MacBook's Iris Plus 640 (needs `vulkan-intel`; could
-  raise its prefill), MTP drafting for Qwen3.5.
+- Not tried: MTP drafting for Qwen3.5.
+
+## Later the same day: reserves, and the MacBook's Intel GPU
+
+The user lowered the RAM reserve to 1.5 GiB on the Deck and 1 GiB on the MacBook
+(desktop and Legion keep 3 GiB). Every measurement above stays within them.
+
+**Vulkan on the MacBook's Iris Plus 640 (rejected).** Tested with Mesa's ANV driver
+(`vulkan-intel` 26.3.1-5, matching the installed Mesa, unpacked privately) and a
+Vulkan build of the same llama.cpp v1.1.0. Prefill was faster (22 tok/s against
+15.5 on the CPU at 2.3K tokens, 24.6 on a 4.4K prefix), decode the same (~4.4).
+It costs ~4 GiB of unreclaimable RAM (weights copied into GPU buffers instead of a
+reclaimable file mapping), leaving ~1.7–2.0 GiB available. The short suite passed,
+but **output is garbage beyond ~1–2K tokens of context**: empty answers or repeated
+`#` from 2.3K tokens on, with flash attention on (Q8 or F16 KV, microbatch 512 or
+1024); with flash attention off the GPU reset ("device lost"). The CPU passes the
+same 4.4K-prefix suite, so the fault is in llama.cpp's Vulkan backend or ANV on
+this Gen 9.5 GPU. The MacBook stays on the CPU.

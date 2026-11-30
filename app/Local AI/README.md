@@ -73,8 +73,10 @@ retired models stay on disk. Details and rejected settings:
 A preset must leave this free after warm-up, so the desktop's apps keep running
 (nothing is killed, and later app growth is not reserved against):
 
-- standalone: 896 MiB VRAM and 3 GiB available RAM per host; the Deck (APU) and the
-  MacBook (CPU) share one memory, so only their 3 GiB RAM reserve is checked;
+- standalone: 896 MiB VRAM and 3 GiB available RAM per host;
+- the Deck and the MacBook share one memory between CPU and GPU, so only RAM is
+  checked, with smaller reserves set by the user: 1.5 GiB on the Deck, 1 GiB on the
+  MacBook (8 GB);
 - legtop `27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;
 - legtop `flash-q4` (the restored November 5 setup: MTP3, F16 draft cache,

@@ -2303,7 +2303,8 @@
             }
           }
         }
-      }
+      },
+      "reserve_ram_mib": 1536
     },
     "macbook": {
       "contexts": {
@@ -2388,7 +2389,8 @@
             }
           }
         }
-      }
+      },
+      "reserve_ram_mib": 1024
     }
   },
   "settings": {

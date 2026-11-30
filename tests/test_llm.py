@@ -77,7 +77,8 @@ class ProfileTests(unittest.TestCase):
             for model in spec['contexts']:
                 with self.subTest(mode=mode,model=model):
                     profile=llm.resolve_profile(mode,model)
-                    self.assertEqual(profile['reserve_ram_mib'],3072)
+                    # The user set smaller reserves on the two small machines.
+                    self.assertEqual(profile['reserve_ram_mib'],{'deck':1536,'macbook':1024}.get(mode,3072))
                     for host in ('desktop','legion') if mode=='legtop' else (mode,):
                         self.assertEqual(llm.vram_reserve(profile,host),
                                          ({'desktop':256,'legion':256} if model=='Q4_K_XL' else {'desktop':768,'legion':256})[host] if mode=='legtop' else 896)
@@ -353,7 +354,7 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual({row['mode'] for rows in llm.profile_groups() for row in rows},{'deck'})
 
     def test_unified_memory_host_is_checked_against_ram_not_vram(self):
-        for available,accepted in ((9000,True),(2000,False)):
+        for available,accepted in ((9000,True),(1600,True),(1400,False)):
             with self.subTest(available=available):
                 saves=[]
                 class FakeHost:
