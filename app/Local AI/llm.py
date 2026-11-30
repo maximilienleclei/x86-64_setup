@@ -346,7 +346,7 @@ def server_command(profile):
                     '--cache-type-k-draft', profile.get('draft_cache', settings['cache']), '--cache-type-v-draft', profile.get('draft_cache', settings['cache'])]
     command += ['--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
                 '--host', '127.0.0.1', '--port', '8080']
-    if 'repository' not in profile:  # the Qwen3.8 27B's template; other families keep their defaults
+    if profile['file'].startswith('Qwen3.8-27B-'):  # its template, byteshape or unsloth; other families keep their defaults
         command += ['--chat-template-kwargs', '{"reasoning_effort":"medium"}']
     command += ['--ctx-checkpoints', '2', '--cache-ram', '0', '-lv', '4']
     if profile['mode'] == 'legtop':

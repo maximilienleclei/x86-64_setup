@@ -344,6 +344,9 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(llm.resolve_profile('deck','deck-qwen-9b-64k')['server_host'],'deck')
         dense=llm.server_command(llm.resolve_profile('desktop','desktop-27b-iq3xs-84k'))
         self.assertIn('--spec-type',dense);self.assertIn('--chat-template-kwargs',dense)
+        # The 27B keeps its template setting whichever repository its file comes from.
+        unsloth=llm.server_command(llm.resolve_profile('legtop','legtop-27b-q6-46k'))
+        self.assertIn('--chat-template-kwargs',unsloth)
 
     def test_each_host_lists_only_the_presets_it_can_start(self):
         self.assertEqual(set(llm.visible_modes('desktop')),{'desktop','legion','legtop'})
