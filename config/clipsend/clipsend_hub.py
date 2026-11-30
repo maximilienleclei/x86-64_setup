@@ -20,6 +20,9 @@ desktop side, and the only place a copy is kept.
 - A device writing a clip it received is a copy too for Android. Its notices
   are dropped from the moment the clip is handed to it until 1.5 s after it
   comes back waiting (it waits again only once the clip is written).
+- A device that has just started (a Pixel profile coming back: Android
+  empties a stopped profile's clipboard) gets the current clip once, even
+  its own copy (/wait/<device>?start=1).
 - A clip is replaced with a single space 10 minutes later (files: 1 hour),
   everywhere, so a copy (a password) does not linger.
 
@@ -251,8 +254,13 @@ class Hub:
             device.notice = now
             self.lock.notify_all()
 
-    def wait(self, name: str, after: int, timeout: float) -> dict | None:
-        """The next thing for a device: {"read": true}, a clip, or None."""
+    def wait(self, name: str, after: int, timeout: float, start: bool = False) -> dict | None:
+        """The next thing for a device: {"read": true}, a clip, or None.
+
+        start: the device has just started (on the Pixel, its profile was
+        stopped, and Android empties a stopped profile's clipboard), so the
+        current clip is handed to it once even if it sent it or already had it.
+        """
         deadline = time.monotonic() + timeout
         with self.lock:
             device = self.device(name)
@@ -267,7 +275,8 @@ class Hub:
                     return {"read": True}
                 device.notice = 0.0
                 clip = self.current
-                if clip is not None and clip.id > after and clip.origin != name:
+                again, start = start and clip is not None and not is_cleared(clip), False
+                if clip is not None and (again or clip.id > after and clip.origin != name):
                     device.busy_since = now
                     return clip.meta()
                 left = deadline - now
@@ -470,8 +479,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized(match.group(1) if match else None):
             return
         if match:
-            after = int(urllib.parse.parse_qs(url.query).get("after", ["0"])[0])
-            answer = self.hub.wait(match.group(1), after, WAIT_S)
+            query = urllib.parse.parse_qs(url.query)
+            after = int(query.get("after", ["0"])[0])
+            start = query.get("start", ["0"])[0] == "1"
+            answer = self.hub.wait(match.group(1), after, WAIT_S, start)
             if answer is None:
                 self.reply(204)
             else:
