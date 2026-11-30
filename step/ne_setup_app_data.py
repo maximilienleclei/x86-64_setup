@@ -286,6 +286,7 @@ def setup_qbittorrent(
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.
     (app_home / "downloads").mkdir(parents=True, exist_ok=True)
+    (app_home / "incomplete").mkdir(parents=True, exist_ok=True)
 
     conf = _generate_qbittorrent_conf(username)
     write_file(config_dir / "qBittorrent.conf", conf)
@@ -303,6 +304,11 @@ def _generate_qbittorrent_conf(username: str) -> str:
     through Proton VPN's interface: none before it connects or while it
     reconnects.
 
+    Seeding is gentle on hard disks: queueing keeps few torrents active, few
+    upload slots keep reads long, the upload limit (KiB/s) keeps a year of
+    seeding near a desktop drive's rated workload, and unfinished torrents
+    download to the main SSD, then move to their save path in one go.
+
     """
     return f"""[Application]
 FileLogger\\Age=1
@@ -317,12 +323,19 @@ GUI\\Notifications\\TorrentAdded=false
 [BitTorrent]
 MergeTrackersEnabled=true
 Session\\DefaultSavePath=/home/{username}/app/qBittorrent/downloads
+Session\\GlobalUPSpeedLimit=1024
+Session\\IgnoreSlowTorrentsForQueueing=false
 Session\\Interface={PROTON_VPN_INTERFACE}
 Session\\InterfaceAddress=
 Session\\InterfaceName={PROTON_VPN_INTERFACE}
+Session\\MaxActiveTorrents=8
+Session\\MaxActiveUploads=5
+Session\\MaxUploads=10
 Session\\Preallocation=true
-Session\\QueueingSystemEnabled=false
+Session\\QueueingSystemEnabled=true
 Session\\StartPaused=false
+Session\\TempPath=/home/{username}/app/qBittorrent/incomplete
+Session\\TempPathEnabled=true
 
 [GUI]
 StartUpWindowState=Hidden

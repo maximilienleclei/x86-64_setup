@@ -214,6 +214,23 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn("Session\\Interface=proton0\n", bittorrent)
             self.assertIn("Session\\InterfaceName=proton0\n", bittorrent)
 
+    def test_qbittorrent_seeds_gently_from_hard_disks(self) -> None:
+        with fake_build() as build:
+            app_data.setup_qbittorrent("max", "desktop")
+
+            config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
+            bittorrent = config.read_text().split("[BitTorrent]\n", 1)[1].split("\n[", 1)[0]
+            for line in (
+                "Session\\QueueingSystemEnabled=true",
+                "Session\\MaxActiveUploads=5",
+                "Session\\MaxUploads=10",
+                "Session\\GlobalUPSpeedLimit=1024",
+                "Session\\TempPathEnabled=true",
+                "Session\\TempPath=/home/max/app/qBittorrent/incomplete",
+            ):
+                self.assertIn(line + "\n", bittorrent)
+            self.assertTrue((build.home() / "app/qBittorrent/incomplete").is_dir())
+
     def test_ludusavi_backup_paths_are_set_without_losing_settings(self) -> None:
         with fake_build() as build:
             app_config = build.home("max") / "app/Ludusavi/.config/ludusavi"

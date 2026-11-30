@@ -191,7 +191,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         )
         for setting in (
             "Session\\\\Preallocation=true",
-            "Session\\\\QueueingSystemEnabled=false",
+            "Session\\\\QueueingSystemEnabled=true",
             "[Toolbar]",
             "textPosition=0",
         ):
@@ -209,7 +209,6 @@ class AppSetupWrapperTests(unittest.TestCase):
             "Session\\\\MaxActiveUploads=-1",
             "Session\\\\MaxActiveTorrents=-1",
             "Session\\\\RequestQueueSize=100",
-            "Session\\\\QueueingSystemEnabled=true",
             "Session\\\\DiskIOReadMode=0",
             "Session\\\\DiskIOWriteMode=0",
             "Session\\\\MaxConnections=",
