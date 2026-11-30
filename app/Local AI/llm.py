@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import statistics
 import sys
+import threading
 import time
 import urllib.request
 
@@ -268,6 +269,52 @@ def atomic_json(path, data):
     tmp.replace(path)
 
 
+def activity_path():
+    return ROOT / 'activity.json'
+
+
+def note_activity(message):
+    """Print a progress line (Pi shows the latest one) and keep it to explain a refused second request."""
+    print(message, file=sys.stderr, flush=True)
+    try:
+        since = json.loads(activity_path().read_text()).get('since', time.time()) if activity_path().exists() else time.time()
+        activity_path().parent.mkdir(parents=True, exist_ok=True)
+        activity_path().write_text(json.dumps({'message': message, 'since': since}))
+    except (OSError, ValueError):
+        pass
+
+
+@contextlib.contextmanager
+def long_task():
+    """Forget the activity note when a build or download ends, however it ends."""
+    try:
+        yield
+    finally:
+        activity_path().unlink(missing_ok=True)
+
+
+def busy_message(host):
+    """Why the host's lock is taken: the activity note when it is fresh, else the generic reason."""
+    try:
+        note = json.loads(activity_path().read_text()) if host.local else None
+        if note and time.time() - activity_path().stat().st_mtime < 1800:
+            since = time.strftime('%H:%M', time.localtime(note['since']))
+            return f'{host.name} is busy since {since}: {note["message"]} Wait for it to finish, then choose the model again.'
+    except (OSError, ValueError, KeyError):
+        pass
+    return f'Another llm operation is active on {host.name}, or the host is unreachable.'
+
+
+def follow_download(partial, total, name, done, interval=5):
+    """Report the partial file's growth, once per percent, until done."""
+    shown = -1
+    while not done.wait(interval):
+        size = partial.stat().st_size if partial.exists() else 0
+        if size * 100 // total != shown:
+            shown = size * 100 // total
+            note_activity(f'Downloading {name}: {shown} % ({size / 1024**3:.1f} of {total / 1024**3:.1f} GiB)')
+
+
 def verified(path, spec):
     if not path.is_file() or path.stat().st_size != spec['bytes']:
         return False
@@ -325,10 +372,18 @@ def prepare_model(spec):
         raise RuntimeError(f'Not enough disk space: need {needed / 1024**3:.2f} GiB more on this host.')
     url = model_url(spec)
     if offset < spec['bytes']:
-        print(f'Downloading {spec["file"]} (resuming at {offset:,} bytes)...', file=sys.stderr, flush=True)
-        subprocess.run(['curl', '--fail', '--location', '--continue-at', '-', '--retry', '2', '--retry-all-errors',
-                        '--connect-timeout', '15', '--speed-time', '60', '--speed-limit', '1024',
-                        '--output', str(partial), url], check=True, stdout=sys.stderr)
+        note_activity(f'Downloading {spec["file"]} ({spec["bytes"] / 1024**3:.1f} GiB, {offset * 100 // spec["bytes"]} % already here)...')
+        done = threading.Event()
+        follower = threading.Thread(target=follow_download, args=(partial, spec['bytes'], spec['file'], done), daemon=True)
+        follower.start()
+        try:
+            with long_task():
+                subprocess.run(['curl', '--fail', '--silent', '--show-error', '--location', '--continue-at', '-', '--retry', '2',
+                                '--retry-all-errors', '--connect-timeout', '15', '--speed-time', '60', '--speed-limit', '1024',
+                                '--output', str(partial), url], check=True, stdout=sys.stderr)
+        finally:
+            done.set()
+            follower.join()
     if not verified(partial, spec):
         raise RuntimeError(f'Checksum mismatch: {partial}; final model was not installed.')
     partial.replace(path)
@@ -619,7 +674,8 @@ def check_engine(role, profile=None):
     name = 'ggml-rpc-server' if role == 'rpc' else 'llama-server'
     binary = ENGINE / f'build-{backend}/bin' / name
     from engine_setup import ensure_engine
-    ensure_engine(ENGINE, backend, host=local_host())
+    with long_task():
+        ensure_engine(ENGINE, backend, host=local_host(), progress=note_activity)
     if not binary.is_file():
         raise RuntimeError(f'Engine build did not provide {binary}.')
     return str(binary)
@@ -808,7 +864,7 @@ class Host:
         try:
             ready, _, _ = select.select([proc.stdout], [], [], 15)
             if not ready or proc.stdout.readline().strip() != 'LOCKED':
-                raise RuntimeError(f'Another llm operation is active on {self.name}, or the host is unreachable.')
+                raise RuntimeError(busy_message(self))
             yield
         finally:
             proc.stdin.close()
@@ -1119,7 +1175,8 @@ def main():
             raise RuntimeError('Run llm.py stop before updating this host.')
         from engine_setup import ensure_engine
         with Host(local_host()).lock():
-            ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True, host=local_host())
+            with long_task():
+                ensure_engine(ENGINE, MANIFEST['hosts'][local_host()]['backend'], update=True, host=local_host(), progress=note_activity)
         return
     if args.action == 'stop':
         return run_stop()

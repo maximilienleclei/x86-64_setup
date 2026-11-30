@@ -131,6 +131,10 @@ is 192K (a filled 256K fell below the RAM reserve).
   Shards are SHA-256 verified on the server host; the peer receives its tensors over
   RPC and caches them on disk across starts. Missing artifacts are built or
   downloaded at the next start (first start needs Internet); verified ones are reused.
+  Pi's status line shows that work while it runs: "Building the llama.cpp engine: step
+  111 of 536 (20 %)" (the compiler's full output goes to `llama.cpp/build-<backend>.log`)
+  and "Downloading <file>: 42 % (1.1 of 2.6 GiB)". Choosing a model again meanwhile is
+  refused with what the host is busy with and since when (`activity.json`).
 - Caching: a live conversation reuses its KV, recurrent and MTP state, and context
   checkpoints allow editing near the end of a prefix. The global slot RAM pool is
   off (`--cache-ram 0`) to spare app RAM. Switching or stopping a model discards

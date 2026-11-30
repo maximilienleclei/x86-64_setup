@@ -61,6 +61,26 @@ class EnginePinTests(unittest.TestCase):
             self.assertFalse([o for o in configure if 'VULKAN' in o or 'CUDA' in o])
             self.assertTrue((Path(d)/'build-cpu').is_symlink())
 
+    def test_build_progress_reports_steps_once_per_percent(self):
+        import threading
+        with tempfile.TemporaryDirectory() as d:
+            log=Path(d)/'build.log'
+            log.write_text('-- configuring\n'+''.join(f'[{i}/200] Building x{i}.o\n' for i in range(1,201)))
+            seen=[];done=threading.Event();done.set()
+            engine.follow_steps(log,seen.append,done)
+            self.assertEqual(seen[0],'Building the llama.cpp engine: step 1 of 200 (0 %)')
+            self.assertEqual(seen[-1],'Building the llama.cpp engine: step 200 of 200 (100 %)')
+            self.assertEqual(len(seen),101)
+
+    def test_failed_build_reports_the_end_of_its_log(self):
+        with tempfile.TemporaryDirectory() as d:
+            log=Path(d)/'build.log';log.write_text('')
+            def fail(args,stdout=None,**kwargs):
+                stdout.write('error: shader compiler crashed\n');stdout.flush()
+                raise engine.subprocess.CalledProcessError(1,args)
+            with patch.object(engine.subprocess,'run',side_effect=fail), self.assertRaisesRegex(RuntimeError,'shader compiler crashed'):
+                engine.logged(['ninja'],log,lambda message:None)
+
     def test_failed_version_check_preserves_previous_build(self):
         with tempfile.TemporaryDirectory() as d:
             old=Path(d)/'build-vulkan';old.mkdir();(old/'keep').touch()

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import hashlib
@@ -667,6 +668,26 @@ class ModelFilesTests(unittest.TestCase):
             llm.prepare_model(self.model)
         self.assertFalse(self.path.exists())
         self.assertTrue(partial.exists())
+
+    def test_busy_host_says_what_it_is_doing(self):
+        local=SimpleNamespace(name='macbook',local=True)
+        self.assertIn('Another llm operation is active on macbook',llm.busy_message(local))
+        with llm.long_task():
+            llm.note_activity('Building the llama.cpp engine: step 111 of 536 (20 %)')
+            message=llm.busy_message(local)
+            self.assertIn('macbook is busy since',message)
+            self.assertIn('step 111 of 536',message)
+            # A remote host's note is on that host: the generic reason stays.
+            self.assertIn('Another llm operation',llm.busy_message(SimpleNamespace(name='legion',local=False)))
+        self.assertFalse(llm.activity_path().exists())
+
+    def test_download_reports_its_percentage(self):
+        import threading
+        partial=self.path.with_suffix('.gguf.partial');partial.write_bytes(b'x'*512)
+        done=threading.Event();seen=[]
+        with patch.object(llm,'note_activity',side_effect=lambda message:(seen.append(message),done.set())):
+            llm.follow_download(partial,1024,'fixture.gguf',done,interval=0.01)
+        self.assertEqual(seen,['Downloading fixture.gguf: 50 % (0.0 of 0.0 GiB)'])
 
     def test_disk_space_checked_before_network(self):
         with patch.object(llm.shutil,'disk_usage',return_value=type('Disk',(),{'free':0})()), patch.object(llm.subprocess,'run') as run:
