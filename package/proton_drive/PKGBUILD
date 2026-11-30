@@ -1,5 +1,5 @@
-# Proton Drive (app/Proton Drive): two-way sync of Proton Drive to a plain folder, with a tray icon, a Choose
-# folders window and Dolphin's right-click menu. Built from this repository's own copy, which step/hc_proton_drive.py
+# Proton Drive (app/Proton Drive): two-way sync of Proton Drive to a plain folder, with a tray icon and a Choose
+# folders window (no Dolphin right-click menu). Built from this repository's own copy, which step/hc_proton_drive.py
 # puts next to this file (proton_drive/); its code is MIT (app/Proton Drive/LICENSE), from kosidhar/proton-drive and
 # Proton's Drive SDK.
 
@@ -33,10 +33,9 @@ build() {
 package() {
   cd "$srcdir/proton_drive"
   install -Dm755 release/proton_drive "$pkgdir/usr/bin/proton_drive"
-  # The daemon starts the tray itself; the tray and Dolphin open Choose files
+  # The daemon starts the tray itself; the tray opens Choose files
   install -Dm755 linux/tray/proton_drive_tray.py "$pkgdir/usr/share/proton_drive/proton_drive_tray.py"
   install -Dm755 linux/chooser/choose_files.py "$pkgdir/usr/share/proton_drive/choose_files.py"
-  install -Dm644 linux/dolphin/proton_drive.desktop "$pkgdir/usr/share/kio/servicemenus/proton_drive.desktop"
   # Hidden: what KDE shows for the Choose files window (its desktop file name), never a menu entry
   install -Dm644 linux/chooser/proton_drive-choose-files.desktop "$pkgdir/usr/share/applications/proton_drive-choose-files.desktop"
   install -d "$pkgdir/usr/share/icons" "$pkgdir/usr/share/proton_drive/tray" "$pkgdir/usr/share/icons/hicolor/64x64/apps"

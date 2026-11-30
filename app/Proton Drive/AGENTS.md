@@ -5,7 +5,7 @@ These rules apply to every person and every AI agent working on this project.
 ## Where things are
 
 - Daemon and CLI (Bun/TypeScript): `src/`, tests in `tests/`. Proton's Drive SDK: `vendor/sdk/`.
-- Tray: `linux/tray/`. Choose files window (PyQt6): `linux/chooser/`. Dolphin service menu: `linux/dolphin/`.
+- Tray: `linux/tray/`. Choose files window (PyQt6): `linux/chooser/`.
 
 ## How to work
 

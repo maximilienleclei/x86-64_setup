@@ -63,11 +63,11 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertNotIn("source=", recipe)
         self.assertIn("makedepends=('bun')", recipe)
         self.assertIn('install -Dm755 release/proton_drive "$pkgdir/usr/bin/proton_drive"', recipe)
-        # The daemon, its tray, Choose files and Dolphin's menu; no app, no FUSE helper
+        # The daemon, its tray and Choose files; no app, no FUSE helper, no Dolphin right-click menu
         self.assertIn("linux/chooser/choose_files.py", recipe)
         self.assertIn("linux/tray/proton_drive_tray.py", recipe)
         self.assertIn("'python-pyqt6'", recipe)
-        for gone in ("protondrive-gui", "protondrive-vfs", "cargo", "fuse3"):
+        for gone in ("protondrive-gui", "protondrive-vfs", "cargo", "fuse3", "servicemenus"):
             self.assertNotIn(gone, recipe)
         # Choose files' hidden desktop entry, under the name its window gives (KDE's icon and name for it, and the
         # desktop portal's registration of it)

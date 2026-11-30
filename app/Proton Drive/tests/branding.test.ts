@@ -95,6 +95,5 @@ describe('names after #413', () => {
         expect(read('scripts/build.ts')).not.toContain('alias');
         expect(read('scripts/build.ts')).toContain("path.join(outDir, 'proton_drive')");
         expect(read('src/linux/notifications.ts')).toContain("serviceName = 'proton_drive.service'");
-        expect(read('linux/dolphin/proton_drive.desktop')).toMatch(/^Exec=proton_drive sync$/m);
     });
 });

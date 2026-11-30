@@ -1,8 +1,7 @@
 # Proton Drive
 
 Two-way sync of Proton Drive to a plain folder on Linux, made for KDE and working like Dropbox: a sync daemon and
-CLI (`proton_drive`), a tray icon, a Choose files window to pick what is kept on this computer, and a Dolphin
-service menu (Sync Now, Choose files).
+CLI (`proton_drive`), a tray icon and a Choose files window to pick what is kept on this computer.
 
 On top of what it was built from, it adds:
 
@@ -28,8 +27,7 @@ Drive SDK (MIT), https://github.com/ProtonDriveApps/sdk. See [LICENSE](LICENSE) 
 - `src/`: the daemon and CLI (Bun/TypeScript); `vendor/sdk/`: Proton's Drive SDK.
 - `linux/tray/`: the tray (Python, AppIndicator).
 - `linux/chooser/`: the Choose files window (Python, PyQt6).
-- `linux/dolphin/`: the Dolphin service menu.
-- `assets/app-icon/`: the icons the tray, menu and notifications use.
+- `assets/app-icon/`: the icons the tray and notifications use.
 
 ## Build
 

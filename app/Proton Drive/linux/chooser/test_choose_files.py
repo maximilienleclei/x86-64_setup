@@ -446,7 +446,7 @@ class DesktopEntryTest(unittest.TestCase):
         entry.read(path, encoding="utf-8")
         e = entry["Desktop Entry"]
         self.assertEqual(e["Type"], "Application")
-        self.assertEqual(e["NoDisplay"], "true")  # never in the menu: the tray and Dolphin open it
+        self.assertEqual(e["NoDisplay"], "true")  # never in the menu: the tray opens it
         self.assertEqual(e["Exec"], "/usr/share/proton_drive/choose_files.py")
         icon = os.path.join(HERE, "..", "..", "assets", "app-icon", "hicolor", "128x128", "apps", f"{e['Icon']}.png")
         self.assertTrue(os.path.isfile(icon), icon)
