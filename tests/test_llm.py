@@ -683,6 +683,15 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'unmanaged process'):
                 llm.agent('preflight',{'roles':['server']})
 
+    def test_ready_reads_a_log_with_a_token_cut_mid_character(self):
+        # llama.cpp truncates long token lists in its metadata dump without regard for UTF-8.
+        with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)), patch.object(llm,'local_host',return_value='macbook'), \
+             patch.object(llm,'api',return_value={'status':'ok'}), patch.object(llm,'gpu_memory',return_value={}):
+            root=Path(directory)
+            (root/'server-process.json').write_text(json.dumps({'pid':1,'command':['llama-server']}))
+            (root/'server.log').write_bytes('tokens = ["<｜start▁'.encode()[:-1]+b'...\n')
+            self.assertEqual(llm.agent('ready',{})['health'],{'status':'ok'})
+
     def test_stop_does_not_touch_inactive_or_foreign_processes(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(llm,'ROOT',Path(directory)), patch.object(llm,'unit_state',return_value={'ActiveState':'inactive'}), patch.object(llm.subprocess,'run') as run:
             llm.agent('stop',{})

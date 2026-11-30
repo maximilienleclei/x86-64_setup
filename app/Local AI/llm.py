@@ -730,7 +730,7 @@ def agent(action, data):
         except OSError:
             return {'health': {'status': 'loading'}}
         process = json.loads((ROOT / 'server-process.json').read_text())
-        text = (ROOT / 'server.log').read_text()
+        text = (ROOT / 'server.log').read_text(errors='replace')  # llama.cpp cuts tokens mid-character
         state = agent('state', {})
         flash = any('Qwen3.8-Flash-Next' in arg for arg in process['command'])
         offload = re.search(r'offloaded (\d+)/(\d+) layers to GPU', text)
