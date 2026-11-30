@@ -344,6 +344,16 @@ class ProfileTests(unittest.TestCase):
         self.assertNotIn('--mmproj',args)
         self.assertIn('--model-draft',args)
 
+    def test_ngram_drafting_joins_or_replaces_mtp(self):
+        profile=llm.resolve_profile('legion','3.8_27b-iq2xs-128k')
+        for depth,kinds in ((0,'ngram-mod'),(3,'draft-mtp,ngram-mod')):
+            with self.subTest(depth=depth):
+                args=llm.server_command({**profile,'mtp_depth':depth,'ngram':'ngram-mod'})
+                self.assertEqual(args.count('--spec-type'),1)
+                self.assertEqual(args[args.index('--spec-type')+1],kinds)
+                self.assertEqual('--spec-draft-n-max' in args,bool(depth))
+        with self.assertRaises(ValueError):llm.server_command({**profile,'ngram':'draft-eagle3'})
+
     def test_standalone_small_hosts_run_alone(self):
         deck=llm.server_command(llm.resolve_profile('deck','3.5_9b-128k'))
         self.assertEqual(deck[deck.index('--device')+1],'Vulkan0')

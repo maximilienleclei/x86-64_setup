@@ -34,13 +34,13 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 | Target | Model | Context | MTP | KV cache | Coding tok/s (empty; with 8K in context) |
 | --- | --- | --- | --- | --- | --- |
-| desktop | `3.8_27b-iq3xxs` | 128K | 4 | Q4 | 76.1; 72.3 |
-| desktop | `3.8_27b-q3kxl` | 64K | 4 | Q4 | 63.0; 61.6 |
+| desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | 75.3; 71.2 |
+| desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | 63.1; 61.0 |
 | desktop | `flash-q2` | 128K | 6 | Q8 | 11–19 once warm (the first answers after a start: 4–7) |
-| legion | `3.8_27b-iq2xs` | 128K | – | Q4 | 30.5; 28.5 |
-| legion | `3.8_27b-q2kxl` | 64K | – | Q4 | 28.4; 26.4 |
+| legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | 33.1; 30.3 |
+| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | 42.0; 42.2 (10 FFN layers on the CPU) |
 | legion | `flash-iq1` | 128K | 3 | Q8 | 15.2; 14.7 |
-| legtop | `3.8_27b-q6` | 128K | 4 | Q4 | 50.7; 50.0 |
+| legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | 51.2; 48.7 |
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
 | legtop | `flash-q4` | 128K | 3 | Q8 | 9–12 once warm (the first answers after a start: 4–6) |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
@@ -49,16 +49,22 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 Every model comes from unsloth. `3.8_27b` is Qwen3.8-27B (dense, `unsloth/Qwen3.8-27B-GGUF`):
 `iq3xxs`, `q3kxl`, `iq2xs`, `q2kxl` and `q6` are its UD-IQ3_XXS, UD-Q3_K_XL, UD-IQ2_XS,
-UD-Q2_K_XL and UD-Q6_K files. The desktop and Legion 27B presets run entirely on the GPU
-(no CPU layers). `flash` is Qwen3.8-Flash-Next (MoE): `flash-q2` Q2_0, `flash-iq1` IQ1_S,
+UD-Q2_K_XL and UD-Q6_K files. The 27B presets run entirely on the GPU except Legion's
+64K one, whose last 10 FFN layers run on the CPU: that frees the VRAM for MTP drafting, worth
+more than the CPU layers cost (42 tok/s against 27 fully on the GPU without MTP). `flash` is Qwen3.8-Flash-Next (MoE): `flash-q2` Q2_0, `flash-iq1` IQ1_S,
 `flash-iq4` IQ4_XS, `flash-q4` Q4_K_XL. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B
 (dense, Q4_K_M); on the Deck, the MTP builds (`unsloth/Qwen3.5-*-MTP-GGUF`).
 
 The 27B choices trade quality (KL divergence from Q8_0) for context and speed: a Q4 KV
 cache costs far less than a smaller weight quant, so the long presets keep the larger
-weights and quantize the cache. Unsloth's IQ1/IQ2 files have no MTP head, hence no
-drafting on Legion. Measurements:
-[the November 30 report](../../docs/llm-trials/UNSLOTH_2026_11_30.md).
+weights and quantize the cache. Unsloth's IQ1/IQ2 files have no MTP head, so Legion's
+128K preset drafts only with n-gram lookup. N-gram drafting (`ngram-mod`) proposes tokens copied
+from the context: it needs no memory, changes no output, and speeds up edits and re-quoted
+code (new code: unchanged). It is off on the Deck (with MTP its Vulkan driver produced
+garbage) and on the MacBook (slower there). Coding tok/s is the mean of the first code and edit
+answers. Measurements:
+[the November 30 report](../../docs/llm-trials/UNSLOTH_2026_11_30.md), section "Afternoon: CPU layers
+and n-gram drafting".
 
 The Deck and the MacBook are slower by nature, and below the 10 tok/s floor of the
 others where noted; they passed the same coding, shell, tool-call and cache checks.

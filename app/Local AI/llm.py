@@ -182,7 +182,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     tuning = MANIFEST['profiles'][mode].get('context_tuning', {}).get(key, {}).get(str(profile['context']), {})
     settings = tuning.get('settings', {})
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
-               'rpc_threads', 'draft_cache', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
+               'rpc_threads', 'draft_cache', 'ngram', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
                'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host', 'allow_gpu_paging',
                'cache_k', 'cache_v'}
     if set(settings) - allowed:
@@ -347,8 +347,14 @@ def server_command(profile):
                '--fit', 'off', '--n-gpu-layers', '0' if backend == 'cpu' else '99', '--ctx-size', str(profile['context']),
                '--parallel', '1', '--flash-attn', 'on', '--cache-type-k', profile.get('cache_k', settings['cache']),
                '--cache-type-v', profile.get('cache_v', settings['cache'])]
+    ngram = profile.get('ngram')  # drafts copied from the context: no extra memory
+    if ngram not in (None, 'ngram-mod', 'ngram-simple'):
+        raise ValueError('ngram must be ngram-mod or ngram-simple.')
+    kinds = (['draft-mtp'] if depth else []) + ([ngram] if ngram else [])
+    if kinds:
+        command += ['--spec-type', ','.join(kinds)]
     if depth:
-        command += ['--spec-type', 'draft-mtp', '--spec-draft-n-max', str(depth),
+        command += ['--spec-draft-n-max', str(depth),
                     '--spec-draft-p-min', str(profile.get('mtp_p_min', 0.0)),
                     '--cache-type-k-draft', profile.get('draft_cache', settings['cache']), '--cache-type-v-draft', profile.get('draft_cache', settings['cache'])]
     command += ['--batch-size', str(profile.get('batch', settings['batch'])), '--ubatch-size', str(profile.get('microbatch', settings['microbatch'])),
