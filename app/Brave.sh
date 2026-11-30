@@ -35,6 +35,7 @@ fi
 mapfile -t libs < <(
   ldd /opt/brave-bin/brave /opt/brave-bin/*.so \
       /usr/lib/gbm/*.so \
+      /usr/lib/libvulkan_*.so \
       /usr/lib/libpulse.so.0 \
       /usr/lib/pulseaudio/libpulsecommon-*.so \
       2>/dev/null \
@@ -48,6 +49,7 @@ for lib in \
   /usr/lib/libwayland-egl.so.1 \
   /usr/lib/libpipewire-0.3.so.0 \
   /usr/lib/libvulkan.so.1 \
+  /usr/lib/libvulkan_*.so \
   /usr/lib/libsoftokn3.so \
   /usr/lib/libfreebl3.so \
   /usr/lib/libfreeblpriv3.so \
@@ -80,6 +82,11 @@ brave_policy_binds=()
 if [ -d /etc/brave/policies/managed ]; then
   brave_policy_binds+=(--ro-bind /etc/brave/policies/managed /etc/brave/policies/managed)
 fi
+
+# WebGPU runs on Vulkan: the loader (libvulkan.so.1) finds the drivers
+# (libvulkan_*.so, bound above) through their manifests in icd.d.
+vulkan_binds=()
+[ -d /usr/share/vulkan/icd.d ] && vulkan_binds+=(--ro-bind /usr/share/vulkan/icd.d /usr/share/vulkan/icd.d)
 
 # Dynamically resolve GPU sysfs paths
 # drmGetDevices2() needs symlinks intact in /sys/dev/char and /sys/class/drm,
@@ -233,6 +240,7 @@ exec bwrap \
   --ro-bind /usr/share/fontconfig /usr/share/fontconfig \
   --ro-bind /usr/share/glvnd /usr/share/glvnd \
   --ro-bind /usr/share/libdrm /usr/share/libdrm \
+  "${vulkan_binds[@]}" \
   --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb \
   --ro-bind "$proc_dir/fonts.conf" /etc/fonts/fonts.conf \
   --ro-bind /usr/share/zoneinfo/UTC /etc/localtime \
@@ -273,4 +281,4 @@ exec bwrap \
   --cap-drop ALL \
   --new-session \
   --die-with-parent \
-  -- /opt/brave-bin/brave --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-features=WebUIDarkMode "$@"
+  -- /opt/brave-bin/brave --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-unsafe-webgpu --enable-features=WebUIDarkMode,Vulkan "$@"
