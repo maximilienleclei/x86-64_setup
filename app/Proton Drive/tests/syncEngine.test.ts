@@ -16247,6 +16247,33 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
     });
 
+    describe('the status counts a local change as syncing from the moment it is seen', () => {
+        // A small edit spends seconds waiting to settle and only an instant uploading: the status says syncing for all of
+        // it, as the tray and the apps asking it otherwise miss the change (the state stays idle through the wait)
+        test('a changed file waiting to settle makes the state syncing until it is uploaded', async () => {
+            const d = makeMockDrive();
+            let now = Date.now();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                settle: { quietMs: 2000, maxQuietMs: 16_000, maxWaitMs: 120_000, now: () => now, schedule: () => () => {} },
+            });
+            d.add('notes.txt', 'first');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            now += 20_000;
+            expect(engine.getStatus()).toMatchObject({ state: 'idle', pendingUploads: 0 });
+
+            await writeFile(path.join(engine.localRoot(), 'notes.txt'), 'second');
+            await (engine as any).handleLocalFileChange('notes.txt');
+            expect(d.nodes.get(d.uid('notes.txt'))?.content).toBe('first'); // still waiting to settle
+            expect(engine.getStatus()).toMatchObject({ state: 'syncing', pendingUploads: 1 });
+
+            now += 20_000;
+            await engine.reconcileNow();
+            expect(d.nodes.get(d.uid('notes.txt'))?.content).toBe('second');
+            expect(engine.getStatus()).toMatchObject({ state: 'idle', pendingUploads: 0 });
+        });
+    });
+
     describe('keep-both of a file that keeps changing (#70)', () => {
         // Only sync passes look at the file here: the looks the settle wait schedules (the watcher's way in) never run, so
         // what is tested is a pass meeting a file still being written. The settle clock is moved by hand.

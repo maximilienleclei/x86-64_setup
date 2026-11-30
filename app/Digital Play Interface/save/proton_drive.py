@@ -1,8 +1,8 @@
 """Proton Drive through its client (x86-64_setup, config/proton_drive/): a plain folder,
 paths.CLOUD_ROOT, synced both ways: what is kept on this computer (pinned) is there, the rest is
 online-only (not on disk), and what is hidden is left out altogether, as a selective sync leaves a
-folder out (x86-64_setup leaves out each game of the library: proton_drive_excluded). The sync status and the account's space come from the `protondrive`
-command and its daemon's control socket; what Proton Drive holds and what is kept here, from the
+folder out (x86-64_setup leaves out each game of the library: proton_drive_excluded). The sync status comes from the
+daemon's HTTP status (the tray's), the account's space and the commands from the `protondrive` command and the daemon's control socket; what Proton Drive holds and what is kept here, from the
 daemon's own index (its database, read only). Blocking: off the UI thread."""
 
 import http.client
@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import threading
 import urllib.parse
+import urllib.request
 from contextlib import closing
 from enum import Enum, auto
 from pathlib import Path
@@ -26,6 +27,7 @@ log = logging.getLogger("save.proton_drive")
 
 STATE_DB = paths.HOME / ".local/share/proton-drive-ubuntu/ubuntu-sync-state.sqlite"
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
+STATUS_URL = "http://127.0.0.1:49152/api/status"  # The daemon's status, as the tray and `proton_drive status` ask it
 
 
 class SyncStatus(Enum):
@@ -202,15 +204,24 @@ def _parse_status(answer: dict | None) -> SyncStatus:
         return SyncStatus.ERROR
     if state == "paused":
         return SyncStatus.PAUSED
-    if state == "syncing" or answer.get("activeTransfers"):
+    if state == "syncing" or answer.get("activeTransfers") or answer.get("pendingUploads"):
         return SyncStatus.SYNC
     return SyncStatus.OK
 
 
+def _status_answer() -> dict:
+    """The daemon's status: a request, not a process, so that it can be asked every second."""
+    try:
+        with urllib.request.urlopen(STATUS_URL, timeout=10) as response:
+            return json.loads(response.read())
+    except (OSError, ValueError) as e:
+        raise ProtonDriveError(f"Proton Drive didn't answer: {e}")
+
+
 def get_status() -> SyncStatus:
     try:
-        return _parse_status(json.loads(protondrive("status", "--json", timeout=10)))
-    except (ProtonDriveError, ValueError):
+        return _parse_status(_status_answer())
+    except ProtonDriveError:
         return SyncStatus.OFFLINE
 
 
@@ -233,7 +244,8 @@ class StatusPoller:
         self._on_status_change = on_status_change
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._poll_interval = 5.0  # A process per question
+        # A file changed here waits ~2.5 s to settle, then uploads in ~1 s: asked often enough to show that
+        self._poll_interval = 1.0
         self._current_status: SyncStatus | None = None  # None: not asked yet (the first answer is always reported)
 
     @property

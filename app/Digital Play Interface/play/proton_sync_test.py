@@ -180,6 +180,8 @@ def test_kept_follows_the_nearest_mark():
     ({"loggedIn": True, "state": "idle"}, SyncStatus.OK),
     ({"loggedIn": True, "state": "syncing"}, SyncStatus.SYNC),
     ({"loggedIn": True, "state": "idle", "activeTransfers": [{}]}, SyncStatus.SYNC),
+    ({"loggedIn": True, "state": "idle", "pendingUploads": 1}, SyncStatus.SYNC),  # Seen, waiting to settle
+    ({"loggedIn": True, "state": "idle", "pendingUploads": 0}, SyncStatus.OK),
     ({"loggedIn": True, "state": "paused"}, SyncStatus.PAUSED),
     ({"loggedIn": True, "state": "error"}, SyncStatus.ERROR),
     ({"loggedIn": True, "state": "idle", "diskFull": True}, SyncStatus.ERROR),

@@ -786,9 +786,12 @@ export class ProtonDriveSyncEngine {
                 ? ('unauthenticated' as EngineState)
                 : settings.paused
                   ? ('paused' as EngineState)
-                  : this.syncingFolders.size > 0
+                  : this.syncingFolders.size > 0 ||
+                      (this.state === 'idle' && (this.pendingUploads.size > 0 || this.activeTransfers.size > 0))
                     ? ('syncing' as EngineState)
                     : this.state,
+            // Local changes seen and not yet uploaded: a file waiting to settle is syncing too, not only its upload
+            pendingUploads: this.pendingUploads.size,
             currentAction: this.currentAction,
             loggedIn,
             syncDir: settings.syncDir,

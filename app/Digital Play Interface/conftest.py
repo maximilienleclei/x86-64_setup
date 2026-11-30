@@ -17,7 +17,7 @@ def _no_personal_side_effects(tmp_path, monkeypatch):
     def no_proton(*args, **kwargs):
         from save.proton_drive import ProtonDriveError
         raise ProtonDriveError("Not in tests")
-    for name in ("protondrive", "control", "_index"):
+    for name in ("protondrive", "control", "_index", "_status_answer"):
         monkeypatch.setattr(f"save.proton_drive.{name}", no_proton)
     monkeypatch.setattr("play.proton_sync._cloud_only", {})
     from play.storage import SizeCache
