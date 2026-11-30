@@ -28,7 +28,7 @@ class BootstrapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory,patch.object(pi,'ROOT',Path(directory)),patch.object(pi,'UNIT_DIR',Path(directory)/'units'):
             root=Path(directory);(root/'config').mkdir();(root/'run').mkdir()
             shutil.copy2(SOURCE/'models.json',root/'config/models.json');(root/'run/gateway.sock').touch()
-            with patch.object(pi,'runtime_ready',return_value=True),patch.object(pi,'local_presets',return_value=[]),patch.object(pi,'llm_output',return_value=''),patch.object(pi,'run') as run,patch.object(pi,'run_session') as execute:
+            with patch.object(pi,'runtime_ready',return_value=True),patch.object(pi,'local_presets',return_value=[]),patch.object(pi,'llm_output',return_value=''),patch.object(pi,'run') as run,patch.object(pi,'ensure_container'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[],free=True)
             command=execute.call_args.args[0]
             token=next(arg.split('=',1)[1] for arg in command if arg.startswith('PI_GATEWAY_TOKEN='))
@@ -72,7 +72,7 @@ class BootstrapTests(unittest.TestCase):
             (root/'run/gateway.sock').touch()
             key='sk-ant-test-private-credentials'
             pi.provider_config().save_key(root,key)
-            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'local_presets',return_value=[]), patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
+            with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'local_presets',return_value=[]), patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'ensure_container'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[])
             request.assert_not_called()
             command=execute.call_args.args[0]
@@ -186,6 +186,16 @@ class BootstrapTests(unittest.TestCase):
             self.assertIn(['systemctl','--user','try-restart',pi.UNIT+'.service'],calls)
             self.assertTrue((Path(directory)/'home').is_dir())
 
+    def test_container_is_recreated_when_its_settings_folder_moved(self):
+        from types import SimpleNamespace
+        for mounted,expected in (('/home/max/app/pi/searxng',True),(None,False)):
+            with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'run') as run, \
+                 patch.object(pi.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=(mounted or str(Path(directory)/'searxng'))+'\n')):
+                pi.ensure_container()
+            calls=[c.args[0] for c in run.call_args_list]
+            self.assertEqual(['podman','rm','-f',pi.CONTAINER] in calls,expected)
+            self.assertEqual(any(c[:2]==['podman','create'] and str(Path(directory)/'searxng')+':/etc/searxng:rw' in c for c in calls),expected)
+
     def test_official_installer_uses_private_home_and_managed_install(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(pi,'ROOT',Path(directory)), patch.object(pi,'install_node'), patch.object(pi,'run') as run:
             release=Path(directory)/'runtime/install/releases/test'
@@ -219,7 +229,7 @@ class BootstrapTests(unittest.TestCase):
             (root/'config/settings.json').write_text('{}')
             (root/'run/gateway.sock').touch()
             with patch.object(pi,'runtime_ready',return_value=True), patch.object(pi,'install') as install, patch.object(pi,'local_presets',return_value=presets), \
-                 patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'run_session') as execute:
+                 patch.object(pi,'llm_output',return_value=''), patch.object(pi.urllib.request,'urlopen') as request, patch.object(pi,'run'), patch.object(pi,'ensure_container'), patch.object(pi,'run_session') as execute:
                 pi.launch(SOURCE,[])
                 default=execute.call_args.args[0]
                 pi.launch(SOURCE,[],model='desktop-27b-iq3xs-56k')

@@ -188,18 +188,28 @@ def install(update=False):
         ensure_gateway_unit()
         if update or subprocess.run(['podman','image','exists',IMAGE]).returncode:
             print('Pulling current SearXNG image...',flush=True);run(['podman','pull',IMAGE])
-        exists=subprocess.run(['podman','container','exists',CONTAINER]).returncode==0
         # Recreate our container after bootstrap: an old one can outlive a wiped home.
-        if exists:
-            run(['podman','rm','-f',CONTAINER]);exists=False
-        if not exists:
-            run(['podman','create','--name',CONTAINER,'--userns=keep-id:uid=977,gid=977',
-                 '--publish',f'127.0.0.1:{SEARCH_PORT}:8080','--volume',str(ROOT/'searxng')+':/etc/searxng:rw',IMAGE])
+        ensure_container(recreate=True)
         version=json.loads((pi_release()/'node_modules'/PACKAGE/'package.json').read_text())['version']
         image=subprocess.check_output(['podman','image','inspect','--format','{{.Id}}',IMAGE],text=True).strip()
         write_json(ROOT/'installed.json',{'pi':version,'node':subprocess.check_output([str(ROOT/'node/bin/node'),'--version'],text=True).strip(),'searxng_image':image,'installed_at':time.time()})
         run(['systemctl','--user','try-restart',UNIT+'.service'])
         print(f'Pi {version} ready. Installed versions are recorded, not pinned.',flush=True)
+
+
+def ensure_container(recreate=False):
+    # A container keeps the settings folder it was created with: recreate it once
+    # that folder moves (~/app/pi became ~/app/Pi) or disappears.
+    settings=str(ROOT/'searxng')
+    if subprocess.run(['podman','container','exists',CONTAINER]).returncode==0:
+        if not recreate:
+            mounts=subprocess.run(['podman','container','inspect','--format','{{range .Mounts}}{{.Source}}\n{{end}}',CONTAINER],
+                                  capture_output=True,text=True).stdout.split()
+            if settings in mounts:
+                return
+        run(['podman','rm','-f',CONTAINER])
+    run(['podman','create','--name',CONTAINER,'--userns=keep-id:uid=977,gid=977',
+         '--publish',f'127.0.0.1:{SEARCH_PORT}:8080','--volume',settings+':/etc/searxng:rw',IMAGE])
 
 
 def pi_release():
@@ -329,6 +339,7 @@ def launch(workspace, arguments, readonly=False, model=None, free=False):
     ensure_gateway_unit()
     if changed:run(['systemctl','--user','try-restart',UNIT+'.service'])
     run(['systemctl','--user','start',UNIT+'.service'])
+    ensure_container()
     run(['podman','start',CONTAINER],stdout=subprocess.DEVNULL)
     for _ in range(50):
         if (ROOT/'run/gateway.sock').exists():break
