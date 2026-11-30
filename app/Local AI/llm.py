@@ -1093,7 +1093,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required preset, e.g. 3.8_27b-iq3xs-84k. Run llm.py profiles for choices.')
+    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required preset, e.g. 3.8_27b-iq3xs-112k. Run llm.py profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     listing = commands.add_parser('profiles', help='List available model/context presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')

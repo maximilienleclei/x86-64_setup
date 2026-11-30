@@ -19,8 +19,8 @@ run it directly (or `python3 "app/Local AI/llm.py"` from the checkout):
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
 python3 $LLM profiles                          # this machine's presets, fastest first
 python3 $LLM status                            # processes and GPU headroom on both hosts
-python3 $LLM start 3.8_27b-iq3xs-84k --dry-run   # resolved settings, starts nothing
-python3 $LLM start 3.8_27b-iq3xs-84k             # what Pi's /model does
+python3 $LLM start 3.8_27b-iq3xs-112k --dry-run  # resolved settings, starts nothing
+python3 $LLM start 3.8_27b-iq3xs-112k            # what Pi's /model does
 python3 $LLM stop
 python3 $LLM update                           # rebuild the pinned engine
 ```
@@ -34,8 +34,8 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 | Target | Model | Contexts | MTP | Coding tok/s |
 | --- | --- | --- | --- | --- |
-| desktop | `3.8_27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
-| desktop | `3.8_27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
+| desktop | `3.8_27b-iq3xs` | 112K | 4 | 74.3 |
+| desktop | `3.8_27b-iq3s` | 96K | 2 | 69.1 |
 | desktop | `3.8_27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
 | desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
 | desktop | `flash-iq2` | 50K | 4 | 15.8 |

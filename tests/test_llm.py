@@ -125,15 +125,15 @@ class ProfileTests(unittest.TestCase):
         self.assertRegex(text,r'flash-q2-256k\s+3')
 
     def test_profiles_displays_each_contexts_speed_without_raw_token_counts(self):
-        tuning={'IQ3_XS':{'114688':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
-                          '86016':{'validation':{'benchmark_version':5,'coding_tps':[20,40]}}}}
+        tuning={'FLASH_NEXT':{'262144':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
+                              '196608':{'validation':{'benchmark_version':5,'coding_tps':[20,40]}}}}
         with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning):
             _,text,_=run_cli('profiles',target='desktop')
-        self.assertRegex(text,r'~13\s+3.8_27b-iq3xs-112k\s+2')
-        self.assertRegex(text,r'~27\s+3.8_27b-iq3xs-84k\s+2')
-        self.assertRegex(text,r'\?\s+3.8_27b-iq3xs-56k\s+2')
-        self.assertLess(text.index('3.8_27b-iq3xs-84k'),text.index('~13'))
-        self.assertNotIn('114,688',text)
+        self.assertRegex(text,r'~13\s+flash-q2-256k\s+\d')
+        self.assertRegex(text,r'~27\s+flash-q2-192k\s+\d')
+        self.assertRegex(text,r'\?\s+flash-q2-128k\s+\d')
+        self.assertLess(text.index('flash-q2-192k'),text.index('~13'))
+        self.assertNotIn('262,144',text)
         self.assertNotIn(' tokens)',text)
 
     def test_profiles_sorts_by_speed_with_aligned_columns(self):
@@ -354,7 +354,7 @@ class ProfileTests(unittest.TestCase):
             self.assertNotIn('--chat-template-kwargs',args)
             self.assertNotIn('--rpc',args)
         self.assertEqual(llm.resolve_profile('deck','3.5_9b-64k')['server_host'],'deck')
-        dense=llm.server_command(llm.resolve_profile('desktop','3.8_27b-iq3xs-84k'))
+        dense=llm.server_command(llm.resolve_profile('desktop','3.8_27b-iq4-42k'))
         self.assertIn('--spec-type',dense);self.assertIn('--chat-template-kwargs',dense)
         # The 27B keeps its template setting whichever repository its file comes from.
         unsloth=llm.server_command(llm.resolve_profile('legtop','3.8_27b-q6-92k'))
@@ -468,15 +468,15 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(llm.resolve_profile('legion','flash-iq1-64k')['mtp_depth'],2)
         for name in ['3.8_27b-iq3xs-80k','3.8_27b-iq3xs-4096','flash-iq4-64k']:
             with self.subTest(name=name),self.assertRaises(ValueError):llm.resolve_profile('desktop',name)
-        with self.assertRaises(ValueError):llm.resolve_profile('desktop','3.8_27b-iq3xs-84k',context=114688)
-        with self.assertRaises(ValueError):llm.resolve_profile('desktop','3.8_27b-iq3xs-84k',cut=256)
+        with self.assertRaises(ValueError):llm.resolve_profile('desktop','3.8_27b-iq4-42k',context=114688)
+        with self.assertRaises(ValueError):llm.resolve_profile('desktop','3.8_27b-iq4-42k',cut=256)
 
     def test_named_presets_work_in_cli_and_reject_context_override(self):
-        code,out,err=run_cli('start','3.8_27b-iq3xs-84k','--dry-run')
-        p=json.loads(out)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ3_XS',86016,4))
-        code,out,err=run_cli('start','3.8_27b-iq3xs-84k','--context','112k','--dry-run')
+        code,out,err=run_cli('start','3.8_27b-iq4-42k','--dry-run')
+        p=json.loads(out)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ4_XS',43008,3))
+        code,out,err=run_cli('start','3.8_27b-iq4-42k','--context','112k','--dry-run')
         self.assertEqual(code,2);self.assertIn('unrecognized arguments: --context',err)
-        code,out,err=run_cli('start','3.8_27b-iq3xs-84k','--model','3.8_27b-iq3xs-84k','--dry-run')
+        code,out,err=run_cli('start','3.8_27b-iq4-42k','--model','3.8_27b-iq4-42k','--dry-run')
         self.assertEqual(code,2);self.assertIn('unrecognized arguments: --model',err)
 
     def test_quant_names_select_the_correct_model_family(self):
