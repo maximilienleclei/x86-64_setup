@@ -26,13 +26,13 @@ ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/Local AI'))
 ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/Local AI/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
-    'desktop': {'IQ4_XS':'27b-iq4', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
+    'desktop': {'IQ4_XS':'3.8_27b-iq4', 'IQ3_XS':'3.8_27b-iq3xs', 'IQ3_S':'3.8_27b-iq3s', 'FLASH_NEXT':'flash-q2',
                 'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
-    'legion': {'IQ3_XXS':'27b-iq3xxs', 'IQ3_XS':'27b-iq3xs', 'IQ3_S':'27b-iq3s', 'FLASH_NEXT':'flash-q2',
+    'legion': {'IQ3_XXS':'3.8_27b-iq3xxs', 'IQ3_XS':'3.8_27b-iq3xs', 'IQ3_S':'3.8_27b-iq3s', 'FLASH_NEXT':'flash-q2',
                'FLASH_IQ1':'flash-iq1', 'FLASH_IQ2':'flash-iq2', 'FLASH_Q2XL':'flash-q2xl'},
-    'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'27b-q6'},
-    'deck': {'QWEN35_9B':'qwen-9b', 'QWEN35_4B':'qwen-4b'},
-    'macbook': {'QWEN35_4B':'qwen-4b'},
+    'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'3.8_27b-q6'},
+    'deck': {'QWEN35_9B':'3.5_9b', 'QWEN35_4B':'3.5_4b'},
+    'macbook': {'QWEN35_4B':'3.5_4b'},
 }
 
 
@@ -1093,7 +1093,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     start = commands.add_parser('start', help='Prepare missing files and start a profile')
-    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required preset, e.g. 27b-iq3xs-84k. Run llm.py profiles for choices.')
+    start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required preset, e.g. 3.8_27b-iq3xs-84k. Run llm.py profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
     listing = commands.add_parser('profiles', help='List available model/context presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')

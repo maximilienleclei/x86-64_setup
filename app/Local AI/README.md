@@ -17,10 +17,10 @@ run it directly (or `python3 "app/Local AI/llm.py"` from the checkout):
 
 ```sh
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
-python3 $LLM profiles                          # every preset, fastest first per machine
+python3 $LLM profiles                          # this machine's presets, fastest first
 python3 $LLM status                            # processes and GPU headroom on both hosts
-python3 $LLM start 27b-iq3xs-84k --dry-run    # resolved settings, starts nothing
-python3 $LLM start 27b-iq3xs-84k              # what Pi's /model does
+python3 $LLM start 3.8_27b-iq3xs-84k --dry-run   # resolved settings, starts nothing
+python3 $LLM start 3.8_27b-iq3xs-84k             # what Pi's /model does
 python3 $LLM stop
 python3 $LLM update                           # rebuild the pinned engine
 ```
@@ -34,25 +34,25 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 | Target | Model | Contexts | MTP | Coding tok/s |
 | --- | --- | --- | --- | --- |
-| desktop | `27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
-| desktop | `27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
-| desktop | `27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
+| desktop | `3.8_27b-iq3xs` | 112K, 84K, 56K | 4, 4, 4 | 74.3, 74.0, 74.2 |
+| desktop | `3.8_27b-iq3s` | 96K, 72K, 48K | 2, 2, 2 | 69.1, 69.1, 69.1 |
+| desktop | `3.8_27b-iq4` | 56K, 42K | 2, 3 | 58.7, 67.0 |
 | desktop | `flash-q2` | 256K, 192K, 128K | 4, 6, 6 | 17.0, 21.3, 24.7 |
 | desktop | `flash-iq2` | 50K | 4 | 15.8 |
-| legion | `27b-iq3xxs` | 40K, 30K | 2, 2 | 39.5, 48.8 |
-| legion | `27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
-| legion | `27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
+| legion | `3.8_27b-iq3xxs` | 40K, 30K | 2, 2 | 39.5, 48.8 |
+| legion | `3.8_27b-iq3xs` | 32K, 24K | 8, 8 | 42.9, 48.7 |
+| legion | `3.8_27b-iq3s` | 16K, 12K | 8, 8 | 44.1, 46.5 |
 | legion | `flash-iq1` | 96K, 64K, 50K | 3, 2, 3 | 14.8, 14.9, 18.6 |
-| legtop | `27b-q6` | 92K, 69K, 46K | 4, 6, 6 | 49.6, 54.3, 54.5 |
-| legtop | `flash-iq4` | 192K, 128K, 64K | 6, 6, 6 | 25.3, 27.8, 26.9 |
+| legtop | `3.8_27b-q6` | 92K | 4 | 49.6 |
+| legtop | `flash-iq4` | 192K | 6 | 25.3 |
 | legtop | `flash-q4` | 100K | 3 | 13.8 at 100K occupied; 17.1 warm at 4K |
-| deck | `qwen-4b` | 64K | – | 18.6 with 8K occupied |
-| deck | `qwen-9b` | 64K | – | 11.4 with 8K occupied |
-| macbook | `qwen-4b` | 16K | – | 4.5; 3.0–3.7 with 4K occupied |
+| deck | `3.5_4b` | 64K | – | 18.6 with 8K occupied |
+| deck | `3.5_9b` | 64K | – | 11.4 with 8K occupied |
+| macbook | `3.5_4b` | 16K | – | 4.5; 3.0–3.7 with 4K occupied |
 
-`27b` is Qwen 27B (dense); `flash` is Qwen3.8-Flash-Next (MoE). Quantizations:
+`3.8_27b` is Qwen3.8-27B (dense); `flash` is Qwen3.8-Flash-Next (MoE). Quantizations:
 `flash-q2` Q2_0, `flash-iq2` IQ2_XS, `flash-iq1` IQ1_S, `flash-iq4` IQ4_XS,
-`flash-q4` Q4_K_XL. `qwen-4b` and `qwen-9b` are Qwen3.5 4B and 9B (dense, Q4_K_M).
+`flash-q4` Q4_K_XL. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B (dense, Q4_K_M).
 
 The Deck and the MacBook are slower by nature, and below the 10 tok/s floor of the
 others where noted; they passed the same coding, shell, tool-call and cache checks.
@@ -78,7 +78,7 @@ A preset must leave this free after warm-up, so the desktop's apps keep running
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is
   checked, with smaller reserves set by the user: 1.5 GiB on the Deck, 1 GiB on the
   MacBook (8 GB);
-- legtop `27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
+- legtop `3.8_27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;
 - legtop `flash-q4` (the restored November 5 setup: MTP3, F16 draft cache,
   microbatch 256, CPU down projections 29 and 30 on desktop): 256 MiB raw VRAM per

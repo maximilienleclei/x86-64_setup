@@ -5,7 +5,7 @@ starts on a local preset instead, and `/model` switches between local and Claude
 
 ## Local models: `/model` loads, closing Pi stops
 
-The local presets this machine offers (`27b-iq3xs-84k`, ... on the desktop alone; `27b-q6-92k`,
+The local presets this machine offers (`3.8_27b-iq3xs-84k`, ... on the desktop alone; `3.8_27b-q6-92k`,
 `flash-q4-100k`, ... on the desktop while the cable to Legion is plugged; Legion, the Deck and the MacBook
 their own) are listed under the `local` provider in `/model`, with context size, MTP depth and measured
 speed. The list is read when Pi starts: after plugging or unplugging the cable, restart Pi.
@@ -29,7 +29,7 @@ The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
 pi                                      # opens on claude-opus-5-5; pick any local or Claude model in /model
-pi --model 27b-iq3xs-84k                # start on a local preset instead
+pi --model 3.8_27b-iq3xs-84k            # start on a local preset instead
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --providers                          # choices and credential status
 pi --free                               # unrestricted host session, including internet

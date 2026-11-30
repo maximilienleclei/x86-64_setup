@@ -118,20 +118,21 @@ class ProfileTests(unittest.TestCase):
             llm.ram_reserve({**p,'reserve_ram_mib_by_host':{'legion':-1}},'legion')
 
     def test_profiles_displays_context_specific_mtp_depth(self):
-        tuning={'IQ4_XS':{'65536':{'settings':{'mtp_depth':6}},'196608':{'settings':{'mtp_depth':3}}}}
-        with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
-            _,text,_=run_cli('profiles',target='legtop')
-        self.assertRegex(text,r'flash-iq4-64k\s+6')
+        tuning={'FLASH_NEXT':{'131072':{'settings':{'mtp_depth':6}},'262144':{'settings':{'mtp_depth':3}}}}
+        with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning):
+            _,text,_=run_cli('profiles',target='desktop')
+        self.assertRegex(text,r'flash-q2-128k\s+6')
+        self.assertRegex(text,r'flash-q2-256k\s+3')
 
     def test_profiles_displays_each_contexts_speed_without_raw_token_counts(self):
         tuning={'IQ3_XS':{'114688':{'validation':{'benchmark_version':5,'coding_tps':[10,20]}},
                           '86016':{'validation':{'benchmark_version':5,'coding_tps':[20,40]}}}}
         with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning):
             _,text,_=run_cli('profiles',target='desktop')
-        self.assertRegex(text,r'~13\s+27b-iq3xs-112k\s+2')
-        self.assertRegex(text,r'~27\s+27b-iq3xs-84k\s+2')
-        self.assertRegex(text,r'\?\s+27b-iq3xs-56k\s+2')
-        self.assertLess(text.index('27b-iq3xs-84k'),text.index('~13'))
+        self.assertRegex(text,r'~13\s+3.8_27b-iq3xs-112k\s+2')
+        self.assertRegex(text,r'~27\s+3.8_27b-iq3xs-84k\s+2')
+        self.assertRegex(text,r'\?\s+3.8_27b-iq3xs-56k\s+2')
+        self.assertLess(text.index('3.8_27b-iq3xs-84k'),text.index('~13'))
         self.assertNotIn('114,688',text)
         self.assertNotIn(' tokens)',text)
 
@@ -163,7 +164,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(llm.measured_speed_label({'coding_tps':values}),'unmeasured')
 
     def test_cpu_output_override_is_separate_from_flash_draft_device(self):
-        for mode,model in [('desktop','flash-q2'),('legion','flash-iq1'),('legtop','flash-iq4'),('desktop','27b-iq4')]:
+        for mode,model in [('desktop','flash-q2'),('legion','flash-iq1'),('legtop','flash-iq4'),('desktop','3.8_27b-iq4')]:
             with self.subTest(mode=mode,model=model):
                 profile=standalone_flash_fixture(mode) if mode=='legion' else llm.resolve_profile(mode,model);profile['cpu_output']=True
                 args=llm.server_command(profile)
@@ -172,7 +173,7 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(args[args.index('--spec-draft-device')+1], 'CUDA0' if mode=='legion' else 'Vulkan0')
 
     def test_dense_cpu_ffn_override_keeps_attention_and_draft_on_gpu(self):
-        profile=llm.resolve_profile('desktop','27b-iq4')
+        profile=llm.resolve_profile('desktop','3.8_27b-iq4')
         profile['cpu_ffn_layers']=[63,62,63]
         command=llm.server_command(profile)
         self.assertEqual(command[command.index('--override-tensor')+1],
@@ -271,7 +272,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_mtp_experiment_overrides_reach_each_engine(self):
         for mode, model in [('legtop','flash-iq4'), ('desktop','flash-q2'),
-                            ('legion','flash-iq1'), ('legtop','27b-q6')]:
+                            ('legion','flash-iq1'), ('legtop','3.8_27b-q6')]:
             with self.subTest(mode=mode, model=model):
                 profile=standalone_flash_fixture(mode) if mode=='legion' else llm.resolve_profile(mode,model)
                 profile.update(mtp_depth=5,mtp_p_min=0.3,threads=6,threads_batch=10,draft_cache='f16',batch=384,microbatch=128)
@@ -342,21 +343,21 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('--model-draft',args)
 
     def test_standalone_small_hosts_run_alone_without_mtp(self):
-        deck=llm.server_command(llm.resolve_profile('deck','qwen-9b-64k'))
+        deck=llm.server_command(llm.resolve_profile('deck','3.5_9b-64k'))
         self.assertEqual(deck[deck.index('--device')+1],'Vulkan0')
         self.assertEqual(deck[deck.index('--n-gpu-layers')+1],'99')
-        mac=llm.server_command(llm.resolve_profile('macbook','qwen-4b-16k'))
+        mac=llm.server_command(llm.resolve_profile('macbook','3.5_4b-16k'))
         self.assertEqual(mac[mac.index('--n-gpu-layers')+1],'0')
         self.assertNotIn('--device',mac)
         for args in (deck,mac):
             self.assertNotIn('--spec-type',args)
             self.assertNotIn('--chat-template-kwargs',args)
             self.assertNotIn('--rpc',args)
-        self.assertEqual(llm.resolve_profile('deck','qwen-9b-64k')['server_host'],'deck')
-        dense=llm.server_command(llm.resolve_profile('desktop','27b-iq3xs-84k'))
+        self.assertEqual(llm.resolve_profile('deck','3.5_9b-64k')['server_host'],'deck')
+        dense=llm.server_command(llm.resolve_profile('desktop','3.8_27b-iq3xs-84k'))
         self.assertIn('--spec-type',dense);self.assertIn('--chat-template-kwargs',dense)
         # The 27B keeps its template setting whichever repository its file comes from.
-        unsloth=llm.server_command(llm.resolve_profile('legtop','27b-q6-46k'))
+        unsloth=llm.server_command(llm.resolve_profile('legtop','3.8_27b-q6-92k'))
         self.assertIn('--chat-template-kwargs',unsloth)
 
     def test_each_host_lists_only_its_own_presets(self):
@@ -395,7 +396,7 @@ class ProfileTests(unittest.TestCase):
                         if action=='status':return {'memory':{}}
                         if action=='ram':return {'available_mib':available}
                         return True
-                profile=llm.resolve_profile('deck','qwen-9b-64k')
+                profile=llm.resolve_profile('deck','3.5_9b-64k')
                 with patch.object(llm,'Host',FakeHost),patch.object(llm,'local_host',return_value='deck'), \
                      patch.object(llm,'agent',return_value=None), \
                      patch.object(llm,'api',side_effect=lambda path: {'status':'ok'} if path=='/health' else
@@ -406,7 +407,7 @@ class ProfileTests(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError,'insufficient application RAM'):llm.run_start(profile)
 
     def test_dry_run_has_no_side_effects(self):
-        code,out,err=run_cli('start','27b-iq3xs-32k','--dry-run',target='legion')
+        code,out,err=run_cli('start','3.8_27b-iq3xs-32k','--dry-run',target='legion')
         self.assertEqual(code,0,err);self.assertEqual(json.loads(out)['profile']['context'],32768)
 
     def test_cli_requires_a_full_preset_without_machine_defaults(self):
@@ -428,14 +429,14 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):llm.resolve_profile('legtop','Q4_K_XL', cut=256, context=51200)
 
     def test_cli_accepts_only_context_presets(self):
-        self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','flash-iq4')), (196608,131072,65536))
-        self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','27b-q6')), (94208,70656,47104))
-        self.assertEqual(llm.context_presets(llm.resolve_profile('legion','27b-iq3s')), (16384,12288))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','flash-iq4')), (196608,))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legtop','3.8_27b-q6')), (94208,))
+        self.assertEqual(llm.context_presets(llm.resolve_profile('legion','3.8_27b-iq3s')), (16384,12288))
         for arguments in (['--context','128k'],['--context','50%'],['--context','4096'],['--cut-ctx','10k']):
             result=subprocess.run(['python3',str(MODULE),'start','legtop',*arguments,'--dry-run'],capture_output=True,text=True)
             self.assertEqual(result.returncode,2,result.stdout+result.stderr)
-        code,out,err=run_cli('start','flash-iq4-128k','--dry-run',target='legtop')
-        self.assertEqual(code,0,err);self.assertEqual(json.loads(out)['profile']['context'],131072)
+        code,out,err=run_cli('start','flash-iq4-192k','--dry-run',target='legtop')
+        self.assertEqual(code,0,err);self.assertEqual(json.loads(out)['profile']['context'],196608)
         result=subprocess.run(['python3',str(MODULE),'start','--help'],capture_output=True,text=True,check=True)
         self.assertNotIn('--context',result.stdout)
         self.assertNotIn('--model',result.stdout)
@@ -457,24 +458,25 @@ class ProfileTests(unittest.TestCase):
             with on_host(*TARGETS[mode]), self.assertRaises(llm.argparse.ArgumentTypeError):llm.start_profile(mode)
             with self.assertRaisesRegex(ValueError,'preset is required'):llm.resolve_profile(mode)
         # Only the target the machine offers now; the old host-prefixed names are gone.
-        for target,name in [('desktop','dual'),('desktop','flash-iq4-64k'),('legtop','27b-iq3xs-112k'),
-                            ('legion','27b-iq3xs-112k'),('legion','27b-q6-46k'),('deck','qwen-4b-16k'),
-                            ('desktop','desktop-27b-iq3xs-112k'),('legtop','flash-q4-200k')]:
+        for target,name in [('desktop','dual'),('desktop','flash-iq4-64k'),('legtop','3.8_27b-iq3xs-112k'),
+                            ('legion','3.8_27b-iq3xs-112k'),('legion','3.8_27b-q6-46k'),('deck','3.5_4b-16k'),
+                            ('desktop','desktop-27b-iq3xs-112k'),('legtop','flash-q4-200k'),
+                            ('legtop','flash-iq4-64k'),('legtop','3.8_27b-q6-46k'),('desktop','27b-iq3xs-112k'),('deck','qwen-4b-64k')]:
             with self.subTest(target=target,name=name),on_host(*TARGETS[target]),self.assertRaises(llm.argparse.ArgumentTypeError):
                 llm.start_profile(name)
-        self.assertEqual(llm.resolve_profile('desktop','27b-iq4-42k')['mtp_depth'],3)
+        self.assertEqual(llm.resolve_profile('desktop','3.8_27b-iq4-42k')['mtp_depth'],3)
         self.assertEqual(llm.resolve_profile('legion','flash-iq1-64k')['mtp_depth'],2)
-        for name in ['27b-iq3xs-80k','27b-iq3xs-4096','flash-iq4-64k']:
+        for name in ['3.8_27b-iq3xs-80k','3.8_27b-iq3xs-4096','flash-iq4-64k']:
             with self.subTest(name=name),self.assertRaises(ValueError):llm.resolve_profile('desktop',name)
-        with self.assertRaises(ValueError):llm.resolve_profile('desktop','27b-iq3xs-84k',context=114688)
-        with self.assertRaises(ValueError):llm.resolve_profile('desktop','27b-iq3xs-84k',cut=256)
+        with self.assertRaises(ValueError):llm.resolve_profile('desktop','3.8_27b-iq3xs-84k',context=114688)
+        with self.assertRaises(ValueError):llm.resolve_profile('desktop','3.8_27b-iq3xs-84k',cut=256)
 
     def test_named_presets_work_in_cli_and_reject_context_override(self):
-        code,out,err=run_cli('start','27b-iq3xs-84k','--dry-run')
+        code,out,err=run_cli('start','3.8_27b-iq3xs-84k','--dry-run')
         p=json.loads(out)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('IQ3_XS',86016,4))
-        code,out,err=run_cli('start','27b-iq3xs-84k','--context','112k','--dry-run')
+        code,out,err=run_cli('start','3.8_27b-iq3xs-84k','--context','112k','--dry-run')
         self.assertEqual(code,2);self.assertIn('unrecognized arguments: --context',err)
-        code,out,err=run_cli('start','27b-iq3xs-84k','--model','27b-iq3xs-84k','--dry-run')
+        code,out,err=run_cli('start','3.8_27b-iq3xs-84k','--model','3.8_27b-iq3xs-84k','--dry-run')
         self.assertEqual(code,2);self.assertIn('unrecognized arguments: --model',err)
 
     def test_quant_names_select_the_correct_model_family(self):
@@ -502,12 +504,12 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(llm.resolve_profile(mode, name.upper()), friendly)
                     self.assertEqual(llm.model_label(friendly), name)
         for mode, name in [('desktop','flash-iq4'), ('legion','flash-q4'),
-                           ('legtop','27b-iq4'), ('legtop','flash-q2')]:
+                           ('legtop','3.8_27b-iq4'), ('legtop','flash-q2')]:
             with self.subTest(mode=mode, name=name), self.assertRaises(ValueError):
                 llm.resolve_profile(mode, name)
-        code, out, err = run_cli('start', 'flash-iq4-64k', '--dry-run', target='legtop')
+        code, out, err = run_cli('start', 'flash-iq4-192k', '--dry-run', target='legtop')
         profile = json.loads(out)['profile']
-        self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 65536))
+        self.assertEqual((profile['model'], profile['context']), ('IQ4_XS', 196608))
         self.assertIn('flash-q2', run_cli('profiles', target='desktop')[1])
         listing = run_cli('profiles', target='legtop')[1]
         self.assertNotIn('legtop:\n', listing)
@@ -520,8 +522,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertNotIn('Qwen3.8',line)
                 self.assertRegex(line,r'^  (?:~\d+|\?) +\S+-\d+(?:\.\d+)?k +[1-9]$')
         self.assertRegex(listing,r'flash-iq4-192k +6')
-        self.assertRegex(listing,r'27b-q6-92k +4')
-        self.assertRegex(listing,r'27b-q6-69k +6')
+        self.assertRegex(listing,r'3.8_27b-q6-92k +4')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
@@ -585,11 +586,11 @@ class ProfileTests(unittest.TestCase):
     def test_dense_context_can_select_its_own_gpu_split(self):
         tuning={'27B':{'94208':{'settings':{'tensor_split':'45,55'}}}}
         with patch.dict(llm.MANIFEST['profiles']['legtop'],context_tuning=tuning):
-            args=llm.server_command(llm.resolve_profile('legtop','27b-q6'))
+            args=llm.server_command(llm.resolve_profile('legtop','3.8_27b-q6'))
             self.assertEqual(args[args.index('--tensor-split')+1],'45,55')
             tuning['27B']['94208']['settings']['tensor_split']='nan,55'
             with self.assertRaisesRegex(ValueError,'Dense tensor split'):
-                llm.resolve_profile('legtop','27b-q6')
+                llm.resolve_profile('legtop','3.8_27b-q6')
 
 
 class ModelFilesTests(unittest.TestCase):
@@ -840,7 +841,7 @@ class UnslothLegtopTests(unittest.TestCase):
     def test_q6_is_explicit_legtop_option_with_separate_storage(self):
         spec=llm.resolve_profile('legtop','UD-Q6_K')
         self.assertEqual(spec['context'],94208)
-        self.assertEqual(llm.resolve_profile('legtop','27b-q6')['context'],94208)
+        self.assertEqual(llm.resolve_profile('legtop','3.8_27b-q6')['context'],94208)
         self.assertEqual(spec['tensor_split'],'45,55')
         command=llm.server_command(spec)
         self.assertEqual(command[command.index('--ubatch-size')+1],'64')
