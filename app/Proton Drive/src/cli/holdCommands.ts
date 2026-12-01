@@ -1,19 +1,11 @@
 import { defaultControlSocketPath } from '../daemon/controlServer';
-import { FILES_MISSING_ACTIONS, HELD_DELETIONS_ACTIONS } from '../sync/syncEngine';
+import { FILES_MISSING_ACTIONS } from '../sync/syncEngine';
 import { DAEMON_NOT_RUNNING_MESSAGE } from './availabilityCommands';
 import { controlSocketDirProblem } from './daemonProbe';
 
-// The two holds the engine asks the user about, as the CLI shows and answers them:
-// - held-deletions: many items deleted on this computer at once, held before they reach the Proton Drive trash
-//   (status deletionsHeld; POST /sync/held-deletions);
+// The hold the engine asks the user about, as the CLI shows and answers it:
 // - files-missing: the sync folder, or every item in it, missing (status filesMissing; POST /sync/files-missing).
-export type HoldKind = 'held-deletions' | 'files-missing';
-
-interface HeldDeletions {
-    items: number;
-    sample: string[];
-    since: number;
-}
+export type HoldKind = 'files-missing';
 
 interface FilesMissing {
     root: string;
@@ -23,27 +15,15 @@ interface FilesMissing {
 }
 
 const ACTIONS: Record<HoldKind, readonly string[]> = {
-    'held-deletions': HELD_DELETIONS_ACTIONS,
     'files-missing': FILES_MISSING_ACTIONS,
 };
 
 const NOTHING: Record<HoldKind, string> = {
-    'held-deletions': 'Nothing deleted on this computer is waiting.',
     'files-missing': 'Nothing is missing from the Proton Drive folder.',
 };
 
 function usage(kind: HoldKind): string {
     return `Usage: proton_drive ${kind} [${ACTIONS[kind].join('|')}]`;
-}
-
-function showHeld(held: HeldDeletions): void {
-    console.log(`${held.items} items deleted on this computer are waiting (since ${new Date(held.since).toLocaleString()}).`);
-    console.log('They are still in Proton Drive: nothing more is deleted there until you choose.');
-    for (const relPath of held.sample) {
-        console.log(`  ${relPath}`);
-    }
-    console.log('Delete them from Proton Drive too:  proton_drive held-deletions delete-in-cloud');
-    console.log('Bring them back to this computer:   proton_drive held-deletions restore');
 }
 
 function showMissing(missing: FilesMissing): void {
@@ -74,14 +54,12 @@ export async function runHoldCommand(
         console.error(DAEMON_NOT_RUNNING_MESSAGE);
         return 2;
     }
-    const field = (kind === 'held-deletions' ? status.deletionsHeld : status.filesMissing) ?? null;
+    const field = status.filesMissing ?? null;
     if (action === undefined) {
         if (deps.json) {
             console.log(JSON.stringify(field, null, 2));
         } else if (field === null) {
             console.log(NOTHING[kind]);
-        } else if (kind === 'held-deletions') {
-            showHeld(field as HeldDeletions);
         } else {
             showMissing(field as FilesMissing);
         }
@@ -97,10 +75,7 @@ export async function runHoldCommand(
         console.error(unsafe);
         return 1;
     }
-    const body =
-        kind === 'held-deletions'
-            ? { action, since: (field as HeldDeletions).since, items: (field as HeldDeletions).items }
-            : { action, root: (field as FilesMissing).root, names: (field as FilesMissing).names };
+    const body = { action, root: (field as FilesMissing).root, names: (field as FilesMissing).names };
     let res: Response;
     try {
         res = await fetch(`http://localhost/sync/${kind}`, {
@@ -120,8 +95,6 @@ export async function runHoldCommand(
     }
     const items = reply.items ?? '?';
     const done: Record<string, string> = {
-        'held-deletions delete-in-cloud': `The ${items} items deleted on this computer go to the Proton Drive trash too.`,
-        'held-deletions restore': `The ${items} items deleted on this computer come back from Proton Drive.`,
         'files-missing delete-in-cloud': `The ${items} missing items go to the Proton Drive trash.`,
         'files-missing keep-online-only': `The ${items} missing items stay in Proton Drive, online only.`,
     };

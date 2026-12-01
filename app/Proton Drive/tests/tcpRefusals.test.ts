@@ -86,14 +86,6 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
                     calls.push(['files-missing kept', expected]);
                     return { root: '/r', names: ['Photos'], items: 2 };
                 },
-                deleteHeldInCloud: async (expected: unknown) => {
-                    calls.push(['held deleted', expected]);
-                    return { items: 3, sample: ['Docs'], since: 1 };
-                },
-                restoreHeldDeletions: async (expected: unknown) => {
-                    calls.push(['held restored', expected]);
-                    return { items: 4, sample: ['Photos'], since: 2 };
-                },
             } as never,
             drive: { mountAgain: async () => void calls.push(['mount']), resolveMove: async () => {}, relocate: async (to: string) => to, setVirtualDriveWanted: async () => {}, status: () => ({}) as never } as never,
             stateDb,
@@ -137,13 +129,6 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
             names: ['Photos'],
             items: 2,
         });
-        expect((await post('/sync/held-deletions', { action: 'delete-in-cloud', since: 1, items: 3 })).json).toEqual({
-            ok: true,
-            items: 3,
-            sample: ['Docs'],
-            since: 1,
-        });
-        expect((await post('/sync/held-deletions', { action: 'restore' })).json).toEqual({ ok: true, items: 4, sample: ['Photos'], since: 2 });
         expect(calls).toEqual([
             ['signIn'],
             ['signOut'],
@@ -152,8 +137,6 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
             ['mkdir', '/my-files', 'New'],
             ['files-missing', { root: '/r', names: ['Docs'] }],
             ['files-missing kept', { root: '/r', names: ['Photos'] }],
-            ['held deleted', { since: 1, items: 3 }],
-            ['held restored', {}],
         ]);
     });
 
@@ -188,10 +171,6 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
         expect(calls).toEqual([]);
         await options.resolveFilesMissing!('delete-in-cloud', { root: '/r', names: ['Docs'] });
         await options.resolveFilesMissing!('keep-online-only', { root: '/r', names: ['Docs'] });
-        expect(calls).toEqual(['delete', 'keep']);
-        for (const action of ['trash-everything', 'DELETE-IN-CLOUD', '', 'restore ']) {
-            await expect(options.resolveHeldDeletions!(action as never, {})).rejects.toThrow('Unknown action');
-        }
         expect(calls).toEqual(['delete', 'keep']);
     });
 

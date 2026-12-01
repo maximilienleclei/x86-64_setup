@@ -154,9 +154,6 @@ Daemon & Desktop GUI Commands:
   sync                           Trigger an immediate two-way synchronization pass
   pause                          Pause background synchronization
   resume                         Resume background synchronization
-  held-deletions                 Show the items deleted here that wait (too many at once)
-  held-deletions delete-in-cloud Delete them from Proton Drive too
-  held-deletions restore         Bring them back from Proton Drive
   files-missing                  Show the files missing from the Proton Drive folder
   files-missing delete-in-cloud  Delete them from Proton Drive too
   files-missing keep-online-only Keep them in Proton Drive, online only
@@ -317,8 +314,8 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
         return;
     }
 
-    // The holds the daemon asks about: shown from its status, answered over its control socket
-    if (cmd === 'held-deletions' || cmd === 'files-missing') {
+    // The hold the daemon asks about: shown from its status, answered over its control socket
+    if (cmd === 'files-missing') {
         if (!(await isDaemonRunning())) {
             console.error(DAEMON_NOT_RUNNING_MESSAGE);
             process.exit(2);

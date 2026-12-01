@@ -17,8 +17,6 @@ export function controlServerOptions(deps: {
             | 'reconcileNow'
             | 'confirmFilesMissingDeleted'
             | 'keepFilesMissingOnlineOnly'
-            | 'deleteHeldInCloud'
-            | 'restoreHeldDeletions'
             | 'itemStates'
             | 'stateEvents'
         >;
@@ -75,19 +73,6 @@ export function controlServerOptions(deps: {
                     return engine.confirmFilesMissingDeleted(expected);
                 case 'keep-online-only':
                     return engine.keepFilesMissingOnlineOnly(expected);
-                default: {
-                    const unknown: never = action;
-                    throw new Error(`Unknown action: ${String(unknown)}`);
-                }
-            }
-        },
-        // Only the exact delete action reaches the delete, as for the missing files
-        resolveHeldDeletions: async (action, expected) => {
-            switch (action) {
-                case 'delete-in-cloud':
-                    return engine.deleteHeldInCloud(expected);
-                case 'restore':
-                    return engine.restoreHeldDeletions(expected);
                 default: {
                     const unknown: never = action;
                     throw new Error(`Unknown action: ${String(unknown)}`);

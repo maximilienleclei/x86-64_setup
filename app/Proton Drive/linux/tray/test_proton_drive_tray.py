@@ -236,7 +236,7 @@ class MenuTest(unittest.TestCase):
             "Resume Sync",
             "Quit Proton Drive",
         ]
-        holds = [tray.FILES_DELETE_LABEL, tray.FILES_KEEP_LABEL, "", tray.HELD_DELETE_LABEL, tray.HELD_RESTORE_LABEL]
+        holds = [tray.FILES_DELETE_LABEL, tray.FILES_KEEP_LABEL]
         self.assertEqual(labels, ["Starting…", "", ""] + holds + expected)
         # Gone: the account line, the local-sync line and the separate folder item
         for gone in ("Open Proton Drive Folder", "Proton Drive", "Status & Settings…", "Open Proton Drive Trash",
@@ -420,7 +420,7 @@ class PollTest(unittest.TestCase):
         with mock.patch.object(tray.ProtonDriveTrayIndicator, "poll_status"):
             indicator = tray.ProtonDriveTrayIndicator()
         for name in ("status_item", "storage_item", "problems_item", "pause_item", "resume_item", "files_delete_item",
-                     "files_keep_item", "held_item", "held_delete_item", "held_restore_item"):
+                     "files_keep_item"):
             setattr(indicator, name, mock.MagicMock())
         indicator.indicator = mock.MagicMock()
 
@@ -552,26 +552,20 @@ class PollTest(unittest.TestCase):
 
 MISSING = {"root": "/home/u/ProtonDrive", "names": ["Docs", "Photos"], "items": 9,
            "message": "Proton Drive's files are missing from ~/ProtonDrive. Nothing was deleted in Proton Drive."}
-HELD = {"items": 612, "sample": ["Photos", "Docs/a.txt", "c", "d", "e"], "since": 1700000000000}
 
 
 class HoldMenuTest(unittest.TestCase):
-    """The two holds the engine asks the user about, answered from the tray: files missing from the folder, and many
-    items deleted here at once."""
+    """The hold the engine asks the user about, answered from the tray: files missing from the folder."""
 
     poll = PollTest.poll
 
     def test_the_labels(self):
         self.assertEqual(tray.FILES_DELETE_LABEL, "Delete them from Proton Drive too…")
         self.assertEqual(tray.FILES_KEEP_LABEL, "Keep them in Proton Drive (online only)")
-        self.assertEqual(tray.HELD_DELETE_LABEL, "Delete them from Proton Drive too…")
-        self.assertEqual(tray.HELD_RESTORE_LABEL, "Bring them back")
-        self.assertEqual(tray.held_deletions_line(HELD), "⚠ 612 items deleted here are waiting")
-        self.assertEqual(tray.held_deletions_line({"items": 1}), "⚠ 1 item deleted here is waiting")
 
-    def test_nothing_held_shows_neither(self):
+    def test_nothing_held_shows_no_answers(self):
         ind = self.poll(status())
-        for name in ("files_delete_item", "files_keep_item", "held_item", "held_delete_item", "held_restore_item"):
+        for name in ("files_delete_item", "files_keep_item"):
             getattr(ind, name).set_visible.assert_called_with(False)
 
     def test_files_missing_shows_its_two_answers_under_the_problems_line(self):
@@ -580,46 +574,26 @@ class HoldMenuTest(unittest.TestCase):
         ind.problems_item.set_visible.assert_called_with(True)
         ind.files_delete_item.set_visible.assert_called_with(True)
         ind.files_keep_item.set_visible.assert_called_with(True)
-        ind.held_item.set_visible.assert_called_with(False)
-        ind.held_delete_item.set_visible.assert_called_with(False)
         self.assertEqual(ind.files_missing, MISSING)
 
-    def test_held_deletions_show_the_line_and_two_answers(self):
-        ind = self.poll(status(deletionsHeld=HELD))
-        ind.held_item.set_label.assert_called_with("⚠ 612 items deleted here are waiting")
-        ind.held_item.set_visible.assert_called_with(True)
-        ind.held_delete_item.set_visible.assert_called_with(True)
-        ind.held_restore_item.set_visible.assert_called_with(True)
-        ind.files_delete_item.set_visible.assert_called_with(False)
-        ind.status_item.set_label.assert_called_with("Needs attention")
-        self.assertEqual(ind.deletions_held, HELD)
-
     def test_signed_out_or_unreachable_shows_no_answers(self):
-        for answer in (status(loggedIn=False, deletionsHeld=HELD, filesMissing=MISSING), OSError("refused")):
+        for answer in (status(loggedIn=False, filesMissing=MISSING), OSError("refused")):
             with mock.patch.object(tray, "UNREACHABLE_AFTER", 1):  # unreachable: missed as many times as it takes
                 ind = self.poll(answer)
-            for name in ("files_delete_item", "files_keep_item", "held_item", "held_delete_item", "held_restore_item"):
+            for name in ("files_delete_item", "files_keep_item"):
                 getattr(ind, name).set_visible.assert_called_with(False)
             self.assertIsNone(ind.files_missing)
-            self.assertIsNone(ind.deletions_held)
 
-    def test_the_confirmations_say_what_goes(self):
+    def test_the_confirmation_says_what_goes(self):
         title, message, button = tray.files_missing_confirmation(MISSING)
         self.assertIn("Docs", message)
         self.assertIn("Photos", message)
         self.assertIn("9", message)
         self.assertIn("trash", message.lower())
         self.assertEqual(button, "Delete from Proton Drive")
-        title, message, button = tray.held_deletions_confirmation(dict(HELD, sample=HELD["sample"] + ["f", "g"]))
-        self.assertIn("612", message)
-        for path in HELD["sample"]:
-            self.assertIn(path, message)
-        self.assertNotIn("\nf", message)  # up to five paths
-        self.assertEqual(button, "Delete from Proton Drive")
 
-    def answer(self, handler, held=None, missing=None, confirm=True, fail=None):
+    def answer(self, handler, missing=None, confirm=True, fail=None):
         ind = mock.MagicMock()
-        ind.deletions_held = held
         ind.files_missing = missing
         ind._answer = lambda path, body: tray.ProtonDriveTrayIndicator._answer(ind, path, body)
         sent = []
@@ -647,8 +621,6 @@ class HoldMenuTest(unittest.TestCase):
         sent, asked, _n, _i = self.answer(tray.ProtonDriveTrayIndicator.on_files_missing_delete, missing=MISSING, confirm=False)
         asked.assert_called_once()
         self.assertEqual(sent, [])
-        sent, asked, _n, _i = self.answer(tray.ProtonDriveTrayIndicator.on_held_delete, held=HELD, confirm=False)
-        self.assertEqual(sent, [])
 
     def test_keep_online_only_posts_without_asking(self):
         sent, asked, _n, _i = self.answer(tray.ProtonDriveTrayIndicator.on_files_missing_keep, missing=MISSING)
@@ -656,28 +628,14 @@ class HoldMenuTest(unittest.TestCase):
         self.assertEqual(sent, [("POST", "/sync/files-missing",
                                  {"action": "keep-online-only", "root": MISSING["root"], "names": MISSING["names"]})])
 
-    def test_delete_held_asks_then_posts_the_hold_shown(self):
-        sent, asked, _n, _i = self.answer(tray.ProtonDriveTrayIndicator.on_held_delete, held=HELD)
-        asked.assert_called_once()
-        self.assertIn("612", asked.call_args.args[1])
-        self.assertEqual(sent, [("POST", "/sync/held-deletions",
-                                 {"action": "delete-in-cloud", "since": HELD["since"], "items": HELD["items"]})])
-
-    def test_bring_back_posts_without_asking(self):
-        sent, asked, _n, _i = self.answer(tray.ProtonDriveTrayIndicator.on_held_restore, held=HELD)
-        asked.assert_not_called()
-        self.assertEqual(sent, [("POST", "/sync/held-deletions",
-                                 {"action": "restore", "since": HELD["since"], "items": HELD["items"]})])
-
     def test_nothing_shown_posts_nothing(self):
-        for handler in (tray.ProtonDriveTrayIndicator.on_files_missing_delete, tray.ProtonDriveTrayIndicator.on_files_missing_keep,
-                        tray.ProtonDriveTrayIndicator.on_held_delete, tray.ProtonDriveTrayIndicator.on_held_restore):
+        for handler in (tray.ProtonDriveTrayIndicator.on_files_missing_delete, tray.ProtonDriveTrayIndicator.on_files_missing_keep):
             sent, asked, _n, _i = self.answer(handler)
             self.assertEqual(sent, [])
             asked.assert_not_called()
 
     def test_a_refusal_is_a_notification(self):
-        sent, _a, notify, ind = self.answer(tray.ProtonDriveTrayIndicator.on_held_restore, held=HELD,
+        sent, _a, notify, ind = self.answer(tray.ProtonDriveTrayIndicator.on_files_missing_keep, missing=MISSING,
                                             fail="What is waiting has changed")
         self.assertEqual(len(sent), 1)
         notify.assert_called_once()
@@ -690,14 +648,9 @@ class HoldMenuTest(unittest.TestCase):
             ind = tray.ProtonDriveTrayIndicator()
         ind.files_delete_item.connect.assert_any_call("activate", ind.on_files_missing_delete)
         ind.files_keep_item.connect.assert_any_call("activate", ind.on_files_missing_keep)
-        ind.held_delete_item.connect.assert_any_call("activate", ind.on_held_delete)
-        ind.held_restore_item.connect.assert_any_call("activate", ind.on_held_restore)
-        for item in (ind.files_delete_item, ind.files_keep_item, ind.held_item, ind.held_delete_item, ind.held_restore_item):
+        for item in (ind.files_delete_item, ind.files_keep_item):
             item.set_no_show_all.assert_called_with(True)
 
-    def test_held_deletions_count_as_needing_attention_but_not_as_a_problem(self):
-        self.assertEqual(tray.status_line(status(deletionsHeld=HELD))[0], "Needs attention")
-        self.assertEqual(tray.problem_count(status(deletionsHeld=HELD)), 0)
 
 
 class ConfirmTest(unittest.TestCase):

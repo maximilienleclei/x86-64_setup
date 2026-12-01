@@ -10,10 +10,6 @@ import {
     FILES_MISSING_ACTIONS,
     type FilesMissingAction,
     FilesMissingRefused,
-    type DeletionsHeldStatus,
-    HELD_DELETIONS_ACTIONS,
-    type HeldDeletionsAction,
-    HeldDeletionsRefused,
     type ProtonDriveSyncEngine,
 } from '../sync/syncEngine';
 import type { ConflictRecord } from '../sync/syncStateDb';
@@ -104,11 +100,6 @@ export interface ControlServerOptions {
         action: FilesMissingAction,
         expected: { root: string; names: string[] },
     ) => Promise<{ root: string; names: string[]; items: number }>;
-    // What the user chose about the deletions here held as too many at once (the status's deletionsHeld): delete them in
-    // Proton Drive too (see ProtonDriveSyncEngine.deleteHeldInCloud), or bring them back (restoreHeldDeletions), for
-    // the hold they were shown (its since and items, when given); throws HeldDeletionsRefused when nothing is held, or
-    // another hold than shown
-    resolveHeldDeletions?: (action: HeldDeletionsAction, expected: { since?: number; items?: number }) => Promise<DeletionsHeldStatus>;
     // Signed in to another account than the records are of: start fresh with this one (see
     // ProtonDriveSyncEngine.startFreshForThisAccount, #35); throws when there is nothing to start fresh from
     startFresh?: () => Promise<void>;
@@ -482,37 +473,6 @@ async function filesMissingRoute(req: Request, resolve: ControlServerOptions['re
     }
 }
 
-// POST /sync/held-deletions {action, since?, items?}: what to do about the deletions made here that the engine holds as
-// too many at once (deletionsHeld in /api/status). 'delete-in-cloud': they go to the Proton Drive trash, as any delete
-// here. 'restore': they come back here from Proton Drive, and nothing is deleted. since and items, when sent, are what
-// the user was shown, which must still be what is held. 200 { ok: true, items, sample, since } with what was held; 400
-// { error, code: 'EINVAL' } for a malformed request; 409 { error, code: 'EEXIST' } when nothing is held, or another
-// hold than shown; 500 { error, code: 'EIO' } otherwise. Never reachable from the TCP API.
-async function heldDeletionsRoute(req: Request, resolve: ControlServerOptions['resolveHeldDeletions']): Promise<Response> {
-    const invalid = (message: string) => Response.json({ error: message, code: 'EINVAL' }, { status: 400 });
-    if (req.method !== 'POST') return jsonError('Method not allowed', 405);
-    if (!resolve) return jsonError('Not found', 404);
-    const body = await jsonBody(req);
-    if (!body || typeof body.action !== 'string' || !HELD_DELETIONS_ACTIONS.includes(body.action)) {
-        return invalid(`action must be one of ${HELD_DELETIONS_ACTIONS.join(', ')}`);
-    }
-    const { action, since, items } = body;
-    const count = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
-    if (!count(since)) return invalid('since must be when the hold shown began');
-    if (!count(items)) return invalid('items must be how many items were shown waiting');
-    const expected: { since?: number; items?: number } = {};
-    if (since !== undefined) expected.since = since as number;
-    if (items !== undefined) expected.items = items as number;
-    try {
-        return Response.json({ ok: true, ...(await resolve(action as HeldDeletionsAction, expected)) });
-    } catch (err) {
-        if (err instanceof HeldDeletionsRefused) {
-            return Response.json({ error: err.message, code: 'EEXIST' }, { status: 409 });
-        }
-        return Response.json({ error: messageOf(err), code: 'EIO' }, { status: 500 });
-    }
-}
-
 export async function startControlServer(opts: ControlServerOptions): Promise<{ stop(): void }> {
     const { socketPath, engine } = opts;
     const dir = path.dirname(socketPath);
@@ -568,9 +528,6 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
             }
             if (url.pathname === '/sync/files-missing') {
                 return filesMissingRoute(req, opts.resolveFilesMissing);
-            }
-            if (url.pathname === '/sync/held-deletions') {
-                return heldDeletionsRoute(req, opts.resolveHeldDeletions);
             }
             if (url.pathname === '/remote/mkdir') {
                 return remoteMkdirRoute(req, opts.remoteMkdir);
