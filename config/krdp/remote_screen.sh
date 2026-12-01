@@ -19,4 +19,4 @@ password=$(cat /etc/x86-64-setup/krdp_password)
 # The tailnet name (MagicDNS): the servers listen on the tailnet only.
 exec sdl-freerdp3 /args-from:stdin < <(printf '%s\n' \
     "/v:$host" "/u:$USER" "/p:$password" \
-    /size:1280x720 /cert:tofu "/title:Remote screen - $host")
+    /size:1280x720 /cert:tofu "/title:Remote control $host")

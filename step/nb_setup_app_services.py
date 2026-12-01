@@ -245,7 +245,7 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
 
     The server starts with the desktop session and accepts the user with a
     password the machines share (secrets/krdp_password, git-ignored, synced by
-    Proton Drive). The "Remote screen - <host>" menu entries send it, so there
+    Proton Drive). The "Remote control <host>" menu entries send it, so there
     is no login to type. config/krdp/krdp_server.sh has the rest.
     """
     if not KRDP_PASSWORD.is_file():
@@ -299,8 +299,8 @@ def setup_krdp_server(username: str, hostname: HostName) -> None:
             build_path(f"/usr/local/share/applications/x86-64-setup-remote-screen-{other}.desktop"),
             "[Desktop Entry]\n"
             "Type=Application\n"
-            f"Name=Remote screen - {other}\n"
-            f"Comment=Show and control {other}'s screen from this computer\n"
+            f"Name=Remote control {other}\n"
+            f"Comment=KRDP: shows and controls {other}'s screen from this computer\n"
             f"Exec=/usr/local/bin/x86-64-setup-remote-screen {other}\n"
             "Icon=krdc\n"
             "Terminal=false\n"

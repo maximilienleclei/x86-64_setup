@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=SCRCPY - tablet
-Comment=Show and control the Tablet from this computer (scrcpy)
+Name=Remote control tablet
+Comment=SCRCPY: shows and controls the Tablet from this computer
 Exec=/usr/local/bin/x86-64-setup-scrcpy tablet
 Icon=input-tablet
 Terminal=false

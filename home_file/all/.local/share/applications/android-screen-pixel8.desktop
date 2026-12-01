@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=SCRCPY - phone
-Comment=Show and control the Pixel 8 from this computer (scrcpy)
+Name=Remote control phone
+Comment=SCRCPY: shows and controls the Pixel 8 from this computer
 Exec=/usr/local/bin/x86-64-setup-scrcpy pixel8
 Icon=smartphone
 Terminal=false

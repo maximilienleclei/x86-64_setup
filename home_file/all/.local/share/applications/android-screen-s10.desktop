@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=SCRCPY - s10
-Comment=Show and control the S10 from this computer (scrcpy)
+Name=Remote control s10
+Comment=SCRCPY: shows and controls the S10 from this computer
 Exec=/usr/local/bin/x86-64-setup-scrcpy s10
 Icon=smartphone
 Terminal=false

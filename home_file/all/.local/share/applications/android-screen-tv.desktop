@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=SCRCPY - tv
-Comment=Show and control the TV from this computer (scrcpy)
+Name=Remote control tv
+Comment=SCRCPY: shows and controls the TV from this computer
 Exec=/usr/local/bin/x86-64-setup-scrcpy tv
 Icon=video-television
 Terminal=false
