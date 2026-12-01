@@ -143,6 +143,73 @@ class SavedTests(unittest.TestCase):
                              ("fix the build", "small-preset", 2, "project"))
 
 
+class DesktopSessionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.hub = remote.Hub()
+        history = [{"role": "user", "content": "check the build"},
+                   {"role": "assistant", "content": [{"type": "text", "text": "It passes."}]}]
+        self.assertEqual(self.hub.mirror({"op": "start", "key": "0a1b2c3d", "cwd": "/repo", "model": "small-64k",
+                                          "messages": history}), {"status": 200})
+        self.session = self.hub.get("0a1b2c3d")
+
+    def test_a_terminal_session_is_listed_with_its_history(self) -> None:
+        summary = self.hub.listing()[0]
+        self.assertEqual((summary["origin"], summary["name"], summary["preset"], summary["title"]),
+                         ("desktop", "repo", "small-64k", "check the build"))
+        state = self.session.wait(0, 0, 1)
+        self.assertEqual([b["kind"] for b in state["blocks"]], ["user", "assistant"])
+
+    def test_its_events_show_and_the_phone_prompts_and_stops_it(self) -> None:
+        user = {"role": "user", "content": "and the tests?"}
+        events = [{"type": "agent_start"}, {"type": "message_end", "message": user},
+                  {"type": "message_update", "assistantMessageEvent": {"type": "text_start", "contentIndex": 0}},
+                  {"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "contentIndex": 0, "delta": "Run"}}]
+        self.assertEqual(self.hub.mirror({"op": "events", "key": "0a1b2c3d", "events": events}), {"status": 200})
+        state = self.session.wait(0, 0, 1)
+        self.assertTrue(state["busy"])
+        self.assertEqual(state["partial"], [remote.block("assistant", "Run")])
+        self.assertTrue(self.session.prompt("faster please"))
+        self.session.abort()
+        self.assertEqual(self.hub.mirror({"op": "inbox", "key": "0a1b2c3d"}),
+                         {"status": 200, "body": {"commands": [{"type": "prompt", "text": "faster please"}, {"type": "abort"}]}})
+        with patch.object(remote, "MIRROR_WAIT_S", 0.1):
+            self.assertEqual(self.hub.mirror({"op": "inbox", "key": "0a1b2c3d"}), {"status": 204})
+
+    def test_it_ends_in_the_terminal_or_when_it_goes_silent(self) -> None:
+        self.assertFalse(self.session.idle(time.monotonic() + remote.IDLE_S * 10))
+        self.hub.tidy()
+        self.assertFalse(self.session.ended)
+        with patch.object(remote.time, "monotonic", return_value=time.monotonic() + remote.MIRROR_LOST_S + 1):
+            self.hub.tidy()
+        self.assertTrue(self.session.ended)
+        self.assertEqual(self.hub.mirror({"op": "events", "key": "0a1b2c3d", "events": []}), {"status": 404})
+        self.hub.mirror({"op": "start", "key": "0a1b2c3d", "cwd": "/repo", "model": "m", "messages": []})
+        self.assertEqual(self.hub.mirror({"op": "end", "key": "0a1b2c3d"}), {"status": 200})
+        self.assertEqual(self.hub.get("0a1b2c3d").blocks[-1], remote.block("info", "Session ended on the desktop."))
+
+    def test_bad_requests_are_refused(self) -> None:
+        for question in ({"op": "start", "key": "../x", "cwd": "/r", "model": "m", "messages": []},
+                         {"op": "start", "key": "0a1b2c3e", "cwd": 1, "model": "m", "messages": []},
+                         {"op": "events", "key": "0a1b2c3d", "events": "x"}):
+            with self.subTest(question=question):
+                self.assertEqual(self.hub.mirror(question)["status"], 400)
+        self.assertEqual(self.hub.mirror({"op": "inbox", "key": "ffffffff"}), {"status": 404})
+
+    def test_the_gateway_reaches_it_over_its_socket(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mirror.sock"
+            server = remote.Mirror(self.hub, path)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                with socket.socket(socket.AF_UNIX) as client:
+                    client.connect(str(path))
+                    client.sendall(b'{"op": "end", "key": "0a1b2c3d"}\n')
+                    self.assertEqual(json.loads(client.makefile().readline()), {"status": 200})
+            finally:
+                server.shutdown(); server.server_close()
+
+
 class SessionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()

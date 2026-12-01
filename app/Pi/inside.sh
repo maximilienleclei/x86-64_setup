@@ -23,11 +23,11 @@ if [[ "${1:-}" == --sandbox-check ]]; then
  "$@"
 elif [[ "${PI_FREE:-0}" == 1 ]]; then
  "$PI_RUNTIME_DIR/runtime/bin/pi" --approve \
- -e "$PI_RUNTIME_DIR/config/web.ts" -e "$PI_RUNTIME_DIR/config/llm.ts" --provider "${PI_SELECTED_PROVIDER:-anthropic}" \
+ -e "$PI_RUNTIME_DIR/config/web.ts" -e "$PI_RUNTIME_DIR/config/llm.ts" -e "$PI_RUNTIME_DIR/config/remote.ts" --provider "${PI_SELECTED_PROVIDER:-anthropic}" \
  --model "${PI_SELECTED_MODEL:-claude-opus-5-5}" --api-key "$PI_GATEWAY_TOKEN" "$@"
 else
  "$PI_RUNTIME_DIR/runtime/bin/pi" \
  --offline --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve \
- -e "$PI_RUNTIME_DIR/config/web.ts" -e "$PI_RUNTIME_DIR/config/llm.ts" --provider "${PI_SELECTED_PROVIDER:-anthropic}" \
+ -e "$PI_RUNTIME_DIR/config/web.ts" -e "$PI_RUNTIME_DIR/config/llm.ts" -e "$PI_RUNTIME_DIR/config/remote.ts" --provider "${PI_SELECTED_PROVIDER:-anthropic}" \
  --model "${PI_SELECTED_MODEL:-claude-opus-5-5}" --api-key "${PI_GATEWAY_TOKEN:-local-only}" "$@"
 fi

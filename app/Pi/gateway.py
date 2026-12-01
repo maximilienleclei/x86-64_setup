@@ -1,10 +1,10 @@
-import asyncio,json,socket,ipaddress,os,time
+import asyncio,hashlib,json,socket,ipaddress,os,time
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web,ClientSession,ClientTimeout,TCPConnector
 from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
-from provider_config import approvals_socket,read_key,session_info,session_provider
+from provider_config import approvals_socket,mirror_socket,read_key,session_info,session_provider
 R=Path(os.environ.get('PI_HOME','/home/max/app/Pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock(); cloud_approved=set()
 LLM=os.environ.get('PI_LLM','/usr/local/lib/x86-64-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}
 
@@ -201,9 +201,32 @@ async def model(req):
   finally:
    if not task.done():task.cancel()
  return await forward(req,'http://127.0.0.1:8080/v1/chat/completions',d,out=out)
+async def mirror(req):
+ # Pi Remote: remote.ts in a desktop session reports to the hub through here.
+ # The session is named by its capability, never by what it sends; the
+ # sessions the hub started itself (approver remote:) are already its own.
+ token=request_token(req)
+ try:info=session_info(R,token)
+ except ValueError:raise web.HTTPUnauthorized()
+ if info.get('approver','').startswith('remote:'):return web.Response(status=204)
+ op=req.match_info['op']
+ question={'op':op,'key':hashlib.sha256(token.encode()).hexdigest()[:8]}
+ if req.method=='POST':
+  body=await req.json()
+  if not isinstance(body,dict):raise web.HTTPBadRequest()
+  question.update({k:body[k] for k in ('cwd','model','messages','events') if k in body})
+ try:
+  reader,writer=await asyncio.wait_for(asyncio.open_unix_connection(str(mirror_socket(R)),limit=16*1024*1024),5)
+  writer.write((json.dumps(question)+'\n').encode());await writer.drain()
+  answer=json.loads(await asyncio.wait_for(reader.readline(),70) or b'{}');writer.close()
+ except (OSError,ValueError,asyncio.TimeoutError):return web.Response(status=503,text='Pi Remote is not running.')
+ status=answer.get('status',503)
+ return web.json_response(answer['body'],status=status) if 'body' in answer else web.Response(status=status)
+
 app=web.Application(client_max_size=8*1024*1024)
 app.router.add_post('/search',search);app.router.add_post('/fetch',fetch);app.router.add_route('*','/v1/{rest:.*}',model)
 app.router.add_post('/llm/start',llm_start)
+app.router.add_post('/mirror/{op:start|events|end}',mirror);app.router.add_get('/mirror/{op:inbox}',mirror)
 app.router.add_post('/anthropic/v1/messages',anthropic)
 app.router.add_post('/anthropic/v1/messages/count_tokens',anthropic)
 app.router.add_get('/anthropic/v1/models',anthropic)

@@ -301,6 +301,30 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_hub_answering_means_blocked(self):
         self.assertFalse(await self.gateway.ask_phone('0a1b2c3d','Fetch public page:','https://example.org','',''))
 
+    async def test_a_terminal_session_reports_to_the_hub_under_its_own_name(self):
+        import hashlib
+        heard=[]
+        async def hub(reader,writer):
+            question=json.loads(await reader.readline());heard.append(question)
+            writer.write((json.dumps({'status':200,'body':{'commands':[]}} if question['op']=='inbox' else {'status':200})+'\n').encode())
+            await writer.drain();writer.close()
+        path=providers.mirror_socket(self.root);path.parent.mkdir(parents=True,exist_ok=True)
+        server=await asyncio.start_unix_server(hub,str(path))
+        try:
+            headers={'Authorization':'Bearer '+self.local}
+            response=await self.client.post('/mirror/start',json={'cwd':'/repo','model':'m','messages':[],'key':'ffffffff'},headers=headers)
+            self.assertEqual(response.status,200)
+            self.assertEqual((await self.client.get('/mirror/inbox',headers=headers)).status,200)
+            self.assertEqual([q['op'] for q in heard],['start','inbox'])
+            self.assertEqual(heard[0]['key'],hashlib.sha256(self.local.encode()).hexdigest()[:8])
+            phone=providers.create_session(self.root,'local','remote:0a1b2c3d')
+            self.assertEqual((await self.client.post('/mirror/start',json={},headers={'Authorization':'Bearer '+phone})).status,204)
+            self.assertEqual((await self.client.post('/mirror/start',json={},headers={'Authorization':'Bearer nope'})).status,401)
+            self.assertEqual(len(heard),2)
+        finally:
+            server.close();await server.wait_closed()
+        self.assertEqual((await self.client.post('/mirror/events',json={'events':[]},headers={'Authorization':'Bearer '+self.local})).status,503)
+
     async def test_local_session_without_a_key_is_never_asked(self):
         with patch.object(self.gateway,'approve',side_effect=AssertionError('no dialog without a key')):
             response=await self.client.post('/anthropic/v1/messages',json={'model':'claude-sonnet-5'},headers={'x-api-key':self.local})

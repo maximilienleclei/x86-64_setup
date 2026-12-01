@@ -97,6 +97,8 @@ relays the conversation; its docstring has the protocol.
   delete its line to revoke it.
 - *Resume…* reopens a saved conversation (Pi's sessions, terminal ones included) with its earlier messages,
   on the model picked; the same conversation can't be open twice.
+- Pi sessions started in a terminal are listed too (*desktop*): `remote.ts` reports them through the gateway;
+  the phone follows them live, sends messages and stops them, but they close only in the terminal.
 - Logs: `journalctl --user -u x86-64-setup-pi-remote`.
 
 ## Local prefix caching

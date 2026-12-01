@@ -94,7 +94,7 @@ def ensure_models():
 
 def sync_runtime_assets():
     changed = False
-    for name in ('gateway.py', 'provider_config.py', 'inside.sh', 'config/web.ts', 'config/llm.ts'):
+    for name in ('gateway.py', 'provider_config.py', 'inside.sh', 'config/web.ts', 'config/llm.ts', 'config/remote.ts'):
         source, target = ASSETS/Path(name).name, ROOT/name
         if not target.exists() or source.read_bytes() != target.read_bytes():
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -177,7 +177,7 @@ def install(update=False):
             run([str(python),'-m','pip','install','--upgrade','aiohttp','beautifulsoup4'])
         for name in ('gateway.py','provider_config.py','inside.sh'):
             shutil.copy2(ASSETS/name,ROOT/name)
-        for name in ('web.ts','llm.ts','settings.json'):
+        for name in ('web.ts','llm.ts','remote.ts','settings.json'):
             target=ROOT/'config'/name
             if name!='settings.json' or not target.exists():shutil.copy2(ASSETS/name,target)
         model_config=ROOT/'config/models.json'

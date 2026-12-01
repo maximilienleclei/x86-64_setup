@@ -26,6 +26,9 @@ gateway as in a terminal) and relays the conversation.
 - A saved conversation (GET /saved: Pi's own sessions, the terminal's too) is
   resumed with POST /sessions {"resume": id}: Pi reopens it (--session) and
   its earlier messages come first (get_messages).
+- Pi sessions started in a terminal show up too (origin "desktop"): their
+  remote.ts reports through the gateway, which relays to MIRROR; the phone
+  watches them, prompts and stops them, but closes them only in the terminal.
 - A session nobody used for IDLE_S is closed: its model stops when no other
   Pi session uses it (pi.py), and its history stays saved like any Pi session.
 
@@ -74,6 +77,10 @@ MAX_TEXT = 20_000
 MAX_FOLDERS = 30
 APPROVALS = Path(os.environ.get("PI_REMOTE_APPROVALS", "/home/max/app/Pi/run/provider-sessions/remote-approvals.sock"))
 APPROVAL_S = 170.0
+MIRROR = Path(os.environ.get("PI_REMOTE_MIRROR", "/home/max/app/Pi/run/provider-sessions/remote-mirror.sock"))
+# A desktop session's add-on long-polls for this long; silent for MIRROR_LOST_S, it's gone.
+MIRROR_WAIT_S = 50.0
+MIRROR_LOST_S = 180.0
 # Claude models offered after the local presets (Pi's own model IDs).
 CLAUDE = (("claude-fable-5-2", "Claude Fable 5.2"), ("claude-opus-5-5", "Claude Opus 5.5"),
           ("claude-sonnet-5-5", "Claude Sonnet 5.5"))
@@ -170,14 +177,32 @@ def message_blocks(message: dict) -> list[dict]:
 class Session:
     """One `pi --mode rpc` process and what the phone sees of it."""
 
+    origin = "phone"
+
     def __init__(self, folder: str, preset: str, resume: str | None = None, title: str = "") -> None:
-        self.id = secrets.token_hex(4)
+        self._setup(secrets.token_hex(4), folder, preset, title)
+        self.resumed = resume
+        self.stderr: list[str] = []
+        self.process = subprocess.Popen(
+            [PI, "--workspace", folder, "--model", preset, "--mode", "rpc", *(["--session", resume] if resume else [])],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=folder, start_new_session=True, env={**os.environ, "PI_APPROVER": f"remote:{self.id}"},
+        )
+        self.write_lock = threading.Lock()
+        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._read_errors, daemon=True).start()
+        if resume:
+            self.send({"type": "get_messages"})
+
+    def _setup(self, session_id: str, folder: str, preset: str, title: str) -> None:
+        """What the phone sees of a session, whoever runs it."""
+        self.id = session_id
         self.folder = folder
         self.preset = preset
         self.started = time.time()
         self.used = time.monotonic()
         self.title = title
-        self.resumed = resume
+        self.resumed: str | None = None
         self.lock = threading.Condition()
         self.version = 1
         self.blocks: list[dict] = []
@@ -191,17 +216,6 @@ class Session:
         self.ended_at = 0.0
         self.statuses: dict[str, str] = {}
         self.tool: str | None = None
-        self.stderr: list[str] = []
-        self.process = subprocess.Popen(
-            [PI, "--workspace", folder, "--model", preset, "--mode", "rpc", *(["--session", resume] if resume else [])],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            cwd=folder, start_new_session=True, env={**os.environ, "PI_APPROVER": f"remote:{self.id}"},
-        )
-        self.write_lock = threading.Lock()
-        threading.Thread(target=self._read, daemon=True).start()
-        threading.Thread(target=self._read_errors, daemon=True).start()
-        if resume:
-            self.send({"type": "get_messages"})
 
     # --- to Pi -----------------------------------------------------------
 
@@ -399,7 +413,7 @@ class Session:
             return {
                 "id": self.id, "folder": self.folder, "name": Path(self.folder).name,
                 "preset": self.preset, "busy": self.busy, "ended": self.ended,
-                "started": int(self.started), "title": self.title,
+                "started": int(self.started), "title": self.title, "origin": self.origin,
             }
 
     def wait(self, have: int, version: int, timeout: float) -> dict | None:
@@ -425,6 +439,79 @@ class Session:
     def idle(self, now: float) -> bool:
         with self.lock:
             return not self.ended and not self.busy and now - self.used > IDLE_S
+
+
+class DesktopSession(Session):
+    """A Pi session running in a terminal, shown here through its remote.ts
+    (relayed by the gateway): its events come in, the phone's messages and
+    Stop go out through an inbox the add-on polls. The phone can't close it."""
+
+    origin = "desktop"
+
+    def __init__(self, key: str, folder: str, model: str, messages: list) -> None:
+        self._setup(key, folder, model, "")
+        self.inbox: list[dict] = []
+        self.polled = time.monotonic()
+        for message in messages:
+            if isinstance(message, dict):
+                self.blocks.extend(message_blocks(message))
+                if not self.title and message.get("role") == "user":
+                    self.title = " ".join(content_text(message.get("content")).split())[:80]
+
+    def send(self, command: dict) -> bool:
+        with self.lock:
+            if self.ended:
+                return False
+            if command.get("type") == "prompt":
+                self.inbox.append({"type": "prompt", "text": command.get("message", "")})
+            elif command.get("type") == "abort":
+                self.inbox.append({"type": "abort"})
+            self.lock.notify_all()
+        return True
+
+    def receive(self, events: list) -> None:
+        with self.lock:
+            self.polled = time.monotonic()
+            for event in events:
+                if isinstance(event, dict):
+                    self.handle(event)
+            self.changed()
+
+    def take_inbox(self, timeout: float) -> list[dict]:
+        """The phone's commands, waiting up to TIMEOUT for one."""
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            self.polled = time.monotonic()
+            while not self.inbox and not self.ended:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                self.lock.wait(left)
+            commands, self.inbox = self.inbox, []
+            self.polled = time.monotonic()
+            return commands
+
+    def end(self) -> None:
+        with self.lock:
+            if self.ended:
+                return
+            self.ended, self.busy, self.partial = True, False, []
+            self.ended_at = time.monotonic()
+            self.blocks.append(block("info", "Session ended on the desktop."))
+            self.changed()
+
+    def vanished(self, now: float) -> bool:
+        """The add-on stopped polling (its Pi died without saying so)."""
+        with self.lock:
+            return not self.ended and now - self.polled > MIRROR_LOST_S
+
+    def close(self) -> None:
+        with self.lock:
+            for question in self.approvals.values():
+                question["event"].set()
+
+    def idle(self, now: float) -> bool:
+        return False
 
 
 class Hub:
@@ -466,6 +553,8 @@ class Hub:
         for session in sessions:
             if session.idle(now):
                 session.close()
+            elif session.origin == "desktop" and session.vanished(now):
+                session.end()
             elif session.ended and now - session.ended_at > ENDED_S:
                 with self.lock:
                     self.sessions.pop(session.id, None)
@@ -476,6 +565,7 @@ class Hub:
         would leave it running."""
         with self.lock:
             sessions = list(self.sessions.values())
+        sessions = [s for s in sessions if s.origin == "phone"]
         for session in sessions:
             session.close()
         deadline = time.monotonic() + timeout
@@ -484,6 +574,34 @@ class Hub:
                 session.process.wait(max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 session.process.kill()
+
+    def mirror(self, question: dict) -> dict:
+        """One request from a desktop session's remote.ts, as the gateway relays
+        it: {op, key} plus the op's fields. Answers {status[, body]}."""
+        key, op = question.get("key"), question.get("op")
+        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{8}", key):
+            return {"status": 400}
+        with self.lock:
+            session = self.sessions.get(key)
+        if op == "start":
+            folder, model, messages = question.get("cwd"), question.get("model"), question.get("messages")
+            if not isinstance(folder, str) or not isinstance(model, str) or not isinstance(messages, list):
+                return {"status": 400}
+            with self.lock:
+                self.sessions[key] = DesktopSession(key, folder, model or "?", messages)
+            return {"status": 200}
+        if not isinstance(session, DesktopSession) or session.ended:
+            return {"status": 404}
+        if op == "events" and isinstance(question.get("events"), list):
+            session.receive(question["events"])
+            return {"status": 200}
+        if op == "inbox":
+            commands = session.take_inbox(MIRROR_WAIT_S)
+            return {"status": 200, "body": {"commands": commands}} if commands else {"status": 204}
+        if op == "end":
+            session.end()
+            return {"status": 200}
+        return {"status": 400}
 
     def tidy_forever(self) -> None:
         while True:
@@ -514,6 +632,28 @@ class ApprovalHandler(socketserver.StreamRequestHandler):
         except (ValueError, OSError):
             allowed = False
         self.wfile.write((json.dumps({"approved": allowed}) + "\n").encode())
+
+
+class Mirror(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    """The gateway's relay for desktop sessions (remote.ts): one JSON line in,
+    one out (Hub.mirror)."""
+    daemon_threads = True
+
+    def __init__(self, hub: "Hub", path: Path = MIRROR) -> None:
+        self.hub = hub
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path.unlink(missing_ok=True)
+        super().__init__(str(path), MirrorHandler)
+        path.chmod(0o600)
+
+
+class MirrorHandler(socketserver.StreamRequestHandler):
+    def handle(self) -> None:
+        try:
+            answer = self.server.hub.mirror(json.loads(self.rfile.readline(16 * 2**20) or b"{}"))
+        except (ValueError, OSError):
+            answer = {"status": 400}
+        self.wfile.write((json.dumps(answer) + "\n").encode())
 
 
 def presets() -> list[dict]:
@@ -769,6 +909,10 @@ class Handler(BaseHTTPRequestHandler):
         if match is None:
             self.reply(404, "Not found.")
             return
+        session = self.hub.get(match.group(1))
+        if session is not None and session.origin == "desktop" and not session.ended:
+            self.reply(400, "This session runs in a terminal on the desktop: close it there.")
+            return
         self.hub.remove(match.group(1))
         self.reply(204)
 
@@ -799,6 +943,7 @@ def main() -> None:
     server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=hub.tidy_forever, daemon=True).start()
     threading.Thread(target=Approvals(hub).serve_forever, daemon=True).start()
+    threading.Thread(target=Mirror(hub).serve_forever, daemon=True).start()
     # Stopping the service: end the sessions first (remote.service's
     # KillMode=mixed leaves them to this process).
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())

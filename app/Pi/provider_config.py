@@ -84,6 +84,11 @@ def approvals_socket(root):
     return Path(root) / 'run/provider-sessions/remote-approvals.sock'
 
 
+def mirror_socket(root):
+    """Where the gateway relays desktop sessions (remote.ts) to Pi Remote's hub."""
+    return Path(root) / 'run/provider-sessions/remote-mirror.sock'
+
+
 def create_session(root, provider, approver=None):
     """A gateway capability for one launcher process. APPROVER, set by the
     launcher only (outside the sandbox), sends this session's approval
