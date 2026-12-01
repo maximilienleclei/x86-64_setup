@@ -92,6 +92,23 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.DEBUG, format='%(levelname)s - %(name)s - %(message)s')
 
 
+MAIN_CHECKOUT = Path("/home/max/cloud/Proton Drive/produce/x86-64_setup")
+
+
+def link_secrets(project_root: Path, main_checkout: Path = MAIN_CHECKOUT) -> bool:
+    """Give a checkout without ``secrets/`` (a git worktree: it is git-ignored,
+    and Proton Drive syncs it into the main checkout only) a link to the main
+    checkout's, so the image keeps its certificates, passwords and keys.
+    Returns whether ``secrets/`` is there now."""
+    secrets = project_root / "secrets"
+    if secrets.exists():
+        return True
+    if not (main_checkout / "secrets").is_dir():
+        return False
+    secrets.symlink_to(main_checkout / "secrets")
+    return True
+
+
 def confirm_install(main_disk: str) -> bool:
     """Require explicit confirmation before entering the destructive workflow."""
     print(
@@ -132,6 +149,11 @@ if __name__ == "__main__":
         sys.exit(1)
 
     mode = sys.argv[1]
+
+    if mode == "update" and not link_secrets(Path(__file__).resolve().parent):
+        print("No secrets/ here or in the main checkout: the new image would lack every "
+              "certificate, password and key. Is Proton Drive synced?")
+        sys.exit(1)
 
     if os.geteuid() != 0:
         logger.error("This script must be run with sudo")

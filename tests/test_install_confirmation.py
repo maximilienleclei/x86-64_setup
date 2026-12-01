@@ -58,3 +58,18 @@ class InstallConfirmationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretsTests(unittest.TestCase):
+    def test_a_worktree_gets_the_main_checkouts_secrets(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            worktree, main = Path(folder) / "worktree", Path(folder) / "main"
+            worktree.mkdir()
+            main.mkdir()
+            self.assertFalse(build.link_secrets(worktree, main))
+            (main / "secrets").mkdir()
+            (main / "secrets" / "krdp_password").write_text("x")
+            self.assertTrue(build.link_secrets(worktree, main))
+            self.assertEqual((worktree / "secrets" / "krdp_password").read_text(), "x")
+            self.assertTrue(build.link_secrets(main, main))
