@@ -32,18 +32,24 @@ context, MTP depth and tensor placement together; it is the only way to choose a
 of them. There is no default preset. Names are case insensitive and the `k` suffix
 is optional. K is 1,024 tokens, shared by input and output.
 
-| Target | Model | Context | MTP | KV cache | Coding tok/s (empty; with 8K in context) |
-| --- | --- | --- | --- | --- | --- |
-| desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | –; 78.4 |
-| desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | –; 73.1 |
-| legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 |
-| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 117.8 (max-power, Dynamic Boost; HDMI unplugged) |
-| legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | –; 51.0 |
-| legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
-| deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
-| deck | `3.5_9b` | 128K | 2 | Q8 | –; 16.8 (8.6 with 64K) |
-| deck | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 4.7 (edits 5.0) |
-| macbook | `3.5_4b` | 64K | – | Q8 | –; 3.6 with 4K (GPU) |
+| Target | Model | Context | MTP | KV cache | Coding tok/s (empty; with 8K in context) | Same top token as Q8_0 |
+| --- | --- | --- | --- | --- | --- | --- |
+| desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | –; 78.4 | 93.9 % |
+| desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | –; 73.1 | 96.0 % |
+| legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 | 90.8 % |
+| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 117.8 (max-power, Dynamic Boost; HDMI unplugged) | 93.5 % |
+| legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | –; 51.0 | 99.0 % |
+| legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 | 89.6 % (unsloth, against BF16) |
+| deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 | – |
+| deck | `3.5_9b` | 128K | 2 | Q8 | –; 16.8 (8.6 with 64K) | – |
+| deck | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 4.7 (edits 5.0) | 90.8 % |
+| macbook | `3.5_4b` | 64K | – | Q8 | –; 3.6 with 4K (GPU) | – |
+
+The last column is how often a 27B file picks the same most likely next token as unsloth's
+Q8_0 (`llama-perplexity --kl-divergence`, 8 × 8,192 tokens of this repository's code and docs
+and llama.cpp's server sources, Q8 cache, 2026-12-01; mean KLD: q6 0.0015, q3kxl 0.020,
+iq3xxs 0.045, q2kxl 0.051, iq2xs 0.107). A different token is often an equally good one, but
+the differences add up over long answers. Flash's figure is unsloth's, against its BF16 model.
 
 Every model comes from unsloth. `3.8_27b` is Qwen3.8-27B (dense, `unsloth/Qwen3.8-27B-GGUF`):
 `iq3xxs`, `q3kxl`, `iq2xs`, `q2kxl` and `q6` are its UD-IQ3_XXS, UD-Q3_K_XL, UD-IQ2_XS,
