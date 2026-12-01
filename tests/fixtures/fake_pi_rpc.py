@@ -63,6 +63,10 @@ for line in sys.stdin:
                                                 "content": [{"type": "text", "text": "a.txt"}], "isError": False}})
         out({"type": "message_end", "message": assistant([{"type": "text", "text": "One file."}])})
         out({"type": "agent_settled"})
+    elif kind == "get_messages":
+        out({"type": "response", "command": "get_messages", "success": True, "data": {"messages": [
+            {"role": "user", "content": "earlier question"},
+            assistant([{"type": "text", "text": "earlier answer"}])]}})
     elif kind == "abort":
         running = False
         out({"type": "message_end", "message": assistant([{"type": "text", "text": "Listing"}], "aborted")})

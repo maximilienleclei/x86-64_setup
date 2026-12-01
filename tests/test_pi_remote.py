@@ -103,6 +103,32 @@ class FolderTests(unittest.TestCase):
                 remote.browse(str(root / "file"))
 
 
+class SavedTests(unittest.TestCase):
+    def test_saved_conversations_newest_first_with_title_and_model(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project, sessions = root / "project", root / "sessions"
+            project.mkdir(); sessions.mkdir()
+            def save(name, cwd, entries, mtime):
+                file = sessions / f"{name}.jsonl"
+                lines = [{"type": "session", "id": name, "cwd": cwd}, *entries]
+                file.write_text("".join(json.dumps(line) + "\n" for line in lines))
+                os.utime(file, (mtime, mtime))
+            chat = [{"type": "model_change", "modelId": "small-preset"},
+                    {"type": "message", "message": {"role": "system", "content": "rules"}},
+                    {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "fix  the\nbuild"}]}},
+                    {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "done"}]}}]
+            save("old", str(project), chat, 1000)
+            save("new", str(project), chat, 2000)
+            save("empty", str(project), chat[:2], 3000)
+            save("elsewhere", "/tmp", chat, 4000)
+            save("gone", str(root / "gone"), chat, 5000)
+            found = remote.saved_sessions(sessions)
+            self.assertEqual([s["id"] for s in found], ["new", "old"])
+            self.assertEqual((found[0]["title"], found[0]["model"], found[0]["messages"], found[0]["name"]),
+                             ("fix the build", "small-preset", 2, "project"))
+
+
 class SessionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -207,11 +233,21 @@ class SessionTests(unittest.TestCase):
 
     def test_stopping_the_hub_ends_its_sessions(self) -> None:
         hub = remote.Hub()
-        with patch.object(remote, "Session", lambda folder, preset: self.session):
+        with patch.object(remote, "Session", lambda folder, preset, resume=None, title="": self.session):
             hub.start(self.directory.name, "small-preset")
         hub.close_all(timeout=5)
         self.assertIsNotNone(self.session.process.poll())
         self.until(lambda s: s["ended"])
+
+    def test_a_resumed_conversation_shows_its_earlier_messages_first(self) -> None:
+        session = remote.Session(self.directory.name, "small-preset", resume="abc123", title="earlier question")
+        self.addCleanup(session.close)
+        self.session, self.have, self.version, self.blocks = session, 0, 0, []
+        self.until(lambda s: self.blocks)
+        self.assertEqual(self.blocks[:2], [remote.block("user", "earlier question"), remote.block("assistant", "earlier answer")])
+        argv = json.loads(self.log.read_text().splitlines()[0])["argv"]
+        self.assertEqual(argv[-2:], ["--session", "abc123"])
+        self.assertEqual(session.summary()["title"], "earlier question")
 
     def test_an_unused_session_counts_as_idle(self) -> None:
         self.assertFalse(self.session.idle(time.monotonic()))

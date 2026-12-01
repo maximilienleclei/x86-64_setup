@@ -18,6 +18,9 @@ gateway as in a terminal) and relays the conversation.
   Pi's queue_update; they become ordinary user blocks once Pi takes them in).
   A block is what the app shows: a user message, an answer, thinking, a tool
   call or result, an error, a note.
+- A saved conversation (GET /saved: Pi's own sessions, the terminal's too) is
+  resumed with POST /sessions {"resume": id}: Pi reopens it (--session) and
+  its earlier messages come first (get_messages).
 - A session nobody used for IDLE_S is closed: its model stops when no other
   Pi session uses it (pi.py), and its history stays saved like any Pi session.
 
@@ -156,13 +159,14 @@ def message_blocks(message: dict) -> list[dict]:
 class Session:
     """One `pi --mode rpc` process and what the phone sees of it."""
 
-    def __init__(self, folder: str, preset: str) -> None:
+    def __init__(self, folder: str, preset: str, resume: str | None = None, title: str = "") -> None:
         self.id = secrets.token_hex(4)
         self.folder = folder
         self.preset = preset
         self.started = time.time()
         self.used = time.monotonic()
-        self.title = ""
+        self.title = title
+        self.resumed = resume
         self.lock = threading.Condition()
         self.version = 1
         self.blocks: list[dict] = []
@@ -177,13 +181,15 @@ class Session:
         self.stderr: list[str] = []
         self.process = subprocess.Popen(
             [PI, "--workspace", folder, "--model", preset, "--mode", "rpc",
-                        "--exclude-tools", "web_search,web_fetch"],
+                        "--exclude-tools", "web_search,web_fetch", *(["--session", resume] if resume else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             cwd=folder, start_new_session=True,
         )
         self.write_lock = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
         threading.Thread(target=self._read_errors, daemon=True).start()
+        if resume:
+            self.send({"type": "get_messages"})
 
     # --- to Pi -----------------------------------------------------------
 
@@ -281,6 +287,9 @@ class Session:
             self.statuses.pop("compaction", None)
         elif kind == "extension_ui_request":
             self.extension_ui(record)
+        elif kind == "response" and record.get("command") == "get_messages" and record.get("success"):
+            earlier = [b for m in (record.get("data") or {}).get("messages") or [] for b in message_blocks(m)]
+            self.blocks = earlier + self.blocks
         elif kind == "response" and record.get("success") is False:
             self.blocks.append(block("error", str(record.get("error") or "Pi refused the request."), error=True))
         else:
@@ -378,11 +387,16 @@ class Hub:
         self.sessions: dict[str, Session] = {}
         self.lock = threading.Lock()
 
-    def start(self, folder: str, preset: str) -> Session:
-        session = Session(folder, preset)
+    def start(self, folder: str, preset: str, resume: str | None = None, title: str = "") -> Session:
+        session = Session(folder, preset, resume, title)
         with self.lock:
             self.sessions[session.id] = session
         return session
+
+    def open_conversation(self, saved_id: str) -> bool:
+        """Whether a running session already resumed this saved conversation."""
+        with self.lock:
+            return any(s.resumed == saved_id and not s.ended for s in self.sessions.values())
 
     def get(self, session_id: str) -> Session | None:
         with self.lock:
@@ -500,6 +514,43 @@ def browse(folder: object) -> dict:
     }
 
 
+def saved_sessions(sessions: Path = SESSIONS_DIR, limit: int = MAX_FOLDERS) -> list[dict]:
+    """Pi's saved conversations, the newest first: what the phone may resume."""
+    try:
+        files = sorted(sessions.glob("*.jsonl"), key=lambda f: -f.stat().st_mtime)
+    except OSError:
+        return []
+    found = []
+    for file in files:
+        if len(found) >= limit:
+            break
+        try:
+            lines = file.read_text().splitlines()
+            header = json.loads(lines[0])
+        except (OSError, ValueError, IndexError):
+            continue
+        cwd = header.get("cwd")
+        if not isinstance(cwd, str) or cwd in NOT_PROJECTS or not Path(cwd).is_dir() or not header.get("id"):
+            continue
+        title, model, messages = "", None, 0
+        for line in lines[1:]:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get("type") == "model_change":
+                model = entry.get("modelId")
+            message = entry.get("message") or {}
+            if entry.get("type") == "message" and message.get("role") in ("user", "assistant"):
+                messages += 1
+                if not title and message.get("role") == "user":
+                    title = " ".join(content_text(message.get("content")).split())[:80]
+        if messages:
+            found.append({"id": header["id"], "folder": cwd, "name": Path(cwd).name, "title": title,
+                          "model": model, "messages": messages, "updated": int(file.stat().st_mtime)})
+    return found
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -559,6 +610,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, browse(folder))
             except OSError as error:
                 self.reply(400, error.strerror and f"{folder}: {error.strerror}" or str(error))
+        elif url.path == "/saved":
+            self.reply(200, {"saved": saved_sessions()})
         elif url.path == "/sessions":
             self.reply(200, {"sessions": self.hub.listing()})
         elif match := re.fullmatch(r"/sessions/(\w+)", url.path):
@@ -588,6 +641,16 @@ class Handler(BaseHTTPRequestHandler):
             except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
                 self.reply(503, str(error))
                 return
+            resumed = None
+            if data.get("resume") is not None:
+                resumed = next((s for s in saved_sessions() if s["id"] == data.get("resume")), None)
+                if resumed is None:
+                    self.reply(400, "That conversation is no longer saved here.")
+                    return
+                if self.hub.open_conversation(resumed["id"]):
+                    self.reply(400, "That conversation is already open: pick it under Running sessions.")
+                    return
+                data["folder"] = resumed["folder"]
             folder = workspace(data.get("folder"))
             if folder is None:
                 self.reply(400, f"Not a folder on the desktop: {data.get('folder')}")
@@ -595,7 +658,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, "Pick one of the offered presets (the list changes with the cable to Legion).")
             else:
                 try:
-                    session = self.hub.start(folder, data["preset"])
+                    session = self.hub.start(folder, data["preset"], resumed and resumed["id"],
+                                             resumed["title"] if resumed else "")
                 except OSError as error:
                     self.reply(503, f"Pi did not start: {error}")
                     return
