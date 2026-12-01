@@ -6,7 +6,7 @@ starts on a local preset instead, and `/model` switches between local and Claude
 ## Local models: `/model` loads, closing Pi stops
 
 The local presets this machine offers (`3.8_27b-iq3xxs-128k`, ... on the desktop alone; `3.8_27b-q6-128k`,
-`flash-q4-128k`, ... on the desktop while the cable to Legion is plugged; Legion, the Deck and the MacBook
+`flash-iq4-192k` on the desktop while the cable to Legion is plugged; Legion, the Deck and the MacBook
 their own) are listed under the `local` provider in `/model`, with context size, MTP depth and measured
 speed. The list is read when Pi starts: after plugging or unplugging the cable, restart Pi.
 

@@ -103,14 +103,10 @@
   "profiles": {
     "desktop": {
       "contexts": {
-        "FLASH_NEXT": 131072,
         "UD_Q3_K_XL": 65536,
         "UD_IQ3_XXS": 131072
       },
       "context_presets": {
-        "FLASH_NEXT": [
-          131072
-        ],
         "UD_Q3_K_XL": [
           65536
         ],
@@ -119,68 +115,6 @@
         ]
       },
       "context_tuning": {
-        "FLASH_NEXT": {
-          "131072": {
-            "settings": {
-              "placement": {
-                "gpu_expert_layers": 7,
-                "cpu_expert_down_layers": [],
-                "local_expert_down_layers": [],
-                "remote_expert_down_layers": []
-              },
-              "mtp_depth": 6,
-              "threads": 12,
-              "threads_batch": 12,
-              "rpc_threads": 16,
-              "draft_cache": "q8_0",
-              "microbatch": 32,
-              "batch": 512
-            },
-            "validation": {
-              "report": "desktop-flash-q2-128k-g7-confirm",
-              "report_path": "/home/max/app/Local AI/qualify/desktop-flash-q2-128k-g7-confirm.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                4.015764929328962,
-                10.981419730653595,
-                7.287897839128508,
-                12.732828623071914
-              ],
-              "mean_task_seconds": 124.07567355849824,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "desktop": 26814.33203125
-              },
-              "correction_count": 0,
-              "min_sampled_free_vram_mib": {
-                "desktop": 1442.37109375
-              },
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "occupied_validation": {
-                "report": "desktop-flash-q2-128k-g7",
-                "report_path": "/home/max/app/Local AI/qualify/desktop-flash-q2-128k-g7.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 8192,
-                "coding_tps": [
-                  7.104920500582018,
-                  18.83488473731906,
-                  18.649014526734636,
-                  15.111377883549613
-                ],
-                "mean_task_seconds": 64.89783321000141,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "desktop": 26774.53515625
-                },
-                "correction_count": 0,
-                "min_sampled_free_vram_mib": {
-                  "desktop": 1440.9453125
-                }
-              }
-            }
-          }
-        },
         "UD_Q3_K_XL": {
           "65536": {
             "settings": {
@@ -259,22 +193,14 @@
           }
         }
       },
-      "flash_next": {
-        "quant": "Q2_0",
-        "gpu_expert_layers": 7
-      },
       "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md."
     },
     "legion": {
       "contexts": {
-        "FLASH_IQ1": 131072,
         "UD_Q2_K_XL": 65536,
         "UD_IQ2_XS": 131072
       },
       "context_presets": {
-        "FLASH_IQ1": [
-          131072
-        ],
         "UD_Q2_K_XL": [
           65536
         ],
@@ -283,68 +209,6 @@
         ]
       },
       "context_tuning": {
-        "FLASH_IQ1": {
-          "131072": {
-            "settings": {
-              "placement": {
-                "gpu_expert_layers": 3,
-                "cpu_expert_down_layers": [
-                  45
-                ]
-              },
-              "mtp_depth": 3,
-              "threads": 8,
-              "threads_batch": 8,
-              "rpc_threads": 16,
-              "draft_cache": "q4_0",
-              "microbatch": 32,
-              "batch": 512
-            },
-            "validation": {
-              "report": "legion-flash-iq1-128k-confirm",
-              "report_path": "/home/max/app/Local AI/qualify/legion-flash-iq1-128k-confirm.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                11.503094830976975,
-                16.891941087899255,
-                16.47163156781601,
-                17.755573107041617
-              ],
-              "mean_task_seconds": 67.81969572049638,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "legion": 27150.84765625
-              },
-              "correction_count": 0,
-              "min_sampled_free_vram_mib": {
-                "legion": 1013.0
-              },
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "occupied_validation": {
-                "report": "legion-flash-iq1-128k-g3d1-dq4",
-                "report_path": "/home/max/app/Local AI/qualify/legion-flash-iq1-128k-g3d1-dq4.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 8192,
-                "coding_tps": [
-                  12.522032718536533,
-                  18.048845246814228,
-                  14.303016321587174,
-                  15.017649461501428
-                ],
-                "mean_task_seconds": 56.17952842900013,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "legion": 27094.58984375
-                },
-                "correction_count": 0,
-                "min_sampled_free_vram_mib": {
-                  "legion": 1013.0
-                }
-              }
-            }
-          }
-        },
         "UD_Q2_K_XL": {
           "65536": {
             "settings": {
@@ -429,19 +293,12 @@
           }
         }
       },
-      "flash_options": {
-        "FLASH_IQ1": {
-          "quant": "IQ1_S",
-          "gpu_expert_layers": 3
-        }
-      },
       "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md."
     },
     "legtop": {
       "contexts": {
         "27B": 131072,
-        "IQ4_XS": 196608,
-        "Q4_K_XL": 131072
+        "IQ4_XS": 196608
       },
       "tensor_split": "47,53",
       "flash_placements": {
@@ -457,24 +314,6 @@
             46,
             47
           ]
-        },
-        "Q4_K_XL": {
-          "gpu_expert_layers": [
-            5,
-            5
-          ],
-          "cpu_expert_down_layers": [
-            18,
-            29,
-            30
-          ],
-          "local_expert_layers": [
-            47
-          ],
-          "local_expert_down_layers": [
-            29,
-            30
-          ]
         }
       },
       "reserve_vram_mib": 896,
@@ -485,9 +324,6 @@
         ],
         "IQ4_XS": [
           196608
-        ],
-        "Q4_K_XL": [
-          131072
         ]
       },
       "context_tuning": {
@@ -638,91 +474,6 @@
                 "post_benchmark_free_vram_mib": {
                   "desktop": 1652.515625,
                   "legion": 1260.0
-                }
-              }
-            }
-          }
-        },
-        "Q4_K_XL": {
-          "131072": {
-            "settings": {
-              "placement": {
-                "gpu_expert_layers": [
-                  5,
-                  5
-                ],
-                "cpu_expert_down_layers": [
-                  18,
-                  29,
-                  30
-                ],
-                "local_expert_layers": [
-                  47
-                ],
-                "local_expert_down_layers": [
-                  29,
-                  30
-                ]
-              },
-              "mtp_depth": 3,
-              "mtp_p_min": 0.0,
-              "threads": 8,
-              "threads_batch": 8,
-              "rpc_threads": 16,
-              "draft_cache": "q8_0",
-              "cuda_graphs": true,
-              "batch": 512,
-              "microbatch": 256,
-              "prefill_ram_mib": {},
-              "reserve_vram_mib_by_host": {
-                "desktop": 256,
-                "legion": 256
-              },
-              "reserve_ram_mib_by_host": {
-                "desktop": 3072,
-                "legion": 1024
-              }
-            },
-            "validation": {
-              "report": "dual-flashq4-128k-55-nopage-confirm",
-              "report_path": "/home/max/app/Local AI/qualify/dual-flashq4-128k-55-nopage-confirm.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 0,
-              "coding_tps": [
-                4.8144298997680925,
-                8.557648669838747,
-                9.079523992458105,
-                12.04199559951075
-              ],
-              "mean_task_seconds": 129.46478860149728,
-              "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "desktop": 26814.7109375
-              },
-              "correction_count": 0,
-              "min_sampled_free_vram_mib": {
-                "desktop": 826.44921875
-              },
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "occupied_validation": {
-                "report": "dual-flashq4-128k-55-nopage",
-                "report_path": "/home/max/app/Local AI/qualify/dual-flashq4-128k-55-nopage.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 8192,
-                "coding_tps": [
-                  3.8635485387199475,
-                  5.6879888891264985,
-                  10.501232641462442,
-                  10.052680209774444
-                ],
-                "mean_task_seconds": 107.9823743449997,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "desktop": 26505.41015625
-                },
-                "correction_count": 0,
-                "min_sampled_free_vram_mib": {
-                  "desktop": 790.6640625
                 }
               }
             }

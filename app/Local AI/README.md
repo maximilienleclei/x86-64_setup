@@ -36,13 +36,10 @@ is optional. K is 1,024 tokens, shared by input and output.
 | --- | --- | --- | --- | --- | --- |
 | desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | –; 78.4 |
 | desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | –; 73.1 |
-| desktop | `flash-q2` | 128K | 6 | Q8 | 11–19 once warm (the first answers after a start: 4–7) |
 | legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 |
 | legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 42.5 (10 FFN layers on the CPU) |
-| legion | `flash-iq1` | 128K | 3 | Q8 | 15.2; 14.7 |
 | legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | –; 51.0 |
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
-| legtop | `flash-q4` | 128K | 3 | Q8 | 9–12 once warm (the first answers after a start: 4–6) |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
 | deck | `3.5_9b` | 128K | 2 | Q8 | –; 16.8 (8.6 with 64K) |
 | deck | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 4.7 (edits 5.0) |
@@ -52,8 +49,9 @@ Every model comes from unsloth. `3.8_27b` is Qwen3.8-27B (dense, `unsloth/Qwen3.
 `iq3xxs`, `q3kxl`, `iq2xs`, `q2kxl` and `q6` are its UD-IQ3_XXS, UD-Q3_K_XL, UD-IQ2_XS,
 UD-Q2_K_XL and UD-Q6_K files. The 27B presets run entirely on the GPU except Legion's
 64K one, whose last 10 FFN layers run on the CPU: that frees the VRAM for MTP drafting, worth
-more than the CPU layers cost (42 tok/s against 27 fully on the GPU without MTP). `flash` is Qwen3.8-Flash-Next (MoE): `flash-q2` Q2_0, `flash-iq1` IQ1_S,
-`flash-iq4` IQ4_XS, `flash-q4` Q4_K_XL. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B
+more than the CPU layers cost (42 tok/s against 27 fully on the GPU without MTP). `flash` is Qwen3.8-Flash-Next (MoE): `flash-iq4` is its IQ4_XS file, on both machines
+(legtop) only: the standalone Flash presets (desktop `flash-q2`, Legion `flash-iq1`) and legtop's
+`flash-q4` were removed on 2026-12-01; the engine still builds standalone Flash commands. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B
 (dense, Q4_K_M); on the Deck, the MTP builds (`unsloth/Qwen3.5-*-MTP-GGUF`).
 
 The 27B choices trade quality (KL divergence from Q8_0) for context and speed: a Q4 KV
@@ -96,12 +94,6 @@ A preset must leave this free after warm-up, so the desktop's apps keep running
   MacBook (8 GB);
 - legtop `3.8_27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;
-- legtop `flash-q4` (5 GPU expert layers per host, MTP3, microbatch 256, CPU down
-  projections 29 and 30 on desktop): 256 MiB VRAM per host, 3 GiB RAM on desktop and
-  1 GiB on Legion. It no longer allows RAM-backed (paged) Vulkan allocations: the old
-  100K placement relied on them and no longer fits next to today's desktop session,
-  and paging made 128K crawl at 3–4 tok/s. It passed the suite, but below the 10 tok/s
-  floor until its experts are cached in RAM.
 
 Flash's routed experts and the lazily fetched token embeddings live in VRAM, RAM
 and NVMe-backed pages: "available RAM" includes reclaimable weight cache, so other
