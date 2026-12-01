@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from aiohttp import web,ClientSession,ClientTimeout,TCPConnector
 from aiohttp.resolver import DefaultResolver
 from bs4 import BeautifulSoup
-from provider_config import read_key,session_provider
+from provider_config import approvals_socket,read_key,session_info,session_provider
 R=Path(os.environ.get('PI_HOME','/home/max/app/Pi')); SEARCH_PORT=int(os.environ.get('PI_SEARCH_PORT','18088')); approval_lock=asyncio.Lock(); cloud_approved=set()
 LLM=os.environ.get('PI_LLM','/usr/local/lib/x86-64-setup-llm/llm.py'); switch_lock=asyncio.Lock(); switching={}
 
@@ -41,7 +41,7 @@ async def anthropic(req):
  except (ValueError,OSError) as error:
   raise web.HTTPUnauthorized(text=json.dumps({'type':'error','error':{'type':'authentication_error','message':str(error)}}),content_type='application/json')
  if pending:
-  try:await approve('Send this Pi conversation to Anthropic?','A local Pi session selected a Claude model. Allowing sends this conversation, file contents and tool results to Anthropic for the rest of this session.',note='Choose Block to keep everything local.',ok='Allow this session')
+  try:await approve('Send this Pi conversation to Anthropic?','A local Pi session selected a Claude model. Allowing sends this conversation, file contents and tool results to Anthropic for the rest of this session.',note='Choose Block to keep everything local.',ok='Allow this session',token=pending)
   except web.HTTPForbidden:raise web.HTTPForbidden(text=json.dumps({'type':'error','error':{'type':'permission_error','message':'Cloud use was not approved. Pick a local model, or approve when asked.'}}),content_type='application/json')
   cloud_approved.add(pending)
  body=await req.json() if req.method=='POST' else None
@@ -52,12 +52,29 @@ async def anthropic(req):
   if name in req.headers:headers[name]=req.headers[name]
  # The destination is fixed; clients cannot select an arbitrary host or URL.
  return await forward(req,'https://api.anthropic.com'+req.path.removeprefix('/anthropic'),body,headers)
-async def approve(kind,value,note='This query or URL will leave your machine. Your chat history is not included.',ok='Allow once'):
+def request_token(req):
+ return req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')
+
+async def ask_phone(hub_session,kind,value,note,ok):
+ # A session Pi Remote's hub started: its phone answers (the hub's socket is
+ # hidden from the sandbox). No answer, no hub: blocked.
+ try:
+  reader,writer=await asyncio.wait_for(asyncio.open_unix_connection(str(approvals_socket(R))),5)
+  writer.write((json.dumps({'session':hub_session,'title':kind,'text':value,'note':note,'ok':ok})+'\n').encode());await writer.drain()
+  answer=json.loads(await asyncio.wait_for(reader.readline(),185) or b'{}')
+  writer.close();return answer.get('approved') is True
+ except (OSError,ValueError,asyncio.TimeoutError):return False
+
+async def approve(kind,value,note='This query or URL will leave your machine. Your chat history is not included.',ok='Allow once',token=None):
+ try:approver=session_info(R,token).get('approver','') if token else ''
+ except ValueError:approver=''
  async with approval_lock:
-  p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label='+ok,'--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\n'+note)
-  try:ok=await asyncio.wait_for(p.wait(),180)==0
-  except asyncio.TimeoutError:p.kill();await p.wait();ok=False
-  with (R/'logs/web-requests.jsonl').open('a') as f:f.write(json.dumps({'time':time.time(),'kind':kind,'value':value,'approved':ok})+'\n')
+  if approver.startswith('remote:'):ok=await ask_phone(approver.removeprefix('remote:'),kind,value,note,ok)
+  else:
+   p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label='+ok,'--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\n'+note)
+   try:ok=await asyncio.wait_for(p.wait(),180)==0
+   except asyncio.TimeoutError:p.kill();await p.wait();ok=False
+  with (R/'logs/web-requests.jsonl').open('a') as f:f.write(json.dumps({'time':time.time(),'kind':kind,'value':value,'approved':ok,'by':'phone' if approver else 'desktop'})+'\n')
   if not ok:raise web.HTTPForbidden(text='User declined or approval timed out.')
 class PublicResolver(DefaultResolver):
  async def resolve(self,host,port=0,family=socket.AF_INET):
@@ -67,7 +84,7 @@ class PublicResolver(DefaultResolver):
 async def search(req):
  d=await req.json();q=d.get('query','')
  if not isinstance(q,str) or not 1<=len(q)<=500:raise web.HTTPBadRequest()
- if not unrestricted(req):await approve('Search engines will receive:',q)
+ if not unrestricted(req):await approve('Search engines will receive:',q,token=request_token(req))
  async with ClientSession(timeout=ClientTimeout(total=35)) as s:
   async with s.get(f'http://127.0.0.1:{SEARCH_PORT}/search',params={'q':q,'format':'json'}) as r:
    r.raise_for_status();data=await r.json()
@@ -80,7 +97,7 @@ async def fetch(req):
    async with s.get(url) as r:
     r.raise_for_status()
     return web.json_response({'url':str(r.url),'text':await r.text(errors='replace')})
- await approve('Fetch public page:',url)
+ await approve('Fetch public page:',url,token=request_token(req))
  async with ClientSession(connector=TCPConnector(resolver=PublicResolver(),use_dns_cache=False),timeout=ClientTimeout(total=30),headers={'User-Agent':'PiLocalResearch/1.0'}) as s:
   for _ in range(5):
    u=urlsplit(url)
@@ -91,7 +108,7 @@ async def fetch(req):
    async with s.get(url,allow_redirects=False) as r:
     if r.status in [301,302,303,307,308]:
      from urllib.parse import urljoin
-     url=urljoin(url,r.headers['Location']);await approve('Follow redirect to:',url);continue
+     url=urljoin(url,r.headers['Location']);await approve('Follow redirect to:',url,token=request_token(req));continue
     r.raise_for_status()
     if not any(t in r.headers.get('Content-Type','') for t in ['text/','application/json']):raise web.HTTPBadRequest(text='Only text pages supported')
     chunks=[];size=0

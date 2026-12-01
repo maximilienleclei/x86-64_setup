@@ -9,8 +9,12 @@ gateway as in a terminal) and relays the conversation.
 
 - The local presets, then Claude (CLAUDE): a session started on a Claude model
   goes to Anthropic through the gateway with no desktop approval (only a local
-  session switching to Claude is asked). The web tools are left out of these
-  sessions (their approval dialogs would wait on the desktop's screen).
+  session switching to Claude is asked).
+- The gateway's approval questions (a web search, a page fetch, a local
+  session switching to Claude) come here instead of the desktop's dialog: Pi
+  runs with PI_APPROVER=remote:<id>, the gateway asks over APPROVALS (a socket
+  the sandbox can't see), the phone answers (POST /sessions/<id>/approval);
+  no answer in APPROVAL_S is Block.
 - The preset loads with the first message, as in a terminal (the gateway
   loads whatever preset a request names); the status says so meanwhile.
 - The phone long-polls a session (GET /sessions/<id>?have=N&version=V): it gets
@@ -38,6 +42,7 @@ import json
 import os
 import re
 import secrets
+import socketserver
 import signal
 import ssl
 import subprocess
@@ -67,6 +72,8 @@ IDLE_S = 15 * 60
 ENDED_S = 60 * 60
 MAX_TEXT = 20_000
 MAX_FOLDERS = 30
+APPROVALS = Path(os.environ.get("PI_REMOTE_APPROVALS", "/home/max/app/Pi/run/provider-sessions/remote-approvals.sock"))
+APPROVAL_S = 170.0
 # Claude models offered after the local presets (Pi's own model IDs).
 CLAUDE = (("claude-fable-5-2", "Claude Fable 5.2"), ("claude-opus-5-5", "Claude Opus 5.5"),
           ("claude-sonnet-5-5", "Claude Sonnet 5.5"))
@@ -177,6 +184,8 @@ class Session:
         self.partial: list[dict | None] = []
         # Sent while Pi was busy and not taken in yet (Pi's queue_update).
         self.queued: list[str] = []
+        # Approval questions waiting for the phone: id -> question and answer.
+        self.approvals: dict[str, dict] = {}
         self.busy = False
         self.ended = False
         self.ended_at = 0.0
@@ -184,10 +193,9 @@ class Session:
         self.tool: str | None = None
         self.stderr: list[str] = []
         self.process = subprocess.Popen(
-            [PI, "--workspace", folder, "--model", preset, "--mode", "rpc",
-                        "--exclude-tools", "web_search,web_fetch", *(["--session", resume] if resume else [])],
+            [PI, "--workspace", folder, "--model", preset, "--mode", "rpc", *(["--session", resume] if resume else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            cwd=folder, start_new_session=True,
+            cwd=folder, start_new_session=True, env={**os.environ, "PI_APPROVER": f"remote:{self.id}"},
         )
         self.write_lock = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
@@ -217,9 +225,37 @@ class Session:
     def abort(self) -> None:
         self.send({"type": "abort"})
 
+    def ask(self, title: str, text: str, note: str, ok: str, timeout: float = APPROVAL_S) -> bool:
+        """An approval question for the phone; True only if it answers Allow."""
+        question = {"id": secrets.token_hex(4), "title": title, "text": text, "note": note, "ok": ok,
+                    "event": threading.Event(), "allow": False}
+        with self.lock:
+            if self.ended:
+                return False
+            self.approvals[question["id"]] = question
+            self.changed()
+        question["event"].wait(timeout)
+        with self.lock:
+            self.approvals.pop(question["id"], None)
+            self.blocks.append(block("info", f"{title} {text} — {'allowed' if question['allow'] else 'blocked'}"))
+            self.changed()
+        return question["allow"]
+
+    def answer(self, approval_id: str, allow: bool) -> bool:
+        with self.lock:
+            question = self.approvals.get(approval_id)
+            if question is None:
+                return False
+            question["allow"] = bool(allow)
+            question["event"].set()
+            return True
+
     def close(self) -> None:
         """Closing stdin asks Pi to end; pi.py then stops the model if no
         other session uses it."""
+        with self.lock:
+            for question in self.approvals.values():
+                question["event"].set()
         try:
             self.process.stdin.close()
         except OSError:
@@ -346,6 +382,8 @@ class Session:
     # --- to the phone ----------------------------------------------------
 
     def status(self) -> str | None:
+        if self.approvals:
+            return "waiting for your approval…"
         if self.statuses:
             return "; ".join(self.statuses.values())
         if self.busy and self.tool:
@@ -378,6 +416,7 @@ class Session:
                 "version": self.version, "busy": self.busy, "ended": self.ended,
                 "status": self.status(), "total": len(self.blocks),
                 "blocks": self.blocks[have:] if 0 <= have <= len(self.blocks) else [],
+                "approvals": [{k: q[k] for k in ("id", "title", "text", "note", "ok")} for q in self.approvals.values()],
                 "partial": content_blocks(self.partial) + [
                     block("queued", text, "Queued") for text in self.queued
                 ],
@@ -450,6 +489,31 @@ class Hub:
         while True:
             time.sleep(60)
             self.tidy()
+
+
+class Approvals(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    """The gateway's approval questions for sessions this hub started: one JSON
+    line in ({session, title, text, note, ok}), one out ({approved})."""
+    daemon_threads = True
+
+    def __init__(self, hub: "Hub", path: Path = APPROVALS) -> None:
+        self.hub = hub
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path.unlink(missing_ok=True)
+        super().__init__(str(path), ApprovalHandler)
+        path.chmod(0o600)
+
+
+class ApprovalHandler(socketserver.StreamRequestHandler):
+    def handle(self) -> None:
+        try:
+            question = json.loads(self.rfile.readline(65536) or b"{}")
+            session = self.server.hub.get(str(question.get("session")))
+            allowed = session is not None and session.ask(
+                *(str(question.get(k, "")) for k in ("title", "text", "note", "ok")))
+        except (ValueError, OSError):
+            allowed = False
+        self.wfile.write((json.dumps({"approved": allowed}) + "\n").encode())
 
 
 def presets() -> list[dict]:
@@ -671,6 +735,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(503, f"Pi did not start: {error}")
                     return
                 self.reply(200, {"id": session.id})
+        elif match := re.fullmatch(r"/sessions/(\w+)/approval", path):
+            session = self.session(match.group(1))
+            if session is None:
+                return
+            data = self.body()
+            if session.answer(str(data.get("id")), data.get("allow") is True):
+                self.reply(204)
+            else:
+                self.reply(404, "That question was already answered or has expired.")
         elif match := re.fullmatch(r"/sessions/(\w+)/(prompt|abort)", path):
             session = self.session(match.group(1))
             if session is None:
@@ -725,6 +798,7 @@ def main() -> None:
     # Handshakes in each request's thread, not in the accepting one.
     server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=hub.tidy_forever, daemon=True).start()
+    threading.Thread(target=Approvals(hub).serve_forever, daemon=True).start()
     # Stopping the service: end the sessions first (remote.service's
     # KillMode=mixed leaves them to this process).
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())

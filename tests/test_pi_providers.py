@@ -77,6 +77,16 @@ class CredentialTests(unittest.TestCase):
         with self.assertRaises(ValueError):providers.session_provider(self.root, '../../secrets/anthropic-api-key')
 
 
+    def test_the_hub_names_its_sessions_and_nothing_else(self):
+        token = providers.create_session(self.root, 'local', 'remote:0a1b2c3d')
+        self.assertEqual(providers.session_info(self.root, token)['approver'], 'remote:0a1b2c3d')
+        self.assertNotIn('approver', providers.session_info(self.root, providers.create_session(self.root, 'local')))
+        for bad in ('desktop', 'remote:../x', 'remote:0A1B2C3D'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                providers.create_session(self.root, 'local', bad)
+        self.assertEqual(providers.approvals_socket(self.root).parent, self.root/'run/provider-sessions')
+
+
 HAS_GATEWAY = bool(importlib.util.find_spec('aiohttp') and importlib.util.find_spec('bs4'))
 
 
@@ -267,6 +277,29 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         other=providers.create_session(self.root,'local')
         with patch.object(self.gateway,'approve',deny):
             self.assertEqual((await self.client.post('/anthropic/v1/messages',json=body,headers={'x-api-key':other})).status,403)
+
+    async def test_a_phone_sessions_questions_go_to_the_phone(self):
+        asked=[]
+        async def phone(hub_session,kind,value,note,ok):
+            asked.append((hub_session,kind,value));return hub_session=='0a1b2c3d'
+        (self.root/'logs').mkdir(exist_ok=True)
+        phone_token=providers.create_session(self.root,'local','remote:0a1b2c3d')
+        with patch.object(self.gateway,'ask_phone',phone), \
+             patch.object(self.gateway.asyncio,'create_subprocess_exec',side_effect=AssertionError('no desktop dialog')):
+            await self.gateway.approve('Fetch public page:','https://example.org',token=phone_token)
+        self.assertEqual(asked,[('0a1b2c3d','Fetch public page:','https://example.org')])
+        blocked=providers.create_session(self.root,'local','remote:ffffffff')
+        with patch.object(self.gateway,'ask_phone',phone), self.assertRaises(self.gateway.web.HTTPForbidden):
+            await self.gateway.approve('Search engines will receive:','q',token=blocked)
+        class Dialog:
+            async def wait(self):return 0
+        dialog=patch.object(self.gateway.asyncio,'create_subprocess_exec',return_value=Dialog())
+        with patch.object(self.gateway,'ask_phone',side_effect=AssertionError('not a phone session')), dialog as shown:
+            await self.gateway.approve('Fetch public page:','https://example.org',token=self.local)
+        self.assertEqual(shown.call_args.args[0],'/usr/bin/zenity')
+
+    async def test_no_hub_answering_means_blocked(self):
+        self.assertFalse(await self.gateway.ask_phone('0a1b2c3d','Fetch public page:','https://example.org','',''))
 
     async def test_local_session_without_a_key_is_never_asked(self):
         with patch.object(self.gateway,'approve',side_effect=AssertionError('no dialog without a key')):

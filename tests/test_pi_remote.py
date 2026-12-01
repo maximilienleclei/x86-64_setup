@@ -1,6 +1,8 @@
 import importlib
 import importlib.util
 import json
+import threading
+import socket
 import os
 import tempfile
 import time
@@ -175,13 +177,52 @@ class SessionTests(unittest.TestCase):
                 return state
         self.fail("timed out")
 
-    def test_starts_pi_on_the_preset_without_web_tools(self) -> None:
+    def test_starts_pi_on_the_preset_naming_the_hub_as_approver(self) -> None:
         self.session.prompt("hello")
         self.until(lambda s: not s["busy"] and self.have >= 2)
-        argv = self.sent()[0]["argv"]
-        self.assertEqual(argv[:4], ["--workspace", self.directory.name, "--model", "small-preset"])
-        self.assertEqual(argv[4:6], ["--mode", "rpc"])
-        self.assertIn("web_search,web_fetch", argv)
+        start = self.sent()[0]
+        self.assertEqual(start["argv"], ["--workspace", self.directory.name, "--model", "small-preset", "--mode", "rpc"])
+        self.assertEqual(start["approver"], f"remote:{self.session.id}")
+
+    def test_an_approval_question_waits_for_the_phone(self) -> None:
+        answers = []
+        asking = threading.Thread(target=lambda: answers.append(
+            self.session.ask("Fetch public page:", "https://example.org", "", "Allow once")))
+        asking.start()
+        state = self.until(lambda s: s["approvals"])
+        self.assertEqual(state["status"], "waiting for your approval…")
+        question = state["approvals"][0]
+        self.assertEqual((question["title"], question["text"]), ("Fetch public page:", "https://example.org"))
+        self.assertTrue(self.session.answer(question["id"], True))
+        asking.join(5)
+        self.assertEqual(answers, [True])
+        self.until(lambda s: not s["approvals"])
+        self.assertFalse(self.session.answer(question["id"], True))
+        self.assertFalse(self.session.ask("Search engines will receive:", "q", "", "Allow once", timeout=0.2))
+
+    def test_the_gateway_reaches_the_hub_over_its_socket(self) -> None:
+        hub = remote.Hub()
+        hub.sessions[self.session.id] = self.session
+        path = Path(self.directory.name) / "approvals.sock"
+        server = remote.Approvals(hub, path)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        def gateway(session_id):
+            with socket.socket(socket.AF_UNIX) as client:
+                client.connect(str(path))
+                client.sendall((json.dumps({"session": session_id, "title": "Fetch public page:",
+                                            "text": "https://example.org", "note": "", "ok": "Allow once"}) + "\n").encode())
+                return json.loads(client.makefile().readline())
+        answers = []
+        asking = threading.Thread(target=lambda: answers.append(gateway(self.session.id)))
+        asking.start()
+        question = self.until(lambda s: s["approvals"])["approvals"][0]
+        self.session.answer(question["id"], False)
+        asking.join(5)
+        self.assertEqual(answers, [{"approved": False}])
+        self.assertEqual(gateway("unknown1"), {"approved": False})
 
     def test_a_status_while_the_model_loads(self) -> None:
         with self.session.lock:

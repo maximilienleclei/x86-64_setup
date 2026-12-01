@@ -345,7 +345,8 @@ def launch(workspace, arguments, readonly=False, model=None, free=False):
         if (ROOT/'run/gateway.sock').exists():break
         time.sleep(.1)
     else:raise RuntimeError('Gateway did not start. See journalctl --user -u pi-gateway.')
-    token=provider_config().create_session(ROOT,'free' if free else 'local')
+    # Pi Remote's hub names itself; its sessions' approvals then go to the phone.
+    token=provider_config().create_session(ROOT,'free' if free else 'local',os.environ.get('PI_APPROVER') or None)
     if free:
         ensure_free_bridge_unit()
         run_session(free_command(workspace,arguments,model,token,provider))

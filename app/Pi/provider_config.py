@@ -75,9 +75,24 @@ def process_start(pid):
     return (Path('/proc') / str(pid) / 'stat').read_text().rsplit(')', 1)[1].split()[19]
 
 
-def create_session(root, provider):
+APPROVER = re.compile(r'remote:[0-9a-f]{8}')
+
+
+def approvals_socket(root):
+    """Where Pi Remote's hub answers the gateway's approval questions: inside
+    run/provider-sessions, which the sandbox hides, so Pi can't reach it."""
+    return Path(root) / 'run/provider-sessions/remote-approvals.sock'
+
+
+def create_session(root, provider, approver=None):
+    """A gateway capability for one launcher process. APPROVER, set by the
+    launcher only (outside the sandbox), sends this session's approval
+    questions to Pi Remote's hub ('remote:<hub session id>') instead of the
+    desktop's dialog."""
     if provider not in ('local', 'anthropic', 'free'):
         raise ValueError('Choose local, anthropic or free.')
+    if approver is not None and not APPROVER.fullmatch(approver):
+        raise ValueError('Unknown approver.')
     folder = Path(root) / 'run/provider-sessions'
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     folder.chmod(0o700)
@@ -94,11 +109,19 @@ def create_session(root, provider):
     pid = os.getpid()
     fd = os.open(folder / (token + '.json'), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'w') as stream:
-        json.dump({'provider': provider, 'pid': pid, 'process_start': process_start(pid), 'created_at': time.time()}, stream)
+        record = {'provider': provider, 'pid': pid, 'process_start': process_start(pid), 'created_at': time.time()}
+        if approver:
+            record['approver'] = approver
+        json.dump(record, stream)
     return token
 
 
 def session_provider(root, token):
+    return session_info(root, token)['provider']
+
+
+def session_info(root, token):
+    """The live session's record (provider, and approver when the hub started it)."""
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{40,80}', token):
         raise ValueError('Start Pi through its launcher to obtain a gateway session.')
     path = Path(root) / 'run/provider-sessions' / (token + '.json')
@@ -108,4 +131,4 @@ def session_provider(root, token):
             raise ValueError()
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         raise ValueError('Gateway session is no longer active. Start a new Pi session.') from None
-    return data['provider']
+    return data

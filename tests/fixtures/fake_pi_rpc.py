@@ -21,7 +21,7 @@ def assistant(content, stop="stop"):
     return {"role": "assistant", "content": content, "stopReason": stop}
 
 
-log({"argv": sys.argv[1:]})
+log({"argv": sys.argv[1:], "approver": os.environ.get("PI_APPROVER")})
 running = False
 queue = []
 for line in sys.stdin:
