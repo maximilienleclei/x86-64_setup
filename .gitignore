@@ -20,7 +20,10 @@ temp/
 .nextcloudsync*
 .claude/
 # Login password hash (change_password.py): synced by Proton Drive, never committed.
+# In a worktree, build.py's link to the main checkout's (git worktree remove
+# refuses a worktree with an untracked file).
 secrets/
+/secrets
 
 # Private only, never published (this repository is public): private/ (synced
 # by Proton Drive, left off the install USB) and Windows binaries.

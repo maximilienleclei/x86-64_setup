@@ -73,3 +73,18 @@ class SecretsTests(unittest.TestCase):
             self.assertTrue(build.link_secrets(worktree, main))
             self.assertEqual((worktree / "secrets" / "krdp_password").read_text(), "x")
             self.assertTrue(build.link_secrets(main, main))
+
+    def test_the_link_is_ignored_so_the_worktree_can_be_removed(self):
+        import subprocess
+        import tempfile
+        ignore = (Path(build.__file__).resolve().parent / ".gitignore").read_text()
+        with tempfile.TemporaryDirectory() as folder:
+            repository = Path(folder)
+            subprocess.run(["git", "init", "-q", str(repository)], check=True)
+            (repository / ".gitignore").write_text(ignore)
+            (repository / "secrets").symlink_to(folder)  # What link_secrets makes
+            result = subprocess.run(
+                ["git", "-C", str(repository), "status", "--porcelain", "--", "secrets"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(result.stdout, "")
