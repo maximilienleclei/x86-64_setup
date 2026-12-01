@@ -13,7 +13,9 @@ gateway as in a terminal) and relays the conversation.
 - The preset loads with the first message, as in a terminal (the gateway
   loads whatever preset a request names); the status says so meanwhile.
 - The phone long-polls a session (GET /sessions/<id>?have=N&version=V): it gets
-  the finished blocks from N on and the blocks of the answer still streaming.
+  the finished blocks from N on and the blocks of the answer still streaming,
+  then the messages Pi holds back until the current step ends ("Queued":
+  Pi's queue_update; they become ordinary user blocks once Pi takes them in).
   A block is what the app shows: a user message, an answer, thinking, a tool
   call or result, an error, a note.
 - A session nobody used for IDLE_S is closed: its model stops when no other
@@ -164,6 +166,8 @@ class Session:
         self.version = 1
         self.blocks: list[dict] = []
         self.partial: list[dict | None] = []
+        # Sent while Pi was busy and not taken in yet (Pi's queue_update).
+        self.queued: list[str] = []
         self.busy = False
         self.ended = False
         self.ended_at = 0.0
@@ -228,7 +232,7 @@ class Session:
                 self.blocks.append(block("error", f"Pi ended (exit code {code}).\n{detail}".strip(), error=True))
             else:
                 self.blocks.append(block("info", "Session ended."))
-            self.ended, self.busy, self.partial = True, False, []
+            self.ended, self.busy, self.partial, self.queued = True, False, [], []
             self.ended_at = time.monotonic()
             self.changed()
 
@@ -257,6 +261,11 @@ class Session:
         elif kind == "message_end":
             self.partial = []
             self.blocks.extend(message_blocks(record.get("message") or {}))
+        elif kind == "queue_update":
+            self.queued = [
+                text for text in [*(record.get("steering") or []), *(record.get("followUp") or [])]
+                if isinstance(text, str)
+            ]
         elif kind == "tool_execution_start":
             self.tool = record.get("toolName")
         elif kind == "tool_execution_end":
@@ -353,7 +362,9 @@ class Session:
                 "version": self.version, "busy": self.busy, "ended": self.ended,
                 "status": self.status(), "total": len(self.blocks),
                 "blocks": self.blocks[have:] if 0 <= have <= len(self.blocks) else [],
-                "partial": content_blocks(self.partial),
+                "partial": content_blocks(self.partial) + [
+                    block("queued", text, "Queued: Pi takes it in when the current step ends") for text in self.queued
+                ],
             }
 
     def idle(self, now: float) -> bool:

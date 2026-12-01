@@ -177,6 +177,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(state["partial"], [])
         self.assertEqual(self.blocks[-1], remote.block("info", "Stopped."))
 
+    def test_a_message_sent_while_busy_shows_as_queued_until_taken_in(self) -> None:
+        self.session.prompt("slow")
+        self.until(lambda s: s["partial"])
+        self.session.prompt("also this")
+        state = self.until(lambda s: any(b["kind"] == "queued" for b in s["partial"]))
+        self.assertEqual(state["partial"][-1]["text"], "also this")
+        self.assertNotIn("also this", [b["text"] for b in self.blocks])
+        self.session.abort()
+        self.until(lambda s: not s["busy"])
+        self.assertEqual(self.blocks[-1], remote.block("user", "also this"))
+        self.assertEqual(self.session.queued, [])
+
     def test_a_refused_prompt_shows_why(self) -> None:
         self.session.prompt("fail")
         self.until(lambda s: self.blocks and self.blocks[-1]["kind"] == "error")

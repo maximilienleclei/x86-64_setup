@@ -22,6 +22,8 @@ def assistant(content, stop="stop"):
 
 
 log({"argv": sys.argv[1:]})
+running = False
+queue = []
 for line in sys.stdin:
     command = json.loads(line)
     log(command)
@@ -34,6 +36,9 @@ for line in sys.stdin:
         out({"type": "response", "command": "prompt", "success": False, "error": "no model"})
     elif kind == "prompt" and command["message"] == "ask":
         out({"type": "extension_ui_request", "id": "q1", "method": "confirm", "title": "Sure?"})
+    elif kind == "prompt" and running:
+        queue.append(command["message"])  # steered: held until the step ends
+        out({"type": "queue_update", "steering": queue, "followUp": []})
     elif kind == "prompt":
         user = {"role": "user", "content": command["message"]}
         out({"type": "extension_ui_request", "id": "s2", "method": "setStatus", "statusKey": "llm"})
@@ -46,6 +51,7 @@ for line in sys.stdin:
         out({"type": "message_update", "assistantMessageEvent": {"type": "text_start", "contentIndex": 1}})
         out({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "contentIndex": 1, "delta": "Listing"}})
         if command["message"] == "slow":
+            running = True
             continue  # streaming until aborted
         call = {"type": "toolCall", "id": "c1", "name": "bash", "arguments": {"command": "ls"}}
         content = [{"type": "thinking", "thinking": "Hmm"}, {"type": "text", "text": "Listing"}, call]
@@ -58,7 +64,12 @@ for line in sys.stdin:
         out({"type": "message_end", "message": assistant([{"type": "text", "text": "One file."}])})
         out({"type": "agent_settled"})
     elif kind == "abort":
+        running = False
         out({"type": "message_end", "message": assistant([{"type": "text", "text": "Listing"}], "aborted")})
+        for text in queue:  # what was queued is taken in at the end of the step
+            out({"type": "message_end", "message": {"role": "user", "content": text}})
+        queue = []
+        out({"type": "queue_update", "steering": [], "followUp": []})
         out({"type": "agent_settled"})
     elif kind == "extension_ui_response":
         out({"type": "extension_ui_request", "id": "n1", "method": "notify",
