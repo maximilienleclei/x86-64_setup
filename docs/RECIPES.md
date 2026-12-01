@@ -180,6 +180,8 @@ libretro's buildbot at every build, as the Android devices do, so save states
 load on both. A core is added by its name on the buildbot
 (`https://buildbot.libretro.com/nightly/linux/x86_64/latest/`); the Digital
 Play Interface finds it through `RETROARCH_CORES` in its `play/emulator.py`.
+`x86-64-setup-retroarch-check-states` loads every synced save state into this
+computer's cores and says which ones they take.
 
 Proton Drive is this repository's own client, in `app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
