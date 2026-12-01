@@ -151,7 +151,12 @@ class AppSetupPathTests(unittest.TestCase):
                     app_data.setup_retroarch("max")
 
     def test_retroarch_links_saves_and_states_without_touching_the_mount(self) -> None:
-        for old in (None, "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"):
+        for old in (
+            None,
+            "/home/max/cloud/Proton Drive/consume/play/digital/RetroArch",
+            # Its place until 2026-11-30: the links move along.
+            "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch",
+        ):
             with self.subTest(old=old), fake_build() as build:
                 local = build.home() / "app/RetroArch/.config/retroarch"
                 local.mkdir(parents=True)
@@ -163,7 +168,7 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path(
-                    "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"
+                    "/home/max/cloud/Proton Drive/consume/play/digital/RetroArch"
                 )
                 for name in ("saves", "states"):
                     self.assertEqual((local / name).readlink(), target / name)
@@ -249,7 +254,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn("marker: existing\n", config)
             self.assertEqual(
                 config.count(
-                    "path: /home/max/cloud/Proton Drive/consume/play/digital/self/Ludusavi"
+                    "path: /home/max/cloud/Proton Drive/consume/play/digital/Ludusavi"
                 ),
                 2,
             )

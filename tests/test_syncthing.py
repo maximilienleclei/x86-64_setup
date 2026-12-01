@@ -75,11 +75,11 @@ class SyncthingConfigureTests(unittest.TestCase):
         self.assertEqual(
             set(configure.FOLDERS),
             {
-                "consume#play#digital#self#RetroArch#saves",
-                "consume#play#digital#self#RetroArch#states",
-                "consume#play#digital#self#RetroArch#config",
-                "consume#play#digital#self#RetroArch#shaders",
-                "consume#play#digital#self#RetroArch#system",
+                "consume#play#digital#RetroArch#saves",
+                "consume#play#digital#RetroArch#states",
+                "consume#play#digital#RetroArch#config",
+                "consume#play#digital#RetroArch#shaders",
+                "consume#play#digital#RetroArch#system",
                 "consume#play#digital#content",
             },
         )
@@ -106,6 +106,24 @@ class SyncthingConfigureTests(unittest.TestCase):
             self.assertEqual(
                 api.writes, [("PATCH", "config/folders/a%23b", {"path": directory})]
             )
+
+    def test_retired_folders_are_removed_before_their_successors_are_added(self) -> None:
+        with TemporaryDirectory() as directory:
+            folders = {"new": (Path(directory), "sendreceive")}
+            known = {"id": "old#x", "path": directory, "devices": [{"deviceID": "ID1"}]}
+            api = FakeApi(folders=[known, {"id": "kept", "devices": []}])
+            configure.apply_folders(api, {"phone": "ID1"}, folders, retired={"old#x", "absent"})
+
+        self.assertEqual(api.writes, [
+            ("DELETE", "config/folders/old%23x", None),
+            ("POST", "config/folders", {
+                "id": "new", "label": "new", "path": directory,
+                "type": "sendreceive", "devices": [{"deviceID": "ID1"}],
+            }),
+        ])
+
+    def test_retired_folders_are_not_configured_ones(self) -> None:
+        self.assertFalse(configure.RETIRED_FOLDERS & set(configure.FOLDERS))
 
     def test_tray_connection_is_private_and_kept(self) -> None:
         with TemporaryDirectory() as directory:

@@ -11,9 +11,13 @@ from util.shell import (
 
 
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
-    "cloud/Proton Drive/consume/play/digital/self/Ludusavi"
+    "cloud/Proton Drive/consume/play/digital/Ludusavi"
 )
 _RETROARCH_DATA_RELATIVE_PATH = (
+    "cloud/Proton Drive/consume/play/digital/RetroArch"
+)
+# Where it was until 2026-11-30: links to it are moved to the new place.
+_RETROARCH_FORMER_RELATIVE_PATH = (
     "cloud/Proton Drive/consume/play/digital/self/RetroArch"
 )
 
@@ -35,8 +39,12 @@ def create_app_directories(username: str) -> None:
 _RETROARCH_SHARED_DIRS = ("saves", "states")
 
 
-def _link_into_proton_drive(local: Path, target: Path) -> None:
+def _link_into_proton_drive(
+    local: Path, target: Path, former: tuple[Path, ...] = ()
+) -> None:
     """Make ``local`` a link to ``target``, a folder in Proton Drive.
+
+    A link to one of the ``former`` places of ``target`` is replaced.
 
     Nothing is created in Proton Drive during the build: root's files there
     would be uploaded, and the folder may not be synced on this machine yet.
@@ -47,7 +55,9 @@ def _link_into_proton_drive(local: Path, target: Path) -> None:
         # An older build's relative link resolves to a path in the build root.
         if link == target or link == build_path(str(target)):
             return
-        raise RuntimeError(f"Cannot use {local}: it points to {link}")
+        if not any(link in (place, build_path(str(place))) for place in former):
+            raise RuntimeError(f"Cannot use {local}: it points to {link}")
+        local.unlink()
     elif local.exists():
         if not local.is_dir():
             raise RuntimeError(f"Cannot use {local}: it is not a directory")
@@ -72,8 +82,12 @@ def setup_retroarch(username: str) -> None:
     app_data.mkdir(parents=True, exist_ok=True)
 
     for name in _RETROARCH_SHARED_DIRS:
-        path = Path(f"/home/{username}") / _RETROARCH_DATA_RELATIVE_PATH / name
-        _link_into_proton_drive(app_data / name, path)
+        user = Path(f"/home/{username}")
+        _link_into_proton_drive(
+            app_data / name,
+            user / _RETROARCH_DATA_RELATIVE_PATH / name,
+            former=(user / _RETROARCH_FORMER_RELATIVE_PATH / name,),
+        )
 
     # ``app_data`` is a host-side build path, while ``chroot`` resolves
     # absolute paths from the target root.

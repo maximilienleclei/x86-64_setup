@@ -7,7 +7,7 @@ set -euo pipefail
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 ludusavi_home="/home/max/app/Ludusavi"
-backup_path="/home/max/cloud/Proton Drive/consume/play/digital/self/Ludusavi"
+backup_path="/home/max/cloud/Proton Drive/consume/play/digital/Ludusavi"
 sandbox_home="/home/max"
 sandbox_require_proton_drive "Ludusavi"
 mkdir -p \
@@ -62,7 +62,6 @@ home_binds=(
   --dir "$sandbox_home/cloud/Proton Drive/consume"
   --dir "$sandbox_home/cloud/Proton Drive/consume/play"
   --dir "$sandbox_home/cloud/Proton Drive/consume/play/digital"
-  --dir "$sandbox_home/cloud/Proton Drive/consume/play/digital/self"
   --bind "$backup_path" "$backup_path"
 )
 home_binds+=("${save_binds[@]}")

@@ -96,7 +96,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()
 
         self.assertIn(
-            'retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch"',
+            'retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/RetroArch"',
             wrapper,
         )
         self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', wrapper)
@@ -156,7 +156,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn('ludusavi_home="/home/max/app/Ludusavi"', wrapper)
         self.assertIn(
-            'backup_path="/home/max/cloud/Proton Drive/consume/play/digital/self/Ludusavi"',
+            'backup_path="/home/max/cloud/Proton Drive/consume/play/digital/Ludusavi"',
             wrapper,
         )
         self.assertIn('--tmpfs /home', wrapper)

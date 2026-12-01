@@ -25,11 +25,11 @@ RestartForceExitStatus=3 4
 
 TemporaryFileSystem=%h:ro
 BindPaths=%h/app/Syncthing
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/saves"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/states"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/config"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/shaders"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/self/RetroArch/system"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/saves"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/states"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/config"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/shaders"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/system"
 BindPaths="-%h/cloud/Proton Drive/consume#play#digital#content"
 ProtectSystem=strict
 PrivateTmp=yes

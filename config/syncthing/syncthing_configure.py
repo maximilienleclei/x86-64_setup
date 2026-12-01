@@ -2,8 +2,8 @@
 """Give Syncthing its devices and shared folders, and its tray icon the connection.
 
 Run at login by x86-64-setup-syncthing-configure.service. Only adds what is
-missing and corrects the devices' names and the folders' paths: nothing is removed, so a device or
-folder added by hand stays. On a fresh install this restores the desktop's
+missing and corrects the devices' names and the folders' paths: nothing is removed but the
+folders of RETIRED_FOLDERS, so a device or folder added by hand stays. On a fresh install this restores the desktop's
 side; its device ID is new then (the private key is in no backup), so each
 device still has to be told the new ID.
 
@@ -31,12 +31,12 @@ CLOUD = HOME / "cloud/Proton Drive"
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
 FOLDERS = {
-    "consume#play#digital#self#RetroArch#saves": (
-        CLOUD / "consume/play/digital/self/RetroArch/saves",
+    "consume#play#digital#RetroArch#saves": (
+        CLOUD / "consume/play/digital/RetroArch/saves",
         "sendreceive",
     ),
-    "consume#play#digital#self#RetroArch#states": (
-        CLOUD / "consume/play/digital/self/RetroArch/states",
+    "consume#play#digital#RetroArch#states": (
+        CLOUD / "consume/play/digital/RetroArch/states",
         "sendreceive",
     ),
     "consume#play#digital#content": (
@@ -47,20 +47,27 @@ FOLDERS = {
     # remaps and shader presets (each one's config directory), the shaders
     # those presets load, and the BIOS files. The desktop only passes them
     # on: its own RetroArch keeps its settings in its app home.
-    "consume#play#digital#self#RetroArch#config": (
-        CLOUD / "consume/play/digital/self/RetroArch/config",
+    "consume#play#digital#RetroArch#config": (
+        CLOUD / "consume/play/digital/RetroArch/config",
         "sendreceive",
     ),
-    "consume#play#digital#self#RetroArch#shaders": (
-        CLOUD / "consume/play/digital/self/RetroArch/shaders",
+    "consume#play#digital#RetroArch#shaders": (
+        CLOUD / "consume/play/digital/RetroArch/shaders",
         "sendreceive",
     ),
-    "consume#play#digital#self#RetroArch#system": (
-        CLOUD / "consume/play/digital/self/RetroArch/system",
+    "consume#play#digital#RetroArch#system": (
+        CLOUD / "consume/play/digital/RetroArch/system",
         "sendreceive",
     ),
     # Files dropped for every device go through Clip Send now (Share -> Copy
     # everywhere), not a shared folder.
+}
+# Folder IDs no longer used: taken out of Syncthing's configuration (their
+# files stay). The RetroArch folders were in consume/play/digital/self until
+# 2026-11-30; the folders above replace them, on the devices too.
+RETIRED_FOLDERS = {
+    f"consume#play#digital#self#RetroArch#{name}"
+    for name in ("saves", "states", "config", "shaders", "system")
 }
 
 
@@ -124,9 +131,15 @@ def apply_devices(api, devices: dict[str, str]) -> None:
             api("PATCH", f"config/devices/{device_id}", changes)
 
 
-def apply_folders(api, devices: dict[str, str], folders=None) -> None:
+def apply_folders(api, devices: dict[str, str], folders=None, retired=None) -> None:
     folders = FOLDERS if folders is None else folders
+    retired = RETIRED_FOLDERS if retired is None else retired
     known = {folder["id"]: folder for folder in api("GET", "config/folders")}
+    # First, so that a folder replacing one at the same path is added alone.
+    for folder_id in sorted(retired & known.keys()):
+        print(f"Removing retired folder {folder_id}")
+        api("DELETE", f"config/folders/{urllib.parse.quote(folder_id, safe='')}")
+        del known[folder_id]
     for folder_id, (path, kind) in folders.items():
         wanted = list(devices.values())  # Every device gets every folder
         if folder_id not in known:
