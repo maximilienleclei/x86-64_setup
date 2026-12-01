@@ -133,10 +133,10 @@ class ProfileTests(unittest.TestCase):
                 'UD_IQ3_XXS':{'131072':{'validation':{'benchmark_version':5,'coding_tps':[20,40]}}}}
         with patch.dict(llm.MANIFEST['profiles']['desktop'],context_tuning=tuning):
             _,text,_=run_cli('profiles',target='desktop')
-        self.assertRegex(text,r'~13\s+3.8_27b-q3kxl-64k\s+\d')
-        self.assertRegex(text,r'~27\s+3.8_27b-iq3xxs-128k\s+\d')
+        self.assertRegex(text,r'~15\s+3.8_27b-q3kxl-64k\s+\d')
+        self.assertRegex(text,r'~30\s+3.8_27b-iq3xxs-128k\s+\d')
         self.assertNotIn('flash-q2',text)
-        self.assertLess(text.index('3.8_27b-iq3xxs-128k'),text.index('~13'))
+        self.assertLess(text.index('3.8_27b-iq3xxs-128k'),text.index('~15'))
         self.assertNotIn('131,072',text)
         self.assertNotIn(' tokens)',text)
 
@@ -155,13 +155,11 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(actual,[name for name,speed in expected])
                 self.assertEqual(len({line.index(name) for line,name in zip(lines,actual)}),1)
         self.assertEqual(llm.measured_speed_summary({})[0],-llm.math.inf)
-        self.assertEqual(llm.measured_speed_summary({'restoration_smoke':{
-            'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}})[0],15.46)
 
-    def test_speed_labels_distinguish_restored_smoke_and_invalid_measurements(self):
-        validation={'coding_tps':[13.79],'restoration_smoke':{
-            'first_short_coding_tps':10.36,'warm_short_coding_tps':15.46}}
-        self.assertEqual(llm.measured_speed_label(validation),'15.5 tok/s')
+    def test_the_speed_shown_is_the_first_code_and_edit_answers(self):
+        # Repeated answers (copied by n-gram drafting) are left out.
+        self.assertEqual(llm.measured_speed_label({'benchmark_version':5,'coding_tps':[115.8,119.8,309.1,422.9]}),'117.8 tok/s')
+        self.assertEqual(llm.measured_speed_label({'benchmark_version':5,'coding_tps':[13.79]}),'13.8 tok/s')
         self.assertEqual(llm.measured_speed_label({'coding_tps':[13.79]}),'historical 13.8 tok/s')
         for values in ([],[0],[10,float('nan')],[float('inf')],[-1],[True]):
             with self.subTest(values=values):

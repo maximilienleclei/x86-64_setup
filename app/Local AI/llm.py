@@ -120,19 +120,15 @@ def start_profile(preset):
 
 
 def measured_speed_summary(validation):
-    """Use the warm smoke rate when present, otherwise the coding harmonic mean."""
+    """The speed shown for a preset: the mean decode speed of its first code
+    answer and first edit answer, as a user sees them (the suite's repeated
+    answers, copied by n-gram drafting at 100-400 tok/s, are left out)."""
     validation=validation or {}
-    def valid(values):
-        return bool(values) and all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in values)
-    smoke=validation.get('restoration_smoke',{})
-    pair=[smoke.get('first_short_coding_tps'),smoke.get('warm_short_coding_tps')]
-    if valid(pair):
-        return pair[1], f'{pair[1]:.1f} tok/s'
-    rates=validation.get('coding_tps',[])
-    if not valid(rates):
+    rates=validation.get('coding_tps',[])[:2]
+    if not rates or not all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in rates):
         return -math.inf, 'unmeasured'
     prefix='' if validation.get('benchmark_version',0)>=5 else 'historical '
-    speed=statistics.harmonic_mean(rates)
+    speed=statistics.mean(rates)
     return speed, f'{prefix}{speed:.1f} tok/s'
 
 
