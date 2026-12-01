@@ -18,8 +18,9 @@ gateway as in a terminal) and relays the conversation.
 - A session nobody used for IDLE_S is closed: its model stops when no other
   Pi session uses it (pi.py), and its history stays saved like any Pi session.
 
-Reached the way Clipboard Sync's hub is (the router forwards port 1766), and
-behind the same certificates: HTTPS with the hub's certificate, which the app
+Listens on the tailnet address only (port 1766), as KRDP does: nothing is
+open to the internet or the home network, and the phone reaches it from its
+profile on the tailnet. Behind Clipboard Sync's certificates: HTTPS with the hub's certificate, which the app
 pins, and a client certificate from Clipboard Sync's authority
 (config/clipboard_sync/clipboard_sync_device_cert.sh), accepted only while its
 name is listed in ~/app/Pi/remote-devices. A device there can run anything Pi
@@ -43,7 +44,7 @@ TLS_CERT = "/etc/x86-64-setup/clipboard_sync_tls.crt"
 TLS_KEY = "/etc/x86-64-setup/clipboard_sync_tls.key"
 CA_CERT = "/etc/x86-64-setup/clipboard_sync_ca.crt"
 DEVICES = Path("/home/max/app/Pi/remote-devices")
-ADDRESS = ("0.0.0.0", 1766)
+PORT = 1766
 PI = os.environ.get("PI_REMOTE_PI", "/usr/local/bin/pi")
 LLM = os.environ.get("PI_LLM", "/usr/local/lib/x86-64-setup-llm/llm.py")
 SESSIONS_DIR = Path("/home/max/app/Pi/home/.pi-sessions")
@@ -566,10 +567,23 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204)
 
 
+def tailnet_address() -> str:
+    """This machine's tailnet IPv4; Tailscale may come up after the session,
+    so wait a minute for it, then fail (the unit tries again)."""
+    for _ in range(60):
+        out = subprocess.run(
+            ["ip", "-o", "-4", "addr", "show", "dev", "tailscale0"], capture_output=True, text=True
+        ).stdout.split()
+        if "inet" in out:
+            return out[out.index("inet") + 1].split("/")[0]
+        time.sleep(1)
+    sys.exit("No tailnet address (tailscale0): Pi Remote's hub not started")
+
+
 def main() -> None:
     hub = Hub()
     Handler.hub = hub
-    server = Server(ADDRESS, Handler)
+    server = Server((tailnet_address(), PORT), Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(TLS_CERT, TLS_KEY)
