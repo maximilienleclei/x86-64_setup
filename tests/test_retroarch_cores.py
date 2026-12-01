@@ -1,5 +1,6 @@
 import importlib
 import io
+import struct
 import unittest
 import zipfile
 import zlib
@@ -102,6 +103,26 @@ class RetroArchCoresTests(unittest.TestCase):
         buildbot.down = True
         with fake_build() as build, self.assertRaisesRegex(RuntimeError, "No sameboy core"):
             self.install(build, buildbot, ["sameboy"])
+
+    def test_a_core_asking_for_an_executable_stack_no_longer_does(self) -> None:
+        # glibc refuses to load such a library (the buildbot's melonDS, 2026-12-01).
+        def library(stack_flags: int) -> bytes:
+            header = bytearray(64)
+            header[:6] = b"\x7fELF\x02\x01"
+            struct.pack_into("<Q", header, 0x20, 64)  # program headers right after
+            struct.pack_into("<HH", header, 0x36, 56, 2)
+            load = struct.pack("<II", 1, 5) + bytes(48)
+            stack = struct.pack("<II", 0x6474E551, stack_flags) + bytes(48)
+            return bytes(header) + load + stack
+
+        buildbot = _Buildbot({"melonds": library(7), "sameboy": library(6)})
+        with fake_build() as build:
+            self.install(build, buildbot, ["melonds", "sameboy"])
+            for core in ("melonds", "sameboy"):
+                installed = build.path(f"/usr/lib/libretro/{core}_libretro.so").read_bytes()
+                self.assertEqual(installed, library(6))
+            # The cache keeps the buildbot's file as it is.
+            self.assertEqual(build.path(f"{_CACHE}/melonds.so").read_bytes(), library(7))
 
     def test_cores_are_installed_after_the_packages(self) -> None:
         order = []

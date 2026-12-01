@@ -13,7 +13,7 @@ already catches a broken download.
 
 import io
 import logging
-import shutil
+import struct
 import time
 import urllib.request
 import zipfile
@@ -91,6 +91,29 @@ def _core(cache: Path, core: str, index: dict[str, int]) -> Path:
     return path
 
 
+_PT_GNU_STACK = 0x6474E551
+_PF_X = 1
+
+
+def _without_executable_stack(data: bytes) -> bytes:
+    """``data``, a 64-bit little-endian ELF library, no longer asking for an executable stack.
+
+    glibc refuses to load a library that asks for one. The buildbot's melonDS
+    does (2026-12-01), from an assembly file without a stack note, not
+    because it runs code on its stack: Arch's build of the same code doesn't.
+    """
+    if data[:6] != b"\x7fELF\x02\x01":
+        return data
+    patched = bytearray(data)
+    (phoff,) = struct.unpack_from("<Q", data, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+    for header in range(phoff, phoff + phentsize * phnum, phentsize):
+        kind, flags = struct.unpack_from("<II", data, header)
+        if kind == _PT_GNU_STACK and flags & _PF_X:
+            struct.pack_into("<I", patched, header + 4, flags & ~_PF_X)
+    return bytes(patched)
+
+
 def install_retroarch_cores(cores: list[str], username: str) -> None:
     """Put each core of ``cores`` in /usr/lib/libretro."""
     if not cores:
@@ -107,6 +130,6 @@ def install_retroarch_cores(cores: list[str], username: str) -> None:
     target.mkdir(parents=True, exist_ok=True)
     for core in cores:
         installed = target / f"{core}_libretro.so"
-        shutil.copyfile(_core(cache, core, index), installed)
+        installed.write_bytes(_without_executable_stack(_core(cache, core, index).read_bytes()))
         installed.chmod(0o644)
     chroot(f"chown -R {username}:{username} {cache_path}")
