@@ -40,13 +40,13 @@ class EmulatorConfigTests(unittest.TestCase):
         self.assertNotIn("pcsx2", deck)
         self.assertNotIn("azahar", deck)
         macbook = _config("macbook").retroarch_cores
-        self.assertIn("mednafen_psx", macbook)
+        self.assertIn("mednafen_psx_hw", macbook)
         self.assertNotIn("mame", macbook)
 
     def test_digital_play_interface_finds_every_core(self) -> None:
         emulator = (Path(__file__).parents[1] / "app/Digital Play Interface/play/emulator.py").read_text()
         for core in _EMULATORS["cores"]:
-            if core in ("blastem", "mednafen_psx"):  # RetroArch's menu only
+            if core == "blastem":  # RetroArch's menu only
                 continue
             with self.subTest(core=core):
                 self.assertIn(f'"{core}_libretro.so"', emulator)

@@ -13,7 +13,7 @@ retroarch = [
 # Ordered by the weakest host that gets enough headroom for full-speed play;
 # hosts select a prefix with retroarch_level.
 cores = [
-    # MacBook-safe: 2D systems and software-rendered PS1.
+    # MacBook-safe: 2D systems and PS1.
     "gambatte", # Gambatte (GB/GBC)
     "sameboy", # SameBoy (GB/GBC)
     "mgba", # mGBA (GBA)
@@ -22,12 +22,11 @@ cores = [
     "genesis_plus_gx", # Genesis Plus GX (Mega Drive)
     "blastem", # BlastEm (Mega Drive)
     "bsnes", # bsnes (SNES)
-    "mednafen_psx", # Beetle PSX software renderer (PS1)
+    "mednafen_psx_hw", # Beetle PSX HW (PS1): GPU or software renderer, the Android devices' PS1 core
     # Deck-safe additions at its native 1280x800 resolution.
     "mame", # MAME (arcade)
     "melonds", # melonDS (Nintendo DS)
     "mupen64plus_next", # Mupen64Plus-Next (N64)
-    "mednafen_psx_hw", # Beetle PSX HW (PS1)
     "flycast", # Flycast (Dreamcast)
     "ppsspp", # PPSSPP (PSP)
     "dolphin", # Dolphin (GameCube/Wii)
