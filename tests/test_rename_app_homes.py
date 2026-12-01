@@ -132,7 +132,7 @@ class RenameAppHomesTests(unittest.TestCase):
             app_homes.rename_app_homes("max")
 
             self.assertEqual(
-                build.read(app_homes.OLD_NAMES_FILE).split(), list(RENAMED_APP_HOMES)
+                build.read(app_homes.OLD_NAMES_FILE).splitlines(), list(RENAMED_APP_HOMES)
             )
             self.assertIn(
                 "systemctl enable x86-64-setup-remove-old-app-links.service",

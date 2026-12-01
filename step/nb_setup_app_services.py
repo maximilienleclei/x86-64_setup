@@ -388,24 +388,24 @@ def setup_proton_drive(excluded: list[str]) -> None:
 
 
 CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"
-CLIPSEND_TLS = PROJECT_ROOT / "secrets/clipsend_tls"
-CLIPSEND_CA = PROJECT_ROOT / "secrets/clipsend_ca"
+CLIPBOARD_SYNC_TLS = PROJECT_ROOT / "secrets/clipboard_sync_tls"
+CLIPBOARD_SYNC_CA = PROJECT_ROOT / "secrets/clipboard_sync_ca"
 
 
-def setup_clipsend(username: str) -> None:
-    """Clip Send's hub: one clipboard (text, images, files) for the desktop and
-    the Pixel's profiles, whose app is in AArch64_setup/Clip Send.
+def setup_clipboard_sync(username: str) -> None:
+    """Clipboard Sync's hub: one clipboard (text, images, files) for the desktop and
+    the Pixel's profiles, whose app is in AArch64_setup/Clipboard Sync.
     """
     copy_project_file(
-        "config/clipsend/clipsend_hub.py",
-        build_path("/usr/local/bin/x86-64-setup-clipsend"),
+        "config/clipboard_sync/clipboard_sync_hub.py",
+        build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
-    unit = "x86-64-setup-clipsend.service"
-    copy_project_file(f"config/clipsend/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    unit = "x86-64-setup-clipboard-sync.service"
+    copy_project_file(f"config/clipboard_sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
-    # Whose certificates the hub accepts: ~/app/Clip Send/devices, kept by
-    # clipsend_device_cert.sh (deleting a line revokes the device).
+    # Whose certificates the hub accepts: ~/app/Clipboard Sync/devices, kept by
+    # clipboard_sync_device_cert.sh (deleting a line revokes the device).
     # The key shared with the app (git-ignored, synced by Proton Drive). The
     # hub runs as the user, hence the group.
     if CLIPBOARD_PUSH_KEY.is_file():
@@ -416,52 +416,52 @@ def setup_clipsend(username: str) -> None:
         )
         chroot(f"chown root:{username} /etc/x86-64-setup/clipboard_push.key")
     else:
-        logger.warning("%s missing: Clip Send's devices will be refused", CLIPBOARD_PUSH_KEY)
+        logger.warning("%s missing: Clipboard Sync's devices will be refused", CLIPBOARD_PUSH_KEY)
     # Its HTTPS certificate, which the app pins (its SHA-256 is the app's
     # "pin"): `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1
-    # -days 36500 -nodes -subj /CN=clipsend -keyout secrets/clipsend_tls.key
-    # -out secrets/clipsend_tls.crt`.
-    # The authority of the devices' certificates (config/clipsend/
-    # clipsend_device_cert.sh); its key stays in secrets/.
-    authority = CLIPSEND_CA.with_suffix(".crt")
+    # -days 36500 -nodes -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
+    # -out secrets/clipboard_sync_tls.crt`.
+    # The authority of the devices' certificates (config/clipboard_sync/
+    # clipboard_sync_device_cert.sh); its key stays in secrets/.
+    authority = CLIPBOARD_SYNC_CA.with_suffix(".crt")
     if authority.is_file():
-        write_file(build_path("/etc/x86-64-setup/clipsend_ca.crt"), authority.read_text(), mode=0o644)
+        write_file(build_path("/etc/x86-64-setup/clipboard_sync_ca.crt"), authority.read_text(), mode=0o644)
     else:
-        logger.warning("%s missing: Clip Send's hub won't start", authority)
-    certificate, key = CLIPSEND_TLS.with_suffix(".crt"), CLIPSEND_TLS.with_suffix(".key")
+        logger.warning("%s missing: Clipboard Sync's hub won't start", authority)
+    certificate, key = CLIPBOARD_SYNC_TLS.with_suffix(".crt"), CLIPBOARD_SYNC_TLS.with_suffix(".key")
     if certificate.is_file() and key.is_file():
-        write_file(build_path("/etc/x86-64-setup/clipsend_tls.crt"), certificate.read_text(), mode=0o644)
-        write_file(build_path("/etc/x86-64-setup/clipsend_tls.key"), key.read_text(), mode=0o640)
-        chroot(f"chown root:{username} /etc/x86-64-setup/clipsend_tls.key")
+        write_file(build_path("/etc/x86-64-setup/clipboard_sync_tls.crt"), certificate.read_text(), mode=0o644)
+        write_file(build_path("/etc/x86-64-setup/clipboard_sync_tls.key"), key.read_text(), mode=0o640)
+        chroot(f"chown root:{username} /etc/x86-64-setup/clipboard_sync_tls.key")
     else:
-        logger.warning("%s.crt/.key missing: Clip Send's hub won't start", CLIPSEND_TLS)
+        logger.warning("%s.crt/.key missing: Clipboard Sync's hub won't start", CLIPBOARD_SYNC_TLS)
 
 
-CLIPSEND_DEVICES = PROJECT_ROOT / "secrets/clipsend_devices"
+CLIPBOARD_SYNC_DEVICES = PROJECT_ROOT / "secrets/clipboard_sync_devices"
 
 
-def setup_clipsend_client(username: str, hostname: HostName) -> None:
-    """Clip Send on the other computers: their clipboard joins the desktop's
+def setup_clipboard_sync_client(username: str, hostname: HostName) -> None:
+    """Clipboard Sync on the other computers: their clipboard joins the desktop's
     hub (text, images, files), as the phones' do. Their certificate, named
     after the host, comes from
-    `config/clipsend/clipsend_device_cert.sh <host> secrets/clipsend_devices`.
+    `config/clipboard_sync/clipboard_sync_device_cert.sh <host> secrets/clipboard_sync_devices`.
     """
     copy_project_file(
-        "config/clipsend/clipsend_hub.py",
-        build_path("/usr/local/bin/x86-64-setup-clipsend"),
+        "config/clipboard_sync/clipboard_sync_hub.py",
+        build_path("/usr/local/bin/x86-64-setup-clipboard-sync"),
         mode=0o755,
     )
-    unit = "x86-64-setup-clipsend-client.service"
-    copy_project_file(f"config/clipsend/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    unit = "x86-64-setup-clipboard-sync-client.service"
+    copy_project_file(f"config/clipboard_sync/{unit}", build_path(f"/etc/systemd/user/{unit}"))
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
     files = {
         "clipboard_push.key": (CLIPBOARD_PUSH_KEY, 0o640),
-        "clipsend_tls.crt": (CLIPSEND_TLS.with_suffix(".crt"), 0o644),
-        "clipsend_device.crt": (CLIPSEND_DEVICES / f"{hostname}.crt", 0o644),
-        "clipsend_device.key": (CLIPSEND_DEVICES / f"{hostname}.key", 0o640),
+        "clipboard_sync_tls.crt": (CLIPBOARD_SYNC_TLS.with_suffix(".crt"), 0o644),
+        "clipboard_sync_device.crt": (CLIPBOARD_SYNC_DEVICES / f"{hostname}.crt", 0o644),
+        "clipboard_sync_device.key": (CLIPBOARD_SYNC_DEVICES / f"{hostname}.key", 0o640),
     }
     if not all(source.is_file() for source, _ in files.values()):
-        logger.warning("Clip Send's secrets for %s missing: no shared clipboard", hostname)
+        logger.warning("Clipboard Sync's secrets for %s missing: no shared clipboard", hostname)
         return
     for name, (source, mode) in files.items():
         write_file(build_path(f"/etc/x86-64-setup/{name}"), source.read_text(), mode=mode)

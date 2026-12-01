@@ -71,7 +71,7 @@ class SyncthingConfigureTests(unittest.TestCase):
         ])
 
     def test_only_retroarch_and_the_rom_library_are_shared(self) -> None:
-        # Files dropped for every device go through Clip Send now
+        # Files dropped for every device go through Clipboard Sync now
         self.assertEqual(
             set(configure.FOLDERS),
             {

@@ -59,7 +59,7 @@ FOLDERS = {
         CLOUD / "consume/play/digital/RetroArch/system",
         "sendreceive",
     ),
-    # Files dropped for every device go through Clip Send now (Share -> Copy
+    # Files dropped for every device go through Clipboard Sync now (Share -> Copy
     # everywhere), not a shared folder.
 }
 # Folder IDs no longer used: taken out of Syncthing's configuration (their

@@ -268,6 +268,7 @@ def app_wrappers() -> dict[str, str]:
 RENAMED_APP_HOMES: dict[str, str] = {
     "adb": "Android Debug Bridge",
     "claude": "Claude Code",
+    "Clip Send": "Clipboard Sync",
     "codex": "Codex CLI",
     "FortiClientVPN": "FortiClient VPN",
     "digital_play_interface": "Digital Play Interface",

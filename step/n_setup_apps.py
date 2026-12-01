@@ -59,7 +59,7 @@ def n_setup_apps(
         services.setup_syncthing(username)
         services.setup_headscale()
         services.setup_jellyfin_proxy()
-        services.setup_clipsend(username)
+        services.setup_clipboard_sync(username)
         services.setup_media_ranking_export()
     else:
-        services.setup_clipsend_client(username, hostname)
+        services.setup_clipboard_sync_client(username, hostname)

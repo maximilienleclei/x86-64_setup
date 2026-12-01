@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Clip Send's hub: one clipboard for the desktop, the phones and the other
-computers (Legion, MacBook, Deck: `x86-64-setup-clipsend client`).
+"""Clipboard Sync's hub: one clipboard for the desktop, the phones and the other
+computers (Legion, MacBook, Deck: `x86-64-setup-clipboard-sync client`).
 
 Copy text, formatted text, an image or files on any of them, paste on all.
-The Clip Send app (AArch64_setup, `Clip Send/`) is the phone side; this is the
+The Clipboard Sync app (AArch64_setup, `Clipboard Sync/`) is the phone side; this is the
 desktop side, and the only place a copy is kept.
 
 - The desktop clipboard is watched (wl-paste --watch); each new copy becomes
@@ -12,7 +12,7 @@ desktop side, and the only place a copy is kept.
   which it downloads (/item/<id>/<n>) and writes to its own clipboard. A clip
   from a device is also put on the desktop clipboard.
 - Android lets an app read the clipboard only from the front, and tells a
-  background app nothing: Clip Send in the Pixel's Owner profile reads the
+  background app nothing: Clipboard Sync in the Pixel's Owner profile reads the
   system log, which says when a profile copied, and posts it (/copied/<its
   name>, the body the profile's number; 0 is the device itself); the
   profile's /wait then answers "read". The phone can't pass it on itself:
@@ -33,11 +33,11 @@ also use the tailnet address. So anyone can try the port, and every other app
 of a profile can reach it too. Hence:
 
 - HTTPS with the hub's own certificate, which the app pins.
-- Each device has its own client certificate (config/clipsend/
-  clipsend_device_cert.sh), named after the device, and a connection
+- Each device has its own client certificate (config/clipboard_sync/
+  clipboard_sync_device_cert.sh), named after the device, and a connection
   without one is refused in the TLS handshake, before this code sees it. A
   certificate is accepted only while its name is in DEVICES, one per line,
-  which clipsend_device_cert.sh adds it to: deleting a lost device's line
+  which clipboard_sync_device_cert.sh adds it to: deleting a lost device's line
   revokes it, from the next request on. No list, no one.
 - A device waits, posts and notifies only under its own name.
 - The token, derived from a key shared with the app, is checked too.
@@ -65,16 +65,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 KEY_PATH = "/etc/x86-64-setup/clipboard_push.key"
-TLS_CERT = "/etc/x86-64-setup/clipsend_tls.crt"
-TLS_KEY = "/etc/x86-64-setup/clipsend_tls.key"
-CA_CERT = "/etc/x86-64-setup/clipsend_ca.crt"
+TLS_CERT = "/etc/x86-64-setup/clipboard_sync_tls.crt"
+TLS_KEY = "/etc/x86-64-setup/clipboard_sync_tls.key"
+CA_CERT = "/etc/x86-64-setup/clipboard_sync_ca.crt"
 # The other computers' own certificate (client mode).
-DEVICE_CERT = "/etc/x86-64-setup/clipsend_device.crt"
-DEVICE_KEY = "/etc/x86-64-setup/clipsend_device.key"
+DEVICE_CERT = "/etc/x86-64-setup/clipboard_sync_device.crt"
+DEVICE_KEY = "/etc/x86-64-setup/clipboard_sync_device.key"
 CLIENT_HOSTS = ("100.64.0.1", "headscale.maximilien.leclei.net")
-DEVICES = Path.home() / "app/Clip Send/devices"
+DEVICES = Path.home() / "app/Clipboard Sync/devices"
 ADDRESS = ("0.0.0.0", 1765)
-CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "x86-64-setup-clipsend"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "x86-64-setup-clipboard-sync"
 MAX_BYTES = 1 << 30
 CLEAR_S = {"files": 3600}
 CLEAR_DEFAULT_S = 600
@@ -96,7 +96,7 @@ DESKTOP = "desktop"
 
 
 def token(key: bytes) -> str:
-    """What Clip Send sends with every request (Config.triggerToken)."""
+    """What Clipboard Sync sends with every request (Config.triggerToken)."""
     return hmac.new(key, b"trigger\n", hashlib.sha256).hexdigest()
 
 
@@ -552,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Client:
-    """The other computers (`x86-64-setup-clipsend client`): their clipboard
+    """The other computers (`x86-64-setup-clipboard-sync client`): their clipboard
     goes to the hub and back, like a phone's, without the log trick (a
     computer can watch its own clipboard). Over the tailnet, else the
     internet, with this computer's certificate (CN: its host name)."""

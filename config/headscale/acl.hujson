@@ -4,7 +4,7 @@
 //   sudo headscale nodes tag -i <id> -t tag:trusted
 // A device without a tag reaches nothing. The other phones, tablet and TV are
 // not on the tailnet: they are on Proton VPN and reach the desktop's public
-// ports (Clip Send, Syncthing, Jellyfin).
+// ports (Clipboard Sync, Syncthing, Jellyfin).
 {
   "tagOwners": {
     "tag:trusted": ["max@"],

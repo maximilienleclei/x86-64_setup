@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-# Headscale (port 8443), Clip Send's hub (1765), Syncthing (22000) and
+# Headscale (port 8443), Clipboard Sync's hub (1765), Syncthing (22000) and
 # Jellyfin's proxy (8920; these two for the devices on Proton VPN, which can't
 # reach the home network) are reached from the internet through the router,
 # but the desktop's routes send everything into Proton VPN, where the replies

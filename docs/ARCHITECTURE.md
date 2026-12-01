@@ -216,15 +216,15 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
-- `config/clipsend/`: Clip Send, one clipboard (text, images, files) for
+- `config/clipboard_sync/`: Clipboard Sync, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's
-  `Clip Send/`). The desktop runs the hub (`setup_clipsend()` in step n),
+  `Clipboard Sync/`). The desktop runs the hub (`setup_clipboard_sync()` in step n),
   reachable from the internet on port 1765 behind per-device client
   certificates that it accepts only while the device is listed in
-  `~/app/Clip Send/devices` (`clipsend_device_cert.sh` adds it; deleting its
+  `~/app/Clipboard Sync/devices` (`clipboard_sync_device_cert.sh` adds it; deleting its
   line revokes it); the other computers run it as a
-  client (`setup_clipsend_client()`), with their certificate from
-  `secrets/clipsend_devices/<host>.*`. The module's docstring has the rest.
+  client (`setup_clipboard_sync_client()`), with their certificate from
+  `secrets/clipboard_sync_devices/<host>.*`. The module's docstring has the rest.
 - `config/jellyfin/` (desktop only): Jellyfin runs in rootless podman
   (`app/Jellyfin.sh`, user service `jellyfin.service`, port 8096) with no
   capability, `no-new-privileges` and the media mounted read-only (it keeps

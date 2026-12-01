@@ -15,7 +15,7 @@ services = importlib.import_module("step.nb_setup_app_services")
 
 def _load_hub():
     spec = importlib.util.spec_from_file_location(
-        "clipsend_hub", PROJECT_ROOT / "config/clipsend/clipsend_hub.py"
+        "clipboard_sync_hub", PROJECT_ROOT / "config/clipboard_sync/clipboard_sync_hub.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -34,25 +34,25 @@ class InstallTests(unittest.TestCase):
         ):
             key.is_file.return_value = True
             key.read_text.return_value = "00" * 32
-            (Path(secrets) / "clipsend_tls.crt").write_text("CERT")
-            (Path(secrets) / "clipsend_tls.key").write_text("KEY")
-            (Path(secrets) / "clipsend_ca.crt").write_text("CA")
+            (Path(secrets) / "clipboard_sync_tls.crt").write_text("CERT")
+            (Path(secrets) / "clipboard_sync_tls.key").write_text("KEY")
+            (Path(secrets) / "clipboard_sync_ca.crt").write_text("CA")
             with (
-                patch.object(services, "CLIPSEND_TLS", Path(secrets) / "clipsend_tls"),
-                patch.object(services, "CLIPSEND_CA", Path(secrets) / "clipsend_ca"),
+                patch.object(services, "CLIPBOARD_SYNC_TLS", Path(secrets) / "clipboard_sync_tls"),
+                patch.object(services, "CLIPBOARD_SYNC_CA", Path(secrets) / "clipboard_sync_ca"),
             ):
-                services.setup_clipsend("max")
+                services.setup_clipboard_sync("max")
             root = build.root
-            script = root / "usr/local/bin/x86-64-setup-clipsend"
+            script = root / "usr/local/bin/x86-64-setup-clipboard-sync"
             self.assertEqual(script.stat().st_mode & 0o777, 0o755)
-            unit = "x86-64-setup-clipsend.service"
+            unit = "x86-64-setup-clipboard-sync.service"
             self.assertIn(
-                "ExecStart=/usr/local/bin/x86-64-setup-clipsend",
+                "ExecStart=/usr/local/bin/x86-64-setup-clipboard-sync",
                 (root / "etc/systemd/user" / unit).read_text(),
             )
             # wl-copy cannot make its directory in the read-only /tmp
             self.assertIn(
-                "Environment=TMPDIR=%C/x86-64-setup-clipsend",
+                "Environment=TMPDIR=%C/x86-64-setup-clipboard-sync",
                 (root / "etc/systemd/user" / unit).read_text(),
             )
             self.assertTrue(
@@ -64,14 +64,14 @@ class InstallTests(unittest.TestCase):
             self.assertIn(
                 "chown root:max /etc/x86-64-setup/clipboard_push.key", build.chroot_commands
             )
-            self.assertEqual((root / "etc/x86-64-setup/clipsend_ca.crt").read_text(), "CA")
+            self.assertEqual((root / "etc/x86-64-setup/clipboard_sync_ca.crt").read_text(), "CA")
             # Who may connect is the hub's own list, not a root timer's
-            self.assertFalse((root / "usr/local/bin/x86-64-setup-clipsend-nodes").exists())
-            tls_key = root / "etc/x86-64-setup/clipsend_tls.key"
+            self.assertFalse((root / "usr/local/bin/x86-64-setup-clipboard-sync-nodes").exists())
+            tls_key = root / "etc/x86-64-setup/clipboard_sync_tls.key"
             self.assertEqual(tls_key.read_text(), "KEY")
             self.assertEqual(tls_key.stat().st_mode & 0o777, 0o640)
             self.assertIn(
-                "chown root:max /etc/x86-64-setup/clipsend_tls.key", build.chroot_commands
+                "chown root:max /etc/x86-64-setup/clipboard_sync_tls.key", build.chroot_commands
             )
 
 
@@ -84,26 +84,26 @@ class ClientInstallTests(unittest.TestCase):
                 (secrets / name).write_text(text)
             with (
                 patch.object(services, "CLIPBOARD_PUSH_KEY", secrets / "key"),
-                patch.object(services, "CLIPSEND_TLS", secrets / "tls"),
-                patch.object(services, "CLIPSEND_DEVICES", secrets / "devices"),
+                patch.object(services, "CLIPBOARD_SYNC_TLS", secrets / "tls"),
+                patch.object(services, "CLIPBOARD_SYNC_DEVICES", secrets / "devices"),
             ):
-                services.setup_clipsend_client("max", "legion")
+                services.setup_clipboard_sync_client("max", "legion")
             root = build.root
-            unit = "x86-64-setup-clipsend-client.service"
+            unit = "x86-64-setup-clipboard-sync-client.service"
             self.assertIn(
-                "ExecStart=/usr/local/bin/x86-64-setup-clipsend client",
+                "ExecStart=/usr/local/bin/x86-64-setup-clipboard-sync client",
                 (root / "etc/systemd/user" / unit).read_text(),
             )
             # wl-copy cannot make its directory in the read-only /tmp
             self.assertIn(
-                "Environment=TMPDIR=%C/x86-64-setup-clipsend",
+                "Environment=TMPDIR=%C/x86-64-setup-clipboard-sync",
                 (root / "etc/systemd/user" / unit).read_text(),
             )
             self.assertTrue((root / "etc/systemd/user/graphical-session.target.wants" / unit).is_symlink())
-            device_key = root / "etc/x86-64-setup/clipsend_device.key"
+            device_key = root / "etc/x86-64-setup/clipboard_sync_device.key"
             self.assertEqual(device_key.read_text(), "KEY")
             self.assertEqual(device_key.stat().st_mode & 0o777, 0o640)
-            self.assertIn("chown root:max /etc/x86-64-setup/clipsend_device.key", build.chroot_commands)
+            self.assertIn("chown root:max /etc/x86-64-setup/clipboard_sync_device.key", build.chroot_commands)
 
 
 class HubTests(unittest.TestCase):
@@ -118,7 +118,7 @@ class HubTests(unittest.TestCase):
 
     def test_the_token_is_the_apps(self) -> None:
         key = b"k" * 32
-        # Clip Send: Hub.hmac(key, "trigger", empty body).
+        # Clipboard Sync: Hub.hmac(key, "trigger", empty body).
         expected = hmac.new(key, b"trigger\n", hashlib.sha256).hexdigest()
         self.assertEqual(hub_module.token(key), expected)
 
