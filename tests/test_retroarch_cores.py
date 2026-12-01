@@ -68,14 +68,25 @@ class RetroArchCoresTests(unittest.TestCase):
             buildbot.served = buildbot.index = {"sameboy": b"new"}
             self.install(build, buildbot, ["sameboy"])
             self.assertEqual(build.path("/usr/lib/libretro/sameboy_libretro.so").read_bytes(), b"new")
-            self.assertEqual(len(list(build.path(_CACHE).glob("sameboy-*.so"))), 1)
 
-    def test_a_core_that_is_not_the_indexed_one_is_refused(self) -> None:
-        buildbot = _Buildbot({"sameboy": b"tampered"}, index={"sameboy": b"genuine"})
+    def test_an_index_ahead_of_its_archive_does_not_download_it_every_time(self) -> None:
+        # The index can list a newer build than the archive it serves.
+        buildbot = _Buildbot({"ppsspp": b"served"}, index={"ppsspp": b"listed"})
         with fake_build() as build:
-            with self.assertRaisesRegex(RuntimeError, "No sameboy core"):
+            self.install(build, buildbot, ["ppsspp"])
+            self.assertEqual(build.path("/usr/lib/libretro/ppsspp_libretro.so").read_bytes(), b"served")
+            buildbot.fetched.clear()
+            self.install(build, buildbot, ["ppsspp"])
+            self.assertEqual(buildbot.fetched, [".index-extended"])
+
+    def test_a_broken_download_keeps_the_last_good_core(self) -> None:
+        buildbot = _Buildbot({"sameboy": b"good"})
+        with fake_build() as build:
+            self.install(build, buildbot, ["sameboy"])
+            buildbot.index = {"sameboy": b"newer"}
+            with patch.object(cores, "_download", side_effect=zipfile.BadZipFile("truncated")):
                 self.install(build, buildbot, ["sameboy"])
-            self.assertFalse(build.path("/usr/lib/libretro/sameboy_libretro.so").exists())
+            self.assertEqual(build.path("/usr/lib/libretro/sameboy_libretro.so").read_bytes(), b"good")
 
     def test_the_last_good_cores_are_used_when_the_buildbot_is_down(self) -> None:
         buildbot = _Buildbot({"sameboy": b"sameboy", "mgba": b"mgba"})

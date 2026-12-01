@@ -3,9 +3,12 @@
 The Android devices download theirs from the same buildbot, built from the
 same commits the same night, so a save state made on either loads on the
 other (as long as both took their cores around the same time). Each core is
-checked against the buildbot's index (the CRC-32 of the core) and kept in the
-persisted Paru cache: an unchanged core is not downloaded again, and when the
-buildbot can't be reached the last good copy is used.
+kept in the persisted Paru cache with the buildbot index's checksum it was
+downloaded for: while the index lists the same one it is not downloaded again,
+and when the buildbot can't be reached the last good copy is used. The index
+only tells a change: it can list a newer build than the archive it serves
+(PPSSPP's on 2026-12-01), and the archive's own checksum (checked by zipfile)
+already catches a broken download.
 """
 
 import io
@@ -14,7 +17,6 @@ import shutil
 import time
 import urllib.request
 import zipfile
-import zlib
 from pathlib import Path
 
 from util.shell import build_path, chroot
@@ -55,44 +57,38 @@ def _index() -> dict[str, int]:
     return index
 
 
-def _download(core: str, crc: int) -> bytes:
-    """The core ``core``, checked against ``crc``."""
+def _download(core: str) -> bytes:
+    """The core ``core``; zipfile checks it against the archive's checksum."""
     name = f"{core}_libretro.so"
     with zipfile.ZipFile(io.BytesIO(_fetch(f"{BUILDBOT}/{name}.zip"))) as archive:
-        data = archive.read(name)
-    if zlib.crc32(data) != crc:
-        raise ValueError(f"{name}: its CRC-32 is not the buildbot index's")
-    return data
-
-
-def _cached(cache: Path, core: str) -> list[Path]:
-    """The cached copies of ``core``, newest first."""
-    return sorted(cache.glob(f"{core}-*.so"), key=lambda path: path.stat().st_mtime, reverse=True)
+        return archive.read(name)
 
 
 def _core(cache: Path, core: str, index: dict[str, int]) -> Path:
-    """A good copy of ``core`` in ``cache``: the buildbot's current one when it can be had."""
+    """A good copy of ``core`` in ``cache``: the buildbot's current one when it can be had.
+
+    ``<core>.so`` is the copy, ``<core>.index`` the index checksum it was
+    downloaded for.
+    """
+    path, listed = cache / f"{core}.so", cache / f"{core}.index"
     crc = index.get(f"{core}_libretro.so.zip")
     if crc is not None:
-        path = cache / f"{core}-{crc:08x}.so"
-        try:
-            if not path.is_file() or zlib.crc32(path.read_bytes()) != crc:
-                partial = path.with_suffix(".part")
-                partial.write_bytes(_download(core, crc))
-                partial.replace(path)
-            for old in _cached(cache, core):
-                if old != path:
-                    old.unlink()
+        if path.is_file() and listed.is_file() and listed.read_text() == f"{crc:08x}":
             return path
-        except (OSError, ValueError, zipfile.BadZipFile, KeyError) as error:
+        try:
+            partial = cache / f"{core}.part"
+            partial.write_bytes(_download(core))
+            partial.replace(path)
+            listed.write_text(f"{crc:08x}")
+            return path
+        except (OSError, zipfile.BadZipFile, KeyError) as error:
             logger.warning(f"Cannot download the {core} core: {error}")
     elif index:
         logger.warning(f"The buildbot has no {core} core any more")
-    cached = _cached(cache, core)
-    if not cached:
+    if not path.is_file():
         raise RuntimeError(f"No {core} core: not downloadable from {BUILDBOT} and none cached")
-    logger.warning(f"Using the cached {core} core {cached[0].name}")
-    return cached[0]
+    logger.warning(f"Using the cached {core} core")
+    return path
 
 
 def install_retroarch_cores(cores: list[str], username: str) -> None:
