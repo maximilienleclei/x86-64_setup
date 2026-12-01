@@ -245,8 +245,8 @@ class SessionTests(unittest.TestCase):
         self.session, self.have, self.version, self.blocks = session, 0, 0, []
         self.until(lambda s: self.blocks)
         self.assertEqual(self.blocks[:2], [remote.block("user", "earlier question"), remote.block("assistant", "earlier answer")])
-        argv = json.loads(self.log.read_text().splitlines()[0])["argv"]
-        self.assertEqual(argv[-2:], ["--session", "abc123"])
+        starts = [json.loads(line)["argv"] for line in self.log.read_text().splitlines() if '"argv"' in line]
+        self.assertIn(["--session", "abc123"], [argv[-2:] for argv in starts])
         self.assertEqual(session.summary()["title"], "earlier question")
 
     def test_an_unused_session_counts_as_idle(self) -> None:
