@@ -210,6 +210,14 @@ class HardwareTests(unittest.TestCase):
         self.assertIn('ATTR{idVendor}=="2357", ATTR{idProduct}=="0604"', rule)
         self.assertIn('ATTR{power/control}="on"', rule)
 
+    def test_user_sets_the_gpu_power_level_without_sudo(self) -> None:
+        with fake_build() as build:
+            desktop_io.let_user_set_gpu_power()
+            rule = (build.root / "etc/udev/rules.d/61-gpu-power-level-user.rules").read_text()
+
+        self.assertIn('DRIVERS=="amdgpu"', rule)
+        self.assertIn("chown max /sys%p/device/power_dpm_force_performance_level", rule)
+
     def test_desktop_wifi_power_saving_is_disabled(self) -> None:
         with fake_build() as build:
             desktop_io.setup_wifi_powersave_off()
