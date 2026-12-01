@@ -208,6 +208,7 @@
           131072
         ]
       },
+      "reserve_vram_mib": 256,
       "context_tuning": {
         "UD_Q2_K_XL": {
           "65536": {
@@ -215,44 +216,30 @@
               "mtp_depth": 3,
               "threads": 16,
               "threads_batch": 16,
-              "cpu_ffn_layers": [
-                54,
-                55,
-                56,
-                57,
-                58,
-                59,
-                60,
-                61,
-                62,
-                63
-              ],
               "cache_k": "q4_0",
               "cache_v": "q4_0",
               "ngram": "ngram-mod"
             },
             "validation": {
-              "report": "ne-l27-q2kxl-64k",
-              "report_path": "/home/max/app/Local AI/qualify/ne-l27-q2kxl-64k.json",
+              "report": "legion-q2kxl-64k-gpu-boost-20261201",
+              "report_path": "/home/max/app/Local AI/qualify/legion-q2kxl-64k-gpu-boost-20261201.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
               "coding_tps": [
-                38.12695785003315,
-                46.82195949900503,
-                157.59447788949475,
-                216.52674825010718
+                115.78405314552009,
+                119.79518309842325,
+                309.06253308335124,
+                422.9128040279017
               ],
-              "mean_task_seconds": 10.58999498650519,
+              "mean_task_seconds": 4.932944380001572,
               "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "legion": 22113.8046875
-              },
               "correction_count": 0,
               "min_sampled_free_vram_mib": {
-                "legion": 1375.0
+                "legion": 384.0
               },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "llama_revision": "3e23348afe000eb584a1536f2ee07edb01b01a26"
+              "llama_revision": "3e23348afe000eb584a1536f2ee07edb01b01a26",
+              "conditions": "All layers on the GPU; nvidia-powerd (Dynamic Boost) on, max-power, HDMI unplugged; also passed with 0 and 32K tokens in context."
             }
           }
         },

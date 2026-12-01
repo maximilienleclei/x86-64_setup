@@ -37,7 +37,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | –; 78.4 |
 | desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | –; 73.1 |
 | legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 |
-| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 42.5 (10 FFN layers on the CPU) |
+| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 117.8 (max-power, Dynamic Boost; HDMI unplugged) |
 | legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | –; 51.0 |
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 |
@@ -47,9 +47,12 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 Every model comes from unsloth. `3.8_27b` is Qwen3.8-27B (dense, `unsloth/Qwen3.8-27B-GGUF`):
 `iq3xxs`, `q3kxl`, `iq2xs`, `q2kxl` and `q6` are its UD-IQ3_XXS, UD-Q3_K_XL, UD-IQ2_XS,
-UD-Q2_K_XL and UD-Q6_K files. The 27B presets run entirely on the GPU except Legion's
-64K one, whose last 10 FFN layers run on the CPU: that frees the VRAM for MTP drafting, worth
-more than the CPU layers cost (42 tok/s against 27 fully on the GPU without MTP). `flash` is Qwen3.8-Flash-Next (MoE): `flash-iq4` is its IQ4_XS file, on both machines
+UD-Q2_K_XL and UD-Q6_K files. The 27B presets run entirely on the GPU. Legion's 64K one just fits
+(about 390 MiB of its 12 GiB left) with its HDMI unplugged: plugged in, the NVIDIA card also
+draws that screen and the preset refuses to start (insufficient free VRAM). While Legion serves
+a model on mains power it switches to max-power and back, and `nvidia-powerd` (Dynamic Boost,
+enabled at boot) lets its GPU draw up to 140 W instead of 70 W: twice the speed of the November
+preset, which kept 10 FFN layers on the CPU ([the December 1 report](../../docs/llm-trials/LEGION_POWER_2026_12_01.md)). `flash` is Qwen3.8-Flash-Next (MoE): `flash-iq4` is its IQ4_XS file, on both machines
 (legtop) only: the standalone Flash presets (desktop `flash-q2`, Legion `flash-iq1`) and legtop's
 `flash-q4` were removed on 2026-12-01; the engine still builds standalone Flash commands. `3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B
 (dense, Q4_K_M); on the Deck, the MTP builds (`unsloth/Qwen3.5-*-MTP-GGUF`).
@@ -88,7 +91,8 @@ retired models stay on disk. Details and rejected settings:
 A preset must leave this free after warm-up, so the desktop's apps keep running
 (nothing is killed, and later app growth is not reserved against):
 
-- standalone: 896 MiB VRAM and 3 GiB available RAM per host;
+- standalone: 896 MiB VRAM (256 MiB on Legion, whose GPU draws no screen once its HDMI
+  is unplugged) and 3 GiB available RAM per host;
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is
   checked, with smaller reserves set by the user: 1.5 GiB on the Deck, 1 GiB on the
   MacBook (8 GB);

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -63,7 +64,7 @@ class ProfileTests(unittest.TestCase):
         combined=llm.resolve_profile('legtop','flash-iq4')
         self.assertEqual(llm.vram_reserve(combined,'legion'),256)
         self.assertEqual(llm.vram_reserve(combined,'desktop'),768)
-        self.assertEqual(llm.vram_reserve(llm.resolve_profile('legion','UD_IQ2_XS'),'legion'),896)
+        self.assertEqual(llm.vram_reserve(llm.resolve_profile('legion','UD_IQ2_XS'),'legion'),256)
         with patch.dict(llm.MANIFEST['profiles']['legtop'],reserve_vram_mib_by_host={'legion':-1}):
             with self.assertRaisesRegex(ValueError,'VRAM reserves'):
                 llm.resolve_profile('legtop','flash-iq4')
@@ -106,11 +107,12 @@ class ProfileTests(unittest.TestCase):
             for model in spec['contexts']:
                 with self.subTest(mode=mode,model=model):
                     profile=llm.resolve_profile(mode,model)
-                    # The user set smaller reserves on the two small machines.
+                    # The user set smaller reserves on the two small machines,
+                    # and Legion's GPU (no screen once HDMI is out) keeps 256 MiB.
                     self.assertEqual(profile['reserve_ram_mib'],{'deck':1536,'macbook':1024}.get(mode,3072))
                     for host in ('desktop','legion') if mode=='legtop' else (mode,):
                         self.assertEqual(llm.vram_reserve(profile,host),
-                                         ({'desktop':256,'legion':256} if model=='Q4_K_XL' else {'desktop':768,'legion':256})[host] if mode=='legtop' else 896)
+                                         {'desktop':768,'legion':256}[host] if mode=='legtop' else {'legion':256}.get(mode,896))
 
     def test_iq4_keeps_real_vram_and_legion_ram_reserve(self):
         p=llm.resolve_profile('legtop','flash-iq4')
@@ -231,7 +233,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertTrue(profile['single_host'])
                 self.assertEqual(profile['context'],131072)
                 self.assertEqual(profile['server_host'],host)
-                self.assertEqual(profile['reserve_vram_mib'],896)
+                self.assertEqual(profile['reserve_vram_mib'],{'desktop':896,'legion':256}[host])
                 args=llm.server_command(profile)
                 self.assertNotIn('--rpc',args)
                 self.assertNotIn('--tensor-split',args)
@@ -877,6 +879,55 @@ class PinnedModelTests(unittest.TestCase):
         profile={k:v for k,v in llm.resolve_profile('desktop','UD_IQ3_XXS').items() if k!='sha256'}
         with self.assertRaisesRegex(RuntimeError,'not pinned'):
             llm.model_metadata(profile)
+
+class LegionPowerTests(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup)
+        root=Path(folder.name)
+        self.profile_file=root/'platform_profile'; self.profile_file.write_text('balanced\n')
+        adapter=root/'supplies/ADP0'; adapter.mkdir(parents=True)
+        (adapter/'type').write_text('Mains\n'); self.online=adapter/'online'; self.online.write_text('1\n')
+        for name,value in (('PLATFORM_PROFILE',self.profile_file),('POWER_SUPPLIES',root/'supplies'),
+                           ('LEGION_POWER_STATE',root/'state.json')):
+            patcher=patch.object(llm,name,value); patcher.start(); self.addCleanup(patcher.stop)
+        patcher=patch.object(llm,'local_host',return_value='legion'); patcher.start(); self.addCleanup(patcher.stop)
+
+    def mode(self):
+        return self.profile_file.read_text().strip()
+
+    def test_max_power_while_serving_then_the_previous_mode(self):
+        self.assertTrue(llm.legion_max_power())
+        self.assertEqual(self.mode(),'max-power')
+        llm.restore_legion_power()
+        self.assertEqual(self.mode(),'balanced')
+        llm.restore_legion_power()
+        self.assertEqual(self.mode(),'balanced')
+
+    def test_a_mode_changed_meanwhile_is_kept(self):
+        llm.legion_max_power()
+        self.profile_file.write_text('quiet\n')
+        llm.restore_legion_power()
+        self.assertEqual(self.mode(),'quiet')
+
+    def test_left_alone_on_battery_elsewhere_or_already_max(self):
+        self.online.write_text('0\n')
+        self.assertFalse(llm.legion_max_power()); self.assertEqual(self.mode(),'balanced')
+        self.online.write_text('1\n')
+        with patch.object(llm,'local_host',return_value='desktop'):
+            self.assertFalse(llm.legion_max_power())
+        self.profile_file.write_text('max-power\n')
+        self.assertFalse(llm.legion_max_power())
+        llm.restore_legion_power()
+        self.assertEqual(self.mode(),'max-power')
+
+    def test_a_profile_it_cannot_write_never_blocks_a_start(self):
+        self.profile_file.chmod(0o444)
+        self.addCleanup(self.profile_file.chmod,0o644)
+        if os.access(self.profile_file,os.W_OK):
+            self.skipTest('running as root')
+        self.assertFalse(llm.legion_max_power())
+        self.assertFalse(llm.LEGION_POWER_STATE.exists())
+
 
 class UnslothLegtopTests(unittest.TestCase):
     def test_q6_is_explicit_legtop_option_with_separate_storage(self):

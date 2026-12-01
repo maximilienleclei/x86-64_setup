@@ -35,6 +35,8 @@ def l_configure_hardware(hostname: HostName, kernel: str | None = None) -> None:
     if hostname == "legion":
         logind.setup_laptop_logind()
         legion_gpu.setup_nvidia_ac_power()
+        legion_gpu.setup_dynamic_boost()
+        legion_gpu.let_user_set_power_mode()
 
     if hostname == "deck":
         logind.setup_power_button_logind()

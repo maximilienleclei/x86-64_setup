@@ -1,4 +1,4 @@
-from util.shell import build_path, copy_project_file, enable_unit
+from util.shell import build_path, chroot, copy_project_file, enable_unit
 
 
 def setup_nvidia_ac_power() -> None:
@@ -14,3 +14,16 @@ def setup_nvidia_ac_power() -> None:
         "multi-user.target",
         "legion-nvidia-ac-power.service",
     )
+
+
+def setup_dynamic_boost() -> None:
+    """Run nvidia-powerd, NVIDIA's Dynamic Boost: without it the RTX 5070 Ti
+    stays at its 70 W base limit whatever the platform profile; with it the
+    profile decides (up to 140 W in max-power). Idle, it changes nothing."""
+    chroot("systemctl enable nvidia-powerd.service")
+
+
+def let_user_set_power_mode() -> None:
+    """Let max write the platform profile (llm.py's max-power while serving)."""
+    copy_project_file("config/legion/platform-profile.conf",
+                      build_path("/etc/tmpfiles.d/x86-64-setup-platform-profile.conf"), mode=0o644)

@@ -12,6 +12,7 @@ apple_metadata = importlib.import_module("step.lac_read_apple_metadata")
 apple_battery = importlib.import_module("step.lad_setup_apple_battery")
 apple_btf = importlib.import_module("step.lae_patch_apple_btf")
 desktop_io = importlib.import_module("step.lb_configure_desktop_io")
+legion_gpu = importlib.import_module("step.le_configure_legion_gpu")
 logind = importlib.import_module("step.ld_configure_logind")
 
 
@@ -217,6 +218,15 @@ class HardwareTests(unittest.TestCase):
 
         self.assertIn('DRIVERS=="amdgpu"', rule)
         self.assertIn("chown max /sys%p/device/power_dpm_force_performance_level", rule)
+
+    def test_legion_runs_dynamic_boost_and_lets_the_user_set_the_power_mode(self) -> None:
+        with fake_build() as build:
+            legion_gpu.setup_dynamic_boost()
+            legion_gpu.let_user_set_power_mode()
+            rule = (build.root / "etc/tmpfiles.d/x86-64-setup-platform-profile.conf").read_text()
+
+        self.assertTrue(any(c.endswith(" systemctl enable nvidia-powerd.service") for c in build.commands))
+        self.assertIn("z /sys/firmware/acpi/platform_profile 0664 root max", rule)
 
     def test_desktop_wifi_power_saving_is_disabled(self) -> None:
         with fake_build() as build:

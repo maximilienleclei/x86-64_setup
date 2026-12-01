@@ -635,6 +635,55 @@ def watch(payload):
                     child.wait()
 
 
+PLATFORM_PROFILE = Path('/sys/firmware/acpi/platform_profile')
+POWER_SUPPLIES = Path('/sys/class/power_supply')
+LEGION_POWER_STATE = ROOT / 'legion-power-state.json'
+
+
+def on_mains():
+    for supply in POWER_SUPPLIES.glob('*'):
+        try:
+            if (supply/'type').read_text().strip() == 'Mains' and (supply/'online').read_text().strip() == '1':
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def legion_max_power():
+    """Legion serves a model (its server, or its RPC half of legtop): max-power
+    while on mains. With nvidia-powerd (Dynamic Boost) that lets the GPU draw up
+    to 140 W instead of 70 W: about twice the decode speed of balanced without it
+    (docs/llm-trials/LEGION_POWER_2026_12_01.md). Never blocks a start."""
+    if local_host() != 'legion' or not on_mains():
+        return False
+    restore_legion_power()
+    try:
+        previous = PLATFORM_PROFILE.read_text().strip()
+        if previous == 'max-power':
+            return False
+        atomic_json(LEGION_POWER_STATE, {'previous': previous})
+        PLATFORM_PROFILE.write_text('max-power\n')
+        return True
+    except OSError as error:
+        LEGION_POWER_STATE.unlink(missing_ok=True)
+        print(f'Legion power mode unchanged: {error}', file=sys.stderr)
+        return False
+
+
+def restore_legion_power():
+    """Puts back the mode legion_max_power replaced, unless it was changed since."""
+    if not LEGION_POWER_STATE.exists():
+        return
+    try:
+        previous = json.loads(LEGION_POWER_STATE.read_text())['previous']
+        if PLATFORM_PROFILE.read_text().strip() == 'max-power':
+            PLATFORM_PROFILE.write_text(previous + '\n')
+    except (OSError, ValueError, KeyError) as error:
+        print(f'Legion power mode not restored: {error}', file=sys.stderr)
+    LEGION_POWER_STATE.unlink(missing_ok=True)
+
+
 def start_unit(role, command, disable_cuda_graphs=False, profile=None):
     if unit_state(role).get('ActiveState') in ('active', 'activating'):
         raise RuntimeError(f'{UNITS[role]} is already running.')
@@ -650,6 +699,8 @@ def start_unit(role, command, disable_cuda_graphs=False, profile=None):
         if role == 'server' and profile.get('backend','vulkan') == 'vulkan':
             f.trial().enable_amd_high()
             extra += ['--property=ExecStopPost='+shlex.join([sys.executable, f.trial().__file__, 'power-restore'])]
+    if role in ('server', 'rpc') and legion_max_power():
+        extra += ['--property=ExecStopPost=' + shlex.join([sys.executable, str(SELF), '_power_restore', base64.urlsafe_b64encode(b'{}').decode()])]
     payload = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
     try:
         subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + UNITS[role],
@@ -658,6 +709,7 @@ def start_unit(role, command, disable_cuda_graphs=False, profile=None):
     except BaseException:
         if profile.get('engine') == 'flash-next' and role == 'server' and profile.get('backend','vulkan') == 'vulkan':
             flash_profiles().trial().restore_amd_power()
+        restore_legion_power()
         raise
 
 
@@ -1149,6 +1201,8 @@ def main():
             receive_model(payload)
         elif operation == '_watch':
             sys.exit(watch(payload))
+        elif operation == '_power_restore':
+            restore_legion_power()
         elif operation == '_lock':
             ROOT.mkdir(parents=True, exist_ok=True)
             with (ROOT / 'control.lock').open('w') as lock:
