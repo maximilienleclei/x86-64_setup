@@ -96,8 +96,10 @@ running home and into `@clean`, without a rebuild.
   adds packages to the base lists; scalars are replaced. A host removes a base
   package with `packages.exclude`. Unknown or missing keys are rejected with
   a `ConfigError`.
-- `config/emulator.toml`: ordered emulator package lists. A host installs a
-  prefix of each list, chosen by `retroarch_level` / `emulator_level`.
+- `config/emulator.toml`: RetroArch's packages, and ordered lists of its cores
+  (downloaded from libretro's buildbot, `step/hd_retroarch_cores.py`) and of
+  the standalone emulator packages. A host installs a prefix of each ordered
+  list, chosen by `retroarch_level` / `emulator_level`.
 - `config/config.py`: the `Config` dataclass. A new top-level TOML key needs a
   field here and must be passed to the step that uses it in `build.py`.
 - `config/apps.py`: the **app registry** (see its module docstring). The steps
@@ -190,8 +192,7 @@ hand over a change that depends on those.
   `docs/llm-trials/`; they are records, not code.
 - `package/<name>/`: a patch plus helper that rebuilds a repo package with the
   patch after each upgrade (installed by step h), or a whole recipe of our own
-  (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive,
-  SameBoy's libretro core).
+  (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive).
 - `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
 - `home_file/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.

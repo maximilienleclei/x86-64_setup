@@ -20,7 +20,6 @@ Contents:
 [Remove an app](#remove-an-app) ·
 [Brave web app](#add-a-brave-web-app) ·
 [Patched package](#patch-a-repository-package) ·
-[Own recipe](#build-a-package-from-a-recipe-of-our-own) ·
 [Home file](#add-or-change-a-file-in-the-home-directory) ·
 [Hide a menu entry](#hide-an-application-menu-entry) ·
 [System file](#add-a-system-configuration-file) ·
@@ -174,6 +173,13 @@ Emulators are different: they live in the ordered lists in
 (`retroarch_level` / `emulator_level` in the host file). Append new entries
 where their hardware requirement fits; inserting in the middle shifts what
 weaker hosts install.
+
+RetroArch's cores are not packages: `cores` lists their file names
+(`<name>_libretro.so`), and `step/hd_retroarch_cores.py` downloads them from
+libretro's buildbot at every build, as the Android devices do, so save states
+load on both. A core is added by its name on the buildbot
+(`https://buildbot.libretro.com/nightly/linux/x86_64/latest/`); the Digital
+Play Interface finds it through `RETROARCH_CORES` in its `play/emulator.py`.
 
 Proton Drive is this repository's own client, in `app/Proton Drive/` (MIT: it
 grew from kosidhar/proton-drive and Proton's Drive SDK; its `AGENTS.md` has its
@@ -360,22 +366,6 @@ yet (existing examples: `package/kio/`, `package/plasma-nm/`):
 The helper rebuilds the package during the build and again after every
 upgrade of that package. Remove the entry and the directory once upstream
 contains the fix.
-
-## Build a package from a recipe of our own
-
-For a package whose repository or AUR build is the wrong source or version
-(existing example: `package/libretro-sameboy-upstream/`, SameBoy from its
-author's repository, the version the Android devices run):
-
-1. Write `package/<name>/PKGBUILD` with `pkgname=<name>`. Give it a name of
-   its own, with `provides` and `conflicts` naming the package it replaces,
-   and pin the source (`#commit=`, a tag, a checksum).
-2. Add `<name>` to `_LOCAL_PACKAGES` in `step/h_install_packages.py`, with a
-   comment saying why, and list it in the TOML files like any package.
-
-`util/local_package.py` builds it with `makepkg` and keeps the built package
-in the persisted Paru cache: it is built again only when the recipe changes.
-To update a pinned package, change its pin and `pkgver` together.
 
 ## Add or change a file in the home directory
 

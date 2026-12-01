@@ -1,6 +1,6 @@
 main_disk = "/dev/disk/by-id/nvme-APPLE_SSD_AP0256J_C08829509DNHV4LAG"
 # Conservative full-speed tier: 2D systems and software-rendered PS1.
-retroarch_level = 12
+retroarch_level = 9
 emulator_level = 0
 gpu_env_vars = """\
 MESA_SHADER_CACHE_MAX_SIZE=25G

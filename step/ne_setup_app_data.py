@@ -37,6 +37,9 @@ def create_app_directories(username: str) -> None:
 
 
 _RETROARCH_SHARED_DIRS = ("saves", "states")
+# The buildbot's PPSSPP core (step/hd_retroarch_cores.py) reads its fonts and
+# firmware files from RetroArch's system/PPSSPP: those of ppsspp-assets.
+_PPSSPP_ASSETS = Path("/usr/share/ppsspp/assets")
 
 
 def _link_into_proton_drive(
@@ -73,7 +76,11 @@ def _link_into_proton_drive(
 
 
 def setup_retroarch(username: str) -> None:
-    """Keep RetroArch config local; link only saves and states into Proton Drive."""
+    """Keep RetroArch config local; link only saves and states into Proton Drive.
+
+    Also gives the PPSSPP core its files (``_PPSSPP_ASSETS``) unless system/PPSSPP
+    already holds some.
+    """
     home = user_home(username)
     app_data = home / "app/RetroArch/.config/retroarch"
 
@@ -88,6 +95,10 @@ def setup_retroarch(username: str) -> None:
             user / _RETROARCH_DATA_RELATIVE_PATH / name,
             former=(user / _RETROARCH_FORMER_RELATIVE_PATH / name,),
         )
+    ppsspp = app_data / "system/PPSSPP"
+    if not ppsspp.exists() and not ppsspp.is_symlink():
+        ppsspp.parent.mkdir(parents=True, exist_ok=True)
+        ppsspp.symlink_to(_PPSSPP_ASSETS, target_is_directory=True)
 
     # ``app_data`` is a host-side build path, while ``chroot`` resolves
     # absolute paths from the target root.

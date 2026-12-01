@@ -116,15 +116,17 @@ def load_config(hostname: str) -> Config:
     with open(CONFIG_DIR / "emulator.toml", "rb") as f:
         emulator_data = tomllib.load(f)
         retroarch = emulator_data["retroarch"]
+        cores = emulator_data.get("cores", [])
         emulators = emulator_data["packages"]
 
     data = deep_merge(base_data, host_data)
     where = f"config/base.toml + config/host/{hostname}.toml"
     _validate(data, where)
 
-    retroarch_level = data.pop("retroarch_level", len(retroarch))
+    retroarch_level = data.pop("retroarch_level", len(cores))
     emulator_level = data.pop("emulator_level", 0)
-    data["packages"]["extra"] += retroarch[:retroarch_level]
+    data["packages"]["extra"] += retroarch
+    data["retroarch_cores"] = cores[:retroarch_level]
     data["packages"]["extra"] += emulators[:emulator_level]
     _apply_package_excludes(data["packages"], where)
 

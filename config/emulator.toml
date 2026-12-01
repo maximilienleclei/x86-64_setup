@@ -1,30 +1,39 @@
-# RetroArch is the frontend. Cores are ordered by the weakest host that gets
-# enough headroom for full-speed play; hosts select a prefix with retroarch_level.
+# RetroArch, its menu assets, shaders and the cores' descriptions: every host.
 retroarch = [
     "retroarch",
     "retroarch-assets-ozone", # Ozone menu icons and other frontend assets
     "libretro-shaders-slang", # Vulkan-compatible shader presets
+    "libretro-core-info", # Each core's name and systems, shown in the menus
+    "ppsspp-assets", # PPSSPP's fonts and firmware files (linked into RetroArch's system/PPSSPP)
+]
+
+# RetroArch's cores, by their file name (<name>_libretro.so), downloaded from
+# libretro's buildbot (step/hd_retroarch_cores.py): the Android devices get
+# theirs from there too, so the save states made on either load on the other.
+# Ordered by the weakest host that gets enough headroom for full-speed play;
+# hosts select a prefix with retroarch_level.
+cores = [
     # MacBook-safe: 2D systems and software-rendered PS1.
-    "libretro-gambatte", # Gambatte (GB/GBC)
-    "libretro-sameboy-upstream", # SameBoy (GB/GBC), built from package/: the Android devices' version
-    "libretro-mgba", # mGBA (GBA)
-    "libretro-mesen", # Mesen (NES)
-    "libretro-gearsystem", # Gearsystem (SMS/SG-1000)
-    "libretro-genesis-plus-gx", # Genesis Plus GX (Mega Drive)
-    "libretro-blastem", # BlastEm (Mega Drive)
-    "libretro-bsnes", # bsnes (SNES)
-    "libretro-beetle-psx", # Beetle PSX software renderer (PS1)
+    "gambatte", # Gambatte (GB/GBC)
+    "sameboy", # SameBoy (GB/GBC)
+    "mgba", # mGBA (GBA)
+    "mesen", # Mesen (NES)
+    "gearsystem", # Gearsystem (SMS/SG-1000)
+    "genesis_plus_gx", # Genesis Plus GX (Mega Drive)
+    "blastem", # BlastEm (Mega Drive)
+    "bsnes", # bsnes (SNES)
+    "mednafen_psx", # Beetle PSX software renderer (PS1)
     # Deck-safe additions at its native 1280x800 resolution.
-    "libretro-mame", # MAME (arcade)
-    "libretro-melonds", # melonDS (Nintendo DS)
-    "libretro-mupen64plus-next", # Mupen64Plus-Next (N64)
-    "libretro-beetle-psx-hw", # Beetle PSX HW / Mednafen PSX HW
-    "libretro-flycast", # Flycast (Dreamcast)
-    "libretro-ppsspp", # PPSSPP (PSP)
-    "libretro-dolphin", # Dolphin (GameCube/Wii)
+    "mame", # MAME (arcade)
+    "melonds", # melonDS (Nintendo DS)
+    "mupen64plus_next", # Mupen64Plus-Next (N64)
+    "mednafen_psx_hw", # Beetle PSX HW (PS1)
+    "flycast", # Flycast (Dreamcast)
+    "ppsspp", # PPSSPP (PSP)
+    "dolphin", # Dolphin (GameCube/Wii)
     # Desktop/Legion-safe: the PS2 and 3DS cores need more headroom than the Deck provides.
-    "libretro-lrps2-git", # LRPS2 (PS2)
-    "libretro-azahar", # Azahar (3DS, AUR release package)
+    "pcsx2", # LRPS2 (PS2)
+    "azahar", # Azahar (3DS)
 ]
 
 # Dedicated emulators for systems without an appropriate RetroArch core.

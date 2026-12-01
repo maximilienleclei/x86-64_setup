@@ -220,7 +220,7 @@ if __name__ == "__main__":
             generate_ssh_key=mode == "install",
             ssh_key_comment=f"{config.username}@{config.hostname}",
         )
-        h_install_packages(config.packages.extra, config.username)
+        h_install_packages(config.packages.extra, config.username, config.retroarch_cores)
         i_enable_services(config.username, config.hostname)
         j_configure_system(config.hostname)
         k_configure_gpu(config.gpu_env_vars)

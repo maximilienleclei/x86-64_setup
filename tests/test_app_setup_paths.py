@@ -175,6 +175,17 @@ class AppSetupPathTests(unittest.TestCase):
                 # A file below the mount point would keep it from mounting.
                 self.assertFalse((build.home() / "cloud").exists())
 
+    def test_retroarch_gives_ppsspp_its_files_unless_it_has_some(self) -> None:
+        with fake_build() as build:
+            local = build.home() / "app/RetroArch/.config/retroarch"
+            app_data.setup_retroarch("max")
+            self.assertEqual((local / "system/PPSSPP").readlink(), Path("/usr/share/ppsspp/assets"))
+        with fake_build() as build:
+            own = build.home() / "app/RetroArch/.config/retroarch/system/PPSSPP"
+            own.mkdir(parents=True)
+            app_data.setup_retroarch("max")
+            self.assertFalse(own.is_symlink())
+
     def test_retroarch_keeps_local_saves_aside(self) -> None:
         with fake_build() as build:
             local = build.home() / "app/RetroArch/.config/retroarch"

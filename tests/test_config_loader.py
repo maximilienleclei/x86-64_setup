@@ -45,6 +45,19 @@ class LoaderTests(unittest.TestCase):
         config = self.load('[packages]\nextra = ["emacs"]\n')
         self.assertEqual(config.packages.extra, ["git", "kate", "emacs", "retroarch"])
 
+    def test_retroarch_level_picks_the_first_cores(self) -> None:
+        emulators = 'retroarch = ["retroarch"]\ncores = ["a", "b", "c"]\npackages = []\n'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "host").mkdir()
+            (root / "base.toml").write_text(BASE)
+            (root / "host/test.toml").write_text("retroarch_level = 2\n" + HOST)
+            (root / "emulator.toml").write_text(emulators)
+            with patch.object(loader, "CONFIG_DIR", root):
+                config = loader.load_config("test")
+        self.assertEqual(config.retroarch_cores, ["a", "b"])
+        self.assertNotIn("a", config.packages.extra)
+
     def test_misspelled_key_is_reported_with_a_suggestion(self) -> None:
         with self.assertRaises(loader.ConfigError) as raised:
             self.load('default_sesion = "x"\n')
