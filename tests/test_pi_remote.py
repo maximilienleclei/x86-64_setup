@@ -85,6 +85,23 @@ class FolderTests(unittest.TestCase):
             names = [f["name"] for f in remote.folders(projects, sessions)]
             self.assertEqual(names, ["b_project", "a_project"])
 
+    def test_any_folder_can_be_browsed_and_picked(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for name in ("b", "A", ".hidden"):
+                (root / name).mkdir()
+            (root / "file").write_text("")
+            listing = remote.browse(str(root))
+            self.assertEqual(listing["path"], str(root))
+            self.assertEqual(listing["parent"], str(root.parent))
+            self.assertEqual([f["name"] for f in listing["folders"]], ["A", "b"])
+            self.assertIsNone(remote.browse("/")["parent"])
+            self.assertEqual(remote.workspace(str(root / "b" / "..")), str(root))
+            for bad in (str(root / "file"), str(root / "gone"), "relative", None):
+                self.assertIsNone(remote.workspace(bad))
+            with self.assertRaises(OSError):
+                remote.browse(str(root / "file"))
+
 
 class SessionTests(unittest.TestCase):
     def setUp(self) -> None:

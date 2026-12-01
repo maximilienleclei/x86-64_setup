@@ -80,7 +80,7 @@ The two web tools retain their existing behavior: `web_search` sends an approved
 ## Pi Remote: sessions from the phone
 
 The Pi Remote app on the phone (AArch64_setup, `Pi Remote/`) starts and uses Pi sessions on the desktop
-with nothing typed there: pick a folder (recent Pi folders, then the projects in `~/cloud/Proton Drive/produce`)
+with nothing typed there: pick any folder of the desktop (typed, or browsed from `/home/max`; recent Pi folders and the projects in `~/cloud/Proton Drive/produce` offered as shortcuts)
 and a local preset, then chat. The desktop's hub, `remote.py` (user service `x86-64-setup-pi-remote`,
 desktop only), runs `pi --mode rpc` through the same launcher, sandbox and gateway as a terminal session and
 relays the conversation; its docstring has the protocol.

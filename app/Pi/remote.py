@@ -2,7 +2,8 @@
 """Pi Remote's hub: Pi sessions on this desktop, started and used from the phone.
 
 The phone side is the Pi Remote app (AArch64_setup, `Pi Remote/`). Nothing is
-typed on the desktop: the phone picks a project folder and a local preset,
+typed on the desktop: the phone picks a folder (any folder of the desktop:
+it browses them with GET /browse, recent ones offered first) and a local preset,
 this hub starts `pi --mode rpc` there (the same `pi` launcher, sandbox and
 gateway as in a terminal) and relays the conversation.
 
@@ -49,6 +50,8 @@ PI = os.environ.get("PI_REMOTE_PI", "/usr/local/bin/pi")
 LLM = os.environ.get("PI_LLM", "/usr/local/lib/x86-64-setup-llm/llm.py")
 SESSIONS_DIR = Path("/home/max/app/Pi/home/.pi-sessions")
 PROJECTS = Path("/home/max/cloud/Proton Drive/produce")
+# Where browsing starts.
+HOME = Path("/home/max")
 # Folders a Pi session ran in that aren't projects to offer.
 NOT_PROJECTS = ("/workspace", "/tmp")
 WAIT_S = 50.0
@@ -444,6 +447,32 @@ def folders(projects: Path = PROJECTS, sessions: Path = SESSIONS_DIR) -> list[di
     return [{"path": p, "name": Path(p).name} for p in paths[:MAX_FOLDERS]]
 
 
+def workspace(folder: object) -> str | None:
+    """FOLDER as an existing directory's absolute path, or None."""
+    if not isinstance(folder, str) or not folder.startswith("/"):
+        return None
+    path = Path(folder).resolve()
+    return str(path) if path.is_dir() else None
+
+
+def browse(folder: object) -> dict:
+    """The folders in FOLDER (hidden ones left out), for the phone's folder
+    picker. Raises OSError when it can't be listed."""
+    path = workspace(folder)
+    if path is None:
+        raise NotADirectoryError(f"Not a folder on the desktop: {folder}")
+    entries = sorted(
+        (entry for entry in os.scandir(path) if not entry.name.startswith(".") and entry.is_dir()),
+        key=lambda entry: entry.name.lower(),
+    )
+    parent = str(Path(path).parent)
+    return {
+        "path": path,
+        "parent": None if parent == path else parent,
+        "folders": [{"name": entry.name, "path": str(Path(path) / entry.name)} for entry in entries],
+    }
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -494,9 +523,15 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path == "/setup":
             try:
-                self.reply(200, {"folders": folders(), "presets": presets()})
+                self.reply(200, {"folders": folders(), "home": str(HOME), "presets": presets()})
             except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
                 self.reply(503, str(error))
+        elif url.path == "/browse":
+            folder = urllib.parse.parse_qs(url.query).get("path", [str(HOME)])[0]
+            try:
+                self.reply(200, browse(folder))
+            except OSError as error:
+                self.reply(400, error.strerror and f"{folder}: {error.strerror}" or str(error))
         elif url.path == "/sessions":
             self.reply(200, {"sessions": self.hub.listing()})
         elif match := re.fullmatch(r"/sessions/(\w+)", url.path):
@@ -522,18 +557,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/sessions":
             data = self.body()
             try:
-                offered_folders = {f["path"] for f in folders()}
                 offered_presets = {p["name"] for p in presets()}
             except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
                 self.reply(503, str(error))
                 return
-            if data.get("folder") not in offered_folders:
-                self.reply(400, "Pick one of the offered folders.")
+            folder = workspace(data.get("folder"))
+            if folder is None:
+                self.reply(400, f"Not a folder on the desktop: {data.get('folder')}")
             elif data.get("preset") not in offered_presets:
                 self.reply(400, "Pick one of the offered presets (the list changes with the cable to Legion).")
             else:
                 try:
-                    session = self.hub.start(data["folder"], data["preset"])
+                    session = self.hub.start(folder, data["preset"])
                 except OSError as error:
                     self.reply(503, f"Pi did not start: {error}")
                     return
