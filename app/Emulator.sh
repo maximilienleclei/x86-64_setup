@@ -12,7 +12,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 case "$(basename "$0")" in
   x86-64-setup-cemu)    app_name="Cemu";    emulator="/usr/bin/cemu" ;;
   x86-64-setup-rpcs3)   app_name="RPCS3";   emulator="/usr/bin/rpcs3" ;;
-  x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/ryujinx" ;;
+  x86-64-setup-ryujinx) app_name="Ryujinx"; emulator="/usr/bin/Ryujinx" ;;
   x86-64-setup-shadps4) app_name="ShadPS4"; emulator="/usr/bin/shadps4-qtlauncher" ;;
   *)
     echo "Emulator.sh must be started through one of its installed names," >&2

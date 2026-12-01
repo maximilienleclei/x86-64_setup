@@ -48,7 +48,7 @@ class Standalone:
 # Systems without a suitable RetroArch core (x86-64_setup: emulator.toml "packages")
 STANDALONE = {
     "Cemu": Standalone("x86-64-setup-cemu", "cemu", "-f -g {content}"),
-    "Ryujinx": Standalone("x86-64-setup-ryujinx", "ryujinx", "--fullscreen {content}"),
+    "Ryujinx": Standalone("x86-64-setup-ryujinx", "Ryujinx", "--fullscreen {content}"),
     "RPCS3": Standalone("x86-64-setup-rpcs3", "rpcs3", "--no-gui {content}"),
     "ShadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),
     "shadPS4": Standalone("x86-64-setup-shadps4", "shadps4-qtlauncher", "-g {content}"),

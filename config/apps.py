@@ -186,10 +186,10 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "Ryujinx",
-        package="ryujinx",
+        package="ryujinx-bin",
         wrappers={"x86-64-setup-ryujinx": "app/Emulator.sh"},
         launcher="Ryujinx",
-        vendor_desktop_files=("ryujinx.desktop",),
+        vendor_desktop_files=("Ryujinx.desktop",),
     ),
     App(
         "SCRCPY",

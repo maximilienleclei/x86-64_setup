@@ -41,7 +41,7 @@ cores = [
 
 packages = [
     "cemu-bin", # 1 - Wii U
-    "ryujinx", # 2 - Nintendo Switch
+    "ryujinx-bin", # 2 - Nintendo Switch (the project's release build, not compiled here)
     "rpcs3-bin", # 3 - PlayStation 3
     "shadps4-qtlauncher-pre-release-bin", # 4 - PlayStation 4
 ]
