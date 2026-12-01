@@ -364,7 +364,7 @@ class Session:
                 "status": self.status(), "total": len(self.blocks),
                 "blocks": self.blocks[have:] if 0 <= have <= len(self.blocks) else [],
                 "partial": content_blocks(self.partial) + [
-                    block("queued", text, "Queued: Pi takes it in when the current step ends") for text in self.queued
+                    block("queued", text, "Queued") for text in self.queued
                 ],
             }
 
