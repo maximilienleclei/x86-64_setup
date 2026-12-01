@@ -99,6 +99,8 @@ relays the conversation; its docstring has the protocol.
   on the model picked; the same conversation can't be open twice.
 - Pi sessions started in a terminal are listed too (*desktop*): `remote.ts` reports them through the gateway;
   the phone follows them live, sends messages and stops them, but they close only in the terminal.
+  Their approval questions appear both in the desktop's dialog and on the phone; the first answer counts
+  and the other question goes away.
 - Logs: `journalctl --user -u x86-64-setup-pi-remote`.
 
 ## Local prefix caching

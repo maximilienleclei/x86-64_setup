@@ -55,26 +55,53 @@ async def anthropic(req):
 def request_token(req):
  return req.headers.get('x-api-key') or req.headers.get('Authorization','').removeprefix('Bearer ')
 
-async def ask_phone(hub_session,kind,value,note,ok):
- # A session Pi Remote's hub started: its phone answers (the hub's socket is
- # hidden from the sandbox). No answer, no hub: blocked.
+async def ask_phone(hub_session,kind,value,note,ok,desktop=None):
+ # Pi Remote's hub (its socket is hidden from the sandbox) puts the question
+ # on the phone. True/False: its answer. None: the hub doesn't show this
+ # session, or isn't running. When the desktop answers first this is
+ # cancelled with desktop['answer'] set, and the phone's question goes away.
  try:
   reader,writer=await asyncio.wait_for(asyncio.open_unix_connection(str(approvals_socket(R))),5)
+ except (OSError,asyncio.TimeoutError):return None
+ try:
   writer.write((json.dumps({'session':hub_session,'title':kind,'text':value,'note':note,'ok':ok})+'\n').encode());await writer.drain()
   answer=json.loads(await asyncio.wait_for(reader.readline(),185) or b'{}')
-  writer.close();return answer.get('approved') is True
- except (OSError,ValueError,asyncio.TimeoutError):return False
+  return None if answer.get('absent') else answer.get('approved') is True
+ except asyncio.CancelledError:
+  if desktop and 'answer' in desktop:writer.write((json.dumps({'answered':desktop['answer']})+'\n').encode())
+  raise
+ except (OSError,ValueError,AttributeError,asyncio.TimeoutError):return None
+ finally:writer.close()
+
+async def ask_desktop(kind,value,note,ok):
+ p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label='+ok,'--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\n'+note)
+ try:return await asyncio.wait_for(p.wait(),180)==0
+ except asyncio.TimeoutError:return False
+ finally:
+  if p.returncode is None:p.kill();await p.wait()
 
 async def approve(kind,value,note='This query or URL will leave your machine. Your chat history is not included.',ok='Allow once',token=None):
  try:approver=session_info(R,token).get('approver','') if token else ''
  except ValueError:approver=''
  async with approval_lock:
-  if approver.startswith('remote:'):ok=await ask_phone(approver.removeprefix('remote:'),kind,value,note,ok)
+  if approver.startswith('remote:'):
+   # A session Pi Remote started: only its phone answers.
+   ok=await ask_phone(approver.removeprefix('remote:'),kind,value,note,ok) is True;by='phone'
   else:
-   p=await asyncio.create_subprocess_exec('/usr/bin/zenity','--question','--no-markup','--title=Pi: outgoing web request','--width=650','--ok-label='+ok,'--cancel-label=Block','--text='+kind+'\n\n'+value+'\n\n'+note)
-   try:ok=await asyncio.wait_for(p.wait(),180)==0
-   except asyncio.TimeoutError:p.kill();await p.wait();ok=False
-  with (R/'logs/web-requests.jsonl').open('a') as f:f.write(json.dumps({'time':time.time(),'kind':kind,'value':value,'approved':ok,'by':'phone' if approver else 'desktop'})+'\n')
+   # A terminal session asks on the desktop, and on the phone too while it
+   # is shown there (Pi Remote knows it by its mirror key): first answer wins.
+   desktop={};asks={asyncio.ensure_future(ask_desktop(kind,value,note,ok)):'desktop'}
+   if token:asks[asyncio.ensure_future(ask_phone(hashlib.sha256(token.encode()).hexdigest()[:8],kind,value,note,ok,desktop))]='phone'
+   pending=set(asks);answer=None
+   while answer is None:
+    done,pending=await asyncio.wait(pending,return_when=asyncio.FIRST_COMPLETED)
+    for task in done:
+     if task.result() is not None and answer is None:answer,by=task.result(),asks[task]
+   desktop['answer']=answer
+   for task in pending:task.cancel()
+   await asyncio.gather(*pending,return_exceptions=True)
+   ok=answer
+  with (R/'logs/web-requests.jsonl').open('a') as f:f.write(json.dumps({'time':time.time(),'kind':kind,'value':value,'approved':ok,'by':by})+'\n')
   if not ok:raise web.HTTPForbidden(text='User declined or approval timed out.')
 class PublicResolver(DefaultResolver):
  async def resolve(self,host,port=0,family=socket.AF_INET):

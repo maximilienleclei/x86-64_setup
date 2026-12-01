@@ -291,15 +291,63 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         blocked=providers.create_session(self.root,'local','remote:ffffffff')
         with patch.object(self.gateway,'ask_phone',phone), self.assertRaises(self.gateway.web.HTTPForbidden):
             await self.gateway.approve('Search engines will receive:','q',token=blocked)
+
+    async def test_a_terminal_sessions_questions_go_to_the_desktop_and_to_the_phone_showing_it(self):
+        import hashlib
+        (self.root/'logs').mkdir(exist_ok=True)
+        key=hashlib.sha256(self.local.encode()).hexdigest()[:8]
         class Dialog:
-            async def wait(self):return 0
-        dialog=patch.object(self.gateway.asyncio,'create_subprocess_exec',return_value=Dialog())
-        with patch.object(self.gateway,'ask_phone',side_effect=AssertionError('not a phone session')), dialog as shown:
+            def __init__(self,code=None,after=0):self.code=code;self.after=after;self.returncode=None;self.killed=False
+            async def wait(self):
+                if self.code is None and not self.killed:await asyncio.sleep(3600)
+                await asyncio.sleep(self.after)
+                self.returncode=0 if self.code is None else self.code;return self.returncode
+            def kill(self):self.killed=True
+        def by():return json.loads((self.root/'logs/web-requests.jsonl').read_text().splitlines()[-1])['by']
+        # Not shown on the phone: the desktop dialog alone answers.
+        async def absent(hub_session,kind,value,note,ok,desktop=None):
+            self.assertEqual(hub_session,key);return None
+        with patch.object(self.gateway,'ask_phone',absent), \
+             patch.object(self.gateway.asyncio,'create_subprocess_exec',return_value=Dialog(0)) as shown:
             await self.gateway.approve('Fetch public page:','https://example.org',token=self.local)
         self.assertEqual(shown.call_args.args[0],'/usr/bin/zenity')
+        self.assertEqual(by(),'desktop')
+        # The phone answers first: the dialog goes away.
+        async def phone(hub_session,kind,value,note,ok,desktop=None):return False
+        dialog=Dialog()
+        with patch.object(self.gateway,'ask_phone',phone), \
+             patch.object(self.gateway.asyncio,'create_subprocess_exec',return_value=dialog), \
+             self.assertRaises(self.gateway.web.HTTPForbidden):
+            await self.gateway.approve('Search engines will receive:','q',token=self.local)
+        self.assertTrue(dialog.killed)
+        self.assertEqual(by(),'phone')
+        # The desktop answers first: the phone hears it, and its question goes away.
+        heard=[]
+        async def hub(reader,writer):
+            heard.append(json.loads(await reader.readline()))
+            heard.append(json.loads(await reader.readline()))
+            writer.close()
+        path=providers.approvals_socket(self.root);path.parent.mkdir(parents=True,exist_ok=True)
+        server=await asyncio.start_unix_server(hub,str(path))
+        try:
+            with patch.object(self.gateway.asyncio,'create_subprocess_exec',return_value=Dialog(0,after=0.3)):
+                await self.gateway.approve('Fetch public page:','https://example.org',token=self.local)
+            for _ in range(100):
+                if len(heard)==2:break
+                await asyncio.sleep(0.01)
+        finally:
+            server.close();await server.wait_closed()
+        self.assertEqual((heard[0]['session'],heard[0]['text']),(key,'https://example.org'))
+        self.assertEqual(heard[1],{'answered':True})
+        self.assertEqual(by(),'desktop')
 
     async def test_no_hub_answering_means_blocked(self):
-        self.assertFalse(await self.gateway.ask_phone('0a1b2c3d','Fetch public page:','https://example.org','',''))
+        self.assertIsNone(await self.gateway.ask_phone('0a1b2c3d','Fetch public page:','https://example.org','',''))
+        blocked=providers.create_session(self.root,'local','remote:0a1b2c3d')
+        (self.root/'logs').mkdir(exist_ok=True)
+        with patch.object(self.gateway.asyncio,'create_subprocess_exec',side_effect=AssertionError('no desktop dialog')), \
+             self.assertRaises(self.gateway.web.HTTPForbidden):
+            await self.gateway.approve('Fetch public page:','https://example.org',token=blocked)
 
     async def test_a_terminal_session_reports_to_the_hub_under_its_own_name(self):
         import hashlib

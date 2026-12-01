@@ -187,6 +187,28 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertEqual(self.hub.mirror({"op": "end", "key": "0a1b2c3d"}), {"status": 200})
         self.assertEqual(self.hub.get("0a1b2c3d").blocks[-1], remote.block("info", "Session ended on the desktop."))
 
+    def test_its_approval_shows_here_until_the_desktop_answers_it(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "approvals.sock"
+            server = remote.Approvals(self.hub, path)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with socket.socket(socket.AF_UNIX) as client:
+                    client.connect(str(path))
+                    client.sendall((json.dumps({"session": "0a1b2c3d", "title": "Fetch public page:",
+                                                "text": "https://example.org", "note": "", "ok": "Allow once"}) + "\n").encode())
+                    deadline = time.monotonic() + 5
+                    while not self.session.approvals and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertEqual(self.session.wait(0, 0, 1)["status"], "waiting for your approval…")
+                    client.sendall(b'{"answered": true}\n')
+                    self.assertEqual(json.loads(client.makefile().readline()), {"approved": True})
+                self.assertEqual(self.session.approvals, {})
+                self.assertEqual(self.session.blocks[-1],
+                                 remote.block("info", "Fetch public page: https://example.org — allowed on the desktop"))
+            finally:
+                server.shutdown(); server.server_close()
+
     def test_bad_requests_are_refused(self) -> None:
         for question in ({"op": "start", "key": "../x", "cwd": "/r", "model": "m", "messages": []},
                          {"op": "start", "key": "0a1b2c3e", "cwd": 1, "model": "m", "messages": []},
@@ -289,7 +311,7 @@ class SessionTests(unittest.TestCase):
         self.session.answer(question["id"], False)
         asking.join(5)
         self.assertEqual(answers, [{"approved": False}])
-        self.assertEqual(gateway("unknown1"), {"approved": False})
+        self.assertEqual(gateway("unknown1"), {"approved": False, "absent": True})
 
     def test_a_status_while_the_model_loads(self) -> None:
         with self.session.lock:

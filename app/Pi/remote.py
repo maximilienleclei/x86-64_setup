@@ -239,10 +239,11 @@ class Session:
     def abort(self) -> None:
         self.send({"type": "abort"})
 
-    def ask(self, title: str, text: str, note: str, ok: str, timeout: float = APPROVAL_S) -> bool:
+    def ask(self, title: str, text: str, note: str, ok: str, timeout: float = APPROVAL_S,
+            question_id: str = "") -> bool:
         """An approval question for the phone; True only if it answers Allow."""
-        question = {"id": secrets.token_hex(4), "title": title, "text": text, "note": note, "ok": ok,
-                    "event": threading.Event(), "allow": False}
+        question = {"id": question_id or secrets.token_hex(4), "title": title, "text": text, "note": note, "ok": ok,
+                    "event": threading.Event(), "allow": False, "where": ""}
         with self.lock:
             if self.ended:
                 return False
@@ -251,7 +252,8 @@ class Session:
         question["event"].wait(timeout)
         with self.lock:
             self.approvals.pop(question["id"], None)
-            self.blocks.append(block("info", f"{title} {text} — {'allowed' if question['allow'] else 'blocked'}"))
+            outcome = "allowed" if question["allow"] else "blocked"
+            self.blocks.append(block("info", f"{title} {text} — {outcome}{question['where']}"))
             self.changed()
         return question["allow"]
 
@@ -263,6 +265,14 @@ class Session:
             question["allow"] = bool(allow)
             question["event"].set()
             return True
+
+    def withdraw(self, approval_id: str, allow: bool) -> None:
+        """The question was answered on the desktop first."""
+        with self.lock:
+            question = self.approvals.get(approval_id)
+            if question is not None:
+                question["allow"], question["where"] = bool(allow), " on the desktop"
+                question["event"].set()
 
     def close(self) -> None:
         """Closing stdin asks Pi to end; pi.py then stops the model if no
@@ -610,8 +620,11 @@ class Hub:
 
 
 class Approvals(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    """The gateway's approval questions for sessions this hub started: one JSON
-    line in ({session, title, text, note, ok}), one out ({approved})."""
+    """The gateway's approval questions for the sessions shown here: one JSON
+    line in ({session, title, text, note, ok}), one out ({approved}, or
+    {absent} for a session not shown here). For a terminal session the desktop
+    asks too: when it answers first, the gateway sends {answered} and the
+    phone's question goes away."""
     daemon_threads = True
 
     def __init__(self, hub: "Hub", path: Path = APPROVALS) -> None:
@@ -627,11 +640,24 @@ class ApprovalHandler(socketserver.StreamRequestHandler):
         try:
             question = json.loads(self.rfile.readline(65536) or b"{}")
             session = self.server.hub.get(str(question.get("session")))
-            allowed = session is not None and session.ask(
-                *(str(question.get(k, "")) for k in ("title", "text", "note", "ok")))
-        except (ValueError, OSError):
-            allowed = False
-        self.wfile.write((json.dumps({"approved": allowed}) + "\n").encode())
+            if session is None or session.ended:
+                answer = {"approved": False, "absent": True}
+            else:
+                question_id = secrets.token_hex(4)
+                threading.Thread(target=self.desktop_answer, args=(session, question_id), daemon=True).start()
+                answer = {"approved": session.ask(*(str(question.get(k, "")) for k in ("title", "text", "note", "ok")),
+                                                  question_id=question_id)}
+        except (ValueError, OSError, AttributeError):
+            answer = {"approved": False}
+        self.wfile.write((json.dumps(answer) + "\n").encode())
+
+    def desktop_answer(self, session: "Session", question_id: str) -> None:
+        try:
+            answered = json.loads(self.rfile.readline(4096) or b"{}").get("answered")
+        except (ValueError, OSError, AttributeError):
+            return
+        if isinstance(answered, bool):
+            session.withdraw(question_id, answered)
 
 
 class Mirror(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
