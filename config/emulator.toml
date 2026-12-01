@@ -6,7 +6,7 @@ retroarch = [
     "libretro-shaders-slang", # Vulkan-compatible shader presets
     # MacBook-safe: 2D systems and software-rendered PS1.
     "libretro-gambatte", # Gambatte (GB/GBC)
-    "libretro-sameboy", # SameBoy (GB/GBC)
+    "libretro-sameboy-upstream", # SameBoy (GB/GBC), built from package/: the Android devices' version
     "libretro-mgba", # mGBA (GBA)
     "libretro-mesen", # Mesen (NES)
     "libretro-gearsystem", # Gearsystem (SMS/SG-1000)

@@ -20,6 +20,7 @@ Contents:
 [Remove an app](#remove-an-app) ·
 [Brave web app](#add-a-brave-web-app) ·
 [Patched package](#patch-a-repository-package) ·
+[Own recipe](#build-a-package-from-a-recipe-of-our-own) ·
 [Home file](#add-or-change-a-file-in-the-home-directory) ·
 [Hide a menu entry](#hide-an-application-menu-entry) ·
 [System file](#add-a-system-configuration-file) ·
@@ -359,6 +360,22 @@ yet (existing examples: `package/kio/`, `package/plasma-nm/`):
 The helper rebuilds the package during the build and again after every
 upgrade of that package. Remove the entry and the directory once upstream
 contains the fix.
+
+## Build a package from a recipe of our own
+
+For a package whose repository or AUR build is the wrong source or version
+(existing example: `package/libretro-sameboy-upstream/`, SameBoy from its
+author's repository, the version the Android devices run):
+
+1. Write `package/<name>/PKGBUILD` with `pkgname=<name>`. Give it a name of
+   its own, with `provides` and `conflicts` naming the package it replaces,
+   and pin the source (`#commit=`, a tag, a checksum).
+2. Add `<name>` to `_LOCAL_PACKAGES` in `step/h_install_packages.py`, with a
+   comment saying why, and list it in the TOML files like any package.
+
+`util/local_package.py` builds it with `makepkg` and keeps the built package
+in the persisted Paru cache: it is built again only when the recipe changes.
+To update a pinned package, change its pin and `pkgver` together.
 
 ## Add or change a file in the home directory
 

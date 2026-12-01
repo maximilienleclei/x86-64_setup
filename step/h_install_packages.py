@@ -10,6 +10,7 @@ from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
 from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 from step.hb_aur_cache import install_with_cache
 from step.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
+from util.local_package import RECIPES, fingerprint, install_local_package
 
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,15 @@ _QCA_PACKAGE_SOURCE = PROJECT_ROOT / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/x86-64-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
 _PATCHED_PACKAGE_ROOT = PROJECT_ROOT / "package"
+# Packages built from a recipe of their own, package/<name>/PKGBUILD, instead of
+# a repository's or the AUR's (util/local_package.py). Listed in the TOML files
+# like any other package.
+_LOCAL_PACKAGES = (
+    # SameBoy from its author's repository, the version the Android devices
+    # run, so save states move between them and the computers: Arch's
+    # libretro-sameboy builds libretro's copy, which stopped at 0.15.4.
+    "libretro-sameboy-upstream",
+)
 
 
 @dataclass(frozen=True)
@@ -132,12 +142,17 @@ def h_install_packages(extra_packages: list[str], username: str) -> None:
     proton_drive_requested = PROTON_DRIVE_PACKAGE in extra_packages
     if azahar_requested or proton_drive_requested:
         _install_azahar_build_toolchain()
+    local_packages = [p for p in extra_packages if p in _LOCAL_PACKAGES]
     other_packages = [
         p for p in extra_packages
         if p not in AZAHAR_PACKAGES and p != PROTON_DRIVE_PACKAGE
+        and p not in local_packages
     ]
     if other_packages:
         _paru_install(other_packages, username)
+    for name in local_packages:
+        recipe = RECIPES / name
+        install_local_package(name, username, recipe, fingerprint({"recipe": recipe}))
     if azahar_requested:
         install_azahar(username, _paru_install)
     if proton_drive_requested:

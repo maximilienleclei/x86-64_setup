@@ -1,0 +1,33 @@
+# SameBoy's libretro core from its author's repository (LIJI32/SameBoy, branch libretro), the source libretro's
+# buildbot builds the Android cores from. Arch's libretro-sameboy builds libretro's own copy (libretro/SameBoy),
+# which stopped at 0.15.4: its save states don't load in the Android devices' 1.0.x, and theirs not in it.
+# Pinned to the commit the Android devices run (RetroArch → Information → Core Information shows it): move _commit
+# and pkgver together when they update. Built by util/local_package.py (step/h_install_packages.py).
+
+pkgname=libretro-sameboy-upstream
+pkgver=1.0.5
+_commit=90e2899574b7b63c59dce8a7276783426d52a068
+pkgrel=1
+pkgdesc='Nintendo Game Boy/Game Boy Color core (SameBoy, from its author'"'"'s libretro branch)'
+arch=('x86_64')
+url='https://github.com/LIJI32/SameBoy'
+license=('MIT')
+depends=('glibc' 'libretro-core-info' 'libgl')
+makedepends=('clang' 'git' 'libglvnd' 'rgbds' 'sdl2')
+provides=('libretro-sameboy')
+conflicts=('libretro-sameboy')
+# A pinned commit: git checks it, so no checksum of its own.
+source=("SameBoy::git+https://github.com/LIJI32/SameBoy.git#commit=${_commit}")
+b2sums=('SKIP')
+
+build() {
+  export CC=clang
+  # The boot ROMs are assembled first (rgbds); the version reads as the Android build's ("1.0.5 90e2899").
+  make -C SameBoy bootroms
+  make -C SameBoy libretro GIT_VERSION="\" ${_commit::7}\""
+}
+
+package() {
+  install -Dm644 SameBoy/build/bin/sameboy_libretro.so -t "$pkgdir/usr/lib/libretro/"
+  install -Dm644 SameBoy/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

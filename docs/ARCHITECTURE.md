@@ -189,7 +189,9 @@ hand over a change that depends on those.
   (`app/Local AI/README.md`). Trial reports and raw measurement results are in
   `docs/llm-trials/`; they are records, not code.
 - `package/<name>/`: a patch plus helper that rebuilds a repo package with the
-  patch after each upgrade (installed by step h).
+  patch after each upgrade (installed by step h), or a whole recipe of our own
+  (`PKGBUILD` alone, built by `util/local_package.py`: Proton Drive,
+  SameBoy's libretro core).
 - `arch_iso_setup/`: builds and flashes the live USB (`arch_iso_setup/README.md`).
 - `home_file/all/.local/share/plasma/plasmoids/org.prosume.plasma.kickoffflat/`:
   a modified copy of KDE's application launcher.
