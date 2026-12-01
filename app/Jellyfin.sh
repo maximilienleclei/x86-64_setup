@@ -1,19 +1,25 @@
 #!/bin/bash
 jellyfin_home="/home/max/app/Jellyfin"
 mkdir -p "$jellyfin_home"/{.config/jellyfin,.local/share/jellyfin,.cache/jellyfin}
-media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"
+# Videos, and music (listen#content).
+media_paths=(
+  "/home/max/mnt/SATA_HDD_8000GB/watch#content"
+  "/home/max/mnt/SATA_HDD_8000GB/listen#content"
+)
 
 # Read-only: Jellyfin keeps its metadata, art and subtitles in its own folders
 # (no library saves them with the media), and nothing reached from the
 # internet can delete or change the media.
 storage_binds=()
-if [ -d "$media_path" ]; then
-  storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")
-else
-  # The user service retries failed starts while the media drive mounts.
-  printf 'Jellyfin media directory is unavailable: %s; retrying via systemd\n' "$media_path" >&2
-  exit 1
-fi
+for media_path in "${media_paths[@]}"; do
+  if [ -d "$media_path" ]; then
+    storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")
+  else
+    # The user service retries failed starts while the media drive mounts.
+    printf 'Jellyfin media directory is unavailable: %s; retrying via systemd\n' "$media_path" >&2
+    exit 1
+  fi
+done
 
 # A fresh Jellyfin takes its settings from Proton Drive once, before its first
 # start; an existing one does not wait for it.

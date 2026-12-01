@@ -342,13 +342,15 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-jellyfin", source)
         self.assertNotIn("/home/{username}/cloud/arch_setup/app/", source)
 
-    def test_jellyfin_exposes_watch_content_read_only(self) -> None:
+    def test_jellyfin_exposes_media_read_only(self) -> None:
         wrapper = (self.project_root / "app/Jellyfin.sh").read_text()
 
-        self.assertIn(
-            'media_path="/home/max/mnt/SATA_HDD_8000GB/watch#content"',
-            wrapper,
-        )
+        for content in ("watch#content", "listen#content"):
+            with self.subTest(content=content):
+                self.assertIn(
+                    f'  "/home/max/mnt/SATA_HDD_8000GB/{content}"\n', wrapper
+                )
+        self.assertIn('for media_path in "${media_paths[@]}"; do', wrapper)
         self.assertIn('if [ -d "$media_path" ]; then', wrapper)
         self.assertIn(
             'storage_binds+=(--mount "type=bind,src=$media_path,dst=$media_path,ro")',
