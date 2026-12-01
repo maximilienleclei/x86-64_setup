@@ -202,7 +202,7 @@ hand over a change that depends on those.
   NetworkManager dispatcher `90-headscale-return-route` sends replies to
   internet clients back through the router instead of Proton VPN. The Porkbun
   key is `secrets/porkbun_api.json`. Only the computers and the Pixel's
-  Tailscale profile (`phone`) are on the tailnet; the desktop is that
+  Headscale profile (20, node `phone`) are on the tailnet; the desktop is that
   profile's exit node (`90-tailscale-exit-node.conf`). The other phones,
   tablet and TV are on Proton VPN and reach the desktop's public ports. Devices: `sudo headscale nodes list`; add one with
   `sudo headscale auth register --auth-id … --user max`, then tag it
