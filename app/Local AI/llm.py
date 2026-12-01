@@ -30,7 +30,7 @@ MODEL_NAMES = {
     'desktop': {'UD_Q3_K_XL':'3.8_27b-q3kxl', 'UD_IQ3_XXS':'3.8_27b-iq3xxs', 'FLASH_NEXT':'flash-q2'},
     'legion': {'UD_Q2_K_XL':'3.8_27b-q2kxl', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'FLASH_IQ1':'flash-iq1'},
     'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'3.8_27b-q6'},
-    'deck': {'QWEN35_9B_MTP':'3.5_9b', 'QWEN35_4B_MTP':'3.5_4b', 'UD_IQ2_XS':'3.8_27b-iq2xs'},
+    'deck': {'QWEN35_9B_MTP':'3.5_9b', 'QWEN35_4B_MTP':'3.5_4b', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'UD_Q2_K_XL':'3.8_27b-q2kxl'},
     'macbook': {'QWEN35_4B':'3.5_4b'},
 }
 

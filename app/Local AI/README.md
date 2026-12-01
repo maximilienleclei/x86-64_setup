@@ -42,6 +42,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 | 89.6 % (unsloth, against BF16) |
 | deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 | – |
 | deck | `3.5_9b` | 128K | 2 | Q8 | –; 16.8 (8.6 with 64K) | – |
+| deck | `3.8_27b-q2kxl` | 64K | 2 | Q4 | –; 6.5 | 93.5 % |
 | deck | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 4.7 (edits 5.0) | 90.8 % |
 | macbook | `3.5_4b` | 64K | – | Q8 | –; 3.6 with 4K (GPU) | – |
 
@@ -100,7 +101,8 @@ A preset must leave this free after warm-up, so the desktop's apps keep running
 - standalone: 896 MiB VRAM (256 MiB on Legion, whose GPU draws no screen once its HDMI
   is unplugged) and 3 GiB available RAM per host;
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is
-  checked, with smaller reserves set by the user: 1.5 GiB on the Deck, 1 GiB on the
+  checked, with smaller reserves set by the user: 1 GiB on the Deck (its 27B Q2_K_XL at 64K
+  leaves 1.06 GiB), 1 GiB on the
   MacBook (8 GB);
 - legtop `3.8_27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;

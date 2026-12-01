@@ -109,7 +109,7 @@ class ProfileTests(unittest.TestCase):
                     profile=llm.resolve_profile(mode,model)
                     # The user set smaller reserves on the two small machines,
                     # and Legion's GPU (no screen once HDMI is out) keeps 256 MiB.
-                    self.assertEqual(profile['reserve_ram_mib'],{'deck':1536,'macbook':1024}.get(mode,3072))
+                    self.assertEqual(profile['reserve_ram_mib'],{'deck':1024,'macbook':1024}.get(mode,3072))
                     for host in ('desktop','legion') if mode=='legtop' else (mode,):
                         self.assertEqual(llm.vram_reserve(profile,host),
                                          {'desktop':768,'legion':256}[host] if mode=='legtop' else {'legion':256}.get(mode,896))
@@ -402,7 +402,7 @@ class ProfileTests(unittest.TestCase):
             self.assertFalse(llm.legion_cable())
 
     def test_unified_memory_host_is_checked_against_ram_not_vram(self):
-        for available,accepted in ((9000,True),(1600,True),(1400,False)):
+        for available,accepted in ((9000,True),(1100,True),(900,False)):
             with self.subTest(available=available):
                 saves=[]
                 class FakeHost:

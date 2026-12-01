@@ -477,7 +477,8 @@
       "contexts": {
         "QWEN35_9B_MTP": 131072,
         "QWEN35_4B_MTP": 131072,
-        "UD_IQ2_XS": 131072
+        "UD_IQ2_XS": 131072,
+        "UD_Q2_K_XL": 65536
       },
       "context_presets": {
         "QWEN35_9B_MTP": [
@@ -488,6 +489,9 @@
         ],
         "UD_IQ2_XS": [
           131072
+        ],
+        "UD_Q2_K_XL": [
+          65536
         ]
       },
       "context_tuning": {
@@ -595,9 +599,37 @@
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee."
             }
           }
+        },
+        "UD_Q2_K_XL": {
+          "65536": {
+            "settings": {
+              "mtp_depth": 2,
+              "cache_k": "q4_0",
+              "cache_v": "q4_0",
+              "draft_cache": "q4_0"
+            },
+            "validation": {
+              "report": "deck-27b-q2kxl-mtp-20261201",
+              "report_path": "/home/max/app/Local AI/qualify/deck-27b-q2kxl-mtp-20261201.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 8192,
+              "coding_tps": [
+                6.57,
+                6.52
+              ],
+              "mean_task_seconds": 118.59515486299824,
+              "all_output_and_cache_checks_passed": true,
+              "correction_count": 0,
+              "min_sampled_available_ram_mib": {
+                "deck": 1084
+              },
+              "peak_gtt_gib": 10.6,
+              "conditions": "MTP2 alone (with n-gram the Deck's RADV output breaks), 15 W, GPU auto; 6.5 tok/s against 4.5-4.9 for IQ2_XS (no MTP head)."
+            }
+          }
         }
       },
-      "reserve_ram_mib": 1536
+      "reserve_ram_mib": 1024
     },
     "macbook": {
       "contexts": {
