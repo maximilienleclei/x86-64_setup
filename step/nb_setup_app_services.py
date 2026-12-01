@@ -437,6 +437,17 @@ def setup_clipboard_sync(username: str) -> None:
         logger.warning("%s.crt/.key missing: Clipboard Sync's hub won't start", CLIPBOARD_SYNC_TLS)
 
 
+def setup_pi_remote() -> None:
+    """Pi Remote's hub (app/Pi/remote.py, installed with Pi's files): Pi
+    sessions on the desktop, started and used from the phone's Pi Remote app
+    (AArch64_setup). It uses Clipboard Sync's certificates, so it needs
+    setup_clipboard_sync()'s files.
+    """
+    unit = "x86-64-setup-pi-remote.service"
+    copy_project_file("app/Pi/remote.service", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
 CLIPBOARD_SYNC_DEVICES = PROJECT_ROOT / "secrets/clipboard_sync_devices"
 
 

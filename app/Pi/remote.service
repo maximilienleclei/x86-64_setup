@@ -1,0 +1,14 @@
+[Unit]
+Description=Pi Remote's hub: Pi sessions on this desktop, used from the phone
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/x86-64-setup-pi/remote.py
+Environment=PATH=/usr/local/bin:/usr/bin
+Restart=always
+RestartSec=5
+# No sandbox here: it starts Pi, which sandboxes itself (bwrap, pi.py).
+
+[Install]
+WantedBy=graphical-session.target

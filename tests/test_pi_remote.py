@@ -1,0 +1,185 @@
+import importlib
+import importlib.util
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from util.shell import PROJECT_ROOT
+from util.testing import fake_build
+
+services = importlib.import_module("step.nb_setup_app_services")
+
+spec = importlib.util.spec_from_file_location("pi_remote", PROJECT_ROOT / "app/Pi/remote.py")
+remote = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(remote)
+
+FAKE_PI = PROJECT_ROOT / "tests/fixtures/fake_pi_rpc.py"
+
+
+class InstallTests(unittest.TestCase):
+    def test_hub_runs_in_the_desktop_session(self) -> None:
+        with fake_build() as build:
+            services.setup_pi_remote()
+            unit = "x86-64-setup-pi-remote.service"
+            text = build.read(f"/etc/systemd/user/{unit}")
+            self.assertIn("/usr/local/lib/x86-64-setup-pi/remote.py", text)
+            self.assertTrue(build.path(f"/etc/systemd/user/graphical-session.target.wants/{unit}").is_symlink())
+
+
+class BlockTests(unittest.TestCase):
+    def test_an_answer_with_thinking_and_a_tool_call(self) -> None:
+        message = {"role": "assistant", "stopReason": "toolUse", "content": [
+            {"type": "thinking", "thinking": " Hmm "},
+            {"type": "text", "text": "Listing"},
+            {"type": "toolCall", "name": "bash", "arguments": {"command": "ls -la"}},
+            {"type": "toolCall", "name": "edit", "arguments": {"path": "a", "old": "x", "new": "y"}},
+        ]}
+        blocks = remote.message_blocks(message)
+        self.assertEqual([b["kind"] for b in blocks], ["thinking", "assistant", "tool_call", "tool_call"])
+        self.assertEqual(blocks[0]["text"], "Hmm")
+        self.assertEqual((blocks[2]["title"], blocks[2]["text"]), ("bash", "ls -la"))
+        self.assertEqual(json.loads(blocks[3]["text"]), {"path": "a", "old": "x", "new": "y"})
+
+    def test_failures_show(self) -> None:
+        failed = remote.message_blocks({"role": "assistant", "content": [], "stopReason": "error", "errorMessage": "boom"})
+        self.assertEqual(failed, [remote.block("error", "boom", error=True)])
+        result = remote.message_blocks({"role": "toolResult", "toolName": "bash", "isError": True,
+                                        "content": [{"type": "text", "text": "no such file"}]})
+        self.assertEqual(result, [remote.block("tool_result", "no such file", "bash", error=True)])
+
+    def test_long_output_is_cut(self) -> None:
+        text = remote.block("tool_result", "x" * (remote.MAX_TEXT + 5))["text"]
+        self.assertTrue(text.endswith("(5 more characters)"))
+
+    def test_the_system_prompt_is_not_shown(self) -> None:
+        self.assertEqual(remote.message_blocks({"role": "system", "content": "You are Pi"}), [])
+
+
+class AccessTests(unittest.TestCase):
+    def test_only_listed_devices(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            devices = Path(directory) / "remote-devices"
+            self.assertFalse(remote.device_allowed("phone-19", devices))
+            devices.write_text("# Pi Remote\nphone-19\n")
+            self.assertTrue(remote.device_allowed("phone-19", devices))
+            self.assertFalse(remote.device_allowed("phone-20", devices))
+            self.assertFalse(remote.device_allowed(None, devices))
+
+
+class FolderTests(unittest.TestCase):
+    def test_recent_session_folders_first_then_projects(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            projects, sessions = root / "produce", root / "sessions"
+            for name in ("b_project", "a_project", "[Archived]", ".hidden"):
+                (projects / name).mkdir(parents=True)
+            sessions.mkdir()
+            for index, cwd in enumerate((str(projects / "b_project"), "/tmp", str(root / "gone"))):
+                file = sessions / f"{index}.jsonl"
+                file.write_text(json.dumps({"type": "session", "cwd": cwd}) + "\n")
+                os.utime(file, (1000 + index, 1000 + index))
+            names = [f["name"] for f in remote.folders(projects, sessions)]
+            self.assertEqual(names, ["b_project", "a_project"])
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.log = Path(self.directory.name) / "log"
+        patcher = patch.dict(os.environ, {"FAKE_PI_LOG": str(self.log)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = patch.object(remote, "PI", str(FAKE_PI))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.session = remote.Session(self.directory.name, "small-preset")
+        self.addCleanup(self.directory.cleanup)
+        self.addCleanup(self.session.close)
+        self.version = 0
+        self.have = 0
+        self.blocks: list[dict] = []
+
+    def sent(self) -> list[dict]:
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def until(self, done, timeout: float = 5.0) -> dict:
+        """Poll like the app until done(state); return that state."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            state = self.session.wait(self.have, self.version, 1.0)
+            if state is None:
+                continue
+            self.version = state["version"]
+            self.blocks += state["blocks"]
+            self.have = state["total"]
+            if done(state):
+                return state
+        self.fail("timed out")
+
+    def test_starts_pi_on_the_preset_without_web_tools(self) -> None:
+        self.session.prompt("hello")
+        self.until(lambda s: not s["busy"] and self.have >= 2)
+        argv = self.sent()[0]["argv"]
+        self.assertEqual(argv[:4], ["--workspace", self.directory.name, "--model", "small-preset"])
+        self.assertEqual(argv[4:6], ["--mode", "rpc"])
+        self.assertIn("web_search,web_fetch", argv)
+
+    def test_a_status_while_the_model_loads(self) -> None:
+        with self.session.lock:
+            self.session.busy = True
+            self.session.blocks.append(remote.block("user", "hi"))
+            self.assertIn("waiting for small-preset", self.session.status())
+            self.session.statuses["llm"] = "loading small-preset: 40%"
+            self.assertEqual(self.session.status(), "loading small-preset: 40%")
+
+    def test_a_prompt_and_its_answer(self) -> None:
+        self.assertTrue(self.session.prompt("list the files"))
+        state = self.until(lambda s: not s["busy"] and self.have >= 6)
+        self.assertEqual(
+            [(b["kind"], b["title"], b["text"]) for b in self.blocks],
+            [("user", None, "list the files"), ("thinking", None, "Hmm"), ("assistant", None, "Listing"),
+             ("tool_call", "bash", "ls"), ("tool_result", "bash", "a.txt"), ("assistant", None, "One file.")],
+        )
+        self.assertEqual(state["partial"], [])
+        self.assertIsNone(state["status"])
+        prompt = self.sent()[-1]
+        self.assertEqual((prompt["message"], prompt["streamingBehavior"]), ("list the files", "steer"))
+        self.assertEqual(self.session.summary()["title"], "list the files")
+
+    def test_a_streaming_answer_shows_and_can_be_stopped(self) -> None:
+        self.session.prompt("slow")
+        state = self.until(lambda s: s["partial"])
+        self.assertTrue(state["busy"])
+        self.assertEqual([(b["kind"], b["text"]) for b in state["partial"]], [("thinking", "Hmm"), ("assistant", "Listing")])
+        self.session.abort()
+        state = self.until(lambda s: not s["busy"])
+        self.assertEqual(state["partial"], [])
+        self.assertEqual(self.blocks[-1], remote.block("info", "Stopped."))
+
+    def test_a_refused_prompt_shows_why(self) -> None:
+        self.session.prompt("fail")
+        self.until(lambda s: self.blocks and self.blocks[-1]["kind"] == "error")
+        self.assertEqual(self.blocks[-1]["text"], "no model")
+
+    def test_a_dialog_is_declined_not_left_waiting(self) -> None:
+        self.session.prompt("ask")
+        self.until(lambda s: any(b["text"] == "answered: true" for b in self.blocks))
+
+    def test_closing_ends_the_session(self) -> None:
+        self.session.close()
+        state = self.until(lambda s: s["ended"])
+        self.assertEqual(self.blocks[-1], remote.block("info", "Session ended."))
+        self.assertTrue(state["ended"])
+        self.assertFalse(self.session.prompt("too late"))
+
+    def test_an_unused_session_counts_as_idle(self) -> None:
+        self.assertFalse(self.session.idle(time.monotonic()))
+        self.assertTrue(self.session.idle(time.monotonic() + remote.IDLE_S + 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -60,6 +60,7 @@ def n_setup_apps(
         services.setup_headscale()
         services.setup_jellyfin_proxy()
         services.setup_clipboard_sync(username)
+        services.setup_pi_remote()
         services.setup_media_ranking_export()
     else:
         services.setup_clipboard_sync_client(username, hostname)

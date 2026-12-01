@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""Pi Remote's hub: Pi sessions on this desktop, started and used from the phone.
+
+The phone side is the Pi Remote app (AArch64_setup, `Pi Remote/`). Nothing is
+typed on the desktop: the phone picks a project folder and a local preset,
+this hub starts `pi --mode rpc` there (the same `pi` launcher, sandbox and
+gateway as in a terminal) and relays the conversation.
+
+- Local presets only: the phone can't pick a Claude model, and the hub never
+  switches a session to one. The web tools are left out of these sessions
+  (their approval dialogs would wait on the desktop's screen).
+- The preset loads with the first message, as in a terminal (the gateway
+  loads whatever preset a request names); the status says so meanwhile.
+- The phone long-polls a session (GET /sessions/<id>?have=N&version=V): it gets
+  the finished blocks from N on and the blocks of the answer still streaming.
+  A block is what the app shows: a user message, an answer, thinking, a tool
+  call or result, an error, a note.
+- A session nobody used for IDLE_S is closed: its model stops when no other
+  Pi session uses it (pi.py), and its history stays saved like any Pi session.
+
+Reached the way Clipboard Sync's hub is (the router forwards port 1766), and
+behind the same certificates: HTTPS with the hub's certificate, which the app
+pins, and a client certificate from Clipboard Sync's authority
+(config/clipboard_sync/clipboard_sync_device_cert.sh), accepted only while its
+name is listed in ~/app/Pi/remote-devices. A device there can run anything Pi
+can, so that list is separate from Clipboard Sync's and empty by default.
+"""
+
+import json
+import os
+import re
+import secrets
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+TLS_CERT = "/etc/x86-64-setup/clipboard_sync_tls.crt"
+TLS_KEY = "/etc/x86-64-setup/clipboard_sync_tls.key"
+CA_CERT = "/etc/x86-64-setup/clipboard_sync_ca.crt"
+DEVICES = Path("/home/max/app/Pi/remote-devices")
+ADDRESS = ("0.0.0.0", 1766)
+PI = os.environ.get("PI_REMOTE_PI", "/usr/local/bin/pi")
+LLM = os.environ.get("PI_LLM", "/usr/local/lib/x86-64-setup-llm/llm.py")
+SESSIONS_DIR = Path("/home/max/app/Pi/home/.pi-sessions")
+PROJECTS = Path("/home/max/cloud/Proton Drive/produce")
+# Folders a Pi session ran in that aren't projects to offer.
+NOT_PROJECTS = ("/workspace", "/tmp")
+WAIT_S = 50.0
+IDLE_S = 30 * 60
+# An ended session stays listed this long (its last error is readable).
+ENDED_S = 60 * 60
+MAX_TEXT = 20_000
+MAX_FOLDERS = 30
+
+
+def device_allowed(name: str | None, path: Path = DEVICES) -> bool:
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return False
+    return name is not None and name in {line.strip() for line in lines if not line.startswith("#")}
+
+
+def certificate_name(certificate: dict | None) -> str | None:
+    for rdn in (certificate or {}).get("subject", ()):
+        for key, value in rdn:
+            if key == "commonName":
+                return value
+    return None
+
+
+def clip(text: str) -> str:
+    return text if len(text) <= MAX_TEXT else text[:MAX_TEXT] + f"\n… ({len(text) - MAX_TEXT} more characters)"
+
+
+def block(kind: str, text: str, title: str | None = None, error: bool = False) -> dict:
+    return {"kind": kind, "text": clip(text), "title": title, "error": error}
+
+
+def content_text(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    parts = []
+    for part in content if isinstance(content, list) else []:
+        if part.get("type") == "text":
+            parts.append(part.get("text", ""))
+        elif part.get("type") == "image":
+            parts.append("[image]")
+    return "\n".join(parts)
+
+
+def arguments_text(arguments: object) -> str:
+    """A tool call's arguments as the phone shows them: a lone command or
+    path as itself, anything else as indented JSON."""
+    if isinstance(arguments, dict) and len(arguments) == 1:
+        (value,) = arguments.values()
+        if isinstance(value, str):
+            return value
+    if isinstance(arguments, str):
+        return arguments
+    return json.dumps(arguments, indent=1, ensure_ascii=False)
+
+
+def content_blocks(content: list) -> list[dict]:
+    """An assistant message's content (finished or streaming) as blocks."""
+    blocks = []
+    for part in content:
+        if part is None:
+            continue
+        kind = part.get("type")
+        if kind == "text" and part.get("text", "").strip():
+            blocks.append(block("assistant", part["text"].strip()))
+        elif kind == "thinking" and part.get("thinking", "").strip():
+            blocks.append(block("thinking", part["thinking"].strip()))
+        elif kind == "toolCall":
+            blocks.append(block("tool_call", arguments_text(part.get("arguments", "")), part.get("name")))
+    return blocks
+
+
+def message_blocks(message: dict) -> list[dict]:
+    """A finished Pi message as blocks; messages the phone needn't see give none."""
+    role = message.get("role")
+    if role == "user":
+        return [block("user", content_text(message.get("content")))]
+    if role == "assistant":
+        blocks = content_blocks(message.get("content") or [])
+        if message.get("stopReason") == "aborted":
+            blocks.append(block("info", "Stopped."))
+        elif message.get("stopReason") == "error":
+            blocks.append(block("error", message.get("errorMessage") or "The model failed.", error=True))
+        return blocks
+    if role == "toolResult":
+        error = bool(message.get("isError"))
+        return [block("tool_result", content_text(message.get("content")), message.get("toolName"), error)]
+    if role == "bashExecution":
+        return [block("tool_result", message.get("output", ""), message.get("command"))]
+    if role == "custom" and message.get("display"):
+        return [block("info", content_text(message.get("content")))]
+    if role == "compactionSummary":
+        return [block("info", "Earlier conversation summarised.")]
+    return []
+
+
+class Session:
+    """One `pi --mode rpc` process and what the phone sees of it."""
+
+    def __init__(self, folder: str, preset: str) -> None:
+        self.id = secrets.token_hex(4)
+        self.folder = folder
+        self.preset = preset
+        self.started = time.time()
+        self.used = time.monotonic()
+        self.title = ""
+        self.lock = threading.Condition()
+        self.version = 1
+        self.blocks: list[dict] = []
+        self.partial: list[dict | None] = []
+        self.busy = False
+        self.ended = False
+        self.ended_at = 0.0
+        self.statuses: dict[str, str] = {}
+        self.tool: str | None = None
+        self.stderr: list[str] = []
+        self.process = subprocess.Popen(
+            [PI, "--workspace", folder, "--model", preset, "--mode", "rpc",
+                        "--exclude-tools", "web_search,web_fetch"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=folder, start_new_session=True,
+        )
+        self.write_lock = threading.Lock()
+        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._read_errors, daemon=True).start()
+
+    # --- to Pi -----------------------------------------------------------
+
+    def send(self, command: dict) -> bool:
+        try:
+            with self.write_lock:
+                self.process.stdin.write(json.dumps(command).encode() + b"\n")
+                self.process.stdin.flush()
+            return True
+        except (OSError, ValueError):
+            return False
+
+    def prompt(self, text: str) -> bool:
+        with self.lock:
+            self.used = time.monotonic()
+            if not self.title:
+                self.title = " ".join(text.split())[:80]
+        # Steered in if Pi is busy: delivered after the tool calls under way.
+        return self.send({"type": "prompt", "message": text, "streamingBehavior": "steer"})
+
+    def abort(self) -> None:
+        self.send({"type": "abort"})
+
+    def close(self) -> None:
+        """Closing stdin asks Pi to end; pi.py then stops the model if no
+        other session uses it."""
+        try:
+            self.process.stdin.close()
+        except OSError:
+            pass
+
+    # --- from Pi ---------------------------------------------------------
+
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue  # pi.py's own messages ("Stopping the local model...")
+            if isinstance(record, dict):
+                with self.lock:
+                    self.handle(record)
+        code = self.process.wait()
+        with self.lock:
+            if code:
+                detail = "\n".join(self.stderr[-15:]).strip()
+                self.blocks.append(block("error", f"Pi ended (exit code {code}).\n{detail}".strip(), error=True))
+            else:
+                self.blocks.append(block("info", "Session ended."))
+            self.ended, self.busy, self.partial = True, False, []
+            self.ended_at = time.monotonic()
+            self.changed()
+
+    def _read_errors(self) -> None:
+        for line in self.process.stderr:
+            with self.lock:
+                self.stderr = [*self.stderr[-49:], line.decode(errors="replace").rstrip()]
+
+    def changed(self) -> None:
+        """Called with the lock held after any change the phone should see."""
+        self.version += 1
+        self.lock.notify_all()
+
+    def handle(self, record: dict) -> None:
+        """One RPC record; called with the lock held."""
+        kind = record.get("type")
+        if kind == "agent_start":
+            self.busy = True
+        elif kind == "agent_settled":
+            self.busy, self.tool = False, None
+            self.used = time.monotonic()
+        elif kind == "message_start" and (record.get("message") or {}).get("role") == "assistant":
+            self.partial = []
+        elif kind == "message_update":
+            self.update_partial(record.get("assistantMessageEvent") or {})
+        elif kind == "message_end":
+            self.partial = []
+            self.blocks.extend(message_blocks(record.get("message") or {}))
+        elif kind == "tool_execution_start":
+            self.tool = record.get("toolName")
+        elif kind == "tool_execution_end":
+            self.tool = None
+        elif kind == "auto_retry_start":
+            self.statuses["retry"] = f"retrying ({record.get('errorMessage', '')})"
+        elif kind == "auto_retry_end":
+            self.statuses.pop("retry", None)
+        elif kind == "compaction_start":
+            self.statuses["compaction"] = "summarising the conversation…"
+        elif kind == "compaction_end":
+            self.statuses.pop("compaction", None)
+        elif kind == "extension_ui_request":
+            self.extension_ui(record)
+        elif kind == "response" and record.get("success") is False:
+            self.blocks.append(block("error", str(record.get("error") or "Pi refused the request."), error=True))
+        else:
+            return
+        self.changed()
+
+    def update_partial(self, event: dict) -> None:
+        kind = event.get("type", "")
+        index = event.get("contentIndex")
+        if not isinstance(index, int):
+            return
+        while len(self.partial) <= index:
+            self.partial.append(None)
+        part = self.partial[index]
+        if kind == "text_start":
+            self.partial[index] = {"type": "text", "text": ""}
+        elif kind == "thinking_start":
+            self.partial[index] = {"type": "thinking", "thinking": ""}
+        elif kind == "toolcall_start":
+            self.partial[index] = {"type": "toolCall", "name": event.get("toolName"), "arguments": ""}
+        elif kind == "text_delta" and part:
+            part["text"] += event.get("delta", "")
+        elif kind == "thinking_delta" and part:
+            part["thinking"] += event.get("delta", "")
+        elif kind == "toolcall_delta" and part:
+            part["arguments"] += event.get("delta", "")
+        elif kind == "text_end":
+            self.partial[index] = {"type": "text", "text": event.get("content", "")}
+        elif kind == "thinking_end":
+            self.partial[index] = {"type": "thinking", "thinking": event.get("content", "")}
+        elif kind == "toolcall_end":
+            call = event.get("toolCall") or {}
+            self.partial[index] = {"type": "toolCall", "name": call.get("name"), "arguments": call.get("arguments")}
+
+    def extension_ui(self, record: dict) -> None:
+        method = record.get("method")
+        if method == "setStatus":
+            key = str(record.get("statusKey"))
+            if record.get("statusText"):
+                self.statuses[key] = str(record["statusText"])
+            else:
+                self.statuses.pop(key, None)
+        elif method == "notify":
+            error = record.get("notifyType") == "error"
+            self.blocks.append(block("error" if error else "info", str(record.get("message", "")), error=error))
+        elif method in ("select", "confirm", "input", "editor"):
+            # No one at the desktop to answer: decline, so Pi doesn't hang.
+            self.send({"type": "extension_ui_response", "id": record.get("id"), "cancelled": True})
+
+    # --- to the phone ----------------------------------------------------
+
+    def status(self) -> str | None:
+        if self.statuses:
+            return "; ".join(self.statuses.values())
+        if self.busy and self.tool:
+            return f"running {self.tool}…"
+        if self.busy and not self.partial and self.blocks and self.blocks[-1]["kind"] == "user":
+            return f"waiting for {self.preset} (loading it takes a few minutes if it isn't running)…"
+        return None
+
+    def summary(self) -> dict:
+        with self.lock:
+            return {
+                "id": self.id, "folder": self.folder, "name": Path(self.folder).name,
+                "preset": self.preset, "busy": self.busy, "ended": self.ended,
+                "started": int(self.started), "title": self.title,
+            }
+
+    def wait(self, have: int, version: int, timeout: float) -> dict | None:
+        """The session's state once its version differs from `version`, or
+        None after `timeout`."""
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            while self.version == version:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return None
+                self.lock.wait(left)
+            return {
+                "version": self.version, "busy": self.busy, "ended": self.ended,
+                "status": self.status(), "total": len(self.blocks),
+                "blocks": self.blocks[have:] if 0 <= have <= len(self.blocks) else [],
+                "partial": content_blocks(self.partial),
+            }
+
+    def idle(self, now: float) -> bool:
+        with self.lock:
+            return not self.ended and not self.busy and now - self.used > IDLE_S
+
+
+class Hub:
+    def __init__(self) -> None:
+        self.sessions: dict[str, Session] = {}
+        self.lock = threading.Lock()
+
+    def start(self, folder: str, preset: str) -> Session:
+        session = Session(folder, preset)
+        with self.lock:
+            self.sessions[session.id] = session
+        return session
+
+    def get(self, session_id: str) -> Session | None:
+        with self.lock:
+            return self.sessions.get(session_id)
+
+    def remove(self, session_id: str) -> None:
+        with self.lock:
+            session = self.sessions.pop(session_id, None)
+        if session is not None:
+            session.close()
+
+    def listing(self) -> list[dict]:
+        with self.lock:
+            sessions = list(self.sessions.values())
+        return sorted((s.summary() for s in sessions), key=lambda s: -s["started"])
+
+    def tidy(self) -> None:
+        """Close idle sessions; forget long-ended ones."""
+        now = time.monotonic()
+        with self.lock:
+            sessions = list(self.sessions.values())
+        for session in sessions:
+            if session.idle(now):
+                session.close()
+            elif session.ended and now - session.ended_at > ENDED_S:
+                with self.lock:
+                    self.sessions.pop(session.id, None)
+
+    def tidy_forever(self) -> None:
+        while True:
+            time.sleep(60)
+            self.tidy()
+
+
+def presets() -> list[dict]:
+    """The local presets this desktop offers now (the list changes with the
+    cable to Legion)."""
+    result = subprocess.run([sys.executable, LLM, "profiles", "--json"],
+                            capture_output=True, text=True, timeout=60, check=False)
+    if result.returncode:
+        raise RuntimeError("cannot list the local presets: " + (result.stderr or result.stdout)[-300:])
+    offered = []
+    for preset in json.loads(result.stdout):
+        speed = f" | ~{preset['tps']:.0f} tok/s" if preset.get("tps") else ""
+        label = f"{preset['name']} | {preset['context'] // 1024}K{speed}"
+        offered.append({"name": preset["name"], "label": label})
+    return offered
+
+
+def folders(projects: Path = PROJECTS, sessions: Path = SESSIONS_DIR) -> list[dict]:
+    """Where a session may start: the folders of recent Pi sessions first,
+    then the projects."""
+    recent = []
+    try:
+        files = sorted(sessions.glob("*.jsonl"), key=lambda f: -f.stat().st_mtime)
+    except OSError:
+        files = []
+    for file in files[:200]:
+        try:
+            with open(file) as stream:
+                cwd = json.loads(stream.readline()).get("cwd")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(cwd, str) and cwd not in recent and cwd not in NOT_PROJECTS and Path(cwd).is_dir():
+            recent.append(cwd)
+    try:
+        project_dirs = sorted(
+            (str(p) for p in projects.iterdir() if p.is_dir() and not p.name.startswith((".", "["))),
+            key=str.lower,
+        )
+    except OSError:
+        project_dirs = []
+    paths = recent + [p for p in project_dirs if p not in recent]
+    return [{"path": p, "name": Path(p).name} for p in paths[:MAX_FOLDERS]]
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: object, client_address: tuple) -> None:
+        error = sys.exc_info()[1]
+        print(f"{client_address[0]}: {type(error).__name__}: {error}", flush=True)
+
+
+class Handler(BaseHTTPRequestHandler):
+    hub: Hub
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 (http.server's name)
+        pass  # one line per long poll would flood the journal
+
+    def allowed(self) -> bool:
+        name = certificate_name(self.connection.getpeercert())
+        if device_allowed(name):
+            return True
+        print(f"refused: {name}", flush=True)
+        self.reply(403, "This device is not in ~/app/Pi/remote-devices.")
+        return False
+
+    def reply(self, code: int, body: object = None) -> None:
+        data = b"" if body is None else (body if isinstance(body, str) else json.dumps(body)).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/plain; charset=utf-8" if isinstance(body, str) else "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            data = json.loads(self.rfile.read(min(length, 1 << 20)) or b"{}")
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def session(self, session_id: str) -> Session | None:
+        session = self.hub.get(session_id)
+        if session is None:
+            self.reply(404, "No such session (the desktop's hub may have restarted).")
+        return session
+
+    def do_GET(self) -> None:  # noqa: N802 (http.server's naming)
+        if not self.allowed():
+            return
+        url = urllib.parse.urlparse(self.path)
+        if url.path == "/setup":
+            try:
+                self.reply(200, {"folders": folders(), "presets": presets()})
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                self.reply(503, str(error))
+        elif url.path == "/sessions":
+            self.reply(200, {"sessions": self.hub.listing()})
+        elif match := re.fullmatch(r"/sessions/(\w+)", url.path):
+            session = self.session(match.group(1))
+            if session is None:
+                return
+            query = urllib.parse.parse_qs(url.query)
+            try:
+                have = int(query.get("have", ["0"])[0])
+                version = int(query.get("version", ["0"])[0])
+            except ValueError:
+                self.reply(400, "have and version are numbers")
+                return
+            state = session.wait(have, version, WAIT_S)
+            self.reply(204) if state is None else self.reply(200, state)
+        else:
+            self.reply(404, "Not found.")
+
+    def do_POST(self) -> None:  # noqa: N802 (http.server's naming)
+        if not self.allowed():
+            return
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/sessions":
+            data = self.body()
+            try:
+                offered_folders = {f["path"] for f in folders()}
+                offered_presets = {p["name"] for p in presets()}
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+                self.reply(503, str(error))
+                return
+            if data.get("folder") not in offered_folders:
+                self.reply(400, "Pick one of the offered folders.")
+            elif data.get("preset") not in offered_presets:
+                self.reply(400, "Pick one of the offered presets (the list changes with the cable to Legion).")
+            else:
+                try:
+                    session = self.hub.start(data["folder"], data["preset"])
+                except OSError as error:
+                    self.reply(503, f"Pi did not start: {error}")
+                    return
+                self.reply(200, {"id": session.id})
+        elif match := re.fullmatch(r"/sessions/(\w+)/(prompt|abort)", path):
+            session = self.session(match.group(1))
+            if session is None:
+                return
+            if match.group(2) == "abort":
+                session.abort()
+                self.reply(204)
+                return
+            text = self.body().get("text")
+            if not isinstance(text, str) or not text.strip():
+                self.reply(400, "Write something first.")
+            elif session.ended or not session.prompt(text):
+                self.reply(400, "This session has ended.")
+            else:
+                self.reply(204)
+        else:
+            self.reply(404, "Not found.")
+
+    def do_DELETE(self) -> None:  # noqa: N802 (http.server's naming)
+        if not self.allowed():
+            return
+        match = re.fullmatch(r"/sessions/(\w+)", urllib.parse.urlparse(self.path).path)
+        if match is None:
+            self.reply(404, "Not found.")
+            return
+        self.hub.remove(match.group(1))
+        self.reply(204)
+
+
+def main() -> None:
+    hub = Hub()
+    Handler.hub = hub
+    server = Server(ADDRESS, Handler)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(TLS_CERT, TLS_KEY)
+    tls.load_verify_locations(CA_CERT)
+    tls.verify_mode = ssl.CERT_REQUIRED
+    # Handshakes in each request's thread, not in the accepting one.
+    server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    threading.Thread(target=hub.tidy_forever, daemon=True).start()
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

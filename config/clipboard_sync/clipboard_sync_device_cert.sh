@@ -6,7 +6,8 @@
 # checkout; the certificate authority is secrets/clipboard_sync_ca.*.
 # The device is added to the hub's list, ~/app/Clipboard Sync/devices (run it on
 # the desktop): the hub accepts the certificate only while its name is there
-# (deleting the line revokes it).
+# (deleting the line revokes it). DEVICES=<file> adds it to another list instead
+# (Pi Remote's: DEVICES=~/app/Pi/remote-devices).
 #   config/clipboard_sync/clipboard_sync_device_cert.sh phone-26
 set -euo pipefail
 name=${1:?device name (phone-<profile ID>, s9, legion...)}
@@ -22,7 +23,7 @@ if [ -n "${2:-}" ]; then
     openssl pkcs8 -topk8 -nocrypt -in "$work/key" -out "$2/$name.key"
     cp "$work/crt" "$2/$name.crt"
 fi
-devices="$HOME/app/Clipboard Sync/devices"
+devices=${DEVICES:-"$HOME/app/Clipboard Sync/devices"}
 mkdir -p "$(dirname "$devices")"
 grep -qx -- "$name" "$devices" 2>/dev/null || echo "$name" >> "$devices"
 key=$(openssl pkcs8 -topk8 -nocrypt -in "$work/key" -outform DER | base64 -w0)

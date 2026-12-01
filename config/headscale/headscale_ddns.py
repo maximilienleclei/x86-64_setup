@@ -3,7 +3,8 @@
 
 Run every 5 minutes by x86-64-setup-headscale-ddns.timer (desktop only).
 First it asks the router over UPnP to forward ports 8443 (Headscale), 1765
-(Clipboard Sync's hub, x86-64-setup-clipboard-sync), 22000 (Syncthing, for the devices
+(Clipboard Sync's hub, x86-64-setup-clipboard-sync), 1766 (Pi Remote's hub,
+x86-64-setup-pi-remote), 22000 (Syncthing, for the devices
 on Proton VPN) and 8920 (Jellyfin's proxy, x86-64-setup-jellyfin-proxy) to
 this machine (the router forgets
 them after a restart, and refuses UPnP for port 443). Then it
@@ -28,7 +29,7 @@ SUBDOMAINS = ("headscale.maximilien", "jellyfin.maximilien")
 TTL = "600"
 API = "https://api.porkbun.com/api/json/v3"
 VPN_PREFIXES = ("proton", "pvpn", "tailscale", "wg")
-PORTS = {"8443": "headscale", "1765": "clipboard_sync", "22000": "syncthing", "8920": "jellyfin"}
+PORTS = {"8443": "headscale", "1765": "clipboard_sync", "1766": "pi_remote", "22000": "syncthing", "8920": "jellyfin"}
 
 
 def router_interface() -> str:

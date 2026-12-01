@@ -77,6 +77,24 @@ strong boundary against code that can read the user's private files.
 
 The two web tools retain their existing behavior: `web_search` sends an approved query through local SearXNG to search engines. `web_fetch` reads an approved public HTTPS URL; redirects need separate approval. The host shows the exact query or URL before sending it. Search providers and fetched websites see these requests. Approval is per request, and denial or timeout blocks it. Approved query/URL strings can contain anything the user permits; review them before approving.
 
+## Pi Remote: sessions from the phone
+
+The Pi Remote app on the phone (AArch64_setup, `Pi Remote/`) starts and uses Pi sessions on the desktop
+with nothing typed there: pick a folder (recent Pi folders, then the projects in `~/cloud/Proton Drive/produce`)
+and a local preset, then chat. The desktop's hub, `remote.py` (user service `x86-64-setup-pi-remote`,
+desktop only), runs `pi --mode rpc` through the same launcher, sandbox and gateway as a terminal session and
+relays the conversation; its docstring has the protocol.
+
+- Local presets only, and no web tools in these sessions (their approval dialogs would wait on the desktop).
+- The preset loads with the first message, as in a terminal. A session unused for 30 minutes is closed; the model
+  then stops as usual when no other Pi session uses it. The history is saved like any Pi session's.
+- Reached like Clipboard Sync's hub: port 1766, forwarded by the router, with Clipboard Sync's certificates
+  (the hub's, pinned by the app, and a client certificate per device). A device is accepted only while its
+  name is in `/home/max/app/Pi/remote-devices`, a list of its own: such a device can run anything Pi can.
+  Issue one with `DEVICES=/home/max/app/Pi/remote-devices config/clipboard_sync/clipboard_sync_device_cert.sh <name>`;
+  delete its line to revoke it.
+- Logs: `journalctl --user -u x86-64-setup-pi-remote`.
+
 ## Local prefix caching
 
 The local gateway enables `cache_prompt` and requests streaming usage counters.

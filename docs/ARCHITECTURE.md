@@ -225,6 +225,11 @@ hand over a change that depends on those.
   line revokes it); the other computers run it as a
   client (`setup_clipboard_sync_client()`), with their certificate from
   `secrets/clipboard_sync_devices/<host>.*`. The module's docstring has the rest.
+- `app/Pi/remote.py` (desktop only): Pi Remote's hub, Pi sessions started and
+  used from the phone (AArch64_setup's `Pi Remote/`) through `pi --mode rpc`,
+  on port 1766 behind Clipboard Sync's certificates and its own device list,
+  `~/app/Pi/remote-devices` (`setup_pi_remote()` in step n). `app/Pi/README.md`
+  has the rest.
 - `config/jellyfin/` (desktop only): Jellyfin runs in rootless podman
   (`app/Jellyfin.sh`, user service `jellyfin.service`, port 8096) with no
   capability, `no-new-privileges` and the media mounted read-only (it keeps
