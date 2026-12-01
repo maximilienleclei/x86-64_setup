@@ -85,6 +85,9 @@ fi
 
 # WebGPU runs on Vulkan: the loader (libvulkan.so.1) finds the drivers
 # (libvulkan_*.so, bound above) through their manifests in icd.d.
+# The Vulkan feature flag stays off: under --ozone-platform=wayland its
+# compositing leaks dmabuf fds until the GPU process dies of EMFILE (in
+# minutes), so WebGPU gets no hardware adapter until Chromium supports it.
 vulkan_binds=()
 [ -d /usr/share/vulkan/icd.d ] && vulkan_binds+=(--ro-bind /usr/share/vulkan/icd.d /usr/share/vulkan/icd.d)
 
@@ -281,4 +284,4 @@ exec bwrap \
   --cap-drop ALL \
   --new-session \
   --die-with-parent \
-  -- /opt/brave-bin/brave --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-unsafe-webgpu --enable-features=WebUIDarkMode,Vulkan "$@"
+  -- /opt/brave-bin/brave --ozone-platform=wayland --password-store=basic --force-dark-mode --disable-quic --enable-unsafe-webgpu --enable-features=WebUIDarkMode "$@"
