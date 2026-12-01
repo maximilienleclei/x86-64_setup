@@ -34,6 +34,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import ssl
 import subprocess
 import sys
@@ -410,6 +411,21 @@ class Hub:
                 with self.lock:
                     self.sessions.pop(session.id, None)
 
+    def close_all(self, timeout: float) -> None:
+        """Ends every session the way closing it does, and waits for them:
+        the last one's pi.py then stops the model. Killed instead, they
+        would leave it running."""
+        with self.lock:
+            sessions = list(self.sessions.values())
+        for session in sessions:
+            session.close()
+        deadline = time.monotonic() + timeout
+        for session in sessions:
+            try:
+                session.process.wait(max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                session.process.kill()
+
     def tidy_forever(self) -> None:
         while True:
             time.sleep(60)
@@ -638,7 +654,11 @@ def main() -> None:
     # Handshakes in each request's thread, not in the accepting one.
     server.socket = tls.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     threading.Thread(target=hub.tidy_forever, daemon=True).start()
+    # Stopping the service: end the sessions first (remote.service's
+    # KillMode=mixed leaves them to this process).
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
     server.serve_forever()
+    hub.close_all(timeout=50)
 
 
 if __name__ == "__main__":

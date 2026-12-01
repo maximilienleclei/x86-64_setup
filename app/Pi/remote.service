@@ -8,6 +8,10 @@ ExecStart=/usr/bin/python3 /usr/local/lib/x86-64-setup-pi/remote.py
 Environment=PATH=/usr/local/bin:/usr/bin
 Restart=always
 RestartSec=5
+# SIGTERM to the hub only: it ends its Pi sessions, whose last one stops the
+# model (killed with it, they would leave the model running).
+KillMode=mixed
+TimeoutStopSec=60
 # No sandbox here: it starts Pi, which sandboxes itself (bwrap, pi.py).
 
 [Install]

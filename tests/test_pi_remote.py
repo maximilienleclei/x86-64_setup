@@ -205,6 +205,14 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(state["ended"])
         self.assertFalse(self.session.prompt("too late"))
 
+    def test_stopping_the_hub_ends_its_sessions(self) -> None:
+        hub = remote.Hub()
+        with patch.object(remote, "Session", lambda folder, preset: self.session):
+            hub.start(self.directory.name, "small-preset")
+        hub.close_all(timeout=5)
+        self.assertIsNotNone(self.session.process.poll())
+        self.until(lambda s: s["ended"])
+
     def test_an_unused_session_counts_as_idle(self) -> None:
         self.assertFalse(self.session.idle(time.monotonic()))
         self.assertTrue(self.session.idle(time.monotonic() + remote.IDLE_S + 1))
