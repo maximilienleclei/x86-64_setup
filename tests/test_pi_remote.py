@@ -103,6 +103,18 @@ class FolderTests(unittest.TestCase):
                 remote.browse(str(root / "file"))
 
 
+class PresetTests(unittest.TestCase):
+    def test_claude_models_follow_the_local_presets(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / "llm.py"
+            fake.write_text("import json; print(json.dumps([{'name': 'small-64k', 'context': 65536, 'tps': 50.4}]))\n")
+            with patch.object(remote, "LLM", str(fake)):
+                offered = remote.presets()
+        self.assertEqual(offered[0], {"name": "small-64k", "label": "small-64k | 64K | ~50 tok/s"})
+        self.assertEqual([p["name"] for p in offered[1:]], [name for name, _ in remote.CLAUDE])
+        self.assertTrue(all(p["label"].endswith("| Anthropic") for p in offered[1:]))
+
+
 class SavedTests(unittest.TestCase):
     def test_saved_conversations_newest_first_with_title_and_model(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

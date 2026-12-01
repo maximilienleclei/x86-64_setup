@@ -7,9 +7,10 @@ it browses them with GET /browse, recent ones offered first) and a local preset,
 this hub starts `pi --mode rpc` there (the same `pi` launcher, sandbox and
 gateway as in a terminal) and relays the conversation.
 
-- Local presets only: the phone can't pick a Claude model, and the hub never
-  switches a session to one. The web tools are left out of these sessions
-  (their approval dialogs would wait on the desktop's screen).
+- The local presets, then Claude (CLAUDE): a session started on a Claude model
+  goes to Anthropic through the gateway with no desktop approval (only a local
+  session switching to Claude is asked). The web tools are left out of these
+  sessions (their approval dialogs would wait on the desktop's screen).
 - The preset loads with the first message, as in a terminal (the gateway
   loads whatever preset a request names); the status says so meanwhile.
 - The phone long-polls a session (GET /sessions/<id>?have=N&version=V): it gets
@@ -66,6 +67,9 @@ IDLE_S = 15 * 60
 ENDED_S = 60 * 60
 MAX_TEXT = 20_000
 MAX_FOLDERS = 30
+# Claude models offered after the local presets (Pi's own model IDs).
+CLAUDE = (("claude-fable-5-2", "Claude Fable 5.2"), ("claude-opus-5-5", "Claude Opus 5.5"),
+          ("claude-sonnet-5-5", "Claude Sonnet 5.5"))
 
 
 def device_allowed(name: str | None, path: Path = DEVICES) -> bool:
@@ -347,6 +351,8 @@ class Session:
         if self.busy and self.tool:
             return f"running {self.tool}…"
         if self.busy and not self.partial and self.blocks and self.blocks[-1]["kind"] == "user":
+            if self.preset.startswith("claude-"):
+                return f"waiting for {self.preset}…"
             return f"waiting for {self.preset} (loading it takes a few minutes if it isn't running)…"
         return None
 
@@ -448,17 +454,18 @@ class Hub:
 
 def presets() -> list[dict]:
     """The local presets this desktop offers now (the list changes with the
-    cable to Legion)."""
+    cable to Legion), then the Claude models."""
     result = subprocess.run([sys.executable, LLM, "profiles", "--json"],
                             capture_output=True, text=True, timeout=60, check=False)
     if result.returncode:
         raise RuntimeError("cannot list the local presets: " + (result.stderr or result.stdout)[-300:])
+    claude = [{"name": name, "label": f"{label} | Anthropic"} for name, label in CLAUDE]
     offered = []
     for preset in json.loads(result.stdout):
         speed = f" | ~{preset['tps']:.0f} tok/s" if preset.get("tps") else ""
         label = f"{preset['name']} | {preset['context'] // 1024}K{speed}"
         offered.append({"name": preset["name"], "label": label})
-    return offered
+    return offered + claude
 
 
 def folders(projects: Path = PROJECTS, sessions: Path = SESSIONS_DIR) -> list[dict]:

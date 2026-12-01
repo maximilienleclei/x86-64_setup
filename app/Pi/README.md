@@ -85,7 +85,8 @@ and a local preset, then chat. The desktop's hub, `remote.py` (user service `x86
 desktop only), runs `pi --mode rpc` through the same launcher, sandbox and gateway as a terminal session and
 relays the conversation; its docstring has the protocol.
 
-- Local presets only, and no web tools in these sessions (their approval dialogs would wait on the desktop).
+- The local presets, then Claude Fable, Opus and Sonnet (a session started on Claude needs no desktop approval);
+  no web tools in these sessions (their approval dialogs would wait on the desktop).
 - The preset loads with the first message, as in a terminal. A session unused for 15 minutes is closed; the model
   then stops as usual when no other Pi session uses it. The history is saved like any Pi session's.
 - Listens on the tailnet address only (port 1766, as KRDP): nothing open to the internet or the home network,
