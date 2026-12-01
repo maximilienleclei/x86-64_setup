@@ -58,7 +58,7 @@ HOME = Path("/home/max")
 # Folders a Pi session ran in that aren't projects to offer.
 NOT_PROJECTS = ("/workspace", "/tmp")
 WAIT_S = 50.0
-IDLE_S = 30 * 60
+IDLE_S = 15 * 60
 # An ended session stays listed this long (its last error is readable).
 ENDED_S = 60 * 60
 MAX_TEXT = 20_000

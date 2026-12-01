@@ -86,7 +86,7 @@ desktop only), runs `pi --mode rpc` through the same launcher, sandbox and gatew
 relays the conversation; its docstring has the protocol.
 
 - Local presets only, and no web tools in these sessions (their approval dialogs would wait on the desktop).
-- The preset loads with the first message, as in a terminal. A session unused for 30 minutes is closed; the model
+- The preset loads with the first message, as in a terminal. A session unused for 15 minutes is closed; the model
   then stops as usual when no other Pi session uses it. The history is saved like any Pi session's.
 - Listens on the tailnet address only (port 1766, as KRDP): nothing open to the internet or the home network,
   so the phone uses it from its profile on the tailnet. Clipboard Sync's certificates on top (the hub's, pinned by the app, and a client certificate per device). A device is accepted only while its
