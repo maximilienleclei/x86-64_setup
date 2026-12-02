@@ -38,6 +38,11 @@ bun install --frozen-lockfile && bun ./scripts/build.ts
 This writes the standalone executable `release/proton_drive`. Run `proton_drive help` for the commands;
 `proton_drive daemon` runs the sync daemon (as the `proton_drive.service` user unit, once installed).
 
+The files are always in the sync folder: there is no virtual (FUSE) drive. A state database from a version that kept
+them in the virtual drive's store (`files/` beside the database) syncs as it is when that store is empty; when it holds
+anything, the daemon doesn't start and `proton_drive sync` refuses, both saying to move its contents into the sync
+folder first.
+
 ## Test
 
 ```bash

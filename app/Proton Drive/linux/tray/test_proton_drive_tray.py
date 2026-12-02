@@ -123,8 +123,8 @@ class SocketFolderTest(unittest.TestCase):
 class RequestTest(unittest.TestCase):
     def test_builds_a_closing_http_request_with_a_json_body(self):
         self.assertEqual(
-            tray.build_request("POST", "/vfs/mount", {}),
-            b"POST /vfs/mount HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAccept: application/json\r\n"
+            tray.build_request("POST", "/drive/move", {}),
+            b"POST /drive/move HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nAccept: application/json\r\n"
             b"Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
         )
         self.assertEqual(
@@ -147,15 +147,15 @@ class RequestTest(unittest.TestCase):
 
     def test_sends_over_the_socket_it_is_given_and_reads_to_the_end(self):
         fake = FakeSocket(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"ok\":true}")
-        self.assertEqual(tray.control_request("POST", "/vfs/mount", {}, timeout=3, connect=lambda: fake), {"ok": True})
-        self.assertTrue(fake.sent.startswith(b"POST /vfs/mount HTTP/1.1\r\n"))
+        self.assertEqual(tray.control_request("POST", "/drive/move", {}, timeout=3, connect=lambda: fake), {"ok": True})
+        self.assertTrue(fake.sent.startswith(b"POST /drive/move HTTP/1.1\r\n"))
         self.assertEqual(fake.timeout, 3)
         self.assertTrue(fake.closed)
 
     def test_a_slow_daemon_is_still_working_and_a_missing_one_is_unreachable(self):
         slow = FakeSocket(fail_with=socket.timeout("timed out"))
         with self.assertRaises(tray.ControlError) as waited:
-            tray.control_request("POST", "/vfs/mount", {}, connect=lambda: slow)
+            tray.control_request("POST", "/drive/move", {}, connect=lambda: slow)
         self.assertIn("still", str(waited.exception).lower())
         self.assertTrue(slow.closed)
 
@@ -163,7 +163,7 @@ class RequestTest(unittest.TestCase):
             raise FileNotFoundError(2, "No such file or directory")
 
         with self.assertRaises(tray.ControlError) as missing:
-            tray.control_request("POST", "/vfs/mount", {}, connect=refuse)
+            tray.control_request("POST", "/drive/move", {}, connect=refuse)
         self.assertIn("Can't reach the Proton Drive background service", str(missing.exception))
 
 
@@ -200,7 +200,7 @@ def status(**over):
         "settings": {"paused": False},
         "stats": {"unresolvedConflicts": 0, "errorItems": 0},
         "activeTransfers": [],
-        "vfs": {"mode": "virtual", "mounted": True, "reason": None},
+        "vfs": {"reason": None},
     }
     base.update(over)
     return base
@@ -317,24 +317,6 @@ class StatusLineTest(unittest.TestCase):
         self.assertEqual(tray.status_line(status(state="paused")), ("Paused", "protondrive-tray-paused"))
         self.assertEqual(tray.status_line(status(settings={"paused": True}))[0], "Paused")
 
-    def test_status_line_says_disk_almost_full(self):
-        self.assertEqual(
-            tray.status_line(status(diskFull={"refusedAt": 1700000000000})), ("Disk almost full", "protondrive-tray-error")
-        )
-        self.assertEqual(tray.status_line(status(diskFull=None))[0], "Up to date")
-
-    def test_paused_wins_over_disk_full(self):
-        self.assertEqual(tray.status_line(status(state="paused", diskFull={"refusedAt": 1}))[0], "Paused")
-        self.assertEqual(tray.status_line(status(loggedIn=False, diskFull={"refusedAt": 1}))[0], "Signed out")
-
-    def test_disk_full_wins_over_moving_files_and_what_follows(self):
-        full = {"refusedAt": 1}
-        moving = {"mode": "virtual", "mounted": False, "reason": "moving"}
-        self.assertEqual(tray.status_line(status(diskFull=full, vfs=moving))[0], "Disk almost full")
-        self.assertEqual(tray.status_line(status(diskFull=full, state="syncing"))[0], "Disk almost full")
-        problems = {"unresolvedConflicts": 1, "errorItems": 0}
-        self.assertEqual(tray.status_line(status(diskFull=full, stats=problems))[0], "Disk almost full")
-
     def test_what_moves(self):
         syncing = lambda transfers: tray.status_line(status(state="syncing", activeTransfers=transfers))  # noqa: E731
         self.assertEqual(syncing([]), ("Checking for changes…", "protondrive-tray-syncing"))
@@ -348,7 +330,7 @@ class StatusLineTest(unittest.TestCase):
         self.assertNotIn("Listing", text)
 
     def test_moving_files(self):
-        moving = status(vfs={"mode": "virtual", "mounted": False, "reason": "moving"})
+        moving = status(vfs={"reason": "moving"})
         self.assertEqual(tray.status_line(moving)[0], "Moving files…")
 
     def test_problems(self):
@@ -365,7 +347,8 @@ class StatusLineTest(unittest.TestCase):
             status(stats={"cutShortFiles": 5, "errorItems": 0}),
             status(stats={"errorItems": 3}, lastError="Could not sync 3 items (a: x, and others)"),
             status(filesMissing={"root": "/x", "names": ["Docs"], "items": 2}, lastError="2 items are missing"),
-            status(vfs={"mode": "virtual", "mounted": False, "reason": "fuse-unavailable"}),
+            status(vfs={"reason": "move-failed", "error": "EIO", "move": {"kind": "relocation", "error": "EIO",
+                                                                         "actions": ["move-back", "retry"]}}),
         ]
         for case in cases:
             with self.subTest(case=case):
@@ -801,17 +784,15 @@ class ProblemCountTest(unittest.TestCase):
         self.assertEqual(tray.problem_count(status(accountMismatch={"message": "m"}, lastError="m")), 1)
         self.assertEqual(tray.problem_count(status(lastError="   ")), 0)
 
-    def test_the_drive(self):
-        unmounted = lambda reason: status(vfs={"mode": "virtual", "mounted": False, "reason": reason})  # noqa: E731
-        self.assertEqual(tray.problem_count(unmounted("ejected")), 1)
-        self.assertEqual(tray.problem_count(unmounted(None)), 1)
-        for transient in ("starting", "moving"):
-            self.assertEqual(tray.problem_count(unmounted(transient)), 0, transient)
-        self.assertEqual(tray.problem_count(unmounted("move-failed")), 1)  # the stopped move, not also "not mounted"
-        mounted_with_move = status(vfs={"mode": "virtual", "mounted": True, "reason": None,
-                                        "move": {"actions": ["retry"]}})
-        self.assertEqual(tray.problem_count(mounted_with_move), 1)
-        self.assertEqual(tray.problem_count(status(vfs={"mode": "plain", "mounted": False, "reason": "switched-off"})), 0)
+    def test_a_stopped_move_of_the_folder(self):
+        stopped = status(vfs={"reason": "move-failed", "error": "EIO: i/o error",
+                              "move": {"kind": "relocation", "from": "/a", "to": "/b", "error": "EIO: i/o error",
+                                       "actions": ["move-back", "retry"]}})
+        self.assertEqual(tray.problem_count(stopped), 1)
+        self.assertEqual(tray.problem_lines(stopped),
+                         ["Moving the Proton Drive folder stopped: EIO: i/o error. Restart Proton Drive to finish moving it."])
+        self.assertEqual(tray.problem_count(status(vfs={"reason": "moving"})), 0)
+        self.assertEqual(tray.problem_count(status(vfs={"reason": None})), 0)
         self.assertEqual(tray.problem_count(status(vfs=None)), 0)
 
 

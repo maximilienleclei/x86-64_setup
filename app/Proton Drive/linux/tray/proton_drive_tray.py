@@ -255,7 +255,7 @@ def _transfers_line(transfers) -> str:
 
 def problem_count(status: dict) -> int:
     """How many things need the user, counted as the app's Needs attention lists them: another account's records,
-    files missing, a stopped move, the drive not mounted, each unresolved conflict, each file the disk guard cut short
+    files missing, a stopped move of the folder, each unresolved conflict, each file held as cut short
     (one problem for all of them above three, as the app's summary row is), failed files (one line), and the last error
     when neither another account nor missing files explains it."""
     count = 0
@@ -269,8 +269,6 @@ def problem_count(status: dict) -> int:
         move = vfs.get("move")
         move_to_act_on = isinstance(move, dict) and (move.get("actions") or str(move.get("error") or "").strip())
         if move_to_act_on or reason == "move-failed":
-            count += 1
-        if vfs.get("mode") == "virtual" and not vfs.get("mounted") and reason not in ("move-failed", "starting", "moving"):
             count += 1
     stats = status.get("stats") or {}
     count += int(stats.get("unresolvedConflicts") or 0)
@@ -299,10 +297,8 @@ def problem_lines(status: dict) -> list:
         move = vfs.get("move")
         move_error = str(move.get("error") or "").strip() if isinstance(move, dict) else ""
         if (isinstance(move, dict) and (move.get("actions") or move_error)) or reason == "move-failed":
-            lines.append("Moving the files between the drive and the folder stopped"
-                         + (f": {move_error}" if move_error else "") + ". Open Choose files to finish or undo it.")
-        if vfs.get("mode") == "virtual" and not vfs.get("mounted") and reason not in ("move-failed", "starting", "moving"):
-            lines.append(f"The Proton Drive virtual drive isn't mounted ({reason or 'unknown reason'}).")
+            lines.append("Moving the Proton Drive folder stopped"
+                         + (f": {move_error}" if move_error else "") + ". Restart Proton Drive to finish moving it.")
     stats = status.get("stats") or {}
     conflicts = int(stats.get("unresolvedConflicts") or 0)
     if conflicts:
@@ -328,17 +324,14 @@ def can_try_again(status: dict) -> bool:
 
 
 def status_line(status: dict, now=None):
-    """The tray's status line and icon, the first that applies of: signed out, paused, disk almost full, moving files,
-    what moves, problems, sync stopped, up to date. In upstream's app words (its native-gui/src/home.rs status_summary), except
-    "Disk almost full", which the app says in a notice on Home rather than in its headline (#299). Never the engine's
-    own action text."""
+    """The tray's status line and icon, the first that applies of: signed out, paused, moving files, what moves,
+    problems, sync stopped, up to date. In upstream's app words (its native-gui/src/home.rs status_summary). Never the
+    engine's own action text."""
     if signed_out(status):
         return "Signed out", "protondrive-tray-error"
     settings = status.get("settings") or {}
     if status.get("state") == "paused" or settings.get("paused"):
         return paused_line(settings.get("pausedUntil"), now or datetime.datetime.now()), "protondrive-tray-paused"
-    if status.get("diskFull"):
-        return "Disk almost full", "protondrive-tray-error"
     vfs = status.get("vfs")
     if isinstance(vfs, dict) and vfs.get("reason") == "moving":
         return "Moving files…", "protondrive-tray-syncing"
