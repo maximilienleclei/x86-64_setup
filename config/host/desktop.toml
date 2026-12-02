@@ -10,6 +10,8 @@ MESA_SHADER_CACHE_MAX_SIZE=100G
 """
 # Headscale's keys, devices and certificate (systemd's DynamicUser keeps its
 # StateDirectory under /var/lib/private).
+proton_drive_full = true # Proton Drive: also config/base.toml's proton_drive_include_full
+
 persisting_dirs = [
     "/var/lib/private/headscale",
     "/var/lib/x86-64-setup-headscale-cert", # Let's Encrypt account and certificate

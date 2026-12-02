@@ -336,13 +336,13 @@ def setup_forwarded_port() -> None:
     enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
 
 
-def setup_proton_drive(excluded: list[str]) -> None:
+def setup_proton_drive(included: list[str], listed: list[str]) -> None:
     """Sync Proton Drive both ways with ~/cloud/Proton Drive in the desktop session.
 
-    A plain folder of real files (the package has no FUSE helper), without
-    `excluded` (Proton Drive paths, the game library: more than the disk), which
-    is never downloaded, not even by the first sync
-    (config/proton_drive/proton_drive_ready.py).
+    A plain folder of real files (the package has no FUSE helper), with only
+    what `included` names (Proton Drive paths, with everything in them) and the
+    `listed` catalogues' entries that something includes: the rest is never
+    downloaded, not even by the first sync (config/proton_drive/proton_drive_ready.py).
     """
     copy_project_file(
         "config/proton_drive/10-x86-64-setup.conf",
@@ -363,18 +363,19 @@ def setup_proton_drive(excluded: list[str]) -> None:
             build_path(f"/usr/local/bin/{command}"),
             mode=0o755,
         )
-    write_file(
-        build_path("/etc/x86-64-setup/proton-drive-excluded"),
-        "".join(f"{path}\n" for path in excluded),
-    )
+    for name, paths in (("include", included), ("listed", listed)):
+        write_file(
+            build_path(f"/etc/x86-64-setup/proton-drive-{name}"),
+            "".join(f"{path}\n" for path in paths),
+        )
     copy_project_file(
         f"config/proton_drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )
-    # New game folders left out as they appear (the excluded list's "/*" entries)
-    for unit in ("x86-64-setup-proton-drive-hide-new.service", "x86-64-setup-proton-drive-hide-new.timer"):
+    # What this machine includes, applied again every hour
+    for unit in ("x86-64-setup-proton-drive-apply.service", "x86-64-setup-proton-drive-apply.timer"):
         copy_project_file(f"config/proton_drive/{unit}", build_path(f"/etc/systemd/user/{unit}"))
-    enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-proton-drive-hide-new.timer")
+    enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-proton-drive-apply.timer")
     # The unit is the package's own, hence no enable_unit (its link would
     # point into /etc). The session starts it rather than default.target, as
     # its [Install] says: the first keyring call needs the display.

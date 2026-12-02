@@ -1,0 +1,116 @@
+"""config/proton_drive/proton_drive_ready.py: the selective sync by inclusion, on a fake drive."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+_ROOT = Path(__file__).parents[1]
+_spec = importlib.util.spec_from_file_location(
+    "proton_drive_ready", _ROOT / "config/proton_drive/proton_drive_ready.py")
+ready = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ready)
+
+LIBRARY = "consume/play/digital/content"
+DRIVE = {
+    "": [("consume", True), ("exist", True), ("produce", True), ("Travels", False),
+         ("x86-64_setup backups", True)],
+    "consume": [("play", True), ("watch", True), ("listen", True)],
+    "consume/play": [("digital", True)],
+    "consume/play/digital": [("RetroArch", True), ("games.tsv", False), ("content", True)],
+    f"{LIBRARY}": [("19941203 PlayStation", True), ("19890421 Game Boy", True)],
+    f"{LIBRARY}/19941203 PlayStation": [("Game A", True), ("Game B", True)],
+    f"{LIBRARY}/19890421 Game Boy": [("Game C.gb", False)],
+    "consume/watch": [("content", True), ("Jellyfin", True)],
+    "produce": [("x86-64_setup", True), ("neo_together", True), ("company", True), ("[Archived]", True)],
+    "produce/[Archived]": [("old", True)],
+    "produce/x86-64_setup": [(".git", True), ("build.py", False)],
+}
+LISTED = [f"{LIBRARY}/*"]
+
+
+def run(includes, hidden=(), flags=None, listed=LISTED):
+    calls = []
+    selection = ready.Selection(
+        includes, listed, children=lambda folder: DRIVE.get(folder, []), hidden_paths=set(hidden),
+        flags=dict(flags or {}), ignore_now=["pattern of a first sync"],
+        hide=lambda p: calls.append(("hide", p)), unhide=lambda p: calls.append(("unhide", p)),
+        pin=lambda p: calls.append(("pin", p)), ignore=lambda patterns: calls.append(("ignore", tuple(patterns))))
+    selection.apply()
+    return calls, selection
+
+
+class SelectionTests(unittest.TestCase):
+    def test_only_what_is_included_and_the_folders_above_it(self) -> None:
+        calls, _ = run(["produce/x86-64_setup", "produce/neo_together"])
+        self.assertEqual(sorted(p for what, p in calls if what == "hide"),
+                         ["Travels", "consume", "exist", "produce/[Archived]", "produce/company"])
+        self.assertFalse([c for c in calls if c[0] != "hide"])  # Kept already: the drive is
+
+    def test_ignored_folders_are_never_touched(self) -> None:
+        calls, _ = run(["produce/x86-64_setup"])
+        self.assertFalse([p for _, p in calls if "x86-64_setup backups" in p or ".git" in p])
+
+    def test_a_catalogue_keeps_only_the_games_included(self) -> None:
+        game = f"{LIBRARY}/19941203 PlayStation/Game A"
+        calls, _ = run(["consume/play", game])
+        hidden = sorted(p for what, p in calls if what == "hide")
+        self.assertEqual(hidden, sorted([f"{LIBRARY}/19890421 Game Boy/Game C.gb",
+                                         f"{LIBRARY}/19941203 PlayStation/Game B",
+                                         "Travels", "consume/listen", "consume/watch", "exist", "produce"]))
+        self.assertNotIn(game, hidden)
+        # The platform folders stay listed: Digital Play Interface reads the games from them
+        self.assertFalse([p for p in hidden if p.endswith(("PlayStation", "Game Boy"))])
+
+    def test_a_kept_game_comes_back_and_is_kept(self) -> None:
+        game = f"{LIBRARY}/19941203 PlayStation/Game A"
+        calls, _ = run(["consume/play", game], hidden=[game, f"{LIBRARY}/19941203 PlayStation/Game B"],
+                       flags={game: False})
+        self.assertIn(("unhide", game), calls)
+        self.assertIn(("pin", game), calls)
+
+    def test_a_hidden_folder_is_shown_without_downloading_the_rest(self) -> None:
+        calls, _ = run(["consume/listen"], hidden=["consume", "exist", "produce", "Travels"])
+        unhide = calls.index(("unhide", "consume"))
+        ignore = calls[unhide - 1]
+        self.assertEqual(ignore[0], "ignore")
+        # What else consume holds is ignored before it is shown, on top of the list in place
+        self.assertEqual(ignore[1][0], "pattern of a first sync")
+        self.assertIn("consume/play/**", ignore[1])
+        self.assertIn("consume/watch", ignore[1])
+        self.assertEqual(calls[unhide + 1:unhide + 3], [("hide", "consume/play"), ("hide", "consume/watch")])
+        self.assertEqual(calls[unhide + 3], ("ignore", ("pattern of a first sync",)))
+
+    def test_what_is_hidden_inside_an_included_folder_comes_back(self) -> None:
+        calls, _ = run(["produce"], hidden=["produce/[Archived]/old", "consume", "exist", "Travels"],
+                       flags={"produce/company": False})
+        self.assertIn(("unhide", "produce/[Archived]/old"), calls)
+        self.assertIn(("pin", "produce/company"), calls)
+
+    def test_applied_twice_nothing_changes(self) -> None:
+        includes = ["consume/play", f"{LIBRARY}/19941203 PlayStation/Game A", "produce/x86-64_setup"]
+        _, first = run(includes)
+        calls, _ = run(includes, hidden=first.hidden, flags=first.flags)
+        self.assertEqual(calls, [])
+
+    def test_the_games_kept_under_the_exclusions_carry_over(self) -> None:
+        hidden = {f"{LIBRARY}/19941203 PlayStation/Game B", "consume/watch/content"}
+        found = ready.kept_games_from_before(LISTED, hidden, lambda folder: DRIVE.get(folder, []))
+        self.assertEqual(sorted(found), [f"{LIBRARY}/19890421 Game Boy/Game C.gb",
+                                         f"{LIBRARY}/19941203 PlayStation/Game A"])
+
+    def test_the_kept_games_are_where_digital_play_interface_writes_them(self) -> None:
+        spec = importlib.util.spec_from_file_location("dpi_paths", _ROOT / "app/Digital Play Interface/paths.py")
+        dpi_paths = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dpi_paths)
+        self.assertEqual(ready.KEPT_GAMES, dpi_paths.PROTON_DRIVE_KEPT)
+
+    def test_patterns_match_level_by_level(self) -> None:
+        self.assertTrue(ready.matches(f"{LIBRARY}/19941203 PlayStation", f"{LIBRARY}/*"))
+        self.assertFalse(ready.matches(f"{LIBRARY}/19941203 PlayStation/Game A", f"{LIBRARY}/*"))
+        self.assertTrue(ready.listed_below("consume/play", LISTED))
+        self.assertFalse(ready.listed_below("consume/watch", LISTED))
+        self.assertEqual(ready.glob_escape("produce/[Archived]"), "produce/\\[Archived\\]")
+
+
+if __name__ == "__main__":
+    unittest.main()

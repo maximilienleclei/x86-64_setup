@@ -6,6 +6,8 @@ gpu_env_vars = """\
 MESA_SHADER_CACHE_MAX_SIZE=25G
 """
 
+proton_drive_include = ["produce/neo_together"] # Proton Drive: besides config/base.toml's
+
 [packages]
 core = [
     "intel-ucode",

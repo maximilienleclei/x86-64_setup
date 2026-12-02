@@ -40,6 +40,7 @@ def drive(tmp_path, monkeypatch):
     monkeypatch.setattr(proton_drive, "STATE_DB", db_path)
     monkeypatch.setattr(proton_drive, "_index", lambda: sqlite3.connect(db_path))
     monkeypatch.setattr(proton_sync, "POLL_S", 0.01)
+    monkeypatch.setattr(paths, "PROTON_DRIVE_KEPT", tmp_path / "app/Digital Play Interface/proton-drive-kept")
     state = {"asked": 0, "refuse": False, "commands": [], "hidden": {f"{NDS}/Rom.nds", f"{WINDOWS}/Game"}}
 
     def protondrive(*args, timeout=60):
@@ -118,12 +119,28 @@ def test_download_brings_the_game_back_keeps_it_and_waits_for_every_file(drive):
     assert 0 in seen
 
 
+def test_a_kept_game_is_in_the_machines_list_and_a_released_one_is_not(drive):
+    game = drive["content"] / "19851120 Windows/Game"
+    proton_sync.download(game, lambda *a: None, threading.Event())
+    assert proton_drive.kept_list() == [f"{WINDOWS}/Game"]
+    proton_sync.unsync(game, lambda *a: None, threading.Event())
+    assert proton_drive.kept_list() == []
+
+
+def test_a_keep_that_failed_leaves_the_list_as_it_was(drive):
+    drive["refuse"] = True
+    with pytest.raises(storage.JobError):
+        proton_sync.download(drive["content"] / "19851120 Windows/Game", lambda *a: None, threading.Event())
+    assert proton_drive.kept_list() == []
+
+
 def test_cancelled_download_is_released(drive):
     cancel = threading.Event()
     cancel.set()
     with pytest.raises(storage.Cancelled):
         proton_sync.download(drive["content"] / "19851120 Windows/Game", lambda *a: None, cancel)
     assert drive["commands"][-2:] == [("free", f"/my-files/{WINDOWS}/Game"), ("hide", f"/my-files/{WINDOWS}/Game")]
+    assert proton_drive.kept_list() == []
 
 
 def test_a_pin_that_did_not_happen_is_an_error(drive):

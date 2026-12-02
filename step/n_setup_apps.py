@@ -23,7 +23,7 @@ def n_setup_apps(
     hostname: HostName,
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
-    proton_drive_excluded: list[str] | None = None,
+    proton_drive_selection: tuple[list[str], list[str]] = ([], []),
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
     wrappers.make_app_scripts_executable()
@@ -49,7 +49,7 @@ def n_setup_apps(
     app_data.setup_qbittorrent(username, hostname)
     cleanup.remove_sandboxed_apps_dot_desktop_files()
 
-    services.setup_proton_drive(proton_drive_excluded or [])
+    services.setup_proton_drive(*proton_drive_selection)
     services.setup_backup(username)
     services.setup_forwarded_port()
     services.setup_adb_server()

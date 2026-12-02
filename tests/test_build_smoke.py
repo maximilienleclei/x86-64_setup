@@ -92,7 +92,7 @@ def _run_configuration_steps(config) -> None:
         host,
         config.volume_storage,
         config.main_disk_name,
-        config.proton_drive_excluded,
+        config.proton_drive_selection,
     )
     step.o_configure_session(
         config.username,

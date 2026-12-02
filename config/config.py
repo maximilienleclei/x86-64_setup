@@ -51,8 +51,12 @@ class Config:
     default_session: str
     main_partition_name: str | None = None
     dolphin_show_nextcloud: bool = True
-    # Proton Drive paths never downloaded to this machine (step/nb_setup_app_services.py)
-    proton_drive_excluded: list[str] = field(default_factory=list)
+    # What this machine has of Proton Drive (config/base.toml, step/nb_setup_app_services.py):
+    # proton_drive_selection() puts them together
+    proton_drive_include: list[str] = field(default_factory=list)
+    proton_drive_include_full: list[str] = field(default_factory=list)
+    proton_drive_full: bool = False
+    proton_drive_listed: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     # RetroArch cores to download (config/emulator.toml's ``cores``, the first
     # retroarch_level of them; step/hd_retroarch_cores.py). Set by the loader.
@@ -64,6 +68,12 @@ class Config:
     @property
     def kernel(self) -> str:
         return next(pkg for pkg in self.packages.core if pkg.startswith("linux-cachyos"))
+
+    @property
+    def proton_drive_selection(self) -> tuple[list[str], list[str]]:
+        """(included, listed) Proton Drive paths of this machine."""
+        full = self.proton_drive_include_full if self.proton_drive_full else []
+        return [*self.proton_drive_include, *full], list(self.proton_drive_listed)
 
     @property
     def main_disk_name(self) -> str:

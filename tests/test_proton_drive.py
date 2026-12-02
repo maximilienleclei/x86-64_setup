@@ -1,5 +1,6 @@
 import fnmatch
 import importlib
+import json
 import importlib.util
 import socket
 import sqlite3
@@ -34,7 +35,7 @@ def _load_ready_script():
 
 
 class ProtonDriveTests(unittest.TestCase):
-    def test_every_host_has_the_package_keeps_its_state_and_excludes_the_games(self) -> None:
+    def test_every_host_has_the_package_and_keeps_its_state(self) -> None:
         for host in HOSTS:
             with fake_build():
                 config = load_config(host)
@@ -42,23 +43,27 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertIn(proton_drive.PROTON_DRIVE_PACKAGE, config.packages.extra)
                 for parent in (".cache", ".local/share", ".local/state"):
                     self.assertIn(f"~/{parent}/proton-drive-ubuntu", config.persisting_dirs)
-                # The game library is more than any disk, and the shows (27 GB) more than a
-                # fresh machine needs. Nothing else: each machine chooses for itself, and the
-                # choices stay off this public repository.
-                self.assertEqual(
-                    config.proton_drive_excluded,
-                    ["consume/play/digital/content/*/*", "consume/watch/content/*"],
-                )
 
-    def test_no_host_adds_to_the_base_list(self) -> None:
+    def test_each_host_includes_this_repository_and_what_it_keeps(self) -> None:
         for host in HOSTS:
             with fake_build():
-                excluded = load_config(host).proton_drive_excluded
+                included, listed = load_config(host).proton_drive_selection
             with self.subTest(host=host):
-                self.assertEqual(len(excluded), 2)
-                # The ROMs Syncthing shares with the phones stay.
-                self.assertNotIn("consume#play#digital#content", excluded)
-                self.assertFalse(any(e.startswith("consume#play#digital#content") for e in excluded))
+                # Every machine builds itself from this checkout, with its secrets/
+                self.assertIn("produce/x86-64_setup", included)
+                self.assertEqual(len(included), len(set(included)))
+                # The game library's platform folders list the games: each one kept or not by
+                # Digital Play Interface, never the whole library (more than any disk)
+                self.assertEqual(listed, ["consume/play/digital/content/*"])
+                self.assertFalse([p for p in included if p.startswith("consume/play/digital/content")])
+                # The shows are more than a machine needs
+                self.assertFalse([p for p in included if p.startswith("consume/watch/content") or p == "consume/watch"])
+        with fake_build():
+            macbook = load_config("macbook").proton_drive_selection[0]
+            desktop = load_config("desktop").proton_drive_selection[0]
+        self.assertEqual(macbook, ["produce/x86-64_setup", "produce/neo_together"])
+        self.assertIn("exist", desktop)
+        self.assertIn("consume#play#digital#content", desktop)  # The ROMs Syncthing shares with the phones
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
         recipe = (_ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()
@@ -106,21 +111,19 @@ class ProtonDriveTests(unittest.TestCase):
                 (code / "src/a.ts").write_text("b")
                 self.assertNotEqual(proton_drive.fingerprint(), first)
 
-    def test_service_syncs_the_chosen_folder_without_the_excluded_ones(self) -> None:
+    def test_service_syncs_the_chosen_folder_with_what_it_includes(self) -> None:
         with fake_build() as build:
-            app_services.setup_proton_drive(["consume/play/digital/content"])
+            app_services.setup_proton_drive(["produce/x86-64_setup", "exist"], ["consume/play/digital/content/*"])
 
             dropin = build.read(_DROPIN)
             self.assertIn('Environment="PROTON_DRIVE_SYNC_DIR=%h/cloud/Proton Drive"\n', dropin)
             # Every computer tells the others of its changes; each leaves its own address out
             self.assertIn('Environment="PROTONDRIVE_PEERS=100.64.0.1,100.64.0.2,100.64.0.3,100.64.0.4"\n', dropin)
-            # Paused before its first start, so the first sync waits for the exclusions.
+            # Paused before its first start, so the first sync waits for the selection.
             self.assertIn("ExecStartPre=/usr/local/bin/x86-64-setup-proton-drive-first-run\n", dropin)
             self.assertIn("ExecStartPre=-/usr/local/bin/x86-64-setup-proton-drive-wait\n", dropin)
-            self.assertEqual(
-                build.read("/etc/x86-64-setup/proton-drive-excluded"),
-                "consume/play/digital/content\n",
-            )
+            self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-include"), "produce/x86-64_setup\nexist\n")
+            self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-listed"), "consume/play/digital/content/*\n")
             for command in ("wait", "first-run", "ready"):
                 script = build.path(f"/usr/local/bin/x86-64-setup-proton-drive-{command}")
                 self.assertEqual(script.stat().st_mode & 0o777, 0o755)
@@ -142,12 +145,12 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
             # No FUSE mount any more, for root to read.
             self.assertFalse(build.path("/etc/fuse.conf").exists())
-            # New game folders are left out as they appear, hourly, only while Proton Drive is ready
-            timer = "x86-64-setup-proton-drive-hide-new.timer"
+            # The selection applied again hourly, only while Proton Drive is ready
+            timer = "x86-64-setup-proton-drive-apply.timer"
             self.assertTrue(build.path(f"/etc/systemd/user/timers.target.wants/{timer}").is_symlink())
-            hide_new = build.read("/etc/systemd/user/x86-64-setup-proton-drive-hide-new.service")
-            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-proton-drive-ready --hide-new\n", hide_new)
-            self.assertIn(f"Requisite={_READY}\n", hide_new)
+            apply = build.read("/etc/systemd/user/x86-64-setup-proton-drive-apply.service")
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-proton-drive-ready --apply\n", apply)
+            self.assertIn(f"Requisite={_READY}\n", apply)
 
     def _install(self, cached: bool) -> str:
         with fake_build() as build:
@@ -197,8 +200,8 @@ class ProtonDriveTests(unittest.TestCase):
 
 
 class _FakeDaemon:
-    """The client as the readiness script sees it: settings, pause, sync passes, pin / free / hide, and its index
-    (the daemon's own tables, in a real database, as the script reads them)."""
+    """The client as the readiness script sees it: settings, pause, sync passes, pin / hide / unhide, listing
+    Proton Drive, and its index (the daemon's own tables, in a real database, as the script reads them)."""
 
     def __init__(self, drive: dict[str, str], index: Path):
         self.drive = drive  # What Proton Drive has: path -> 'folder' or 'file'
@@ -220,7 +223,8 @@ class _FakeDaemon:
         return any(fnmatch.fnmatchcase(path, p.replace("\\[", "[[]").replace("\\]", "[]]")) for p in self.ignored)
 
     def _sync_pass(self) -> None:
-        # What a pass lists (records in the index) and downloads: neither ignored nor hidden, nor below one
+        # What a pass lists (records in the index) and downloads: below nothing ignored or hidden; a hidden or
+        # ignored item itself is listed, never what it holds
         with sqlite3.connect(self.index) as db:
             for path, kind in sorted(self.drive.items()):
                 parents = [path.rsplit("/", n)[0] for n in range(1, path.count("/") + 1)]
@@ -253,16 +257,24 @@ class _FakeDaemon:
             self.events.append("resume")
             self._sync_pass()
             return ""
-        action, path = args[0], args[1].removeprefix("/my-files/")
-        if path not in self.drive:
+        action, path = args[0], args[1].removeprefix("/my-files").lstrip("/")
+        if path and path not in self.drive:
             raise RuntimeError(f"Not in Proton Drive: {path}")
-        if action == "free":
-            self._flag(path, "unpinned")
-        elif action == "hide":
-            self.hidden.add(path)
+        if action == "ls":
+            prefix = f"{path}/" if path else ""
+            return json.dumps([{"name": p[len(prefix):], "type": kind} for p, kind in sorted(self.drive.items())
+                               if p.startswith(prefix) and "/" not in p[len(prefix):]])
+        if action == "hide":
+            self.hidden = {h for h in self.hidden if not (h + "/").startswith(path + "/")} | {path}
+        elif action == "unhide":
+            self.hidden.discard(path)
+        elif action == "pin":
+            self._flag(path, "pinned")
         else:
             raise AssertionError(args)
         self.events.append(f"{action} {path}")
+        if not self.paused:
+            self._sync_pass()
         return ""
 
     def status(self):
@@ -271,43 +283,52 @@ class _FakeDaemon:
             "state": "paused" if self.paused else "idle",
             "lastSyncAt": 1 if self.synced else None,
             "stats": {"totalFiles": 0},
+            "settings": {"ignorePatterns": list(self.ignored)},
         }
 
 
 _LIBRARY = "consume/play/digital/content"
 _DRIVE = {
-    "produce": "folder", "produce/repo": "folder", "produce/repo/a.txt": "file",
+    "produce": "folder", "produce/x86-64_setup": "folder", "produce/x86-64_setup/a.txt": "file",
     "produce/[Archived]": "folder", "produce/[Archived]/old.txt": "file",
     "consume": "folder", "consume/play": "folder", "consume/play/digital": "folder", _LIBRARY: "folder",
+    "consume/play/digital/games.tsv": "file", "consume/watch": "folder", "consume/watch/show.mkv": "file",
     f"{_LIBRARY}/Windows": "folder", f"{_LIBRARY}/Windows/Game A": "folder", f"{_LIBRARY}/Windows/Game A/a.exe": "file",
     f"{_LIBRARY}/Windows/Game B": "folder", f"{_LIBRARY}/Windows/Game B/b.exe": "file",
     f"{_LIBRARY}/PS2": "folder", f"{_LIBRARY}/PS2/Rom.iso": "file",
 }
-_EXCLUDED = [f"{_LIBRARY}/*/*", "produce/[Archived]"]
+_INCLUDED = ["produce/x86-64_setup", "consume/play"]
+_LISTED = [f"{_LIBRARY}/*"]
+_GAME_A = f"{_LIBRARY}/Windows/Game A"
 
 
 class ProtonDriveReadyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name)
-        (self.home / "cloud/Proton Drive/consume").mkdir(parents=True)
+        (self.home / "cloud/Proton Drive/produce/x86-64_setup").mkdir(parents=True)
         self.state = self.home / ".local/share/proton-drive-ubuntu"
         self.state.mkdir(parents=True)
+        self.kept = self.home / "app/Digital Play Interface/proton-drive-kept"
         self.daemon = _FakeDaemon(dict(_DRIVE), self.state / "ubuntu-sync-state.sqlite")
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def _run(self, excluded: list[str], *args: str) -> None:
+    def _run(self, *args: str, included=_INCLUDED) -> None:
         ready = _load_ready_script()
-        excluded_list = self.home / "excluded"
-        excluded_list.write_text("".join(f"{p}\n" for p in excluded))
+        include_list, listed_list = self.home / "include", self.home / "listed"
+        include_list.write_text("".join(f"{p}\n" for p in included))
+        listed_list.write_text("".join(f"{p}\n" for p in _LISTED))
         with (
             patch.object(ready, "FOLDER", self.home / "cloud/Proton Drive"),
             patch.object(ready, "SEEN", self.state / "x86-64-setup-excluded.v2"),
             patch.object(ready, "OLD_MARKER", self.state / "x86-64-setup-excluded"),
+            patch.object(ready, "APPLIED", self.state / "x86-64-setup-included"),
             patch.object(ready, "INDEX", self.daemon.index),
-            patch.object(ready, "EXCLUDED_LIST", excluded_list),
+            patch.object(ready, "INCLUDE_LIST", include_list),
+            patch.object(ready, "LISTED_LIST", listed_list),
+            patch.object(ready, "KEPT_GAMES", self.kept),
             patch.object(ready, "control", self.daemon.control),
             patch.object(ready, "protondrive", self.daemon.protondrive),
             patch.object(ready, "status", self.daemon.status),
@@ -317,82 +338,63 @@ class ProtonDriveReadyTests(unittest.TestCase):
         ):
             ready.main()
 
-    def test_first_sync_downloads_none_of_it_and_lists_no_game(self) -> None:
-        self._run(_EXCLUDED)
+    def test_first_sync_downloads_what_is_included_and_the_kept_games_only(self) -> None:
+        self.kept.parent.mkdir(parents=True)
+        self.kept.write_text(f"{_GAME_A}\n")
+        self._run()
         d = self.daemon
-        self.assertEqual(d.downloaded, {"produce/repo/a.txt"})
-        # The games are known (listed above them), never what is in them
+        self.assertEqual(d.downloaded, {"produce/x86-64_setup/a.txt", "consume/play/digital/games.tsv",
+                                        f"{_GAME_A}/a.exe"})
+        # Everything else hidden while the client was still paused
+        self.assertLess(d.events.index(f"hide {_LIBRARY}/Windows/Game B"), d.events.index("resume"))
+        self.assertLess(d.events.index("hide consume/watch"), d.events.index("resume"))
+        # The games are listed (Digital Play Interface reads them from the index), never what is in them
         with sqlite3.connect(d.index) as db:
             indexed = {rel for (rel,) in db.execute("SELECT relPath FROM remote_nodes")}
-        self.assertIn(f"{_LIBRARY}/Windows/Game A", indexed)
-        self.assertNotIn(f"{_LIBRARY}/Windows/Game A/a.exe", indexed)
-        self.assertEqual(
-            d.events,
-            [
-                f"ignore ['{_LIBRARY}/*/*', 'produce/\\\\[Archived\\\\]']",  # before the sync resumes
-                "resume",
-                # Once the pass has indexed them: each match hidden, a game's folder or a ROM file alike
-                f"hide {_LIBRARY}/PS2/Rom.iso",
-                f"hide {_LIBRARY}/Windows/Game A",
-                f"hide {_LIBRARY}/Windows/Game B",
-                "hide produce/[Archived]",
-                "ignore []",
-            ],
-        )
+        self.assertIn(f"{_LIBRARY}/Windows/Game B", indexed)
+        self.assertNotIn(f"{_LIBRARY}/Windows/Game B/b.exe", indexed)
         # A repository's files sync, its .git doesn't: commits go through its git remote
         self.assertIn(".git", d.ignored)
         self.assertIn(".git/**", d.ignored)
 
-    def test_a_match_kept_or_unhidden_here_stays_and_a_new_one_is_hidden(self) -> None:
-        self._run(_EXCLUDED)
+    def test_each_hour_what_isnt_included_is_hidden_again(self) -> None:
+        self._run()
         d = self.daemon
-        d.hidden.discard(f"{_LIBRARY}/Windows/Game A")  # Digital Play Interface keeps it: unhide, then pin
-        d._flag(f"{_LIBRARY}/Windows/Game A", "pinned")
         d.hidden.discard("produce/[Archived]")  # unhidden by hand
         d.drive[f"{_LIBRARY}/Windows/Game C"] = "folder"  # from another machine
         d._sync_pass()
         d.events.clear()
-        self._run(_EXCLUDED, "--hide-new")
-        self.assertEqual(d.events, [f"hide {_LIBRARY}/Windows/Game C", "ignore []"])
+        self._run("--apply")
+        self.assertEqual(sorted(e for e in d.events if e.startswith("hide")),
+                         [f"hide {_LIBRARY}/Windows/Game C", "hide produce/[Archived]"])
+        self.assertNotIn("resume", d.events)
 
-    def test_a_match_that_cant_be_hidden_stays_ignored_alone(self) -> None:
+    def test_a_machine_set_up_with_exclusions_keeps_its_games(self) -> None:
         d = self.daemon
-        refuse = d.protondrive
+        (self.state / "x86-64-setup-excluded.v2").write_text("")
+        d.paused = False
+        d.hidden = {f"{_LIBRARY}/Windows/Game B", f"{_LIBRARY}/PS2/Rom.iso", "produce/[Archived]"}
+        d._sync_pass()
+        d.events.clear()
+        self._run("--apply")
+        self.assertEqual(self.kept.read_text(), f"{_GAME_A}\n")
+        self.assertNotIn(f"hide {_GAME_A}", d.events)
+        self.assertNotIn("resume", d.events)  # no new first sync
+        self.assertIn(f"{_GAME_A}/a.exe", d.downloaded)
 
-        def protondrive(*args):
-            if args[0] == "hide" and args[1].endswith("Game B"):
-                raise RuntimeError("Proton Drive didn't answer")
-            return refuse(*args)
-        d.protondrive = protondrive
-        self._run(_EXCLUDED)
-        self.assertEqual(d.ignored[-2:], [f"{_LIBRARY}/Windows/Game B", f"{_LIBRARY}/Windows/Game B/**"])
-        self.assertNotIn(f"{_LIBRARY}/*/*", d.ignored)  # a game kept later still downloads
-
-    def test_a_machine_set_up_before_hiding_gets_its_matches_hidden_once(self) -> None:
+    def test_a_first_sync_under_the_exclusions_downloads_no_game(self) -> None:
+        # The desktop's reinstall: its client resumed and syncing, the games only ignored, not hidden yet
         d = self.daemon
-        (self.state / "x86-64-setup-excluded").write_text(f"{_LIBRARY}\nproduce/[Archived]\n")  # only freed then
+        d.ignored = [f"{_LIBRARY}/*/*", f"{_LIBRARY}/*/*/**"]
         d.paused = False
         d._sync_pass()
-        self._run(_EXCLUDED)
-        self.assertIn("hide produce/[Archived]", d.events)
-        self.assertIn(f"hide {_LIBRARY}/Windows/Game B", d.events)
-        self.assertNotIn("resume", d.events)  # no new first sync
-        d.events.clear()
-        self._run(_EXCLUDED)
-        self.assertEqual(d.events, ["ignore []"])  # once
-
-    def test_ignore_patterns_match_the_line_only(self) -> None:
-        ready = _load_ready_script()
-        # Ignore patterns are globs: [Archived] would be a character class; * stays "any name at that level".
-        self.assertEqual(
-            ready.entry_patterns("produce/[Archived]"),
-            ["produce/\\[Archived\\]", "produce/\\[Archived\\]/**"],
-        )
-        self.assertEqual(ready.entry_patterns(f"{_LIBRARY}/*/*"), [f"{_LIBRARY}/*/*", f"{_LIBRARY}/*/*/**"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self._run("--apply")
+        self.assertFalse([p for p in d.downloaded if p.startswith(_LIBRARY)])
+        self.assertIn(f"{_LIBRARY}/Windows/Game A", d.hidden)
+        # The games' patterns go once they are hidden; the client was syncing already: no resume
+        last_hide = max(i for i, e in enumerate(d.events) if e.startswith("hide"))
+        self.assertGreater(d.events.index("ignore []"), last_hide)
+        self.assertNotIn("resume", d.events)
 
 
 class ProtonDriveReadyControlTests(unittest.TestCase):

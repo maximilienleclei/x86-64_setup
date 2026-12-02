@@ -1,5 +1,5 @@
 [Unit]
-Description=Leave out new game folders of Proton Drive, every hour
+Description=Proton Drive: keep what this machine includes, every hour
 
 [Timer]
 OnUnitActiveSec=1h

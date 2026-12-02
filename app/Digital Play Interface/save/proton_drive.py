@@ -1,7 +1,8 @@
 """Proton Drive through its client (x86-64_setup, config/proton_drive/): a plain folder,
 paths.CLOUD_ROOT, synced both ways: what is kept on this computer (pinned) is there, the rest is
 online-only (not on disk), and what is hidden is left out altogether, as a selective sync leaves a
-folder out (x86-64_setup leaves out each game of the library: proton_drive_excluded). The sync status comes from the
+folder out. x86-64_setup's selection is by inclusion: the game library's platform folders list
+their games, and a game is on this machine only while it is in paths.PROTON_DRIVE_KEPT (set_kept()). The sync status comes from the
 daemon's HTTP status (the tray's), the account's space and the commands from the `protondrive` command and the daemon's control socket; what Proton Drive holds and what is kept here, from the
 daemon's own index (its database, read only). Blocking: off the UI thread."""
 
@@ -172,6 +173,24 @@ def is_hidden(path: str, hidden_paths: set[str]) -> bool:
             return True
         path = path.rpartition("/")[0]
     return False
+
+
+def kept_list() -> list[str]:
+    """The games this machine keeps: x86-64_setup's selection includes them (the rest of the library is hidden)."""
+    try:
+        return [line.strip() for line in paths.PROTON_DRIVE_KEPT.read_text().splitlines() if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def set_kept(path: str, keep: bool):
+    """Add a game to the games this machine keeps, or take it out (the selection follows: hourly, it hides
+    what isn't included and brings back what is)."""
+    games = [game for game in kept_list() if game != path] + ([path] if keep else [])
+    paths.PROTON_DRIVE_KEPT.parent.mkdir(parents=True, exist_ok=True)
+    staged = paths.PROTON_DRIVE_KEPT.with_name(paths.PROTON_DRIVE_KEPT.name + ".new")
+    staged.write_text("".join(f"{game}\n" for game in games))
+    staged.replace(paths.PROTON_DRIVE_KEPT)
 
 
 def hide(path: str):

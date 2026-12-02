@@ -8,6 +8,8 @@ gpu_env_vars = """\
 MESA_SHADER_CACHE_MAX_SIZE=100G
 """
 
+proton_drive_full = true # Proton Drive: also config/base.toml's proton_drive_include_full
+
 [packages]
 core = [
     "amd-ucode",

@@ -3,15 +3,37 @@ legacy_username = "maximilienleclei"
 default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
-# Proton Drive is a plain folder: what it holds is downloaded, except these (Proton
-# Drive paths), left out as a selective sync leaves them out
-# (config/proton_drive/proton_drive_ready.py). The game library is more than any
-# disk: each game is left out ("/*/*": the folders two levels below), and Digital
-# Play Interface brings them back one by one. Everything else is each machine's own
-# choice (the app's Choose files, or the file manager's Hide), kept in the client's
-# state on that machine, never here. Host lists are added to this one. The shows
-# are left out likewise, each one: a fresh install downloaded 27 GB of them.
-proton_drive_excluded = ["consume/play/digital/content/*/*", "consume/watch/content/*"]
+# Proton Drive is a plain folder, and a machine has of it what it includes, nothing
+# else (config/proton_drive/proton_drive_ready.py makes the client's selective sync
+# say so, every hour; a choice made by hand is undone). Proton Drive paths, each kept
+# with everything in it; the folders above one are shown, the rest of them hidden.
+# Every machine: this repository, with its secrets/.
+proton_drive_include = ["produce/x86-64_setup"]
+# What the machines with proton_drive_full = true include besides.
+proton_drive_include_full = [
+    "consume/Nicotine+",
+    "consume/listen",
+    "consume/play",
+    "consume/qBittorrent",
+    "consume/read",
+    "consume/watch/Jellyfin",
+    "consume/watch/One Pace Metadata",
+    "consume/watch/mpv-android config",
+    "consume#play#digital#content", # The ROMs Syncthing shares with the phones
+    "exist",
+    "produce/AArch64_setup",
+    "produce/cneuromod_gpu_envs",
+    "produce/company",
+    "produce/maximilien.leclei.net",
+    "produce/media_ranking",
+    "produce/neo_together",
+    "produce/pro.maximilien.leclei.net",
+]
+# Catalogues ("*": any name at that level): below an included folder, shown with
+# their entries listed, an entry kept only when included. The game library: each
+# platform folder lists its games, and Digital Play Interface includes those it
+# keeps on a machine (its own list there).
+proton_drive_listed = ["consume/play/digital/content/*"]
 
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",

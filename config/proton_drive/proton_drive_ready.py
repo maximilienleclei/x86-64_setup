@@ -3,26 +3,33 @@
 
 Run by x86-64-setup-proton-drive-ready.service, which the client's service
 upholds; the services that use the folder start after it. It never gives up (a
-first sign-in can take any time). Run again hourly (--hide-new, by
-x86-64-setup-proton-drive-hide-new.timer) for what appeared meanwhile.
+first sign-in can take any time). Run again hourly (--apply, by
+x86-64-setup-proton-drive-apply.timer).
 
 Proton Drive is a plain folder (the package has no FUSE helper), synced both
-ways. /etc/x86-64-setup/proton-drive-excluded is this machine's
-selective sync: each line a Proton Drive path, where "*" stands for any name at
-that level ("consume/play/digital/content/*/*": each game of the library).
-Whatever a line matches is hidden from this computer, as a selective-sync exclusion is:
-never downloaded, never even listed. Each match is hidden once, when it is first
-seen: what is kept here (Digital Play Interface keeps a game by unhiding and
-pinning it), or unhidden by hand later, stays so.
+ways. What this machine has of it is said by inclusion, and nothing else is
+downloaded: every run makes the client's selective sync say exactly that
+(apply()), by hiding what isn't included and showing what is, so a choice made
+by hand is undone and a folder made on another machine is left out.
 
-None of it may be downloaded, not even by the first sync, which the client starts
-on its own as soon as it is signed in. So a fresh client starts paused
-(x86-64-setup-proton-drive-first-run), and this, once signed in, ignores what the
-lines match (an ignored item is never downloaded, but the folders above it are
-still listed, so the matches get known), resumes, and after the first full pass
-hides the matches and stops ignoring them. SEEN records each match handled, so
-it is never hidden again. A machine set up before hiding (only online-only then,
-OLD_MARKER) gets its matches hidden once, without a new first sync.
+- /etc/x86-64-setup/proton-drive-include (config's proton_drive_include): a
+  Proton Drive path a line, kept here with everything in it.
+- /etc/x86-64-setup/proton-drive-listed (proton_drive_listed): catalogues, where
+  "*" is any name at that level ("consume/play/digital/content/*": each platform
+  folder of the game library). Below an included folder, a catalogue is shown with
+  its entries listed (Digital Play Interface reads them from the client's index),
+  but an entry is kept only if a line includes it.
+- KEPT_GAMES: Digital Play Interface's lines (the games it keeps on this machine),
+  in its folder here: each machine keeps its own games.
+
+A folder above an included path is shown, and what else it holds is hidden.
+
+None of the rest may be downloaded, not even by the first sync, which the client
+starts on its own as soon as it is signed in. So a fresh client starts paused
+(x86-64-setup-proton-drive-first-run); this, once signed in, applies the
+selection, then resumes. To show a hidden folder without downloading what it
+holds besides what is included, its other entries are ignored (an ignored item is
+never downloaded) until they are hidden in turn.
 
 Every run also sets the ignore list, the client's default: a repository's
 files sync, its .git doesn't. Each machine keeps its own .git, and commits go
@@ -40,15 +47,21 @@ import sqlite3
 import subprocess
 import sys
 import time
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 HOME = Path.home()
 FOLDER = HOME / "cloud/Proton Drive"
 STATE = HOME / ".local/share/proton-drive-ubuntu"
-SEEN = STATE / "x86-64-setup-excluded.v2"  # Matches handled: never hidden again
-OLD_MARKER = STATE / "x86-64-setup-excluded"  # Before hiding: the excluded paths were only made online-only
 INDEX = STATE / "ubuntu-sync-state.sqlite"
-EXCLUDED_LIST = Path("/etc/x86-64-setup/proton-drive-excluded")
+INCLUDE_LIST = Path("/etc/x86-64-setup/proton-drive-include")
+LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
+# Digital Play Interface's games kept on this machine (its paths.PROTON_DRIVE_KEPT)
+KEPT_GAMES = HOME / "app/Digital Play Interface/proton-drive-kept"
+APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
+# Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up
+SEEN = STATE / "x86-64-setup-excluded.v2"
+OLD_MARKER = STATE / "x86-64-setup-excluded"
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 # The client's default: .git stays on each machine (see above), node_modules is rebuilt,
 # backups (*~) stay here, and the machines' backups are only in Proton Drive: sent
@@ -126,112 +139,258 @@ def wait_for(what: str, condition) -> dict:
         time.sleep(POLL_S)
 
 
-def excluded() -> list[str]:
-    if not EXCLUDED_LIST.is_file():
+def read_lines(path: Path) -> list[str]:
+    if not path.is_file():
         return []
-    return [line.strip().strip("/") for line in EXCLUDED_LIST.read_text().splitlines() if line.strip()]
+    return [line.strip().strip("/") for line in path.read_text().splitlines() if line.strip()]
 
 
 def glob_escape(path: str) -> str:
     """A path as an ignore pattern that matches it only (they are globs: "[Archived]" is one)."""
-    return "".join(f"\\{c}" if c in "[]?{}!()\\" else c for c in path)  # (* is kept: "any name at that level")
-
-
-def entry_patterns(entry: str) -> list[str]:
-    """What the first sync ignores for a line: what it matches, and what is in that."""
-    at = glob_escape(entry)
-    return [at, f"{at}/**"]
+    return "".join(f"\\{c}" if c in "[]?{}!()\\*" else c for c in path)
 
 
 def set_ignored(patterns: list[str]) -> None:
     control("POST", "/drive/settings", {"ignorePatterns": patterns})
 
 
-def hidden() -> dict[str, str]:
-    return {item["path"]: item["state"] for item in control("GET", "/availability/hidden")["items"]}
+def hidden() -> set[str]:
+    return {item["path"] for item in control("GET", "/availability/hidden")["items"]}
 
 
 def _index() -> sqlite3.Connection:
     return sqlite3.connect(f"{INDEX.as_uri()}?mode=ro", uri=True, timeout=30)
 
 
-def matches(entry: str) -> list[str]:
-    """What Proton Drive has that a line matches, as the client's index knows it (levels: name, or * for any)."""
-    found = [""]
-    with _index() as db:
-        for name in entry.split("/"):
-            below = []
-            for parent in found:
-                rows = db.execute(
-                    "SELECT relPath, name FROM remote_nodes WHERE parentUid = "
-                    "(SELECT uid FROM remote_nodes WHERE relPath = ?)", (parent,))
-                below += [rel for rel, child in rows if name in ("*", child)]
-            found = below
+def pin_flags() -> dict[str, bool]:
+    """The client's marks, by path: kept here (True) or online-only (False). None yet (a fresh client, or one
+    from before them): the whole drive is kept."""
+    try:
+        with _index() as db:
+            return {path: pin == "pinned" for path, pin in db.execute(
+                "SELECT remote_nodes.relPath, availability.pin FROM availability JOIN remote_nodes"
+                " ON remote_nodes.uid = availability.nodeUid WHERE availability.pin IS NOT NULL")}
+    except sqlite3.OperationalError:
+        return {}
+
+
+def join(folder: str, name: str) -> str:
+    return f"{folder}/{name}" if folder else name
+
+
+def under(path: str, root: str) -> bool:
+    """path is root or inside it."""
+    return path == root or path.startswith(root + "/")
+
+
+def is_hidden(path: str, hidden_paths: set[str]) -> bool:
+    """Hidden by itself or by a folder above it."""
+    while path:
+        if path in hidden_paths:
+            return True
+        path = path.rpartition("/")[0]
+    return False
+
+
+def kept(path: str, flags: dict[str, bool]) -> bool:
+    """Kept here (downloaded) by the nearest mark at or above it; the drive itself is."""
+    while True:
+        if path in flags:
+            return flags[path]
+        if not path:
+            return True
+        path = path.rpartition("/")[0]
+
+
+def matches(path: str, pattern: str) -> bool:
+    """A path is what a pattern names, level by level ("*": any name at its level)."""
+    names, levels = path.split("/"), pattern.split("/")
+    return len(names) == len(levels) and all(fnmatchcase(n, level) for n, level in zip(names, levels))
+
+
+def listed_below(path: str, listed: list[str]) -> bool:
+    """A catalogue could be inside path (its first levels match path)."""
+    names = path.split("/") if path else []
+    for pattern in listed:
+        levels = pattern.split("/")
+        if len(levels) > len(names) and all(fnmatchcase(n, level) for n, level in zip(names, levels)):
+            return True
+    return False
+
+
+SHOW, KEEP, HIDE = "show", "keep", "hide"
+
+
+def decide(path: str, is_folder: bool, includes: list[str]) -> str:
+    """KEEP: included (with everything in it); SHOW: a folder above an included path (what else it
+    holds is hidden); HIDE: the rest."""
+    if any(under(path, include) for include in includes):
+        return KEEP
+    if is_folder and any(include.startswith(path + "/") for include in includes):
+        return SHOW
+    return HIDE
+
+
+class Selection:
+    """Makes the client's selective sync say what the lists say (apply()). The state (hidden paths,
+    marks, what Proton Drive holds) is read once; each change is made through the client."""
+
+    def __init__(self, includes: list[str], listed: list[str], children=None, hide=None, unhide=None, pin=None,
+                 hidden_paths=None, flags=None, ignore=None, ignore_now=None, indexed=False):
+        self.includes, self.listed = includes, listed
+        # The client's index lists a folder once a sync pass has: before that (a fresh client), Proton Drive is asked
+        self.indexed = indexed
+        # The ignore list in place: kept while a hidden folder is shown (a first sync under the
+        # exclusions before ignored the games until they were hidden)
+        self.ignore_now = list(IGNORED if ignore_now is None else ignore_now)
+        self.hidden = hidden() if hidden_paths is None else set(hidden_paths)
+        self.flags = pin_flags() if flags is None else flags
+        self._children = children or self._remote_children
+        self._hide = hide or (lambda path: protondrive("hide", f"/my-files/{path}"))
+        self._unhide = unhide or (lambda path: protondrive("unhide", f"/my-files/{path}"))
+        self._pin = pin or (lambda path: protondrive("pin", f"/my-files/{path}"))
+        self._ignore = ignore or set_ignored
+        self.changes: list[tuple[str, str]] = []
+
+    def _remote_children(self, folder: str) -> list[tuple[str, bool]]:
+        """(name, is a folder) of what a folder holds: from the client's index while it lists the
+        folder, else from Proton Drive (a folder hidden here, a client yet to sync)."""
+        if self.indexed and not is_hidden(folder, self.hidden) and INDEX.exists():
+            try:
+                with _index() as db:
+                    parent = db.execute("SELECT uid FROM remote_nodes WHERE relPath = ?", (folder,)).fetchone()
+                    if parent is not None:
+                        return [(name, kind == "folder") for name, kind in db.execute(
+                            "SELECT name, type FROM remote_nodes WHERE parentUid = ?", (parent[0],))]
+            except sqlite3.OperationalError:
+                pass  # An index from before (another client's version): Proton Drive is asked
+        listing = json.loads(protondrive("ls", f"/my-files/{folder}".rstrip("/"), "--json"))
+        return [(item["name"], item["type"] == "folder") for item in listing]
+
+    def apply(self) -> list[tuple[str, str]]:
+        """What it changed, (what, path), in order."""
+        self._visit("", self.includes)
+        return self.changes
+
+    def _entries(self, folder: str, includes: list[str]) -> list[tuple[str, bool, str]]:
+        return [(join(folder, name), is_folder, decide(join(folder, name), is_folder, includes))
+                for name, is_folder in self._children(folder) if not ignored(name)]
+
+    def _visit(self, folder: str, includes: list[str]) -> None:
+        for path, is_folder, decision in self._entries(folder, includes):
+            if decision == HIDE:
+                if not is_hidden(path, self.hidden):
+                    self._do("hide", path)
+                continue
+            catalogue = is_folder and any(matches(path, pattern) for pattern in self.listed)
+            inner = [include for include in includes if include.startswith(path + "/")] if catalogue else includes
+            if path in self.hidden:
+                self._reveal(path, inner if is_folder else includes, is_folder)
+            if decision == KEEP and not catalogue:
+                if not kept(path, self.flags):
+                    self._do("pin", path)
+                self._whole(path)
+            if is_folder and (decision == SHOW or catalogue or listed_below(path, self.listed)):
+                self._visit(path, inner)
+
+    def _whole(self, path: str) -> None:
+        """An included path has all it holds: what was hidden or made online-only inside it (by
+        hand, say) comes back, except in a catalogue (decided entry by entry, _visit)."""
+        for inside in sorted(h for h in self.hidden if h.startswith(path + "/") and not self._in_catalogue(h)):
+            if inside in self.hidden:  # Not already shown with a folder above it
+                self._reveal(inside, self.includes, self._is_folder(inside))
+        for inside, here in sorted(self.flags.items()):
+            if inside.startswith(path + "/") and not here and not self._in_catalogue(inside):
+                self._do("pin", inside)
+
+    def _is_folder(self, path: str) -> bool:
+        folder, _, name = path.rpartition("/")
+        return any(entry == name and is_folder for entry, is_folder in self._children(folder))
+
+    def _in_catalogue(self, path: str) -> bool:
+        """Inside a catalogue folder (below one of its entries' level or at it)."""
+        names = path.split("/")
+        return any(matches("/".join(names[:depth]), pattern)
+                   for depth in range(1, len(names)) for pattern in self.listed)
+
+    def _reveal(self, path: str, includes: list[str], is_folder: bool) -> None:
+        """Shows a hidden path. What it holds that stays out is ignored first (never downloaded
+        meanwhile), then hidden in turn."""
+        out = [entry for entry, _, decision in self._entries(path, includes) if decision == HIDE] if is_folder else []
+        if out:
+            self._ignore([*self.ignore_now, *(p for entry in out for p in (glob_escape(entry), f"{glob_escape(entry)}/**"))])
+        try:
+            self._do("unhide", path)
+            for entry in out:
+                self._do("hide", entry)
+        finally:
+            if out:
+                self._ignore(self.ignore_now)
+
+    def _do(self, what: str, path: str) -> None:
+        {"hide": self._hide, "unhide": self._unhide, "pin": self._pin}[what](path)
+        if what == "hide":
+            self.hidden = {p for p in self.hidden if not under(p, path)} | {path}
+        elif what == "unhide":
+            self.hidden.discard(path)
+        else:
+            self.flags[path] = True
+        self.changes.append((what, path))
+        log(f"{what.capitalize()}: {path}")
+
+
+def ignored(name: str) -> bool:
+    """Never synced (IGNORED), so never selected either."""
+    return name in (".git", "node_modules", BACKUP_FOLDER) or name.endswith("~")
+
+
+def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) -> list[str]:
+    """A machine set up under the exclusions: the games kept on it then (catalogue entries not
+    hidden), which become Digital Play Interface's lines, so applying hides none of them."""
+    found = []
+
+    def walk(folder: str) -> None:
+        for name, is_folder in children(folder):
+            path = join(folder, name)
+            if is_hidden(path, hidden_paths) or ignored(name):
+                continue
+            if any(matches(folder, pattern) for pattern in listed):
+                found.append(path)
+            elif is_folder and (listed_below(path, listed) or any(matches(path, p) for p in listed)):
+                walk(path)
+
+    walk("")
     return found
 
 
-def kept_here(path: str) -> bool:
-    """Kept here by its own mark (Digital Play Interface pins a game it keeps): not the whole drive's."""
-    with _index() as db:
-        row = db.execute(
-            "SELECT availability.pin FROM availability JOIN remote_nodes"
-            " ON remote_nodes.uid = availability.nodeUid WHERE remote_nodes.relPath = ?", (path,)).fetchone()
-    return bool(row) and row[0] == "pinned"
-
-
-def hide(path: str) -> bool:
-    try:
-        protondrive("hide", f"/my-files/{path}")
-    except RuntimeError as e:
-        log(f"Not hidden: {e}")
-        return False
-    while hidden().get(path) != "hidden":
-        time.sleep(POLL_S)
-    log(f"Hidden from this computer: {path}")
-    return True
-
-
-def seen() -> set[str]:
-    return set(SEEN.read_text().split("\n")) - {""} if SEEN.exists() else set()
-
-
-def hide_new(entries: list[str]) -> list[str]:
-    """Hides each match not seen before, unless it is kept here; records what was handled. Returns the matches
-    that couldn't be hidden (Proton Drive didn't answer, say): left ignored, so not downloaded meanwhile."""
-    handled = seen()
-    already = hidden()
-    failed = []
-    for entry in entries:
-        for path in matches(entry):
-            if path in handled:
-                continue
-            if path in already or kept_here(path) or hide(path):
-                handled.add(path)
-            else:
-                failed.append(path)
-    SEEN.write_text("".join(f"{path}\n" for path in sorted(handled)))
-    return failed
-
-
-def first_sync(entries: list[str]) -> None:
-    """The module docstring's first sync."""
-    set_ignored([*IGNORED, *(pattern for entry in entries for pattern in entry_patterns(entry))])
-    protondrive("resume")
-    first = wait_for("the first sync", lambda s: s.get("lastSyncAt") and s.get("state") == "idle")
-    log(f"First sync done ({first['stats']['totalFiles']} files)")
-    set_ignored([*IGNORED, *(p for path in hide_new(entries) for p in entry_patterns(path))])
+def apply(includes_from_config: list[str], listed: list[str]) -> None:
+    if not KEPT_GAMES.exists() and (SEEN.exists() or OLD_MARKER.exists()):
+        selection = Selection([], listed, indexed=bool((status() or {}).get("lastSyncAt")))
+        games = kept_games_from_before(listed, selection.hidden, selection._children)
+        KEPT_GAMES.parent.mkdir(parents=True, exist_ok=True)
+        KEPT_GAMES.write_text("".join(f"{game}\n" for game in games))
+        log(f"Digital Play Interface keeps the {len(games)} games kept here before")
+    now = status() or {}
+    selection = Selection([*includes_from_config, *read_lines(KEPT_GAMES)], listed,
+                          ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,
+                          indexed=bool(now.get("lastSyncAt")))
+    changes = selection.apply()
+    log(f"Selection applied ({len(changes)} changes)")
 
 
 def main() -> None:
     wait_for("sign-in (open Proton Drive, or run: proton_drive auth login)", lambda s: s.get("loggedIn"))
-    entries = excluded()
-    if not SEEN.exists() and not OLD_MARKER.exists():
-        first_sync(entries)
-    else:
-        set_ignored([*IGNORED, *(p for path in hide_new(entries) for p in entry_patterns(path))])
-    if "--hide-new" in sys.argv[1:]:
+    fresh = not (APPLIED.exists() or SEEN.exists() or OLD_MARKER.exists())
+    apply(read_lines(INCLUDE_LIST), read_lines(LISTED_LIST))
+    # Only now: what a first sync under the exclusions before still ignored is hidden by then
+    set_ignored(IGNORED)
+    APPLIED.touch()
+    if fresh and (status() or {}).get("state") == "paused":
+        protondrive("resume")
+        log("First sync started")
+    if "--apply" in sys.argv[1:]:
         return
-    while not (FOLDER / "consume").is_dir():
+    while not (FOLDER / "produce/x86-64_setup").is_dir():
         time.sleep(POLL_S)
     log(f"Proton Drive is ready at {FOLDER}")
 
