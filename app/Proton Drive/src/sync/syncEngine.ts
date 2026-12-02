@@ -47,7 +47,7 @@ import { LAYOUT_MOVING, type MoveSeams, relocateFiles, SYNC_DIR_MOVING } from '.
 import { DriveOpError, type VfsEntry } from './driveOps';
 import { isDisposable } from './disposable';
 import { HYDRATE_STAGING_PREFIX, isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
-import { moveWithoutReplacing } from './localMove';
+import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
 import { pathsOverlap } from './mountPoint';
@@ -153,6 +153,9 @@ const SETTLE_MAX_QUIET_MS = 16_000;
 const SETTLE_MAX_WAIT_MS = 2 * 60_000;
 // How long a file let through is remembered as it was then (see stillBeingWritten)
 const SETTLED_KEPT_MS = 60_000;
+// How long before a folder was last changed an item may have been moved out of it, for the look at where it went (see
+// unrecordedByIdentity): a folder an item was moved into was changed then too, by its ctime
+const LOCAL_MOVE_LOOKBACK_MS = 10 * 60_000;
 // A file being replaced through the virtual drive is held as long as the drive helper says it is open (#64; see
 // writingMarks). The helper says it again every 30 s; a mark it hasn't said again for this long is gone (the helper died)
 const DRIVE_MARK_EXPIRES_MS = 90_000;
@@ -395,6 +398,12 @@ export class ProtonDriveSyncEngine {
     private unsubscribeDriveEvents: (() => void) | null = null;
     private reconcileRunning = false;
     private reconcileQueued = false;
+    // Recorded items the sync pass under way found gone from here: decided once it has walked everything, so that one
+    // moved to a folder it reaches later is followed there rather than trashed (see settleGoneDuringPass)
+    private passGone: Array<{ relPath: string; remoteNode: NodeEntity }> | null = null;
+    // A look at the sync folder for where recorded items went (see unrecordedByIdentity) that hasn't started yet: a look
+    // asked for meanwhile joins it, as it is still taken after what asked for it was seen
+    private identityScan: { since: number; started: boolean; result: Promise<Map<string, string[]>> } | null = null;
     // Changes in Proton Drive that came while a pass (or a pin's download) was running, by node: each synced on its own
     // once it is over (see syncOneRemoteChange), instead of another pass over everything
     private readonly quickAfterPass = new Map<string, string>();
@@ -1960,11 +1969,15 @@ export class ProtonDriveSyncEngine {
             const failed: SyncFailure[] = [];
             // Its walk fetches listings ahead: changes through the drive wait for it to be over (see replayRemoteOps), and
             // any other change this engine makes to Proton Drive meanwhile makes those fetched before it unused
+            this.passGone = [];
             await this.observingLocal((since) =>
                 this.reconcileDirectoryIncremental(root, '', remoteMap, this.stateDb.getSettings(), since, onlineOnly, failed, {
                     fetchAhead: true,
                 }),
             );
+            const gone = this.passGone;
+            this.passGone = null;
+            await this.settleGoneDuringPass(gone, failed);
             // The user's confirmed deletes wait for a pass that got through everything they touch
             const confirmedTouchFailed =
                 confirmation !== null &&
@@ -2017,6 +2030,7 @@ export class ProtonDriveSyncEngine {
                 details: `Sync error: ${msg}`,
             });
         } finally {
+            this.passGone = null; // What a pass cut short found gone is looked at again by the next one
             this.reconcileRunning = false;
             // Also after a pass that failed or was cut short: what is missing is looked at here, not in the pass
             try {
@@ -2115,6 +2129,14 @@ export class ProtonDriveSyncEngine {
             }
             return;
         }
+        // A recorded item the user moved here from elsewhere in the sync folder moves in Proton Drive too: never uploaded
+        // again, nor waited for as a file being written (a rename sets its ctime)
+        if (localInfo && !remoteNode && !dbRecord && this.followsLocalMoves()) {
+            const st = await lstat(localFullPath).catch(() => null);
+            if (st && (await this.followLocalMoveTo(relPath, st))) {
+                return;
+            }
+        }
         // A file still being written is left alone (not uploaded, nor downloaded over) until it stays as it is; one being
         // replaced through the drive until it is closed, even as its record says (#64)
         if (localInfo && !localInfo.isDirectory && (changedSinceRecord(localInfo, dbRecord) || this.beingReplaced(relPath))) {
@@ -2138,7 +2160,11 @@ export class ProtonDriveSyncEngine {
                 );
                 // Not after a hold, until a pass has looked at what is missing (#46): it may not be back yet
                 if (stillTracked && !backLocally && !this.heldBack(relPath)) {
-                    await this.trashForDeletedLocal(relPath, remoteNode);
+                    if (this.passGone !== null && this.followsLocalMoves()) {
+                        this.passGone.push({ relPath, remoteNode }); // Decided once the pass has seen where it may have gone
+                    } else if (!(await this.followLocalMoveFrom(relPath))) {
+                        await this.trashForDeletedLocal(relPath, remoteNode);
+                    }
                 }
                 return;
             }
@@ -3567,7 +3593,7 @@ export class ProtonDriveSyncEngine {
         ) {
             return false;
         }
-        this.stateDb.upsertItem(item);
+        this.stateDb.upsertItem({ ...item, localIdentity: item.localIdentity ?? this.localIdentityAt(relPath, item.type) });
         if (item.type === 'folder' && !isProvisional(item.nodeUid)) {
             this.stateDb.setParentOfChildren(relPath, item.nodeUid);
         }
@@ -3840,6 +3866,9 @@ export class ProtonDriveSyncEngine {
             }
             const st = await lstat(fullPath).catch(() => null);
             const dbRecord = this.stateDb.getItemByPath(relPath);
+            if (st && !dbRecord && (await this.followLocalMoveTo(relPath, st))) {
+                return; // A recorded item moved here: its node moved with it, nothing to upload
+            }
 
             if (!st?.isFile()) {
                 this.forgetSettling(relPath);
@@ -3870,6 +3899,9 @@ export class ProtonDriveSyncEngine {
                 // and no pass has looked at what is still missing yet (a copy cancelled part-way removes what it wrote)
                 if (this.filesGone() || this.heldBack(relPath)) {
                     return;
+                }
+                if (dbRecord && (await this.followLocalMoveFrom(relPath))) {
+                    return; // Moved elsewhere in the sync folder, not deleted: its node moved with it
                 }
                 // Local item was deleted: an edit baseline there stands for nothing any more, nor a hold of what was cut
                 // short (#300)
@@ -7012,6 +7044,351 @@ export class ProtonDriveSyncEngine {
         });
     }
 
+    // Whether a move or rename made in the sync folder itself is followed in Proton Drive as one (see adoptLocalMove). In
+    // the virtual layout the drive says what is renamed (renameItem), and the backing store isn't the user's to change.
+    private followsLocalMoves(): boolean {
+        return !this.inBackingStore();
+    }
+
+    // The identity (see localIdentityOf) of the item at a path, when it is of the kind given; null otherwise, or when it
+    // can't be told
+    private localIdentityAt(relPath: string, type: 'file' | 'folder'): string | null {
+        try {
+            const st = lstatSync(this.localPath(relPath), { throwIfNoEntry: false });
+            return st && (type === 'folder' ? st.isDirectory() : st.isFile()) ? localIdentityOf(st) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    // Whether nothing is at a path here. A path that can't be looked at for another reason, or that could lead outside
+    // the local root (#536), doesn't count as empty: nothing is ever taken for moved away from it.
+    private nothingAt(relPath: string): boolean {
+        try {
+            return lstatSync(this.localPath(relPath), { throwIfNoEntry: false }) === undefined;
+        } catch (error: unknown) {
+            return (error as NodeJS.ErrnoException).code === 'ENOTDIR';
+        }
+    }
+
+    // Where the record is of the recorded item that the unrecorded one at relPath is: the one record last seen with its
+    // identity, of its kind, with nothing left at its path. Null when there is none, or more than one (as hard links of
+    // one file can leave), which tells nothing.
+    private movedFrom(relPath: string, st: Stats): string | null {
+        const identity = localIdentityOf(st);
+        if (identity === null) {
+            return null;
+        }
+        const type = st.isDirectory() ? 'folder' : 'file';
+        const gone = this.stateDb
+            .getItemsByIdentity(identity)
+            .filter((record) => record.localRelPath !== relPath && record.type === type && this.nothingAt(record.localRelPath));
+        return gone.length === 1 ? gone[0]!.localRelPath : null;
+    }
+
+    // The move that the unrecorded item at relPath came here by: from where its record is, or, when the folder it is in is
+    // a recorded folder moved here too (the items in a folder keep their names as it moves), the move of that folder, as
+    // high up as that goes. Null when it came by none.
+    private localMoveTo(relPath: string, st: Stats): { from: string; to: string } | null {
+        const from = this.movedFrom(relPath, st);
+        if (from === null) {
+            return null;
+        }
+        let move = { from, to: relPath };
+        for (;;) {
+            const fromParent = parentOf(move.from);
+            const toParent = parentOf(move.to);
+            if (fromParent === '' || toParent === '' || fromParent === toParent || this.stateDb.getItemByPath(toParent) !== null) {
+                return move;
+            }
+            let parent: Stats | undefined;
+            try {
+                parent = lstatSync(this.localPath(toParent), { throwIfNoEntry: false });
+            } catch {
+                return move;
+            }
+            if (!parent?.isDirectory() || this.movedFrom(toParent, parent) !== fromParent) {
+                return move;
+            }
+            move = { from: fromParent, to: toParent };
+        }
+    }
+
+    // The unrecorded item at relPath (reported by the watcher, or found by a pass) is a recorded one the user moved or
+    // renamed here within the sync folder: followed as a move (see adoptLocalMove). Says whether it was.
+    private async followLocalMoveTo(relPath: string, st: Stats): Promise<boolean> {
+        if (!this.followsLocalMoves() || (!st.isFile() && !st.isDirectory()) || this.stateDb.getItemByPath(relPath) !== null) {
+            return false;
+        }
+        const move = this.localMoveTo(relPath, st);
+        return move !== null && (await this.adoptLocalMove(move.from, move.to));
+    }
+
+    // The recorded item at relPath is gone from here. If the user moved it, or the recorded folder it was in, elsewhere in
+    // the sync folder, that is followed as a move (see adoptLocalMove), and it says so. Where they went is looked for
+    // after it was seen gone: a rename is done at once, so it is there by then. Items moved out of it before it went are
+    // followed too, so that its trash doesn't take them along; it is still gone (false). `found` is a look already taken
+    // after it was seen gone (see unrecordedByIdentity).
+    private async followLocalMoveFrom(relPath: string, found?: Map<string, string[]>): Promise<boolean> {
+        if (!this.followsLocalMoves()) {
+            return false;
+        }
+        // It and every recorded folder above it that is gone too, topmost first
+        const chain: string[] = [];
+        for (let p = relPath; p !== '' && this.stateDb.getItemByPath(p) !== null && this.nothingAt(p); p = parentOf(p)) {
+            chain.unshift(p);
+        }
+        if (chain.length === 0) {
+            return false;
+        }
+        const top = chain[0]!;
+        if (!this.stateDb.hasIdentityUnder(top)) {
+            return false; // Recorded before items were known by their identity: nothing to look for
+        }
+        const places = found ?? (await this.unrecordedByIdentity(this.movedSince(top)));
+        for (const from of chain) {
+            const identity = this.stateDb.getItemByPath(from)?.localIdentity;
+            const at = identity ? (places.get(identity) ?? []) : [];
+            if (at.length === 1 && (await this.adoptLocalMove(from, at[0]!))) {
+                return true;
+            }
+        }
+        // Moved out of it before it went: found by what is where they may have gone (far fewer than what can be under
+        // it), topmost first, each with what is in it
+        const movedOut: Array<{ from: string; to: string }> = [];
+        for (const [identity, at] of places) {
+            if (at.length !== 1) {
+                continue;
+            }
+            for (const record of this.stateDb.getItemsByIdentity(identity)) {
+                if (isWithin(record.localRelPath, top) && record.localRelPath !== top && !chain.includes(record.localRelPath)) {
+                    movedOut.push({ from: record.localRelPath, to: at[0]! });
+                }
+            }
+        }
+        movedOut.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+        const followed: string[] = [];
+        for (const move of movedOut) {
+            if (!followed.some((f) => isSameOrUnder(move.from, f)) && (await this.adoptLocalMove(move.from, move.to))) {
+                followed.push(move.from);
+            }
+        }
+        return false;
+    }
+
+    // Since when (by the system clock) an item gone from under the folder holding `top` may have been moved: a while
+    // before that folder last changed, which a move out of it did. Any time at all when that can't be told.
+    private movedSince(top: string): number {
+        try {
+            const parent = lstatSync(this.localPath(parentOf(top)), { throwIfNoEntry: false });
+            return parent ? parent.ctimeMs - LOCAL_MOVE_LOOKBACK_MS : 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    // The unrecorded items of the sync folder by their identity (see localIdentityOf): where recorded items gone from their
+    // paths may have been moved to. Only the recorded folders changed since `since` are read (by ctime: a move into a
+    // folder changes it, and nothing can set it back), each with every unrecorded folder in it, whatever its age: a
+    // moved item is in one of those, unless in an unrecorded folder held by a recorded one unchanged since (one never
+    // synced, as while paused), which the next pass, reading everything, finds. Ignored and hidden items, symbolic links
+    // and the engine's own temporary files are never synced, so never where anything was moved to. Taken anew for each who
+    // asks, after it was asked for; askers before it starts share it.
+    private unrecordedByIdentity(since: number): Promise<Map<string, string[]>> {
+        const waiting = this.identityScan;
+        if (waiting && !waiting.started) {
+            waiting.since = Math.min(waiting.since, since);
+            return waiting.result;
+        }
+        const scan: { since: number; started: boolean; result: Promise<Map<string, string[]>> } = {
+            since,
+            started: false,
+            result: Promise.resolve(new Map()),
+        };
+        scan.result = (async () => {
+            await new Promise((resolve) => setImmediate(resolve));
+            scan.started = true;
+            if (this.identityScan === scan) {
+                this.identityScan = null;
+            }
+            return this.readUnrecordedItems(scan.since);
+        })();
+        this.identityScan = scan;
+        return scan.result;
+    }
+
+    private async readUnrecordedItems(since: number): Promise<Map<string, string[]>> {
+        const found = new Map<string, string[]>();
+        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
+        const read = new Set<string>();
+        const readFolder = async (rel: string, changed: boolean): Promise<void> => {
+            if (read.has(rel)) {
+                return;
+            }
+            read.add(rel);
+            let full: string;
+            try {
+                full = this.localPath(rel);
+            } catch {
+                return;
+            }
+            if (!changed) {
+                let st: Stats | undefined;
+                try {
+                    st = lstatSync(full, { throwIfNoEntry: false }); // one per recorded folder: a stat each, no wait each
+                } catch {
+                    return;
+                }
+                if (!st?.isDirectory() || st.ctimeMs < since) {
+                    return;
+                }
+            }
+            const prefix = rel === '' ? '' : `${rel}/`;
+            const recorded = new Set(this.stateDb.getChildPaths(rel).map((p) => p.slice(prefix.length)));
+            const names = await readdir(full).catch(() => [] as string[]);
+            for (const name of names) {
+                if (recorded.has(name) || isEngineTempName(name)) {
+                    continue;
+                }
+                const childRel = prefix + name;
+                if (!isSafeRelPath(childRel) || matchesIgnorePatterns(childRel, ignorePatterns) || this.policy.hiddenBy(childRel) !== null) {
+                    continue;
+                }
+                const st = await lstat(localPathIn(full, name)).catch(() => null);
+                if (!st || !(st.isFile() || st.isDirectory())) {
+                    continue; // Gone meanwhile, a symbolic link, or neither a file nor a folder
+                }
+                const identity = localIdentityOf(st);
+                if (identity !== null) {
+                    found.set(identity, [...(found.get(identity) ?? []), childRel]);
+                }
+                if (st.isDirectory()) {
+                    await readFolder(childRel, true);
+                }
+            }
+        };
+        for (const rel of ['', ...this.stateDb.getFolderPaths()]) {
+            await readFolder(rel, false);
+        }
+        return found;
+    }
+
+    // The recorded item at fromRel is now at toRel, moved there by the user within the sync folder (it has the identity
+    // its record was last seen with, and nothing is left at fromRel): it is moved or renamed in Proton Drive as it is when
+    // renamed through the drive (see renameLocally), with its records, so nothing in it is trashed, uploaded again, or
+    // downloaded again on other devices, which follow the move. What Proton Drive has in a moved folder that isn't here
+    // (online-only or hidden items) moves along with it there. Checked and done with nothing able to run in between.
+    // Nothing is done, and it says so, when the move can't be followed safely: the item is then taken for a delete and a
+    // new item, as without this. That is so for anything in or into an ignored or hidden place, for a node not in Proton
+    // Drive yet, for a conflict in it waiting for the user or being resolved, for anything recorded at toRel, and while the
+    // engine is paused or held (the pass after that looks again).
+    private async adoptLocalMove(fromRel: string, toRel: string): Promise<boolean> {
+        if (
+            this.holding() ||
+            this.stateDb.getSettings().paused ||
+            !this.followsLocalMoves() ||
+            isSameOrUnder(toRel, fromRel) ||
+            isSameOrUnder(fromRel, toRel)
+        ) {
+            return false;
+        }
+        const record = this.stateDb.getItemByPath(fromRel);
+        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
+        if (
+            !record?.localIdentity ||
+            isProvisional(record.nodeUid) ||
+            !this.nothingAt(fromRel) ||
+            this.stateDb.hasItemsUnder(toRel) ||
+            !isSafeRelPath(toRel) ||
+            matchesIgnorePatterns(fromRel, ignorePatterns) ||
+            matchesIgnorePatterns(toRel, ignorePatterns) ||
+            this.policy.hiddenBy(fromRel) !== null ||
+            this.policy.hiddenBy(toRel) !== null ||
+            this.symlinkIn(toRel) !== null ||
+            this.localIdentityAt(toRel, record.type) !== record.localIdentity ||
+            this.isResolvingWithin(fromRel) ||
+            this.stateDb.listConflicts().some((conflict) => isSameOrUnder(conflict.localRelPath, fromRel)) ||
+            this.stateDb.getItemsUnder(fromRel).some((item) => item.syncStatus === 'conflict')
+        ) {
+            return false;
+        }
+        const kind = parentOf(fromRel) === parentOf(toRel) ? 'rename' : 'move';
+        const kept = this.keptForPendingOps();
+        const moved = await this.whileRemoving(
+            async (records) => {
+                try {
+                    this.stateDb.connection.transaction(() => {
+                        this.stateDb.renameItemPath(fromRel, toRel, this.cloudParentOf(toRel));
+                        this.journal.retarget(fromRel, toRel);
+                        this.journal.enqueue(
+                            { kind, nodeUid: record.nodeUid, toPath: toRel, fromPath: fromRel },
+                            this.cloudPathInPending(record.nodeUid, fromRel) ?? undefined,
+                        );
+                        this.stateDb.moveEditBaselines(fromRel, toRel);
+                        this.stateDb.moveCutShort(fromRel, toRel);
+                    })();
+                } catch (error: unknown) {
+                    this.logger.warn(`Could not follow the move of ${fromRel} to ${toRel}; it syncs as a new item: ${error}`);
+                    return false;
+                }
+                // Work still under way in the old place (an upload, say) records nothing there once done; a node it makes
+                // follows the item (see adoptStrayNode)
+                records.dropSubtree(fromRel);
+                this.movePendingUploads(fromRel, toRel);
+                this.moveWritingMarks(fromRel, toRel);
+                for (const rel of [...this.settlingFiles.keys()]) {
+                    if (isSameOrUnder(rel, fromRel)) {
+                        this.forgetSettling(rel);
+                    }
+                }
+                return true;
+            },
+            { from: fromRel, to: toRel },
+        );
+        if (!moved) {
+            return false;
+        }
+        this.applyPendingOpsToIndex(kept);
+        this.stateDb.logActivity({
+            action: 'sync',
+            localRelPath: toRel,
+            details: `${kind === 'rename' ? 'Renamed' : 'Moved'} on this computer: ${fromRel} → ${toRel}`,
+        });
+        void this.replayRemoteOps();
+        return true;
+    }
+
+    // What the pass found gone from here (see passGone), now that it has walked everything: each one the user moved
+    // elsewhere in the sync folder is followed there, with one look at the folder for all of them, taken now; the others
+    // go to the Proton Drive trash, as a delete. Each is looked at again first: back, moved already, or no longer
+    // recorded, it is left as it is.
+    private async settleGoneDuringPass(gone: Array<{ relPath: string; remoteNode: NodeEntity }> | null, failed: SyncFailure[]): Promise<void> {
+        const stillGone = () =>
+            (gone ?? []).filter(({ relPath }) => this.stateDb.getItemByPath(relPath) !== null && this.nothingAt(relPath));
+        const looked = stillGone();
+        if (looked.length === 0) {
+            return;
+        }
+        // Only for items known by their identity (see followLocalMoveFrom): records from before that have nothing to find
+        const known = looked.some(({ relPath }) => this.stateDb.hasIdentityUnder(relPath));
+        const found = known ? await this.unrecordedByIdentity(0) : new Map<string, string[]>();
+        for (const { relPath, remoteNode } of stillGone()) {
+            if (this.stateDb.getSettings().paused) {
+                return; // The next pass looks at them again
+            }
+            try {
+                if (this.stateDb.getItemByPath(relPath) === null || !this.nothingAt(relPath) || this.heldBack(relPath)) {
+                    continue;
+                }
+                if (!(await this.followLocalMoveFrom(relPath, found))) {
+                    await this.trashForDeletedLocal(relPath, remoteNode);
+                }
+            } catch (error: unknown) {
+                this.itemFailed(relPath, error, failed);
+            }
+        }
+    }
+
     // Whether a node is the cloud item at entry's path, or anything in it, as the index has them
     private isAtOrIn(uid: string, entry: RemoteIndexEntry): boolean {
         const node = this.index.getByUid(uid);
@@ -9845,7 +10222,10 @@ export class ProtonDriveSyncEngine {
 
         const localEntries = await readdir(localDirFullPath, { withFileTypes: true }).catch(() => []);
 
-        const localChildByName = new Map<string, { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number }>();
+        const localChildByName = new Map<
+            string,
+            { isDirectory: boolean; size: number; mtimeMs: number; ctimeMs: number; identity: string | null }
+        >();
         for (const entry of localEntries) {
             const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
             if (matchesIgnorePatterns(relPath, freshSettings.ignorePatterns)) {
@@ -9865,6 +10245,7 @@ export class ProtonDriveSyncEngine {
                     size: st.isDirectory() ? 0 : st.size,
                     mtimeMs: st.mtimeMs,
                     ctimeMs: st.ctimeMs,
+                    identity: localIdentityOf(st),
                 });
             }
         }
@@ -9879,6 +10260,23 @@ export class ProtonDriveSyncEngine {
             if (!matchesIgnorePatterns(item.localRelPath, freshSettings.ignorePatterns)) {
                 dbChildByName.set(path.posix.basename(item.localRelPath), item);
             }
+        }
+
+        // Each record notes the local item found at its path, by which a move of it is told from a delete and a new item
+        // (see followLocalMoveTo): records from before that get theirs here, and a file replaced (saved through a temporary
+        // file, say) its new one
+        const seenWith = [...dbChildByName].flatMap(([name, record]) => {
+            const local = localChildByName.get(name);
+            return local && local.isDirectory === (record.type === 'folder') && local.identity !== (record.localIdentity ?? null)
+                ? [{ relPath: record.localRelPath, identity: local.identity }]
+                : [];
+        });
+        if (seenWith.length > 0) {
+            this.stateDb.connection.transaction(() => {
+                for (const { relPath, identity } of seenWith) {
+                    this.stateDb.setItemIdentity(relPath, identity);
+                }
+            })();
         }
 
         const childNames = Array.from(
