@@ -153,7 +153,7 @@ class AppSetupPathTests(unittest.TestCase):
     def test_retroarch_links_saves_and_states_without_touching_the_mount(self) -> None:
         for old in (
             None,
-            "/home/max/cloud/Proton Drive/consume/play/digital/RetroArch",
+            "/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch",
             # Its place until 2026-11-30: the links move along.
             "/home/max/cloud/Proton Drive/consume/play/digital/self/RetroArch",
         ):
@@ -168,7 +168,7 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_retroarch("max")
 
                 target = Path(
-                    "/home/max/cloud/Proton Drive/consume/play/digital/RetroArch"
+                    "/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"
                 )
                 for name in ("saves", "states"):
                     self.assertEqual((local / name).readlink(), target / name)
@@ -214,7 +214,7 @@ class AppSetupPathTests(unittest.TestCase):
 
             self.assertEqual(
                 str(link.readlink()),
-                "/home/max/cloud/Proton Drive/consume/qBittorrent/desktop",
+                "/home/max/cloud/Proton Drive/consume/app/qBittorrent/desktop",
             )
             self.assertFalse((build.home() / "cloud").exists())
             config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
@@ -265,7 +265,7 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertIn("marker: existing\n", config)
             self.assertEqual(
                 config.count(
-                    "path: /home/max/cloud/Proton Drive/consume/play/digital/Ludusavi"
+                    "path: /home/max/cloud/Proton Drive/consume/play/digital/app/Ludusavi"
                 ),
                 2,
             )

@@ -104,10 +104,10 @@ class SelectionTests(unittest.TestCase):
 
     def test_a_catalogue_is_listed_on_a_machine_that_includes_nothing_around_it(self) -> None:
         # The Deck: RetroArch included, the library listed for Digital Play Interface, no game kept
-        calls, _ = run(["produce/x86-64_setup", "consume/play/digital/RetroArch"])
+        calls, _ = run(["produce/x86-64_setup", "consume/play/digital/app/RetroArch"])
         hidden = {p for what, p in calls if what == "hide"}
         for shown in ("consume", "consume/play", "consume/play/digital", LIBRARY, f"{LIBRARY}/19941203 PlayStation",
-                      "consume/play/digital/RetroArch"):
+                      "consume/play/digital/app/RetroArch"):
             self.assertNotIn(shown, hidden)
         self.assertLessEqual({"consume/watch", "consume/listen", "consume/play/digital/games.tsv",
                               f"{LIBRARY}/19941203 PlayStation/Game A", f"{LIBRARY}/19890421 Game Boy/Game C.gb"},
@@ -171,3 +171,18 @@ class SelectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MovedFolderTests(unittest.TestCase):
+    def test_a_moved_folder_and_paths_in_it_are_named_where_they_are_now(self) -> None:
+        self.assertEqual(
+            ready.moved(["consume/play/digital/RetroArch", "consume/qBittorrent/desktop",
+                         "consume/play/digital/RetroArchive", "produce/x86-64_setup"]),
+            ["consume/play/digital/app/RetroArch", "consume/app/qBittorrent/desktop",
+             "consume/play/digital/RetroArchive", "produce/x86-64_setup"],
+        )
+
+    def test_old_and_new_paths_together_become_one(self) -> None:
+        self.assertEqual(
+            ready.moved(["consume/watch/Jellyfin", "consume/app/Jellyfin"]), ["consume/app/Jellyfin"]
+        )

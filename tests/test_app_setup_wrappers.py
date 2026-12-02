@@ -96,7 +96,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         wrapper = (self.project_root / "app/RetroArch.sh").read_text()
 
         self.assertIn(
-            'retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/RetroArch"',
+            'retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"',
             wrapper,
         )
         self.assertIn('"/home/max/cloud/Proton Drive/consume/play/digital/content"', wrapper)
@@ -156,7 +156,7 @@ class AppSetupWrapperTests(unittest.TestCase):
         self.assertIn("--ro-bind / /", wrapper)
         self.assertIn('ludusavi_home="/home/max/app/Ludusavi"', wrapper)
         self.assertIn(
-            'backup_path="/home/max/cloud/Proton Drive/consume/play/digital/Ludusavi"',
+            'backup_path="/home/max/cloud/Proton Drive/consume/play/digital/app/Ludusavi"',
             wrapper,
         )
         self.assertIn('--tmpfs /home', wrapper)
@@ -251,7 +251,7 @@ class AppSetupWrapperTests(unittest.TestCase):
             wrapper,
         )
         self.assertIn(
-            'qbit_synced_root="/home/max/cloud/Proton Drive/consume/qBittorrent"',
+            'qbit_synced_root="/home/max/cloud/Proton Drive/consume/app/qBittorrent"',
             wrapper,
         )
         self.assertIn('qbit_machine="$(< /etc/hostname)"', wrapper)

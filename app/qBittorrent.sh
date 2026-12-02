@@ -11,7 +11,7 @@ qbit_config="$qbit_home/.config/qBittorrent"
 qbit_data="$qbit_home/.local/share/qBittorrent"
 qbit_downloads="$qbit_home/downloads"
 qbit_lockfile="$qbit_config/lockfile"
-qbit_synced_root="/home/max/cloud/Proton Drive/consume/qBittorrent"
+qbit_synced_root="/home/max/cloud/Proton Drive/consume/app/qBittorrent"
 if [ ! -r /etc/hostname ]; then
     echo "qBittorrent cannot determine the host name: /etc/hostname is unavailable." >&2
     exit 1

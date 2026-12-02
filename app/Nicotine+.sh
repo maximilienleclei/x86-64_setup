@@ -8,7 +8,7 @@ source /usr/local/lib/x86-64-setup/sandbox.sh
 
 nicotine_home="/home/max/app/Nicotine+"
 sandbox_home="/home/max"
-synced_state="/home/max/cloud/Proton Drive/consume/Nicotine+/$(< /etc/hostname)"
+synced_state="/home/max/cloud/Proton Drive/consume/app/Nicotine+/$(< /etc/hostname)"
 
 sandbox_require_session "Nicotine+"
 

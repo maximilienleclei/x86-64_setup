@@ -12,8 +12,8 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # shares with the phones, to play anywhere.
 proton_drive_include = [
     "produce/x86-64_setup",
-    "consume/play/digital/RetroArch",
-    "consume/play/digital/Ludusavi",
+    "consume/play/digital/app/RetroArch",
+    "consume/play/digital/app/Ludusavi",
     "consume/play/digital/games.tsv",
     "consume#play#digital#content",
 ]

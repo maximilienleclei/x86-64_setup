@@ -19,10 +19,10 @@ proton_drive_include = [
     "produce/pro.maximilien.leclei.net",
     "produce/neo_together",
     "produce/media_ranking",
-    "consume/watch/Jellyfin",
+    "consume/app/Jellyfin",
     "consume/watch/One Pace Metadata",
-    "consume/qBittorrent/desktop",
-    "consume/Nicotine+/desktop",
+    "consume/app/qBittorrent/desktop",
+    "consume/app/Nicotine+/desktop",
 ]
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its

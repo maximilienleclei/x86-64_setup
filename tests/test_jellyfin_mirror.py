@@ -90,7 +90,7 @@ class MirrorPassTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
-        self.mirror_dir = root / "cloud/consume/watch/Jellyfin"
+        self.mirror_dir = root / "cloud/consume/app/Jellyfin"
         self.local = root / "app/Jellyfin/mirror"
         for patch in (mock.patch.object(mirror, "LOCAL_DIR", self.local),
                       mock.patch.object(mirror, "CONFIG_DIR", root / "app/Jellyfin/.config/jellyfin"),

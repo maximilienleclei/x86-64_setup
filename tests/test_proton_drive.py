@@ -58,7 +58,7 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertFalse([p for p in included if p.startswith("consume/play/digital/content")])
                 # The shows are more than a machine needs
                 self.assertFalse([p for p in included if p.startswith("consume/watch/content") or p == "consume/watch"])
-        every = ["produce/x86-64_setup", "consume/play/digital/RetroArch", "consume/play/digital/Ludusavi",
+        every = ["produce/x86-64_setup", "consume/play/digital/app/RetroArch", "consume/play/digital/app/Ludusavi",
                  "consume/play/digital/games.tsv", "consume#play#digital#content"]
         with fake_build():
             selection = {host: load_config(host).proton_drive_selection[0] for host in HOSTS}
@@ -66,7 +66,7 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertEqual(selection["macbook"], [*every, "exist"])
         self.assertEqual(selection["legion"], [*every, "exist"])
         self.assertEqual(selection["desktop"][:6], [*every, "exist"])
-        self.assertIn("consume/watch/Jellyfin", selection["desktop"])
+        self.assertIn("consume/app/Jellyfin", selection["desktop"])
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
         recipe = (_ROOT / "package" / proton_drive.PROTON_DRIVE_PACKAGE / "PKGBUILD").read_text()

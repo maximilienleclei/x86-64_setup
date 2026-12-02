@@ -11,14 +11,15 @@ from util.shell import (
 
 
 _LUDUSAVI_BACKUP_RELATIVE_PATH = (
-    "cloud/Proton Drive/consume/play/digital/Ludusavi"
+    "cloud/Proton Drive/consume/play/digital/app/Ludusavi"
 )
 _RETROARCH_DATA_RELATIVE_PATH = (
-    "cloud/Proton Drive/consume/play/digital/RetroArch"
+    "cloud/Proton Drive/consume/play/digital/app/RetroArch"
 )
-# Where it was until 2026-11-30: links to it are moved to the new place.
-_RETROARCH_FORMER_RELATIVE_PATH = (
-    "cloud/Proton Drive/consume/play/digital/self/RetroArch"
+# Where it was before: links to it are moved to the new place.
+_RETROARCH_FORMER_RELATIVE_PATHS = (
+    "cloud/Proton Drive/consume/play/digital/self/RetroArch",
+    "cloud/Proton Drive/consume/play/digital/RetroArch",
 )
 
 if TYPE_CHECKING:
@@ -93,7 +94,7 @@ def setup_retroarch(username: str) -> None:
         _link_into_proton_drive(
             app_data / name,
             user / _RETROARCH_DATA_RELATIVE_PATH / name,
-            former=(user / _RETROARCH_FORMER_RELATIVE_PATH / name,),
+            former=tuple(user / former / name for former in _RETROARCH_FORMER_RELATIVE_PATHS),
         )
     ppsspp = app_data / "system/PPSSPP"
     if not ppsspp.exists() and not ppsspp.is_symlink():
@@ -301,12 +302,13 @@ def setup_qbittorrent(
     app_home = home / "app/qBittorrent"
     config_dir = app_home / ".config/qBittorrent"
     data_dir = app_home / ".local/share/qBittorrent"
-    state = Path(f"/home/{username}/cloud/Proton Drive/consume/qBittorrent") / hostname
+    state = Path(f"/home/{username}/cloud/Proton Drive/consume/app/qBittorrent") / hostname
+    former = Path(f"/home/{username}/cloud/Proton Drive/consume/qBittorrent") / hostname  # Before
 
     if config_dir.is_symlink() or (config_dir.exists() and not config_dir.is_dir()):
         raise RuntimeError(f"Cannot use qBittorrent configuration directory: {config_dir}")
     config_dir.mkdir(parents=True, exist_ok=True)
-    _link_into_proton_drive(data_dir / "BT_backup", state)
+    _link_into_proton_drive(data_dir / "BT_backup", state, former=(former,))
 
     # Keep both downloads and the native qBittorrent GUI profile in the
     # persistent application tree.

@@ -37,7 +37,7 @@ FOLDERS = {
     # own. The desktop only passes them on: its own RetroArch keeps its
     # settings in its app home.
     "consume#play#digital#RetroArch": (
-        CLOUD / "consume/play/digital/RetroArch",
+        CLOUD / "consume/play/digital/app/RetroArch",
         "sendreceive",
     ),
     "consume#play#digital#content": (

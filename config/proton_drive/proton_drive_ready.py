@@ -62,6 +62,15 @@ LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
 CHOSEN = HOME / "app/Proton Drive/selection"
 # Where Digital Play Interface kept its games for a day: merged into CHOSEN once
 OLD_KEPT_GAMES = HOME / "app/Digital Play Interface/proton-drive-kept"
+# Folders moved in Proton Drive (old path -> new): a selection naming the old path, or
+# a path in it, names the new one instead (the move keeps what each machine hid)
+MOVED = {
+    "consume/watch/Jellyfin": "consume/app/Jellyfin",
+    "consume/qBittorrent": "consume/app/qBittorrent",
+    "consume/Nicotine+": "consume/app/Nicotine+",
+    "consume/play/digital/Ludusavi": "consume/play/digital/app/Ludusavi",
+    "consume/play/digital/RetroArch": "consume/play/digital/app/RetroArch",
+}
 APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
 # Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up
 SEEN = STATE / "x86-64-setup-excluded.v2"
@@ -395,6 +404,16 @@ def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) 
     return found
 
 
+def moved(lines: list[str]) -> list[str]:
+    """The selection with MOVED's old paths replaced by the new ones."""
+    def new(line: str) -> str:
+        for before, after in MOVED.items():
+            if under(line, before):
+                return after + line[len(before):]
+        return line
+    return list(dict.fromkeys(new(line) for line in lines))
+
+
 def write_lines(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = path.with_name(path.name + ".new")
@@ -412,6 +431,10 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
         write_lines(CHOSEN, list(dict.fromkeys(selection)))
         log(f"This machine's selection made from its configuration ({len(selection)} paths)")
     OLD_KEPT_GAMES.unlink(missing_ok=True)
+    chosen = read_lines(CHOSEN)
+    if moved(chosen) != chosen:
+        write_lines(CHOSEN, moved(chosen))
+        log("This machine's selection names the folders moved in Proton Drive where they are now")
     now = status() or {}
     selection = Selection(read_lines(CHOSEN), listed,
                           ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,

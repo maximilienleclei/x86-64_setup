@@ -7,7 +7,7 @@ set -euo pipefail
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 app_home="/home/max/app/RetroArch"
-retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/RetroArch"
+retroarch_data="/home/max/cloud/Proton Drive/consume/play/digital/app/RetroArch"
 content_paths=(
   "/home/max/cloud/Proton Drive/consume/play/digital/content"
   "/home/max/mnt/SD_512GB"
