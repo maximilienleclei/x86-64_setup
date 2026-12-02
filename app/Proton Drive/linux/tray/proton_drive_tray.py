@@ -45,6 +45,7 @@ INSTALLED_CHOOSER = "/usr/share/proton_drive/choose_files.py"
 # #205: what Pause Sync offers, and the request each sends (pause_body)
 PAUSE_CHOICES = (("For 1 hour", "hour"), ("Until tomorrow", "tomorrow"), ("Until I resume", "resume"))
 RESUME_LABEL = "Resume Sync"
+SIGN_IN_LABEL = "Sign in…"
 
 # The answers to the engine's hold of missing files (POST /sync/files-missing)
 FILES_DELETE_LABEL = "Delete them from Proton Drive too…"
@@ -471,6 +472,12 @@ class ProtonDriveTrayIndicator:
         self.status_item.set_sensitive(False)
         self.menu.append(self.status_item)
 
+        # Only while signed out (a fresh machine, say): opens Proton's sign-in page in the browser
+        self.sign_in_item = Gtk.MenuItem(label=SIGN_IN_LABEL)
+        self.sign_in_item.connect("activate", self.on_sign_in)
+        self.sign_in_item.set_no_show_all(True)
+        self.menu.append(self.sign_in_item)
+
         self.storage_item = Gtk.MenuItem(label="")
         self.storage_item.set_sensitive(False)
         self.storage_item.set_no_show_all(True)
@@ -567,6 +574,8 @@ class ProtonDriveTrayIndicator:
             self.storage_item.set_label(storage or "")
             self.storage_item.set_visible(storage is not None)
 
+            self.sign_in_item.set_visible(signed_out(data))
+
             problems = 0 if signed_out(data) else problem_count(data)
             self.problems_item.set_label(problems_label(problems))
             self.problems_item.set_visible(problems > 0)
@@ -586,6 +595,7 @@ class ProtonDriveTrayIndicator:
             self.status_item.set_label(offline)
             self.storage_item.set_visible(False)
             self.problems_item.set_visible(False)
+            self.sign_in_item.set_visible(False)  # Signing in needs the service, which can't be reached
             self._show_holds(None)
         return True
 
@@ -607,6 +617,14 @@ class ProtonDriveTrayIndicator:
         self.syncing_frame = (self.syncing_frame + 1) % SYNCING_FRAMES
         self.indicator.set_icon_full(f"{SYNCING_ICON}-{self.syncing_frame}", self.icon_text)
         return True
+
+    def on_sign_in(self, _widget):
+        """Signs in as `proton_drive auth login` does: Proton's page in the browser, then the running service is
+        told of the new session, and the next poll shows the folder syncing."""
+        try:
+            spawn_detached(["proton_drive", "auth", "login"])
+        except OSError as err:
+            notify("Proton Drive couldn't open the sign-in", str(err))
 
     def on_files_missing_delete(self, _widget):
         """The missing files were deleted on purpose: asked first, then they go to the Proton Drive trash."""

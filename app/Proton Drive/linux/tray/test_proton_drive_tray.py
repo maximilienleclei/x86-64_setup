@@ -237,7 +237,7 @@ class MenuTest(unittest.TestCase):
             "Quit Proton Drive",
         ]
         holds = [tray.FILES_DELETE_LABEL, tray.FILES_KEEP_LABEL]
-        self.assertEqual(labels, ["Starting…", "", ""] + holds + expected)
+        self.assertEqual(labels, ["Starting…", tray.SIGN_IN_LABEL, "", ""] + holds + expected)
         # Gone: the account line, the local-sync line and the separate folder item
         for gone in ("Open Proton Drive Folder", "Proton Drive", "Status & Settings…", "Open Proton Drive Trash",
                      "Mount Proton Drive"):
@@ -420,7 +420,7 @@ class PollTest(unittest.TestCase):
         with mock.patch.object(tray.ProtonDriveTrayIndicator, "poll_status"):
             indicator = tray.ProtonDriveTrayIndicator()
         for name in ("status_item", "storage_item", "problems_item", "pause_item", "resume_item", "files_delete_item",
-                     "files_keep_item"):
+                     "files_keep_item", "sign_in_item"):
             setattr(indicator, name, mock.MagicMock())
         indicator.indicator = mock.MagicMock()
 
@@ -500,6 +500,16 @@ class PollTest(unittest.TestCase):
             ind = self.poll(answer)
             ind.status_item.set_label.assert_called_with("Signed out")
             ind.problems_item.set_visible.assert_called_with(False)
+
+    def test_signed_out_offers_to_sign_in(self):
+        for answer in (status(loggedIn=False), status(state="unauthenticated")):
+            self.poll(answer).sign_in_item.set_visible.assert_called_with(True)
+        self.poll(status()).sign_in_item.set_visible.assert_called_with(False)
+
+    def test_sign_in_opens_the_cli_sign_in(self):
+        with mock.patch.object(tray, "spawn_detached") as spawn:
+            tray.ProtonDriveTrayIndicator.on_sign_in(mock.MagicMock(), None)
+        spawn.assert_called_once_with(["proton_drive", "auth", "login"])
 
     def test_paused_offers_resume(self):
         ind = self.poll(status(state="paused"))
