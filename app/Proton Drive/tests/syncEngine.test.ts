@@ -2524,16 +2524,21 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(activity().filter((d) => d.includes('stayed on this computer'))).toEqual([]);
         });
 
-        test('hide is refused for never-uploaded content with the exact message', async () => {
+        test("hide is refused for never-uploaded content the Trash can't take, with the exact message", async () => {
             const { engine, files } = await downloaded({ 'Code/app/main.ts': 'main', 'Mixed/a.txt': 'a' }, 'vol~root');
+            (engine as any).options.moveToDesktopTrash = async () => false;
             await files.writeLocal('Code/app/.git/HEAD', 'ref: refs/heads/main');
             await symlink(tempDir, local('Mixed/link'));
 
             const result = await engine.setAvailability('Code', 'hide');
             const mixed = await engine.setAvailability('Mixed', 'hide');
 
-            expect(result.refused).toBe("Can't hide Code: Code/app/.git exists only on this computer");
-            expect(mixed.refused).toBe("Can't hide Mixed: Mixed/link exists only on this computer");
+            expect(result.refused).toBe(
+                "Can't hide Code: Code/app/.git exists only on this computer, and couldn't be moved to the Trash",
+            );
+            expect(mixed.refused).toBe(
+                "Can't hide Mixed: Mixed/link exists only on this computer, and couldn't be moved to the Trash",
+            );
             expect(['hidden', 'hiding']).not.toContain(engine.availability.stateOf('Code'));
             expect(['hidden', 'hiding']).not.toContain(engine.availability.stateOf('Mixed'));
             expect(engine.availability.pendingHides()).toEqual([]);
@@ -2541,8 +2546,55 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(stateDb.getItemByPath('Code/app/main.ts')).not.toBeNull();
         });
 
+        test('hide removes a node_modules and a .git all on its remote, and moves a .git with a commit of its own to the Trash', async () => {
+            const { engine, files } = await downloaded(
+                { 'Code/app/main.ts': 'main', 'Own/lib/main.ts': 'own' },
+                'vol~root',
+            );
+            await files.writeLocal('Code/node_modules/x/index.js', 'installed');
+            const git = (cwd: string, ...args: string[]) => {
+                const run = Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd });
+                expect(run.exitCode).toBe(0);
+            };
+            const repository = async (folder: string) => {
+                const remote = path.join(tempDir, `${folder.replaceAll('/', '-')}.remote.git`);
+                git(tempDir, 'init', '-q', '--bare', remote);
+                git(local(folder), 'init', '-q', '-b', 'main');
+                git(local(folder), 'remote', 'add', 'origin', remote);
+                git(local(folder), 'add', '-A');
+                git(local(folder), 'commit', '-q', '-m', 'first');
+                git(local(folder), 'push', '-q', 'origin', 'main');
+            };
+            await repository('Code/app');
+            await repository('Own/lib');
+            git(local('Own/lib'), 'commit', '-q', '--allow-empty', '-m', 'not pushed');
+
+            const trashed: string[] = [];
+            (engine as any).options.moveToDesktopTrash = async (fullPath: string) => {
+                trashed.push(path.relative(tempDir, fullPath));
+                await rename(fullPath, path.join(tempDir, `trashed-${trashed.length}`));
+                return true;
+            };
+
+            const code = await engine.setAvailability('Code', 'hide');
+            const own = await engine.setAvailability('Own', 'hide');
+
+            expect(code.refused ?? null).toBeNull();
+            expect(engine.availability.stateOf('Code')).toBe('hidden');
+            expect(await files.exists('Code/app/.git/HEAD')).toBe(false);
+            expect(await files.exists('Code/node_modules/x/index.js')).toBe(false);
+            expect(await files.exists('Code/app/main.ts')).toBe(false);
+            // A commit of its own: kept, in the Trash
+            expect(own.refused ?? null).toBeNull();
+            expect(engine.availability.stateOf('Own')).toBe('hidden');
+            expect(trashed.map((p) => p.split(path.sep).slice(-3).join('/'))).toEqual(['Own/lib/.git']);
+            expect(await stat(path.join(tempDir, 'trashed-1', 'HEAD')).then(() => true)).toBe(true);
+            expect(await files.exists('Own/lib/main.ts')).toBe(false);
+        });
+
         test('hide waits for uploads, then completes', async () => {
             const { engine, nodes, calls, files } = await downloaded({ 'Drafts/old.txt': 'old' }, 'vol~root');
+            (engine as any).options.moveToDesktopTrash = async () => false;
             await files.writeLocal('Drafts/new.txt', 'not uploaded yet');
 
             const result = await engine.setAvailability('Drafts', 'hide');
@@ -2667,7 +2719,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(calls.trashed).toEqual([['vol~Drafts/gone.txt']]);
             expect(stateDb.getItemByPath('Drafts/gone.txt')).toBeNull();
             // The hide is then refused on its next try, and nothing else goes to the trash
-            await files.writeLocal('Drafts/node_modules/x/index.js', 'ignored, so never uploaded');
+            await files.writeLocal('Drafts/.git/HEAD', 'ignored, and a repository with no remote: never uploaded');
             await engine.reconcileNow();
             expect(['hidden', 'hiding']).not.toContain(engine.availability.stateOf('Drafts'));
             await engine.reconcileNow();
@@ -2677,16 +2729,19 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
         test('a hiding folder that gains never-uploaded content stops hiding and says why', async () => {
             const { engine, files } = await downloaded({ 'Drafts/old.txt': 'old' }, 'vol~root');
+            (engine as any).options.moveToDesktopTrash = async () => false;
             await files.writeLocal('Drafts/new.txt', 'not uploaded yet');
             expect((await engine.setAvailability('Drafts', 'hide')).state).toBe('hiding');
-            await files.writeLocal('Drafts/node_modules/x/index.js', 'ignored, so never uploaded');
+            await files.writeLocal('Drafts/.git/HEAD', 'ignored, and a repository with no remote: never uploaded');
 
             await engine.reconcileNow();
 
             expect(['hidden', 'hiding']).not.toContain(engine.availability.stateOf('Drafts'));
-            expect(await files.exists('Drafts/node_modules/x/index.js')).toBe(true);
+            expect(await files.exists('Drafts/.git/HEAD')).toBe(true);
             expect(await files.exists('Drafts/old.txt')).toBe(true);
-            expect(activity()).toContain("Can't hide Drafts: Drafts/node_modules exists only on this computer");
+            expect(activity()).toContain(
+                "Can't hide Drafts: Drafts/.git exists only on this computer, and couldn't be moved to the Trash",
+            );
         });
 
         test("unhide during a hide's removal stops it with no record left without its file", async () => {

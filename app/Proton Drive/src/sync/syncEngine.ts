@@ -44,6 +44,7 @@ import { homeTrash, type MoveToDesktopTrash } from './desktopTrash';
 import { readDriveLayout } from './driveMode';
 import { LAYOUT_MOVING, type MoveSeams, relocateFiles, SYNC_DIR_MOVING } from './layoutMigration';
 import { DriveOpError, type VfsEntry } from './driveOps';
+import { isDisposable } from './disposable';
 import { HYDRATE_STAGING_PREFIX, isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
 import { moveWithoutReplacing } from './localMove';
 import { isSafeRelPath, localPathIn, relPathProblem } from './localPath';
@@ -8861,9 +8862,10 @@ export class ProtonDriveSyncEngine {
         return this.availabilityResult(relPath, kept);
     }
 
-    // Hide: refused while the item holds something that can never be uploaded (ignored, or not a regular file); waits
-    // as 'hiding' while it holds new or edited files, which keep uploading; otherwise it is flagged hidden and its local
-    // copies go, all or nothing. `rerun` is a pending hide being tried again after a sync.
+    // Hide: waits as 'hiding' while the item holds new or edited files, which keep uploading. Then what it holds that
+    // can never be uploaded (ignored, or not a regular file) goes: removed when nothing is lost with it (disposable.ts),
+    // else moved to the desktop Trash (refused if it can't be). Then it is flagged hidden and its local copies go, all
+    // or nothing. `rerun` is a pending hide being tried again after a sync.
     private async hide(
         relPath: string,
         uid: string,
@@ -8881,6 +8883,15 @@ export class ProtonDriveSyncEngine {
             stopAtFirst: false,
             isUnchangedSyncedCopy: (rel, fullPath, st) => this.isUnchangedSyncedCopy(rel, fullPath, st),
         });
+        // What exists only here and can never be uploaded goes with it: removed when nothing is lost with it (a
+        // node_modules, a .git all on its remote), else moved to the desktop Trash
+        const disposable: string[] = [];
+        const toTrash: string[] = [];
+        for (const item of scan.localOnly) {
+            if (item.reason !== 'not-in-cloud') {
+                ((await isDisposable(this.localRoot(), item)) ? disposable : toTrash).push(item.relPath);
+            }
+        }
         // Looked at again, as the scan took a while: asked again (an unhide, say), moved, or no longer waiting to be
         // hidden means it stops here, having changed nothing
         if (
@@ -8890,9 +8901,13 @@ export class ProtonDriveSyncEngine {
         ) {
             return this.availabilityResult(relPath);
         }
-        const blocker = scan.localOnly.find((item) => item.reason !== 'not-in-cloud');
+        if (scan.localOnly.some((item) => item.reason === 'not-in-cloud')) {
+            this.policy.setHide(uid, 'pending'); // Waits for the uploads; the sync after them finishes it
+            return this.availabilityResult(relPath);
+        }
+        const blocker = await this.trashForHide(toTrash);
         if (blocker) {
-            const refused = `Can't hide ${relPath}: ${blocker.relPath} exists only on this computer`;
+            const refused = `Can't hide ${relPath}: ${blocker} exists only on this computer, and couldn't be moved to the Trash`;
             if (this.hasOwnHide(relPath)) {
                 this.policy.setHide(uid, null); // A hide that was waiting can no longer happen
             }
@@ -8907,11 +8922,15 @@ export class ProtonDriveSyncEngine {
             }
             return this.availabilityResult(relPath, [], refused);
         }
-        if (scan.localOnly.length > 0) {
-            this.policy.setHide(uid, 'pending'); // Waits for the uploads; the sync after them finishes it
-            return this.availabilityResult(relPath);
-        }
         this.policy.setHide(uid, 'hidden');
+        for (const gone of disposable) {
+            await rm(localPathIn(this.localRoot(), gone), { recursive: true, force: true });
+            this.stateDb.logActivity({
+                action: 'hide',
+                localRelPath: gone,
+                details: 'Removed with the hide: it exists only on this computer, and nothing is lost with it',
+            });
+        }
         const removal = await this.whileRemoving(async (records) => {
             const result = await removeScannedEntries({
                 syncDir: this.localRoot(),
@@ -8943,6 +8962,31 @@ export class ProtonDriveSyncEngine {
             details: 'Hidden from this computer (removed the local copy; kept in Proton Drive)',
         });
         return this.availabilityResult(relPath);
+    }
+
+    // Moves what a hide would otherwise lose to the desktop Trash, telling the user. Returns the first item it couldn't
+    // move (the hide is then refused; what was moved before it stays in the Trash), or null.
+    private async trashForHide(items: string[]): Promise<string | null> {
+        for (const rel of items) {
+            let moved = false;
+            try {
+                moved = await this.moveToDesktopTrash(localPathIn(this.localRoot(), rel));
+            } catch {
+                // Counts as not moved
+            }
+            if (!moved) {
+                return rel;
+            }
+            const details = `${rel} existed only on this computer, so it was moved to your Trash`;
+            this.stateDb.logActivity({ action: 'delete-local', localRelPath: rel, details });
+            sendDesktopNotification({
+                title: 'Proton Drive: moved to the Trash',
+                body: details,
+                urgency: 'normal',
+                enabled: this.stateDb.getSettings().notificationsEnabled,
+            });
+        }
+        return null;
     }
 
     // Whether the item itself (not a folder above it) carries a hide flag, of the given kind if one is given.
