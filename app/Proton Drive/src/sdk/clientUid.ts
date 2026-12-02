@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Logger } from '@protontech/drive-sdk/interface/telemetry';
 
 import type { Config } from './config';
+import { LEGACY_CLIENT_UID_PREFIXES } from './fileOps';
 
 const CLIENT_UID_FILE = 'clientUid.json';
 
@@ -22,7 +23,7 @@ export async function getOrGenerateClientUid(config: Config, logger: Logger): Pr
     if (await file.exists()) {
         try {
             const data = JSON.parse(await file.text()) as ClientUidFile;
-            if (typeof data.clientUid === 'string' && data.clientUid.startsWith(expectedUidPrefix(config.clientUidPrefix))) {
+            if (typeof data.clientUid === 'string' && acceptedUidPrefixes(config.clientUidPrefix).some((p) => data.clientUid.startsWith(p))) {
                 logger.debug(`Using client UID: ${data.clientUid}`);
                 return data.clientUid;
             }
@@ -40,6 +41,7 @@ export async function getOrGenerateClientUid(config: Config, logger: Logger): Pr
     return clientUid;
 }
 
-function expectedUidPrefix(prefix: string): string {
-    return `${prefix}-`;
+// A UID made under this prefix, or under upstream's (a machine set up before the rename keeps its own)
+function acceptedUidPrefixes(prefix: string): string[] {
+    return [prefix, ...LEGACY_CLIENT_UID_PREFIXES].map((p) => `${p}-`);
 }

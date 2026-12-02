@@ -86,7 +86,7 @@ describe('addresses in the log', () => {
         expect(url).toContain('<email>');
         expect(maskEmails('Docs/me@home.pdf uploaded')).toBe('Docs/<email> uploaded');
         for (const kept of [
-            'Version: CLI=external-drive-ubuntu_sync@0.1.0-alpha, SDK=js@0.0.1',
+            'Version: CLI=external-drive-x86_64_setup@1.0.0, SDK=js@0.0.1',
             'no address: user@localhost, @home, user@, node_modules/@protontech/drive-sdk/x.ts',
             'GET https://drive-api.proton.me/drive/shares/abc: 200 (12ms)',
         ]) {

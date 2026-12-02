@@ -16,11 +16,15 @@ import { isProtonDocument, isProtonSheet } from '@protontech/drive-sdk/internal/
 import { getName, quotedName } from './node';
 
 export const THIRD_PARTY_DISCLOSURE = 'This is a third-party application not officially supported by Proton.';
-// Upstream's identity towards Proton (app version and client UID prefix), kept on purpose: Proton knows the session
-// by it, so changing it would force a new sign-in.
-export const DEFAULT_APP_VERSION = process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-ubuntu_sync@0.1.0-alpha';
+// The identity towards Proton: `external-drive-` (a third-party client) and a name of letters, digits and underscores
+// (a hyphen in it is refused: "Invalid section name"). A session signed in under upstream's identity
+// (external-drive-ubuntu_sync@0.1.0-alpha) goes on working under this one.
+export const DEFAULT_APP_VERSION = process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-x86_64_setup@1.0.0';
 export const DEFAULT_SDK_VERSION = 'js@0.0.1';
-export const DEFAULT_CLIENT_UID_PREFIX = 'ubuntu-sync';
+// The start of a new machine's client UID (sdk/clientUid.ts), which Proton sees on upload drafts
+export const DEFAULT_CLIENT_UID_PREFIX = 'x86_64_setup';
+// Client UIDs made under upstream's prefix: kept, so a draft left by an interrupted upload stays this machine's own
+export const LEGACY_CLIENT_UID_PREFIXES = ['ubuntu-sync'];
 
 const MIME_BY_EXT: Record<string, string> = {
     '.txt': 'text/plain',

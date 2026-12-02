@@ -1,6 +1,6 @@
 import { Logger, ValidationError } from '@protontech/drive-sdk';
 
-import { PASS_CREDENTIALS_PATH } from './constants';
+import { LEGACY_PASS_CREDENTIALS_PATH, PASS_CREDENTIALS_PATH } from './constants';
 import type { Credentials, CredentialsStore } from './interface';
 import { parseStoredSnapshot } from './parseCredentials';
 import type { SessionLocation } from './sessionLocation';
@@ -24,10 +24,29 @@ export class PassSessionStore implements CredentialsStore {
     }
 
     async load(): Promise<Credentials | null> {
-        this.logger.debug(`Loading session from pass: ${PASS_CREDENTIALS_PATH}`);
+        const found = await this.loadFrom(PASS_CREDENTIALS_PATH);
+        if (found !== null) {
+            return found;
+        }
+        // A session kept under upstream's app ID (a machine set up before the rename): moved under ours
+        const legacy = await this.loadFrom(LEGACY_PASS_CREDENTIALS_PATH);
+        if (legacy !== null) {
+            try {
+                await this.save(legacy);
+                await this.runPassFn(['rm', '-f', LEGACY_PASS_CREDENTIALS_PATH]);
+            } catch (error: unknown) {
+                const message = error instanceof Error ? error.message : String(error);
+                this.logger.warn(`Could not move the session to ${PASS_CREDENTIALS_PATH} (kept where it was): ${message}`);
+            }
+        }
+        return legacy;
+    }
+
+    private async loadFrom(entry: string): Promise<Credentials | null> {
+        this.logger.debug(`Loading session from pass: ${entry}`);
         let result: PassResult;
         try {
-            result = await this.runPassFn(['show', PASS_CREDENTIALS_PATH]);
+            result = await this.runPassFn(['show', entry]);
         } catch (error: unknown) {
             const message = error instanceof Error ? error.message : String(error);
             throw new ValidationError(
@@ -55,9 +74,11 @@ export class PassSessionStore implements CredentialsStore {
 
     async remove(): Promise<void> {
         this.logger.debug(`Removing session from pass: ${PASS_CREDENTIALS_PATH}`);
-        const result = await this.runPassFn(['rm', '-f', PASS_CREDENTIALS_PATH]);
-        if (result.exitCode !== 0 && !isPassEntryMissing(result)) {
-            throw new ValidationError(passFailureMessage('remove', result));
+        for (const entry of [PASS_CREDENTIALS_PATH, LEGACY_PASS_CREDENTIALS_PATH]) {
+            const result = await this.runPassFn(['rm', '-f', entry]);
+            if (result.exitCode !== 0 && !isPassEntryMissing(result)) {
+                throw new ValidationError(passFailureMessage('remove', result));
+            }
         }
     }
 }

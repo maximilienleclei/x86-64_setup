@@ -78,8 +78,10 @@ describe('names after #413', () => {
     test('what must not change is unchanged', () => {
         // How the client identifies itself to Proton's servers, which check it
         const fileOps = readFileSync(path.join(ROOT, 'src/sdk/fileOps.ts'), 'utf8');
-        expect(fileOps).toContain("process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-ubuntu_sync@0.1.0-alpha'");
-        expect(fileOps).toContain("export const DEFAULT_CLIENT_UID_PREFIX = 'ubuntu-sync';");
+        expect(fileOps).toContain("process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-x86_64_setup@1.0.0'");
+        expect(fileOps).toContain("export const DEFAULT_CLIENT_UID_PREFIX = 'x86_64_setup';");
+        // A machine's client UID from before is kept
+        expect(fileOps).toContain("export const LEGACY_CLIENT_UID_PREFIXES = ['ubuntu-sync'];");
     });
 
     test('the package is proton_drive', () => {

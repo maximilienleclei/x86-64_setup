@@ -407,7 +407,7 @@ def storage_line(account: dict):
 def notify(title: str, body: str) -> None:
     """A desktop notification; nothing happens if notify-send is missing."""
     try:
-        spawn_detached(["notify-send", "--app-name=Proton Drive", "--icon=io.github.kosidhar.ProtonDrive", title, body])
+        spawn_detached(["notify-send", "--app-name=Proton Drive", "--icon=net.leclei.ProtonDrive", title, body])
     except OSError:
         pass
 
@@ -453,7 +453,7 @@ class ProtonDriveTrayIndicator:
         icon_dir = find_icon_dir()
         # The indicator id derives from upstream's app ID, kept on purpose: the desktop remembers the tray icon by it.
         self.indicator = AppIndicator.Indicator.new(
-            "io.github.kosidhar.ProtonDrive.tray",
+            "net.leclei.ProtonDrive.tray",
             "protondrive-tray-idle",
             AppIndicator.IndicatorCategory.APPLICATION_STATUS,
         )
