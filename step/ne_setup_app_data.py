@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from config.apps import app_home_names, qt_dark_theme_app_names
 from config.config import STORAGE_MOUNT_ROOT
 from util.shell import (
-    build_path, chroot, chroot_user, copy_project_file, user_home, write_file,
+    build_path, chroot, chroot_user, copy_project_file, read_project_file, user_home, write_file,
 )
 
 
@@ -315,11 +315,44 @@ def setup_qbittorrent(
     (app_home / "downloads").mkdir(parents=True, exist_ok=True)
     (app_home / "incomplete").mkdir(parents=True, exist_ok=True)
 
-    conf = _generate_qbittorrent_conf(username)
-    write_file(config_dir / "qBittorrent.conf", conf)
+    conf_path = config_dir / "qBittorrent.conf"
+    existing = conf_path.read_text(encoding="utf-8") if conf_path.is_file() else ""
+    layout = read_project_file("config/qbittorrent/qBittorrent.layout.conf")
+    # What qBittorrent saved stays (its window, the forwarded port), except what the
+    # build sets: its settings and the torrent list's layout (columns, sorting).
+    conf = _merge_qt_ini(_merge_qt_ini(existing, layout), _generate_qbittorrent_conf(username))
+    write_file(conf_path, conf)
 
     chroot(
         f"chown -R {username}:{username} /home/{username}/app/qBittorrent"
+    )
+
+
+def _parse_qt_ini(text: str) -> dict[str, dict[str, str]]:
+    """Qt's INI (QSettings): section -> key -> raw value, in order; comments dropped."""
+    sections: dict[str, dict[str, str]] = {}
+    current = sections.setdefault("General", {})
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith((";", "#")):
+            continue
+        if line.startswith("[") and line.rstrip().endswith("]"):
+            current = sections.setdefault(line.strip()[1:-1], {})
+            continue
+        key, separator, value = line.partition("=")
+        if separator:
+            current[key] = value
+    return sections
+
+
+def _merge_qt_ini(base: str, over: str) -> str:
+    """``base`` with every key of ``over`` set (``over`` wins), as Qt INI text."""
+    merged = _parse_qt_ini(base)
+    for section, keys in _parse_qt_ini(over).items():
+        merged.setdefault(section, {}).update(keys)
+    return "\n".join(
+        f"[{section}]\n" + "".join(f"{key}={value}\n" for key, value in keys.items())
+        for section, keys in merged.items()
+        if keys
     )
 
 

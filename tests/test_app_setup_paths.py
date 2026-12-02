@@ -220,6 +220,36 @@ class AppSetupPathTests(unittest.TestCase):
             config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
             self.assertIn("/home/max/app/qBittorrent", config.read_text())
 
+    def test_qbittorrent_gets_the_repositorys_column_layout(self) -> None:
+        with fake_build() as build:
+            app_data.setup_qbittorrent("max", "desktop")
+
+            config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
+            text = config.read_text()
+            self.assertIn("Qt6\\TransferList\\HeaderState=@ByteArray(", text)
+            self.assertNotIn(";", text.split("[", 1)[0])  # The layout file's comments stay out
+
+    def test_qbittorrent_keeps_what_it_saved_but_the_build_settings_and_columns_win(self) -> None:
+        with fake_build() as build:
+            config = build.home() / "app/qBittorrent/.config/qBittorrent/qBittorrent.conf"
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                "[GUI]\nQt6\\TransferList\\HeaderState=@ByteArray(mine)\nStartUpWindowState=Normal\n\n"
+                "[MainWindow]\ngeometry=@ByteArray(window)\n\n"
+                "[BitTorrent]\nSession\\Port=51413\nSession\\Interface=eth0\n"
+            )
+
+            app_data.setup_qbittorrent("max", "desktop")
+
+            text = config.read_text()
+            self.assertNotIn("@ByteArray(mine)", text)  # The repository's columns win
+            self.assertIn("Qt6\\TransferList\\HeaderState=@ByteArray(\\0", text)
+            self.assertIn("geometry=@ByteArray(window)\n", text)
+            self.assertIn("Session\\Port=51413\n", text)  # The forwarded port, set at launch
+            self.assertIn("StartUpWindowState=Hidden\n", text)
+            self.assertIn("Session\\Interface=proton0\n", text)
+            self.assertNotIn("eth0", text)
+
     def test_qbittorrent_only_uses_the_vpn(self) -> None:
         with fake_build() as build:
             app_data.setup_qbittorrent("max", "desktop")
