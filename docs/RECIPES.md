@@ -546,23 +546,21 @@ models, caches, games, ...).
   nothing is packed or deleted and a notification says so. If that is
   expected, `sudo rm /var/lib/x86-64-setup-backup/count`.
 
-To restore (after a new disk and a fresh install, say), download the last full
-archive and every later one, then unpack them in order:
+To restore (after a new disk and a fresh install, say), as the user, signed
+in to Proton Drive:
 
 ```bash
-proton_drive ls "/my-files/x86-64_setup backups/desktop"
-mkdir ~/restore && cd ~/restore
-proton_drive download "/my-files/x86-64_setup backups/desktop/desktop-2026-12-13_0230-full.tar.zst" .
-# ... and each later -incr archive
-for archive in $(ls *.tar.zst | sort); do
-    zstd -dc "$archive" | sudo tar --extract --file=- --listed-incremental=/dev/null \
-        --xattrs --acls --numeric-owner -C /persist
-done
+x86-64-setup-backup-restore --list                 # the archives it would use
+x86-64-setup-backup-restore                        # this machine, the latest state
+x86-64-setup-backup-restore --until 2026-12-05     # the state of that day
+x86-64-setup-backup-restore --host desktop         # another machine's
 ```
 
-Then reboot: the bind mounts show the restored files. An incremental archive
-also deletes what was deleted that day, so unpack them in order and stop at
-the day you want.
+It downloads the last full archive and every daily one after it into
+`/var/tmp/x86-64-setup-restore/`, and unpacks them in order into `/persist`
+(through sudo). Then reboot: the bind mounts show the restored files. A daily
+archive also deletes what was deleted that day, which is why they go in
+order, up to the day asked for.
 
 ## Add a configuration option
 

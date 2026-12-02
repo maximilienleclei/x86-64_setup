@@ -43,6 +43,9 @@ persisting_dirs = [
     "/var/lib/x86-64-setup-ssh", # SSH host key: the same one at every boot
     "/var/lib/x86-64-setup-backup", # Backup state: what was sent (config/backup/)
     "/var/lib/tailscale", # Tailscale node identity and Tailnet Lock state
+    # When each timer last ran: without it Persistent=true never catches up a missed run
+    # (the backup of a machine off or asleep at 02:30 never happened)
+    "/var/lib/systemd/timers",
     "/var/log/boot",
     "/var/log/journal",
     "~/.cache/containers/",

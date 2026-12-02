@@ -408,6 +408,11 @@ def setup_backup(username: str) -> None:
         mode=0o755,
     )
     copy_project_file(
+        "config/backup/backup_restore.py",
+        build_path("/usr/local/bin/x86-64-setup-backup-restore"),
+        mode=0o755,
+    )
+    copy_project_file(
         "config/backup/exclude", build_path("/usr/local/share/x86-64-setup/backup-exclude")
     )
     write_file(build_path("/etc/x86-64-setup/backup-user"), f"{username}\n")
