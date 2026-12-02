@@ -15,6 +15,7 @@ Then apply or validate it as described in [Apply a change](#apply-a-change).
 Contents:
 [Apply a change](#apply-a-change) ·
 [Check a rebuild](#check-a-rebuild-without-rebooting) ·
+[Check a machine](#check-a-machine-after-an-install-or-a-rebuild) ·
 [Package](#add-or-remove-a-package) ·
 [Sandboxed app](#add-a-sandboxed-app) ·
 [Script qBittorrent](#script-the-running-qbittorrent) ·
@@ -566,6 +567,42 @@ sudo umount /run/snapshots
 
 A file deleted from `/persist` keeps its disk space until the last snapshot
 holding it is deleted, at most 48 hours later.
+
+## Check a machine after an install or a rebuild
+
+After a fresh install, after a reboot into a new build, or whenever something
+seems off, run as the user:
+
+```
+x86-64-setup-check           # a checklist grouped by area
+x86-64-setup-check --json    # the same, for a program
+```
+
+Each line is ✓ (fine), ✗ (a problem, followed by what to do: a command or a
+section of this file) or – (not applicable here, or it can't tell: a phone
+that is off, a file only root may read). The exit status is 1 when a line is
+✗. It only looks: nothing is started, written or signed in to.
+
+It covers, on every machine: failed system and user units; the last build
+(stopped, or warnings that a `secrets/` file was missing) and whether this
+boot runs it; the persisted folders being mounted and the timers active; the
+checkout's `.git` and the `secrets/` files this machine's build reads; machine
+state (each item restored or this machine's own, the hourly save); Proton
+Drive (signed in, syncing, conflicts, the ready unit, the selection list);
+Tailscale (running, this machine's address of `~/.ssh/config`, the other
+machines online); git checkouts in Proton Drive without `.git`; the last
+backup; the SSH key and whether Codeberg accepts it; the cable link where
+`llm_direct_link` is set. On the desktop also: Headscale (its certificate,
+the DNS records on the home's IP, the router's forwarded ports), Jellyfin
+(answers, set up, its users), Syncthing's devices, the device lists of
+Clipboard Sync and Pi Remote, and the media ranking's last publish.
+
+What this machine should have comes from its build:
+`/etc/x86-64-setup/post-install-check`, written by
+`step/ng_install_post_install_check.py` from the configuration. A new
+feature that can go missing after an install gets a small check in
+`config/post_install_check/post_install_check.py` (a function returning
+`Result`s, listed in `CHECKS`) and a test in `tests/test_post_install_check.py`.
 
 ## Keep a machine's state through a reinstall
 

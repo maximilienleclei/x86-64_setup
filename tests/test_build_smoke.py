@@ -93,6 +93,7 @@ def _run_configuration_steps(config) -> None:
         config.volume_storage,
         config.main_disk_name,
         config.proton_drive_selection,
+        config.llm_direct_link,
     )
     step.o_configure_session(
         config.username,

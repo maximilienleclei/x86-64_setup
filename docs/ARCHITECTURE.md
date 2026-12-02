@@ -73,7 +73,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | k | `k_configure_gpu` | GPU environment variables |
 | l | `l_configure_hardware` (+ `la`-`lf`) | battery, keyboard, logind, per-host hardware fixes, Deck GPU memory ceiling |
 | m | `m_copy_home_files` | rename `~/app` homes listed in `RENAMED_APP_HOMES` (`ma_rename_app_homes`); copy `home_file/` into the home directory |
-| n | `n_setup_apps` (+ `na`-`nf`) | launcher commands, app services, Brave, app data |
+| n | `n_setup_apps` (+ `na`-`ng`) | launcher commands, app services, Brave, app data, `x86-64-setup-check` |
 | o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |
 | q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
@@ -220,6 +220,12 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
+- `config/post_install_check/` (every host, `ng_install_post_install_check`):
+  `x86-64-setup-check` lists what is still missing or broken on the machine
+  after an install or a rebuild, read-only, with what to do for each problem
+  (docs/RECIPES.md, "Check a machine after an install or a rebuild"); what the
+  host should have is in `/etc/x86-64-setup/post-install-check`, written by the
+  build.
 - `config/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
   Proton Drive never syncs `.git`, so every 10 minutes and once Proton Drive
   is ready each machine records its checkouts' remotes in

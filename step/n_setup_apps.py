@@ -12,6 +12,7 @@ import step.nb_setup_app_services as services
 import step.nc_setup_brave as brave
 import step.ne_setup_app_data as app_data
 import step.nf_cleanup_app_files as cleanup
+import step.ng_install_post_install_check as post_install_check
 from util.shell import HostName
 
 if TYPE_CHECKING:
@@ -24,6 +25,7 @@ def n_setup_apps(
     volume_storage: list["VolumeStorageConfig"],
     main_disk_name: str,
     proton_drive_selection: tuple[list[str], list[str]] = ([], []),
+    llm_direct_link: dict[str, str] | None = None,
 ) -> None:
     """Setup application wrappers and application-specific configurations."""
     wrappers.make_app_scripts_executable()
@@ -66,3 +68,8 @@ def n_setup_apps(
         services.setup_media_ranking_export()
     else:
         services.setup_clipboard_sync_client(username, hostname)
+    # The hub is the host of the branch above: Headscale, Jellyfin, Syncthing, the
+    # hubs of Clipboard Sync and Pi Remote
+    post_install_check.install_post_install_check(
+        hostname, hub=hostname == "desktop", llm_direct_link=llm_direct_link
+    )

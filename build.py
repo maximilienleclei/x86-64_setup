@@ -239,6 +239,7 @@ if __name__ == "__main__":
             config.volume_storage,
             config.main_disk_name,
             config.proton_drive_selection,
+            config.llm_direct_link,
         )
         o_configure_session(
             config.username,
