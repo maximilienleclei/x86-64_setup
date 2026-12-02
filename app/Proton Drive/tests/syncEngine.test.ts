@@ -40,7 +40,7 @@ import {
     ProtonDriveSyncEngine,
     STATUS_STATS_MAX_AGE_MS,
 } from '../src/sync/syncEngine';
-import { LAYOUT_MOVING } from '../src/sync/layoutMigration';
+import { LAYOUT_MOVING } from '../src/sync/virtualStore';
 import { RemoteOpsJournal } from '../src/sync/remoteOps';
 import { SyncStateDatabase } from '../src/sync/syncStateDb';
 import { APICodeError, APIHTTPError } from '@protontech/drive-sdk/internal/apiService/errors';
@@ -5452,44 +5452,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.calls.uploads).toEqual(['Kept.txt']);
         });
 
-        // The helper drops a close the daemon answers with a 4xx: the routes answer ok for any well-formed body
-        test('through the control socket, both routes answer ok for any path, and a close uploads', async () => {
-            const d = await started();
-            const socketPath = path.join(tempDir, 'sock', 'control.sock');
-            const server = await startControlServer({ socketPath, engine: d.engine });
-            const post = (route: string, body: unknown) =>
-                fetch(`http://localhost${route}`, { unix: socketPath, method: 'POST', body: JSON.stringify(body) } as RequestInit);
-            try {
-                for (const rel of ['never/seen.txt', '', '../outside.txt', 'nul\0.txt']) {
-                    for (const [route, body] of [
-                        ['/vfs/writing', { path: rel, replacing: true }],
-                        ['/vfs/writing', { path: rel, replacing: false }],
-                        ['/vfs/closed', { path: rel, refused: false, replaced: true }],
-                        ['/vfs/closed', { path: rel, refused: true, replaced: false }],
-                        ['/vfs/closed', { path: rel, refused: true, replaced: false }],
-                    ] as const) {
-                        const res = await post(route, body);
-                        expect({ route, rel, status: res.status, body: await res.json() }).toEqual({
-                            route,
-                            rel,
-                            status: 200,
-                            body: { ok: true },
-                        });
-                    }
-                }
-                expect((await post('/vfs/writing', { path: 'new.bin', replacing: true })).status).toBe(200);
-                await d.files.writeLocal('new.bin', 'whole');
-                await d.changed('new.bin');
-                await d.advance(10_000);
-                expect(d.calls.uploads).toEqual([]);
-                expect((await post('/vfs/closed', { path: 'new.bin', refused: false, replaced: true })).status).toBe(200);
-                expect(d.calls.uploads).toEqual([]);
-                await d.advance(2000);
-                expect(d.calls.uploads).toEqual(['new.bin']);
-            } finally {
-                server.stop();
-            }
-        });
     });
 
     // #300: a file the drive's disk guard cut short (a write to it refused for room) isn't uploaded until the user
@@ -6412,46 +6374,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 expect(d.calls.trashed).toEqual([]);
             });
 
-            test('through the control socket: a refused close holds, then the list, Upload this version and Put back', async () => {
-                const d = await started();
-                const socketPath = path.join(tempDir, 'sock', 'control.sock');
-                const server = await startControlServer({ socketPath, engine: d.engine });
-                const call = (route: string, init: RequestInit = {}) =>
-                    fetch(`http://localhost${route}`, { unix: socketPath, ...init } as RequestInit);
-                const post = (route: string, body: unknown) => call(route, { method: 'POST', body: JSON.stringify(body) });
-                try {
-                    d.engine.driveWriting('a.txt', true);
-                    await d.files.writeLocal('a.txt', 'the ver');
-                    d.engine.driveWriting('Docs/b.txt', true);
-                    await d.files.writeLocal('Docs/b.txt', 'b fr');
-                    for (const rel of ['a.txt', 'Docs/b.txt', 'a.txt']) {
-                        const res = await post('/vfs/closed', { path: rel, refused: true, replaced: true });
-                        expect(res.status).toBe(200);
-                        // Held by the time it answers
-                        expect(stateDb.getCutShort(rel)).not.toBeNull();
-                    }
-                    const listed = await (await call('/cut-short')).json();
-                    expect(listed).toEqual({
-                        items: expect.arrayContaining([
-                            { relPath: 'a.txt', existing: true, size: 7, detectedAt: expect.any(Number) },
-                            { relPath: 'Docs/b.txt', existing: true, size: 4, detectedAt: expect.any(Number) },
-                        ]),
-                    });
-                    expect(await (await post('/cut-short/restore', { paths: ['a.txt'] })).json()).toEqual({ ok: true });
-                    expect(await d.files.exists('a.txt')).toBe(false);
-                    expect(await (await post('/cut-short/upload', { paths: ['Docs/b.txt'] })).json()).toEqual({ ok: true });
-                    await d.engine.waitForRunningLooks();
-                    await d.advance(16_000);
-                    await d.engine.waitForRunningLooks();
-                    expect(d.calls.uploads).toEqual(['Docs/b.txt']);
-                    const newFile = d.engine.listCutShort()[0]!.relPath;
-                    const refusedPutBack = await post('/cut-short/restore', { paths: [newFile] });
-                    expect(refusedPutBack.status).toBe(400);
-                    expect(await refusedPutBack.json()).toMatchObject({ code: 'EINVAL' });
-                } finally {
-                    server.stop();
-                }
-            });
         });
     });
 
@@ -13840,57 +13762,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
 
         describe('deleting only if empty', () => {
-            // Review I3: the drive maps rmdir onto this; git rm calls rmdir on each parent until one fails
-            test('POST /vfs/delete with onlyIfEmpty refuses a folder holding anything, here or only in Proton Drive (ENOTEMPTY), and deletes an empty one', async () => {
-                const d = setup();
-                d.add('Repo/src/main.c', 'int main;');
-                d.add('Repo/docs/readme.md', 'r');
-                d.add('Repo/empty');
-                d.add('Repo/moved/x.c', 'x');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Repo/docs/readme.md', 'pin');
-                await d.files.writeLocal('Repo/local/notes.txt', 'mine');
-                await mkdir(d.local('Repo/made here'));
-                const socketPath = path.join(tempDir, 'sock', 'control.sock');
-                const server = await startControlServer({ socketPath, engine: d.engine });
-                const rmdir = (rel: string) =>
-                    fetch('http://localhost/vfs/delete', {
-                        unix: socketPath,
-                        method: 'POST',
-                        body: JSON.stringify({ path: rel, onlyIfEmpty: true }),
-                    } as RequestInit);
-                try {
-                    for (const rel of ['Repo/local', 'Repo/src', 'Repo/docs', 'Repo']) {
-                        const res = await rmdir(rel);
-                        expect({ rel, status: res.status, body: await res.json() }).toEqual({
-                            rel,
-                            status: 400,
-                            body: { error: `Not empty: ${rel}`, code: 'ENOTEMPTY' },
-                        });
-                    }
-                    expect(await readFile(d.local('Repo/local/notes.txt'), 'utf8')).toBe('mine');
-                    expect(await readFile(d.local('Repo/docs/readme.md'), 'utf8')).toBe('r');
-                    expect(d.engine.remoteIndex.getByPath('Repo/src/main.c')).not.toBeNull();
-                    expect(d.journal()).toEqual([]);
-
-                    // Empty: in Proton Drive only, or made here only
-                    expect((await rmdir('Repo/empty')).status).toBe(200);
-                    expect((await rmdir('Repo/made here')).status).toBe(200);
-                    expect(d.engine.remoteIndex.getByPath('Repo/empty')).toBeNull();
-                    expect(await d.files.exists('Repo/made here')).toBe(false);
-                    // Empty once what was in it has been moved out, though Proton Drive still has it there until the
-                    // move reaches it: the move goes first
-                    await d.engine.renameItem('Repo/moved/x.c', 'Repo/x.c');
-                    expect((await rmdir('Repo/moved')).status).toBe(200);
-                } finally {
-                    server.stop();
-                }
-                await d.engine.replayRemoteOps();
-                expect(d.nodes.get('vol~Repo/moved/x.c')?.parentUid).toBe('vol~Repo');
-                expect(d.calls.trashed.flat().sort()).toEqual(['vol~Repo/empty', 'vol~Repo/moved']);
-                expect(d.nodes.has('vol~Repo/src/main.c')).toBe(true);
-                expect(d.calls.downloads).toEqual(['Repo/docs/readme.md']);
-            });
         });
 
         describe('saving into an online-only folder', () => {
@@ -14271,54 +14142,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
                 expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
                 expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('POST /vfs/truncate makes an empty local file of an online-only file only, keeping its baseline', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                d.add('Docs/pinned.txt', 'p');
-                d.add('Docs/Sub/x.txt', 'x');
-                d.add('Private/s.txt', 's');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/pinned.txt', 'pin');
-                await d.engine.setAvailability('Private', 'hide');
-                const socketPath = path.join(tempDir, 'sock', 'control.sock');
-                const server = await startControlServer({ socketPath, engine: d.engine });
-                const truncate = async (rel: string) => {
-                    const res = await fetch('http://localhost/vfs/truncate', {
-                        unix: socketPath,
-                        method: 'POST',
-                        body: JSON.stringify({ path: rel }),
-                    } as RequestInit);
-                    return { status: res.status, body: await res.json() };
-                };
-                try {
-                    expect(await truncate('Docs/doc.txt')).toEqual({ status: 200, body: { ok: true } });
-                    expect(await truncate('Docs/doc.txt')).toEqual({
-                        status: 400,
-                        body: { error: 'Already exists: Docs/doc.txt', code: 'EEXIST' },
-                    });
-                    expect(await truncate('Docs/pinned.txt')).toEqual({
-                        status: 400,
-                        body: { error: 'Already exists: Docs/pinned.txt', code: 'EEXIST' },
-                    });
-                    expect(await truncate('Private/s.txt')).toEqual({ status: 400, body: { error: 'Hidden: Private/s.txt', code: 'EACCES' } });
-                    expect(await truncate('Docs/Sub')).toEqual({ status: 400, body: { error: 'Not found: Docs/Sub', code: 'ENOENT' } });
-                    expect(await truncate('Docs/nope.txt')).toEqual({ status: 400, body: { error: 'Not found: Docs/nope.txt', code: 'ENOENT' } });
-                } finally {
-                    server.stop();
-                }
-                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('');
-                expect(await readFile(d.local('Docs/pinned.txt'), 'utf8')).toBe('p');
-                expect(await d.files.exists('Docs/Sub')).toBe(false);
-                expect(stateDb.getEditBaseline('Docs/doc.txt')).toMatchObject({
-                    nodeUid: 'vol~Docs/doc.txt',
-                    sha1: d.engine.remoteIndex.getByPath('Docs/doc.txt')!.sha1,
-                    size: 3,
-                });
-                expect(stateDb.getEditBaseline('Docs/pinned.txt')).toBeNull();
-                expect(stateDb.getItemByPath('Docs/doc.txt')).toBeNull(); // not a record: gone, it reads as nothing
-                expect(d.calls.downloads).toEqual(['Docs/pinned.txt']);
             });
 
             test('in the plain layout, where the online-only file never showed, a file of that name stays a conflict', async () => {
@@ -14889,50 +14712,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 await d.files.writeLocal('Docs/doc.txt', 'mine');
                 return d;
             };
-            const driveRoute = async (d: ReturnType<typeof setup>, route: string, body: object) => {
-                const socketPath = path.join(tempDir, 'sock', 'control.sock');
-                const server = await startControlServer({ socketPath, engine: d.engine });
-                try {
-                    const res = await fetch(`http://localhost${route}`, { unix: socketPath, method: 'POST', body: JSON.stringify(body) } as RequestInit);
-                    return { status: res.status, body: await res.json() };
-                } finally {
-                    await server.stop();
-                }
-            };
-
-            for (const trash of [false, true]) {
-                test(`a folder ${trash ? 'moved to the Trash' : 'unlinked (refused)'} through the drive trashes what else is in it, never the colliding cloud file`, async () => {
-                    const d = await collidedInFolder();
-
-                    if (!trash) {
-                        // An unlink of a folder is refused (#432), before anything is trashed
-                        const records = d.files.recordCount('Docs');
-                        const indexed = ['Docs', 'Docs/doc.txt', 'Docs/other.txt', 'Docs/Sub'].map((p) => d.engine.remoteIndex.getByPath(p)?.uid ?? null);
-                        const refused = await driveRoute(d, '/vfs/delete', { path: 'Docs', trash });
-                        expect(refused).toMatchObject({ status: 400, body: { code: 'EISDIR' } });
-                        await d.engine.replayRemoteOps();
-                        expect(d.calls.trashed).toEqual([]);
-                        expect(d.journal()).toEqual([]);
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine');
-                        expect(d.files.recordCount('Docs')).toBe(records);
-                        expect(['Docs', 'Docs/doc.txt', 'Docs/other.txt', 'Docs/Sub'].map((p) => d.engine.remoteIndex.getByPath(p)?.uid ?? null)).toEqual(indexed);
-                        return;
-                    }
-                    expect(await driveRoute(d, '/vfs/delete', { path: 'Docs', trash })).toEqual({ status: 200, body: { ok: true } });
-                    await d.engine.replayRemoteOps();
-
-                    expect(d.calls.trashed.flat().sort()).toEqual(['vol~Docs/Sub', 'vol~Docs/other.txt']);
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                    expect(d.nodes.get('vol~Docs')).toBeDefined();
-                    expect(d.engine.remoteIndex.getByPath('Docs/other.txt')).toBeNull();
-                    expect(d.engine.vfsChildren('').map((e) => e.name)).toEqual(['Docs']);
-                    expect(d.engine.vfsChildren('Docs').map((e) => e.name)).toEqual(['doc.txt']);
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed.flat().sort()).toEqual(['vol~Docs/Sub', 'vol~Docs/other.txt']);
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                });
-            }
-
             test("an editor's save over a colliding file is no new revision of the cloud file: the conflict handling decides", async () => {
                 const d = await collided('keep-both');
                 await d.files.writeLocal('Docs/doc.txt.new', 'mine, saved again');

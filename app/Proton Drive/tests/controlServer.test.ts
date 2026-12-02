@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { defaultControlSocketPath, startControlServer } from '../src/daemon/controlServer';
 import { ListCancelled, type ShareService } from '../src/daemon/shareService';
-import { DriveOpError, type VfsEntry } from '../src/sync/driveOps';
+import { DriveOpError } from '../src/sync/driveOps';
 import {
     type AvailabilityAction,
     type AvailabilityResult,
@@ -57,57 +57,8 @@ function makeFake(rejectWith?: string) {
         pinnedSummary() {
             return this.pinned;
         },
-        // The drive's routes: each call is noted; some paths fail as the engine fails them
+        // Each call to the cut-short routes is noted
         driveCalls,
-        vfsChildren(relPath: string): VfsEntry[] {
-            driveCalls.push(['children', relPath]);
-            if (relPath === 'Hidden') throw new DriveOpError('EACCES', `Hidden: ${relPath}`);
-            if (relPath === 'WithDocs') {
-                return [{ name: 'Plan.protondoc', type: 'file', size: 9, mtimeMs: 3000, placeholder: { kind: 'doc', content: '{}\n' } }];
-            }
-            return [
-                { name: 'Sub folder', type: 'folder', size: 0, mtimeMs: 1000 },
-                { name: 'résumé b.txt', type: 'file', size: 12, mtimeMs: 2000 },
-            ];
-        },
-        async hydrate(relPath: string, opts?: { opener?: string }): Promise<void> {
-            driveCalls.push(opts?.opener === undefined ? ['hydrate', relPath] : ['hydrate', relPath, opts.opener]);
-            if (relPath === 'offline.txt') throw new DriveOpError('EIO', 'Network unreachable');
-            if (relPath === 'gone.txt') throw new DriveOpError('ENOENT', `Not in Proton Drive: ${relPath}`);
-            if (relPath === 'odd.txt') throw new Error('Something unexpected');
-            if (relPath === 'full.txt') throw new DriveOpError('ENOSPC', "Not enough room on this computer's disk");
-        },
-        async renameItem(fromRel: string, toRel: string, opts?: { noReplace?: boolean }): Promise<void> {
-            driveCalls.push(['rename', fromRel, toRel, opts]);
-            if (toRel === 'taken.txt') throw new DriveOpError('EEXIST', `Already exists: ${toRel}`);
-            if (fromRel === 'online-only.txt') throw new DriveOpError('EXDEV', `Not on this computer: ${fromRel}`);
-        },
-        async deleteItem(relPath: string, opts?: { onlyIfEmpty?: boolean; trash?: boolean }): Promise<void> {
-            driveCalls.push(['delete', relPath, opts]);
-            if (relPath === 'missing.txt') throw new DriveOpError('ENOENT', `Not found: ${relPath}`);
-            if (relPath.endsWith('.protondoc')) throw new DriveOpError('EPERM', "Proton Docs and Sheets open in the browser; they can't be changed here");
-            if (relPath === 'Full' && opts?.onlyIfEmpty) throw new DriveOpError('ENOTEMPTY', `Not empty: ${relPath}`);
-        },
-        async truncateItem(relPath: string, opts?: { deadlineMs?: number }): Promise<void> {
-            driveCalls.push(opts?.deadlineMs === undefined ? ['truncate', relPath] : ['truncate', relPath, opts]);
-            if (relPath === 'local.txt') throw new DriveOpError('EEXIST', `Already exists: ${relPath}`);
-        },
-        // What the drive helper tells of files open for writing through it (#64)
-        driveWriting(relPath: string, replacing: boolean): void {
-            driveCalls.push(['writing', relPath, replacing]);
-        },
-        async driveClosed(relPath: string, opts: { refused: boolean; replaced: boolean }): Promise<void> {
-            driveCalls.push(['closed', relPath, opts]);
-            if (relPath === 'broken.bin') throw new Error('database is locked');
-        },
-        clearDriveWriting(): void {
-            driveCalls.push(['clear']);
-        },
-        // What the drive helper tells of a write its disk guard refused for lack of room (#299)
-        driveRefused(needed: number, available: number): void {
-            driveCalls.push(['refused', needed, available]);
-            if (needed === 666) throw new Error('database is locked');
-        },
         // The files the drive's disk guard cut short (#300), and the user's choices about them
         cutShort: [
             { relPath: 'report.pdf', existing: true, size: 1200, detectedAt: 1_800_000_000_000 },
@@ -372,279 +323,17 @@ describe('control socket', () => {
     });
 });
 
-describe('drive routes', () => {
-    const post = (socketPath: string, route: string, body: unknown) =>
-        call(socketPath, route, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
-
-    test('GET /vfs/children lists a folder, with names and paths kept as they are (spaces and accents)', async () => {
+describe('the virtual drive\'s routes', () => {
+    test('are not found, and reach nothing', async () => {
         const { socketPath, engine } = await start();
-        const res = await call(socketPath, `/vfs/children?path=${encodeURIComponent('Docs/été 2026/a b')}`);
-        expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({
-            entries: [
-                { name: 'Sub folder', type: 'folder', size: 0, mtimeMs: 1000 },
-                { name: 'résumé b.txt', type: 'file', size: 12, mtimeMs: 2000 },
-            ],
-        });
-        // An empty path is the top of the drive
-        expect((await call(socketPath, '/vfs/children?path=')).status).toBe(200);
-        expect(engine.driveCalls).toEqual([
-            ['children', 'Docs/été 2026/a b'],
-            ['children', ''],
-        ]);
-    });
-
-    test('GET /vfs/children passes a placeholder through, and an EPERM refusal answers 400 with its code', async () => {
-        const { socketPath } = await start();
-        const res = await call(socketPath, '/vfs/children?path=WithDocs');
-        expect(await res.json()).toEqual({
-            entries: [{ name: 'Plan.protondoc', type: 'file', size: 9, mtimeMs: 3000, placeholder: { kind: 'doc', content: '{}\n' } }],
-        });
-        const refused = await post(socketPath, '/vfs/delete', { path: 'Plan.protondoc' });
-        expect(refused.status).toBe(400);
-        expect(await refused.json()).toEqual({
-            error: "Proton Docs and Sheets open in the browser; they can't be changed here",
-            code: 'EPERM',
-        });
-    });
-
-    test('POST /vfs/hydrate waits for the download and answers ok', async () => {
-        const { socketPath, engine } = await start();
-        const res = await post(socketPath, '/vfs/hydrate', { path: 'Docs/été/a é.txt' });
-        expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ ok: true });
-        expect(engine.driveCalls).toEqual([['hydrate', 'Docs/été/a é.txt']]);
-    });
-
-    test('POST /vfs/hydrate passes the opener through, and drops one that is not a short name', async () => {
-        const { socketPath, engine } = await start();
-        for (const opener of ['rg', '', 42, 'x'.repeat(65)]) {
-            expect((await post(socketPath, '/vfs/hydrate', { path: 'a.txt', opener })).status).toBe(200);
+        for (const route of ['/vfs/children?path=', '/vfs/hydrate', '/vfs/rename', '/vfs/delete', '/vfs/truncate', '/vfs/writing', '/vfs/closed', '/vfs/refused', '/vfs/mount']) {
+            expect([route, (await call(socketPath, route, { method: 'POST', body: '{}' })).status]).toEqual([route, 404]);
         }
-        expect(engine.driveCalls).toEqual([['hydrate', 'a.txt', 'rg'], ['hydrate', 'a.txt'], ['hydrate', 'a.txt'], ['hydrate', 'a.txt']]);
-    });
-
-    test('POST /vfs/rename passes noReplace through, and POST /vfs/delete passes onlyIfEmpty and trash through', async () => {
-        const { socketPath, engine } = await start();
-        const renamed = await post(socketPath, '/vfs/rename', { from: 'a é.txt', to: 'Docs/b é.txt', noReplace: true });
-        expect(renamed.status).toBe(200);
-        expect(await renamed.json()).toEqual({ ok: true });
-        expect((await post(socketPath, '/vfs/rename', { from: 'x', to: 'y' })).status).toBe(200);
-        const deleted = await post(socketPath, '/vfs/delete', { path: 'Docs/b é.txt' });
-        expect(deleted.status).toBe(200);
-        expect(await deleted.json()).toEqual({ ok: true });
-        expect((await post(socketPath, '/vfs/delete', { path: 'Docs/été', onlyIfEmpty: true })).status).toBe(200);
-        expect((await post(socketPath, '/vfs/delete', { path: 'Docs/old', trash: true })).status).toBe(200);
-        expect(engine.driveCalls).toEqual([
-            ['rename', 'a é.txt', 'Docs/b é.txt', { noReplace: true }],
-            ['rename', 'x', 'y', { noReplace: false }],
-            ['delete', 'Docs/b é.txt', { onlyIfEmpty: false, trash: false }],
-            ['delete', 'Docs/été', { onlyIfEmpty: true, trash: false }],
-            ['delete', 'Docs/old', { onlyIfEmpty: false, trash: true }],
-        ]);
-    });
-
-    test('POST /vfs/truncate passes the path through', async () => {
-        const { socketPath, engine } = await start();
-        const truncated = await post(socketPath, '/vfs/truncate', { path: 'Docs/été.txt' });
-        expect(truncated.status).toBe(200);
-        expect(await truncated.json()).toEqual({ ok: true });
-        const refused = await post(socketPath, '/vfs/truncate', { path: 'local.txt' });
-        expect(refused.status).toBe(400);
-        expect(await refused.json()).toEqual({ error: 'Already exists: local.txt', code: 'EEXIST' });
-        expect(engine.driveCalls).toEqual([
-            ['truncate', 'Docs/été.txt'],
-            ['truncate', 'local.txt'],
-        ]);
-    });
-
-    test('the drive changes pass a deadline through', async () => {
-        const { socketPath, engine } = await start();
-        const deadlineMs = 1_800_000_000_000;
-        expect((await post(socketPath, '/vfs/truncate', { path: 'a', deadlineMs })).status).toBe(200);
-        expect((await post(socketPath, '/vfs/rename', { from: 'a', to: 'b', deadlineMs })).status).toBe(200);
-        expect((await post(socketPath, '/vfs/delete', { path: 'b', deadlineMs })).status).toBe(200);
-        expect(engine.driveCalls).toEqual([
-            ['truncate', 'a', { deadlineMs }],
-            ['rename', 'a', 'b', { noReplace: false, deadlineMs }],
-            ['delete', 'b', { onlyIfEmpty: false, trash: false, deadlineMs }],
-        ]);
-    });
-
-    test("an engine error is 400 with its message and code, and any other error is code EIO", async () => {
-        const { socketPath } = await start();
-        const expectError = async (res: Response, error: string, code: string) => {
-            expect(res.status).toBe(400);
-            expect(await res.json()).toEqual({ error, code });
-        };
-        await expectError(await call(socketPath, '/vfs/children?path=Hidden'), 'Hidden: Hidden', 'EACCES');
-        await expectError(await post(socketPath, '/vfs/hydrate', { path: 'offline.txt' }), 'Network unreachable', 'EIO');
-        await expectError(await post(socketPath, '/vfs/hydrate', { path: 'gone.txt' }), 'Not in Proton Drive: gone.txt', 'ENOENT');
-        await expectError(await post(socketPath, '/vfs/hydrate', { path: 'odd.txt' }), 'Something unexpected', 'EIO');
-        // An open that would fill this computer's disk (#301): the helper gives the app ENOSPC
-        await expectError(await post(socketPath, '/vfs/hydrate', { path: 'full.txt' }), "Not enough room on this computer's disk", 'ENOSPC');
-        await expectError(
-            await post(socketPath, '/vfs/rename', { from: 'a.txt', to: 'taken.txt', noReplace: true }),
-            'Already exists: taken.txt',
-            'EEXIST',
-        );
-        await expectError(
-            await post(socketPath, '/vfs/rename', { from: 'online-only.txt', to: 'b.txt' }),
-            'Not on this computer: online-only.txt',
-            'EXDEV',
-        );
-        await expectError(await post(socketPath, '/vfs/delete', { path: 'missing.txt' }), 'Not found: missing.txt', 'ENOENT');
-        await expectError(await post(socketPath, '/vfs/delete', { path: 'Full', onlyIfEmpty: true }), 'Not empty: Full', 'ENOTEMPTY');
-    });
-
-    test('malformed requests are 400 and reach nothing; wrong methods are 405; unknown routes 404', async () => {
-        const { socketPath, engine } = await start();
-        const bad = [
-            await call(socketPath, '/vfs/children'),
-            await post(socketPath, '/vfs/hydrate', '{nope'),
-            await post(socketPath, '/vfs/hydrate', {}),
-            await post(socketPath, '/vfs/rename', { from: 'a' }),
-            await post(socketPath, '/vfs/rename', { from: 'a', to: 'b', noReplace: 'yes' }),
-            await post(socketPath, '/vfs/delete', { path: 7 }),
-            await post(socketPath, '/vfs/delete', { path: 'Full', onlyIfEmpty: 1 }),
-            await post(socketPath, '/vfs/truncate', { path: 3 }),
-            await post(socketPath, '/vfs/delete', { path: 'Docs', trash: 'yes' }),
-            await post(socketPath, '/vfs/truncate', { path: 'a', deadlineMs: 'soon' }),
-            await post(socketPath, '/vfs/rename', { from: 'a', to: 'b', deadlineMs: null }),
-            await post(socketPath, '/vfs/delete', { path: 'a', deadlineMs: '1800000000000' }),
-        ];
-        for (const res of bad) {
-            expect(res.status).toBe(400);
-            expect(((await res.json()) as { code: string }).code).toBe('EIO');
-        }
-        expect((await post(socketPath, '/vfs/children', { path: '' })).status).toBe(405);
-        expect((await call(socketPath, '/vfs/hydrate?path=a')).status).toBe(405);
-        expect((await call(socketPath, '/vfs/rename')).status).toBe(405);
-        expect((await call(socketPath, '/vfs/delete')).status).toBe(405);
-        expect((await call(socketPath, '/vfs/truncate')).status).toBe(405);
-        expect((await call(socketPath, '/vfs/elsewhere')).status).toBe(404);
         expect(engine.driveCalls).toEqual([]);
     });
 
-    // #64: the helper's notices of files open for writing through the drive, and of their last close
-    test('POST /vfs/writing and /vfs/closed pass the path and flags through, as they are, and answer ok', async () => {
-        const { socketPath, engine } = await start();
-        const answers = [
-            await post(socketPath, '/vfs/writing', { path: 'Docs/été/a b.bin', replacing: true }),
-            await post(socketPath, '/vfs/writing', { path: 'db.sqlite', replacing: false }),
-            await post(socketPath, '/vfs/closed', { path: 'Docs/été/a b.bin', refused: false, replaced: true }),
-            await post(socketPath, '/vfs/closed', { path: 'cut.bin', refused: true, replaced: false }),
-        ];
-        for (const res of answers) {
-            expect(res.status).toBe(200);
-            expect(await res.json()).toEqual({ ok: true });
-        }
-        expect(engine.driveCalls).toEqual([
-            ['writing', 'Docs/été/a b.bin', true],
-            ['writing', 'db.sqlite', false],
-            ['closed', 'Docs/été/a b.bin', { refused: false, replaced: true }],
-            ['closed', 'cut.bin', { refused: true, replaced: false }],
-        ]);
-    });
-
-    // The helper drops a refused close the daemon answers with a 4xx, which would let a file cut short upload: any
-    // well-formed body is ok (an unknown path, one never marked or gone, the same post twice, a deadline it never sends)
-    test('POST /vfs/writing and /vfs/closed answer ok for any well-formed body, whatever the path, however often', async () => {
-        const { socketPath, engine } = await start();
-        const posts: Array<[string, Record<string, unknown>]> = [];
-        for (const rel of ['never/seen.txt', '', '../outside.txt']) {
-            posts.push(['/vfs/writing', { path: rel, replacing: true }]);
-            posts.push(['/vfs/closed', { path: rel, refused: true, replaced: false }]);
-            posts.push(['/vfs/closed', { path: rel, refused: true, replaced: false }]);
-        }
-        posts.push(['/vfs/closed', { path: 'a.bin', refused: false, replaced: true, deadlineMs: 'whenever', extra: 1 }]);
-        posts.push(['/vfs/writing', { path: 'a.bin', replacing: false, deadlineMs: null }]);
-        for (const [route, body] of posts) {
-            const res = await post(socketPath, route, body);
-            expect({ route, body, status: res.status, answer: await res.json() }).toEqual({ route, body, status: 200, answer: { ok: true } });
-        }
-        expect(engine.driveCalls).toHaveLength(posts.length);
-    });
-
-    test('a malformed notice is 400 EINVAL and reaches nothing; a GET is 405; a failure is 500, never a 4xx', async () => {
-        const { socketPath, engine } = await start();
-        const bad = [
-            await post(socketPath, '/vfs/writing', '{nope'),
-            await post(socketPath, '/vfs/writing', '[]'),
-            await post(socketPath, '/vfs/writing', {}),
-            await post(socketPath, '/vfs/writing', { path: 7, replacing: true }),
-            await post(socketPath, '/vfs/writing', { path: 'a.bin' }),
-            await post(socketPath, '/vfs/writing', { path: 'a.bin', replacing: 'yes' }),
-            await post(socketPath, '/vfs/closed', '{nope'),
-            await post(socketPath, '/vfs/closed', { refused: true, replaced: true }),
-            await post(socketPath, '/vfs/closed', { path: null, refused: true, replaced: true }),
-            await post(socketPath, '/vfs/closed', { path: 'a.bin', replaced: true }),
-            await post(socketPath, '/vfs/closed', { path: 'a.bin', refused: 1, replaced: true }),
-            await post(socketPath, '/vfs/closed', { path: 'a.bin', refused: true }),
-            await post(socketPath, '/vfs/closed', { path: 'a.bin', refused: true, replaced: 'no' }),
-        ];
-        for (const res of bad) {
-            expect(res.status).toBe(400);
-            expect(((await res.json()) as { code: string }).code).toBe('EINVAL');
-        }
-        expect((await call(socketPath, '/vfs/writing')).status).toBe(405);
-        expect((await call(socketPath, '/vfs/closed')).status).toBe(405);
-        expect(engine.driveCalls).toEqual([]);
-
-        // The helper sends a refused close again on a 5xx, never on a 4xx
-        const failed = await post(socketPath, '/vfs/closed', { path: 'broken.bin', refused: true, replaced: true });
-        expect(failed.status).toBe(500);
-        expect(await failed.json()).toEqual({ error: 'database is locked', code: 'EIO' });
-    });
-
-    // #299: the helper's report of a write its disk guard refused for lack of room on this computer's disk (one every
-    // 30 s at most): as for the other notices, any well-formed body is ok, only a malformed one is 400 EINVAL
-    test('POST /vfs/refused passes the sizes to the engine and answers ok', async () => {
-        const { socketPath, engine } = await start();
-        const answers = [
-            await post(socketPath, '/vfs/refused', { needed: 131_072, available: 4_900_000_000 }),
-            await post(socketPath, '/vfs/refused', { needed: 0, available: 0, deadlineMs: 'whenever', extra: 1 }),
-            // A u64 as large as the helper can send: past 2^53, a number all the same
-            await post(socketPath, '/vfs/refused', '{"needed":18446744073709551615,"available":5000000000}'),
-        ];
-        for (const res of answers) {
-            expect(res.status).toBe(200);
-            expect(await res.json()).toEqual({ ok: true });
-        }
-        expect(engine.driveCalls).toEqual([
-            ['refused', 131_072, 4_900_000_000],
-            ['refused', 0, 0],
-            ['refused', 18446744073709551615, 5_000_000_000],
-        ]);
-    });
-
-    test('a malformed refusal is 400 EINVAL and reaches nothing; a GET is 405; a failure is 500', async () => {
-        const { socketPath, engine } = await start();
-        const bad = [
-            await post(socketPath, '/vfs/refused', '{nope'),
-            await post(socketPath, '/vfs/refused', '[]'),
-            await post(socketPath, '/vfs/refused', {}),
-            await post(socketPath, '/vfs/refused', { needed: 131_072 }),
-            await post(socketPath, '/vfs/refused', { available: 131_072 }),
-            await post(socketPath, '/vfs/refused', { needed: '131072', available: 4_900_000_000 }),
-            await post(socketPath, '/vfs/refused', { needed: 131_072, available: null }),
-            await post(socketPath, '/vfs/refused', { needed: -1, available: 4_900_000_000 }),
-            await post(socketPath, '/vfs/refused', { needed: 131_072, available: 1.5 }),
-        ];
-        for (const res of bad) {
-            expect(res.status).toBe(400);
-            expect(((await res.json()) as { code: string }).code).toBe('EINVAL');
-        }
-        expect((await call(socketPath, '/vfs/refused')).status).toBe(405);
-        expect(engine.driveCalls).toEqual([]);
-
-        const failed = await post(socketPath, '/vfs/refused', { needed: 666, available: 0 });
-        expect(failed.status).toBe(500);
-        expect(await failed.json()).toEqual({ error: 'database is locked', code: 'EIO' });
-    });
-
-    // Bun closes a connection that has been idle for 10 s by default, a hydrate waiting on a download included (and
-    // server.timeout(req, 0) doesn't lift it on a Unix socket); a download triggered by an open may take 30 minutes
+    // Bun closes a connection that has been idle for 10 s by default, a pin waiting on its downloads included (and
+    // server.timeout(req, 0) doesn't lift it on a Unix socket)
     test('requests are never cut short by an idle timeout', async () => {
         const serve = spyOn(Bun, 'serve');
         try {
@@ -721,55 +410,6 @@ describe('/cut-short routes', () => {
         expect((await call(socketPath, '/cut-short/restore')).status).toBe(405);
         expect((await call(socketPath, '/cut-short/elsewhere')).status).toBe(404);
         expect(engine.driveCalls).toEqual([]);
-    });
-});
-
-describe('POST /vfs/mount', () => {
-    async function startWith(mountAgain?: () => Promise<void>) {
-        const root = mkdtempSync(path.join(os.tmpdir(), 'pd-control-'));
-        cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-        const socketPath = path.join(root, 'control.sock');
-        const server = await startControlServer({ socketPath, engine: makeFake() as never, mountAgain });
-        cleanups.push(() => server.stop());
-        return socketPath;
-    }
-
-    test('mounts the drive again and answers ok', async () => {
-        let calls = 0;
-        const socketPath = await startWith(async () => {
-            calls++;
-        });
-        const res = await call(socketPath, '/vfs/mount', { method: 'POST' });
-        expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ ok: true });
-        expect(calls).toBe(1);
-    });
-
-    test('a refusal is 400 with its message and a code', async () => {
-        const socketPath = await startWith(async () => {
-            throw new Error('Not mounting over /home/me/ProtonDrive/a.txt');
-        });
-        const res = await call(socketPath, '/vfs/mount', { method: 'POST' });
-        expect(res.status).toBe(400);
-        expect(await res.json()).toEqual({ error: 'Not mounting over /home/me/ProtonDrive/a.txt', code: 'EIO' });
-    });
-
-    test('with no supervisor (a plain folder) it is 400 with a clear error', async () => {
-        const socketPath = await startWith();
-        const res = await call(socketPath, '/vfs/mount', { method: 'POST' });
-        expect(res.status).toBe(400);
-        const body = (await res.json()) as { error: string; code: string };
-        expect(body.error).toMatch(/virtual drive/i);
-        expect(body.code).toBe('EIO');
-    });
-
-    test('only POST', async () => {
-        let calls = 0;
-        const socketPath = await startWith(async () => {
-            calls++;
-        });
-        expect((await call(socketPath, '/vfs/mount')).status).toBe(405);
-        expect(calls).toBe(0);
     });
 });
 

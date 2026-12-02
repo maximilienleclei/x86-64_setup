@@ -2,11 +2,12 @@ import { existsSync, lstatSync, type Stats } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-import { LAYOUT_MOVING, SYNC_DIR_MOVING } from '../sync/layoutMigration';
+import { SYNC_DIR_MOVING } from '../sync/folderMove';
 import { SyncStateDatabase } from '../sync/syncStateDb';
+import { virtualStoreProblem } from '../sync/virtualStore';
 
-// What the CLI says instead of running an engine of its own on files that are moving between the sync folder and the
-// backing store: only the daemon finishes that move (with its engine held)
+// What the CLI says instead of running an engine of its own on files that are moving to a new sync folder: only the
+// daemon finishes that move (with its engine held)
 export const MOVING_FILES_MESSAGE =
     'Proton Drive is in the middle of moving your files. Start the Proton Drive app/daemon to finish moving files, then try again.';
 
@@ -59,15 +60,18 @@ export async function daemonRunning(opts: { socketPath: string; statusUrl: strin
     }
 }
 
-// The move marker set in the state database (meta layoutMoving or syncDirMoving), or null when there is none or no
-// database yet
-export function pendingMoveMarker(dbPath: string): string | null {
+// Why an engine of the CLI's own may not run on the files: the sync folder is moving (meta syncDirMoving: MOVING_FILES_MESSAGE),
+// or the files are in the virtual drive's store (see virtualStoreProblem). Null when neither, or with no database yet.
+export function filesUnavailable(dbPath: string): string | null {
     if (!existsSync(dbPath)) {
         return null;
     }
     const stateDb = new SyncStateDatabase(dbPath);
     try {
-        return [LAYOUT_MOVING, SYNC_DIR_MOVING].find((key) => stateDb.getMeta(key) !== null) ?? null;
+        if (stateDb.getMeta(SYNC_DIR_MOVING) !== null) {
+            return MOVING_FILES_MESSAGE;
+        }
+        return virtualStoreProblem(stateDb, path.dirname(dbPath));
     } finally {
         stateDb.close();
     }

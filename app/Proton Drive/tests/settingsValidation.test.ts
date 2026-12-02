@@ -27,10 +27,9 @@ function setup() {
     let reconciles = 0;
     const deps = {
         stateDb,
-        drive: {
+        folder: {
             relocate: async (to: string) => to,
-            setVirtualDriveWanted: async () => {},
-            status: () => ({}) as never,
+            status: () => ({ reason: null }),
         },
         engine: { reconcileNow: async () => void (reconciles += 1) },
     };
@@ -104,7 +103,7 @@ describe('settings are validated, every field, before any is stored (#34, #36)',
         ['notificationsEnabled a string', { notificationsEnabled: 'false' }],
         ['notificationsEnabled a number', { notificationsEnabled: 0 }],
         ['notificationsEnabled null', { notificationsEnabled: null }],
-        ['virtualDriveWanted a string', { virtualDriveWanted: 'yes' }],
+        ['virtualDriveWanted, which is no setting', { virtualDriveWanted: false }],
         ...everything.map((p): [string, Record<string, unknown>] => [`the pattern ${JSON.stringify(p)} that matches everything`, { ignorePatterns: ['*.bak', p] }]),
     ];
     for (const [name, field] of bad) {
@@ -142,14 +141,14 @@ describe('settings are validated, every field, before any is stored (#34, #36)',
         expect(s.stateDb.getSettings()).toEqual(s.before);
     });
 
-    test('the plain settings and the drive keys are saved together, or none is (a bad one stops the folder too)', async () => {
+    test('the plain settings and the folder are saved together, or none is (a bad one stops the folder too)', async () => {
         const s = setup();
         const to = path.join(s.dir, 'Elsewhere');
-        const bad = await s.save({ syncDir: to, virtualDriveWanted: true, notificationsEnabled: false, ignorePatterns: ['*'] });
+        const bad = await s.save({ syncDir: to, notificationsEnabled: false, ignorePatterns: ['*'] });
         expect(bad.status).toBe(400);
         expect(s.stateDb.getSettings()).toEqual(s.before);
         const good = await s.save({ syncDir: to, notificationsEnabled: false, conflictStrategy: 'prompt', ignorePatterns: ['*.bak'] });
-        expect(good.json).toMatchObject({ ok: true, folderError: null, switchError: null });
+        expect(good.json).toMatchObject({ ok: true, folderError: null });
         expect(s.stateDb.getSettings()).toMatchObject({ syncDir: to, notificationsEnabled: false, conflictStrategy: 'prompt', ignorePatterns: ['*.bak'] });
     });
 

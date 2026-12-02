@@ -18,14 +18,13 @@ import {
 } from '../sdk';
 import { cachedFor } from '../sync/cachedFor';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
-import { backingDirFor, virtualDriveWanted } from '../sync/driveMode';
 import { ProtonDriveSyncEngine } from '../sync/syncEngine';
 import { SyncStateDatabase } from '../sync/syncStateDb';
+import { leaveVirtualStore } from '../sync/virtualStore';
 import type { Logger } from '@protontech/drive-sdk';
 import { defaultControlSocketPath, startControlServer } from './controlServer';
 import { controlServerOptions } from './controlWiring';
 import { resolveDownloadsDir } from './downloadsDir';
-import { DriveController } from './driveController';
 import { PeerPing, peersFromEnv } from './peerPing';
 import { pauseRoute } from './pauseRoute';
 import { withAvailability } from './remoteListing';
@@ -33,8 +32,8 @@ import { isTrustedLocalRequest } from './requestGuard';
 import { sessionReloader } from './sessionReload';
 import { createSharedWithMeService, redactingLogger } from './sharedWithMe';
 import { createShareService, ShareError } from './shareService';
+import { SyncFolder } from './syncFolder';
 import { refuseOnTcp } from './tcpRefusals';
-import { findHelper, fuseAvailable, mergeStrayInto, VfsSupervisor } from './vfsSupervisor';
 import { STATE_DB_NAME } from '../sdk/config';
 
 // How long the shutdown waits for a look at a file just written that is uploading it (see waitForRunningLooks)
@@ -108,6 +107,15 @@ export async function startSyncDaemon(options: {
 
     const stateDbPath = path.join(runtime.config.appDir, STATE_DB_NAME);
     const stateDb = new SyncStateDatabase(stateDbPath);
+    // Never a start while the files may be in the virtual drive's store: they would read as deleted here
+    try {
+        leaveVirtualStore(stateDb, runtime.config.appDir, runtime.logger);
+    } catch (error: unknown) {
+        runtime.logger.error(`Not starting: ${error instanceof Error ? error.message : String(error)}`);
+        stateDb.close();
+        await runtime.dispose();
+        throw error;
+    }
 
     const syncLogger = wireSyncLogging(runtime, stateDb);
     // The user's other computers are told when this one changed something in Proton Drive, and tell it, so each looks
@@ -119,41 +127,10 @@ export async function startSyncDaemon(options: {
         runtime.auth,
         stateDb,
         syncLogger,
-        { backingDir: backingDirFor(runtime.config.appDir), onCloudChanged: () => peerPing.changed() },
+        { onCloudChanged: () => peerPing.changed() },
     );
 
-    // The drive: the files move between the sync folder and the backing store to match the mode, and the helper runs
-    // while they are in the store. FUSE and the helper are looked for once, here, so /api/status stays cheap.
-    const appDir = runtime.config.appDir;
-    const backingDir = backingDirFor(appDir);
-    const helperPath = findHelper();
-    const drive = new DriveController({
-        stateDb,
-        engine,
-        appDir,
-        backingDir,
-        logger: runtime.logger,
-        fuseOk: fuseAvailable(helperPath),
-        makeSupervisor: (mountpoint) =>
-            new VfsSupervisor({
-                mountpoint,
-                backingDir,
-                appDir,
-                socketPath: defaultControlSocketPath(),
-                helperPath: helperPath ?? 'protondrive-vfs', // spawned only when FUSE and the helper were found
-                logPath: path.join(appDir, 'vfs.log'),
-                logger: runtime.logger,
-                nudge: true, // so Files shows the drive in its sidebar as soon as it mounts (#49)
-                // A file saved into the bare folder while the drive was down: the engine uploads it as a new local file
-                mergeStray: async (fullPath) => {
-                    for (const renamed of mergeStrayInto(fullPath, mountpoint, backingDir)) {
-                        runtime.logger.warn(`A stray in ${mountpoint} took a name already in the drive; kept it as ${renamed}`);
-                    }
-                },
-                // A new helper has no file open for writing (#64)
-                onHelperStart: () => engine.clearDriveWriting(),
-            }),
-    });
+    const folder = new SyncFolder({ stateDb, engine, appDir: runtime.config.appDir, logger: runtime.logger });
 
     // Two systemctl runs: asked again at most every 30 s, not at each status the tray asks for every 2 s
     const systemdStatus = cachedFor(30_000, () => getSystemdServiceStatus());
@@ -373,11 +350,9 @@ export async function startSyncDaemon(options: {
         }
     }, Math.max(30, settings.reconcileIntervalSec) * 1000);
 
-    // Unmounts first, while the daemon still answers the helper; bounded, so it never holds up the shutdown
     const stop = async () => {
         clearInterval(reconcileTimer);
         peerPing.stop();
-        await drive.stop();
         server.stop();
         controlServer?.stop();
         await engine.stop();
@@ -437,8 +412,7 @@ export async function startSyncDaemon(options: {
                     const systemd = await systemdStatus();
                     return Response.json({
                         ...engine.getStatus(),
-                        vfs: drive.status(),
-                        virtualDriveWanted: virtualDriveWanted(stateDb),
+                        vfs: folder.status(),
                         account: cachedAccount,
                         // Where the session is kept: 'keyring' or 'file' (with its path), null when signed out (#537)
                         ...sessionFields(runtime.auth.isLoggedIn() ? runtime.credentials.sessionLocation() : null),
@@ -541,11 +515,10 @@ export async function startSyncDaemon(options: {
         },
     });
 
-    // A move cut short is finished, then the files move to match the mode, all before the engine starts. The
-    // availability migration runs in between, on a whole tree, before the first sync with the availability policy (so
-    // what is synced today stays downloaded); its failure stops the start, as syncing unmigrated would leave old Cloud
-    // only records that read as local deletions.
-    await drive.settleAtStart(async () => {
+    // A move of the sync folder cut short is finished before the engine starts, then the availability migration runs on
+    // the whole tree, before the first sync with the availability policy (so what is synced today stays downloaded); its
+    // failure stops the start, as syncing unmigrated would leave old Cloud only records that read as local deletions.
+    await folder.settleAtStart(async () => {
         if ((await migrateExcludedFolders(stateDb, engine.availability, stateDbPath, engine.localRoot())) === 'migrated') {
             runtime.logger.info('Migrated Cloud only folders to the availability policy');
         }
@@ -554,14 +527,14 @@ export async function startSyncDaemon(options: {
     await peerPing.start();
     ensureSystemTrayIndicator();
 
-    // The only way to pin, free, hide or unhide, to change settings or the drive folder or the virtual drive, to sign in
+    // The only way to pin, free, hide or unhide, to change settings or the sync folder, to sign in
     // or out, to resolve a conflict or to make a cloud folder: a user-only Unix socket, never the TCP API above
     try {
         controlServer = await startControlServer(
             controlServerOptions({
                 socketPath: defaultControlSocketPath(),
                 engine,
-                drive,
+                folder,
                 stateDb,
                 signIn,
                 signOut,
@@ -601,8 +574,7 @@ export async function startSyncDaemon(options: {
                 }),
                 shareSignedIn: () => runtime.auth.isLoggedIn(),
                 shareLog: (line) => runtime.logger.error(line),
-                // The drive's size (#181): what the account uses of its storage, from what the app shows (asked of the
-                // API at most once a minute)
+                // The account's storage (#181), from what the app shows (asked of the API at most once a minute)
                 space: async () => {
                     const account = await refreshAccountInfo();
                     return account && account.maxSpace > 0 ? { usedSpace: account.usedSpace, maxSpace: account.maxSpace } : null;
@@ -612,7 +584,6 @@ export async function startSyncDaemon(options: {
     } catch (err) {
         runtime.logger.error(`Control socket unavailable, so the app can't pin or free files, change settings, sign in or out, resolve conflicts or make folders: ${String(err)}`);
     }
-    await drive.startDrive(controlServer !== null);
 
     return {
         url: `http://${host}:${server.port}`,

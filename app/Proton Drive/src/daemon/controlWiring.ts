@@ -1,8 +1,8 @@
 import type { ProtonDriveSyncEngine } from '../sync/syncEngine';
 import type { SyncStateDatabase } from '../sync/syncStateDb';
 import type { ControlServerOptions } from './controlServer';
-import type { DriveController } from './driveController';
 import { driveSettings } from './settingsRoute';
+import type { SyncFolder } from './syncFolder';
 
 // What the daemon gives the control socket: the routes that change things, reachable only there, never through the
 // TCP API. Kept apart from startSyncDaemon so that a test can check what each route reaches.
@@ -19,7 +19,7 @@ export function controlServerOptions(deps: {
             | 'itemStates'
             | 'stateEvents'
         >;
-    drive: Pick<DriveController, 'mountAgain' | 'resolveMove' | 'relocate' | 'setVirtualDriveWanted' | 'status'>;
+    folder: Pick<SyncFolder, 'resolveMove' | 'relocate' | 'status'>;
     stateDb: SyncStateDatabase;
     signIn: NonNullable<ControlServerOptions['login']>;
     signOut: NonNullable<ControlServerOptions['logout']>;
@@ -31,19 +31,17 @@ export function controlServerOptions(deps: {
     shareSignedIn?: ControlServerOptions['shareSignedIn'];
     shareLog?: ControlServerOptions['shareLog'];
 }): ControlServerOptions {
-    const { socketPath, engine, drive, stateDb } = deps;
+    const { socketPath, engine, folder, stateDb } = deps;
     return {
         socketPath,
         engine,
-        mountAgain: () => drive.mountAgain(),
         space: deps.space,
         share: deps.share,
         sharedWithMe: deps.sharedWithMe,
         shareSignedIn: deps.shareSignedIn,
         shareLog: deps.shareLog,
-        driveMove: (action, from, to) => drive.resolveMove(action, from, to),
-        driveSettings: (change) =>
-            driveSettings(change, { stateDb, drive, engine }),
+        folderMove: (action, from, to) => folder.resolveMove(action, from, to),
+        driveSettings: (change) => driveSettings(change, { stateDb, folder, engine }),
         login: deps.signIn,
         logout: deps.signOut,
         reloadSession: deps.reloadSession,
@@ -68,10 +66,7 @@ export function controlServerOptions(deps: {
         },
         remoteMkdir: deps.makeRemoteFolder,
         fileManager: {
-            root: () => {
-                const { mode, mounted } = drive.status();
-                return { syncDir: stateDb.getSettings().syncDir, mode, mounted };
-            },
+            root: () => ({ syncDir: stateDb.getSettings().syncDir, mode: 'plain', mounted: false }),
             states: (relPath) => engine.itemStates(relPath),
             events: engine.stateEvents,
         },

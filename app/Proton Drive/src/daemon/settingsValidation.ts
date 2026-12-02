@@ -40,12 +40,11 @@ export function parseSettings(body: Record<string, unknown>): ParsedSettings {
     return { ok: true, value };
 }
 
-// What POST /drive/settings on the control socket accepts: the plain settings (settings), and the drive folder and
-// the virtual drive switch, which move files
+// What POST /drive/settings on the control socket accepts: the plain settings (settings), and the sync folder, which
+// moves files
 export interface SettingsChange {
     settings: Partial<SyncSettings>;
     syncDir?: string;
-    virtualDriveWanted?: boolean;
 }
 
 const SETTING_KEYS: readonly string[] = [
@@ -54,17 +53,15 @@ const SETTING_KEYS: readonly string[] = [
     'notificationsEnabled',
     'blockedApps',
     'syncDir',
-    'virtualDriveWanted',
 ];
 
 // Checks every field of a request (unknown keys are refused) before anything is stored
 export function parseSettingsRequest(body: Record<string, unknown>): { ok: true; value: SettingsChange } | { ok: false; error: string } {
     const unknown = Object.keys(body).filter((key) => !SETTING_KEYS.includes(key));
     if (unknown.length > 0) return { ok: false, error: `Unknown setting: ${unknown.join(', ')}` };
-    const { syncDir, virtualDriveWanted } = body;
+    const { syncDir } = body;
     if (syncDir !== undefined && (typeof syncDir !== 'string' || !syncDir.trim())) return { ok: false, error: 'syncDir must be the path of a folder' };
-    if (virtualDriveWanted !== undefined && typeof virtualDriveWanted !== 'boolean') return { ok: false, error: 'virtualDriveWanted must be true or false' };
     const plain = parseSettings(body);
     if (!plain.ok) return plain;
-    return { ok: true, value: { settings: plain.value, syncDir, virtualDriveWanted } };
+    return { ok: true, value: { settings: plain.value, syncDir } };
 }

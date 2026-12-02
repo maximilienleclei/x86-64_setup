@@ -6,7 +6,7 @@ import type { FolderStates } from '../sync/syncEngine';
 // The file manager extension's routes, on the user-only control socket. All of them only read: changing what is on
 // this computer stays with POST /availability.
 //
-// GET /fm/root: { syncDir, mode, mounted }, where Files shows the drive.
+// GET /fm/root: { syncDir, mode: 'plain', mounted: false }, where Files shows the drive (mode and mounted are constant).
 // GET /fm/states?path=<absolute folder path>: { path, self, children } (see ProtonDriveSyncEngine.itemStates); 404
 //   { error, code: 'ENOENT' } for a path outside the drive, or one that isn't a folder of it.
 // GET /fm/events: newline-delimited JSON, one object a line: first { type: 'hello', syncDir, mode }, then
@@ -14,7 +14,7 @@ import type { FolderStates } from '../sync/syncEngine';
 //   changed, and { type: 'ping' } every 30 s. A reader that falls behind is sent a reset and dropped; it reconnects.
 
 export interface FileManagerSource {
-    root(): { syncDir: string; mode: 'virtual' | 'plain'; mounted: boolean };
+    root(): { syncDir: string; mode: 'plain'; mounted: false };
     states(relPath: string): FolderStates | null;
     events: Pick<StateEvents, 'subscribe'>;
 }
@@ -36,7 +36,7 @@ function notFound(message: string): Response {
 }
 
 // The path of a folder in the drive, from its path as Files shows it; null for one outside the drive. Symlinks are not
-// resolved: the mount point is the path Files shows.
+// resolved: the sync folder is the path Files shows.
 export function driveRelPath(syncDir: string, fullPath: string): string | null {
     const root = path.resolve(syncDir);
     const target = path.resolve(fullPath);

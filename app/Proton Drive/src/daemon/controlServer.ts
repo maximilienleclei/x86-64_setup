@@ -18,15 +18,15 @@ import { parseSettingsRequest, type SettingsChange } from './settingsValidation'
 import { shareRoute } from './shareRoutes';
 import type { SharedWithMeService } from './sharedWithMe';
 import type { ShareService } from './shareService';
-import type { DriveMoveAction } from './vfsSupervisor';
+import type { FolderMoveAction } from './syncFolder';
 
-// Pin, free, hide and unhide change what is on disk, and so do the virtual drive's hydrate, rename and delete, so they
-// are reachable only through this user-only Unix socket and never through the unauthenticated TCP API.
+// Pin, free, hide and unhide change what is on disk, so they are reachable only through this user-only Unix socket and
+// never through the unauthenticated TCP API.
 
 const ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide'] satisfies AvailabilityAction[];
 type ConflictChoice = Parameters<NonNullable<ControlServerOptions['resolveConflict']>>[1];
 const CONFLICT_CHOICES: readonly string[] = ['keep-both', 'keep-local', 'keep-remote'] satisfies ConflictChoice[];
-const MOVE_ACTIONS: readonly string[] = ['finish', 'move-back', 'retry'] satisfies DriveMoveAction[];
+const MOVE_ACTIONS: readonly string[] = ['move-back', 'retry'] satisfies FolderMoveAction[];
 
 // The socket keeps upstream's `protondrive` folder name on purpose ($XDG_RUNTIME_DIR/protondrive/control.sock), so
 // the tray, Choose files and the CLI find a daemon of either name. Mirrored in linux/tray and linux/chooser.
@@ -49,15 +49,6 @@ export interface ControlServerOptions {
         | 'remoteSize'
         | 'pinnedSummary'
         | 'remoteChildren'
-        | 'vfsChildren'
-        | 'hydrate'
-        | 'renameItem'
-        | 'deleteItem'
-        | 'truncateItem'
-        | 'driveWriting'
-        | 'driveClosed'
-        | 'driveRefused'
-        | 'clearDriveWriting'
         | 'listCutShort'
         | 'uploadCutShort'
         | 'putBackCutShort'
@@ -65,14 +56,12 @@ export interface ControlServerOptions {
     // What the file manager extension reads: where the drive is, the states of a folder's items, and what changes (see
     // fileManagerRoutes.ts)
     fileManager?: FileManagerSource;
-    // Mount again (the tray and the app): absent while Proton Drive is a plain folder
-    mountAgain?: () => Promise<void>;
-    // The account's storage in bytes, or null while it isn't known: what the drive reports as its size (#181)
+    // The account's storage in bytes, or null while it isn't known (#181)
     space?: () => Promise<{ usedSpace: number; maxSpace: number } | null>;
-    // Finish, move back or retry a move that stopped (see DriveController.resolveMove); its errors may carry an HTTP
-    // status and the move waiting now
-    driveMove?: (action: DriveMoveAction, from?: string, to?: string) => Promise<void>;
-    // Save settings, which may move the drive folder or switch the virtual drive (see driveSettings in settingsRoute.ts);
+    // Move back or retry a move of the sync folder that stopped (see SyncFolder.resolveMove); its errors may carry an
+    // HTTP status and the move waiting now
+    folderMove?: (action: FolderMoveAction, from?: string, to?: string) => Promise<void>;
+    // Save settings, which may move the sync folder (see driveSettings in settingsRoute.ts);
     // the request is checked already, and the answer is the response
     driveSettings?: (change: SettingsChange) => Promise<Response>;
     // Sharing an item (see ShareService, shareRoutes.ts), while signed in: absent, the /share routes are not found
@@ -150,11 +139,6 @@ function messageOf(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
 }
 
-// The drive's routes answer an error with the errno for the helper to return: the engine's own code, EIO otherwise
-function driveError(err: unknown, status = 400): Response {
-    return Response.json({ error: messageOf(err), code: err instanceof DriveOpError ? err.code : 'EIO' }, { status });
-}
-
 async function jsonBody(req: Request): Promise<Record<string, unknown> | null> {
     try {
         const body: unknown = await req.json();
@@ -164,136 +148,13 @@ async function jsonBody(req: Request): Promise<Record<string, unknown> | null> {
     }
 }
 
-type DriveEngine = ControlServerOptions['engine'];
-
-// GET /vfs/children?path=, POST /vfs/hydrate {path, opener?} (opener: the name of the app that opened it), POST /vfs/rename {from, to, noReplace?}, POST /vfs/delete {path,
-// onlyIfEmpty?, trash?} (onlyIfEmpty is rmdir, trash a Move to Trash), POST /vfs/truncate {path} (an online-only file
-// made an empty local one); the last three also take deadlineMs. Paths are paths of My files, UTF-8 as they are ('' is
-// the top); each answers { entries } or { ok: true }, or 400 { error, code }. The helper's notices of files open for
-// writing, POST /vfs/writing and /vfs/closed, and of writes refused for room, POST /vfs/refused, answer as driveNotice
-// says.
-async function driveRoute(req: Request, route: string, engine: DriveEngine): Promise<Response> {
-    if (route === '/vfs/children') {
-        if (req.method !== 'GET') return driveError(new Error('Method not allowed'), 405);
-        const relPath = new URL(req.url).searchParams.get('path');
-        if (relPath === null) return driveError(new Error('Missing path'));
-        try {
-            return Response.json({ entries: engine.vfsChildren(relPath) });
-        } catch (err) {
-            return driveError(err);
-        }
-    }
-    if (req.method !== 'POST') return driveError(new Error('Method not allowed'), 405);
-    const body = await jsonBody(req);
-    if (route === '/vfs/writing' || route === '/vfs/closed' || route === '/vfs/refused') return driveNotice(route, body, engine);
-    if (!body) return driveError(new Error('Invalid JSON body'));
-    // When the helper stops waiting (epoch ms): a change whose turn comes later is refused, not done behind its back
-    if (route !== '/vfs/hydrate' && body.deadlineMs !== undefined && !Number.isFinite(body.deadlineMs)) {
-        return driveError(new Error('deadlineMs must be a number'));
-    }
-    const deadlineMs = typeof body.deadlineMs === 'number' ? body.deadlineMs : undefined;
-    try {
-        switch (route) {
-            case '/vfs/hydrate':
-                if (typeof body.path !== 'string') return driveError(new Error('Missing path'));
-                // Waits for the whole download: the helper gives up after its own limit (30 minutes). An opener that
-                // isn't a short name is no name: never blocked, never counted
-                await engine.hydrate(body.path, {
-                    opener: typeof body.opener === 'string' && body.opener.length > 0 && body.opener.length <= 64 ? body.opener : undefined,
-                });
-                break;
-            case '/vfs/rename':
-                if (typeof body.from !== 'string' || typeof body.to !== 'string') {
-                    return driveError(new Error('Missing from or to'));
-                }
-                if (body.noReplace !== undefined && typeof body.noReplace !== 'boolean') {
-                    return driveError(new Error('noReplace must be true or false'));
-                }
-                await engine.renameItem(body.from, body.to, { noReplace: body.noReplace === true, deadlineMs });
-                break;
-            case '/vfs/delete':
-                if (typeof body.path !== 'string') return driveError(new Error('Missing path'));
-                if (body.onlyIfEmpty !== undefined && typeof body.onlyIfEmpty !== 'boolean') {
-                    return driveError(new Error('onlyIfEmpty must be true or false'));
-                }
-                if (body.trash !== undefined && typeof body.trash !== 'boolean') {
-                    return driveError(new Error('trash must be true or false'));
-                }
-                await engine.deleteItem(body.path, {
-                    onlyIfEmpty: body.onlyIfEmpty === true,
-                    trash: body.trash === true,
-                    deadlineMs,
-                });
-                break;
-            case '/vfs/truncate':
-                if (typeof body.path !== 'string') return driveError(new Error('Missing path'));
-                await engine.truncateItem(body.path, { deadlineMs });
-                break;
-        }
-        return Response.json({ ok: true });
-    } catch (err) {
-        return driveError(err);
-    }
-}
-
-// A size in bytes, as the helper sends a u64 (one past 2^53 is a number all the same, if not an exact one)
-function isByteCount(value: unknown): value is number {
-    return Number.isInteger(value) && (value as number) >= 0;
-}
-
-// The drive helper's notices of files open for writing through the drive (#64): POST /vfs/writing {path, replacing} at a
-// file's first writer, as its writing turns into a replace, and every 30 s while it replaces it; POST /vfs/closed {path,
-// refused, replaced} when its last writer closes it. And of a write its disk guard refused for lack of room on this
-// computer's disk (#299), at most every 30 s: POST /vfs/refused {needed, available} (bytes asked, and what the disk
-// had). None takes deadlineMs: a close answers at once (the file is looked at once it has settled), never waiting for
-// that look or its upload. { ok: true } for any well-formed body, whatever the path (one never marked, gone, or not of
-// My files), as often as it comes: the helper drops a refused close that the daemon answers with a 4xx, which would let
-// a file cut short upload. So only a malformed body is 400 { error, code: 'EINVAL' }, and anything that fails here is
-// 500 { error, code: 'EIO' }, which the helper sends again.
-async function driveNotice(route: string, body: Record<string, unknown> | null, engine: DriveEngine): Promise<Response> {
-    const invalid = (message: string) => Response.json({ error: message, code: 'EINVAL' }, { status: 400 });
-    if (!body) return invalid('Invalid JSON body');
-    try {
-        if (route === '/vfs/refused') {
-            if (!isByteCount(body.needed) || !isByteCount(body.available)) {
-                return invalid('needed and available must be numbers of bytes');
-            }
-            engine.driveRefused(body.needed, body.available);
-        } else if (typeof body.path !== 'string') {
-            return invalid('path must be a string');
-        } else if (route === '/vfs/writing') {
-            if (typeof body.replacing !== 'boolean') return invalid('replacing must be true or false');
-            engine.driveWriting(body.path, body.replacing);
-        } else {
-            if (typeof body.refused !== 'boolean' || typeof body.replaced !== 'boolean') {
-                return invalid('refused and replaced must be true or false');
-            }
-            await engine.driveClosed(body.path, { refused: body.refused, replaced: body.replaced });
-        }
-    } catch (err) {
-        return Response.json({ error: messageOf(err), code: 'EIO' }, { status: 500 });
-    }
-    return Response.json({ ok: true });
-}
-
-const DRIVE_ROUTES: readonly string[] = [
-    '/vfs/children',
-    '/vfs/hydrate',
-    '/vfs/rename',
-    '/vfs/delete',
-    '/vfs/truncate',
-    '/vfs/writing',
-    '/vfs/closed',
-    '/vfs/refused',
-];
-
 // The files the drive's disk guard cut short, held from uploading until the user decides (#300): GET /cut-short lists
 // them, { items: [{ relPath, existing, size, detectedAt }] } (existing: an edit of an item Proton Drive has); POST
 // /cut-short/upload {paths} uploads each as it is (Upload this version); POST /cut-short/restore {paths} puts back
 // Proton Drive's version of each, keeping the file beside it (Put back). A path that isn't held is skipped. { ok: true };
 // 400 { error, code: 'EINVAL' } for a malformed request, or a file Proton Drive has no version of to put back, which
 // changes nothing; 500 { error, code } when it failed. Never reachable from the TCP API.
-async function cutShortRoute(req: Request, route: string, engine: DriveEngine): Promise<Response> {
+async function cutShortRoute(req: Request, route: string, engine: ControlServerOptions['engine']): Promise<Response> {
     const invalid = (message: string) => Response.json({ error: message, code: 'EINVAL' }, { status: 400 });
     if (route === '/cut-short') {
         if (req.method !== 'GET') return jsonError('Method not allowed', 405);
@@ -317,10 +178,10 @@ async function cutShortRoute(req: Request, route: string, engine: DriveEngine): 
 
 const CUT_SHORT_ROUTES: readonly string[] = ['/cut-short', '/cut-short/upload', '/cut-short/restore'];
 
-// GET /vfs/space: the account's storage for the drive helper's statfs (#181), { space: { usedSpace, maxSpace } }, or
-// { space: null } while it isn't known; the helper then reports the local disk
+// GET /vfs/space: the account's storage (#181), { space: { usedSpace, maxSpace } }, or { space: null } while it isn't
+// known
 async function spaceRoute(req: Request, space: ControlServerOptions['space']): Promise<Response> {
-    if (req.method !== 'GET') return driveError(new Error('Method not allowed'), 405);
+    if (req.method !== 'GET') return jsonError('Method not allowed', 405);
     try {
         const known = space ? await space() : null;
         return Response.json({ space: known ? { usedSpace: known.usedSpace, maxSpace: known.maxSpace } : null });
@@ -329,26 +190,13 @@ async function spaceRoute(req: Request, space: ControlServerOptions['space']): P
     }
 }
 
-// POST /vfs/mount: mounts the drive again after an eject, a crash streak or a busy mount point; { ok: true }, or 400
-// { error, code } when the mount point can't be readied
-async function mountRoute(req: Request, mountAgain: ControlServerOptions['mountAgain']): Promise<Response> {
-    if (req.method !== 'POST') return driveError(new Error('Method not allowed'), 405);
-    if (!mountAgain) return driveError(new Error('The virtual drive is off: Proton Drive is a plain folder'));
-    try {
-        await mountAgain();
-        return Response.json({ ok: true });
-    } catch (err) {
-        return driveError(err);
-    }
-}
-
-// POST /drive/move {action: 'finish' | 'move-back' | 'retry', from?, to?}: acts on a move that stopped, as /api/status
-// vfs.move lists it (a relocation needs its from and to). { ok: true }; 400 for a malformed request; 409 { error, move }
-// when the action can't be taken now (nothing waiting, another move, not possible), with the move waiting now (or null);
-// 500 { error, move } when the move failed again. Moving files is never reachable from the TCP API.
-async function driveMoveRoute(req: Request, driveMove: ControlServerOptions['driveMove']): Promise<Response> {
+// POST /drive/move {action: 'move-back' | 'retry', from, to}: acts on a move of the sync folder that stopped, as
+// /api/status vfs.move lists it, naming its from and to. { ok: true }; 400 for a malformed request; 409 { error, move }
+// when the action can't be taken now (nothing waiting, another move), with the move waiting now (or null); 500
+// { error, move } when the move failed again. Moving files is never reachable from the TCP API.
+async function folderMoveRoute(req: Request, folderMove: ControlServerOptions['folderMove']): Promise<Response> {
     if (req.method !== 'POST') return jsonError('Method not allowed', 405);
-    if (!driveMove) return jsonError('Not found', 404);
+    if (!folderMove) return jsonError('Not found', 404);
     const body = await jsonBody(req);
     if (!body) return jsonError('Invalid JSON body');
     if (typeof body.action !== 'string' || !MOVE_ACTIONS.includes(body.action)) {
@@ -358,7 +206,7 @@ async function driveMoveRoute(req: Request, driveMove: ControlServerOptions['dri
         return jsonError('from and to must be folder paths');
     }
     try {
-        await driveMove(body.action as DriveMoveAction, body.from as string | undefined, body.to as string | undefined);
+        await folderMove(body.action as FolderMoveAction, body.from as string | undefined, body.to as string | undefined);
         return Response.json({ ok: true });
     } catch (err) {
         const refused = err as { status?: unknown; move?: unknown };
@@ -367,11 +215,11 @@ async function driveMoveRoute(req: Request, driveMove: ControlServerOptions['dri
     }
 }
 
-// POST /drive/settings {ignorePatterns?, conflictStrategy?, notificationsEnabled?, syncDir?, virtualDriveWanted?}: the
-// only way to save settings. syncDir and virtualDriveWanted move every file, so they are reachable only here, never
-// through the TCP API. Every field is checked before any is stored (see parseSettingsRequest; an unknown key is
-// refused). Answers 200 { ok: true, settings, virtualDriveWanted, vfs, folderError, switchError } (an error is null or
-// why that change was refused or failed); 400 { error, code: 'EINVAL' } for an invalid request, with nothing stored.
+// POST /drive/settings {ignorePatterns?, conflictStrategy?, notificationsEnabled?, blockedApps?, syncDir?}: the only
+// way to save settings. syncDir moves every file, so it is reachable only here, never through the TCP API. Every field
+// is checked before any is stored (see parseSettingsRequest; an unknown key is refused). Answers 200 { ok: true,
+// settings, vfs, folderError } (folderError is null or why the folder was refused or its move failed); 400 { error,
+// code: 'EINVAL' } for an invalid request, with nothing stored.
 async function driveSettingsRoute(req: Request, driveSettings: ControlServerOptions['driveSettings']): Promise<Response> {
     const invalid = (message: string) => Response.json({ error: message, code: 'EINVAL' }, { status: 400 });
     if (req.method !== 'POST') return jsonError('Method not allowed', 405);
@@ -480,8 +328,9 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
     chmodSync(dir, 0o700);
     await removeStaleSocket(socketPath);
 
-    // Bun closes a connection idle for 10 s by default, and a hydrate waits on its download for as long as it takes
-    // (server.timeout(req, 0) doesn't lift that on a Unix socket); the clients give up by themselves. Bun's types offer
+    // Bun closes a connection idle for 10 s by default, and a pin waits on its downloads, or a settings save on a move
+    // of the sync folder, for as long as it takes (server.timeout(req, 0) doesn't lift that on a Unix socket); the
+    // clients give up by themselves. Bun's types offer
     // idleTimeout only with a port, but it applies to a Unix socket too.
     const noIdleTimeout: object = { idleTimeout: 0 };
     const server = Bun.serve({
@@ -489,17 +338,11 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
         ...noIdleTimeout,
         async fetch(req) {
             const url = new URL(req.url);
-            if (DRIVE_ROUTES.includes(url.pathname)) {
-                return driveRoute(req, url.pathname, engine);
-            }
             if (FM_ROUTES.includes(url.pathname)) {
                 return fileManagerRoute(req, url, opts.fileManager);
             }
             if (CUT_SHORT_ROUTES.includes(url.pathname)) {
                 return cutShortRoute(req, url.pathname, engine);
-            }
-            if (url.pathname === '/vfs/mount') {
-                return mountRoute(req, opts.mountAgain);
             }
             if (url.pathname === '/vfs/space') {
                 return spaceRoute(req, opts.space);
@@ -508,7 +351,7 @@ export async function startControlServer(opts: ControlServerOptions): Promise<{ 
                 return shareRoute(req, url, opts.share, opts.shareSignedIn ?? (() => false), opts.shareLog, opts.sharedWithMe);
             }
             if (url.pathname === '/drive/move') {
-                return driveMoveRoute(req, opts.driveMove);
+                return folderMoveRoute(req, opts.folderMove);
             }
             if (url.pathname === '/auth/login' || url.pathname === '/auth/logout' || url.pathname === '/auth/reload') {
                 return authRoute(req, url.pathname, opts);

@@ -16,7 +16,7 @@ import { quotedName, remoteNameProblem } from '../src/sdk/node';
 import { AvailabilityPolicy } from '../src/sync/availability';
 import { migrateExcludedFolders } from '../src/sync/availabilityMigration';
 import { docRecordOf } from '../src/sync/docNodes';
-import { relocateFiles } from '../src/sync/layoutMigration';
+import { relocateFiles } from '../src/sync/folderMove';
 import { removeScannedEntries, scanLocalCopies } from '../src/sync/localCopies';
 import { localPathIn, relPathProblem, UnsafeLocalPathError } from '../src/sync/localPath';
 import { entryFromNode, RemoteIndex } from '../src/sync/remoteIndex';

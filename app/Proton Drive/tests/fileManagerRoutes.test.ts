@@ -43,7 +43,7 @@ function manualEvents() {
 
 function makeSource(events: StateEvents, asked: string[] = []): FileManagerSource {
     return {
-        root: () => ({ syncDir: SYNC_DIR, mode: 'virtual', mounted: true }),
+        root: () => ({ syncDir: SYNC_DIR, mode: 'plain', mounted: false }),
         states: (relPath: string): FolderStates | null => {
             asked.push(relPath);
             if (relPath === 'a file.txt') return null;
@@ -128,7 +128,7 @@ describe('EventFeed', () => {
         let rootFails = false;
         const failing = { ...makeSource(events), root: () => {
             if (rootFails) throw new Error('settings gone');
-            return { syncDir: SYNC_DIR, mode: 'virtual' as const, mounted: true };
+            return { syncDir: SYNC_DIR, mode: 'plain' as const, mounted: false as const };
         } } as FileManagerSource;
         const broken = fakeSink();
         const fine = fakeSink();
@@ -152,13 +152,13 @@ describe('EventFeed', () => {
         events.reset();
         flush();
         expect(out.lines).toEqual([
-            { type: 'hello', syncDir: SYNC_DIR, mode: 'virtual' },
+            { type: 'hello', syncDir: SYNC_DIR, mode: 'plain' },
             {
                 type: 'changed',
                 paths: [SYNC_DIR, `${SYNC_DIR}/Docs`, `${SYNC_DIR}/Docs/a.txt`, `${SYNC_DIR}/Music`],
                 subtrees: [`${SYNC_DIR}/Music`],
             },
-            { type: 'reset', syncDir: SYNC_DIR, mode: 'virtual' },
+            { type: 'reset', syncDir: SYNC_DIR, mode: 'plain' },
         ]);
         feed.stop();
         expect(events.listenerCount).toBe(0);
@@ -171,7 +171,7 @@ describe('EventFeed', () => {
         out.setRoom(0);
         events.touch('a');
         flush();
-        expect(out.lines.at(-1)).toEqual({ type: 'reset', syncDir: SYNC_DIR, mode: 'virtual' });
+        expect(out.lines.at(-1)).toEqual({ type: 'reset', syncDir: SYNC_DIR, mode: 'plain' });
         expect(out.closed).toBe(true);
         expect(events.listenerCount).toBe(0);
         events.touch('b');
@@ -217,7 +217,7 @@ describe('file manager routes on the control socket', () => {
 
     test('GET /fm/root', async () => {
         const { call } = await start();
-        expect(await (await call('/fm/root')).json()).toEqual({ syncDir: SYNC_DIR, mode: 'virtual', mounted: true });
+        expect(await (await call('/fm/root')).json()).toEqual({ syncDir: SYNC_DIR, mode: 'plain', mounted: false });
     });
 
     test('GET /fm/states maps the folder into the drive, and refuses what is outside it', async () => {
@@ -264,7 +264,7 @@ describe('file manager routes on the control socket', () => {
             buffered = buffered.slice(at + 1);
             return JSON.parse(line);
         };
-        expect(await nextLine()).toEqual({ type: 'hello', syncDir: SYNC_DIR, mode: 'virtual' });
+        expect(await nextLine()).toEqual({ type: 'hello', syncDir: SYNC_DIR, mode: 'plain' });
         expect(events.listenerCount).toBe(1);
         events.touch('Docs');
         flush();
@@ -350,15 +350,15 @@ describe('file manager routes on the control socket', () => {
     }, 15_000);
 });
 
-describe('controlServerOptions wires the file manager to the engine and the drive', () => {
-    test('root from the settings and the drive status; states and events from the engine', async () => {
+describe('controlServerOptions wires the file manager to the engine', () => {
+    test('root from the settings; states and events from the engine', async () => {
         const { controlServerOptions } = await import('../src/daemon/controlWiring');
         const { events } = manualEvents();
         const asked: string[] = [];
         const opts = controlServerOptions({
             socketPath: '/nowhere',
             engine: { itemStates: (rel: string) => (asked.push(rel), null), stateEvents: events } as never,
-            drive: { status: () => ({ mode: 'plain', mounted: false, reason: null }) } as never,
+            folder: { status: () => ({ reason: null }) } as never,
             stateDb: { getSettings: () => ({ syncDir: '/home/u/Drive' }) } as never,
             signIn: (async () => ({ signInUrl: '' })) as never,
             signOut: async () => {},

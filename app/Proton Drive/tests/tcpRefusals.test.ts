@@ -87,7 +87,7 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
                     return { root: '/r', names: ['Photos'], items: 2 };
                 },
             } as never,
-            drive: { mountAgain: async () => void calls.push(['mount']), resolveMove: async () => {}, relocate: async (to: string) => to, setVirtualDriveWanted: async () => {}, status: () => ({}) as never } as never,
+            folder: { resolveMove: async () => {}, relocate: async (to: string) => to, status: () => ({ reason: null }) } as never,
             stateDb,
             signIn: async () => {
                 calls.push(['signIn']);
@@ -159,7 +159,7 @@ describe('What the TCP API refuses, and how the daemon is wired (#32, #33, #36)'
                     return { root: '/r', names: ['Docs'], items: 1 };
                 },
             } as never,
-            drive: {} as never,
+            folder: {} as never,
             stateDb,
             signIn: async () => ({ signInUrl: '' }),
             signOut: async () => {},

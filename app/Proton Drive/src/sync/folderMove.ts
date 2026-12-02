@@ -13,6 +13,7 @@ import {
     type PathLike,
     readdirSync,
     readlinkSync,
+    realpathSync,
     rmdirSync,
     type Stats,
     statSync,
@@ -24,27 +25,23 @@ import path from 'node:path';
 
 import type { Logger } from '@protontech/drive-sdk';
 
-import { type DriveLayout, readDriveLayout } from './driveMode';
 import { joinBytes, mergeInto, type MergeOptions, nameOf, parentOf, sameBytes } from './localMerge';
 import { isSafeRelPath, localPathIn } from './localPath';
 import { moveWithoutReplacing } from './localMove';
-import { canonicalPath, mountsAt, pathsOverlap, readMountInfo } from './mountPoint';
 import type { SyncStateDatabase } from './syncStateDb';
 
-// Moving the files between the sync folder (the plain layout) and the backing store (the virtual drive's layout).
-// Nothing is ever replaced, no source goes before its content is safely at the destination, and a move cut short by a
-// crash at any point is finished by running it again. Records never change: their paths are relative to either place.
+// Moving the sync folder's files into a new sync folder. Nothing is ever replaced, no source goes before its content is
+// safely at the destination, and a move cut short by a crash at any point is finished by running it again. Records
+// keep their paths: they are relative to the sync folder.
 
-// Meta key set while the files move: the layout they are moving to. Found set at start, the move is finished before
-// anything looks at the files.
-export const LAYOUT_MOVING = 'layoutMoving';
-// Meta key set while the plain sync folder's files move to a new sync folder: { from, to }, the same way
+// Meta key set while the sync folder's files move to a new sync folder: { from, to }. Found set at start, the move is
+// finished before anything looks at the files.
 export const SYNC_DIR_MOVING = 'syncDirMoving';
 // Meta key: the modes of read-only folders a move made writable, put back once it is done (a crash can't lose them)
 const FOLDER_MODES = 'moveFolderModes';
-// A copy in progress, beside where it goes (the sync ignores, and the drive hides, every .proton-drive-tmp-* name)
+// A copy in progress, beside where it goes (the sync ignores every .proton-drive-tmp-* name)
 const COPY_PREFIX = '.proton-drive-tmp-move-';
-// Rounds of moving what is in the source folder: an app may save into the sync folder while its files move out
+// Rounds of moving what is in the source folder: an app may save into it while its files move out
 const MOVE_ROUNDS = 3;
 // What a disk that can't keep a mode or times answers chmod or utimes with
 const ATTRIBUTE_REFUSALS = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP', 'EINVAL']);
@@ -65,13 +62,8 @@ export interface MoveSeams {
     fsyncDir?: (dir: Buffer) => void;
     // Whether the destination takes two names that differ only in case for one (FAT, exFAT); probed otherwise
     destinationFoldsCase?: () => boolean;
-    deviceOf?: (p: string) => number;
-    readMountInfo?: () => string;
     onStep?: (step: MoveStep, path: string) => void;
 }
-
-// Moving into the drive's store takes renames on one disk; a copy of everything is never made that way
-export class DifferentDiskError extends Error {}
 
 function errnoOf(error: unknown): string | undefined {
     return (error as NodeJS.ErrnoException | null)?.code;
@@ -79,77 +71,6 @@ function errnoOf(error: unknown): string | undefined {
 
 function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-// Moves the files to the layout given, finishing first a move that was cut short (meta layoutMoving, which is set for
-// as long as files move). Moving into the backing store takes renames on one disk: a sync folder found on another disk
-// before anything moves stays as it is ('different-disk'); a cross-device refusal once the move began throws
-// DifferentDiskError with the move still marked, for the caller to move everything back. Moving out copies across disks
-// when it has to, file by file, verifying each copy before its source goes. The engine and the drive must be stopped
-// meanwhile. Throws when the files can't all move, with the move still marked so the next run finishes it; refuses
-// (throwing before anything moves) a sync folder that overlaps the app's own files, or that something is mounted at.
-export async function moveToLayout(opts: {
-    stateDb: SyncStateDatabase;
-    syncDir: string;
-    backingDir: string;
-    target: DriveLayout;
-    logger: Logger;
-    appDir?: string; // never moved into or out of
-    now?: Date; // the time in conflict names
-    seams?: MoveSeams;
-}): Promise<'moved' | 'already' | 'different-disk'> {
-    const { stateDb, syncDir, backingDir, target, logger } = opts;
-    const seams = opts.seams ?? {};
-    const resuming = stateDb.getMeta(LAYOUT_MOVING) !== null;
-    if (!resuming && readDriveLayout(stateDb) === target) {
-        return 'already';
-    }
-    for (const dir of opts.appDir ? [backingDir, opts.appDir] : [backingDir]) {
-        if (pathsOverlap(syncDir, dir)) {
-            throw new Error(`The Proton Drive folder ${syncDir} overlaps ${dir}; not moving any files`);
-        }
-    }
-    // Either way: files moved into a mount go into the drive, and a listing of one isn't what is on disk
-    refuseIfMounted(syncDir, seams.readMountInfo ?? readMountInfo);
-    if (target === 'virtual' && !resuming) {
-        if (hasEntries(syncDir) && !onSameDisk(syncDir, backingDir, seams.deviceOf)) {
-            logger.warn(`${syncDir} and ${backingDir} are on different disks: the files stay in ${syncDir}`);
-            return 'different-disk';
-        }
-        // Moving back after a failure moves everything in the store out: it must hold nothing but what came in
-        const taken = takenNames(syncDir, backingDir);
-        if (taken.length > 0) {
-            const message = `${backingDir} already holds ${taken.join(', ')}, as ${syncDir} does: not moving the files into it (move those out of ${backingDir} first)`;
-            logger.warn(message);
-            throw new Error(message);
-        }
-    }
-
-    const [from, to] = target === 'virtual' ? [syncDir, backingDir] : [backingDir, syncDir];
-    mkdirSync(to, target === 'virtual' ? { recursive: true, mode: 0o700 } : { recursive: true });
-    if (target === 'plain') {
-        chmodSync(syncDir, 0o755); // the drive's mount point is 0555 while unmounted
-    }
-    refuseCaseClashes(from, to, seams, logger);
-    stateDb.setMeta(LAYOUT_MOVING, target);
-    const mover = new Mover({ stateDb, logger, now: opts.now ?? new Date(), allowCopy: target === 'plain', seams, from, to });
-    const left = existsSync(from) ? mover.moveAll() : [];
-    if (target === 'virtual') {
-        mkdirSync(syncDir, { recursive: true });
-        if (left.length === 0) {
-            chmodSync(syncDir, 0o555);
-        } else {
-            logger.warn(`Still in ${syncDir} after its files moved: ${left.join(', ')}; the drive takes them in when it mounts`);
-        }
-    } else if (left.length > 0) {
-        logger.warn(`Left in ${backingDir}, as they can't move to another disk: ${left.join(', ')}`);
-    }
-    stateDb.connection.transaction(() => {
-        stateDb.setMeta('driveLayout', target);
-        stateDb.deleteMeta(LAYOUT_MOVING);
-    })();
-    logger.info(target === 'virtual' ? `Moved the files in ${syncDir} into ${backingDir}` : `Moved the files in ${backingDir} into ${syncDir}`);
-    return 'moved';
 }
 
 // Moves the plain sync folder's files into a new folder, never replacing anything there (see Mover), and saves it as the
@@ -184,7 +105,7 @@ export async function relocateFiles(opts: {
     }
     refuseCaseClashes(from, to, opts.seams ?? {}, logger);
     stateDb.setMeta(SYNC_DIR_MOVING, JSON.stringify({ from, to }));
-    const mover = new Mover({ stateDb, logger, now: opts.now ?? new Date(), allowCopy: true, seams: opts.seams ?? {}, from, to });
+    const mover = new Mover({ stateDb, logger, now: opts.now ?? new Date(), seams: opts.seams ?? {}, from, to });
     const left = existsSync(from) ? mover.moveAll() : [];
     if (left.length > 0) {
         logger.warn(`Left in ${from}, as they can't move to another disk: ${left.join(', ')}`);
@@ -233,18 +154,33 @@ export async function finishRelocation(opts: { stateDb: SyncStateDatabase; logge
     return true;
 }
 
-function refuseIfMounted(syncDir: string, readInfo: () => string): void {
-    const at = mountsAt(readInfo(), canonicalPath(syncDir));
-    if (at.some((fstype) => fstype === 'fuse' || fstype.startsWith('fuse.'))) {
-        throw new Error(`Something (${at.join(', ')}) is still mounted at ${syncDir}; not moving files through it`);
-    }
-    try {
-        statSync(syncDir);
-    } catch (error: unknown) {
-        if (errnoOf(error) === 'ENOTCONN') {
-            throw new Error(`${syncDir} is a dead mount ("Transport endpoint is not connected"); not moving files through it`);
+// The canonical path, worked out from the parent and readlink, never by looking inside the folder itself
+export function canonicalPath(p: string): string {
+    let current = path.resolve(p);
+    for (let hops = 0; hops < 40; hops++) {
+        let joined: string;
+        try {
+            joined = path.join(realpathSync(path.dirname(current)), path.basename(current));
+        } catch {
+            return current;
+        }
+        try {
+            current = path.resolve(path.dirname(joined), readlinkSync(joined));
+        } catch {
+            return joined; // not a symlink
         }
     }
+    return current;
+}
+
+// Whether one path is the other or holds it, once both are canonical
+export function pathsOverlap(a: string, b: string): boolean {
+    const [ca, cb] = [canonicalPath(a), canonicalPath(b)];
+    const inside = (child: string, parent: string) => {
+        const rel = path.relative(parent, child);
+        return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+    };
+    return inside(ca, cb) || inside(cb, ca);
 }
 
 // A destination that takes two names differing only in case for one (FAT, exFAT) can't hold both: the second would
@@ -297,15 +233,6 @@ function caseClashes(root: string): string[] {
     return found;
 }
 
-// The sync folder's top-level names that the store holds too
-function takenNames(syncDir: string, backingDir: string): string[] {
-    if (!existsSync(backingDir) || !existsSync(syncDir)) return []; // a missing sync folder is an empty one
-    const store = Buffer.from(backingDir);
-    return readdirSync(syncDir, { encoding: 'buffer' })
-        .filter((name) => lstatSync(joinBytes(store, name), { throwIfNoEntry: false }))
-        .map((name) => name.toString());
-}
-
 // A folder a sync folder can move to: missing, or holding nothing but what a move cut short leaves (its own copies)
 export function holdsFiles(dir: string): boolean {
     try {
@@ -356,27 +283,6 @@ export function emptyFolderNeeded(dir: string): string {
     return `Choose an empty folder, or a new one: ${dir} already holds files`;
 }
 
-function hasEntries(dir: string): boolean {
-    try {
-        return readdirSync(dir).length > 0;
-    } catch {
-        return false;
-    }
-}
-
-function deviceOf(p: string): number {
-    return statSync(p).dev;
-}
-
-// The folder itself, or for one not made yet, its nearest parent that is there
-export function onSameDisk(a: string, b: string, devOf: (p: string) => number = deviceOf): boolean {
-    let existing = path.resolve(b);
-    while (!existsSync(existing) && path.dirname(existing) !== existing) {
-        existing = path.dirname(existing);
-    }
-    return devOf(a) === devOf(existing);
-}
-
 // The modes of read-only folders a move made writable (rename(2) needs write access to a folder moved to another
 // parent, removing entries needs it on their folder, adding entries on theirs), kept in meta until the move is done,
 // first value kept, then put back. Keys: `src:<rel>` a source folder (one left behind gets it back), `made:<rel>` a
@@ -417,7 +323,6 @@ interface MoverOptions {
     stateDb: SyncStateDatabase;
     logger: Logger;
     now: Date;
-    allowCopy: boolean; // across disks: copy, verify, then remove the source
     seams: MoveSeams;
     from: string;
     to: string;
@@ -425,7 +330,7 @@ interface MoverOptions {
 
 // Moves everything in one folder into another at the same relative paths, never replacing anything: what is already at
 // a path steps aside to a conflict name, and a folder there is merged into (see mergeInto). Names and link targets are
-// bytes, as they are on disk. A rename on one disk; across disks, when allowed, a copy of each file that is checked
+// bytes, as they are on disk. A rename on one disk; across disks, a copy of each file that is checked
 // byte for byte, and made durable, before its source goes (its mode and times are kept where the disk can keep them).
 // A symlink moves as a link; a fifo, socket or device only by a rename on one disk: otherwise it stays, with the folder
 // holding it, and is logged. Read-only folders are made writable for the move and get their modes back at the end.
@@ -566,9 +471,6 @@ export class Mover {
         } catch (error: unknown) {
             if (errnoOf(error) !== 'EXDEV') {
                 throw error;
-            }
-            if (!this.opts.allowCopy) {
-                throw new DifferentDiskError(`${from} and ${to} are on different disks`, { cause: error });
             }
             return this.copyAcross(from, to);
         }

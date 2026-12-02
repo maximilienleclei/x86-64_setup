@@ -43,14 +43,14 @@ import { createLocalConflictCopy, formatConflictFileName, formatNotFullyWrittenN
 import { isTransient, permanentRefusal, unmappedApiCode } from './remoteErrors';
 import { homeTrash, type MoveToDesktopTrash } from './desktopTrash';
 import { readDriveLayout } from './driveMode';
-import { LAYOUT_MOVING, type MoveSeams, relocateFiles, SYNC_DIR_MOVING } from './layoutMigration';
+import { LAYOUT_MOVING } from './virtualStore';
+import { type MoveSeams, pathsOverlap, relocateFiles, SYNC_DIR_MOVING } from './folderMove';
 import { DriveOpError, type VfsEntry } from './driveOps';
 import { isDisposable } from './disposable';
 import { HYDRATE_STAGING_PREFIX, isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
-import { pathsOverlap } from './mountPoint';
 import { DocNodes, docRecordOf, placeholderContent, placeholderName, type DocRecord } from './docNodes';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';

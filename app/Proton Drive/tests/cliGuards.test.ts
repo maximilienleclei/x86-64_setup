@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import {
     controlSocketDirProblem,
     daemonRunning,
     MOVING_FILES_MESSAGE,
-    pendingMoveMarker,
+    filesUnavailable,
     syncPassError,
 } from '../src/cli/daemonProbe';
 import { SyncStateDatabase } from '../src/sync/syncStateDb';
@@ -114,17 +114,26 @@ describe("the control socket's folder", () => {
 });
 
 describe('a move that the daemon has to finish', () => {
-    test('either move marker is found; none, or no database yet, is null', () => {
+    test("a folder move under way, or files in the virtual drive's store, is found; neither, or no database yet, is null", () => {
         const dir = tempDir();
         const dbPath = path.join(dir, 'state.sqlite');
-        expect(pendingMoveMarker(dbPath)).toBeNull();
+        expect(filesUnavailable(dbPath)).toBeNull();
         const db = new SyncStateDatabase(dbPath);
-        expect(pendingMoveMarker(dbPath)).toBeNull();
-        db.setMeta('layoutMoving', 'plain');
-        expect(pendingMoveMarker(dbPath)).toBe('layoutMoving');
-        db.deleteMeta('layoutMoving');
+        expect(filesUnavailable(dbPath)).toBeNull();
         db.setMeta('syncDirMoving', JSON.stringify({ from: '/a', to: '/b' }));
-        expect(pendingMoveMarker(dbPath)).toBe('syncDirMoving');
+        expect(filesUnavailable(dbPath)).toBe(MOVING_FILES_MESSAGE);
+        db.deleteMeta('syncDirMoving');
+        // The database names the store: only a store holding something keeps the files from the sync folder
+        db.setMeta('driveLayout', 'virtual');
+        expect(filesUnavailable(dbPath)).toBeNull();
+        mkdirSync(path.join(dir, 'files'));
+        expect(filesUnavailable(dbPath)).toBeNull();
+        writeFileSync(path.join(dir, 'files', 'report.odt'), 'x');
+        expect(filesUnavailable(dbPath)).toContain(`the virtual drive's store, ${path.join(dir, 'files')}`);
+        db.deleteMeta('driveLayout');
+        expect(filesUnavailable(dbPath)).toBeNull(); // a store the database doesn't name is none of its business
+        db.setMeta('layoutMoving', 'plain');
+        expect(filesUnavailable(dbPath)).toContain("the virtual drive's store");
         db.close();
     });
 
@@ -164,14 +173,26 @@ describe('a move that the daemon has to finish', () => {
     };
     const withMarker = (appDir: string) => {
         const db = new SyncStateDatabase(path.join(appDir, 'sync-state.sqlite'));
-        db.setMeta('driveLayout', 'virtual');
-        db.setMeta('layoutMoving', 'plain');
+        db.setMeta('syncDirMoving', JSON.stringify({ from: path.join(appDir, 'old'), to: path.join(appDir, 'new') }));
         db.close();
+    };
+    const withFilesInStore = (appDir: string) => {
+        const db = new SyncStateDatabase(path.join(appDir, 'sync-state.sqlite'));
+        db.setMeta('driveLayout', 'virtual');
+        db.close();
+        mkdirSync(path.join(appDir, 'files'));
+        writeFileSync(path.join(appDir, 'files', 'report.odt'), 'x');
     };
 
     test('`proton_drive sync` with no daemon refuses while a move marker is set', async () => {
         const out = await runCli(['sync'], withMarker);
         expect(out.stderr).toContain(MOVING_FILES_MESSAGE);
+        expect(out.code).toBe(2);
+    }, 30_000);
+
+    test('`proton_drive sync` with no daemon refuses while the files are in the virtual drive\'s store', async () => {
+        const out = await runCli(['sync'], withFilesInStore);
+        expect(out.stderr).toContain("the virtual drive's store");
         expect(out.code).toBe(2);
     }, 30_000);
 

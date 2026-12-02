@@ -29,10 +29,9 @@ import { runHoldCommand } from './holdCommands';
 import { openDoc } from './openDoc';
 import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand } from './availabilityCommands';
 import { tellDaemonSignedIn } from './daemonSession';
-import { controlSocketDirProblem, daemonRunning, MOVING_FILES_MESSAGE, pendingMoveMarker, syncPassError } from './daemonProbe';
+import { controlSocketDirProblem, daemonRunning, filesUnavailable, syncPassError } from './daemonProbe';
 import { defaultControlSocketPath } from '../daemon/controlServer';
 import { migrateExcludedFolders } from '../sync/availabilityMigration';
-import { backingDirFor } from '../sync/driveMode';
 import { formatBytes, ProtonDriveSyncEngine } from '../sync/syncEngine';
 import { SyncStateDatabase } from '../sync/syncStateDb';
 import { STATE_DB_NAME } from '../sdk/config';
@@ -53,11 +52,12 @@ function stateDbPathFromConfig(): string {
     return path.join(config.appDir, STATE_DB_NAME);
 }
 
-// An engine of the CLI's own is never run while files are moving between the sync folder and the backing store: the
-// half not moved yet would read as deleted. Only the daemon finishes that move.
+// An engine of the CLI's own is never run while files are moving to a new sync folder, or are in the virtual drive's
+// store: what isn't in the sync folder would read as deleted. Only the daemon finishes a move.
 function refuseWhileMoving(): void {
-    if (pendingMoveMarker(stateDbPathFromConfig()) !== null) {
-        console.error(MOVING_FILES_MESSAGE);
+    const unavailable = filesUnavailable(stateDbPathFromConfig());
+    if (unavailable !== null) {
+        console.error(unavailable);
         process.exit(2);
     }
 }
@@ -377,7 +377,6 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
                 runtime.auth,
                 stateDb,
                 runtime.logger,
-                { backingDir: backingDirFor(runtime.config.appDir) },
             );
             // As the daemon does, in case this is the first sync since Cloud only folders were retired
             await migrateExcludedFolders(stateDb, engine.availability, stateDbPath, engine.localRoot());
@@ -494,7 +493,6 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
                     runtime.auth,
                     stateDb,
                     runtime.logger,
-                    { backingDir: backingDirFor(runtime.config.appDir) },
                 );
                 const resolved = await engine.resolveConflictManually(id, choice);
                 console.log(`Conflict #${id} (${resolved.localRelPath}) resolved with ${choice}.`);
