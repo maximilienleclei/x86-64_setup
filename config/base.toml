@@ -7,8 +7,14 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # else (config/proton_drive/proton_drive_ready.py makes the client's selective sync
 # say so, every hour; a choice made by hand is undone). Proton Drive paths, each kept
 # with everything in it; the folders above one are shown, the rest of them hidden.
-# Every machine: this repository, with its secrets/.
-proton_drive_include = ["produce/x86-64_setup"]
+# Every machine: this repository (with its secrets/), and RetroArch, the PC games'
+# saves (Ludusavi) and Digital Play Interface's game list, to play anywhere.
+proton_drive_include = [
+    "produce/x86-64_setup",
+    "consume/play/digital/RetroArch",
+    "consume/play/digital/Ludusavi",
+    "consume/play/digital/games.tsv",
+]
 # What the machines with proton_drive_full = true include besides.
 proton_drive_include_full = [
     "consume/Nicotine+",

@@ -61,7 +61,9 @@ class ProtonDriveTests(unittest.TestCase):
         with fake_build():
             macbook = load_config("macbook").proton_drive_selection[0]
             desktop = load_config("desktop").proton_drive_selection[0]
-        self.assertEqual(macbook, ["produce/x86-64_setup", "produce/neo_together"])
+        self.assertEqual(macbook, ["produce/x86-64_setup", "consume/play/digital/RetroArch",
+                                   "consume/play/digital/Ludusavi", "consume/play/digital/games.tsv",
+                                   "produce/neo_together"])
         self.assertIn("exist", desktop)
         self.assertIn("consume#play#digital#content", desktop)  # The ROMs Syncthing shares with the phones
 
