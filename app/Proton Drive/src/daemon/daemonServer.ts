@@ -36,6 +36,7 @@ import { createSharedWithMeService, redactingLogger } from './sharedWithMe';
 import { createShareService, ShareError } from './shareService';
 import { refuseOnTcp } from './tcpRefusals';
 import { findHelper, fuseAvailable, mergeStrayInto, VfsSupervisor } from './vfsSupervisor';
+import { STATE_DB_NAME } from '../sdk/config';
 
 // How long the shutdown waits for a look at a file just written that is uploading it (see waitForRunningLooks)
 const SHUTDOWN_LOOK_WAIT_MS = 5000;
@@ -106,7 +107,7 @@ export async function startSyncDaemon(options: {
         enableMetrics: false,
     });
 
-    const stateDbPath = path.join(runtime.config.appDir, 'ubuntu-sync-state.sqlite');
+    const stateDbPath = path.join(runtime.config.appDir, STATE_DB_NAME);
     const stateDb = new SyncStateDatabase(stateDbPath);
 
     const syncLogger = wireSyncLogging(runtime, stateDb);

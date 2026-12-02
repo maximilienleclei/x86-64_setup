@@ -6,7 +6,7 @@
 ./home/max/mnt
 ./home/max/.cache
 ./home/max/.local/share/containers
-./home/max/.local/state/proton-drive-linux/*cache.db
+./home/max/app/Proton Drive/cache
 ./var/cache
 ./var/log
 ./var/lib/containers

@@ -53,8 +53,8 @@ from pathlib import Path
 
 HOME = Path.home()
 FOLDER = HOME / "cloud/Proton Drive"
-STATE = HOME / ".local/share/proton-drive-ubuntu"
-INDEX = STATE / "ubuntu-sync-state.sqlite"
+STATE = HOME / "app/Proton Drive/data"  # The client's own (its config.ts)
+INDEX = STATE / "sync-state.sqlite"
 INCLUDE_LIST = Path("/etc/x86-64-setup/proton-drive-include")
 LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
 # This machine's selection: Choose files' (its CHOSEN_LIST) and Digital Play Interface's (its

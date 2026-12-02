@@ -35,6 +35,7 @@ import { migrateExcludedFolders } from '../sync/availabilityMigration';
 import { backingDirFor } from '../sync/driveMode';
 import { formatBytes, ProtonDriveSyncEngine } from '../sync/syncEngine';
 import { SyncStateDatabase } from '../sync/syncStateDb';
+import { STATE_DB_NAME } from '../sdk/config';
 
 // How long a one-off sync waits for files still being written to settle and upload (see waitForSettling)
 const CLI_SETTLE_WAIT_MS = 30_000;
@@ -49,7 +50,7 @@ async function isDaemonRunning(): Promise<boolean> {
 // The state database, found without starting the SDK runtime (which a refusal never needs)
 function stateDbPathFromConfig(): string {
     const config = getConfig({ appVersion: DEFAULT_APP_VERSION, sdkVersion: DEFAULT_SDK_VERSION, clientUidPrefix: DEFAULT_CLIENT_UID_PREFIX });
-    return path.join(config.appDir, 'ubuntu-sync-state.sqlite');
+    return path.join(config.appDir, STATE_DB_NAME);
 }
 
 // An engine of the CLI's own is never run while files are moving between the sync folder and the backing store: the
@@ -281,7 +282,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
 
         const runtime = await createStandaloneRuntime(verboseFlag);
         try {
-            const stateDb = new SyncStateDatabase(path.join(runtime.config.appDir, 'ubuntu-sync-state.sqlite'));
+            const stateDb = new SyncStateDatabase(path.join(runtime.config.appDir, STATE_DB_NAME));
             const settings = stateDb.getSettings();
             const stats = stateDb.getSummaryStats();
             const loggedIn = runtime.auth.isLoggedIn();
@@ -341,7 +342,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
         }
         const runtime = await createStandaloneRuntime(verboseFlag);
         try {
-            const stateDb = new SyncStateDatabase(path.join(runtime.config.appDir, 'ubuntu-sync-state.sqlite'));
+            const stateDb = new SyncStateDatabase(path.join(runtime.config.appDir, STATE_DB_NAME));
             stateDb.updateSettings({ paused, pausedUntil: null });
             stateDb.close();
             console.log(`Synchronization ${paused ? 'paused' : 'resumed'}.`);
@@ -368,7 +369,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
             if (!runtime.auth.isLoggedIn()) {
                 throw new Error('Not signed in. Run `proton_drive auth login` first.');
             }
-            const stateDbPath = path.join(runtime.config.appDir, 'ubuntu-sync-state.sqlite');
+            const stateDbPath = path.join(runtime.config.appDir, STATE_DB_NAME);
             const stateDb = new SyncStateDatabase(stateDbPath);
             const engine = new ProtonDriveSyncEngine(
                 runtime.sdk,
@@ -483,7 +484,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
         }
         const runtime = await createStandaloneRuntime(verboseFlag);
         try {
-            const stateDb = new SyncStateDatabase(path.join(runtime.config.appDir, 'ubuntu-sync-state.sqlite'));
+            const stateDb = new SyncStateDatabase(path.join(runtime.config.appDir, STATE_DB_NAME));
             if (sub === 'resolve') {
                 const id = Number(args[2]);
                 const choice = args[3] as 'keep-both' | 'keep-local' | 'keep-remote';

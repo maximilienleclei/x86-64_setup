@@ -356,6 +356,7 @@ def setup_proton_drive(included: list[str], listed: list[str]) -> None:
     for script, command in (
         ("wait_for_network.sh", "x86-64-setup-proton-drive-wait"),
         ("first_run.sh", "x86-64-setup-proton-drive-first-run"),
+        ("move_to_app_home.sh", "x86-64-setup-proton-drive-move"),
         ("proton_drive_ready.py", "x86-64-setup-proton-drive-ready"),
     ):
         copy_project_file(

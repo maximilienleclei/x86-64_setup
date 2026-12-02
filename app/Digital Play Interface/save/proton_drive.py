@@ -27,7 +27,7 @@ import paths
 
 log = logging.getLogger("save.proton_drive")
 
-STATE_DB = paths.HOME / ".local/share/proton-drive-ubuntu/ubuntu-sync-state.sqlite"
+STATE_DB = paths.HOME / "app/Proton Drive/data/sync-state.sqlite"  # The client's index (its config.ts)
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 STATUS_URL = "http://127.0.0.1:49152/api/status"  # The daemon's status, as the tray and `proton_drive status` ask it
 

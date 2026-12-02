@@ -163,7 +163,7 @@ describe('a move that the daemon has to finish', () => {
         return { code, stdout, stderr };
     };
     const withMarker = (appDir: string) => {
-        const db = new SyncStateDatabase(path.join(appDir, 'ubuntu-sync-state.sqlite'));
+        const db = new SyncStateDatabase(path.join(appDir, 'sync-state.sqlite'));
         db.setMeta('driveLayout', 'virtual');
         db.setMeta('layoutMoving', 'plain');
         db.close();

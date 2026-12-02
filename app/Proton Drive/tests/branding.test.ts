@@ -46,9 +46,9 @@ function occurrences(pattern: RegExp, allowed: (file: string, line: string) => b
     return found;
 }
 
-// proton-drive-ubuntu is only ever the data folder. Each entry says why.
+// proton-drive-ubuntu was the data folders' name: only the comment saying where they went names it now
 const DATA_FOLDER_ALLOWED: Array<[file: string, line: RegExp, why: string]> = [
-    ['src/sdk/config.ts', /^const APP_DIR_NAME = 'proton-drive-ubuntu';/, 'the data folder name'],
+    ['src/sdk/config.ts', /^\/\/ .*proton-drive-ubuntu\) there/, 'where the folders of before went'],
 ];
 
 describe('names after #413', () => {
@@ -68,7 +68,7 @@ describe('names after #413', () => {
         expect(occurrences(/ch\.proton\.drive|ch_proton/, () => false)).toEqual([]);
     });
 
-    test('proton-drive-ubuntu appears only as the data folder', () => {
+    test('proton-drive-ubuntu is no folder any more', () => {
         const found = occurrences(/proton-drive-ubuntu/, (file, line) =>
             DATA_FOLDER_ALLOWED.some(([f, re]) => f === file && re.test(line)),
         );
@@ -76,8 +76,7 @@ describe('names after #413', () => {
     });
 
     test('what must not change is unchanged', () => {
-        const config = readFileSync(path.join(ROOT, 'src/sdk/config.ts'), 'utf8');
-        expect(config).toContain("const APP_DIR_NAME = 'proton-drive-ubuntu';");
+        // How the client identifies itself to Proton's servers, which check it
         const fileOps = readFileSync(path.join(ROOT, 'src/sdk/fileOps.ts'), 'utf8');
         expect(fileOps).toContain("process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-ubuntu_sync@0.1.0-alpha'");
         expect(fileOps).toContain("export const DEFAULT_CLIENT_UID_PREFIX = 'ubuntu-sync';");

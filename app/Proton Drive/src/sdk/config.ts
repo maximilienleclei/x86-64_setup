@@ -4,8 +4,13 @@ import path from 'node:path';
 import { type SearchServiceProvider, ValidationError } from '@protontech/drive-sdk';
 import { LogLevel } from '@protontech/drive-sdk/telemetry';
 
-// Upstream's state folder name, kept on purpose: renaming it would force a full re-sync and a new sign-in.
-const APP_DIR_NAME = 'proton-drive-ubuntu';
+// Everything the client keeps on this machine is in its app folder, as x86-64_setup's apps keep theirs
+// (~/app/<Name>, persisted): data/ (the sync state database), cache/ and logs/. x86-64_setup's build moved
+// the folders of before (~/.local/share, ~/.cache and ~/.local/state's proton-drive-ubuntu) there, so the
+// move needed neither a re-sync nor a new sign-in (the session is in the keyring).
+export const APP_HOME_NAME = path.join('app', 'Proton Drive');
+// The sync state database, in the data folder
+export const STATE_DB_NAME = 'sync-state.sqlite';
 
 export enum CredentialsStoreType {
     Keychain = 'keychain',
@@ -119,13 +124,11 @@ function defaultDataDirs(): Pick<Config, 'cacheDir' | 'appDir' | 'logDir'> {
         return { cacheDir: override, appDir: override, logDir: override };
     }
 
-    const xdgCache = process.env.XDG_CACHE_HOME || path.join(home, '.cache');
-    const xdgData = process.env.XDG_DATA_HOME || path.join(home, '.local', 'share');
-    const xdgState = process.env.XDG_STATE_HOME || path.join(home, '.local', 'state');
+    const appHome = path.join(home, APP_HOME_NAME);
     return {
-        cacheDir: path.join(xdgCache, APP_DIR_NAME),
-        appDir: path.join(xdgData, APP_DIR_NAME),
-        logDir: path.join(xdgState, APP_DIR_NAME),
+        cacheDir: path.join(appHome, 'cache'),
+        appDir: path.join(appHome, 'data'),
+        logDir: path.join(appHome, 'logs'),
     };
 }
 
