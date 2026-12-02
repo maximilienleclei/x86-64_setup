@@ -118,6 +118,8 @@ def _control_once(method: str, route: str, body: dict | None) -> dict:
 
 # How the client refuses to hide a folder holding what it never uploaded
 LOCAL_ONLY = "exists only on this computer"
+# How it answers for what it doesn't sync, though Proton Drive lists it (a Proton Docs document): nothing of it is here
+NOT_SYNCED = "Not in Proton Drive"
 
 
 def protondrive(*args: str) -> str:
@@ -349,6 +351,9 @@ class Selection:
         try:
             {"hide": self._hide, "unhide": self._unhide, "pin": self._pin}[what](path)
         except RuntimeError as error:
+            if what == "hide" and NOT_SYNCED in str(error):
+                log(f"Nothing here to hide: {path} (the client doesn't sync it)")
+                return
             if what != "hide" or LOCAL_ONLY not in str(error):
                 raise
             # The client refuses: hiding would delete what was never uploaded (a .git, say). The

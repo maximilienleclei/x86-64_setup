@@ -62,6 +62,21 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("produce/[Archived]", hidden)
         self.assertIn("Travels", hidden)
 
+    def test_what_the_client_does_not_sync_is_passed_over(self) -> None:
+        def hide(path):
+            if path == "Travels":  # A Proton Docs document: listed by Proton Drive, never synced
+                raise RuntimeError(f"proton_drive hide /my-files/{path}: {ready.NOT_SYNCED}: {path}")
+            hidden.append(path)
+
+        hidden = []
+        selection = ready.Selection(
+            ["produce/x86-64_setup"], [], children=lambda folder: DRIVE.get(folder, []), hidden_paths=set(),
+            flags={}, ignore_now=[], hide=hide, ignore=lambda patterns: None)
+        selection.apply()
+        self.assertEqual(selection.refused, [])
+        self.assertIn("consume", hidden)
+        self.assertIn("produce/company", hidden)
+
     def test_any_other_failure_stops(self) -> None:
         def hide(path):
             raise RuntimeError("proton_drive hide: daemon not running")
