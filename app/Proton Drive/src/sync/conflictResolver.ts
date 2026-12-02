@@ -26,7 +26,7 @@ export function conflictMark(date = new Date(), host = hostname()): string {
 function nameMark(word: string, date: Date, host: string): string {
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
-    const safeHost = host.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'ubuntu';
+    const safeHost = host.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'computer';
     return ` (${word} ${stamp} ${safeHost})`;
 }
 

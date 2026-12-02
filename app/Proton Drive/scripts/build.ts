@@ -8,7 +8,7 @@ const outDir = path.join(rootDir, 'release');
 await mkdir(outDir, { recursive: true });
 
 const outfile = path.join(outDir, 'proton_drive');
-const appVersion = process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-ubuntu_sync@0.1.0-alpha';
+const appVersion = process.env.PROTON_DRIVE_APP_VERSION || 'external-drive-x86_64_setup@1.0.0';
 const sdkVersion = 'js@0.0.1';
 
 console.log(`Building standalone executable -> ${outfile}`);
