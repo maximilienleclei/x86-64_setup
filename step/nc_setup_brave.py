@@ -28,7 +28,14 @@ _KDE_SERVICE_CACHE_LOCALE = "en_CA.UTF-8"
 
 
 def install_brave_policies() -> None:
-    """Install the managed Brave policies used by the sandboxed browser."""
+    """Install the managed Brave policies used by the sandboxed browser.
+
+    Besides the features turned off: Brave Search as the search engine (a new
+    profile's default depends on the region: Google), no password manager
+    and no automatic sign-in (Proton Pass keeps the passwords), and the
+    bookmarks bar on every page. Policies, not profile settings: a profile
+    lost with /persist on 2026-12-01 took the ones set by hand with it.
+    """
     policy_src = PROJECT_ROOT / "config/brave_policies.json"
     policies = json.loads(policy_src.read_text())
     policy_content = json.dumps(policies, indent=2) + "\n"

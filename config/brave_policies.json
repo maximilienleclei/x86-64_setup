@@ -12,5 +12,13 @@
   "BraveStatsPingEnabled": false,
   "BraveWebDiscoveryEnabled": false,
   "BravePlaylistEnabled": false,
-  "CommandLineFlagSecurityWarningsEnabled": false
+  "CommandLineFlagSecurityWarningsEnabled": false,
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "Brave",
+  "DefaultSearchProviderKeyword": ":br",
+  "DefaultSearchProviderSearchURL": "https://search.brave.com/search?q={searchTerms}",
+  "DefaultSearchProviderSuggestURL": "https://search.brave.com/api/suggest?q={searchTerms}",
+  "PasswordManagerEnabled": false,
+  "PasswordLeakDetectionEnabled": false,
+  "BookmarkBarEnabled": true
 }

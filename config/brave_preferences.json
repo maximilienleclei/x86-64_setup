@@ -12,6 +12,8 @@
   "brave.brave_search.show-ntp-chat": false,
   "ntp.shortcust_visible": false,
   "ntp.custom_links_visible": false,
+  "credentials_enable_service": false,
+  "credentials_enable_autosignin": false,
   "brave.new_tab_page.background": {
     "type": "brave",
     "random": true,
