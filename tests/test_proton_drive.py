@@ -41,8 +41,6 @@ class ProtonDriveTests(unittest.TestCase):
                 config = load_config(host)
             with self.subTest(host=host):
                 self.assertIn(proton_drive.PROTON_DRIVE_PACKAGE, config.packages.extra)
-                for parent in (".cache", ".local/share", ".local/state"):
-                    self.assertIn(f"~/{parent}/proton-drive-ubuntu", config.persisting_dirs)
 
     def test_each_host_includes_this_repository_and_what_it_keeps(self) -> None:
         for host in HOSTS:
@@ -127,7 +125,7 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertIn("ExecStartPre=-/usr/local/bin/x86-64-setup-proton-drive-wait\n", dropin)
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-include"), "produce/x86-64_setup\nexist\n")
             self.assertEqual(build.read("/etc/x86-64-setup/proton-drive-listed"), "consume/play/digital/content/*\n")
-            for command in ("wait", "first-run", "ready", "move"):
+            for command in ("wait", "first-run", "ready"):
                 script = build.path(f"/usr/local/bin/x86-64-setup-proton-drive-{command}")
                 self.assertEqual(script.stat().st_mode & 0o777, 0o755)
             unit = build.read(f"/etc/systemd/user/{_READY}")
@@ -200,42 +198,6 @@ class ProtonDriveTests(unittest.TestCase):
         unit = section["SystemdService"]
         self.assertEqual(unit, "app-ksecretd@autostart.service")
         self.assertTrue((home / ".config/autostart/ksecretd.desktop").is_file())
-
-
-class MoveToAppHomeTests(unittest.TestCase):
-    """config/proton_drive/move_to_app_home.sh: the client's files of before into ~/app/Proton Drive, once."""
-
-    def run_move(self, home: Path) -> None:
-        import subprocess
-        subprocess.run(["bash", str(_ROOT / "config/proton_drive/move_to_app_home.sh")], env={"HOME": str(home),
-                       "PATH": "/usr/bin:/bin"}, check=True, capture_output=True)
-
-    def test_the_files_move_and_the_database_takes_its_new_name(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            home = Path(folder)
-            for old, name in ((".local/share", "ubuntu-sync-state.sqlite"), (".local/share", "ubuntu-sync-state.sqlite-wal"),
-                              (".local/share", "x86-64-setup-excluded.v2"), (".cache", "thumbs.db"), (".local/state", "proton-drive.log")):
-                (home / old / "proton-drive-ubuntu").mkdir(parents=True, exist_ok=True)
-                (home / old / "proton-drive-ubuntu" / name).write_text(name)
-            self.run_move(home)
-            app = home / "app/Proton Drive"
-            self.assertEqual((app / "data/sync-state.sqlite").read_text(), "ubuntu-sync-state.sqlite")
-            self.assertTrue((app / "data/sync-state.sqlite-wal").exists())
-            self.assertTrue((app / "data/x86-64-setup-excluded.v2").exists())  # the selection's markers go along
-            self.assertTrue((app / "cache/thumbs.db").exists())
-            self.assertTrue((app / "logs/proton-drive.log").exists())
-            self.assertFalse((app / ".moving").exists())
-            # The old ones stay, until their lines leave config/base.toml
-            self.assertTrue((home / ".local/share/proton-drive-ubuntu/ubuntu-sync-state.sqlite").exists())
-            # Once only: what the client changed since stays
-            (app / "data/sync-state.sqlite").write_text("newer")
-            self.run_move(home)
-            self.assertEqual((app / "data/sync-state.sqlite").read_text(), "newer")
-
-    def test_nothing_to_move_on_a_new_machine(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            self.run_move(Path(folder))
-            self.assertFalse((Path(folder) / "app").exists())
 
 
 class _FakeDaemon:

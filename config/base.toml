@@ -54,12 +54,6 @@ persisting_dirs = [
     "~/.cache/mesa_shader_cache",
     "~/.cache/paru/clone",
     "~/.cache/pip",
-    # Proton Drive's client before 2026-12-02 (it keeps its files in ~/app/Proton
-    # Drive since, which config/proton_drive/move_to_app_home.sh moved them to).
-    # Removing a line deletes its data at the next boot: once every machine has moved.
-    "~/.cache/proton-drive-ubuntu",
-    "~/.local/share/proton-drive-ubuntu",
-    "~/.local/state/proton-drive-ubuntu",
     "~/.cache/fontconfig",
     "~/.config/gh", # GitHub CLI sign-in (gh auth login): kept, not asked again at each boot
     "~/.local/share/containers/",
