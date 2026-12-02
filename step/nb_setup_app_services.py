@@ -85,6 +85,7 @@ def install_tailscale_systray(username: str, hostname: HostName) -> None:
     """Install the Tailscale tray after the graphical session starts."""
     home = user_home(username)
     wrapper_path = build_path("/usr/local/bin/x86-64-setup-tailscale-systray")
+    redraw_path = build_path("/usr/local/bin/x86-64-setup-tailscale-systray-redraw")
     service_path = build_path("/etc/systemd/user/tailscale-systray.service")
     wants_path = build_path(
         "/etc/systemd/user/graphical-session.target.wants/"
@@ -107,11 +108,12 @@ def install_tailscale_systray(username: str, hostname: HostName) -> None:
     )
 
     if hostname not in TAILSCALE_HOSTS:
-        remove_path(wrapper_path, service_path, wants_path, *legacy_paths)
+        remove_path(wrapper_path, redraw_path, service_path, wants_path, *legacy_paths)
         return
 
     wrapper_src = PROJECT_ROOT / "app/TailscaleSystray.sh"
     write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
+    copy_project_file("config/tailscale/tailscale_systray_redraw.sh", redraw_path, mode=0o755)
     service_src = PROJECT_ROOT / (
         "home_file/desktop/.config/systemd/user/tailscale-systray.service"
     )

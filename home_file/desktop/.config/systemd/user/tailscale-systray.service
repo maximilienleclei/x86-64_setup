@@ -12,6 +12,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/%U
 Environment=XDG_CURRENT_DESKTOP=KDE
 ExecStartPre=/usr/bin/sudo -n /usr/bin/tailscale set --operator=%u
 ExecStart=/usr/local/bin/x86-64-setup-tailscale-systray
+# Its icon can stay grey when it starts (the script says why)
+ExecStartPost=-/usr/local/bin/x86-64-setup-tailscale-systray-redraw
 Restart=on-failure
 RestartSec=5
 

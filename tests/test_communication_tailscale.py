@@ -89,6 +89,11 @@ class CommunicationTailscaleTests(unittest.TestCase):
             self.assertTrue(wants_path.is_symlink())
             self.assertEqual(wants_path.readlink(), Path("../tailscale-systray.service"))
             self.assertTrue(wrapper_path.stat().st_mode & 0o111)
+            redraw_path = root / "usr/local/bin/x86-64-setup-tailscale-systray-redraw"
+            self.assertTrue(redraw_path.stat().st_mode & 0o111)
+            self.assertIn(
+                "ExecStartPost=-/usr/local/bin/x86-64-setup-tailscale-systray-redraw", service
+            )
             self.assertFalse(
                 (home / ".config/systemd/user/tailscale-systray.service").exists()
             )
