@@ -1,0 +1,10 @@
+# Sends the backup archives to Proton Drive (config/backup/backup_upload.py).
+# Only while Proton Drive is ready; never starts it.
+[Unit]
+Description=Send the backup to Proton Drive
+Requisite=x86-64-setup-proton-drive-ready.service
+After=x86-64-setup-proton-drive-ready.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-backup-upload

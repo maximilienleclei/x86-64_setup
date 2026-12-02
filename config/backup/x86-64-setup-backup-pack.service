@@ -1,0 +1,9 @@
+[Unit]
+Description=Pack the persisted directories for the backup
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-backup-pack
+Nice=10
+IOSchedulingClass=idle

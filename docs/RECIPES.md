@@ -501,6 +501,42 @@ sudo umount /run/snapshots
 A file deleted from `/persist` keeps its disk space until the last snapshot
 holding it is deleted, at most 48 hours later.
 
+## Back up and restore /persist
+
+Every night each machine sends what `/persist` holds that cannot be downloaded
+again to Proton Drive, in `x86-64_setup backups/<host>/`: a full archive every
+7 days, and each day an archive of what changed since the last one. A week is
+kept. What is left out is listed in `config/backup/exclude` (`~/cloud`,
+models, caches, games, ...).
+
+- Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, files in
+  `/var/tmp/x86-64-setup-backup/`); the desktop session sends it at 03:00 or
+  30 minutes after login (`systemctl --user status
+  x86-64-setup-backup-upload`).
+- The folder is in the Proton Drive client's ignore list: it is never
+  downloaded, and a deletion here never reaches it. Only the upload writes it.
+- When `/persist` suddenly has less than half the files of the last backup,
+  nothing is packed or deleted and a notification says so. If that is
+  expected, `sudo rm /var/lib/x86-64-setup-backup/count`.
+
+To restore (after a new disk and a fresh install, say), download the last full
+archive and every later one, then unpack them in order:
+
+```bash
+proton_drive ls "/my-files/x86-64_setup backups/desktop"
+mkdir ~/restore && cd ~/restore
+proton_drive download "/my-files/x86-64_setup backups/desktop/desktop-2026-12-13_0230-full.tar.zst" .
+# ... and each later -incr archive
+for archive in $(ls *.tar.zst | sort); do
+    zstd -dc "$archive" | sudo tar --extract --file=- --listed-incremental=/dev/null \
+        --xattrs --acls --numeric-owner -C /persist
+done
+```
+
+Then reboot: the bind mounts show the restored files. An incremental archive
+also deletes what was deleted that day, so unpack them in order and stop at
+the day you want.
+
 ## Add a configuration option
 
 1. Add the key to `config/base.toml` (default for all hosts) and/or

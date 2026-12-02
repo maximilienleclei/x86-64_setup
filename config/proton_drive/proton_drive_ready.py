@@ -51,8 +51,10 @@ INDEX = STATE / "ubuntu-sync-state.sqlite"
 EXCLUDED_LIST = Path("/etc/x86-64-setup/proton-drive-excluded")
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "protondrive/control.sock"
 # The client's default: .git stays on each machine (see above), node_modules is rebuilt,
-# backups (*~) stay here.
-IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~"]
+# backups (*~) stay here, and the machines' backups are only in Proton Drive: sent
+# one way by config/backup/backup_upload.py, never synced either way.
+BACKUP_FOLDER = "x86-64_setup backups"
+IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~", BACKUP_FOLDER, f"{BACKUP_FOLDER}/**"]
 POLL_S = 2
 
 

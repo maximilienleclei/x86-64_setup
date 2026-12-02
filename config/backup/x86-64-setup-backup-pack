@@ -1,0 +1,107 @@
+#!/bin/bash
+# Pack the persisted directories (@persist) into an archive that
+# x86-64-setup-backup-upload sends to Proton Drive (docs/RECIPES.md, "Back up
+# and restore /persist"). Run daily by x86-64-setup-backup-pack.timer.
+#
+# A full archive every 7 days, and between them one archive a day with only
+# what changed since the last one sent (GNU tar's --listed-incremental). The
+# tar state of an archive becomes the base of the next one only once the upload
+# has sent it: an archive lost before that is simply made again.
+#
+# It stops, and the upload warns, when the tree has fewer than half the files
+# of the last backup: a mass deletion (as on 2026-12-01) is not backed up over
+# the good copies. Nothing is deleted in Proton Drive while that lasts.
+set -euo pipefail
+
+state=/var/lib/x86-64-setup-backup     # Persisted; left out of the archives
+outgoing=/var/tmp/x86-64-setup-backup  # Archives waiting for the upload
+exclude=/usr/local/share/x86-64-setup/backup-exclude
+full_every_days=7
+top=/run/x86-64-setup-backup
+
+user="$(cat /etc/x86-64-setup/backup-user)"
+host="$(cat /etc/hostname)"
+
+mkdir -p "$state"
+install -d -o "$user" -g "$user" -m 700 "$outgoing"
+# The names of the archives the upload has sent, one a line (written by it)
+touch "$state/uploaded"
+chown "$user:$user" "$state/uploaded"
+
+if compgen -G "$outgoing/*.tar.zst" > /dev/null; then
+    echo "The last archive is not sent yet: the next one waits for it"
+    exit 0
+fi
+if [[ -f "$state/pending" ]]; then
+    read -r pending_name pending_kind < "$state/pending"
+    if grep -qxF "$pending_name" "$state/uploaded"; then
+        mv "$state/pending.snar" "$state/base.snar"
+        mv "$state/pending.count" "$state/count"
+        if [[ "$pending_kind" == full ]]; then
+            date +%s > "$state/last-full"
+        fi
+    fi
+    rm -f "$state/pending" "$state/pending.snar" "$state/pending.count"
+fi
+
+# A consistent tree to read: a read-only snapshot of @persist, deleted after
+mkdir -p "$top"
+mount -o subvolid=5 /dev/mapper/root "$top"
+tree="$top/@persist.snapshots/backup"
+partial=""
+cleanup() {
+    [[ -n "$partial" ]] && rm -f "$partial"
+    [[ -d "$tree" ]] && btrfs subvolume delete "$tree" > /dev/null
+    umount "$top"
+    rmdir "$top"
+}
+trap cleanup EXIT
+mkdir -p "$top/@persist.snapshots"
+if [[ -d "$tree" ]]; then
+    btrfs subvolume delete "$tree" > /dev/null
+fi
+btrfs subvolume snapshot -r "$top/@persist" "$tree" > /dev/null
+
+patterns="$(grep -v '^[[:space:]]*#' "$exclude" | grep .)"
+prune=()
+while IFS= read -r pattern; do
+    prune+=(-path "$pattern" -o)
+done <<< "$patterns"
+unset 'prune[${#prune[@]}-1]'
+count="$(cd "$tree" && find . \( "${prune[@]}" \) -prune -o -type f -print | wc -l)"
+if [[ -f "$state/count" ]] && (( count * 2 < $(cat "$state/count") )); then
+    echo "Backup stopped: $count files in /persist, $(cat "$state/count") at the last backup." \
+        "Nothing was sent or deleted. If that is expected: sudo rm $state/count" \
+        | tee "$state/alert" >&2
+    chmod 644 "$state/alert"
+    exit 1
+fi
+rm -f "$state/alert"
+
+kind=incr
+now="$(date +%s)"
+if [[ ! -f "$state/base.snar" || ! -f "$state/last-full" ]] \
+    || (( now - $(cat "$state/last-full") >= full_every_days * 86400 )); then
+    kind=full
+fi
+name="$host-$(date +%Y-%m-%d_%H%M)-$kind.tar.zst"
+if [[ "$kind" == full ]]; then
+    rm -f "$state/pending.snar"
+else
+    cp "$state/base.snar" "$state/pending.snar"
+fi
+partial="$outgoing/$name.partial"
+(
+    cd "$tree"
+    # --no-check-device: each snapshot is a new device; its inodes are the same
+    tar --create --file=- --one-file-system --no-check-device \
+        --listed-incremental="$state/pending.snar" --anchored \
+        --exclude-from=<(printf '%s\n' "$patterns") \
+        --xattrs --acls --numeric-owner .
+) | zstd -q -T0 -10 > "$partial"
+chown "$user:$user" "$partial"
+mv "$partial" "$outgoing/$name"
+partial=""
+echo "$name $kind" > "$state/pending"
+echo "$count" > "$state/pending.count"
+echo "Packed $name ($count files, $(du -h "$outgoing/$name" | cut -f1))"

@@ -1,0 +1,32 @@
+# What the backups leave out of /persist: what can be downloaded or built
+# again, and what is backed up otherwise (~/cloud is Proton Drive itself).
+# One pattern a line, relative to /persist and starting with "./" (or "*" for
+# any path); "*" also matches "/". Used by find -path and tar --anchored --exclude.
+./home/max/cloud
+./home/max/mnt
+./home/max/.cache
+./home/max/.local/share/containers
+./home/max/.local/state/proton-drive-linux/*cache.db
+./var/cache
+./var/log
+./var/lib/containers
+./var/lib/x86-64-setup-backup
+./home/max/app/*/.cache
+./home/max/app/Local AI/llama.cpp
+./home/max/app/Local AI/flash-next
+./home/max/app/Local AI/rpc-cache
+./home/max/app/Local AI/models
+./home/max/app/Codex CLI/packages
+./home/max/app/Claude Code/.local/share/claude
+./home/max/app/Proton/version
+./home/max/app/Proton/.local/share/umu
+./home/max/app/Steam/.local/share/Steam/steamapps
+./home/max/app/Steam/.local/share/Steam/steamrt*
+./home/max/app/Steam/.local/share/Steam/ubuntu12_*
+./home/max/app/Steam/.local/share/Steam/linux32
+./home/max/app/Steam/.local/share/Steam/linux64
+./home/max/app/Steam/.local/share/Steam/package
+./home/max/app/Steam/.local/share/Steam/appcache
+./home/max/app/Steam/.local/share/Steam/steamui
+./home/max/app/Steam/.local/share/Steam/clientui
+*.gguf

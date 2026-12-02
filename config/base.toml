@@ -20,6 +20,7 @@ persisting_dirs = [
     "/var/lib/containers",
     "/var/lib/NetworkManager",
     "/var/lib/x86-64-setup-ssh", # SSH host key: the same one at every boot
+    "/var/lib/x86-64-setup-backup", # Backup state: what was sent (config/backup/)
     "/var/lib/tailscale", # Tailscale node identity and Tailnet Lock state
     "/var/log/boot",
     "/var/log/journal",
