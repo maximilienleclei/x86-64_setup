@@ -42,16 +42,20 @@ class ProtonDriveTests(unittest.TestCase):
                 self.assertIn(proton_drive.PROTON_DRIVE_PACKAGE, config.packages.extra)
                 for parent in (".cache", ".local/share", ".local/state"):
                     self.assertIn(f"~/{parent}/proton-drive-ubuntu", config.persisting_dirs)
-                # The game library is more than any disk. Nothing else: each machine
-                # chooses for itself, and the choices stay off this public repository.
-                self.assertEqual(config.proton_drive_excluded, ["consume/play/digital/content/*/*"])
+                # The game library is more than any disk, and the shows (27 GB) more than a
+                # fresh machine needs. Nothing else: each machine chooses for itself, and the
+                # choices stay off this public repository.
+                self.assertEqual(
+                    config.proton_drive_excluded,
+                    ["consume/play/digital/content/*/*", "consume/watch/content/*"],
+                )
 
     def test_no_host_adds_to_the_base_list(self) -> None:
         for host in HOSTS:
             with fake_build():
                 excluded = load_config(host).proton_drive_excluded
             with self.subTest(host=host):
-                self.assertEqual(len(excluded), 1)
+                self.assertEqual(len(excluded), 2)
                 # The ROMs Syncthing shares with the phones stay.
                 self.assertNotIn("consume#play#digital#content", excluded)
                 self.assertFalse(any(e.startswith("consume#play#digital#content") for e in excluded))
