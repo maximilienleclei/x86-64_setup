@@ -58,6 +58,9 @@ SERVER = "http://127.0.0.1:8096"  # Plus its Base URL (server_url())
 SERVICE = "jellyfin.service"
 
 INTERVAL = 60  # Seconds between passes
+# Whose watched state, resume positions and favourites are mirrored: the user the
+# devices log in with (not an administrator; docs/ARCHITECTURE.md, Jellyfin)
+USER = "max"
 ART_WAIT = 24 * 3600  # How long a new item waits for its art to arrive through Proton Drive
 RESTART_EVERY = 3600  # At most one Jellyfin restart (to load the API key) per hour
 CONFIG_FILES = ("system.xml", "encoding.xml", "network.xml")
@@ -391,7 +394,10 @@ class Pass:
         self.tags = read_json(LOCAL_DIR / "image_tags.json", {})  # Jellyfin item id -> {image name: tag}
 
     def run(self) -> None:
-        self.user = next(u["Id"] for u in self.api.get("/Users") if u["Policy"]["IsAdministrator"])
+        self.user = next((u["Id"] for u in self.api.get("/Users") if u["Name"] == USER), None)
+        if self.user is None:
+            log.info("No Jellyfin user %s yet (add it in Dashboard -> Users): waiting", USER)
+            return
         self.sync_libraries()
         scanning = self.library_scan_running()
         items = self.api.get("/Items", userId=self.user, recursive="true", includeItemTypes=ITEM_TYPES,

@@ -34,7 +34,8 @@ def episode(jid, series_id, season, number, path, end=None, **user_data):
 class FakeJellyfin:
     """The few API calls the mirror makes, over in-memory items."""
 
-    def __init__(self, items, boxsets=None):
+    def __init__(self, items, boxsets=None, max=True):
+        self.max = max  # The user the devices log in with exists
         self.items = {i["Id"]: i for i in items}
         self.boxsets = boxsets or {}  # Collection id -> member ids
         self.images = {}  # (item id, type, index) -> bytes
@@ -43,13 +44,15 @@ class FakeJellyfin:
     def request(self, method, path, params=None, body=None, content_type="application/json", raw=False):
         params = params or {}
         if method == "GET" and path == "/Users":
-            return [{"Id": "user", "Policy": {"IsAdministrator": True}}]
+            return [{"Id": "admin", "Name": "admin", "Policy": {"IsAdministrator": True}},
+                    *([{"Id": "user", "Name": "max", "Policy": {"IsAdministrator": False}}] if self.max else [])]
         if path == "/Library/VirtualFolders":
             return [{"Name": "Animated English Movie", "CollectionType": "movies", "Locations": [LIBRARY]},
                     {"Name": "Animated Japanese Series", "CollectionType": "tvshows", "Locations": [SHOWS]}]
         if path == "/ScheduledTasks":
             return [{"Key": "RefreshLibrary", "State": "Idle"}]
         if method == "GET" and path == "/Items":
+            assert params.get("userId") == "user", "the watched state read is max's"
             if "parentId" in params:
                 return {"Items": [self.items[i] for i in self.boxsets[params["parentId"]]]}
             boxsets = [{"Id": b, "Type": "BoxSet", "Name": b, "UserData": {}, "ImageTags": {}} for b in self.boxsets]
@@ -58,6 +61,7 @@ class FakeJellyfin:
             _, _, jid, _, image_type, index = path.split("/")
             return self.images[(jid, image_type, int(index))], "image/jpeg"
         if method == "POST" and path.startswith("/UserItems/"):
+            assert params.get("userId") == "user", "the watched state written is max's"
             jid = path.split("/")[2]
             if jid in self.items:  # Else a collection (only its favourite flag)
                 self.items[jid]["UserData"] = dict(body)
@@ -118,6 +122,12 @@ class MirrorPassTests(unittest.TestCase):
         self.assertEqual((self.mirror_dir / "art/movie/tmdb=862/Primary.jpg").read_bytes(), b"poster")
         self.assertEqual(state["collections"], {"Toy Story Collection": ["movie:tmdb=862"]})
         self.assertEqual(jellyfin.posted, [])  # Nothing saved for it yet: nothing restored
+
+    def test_nothing_is_mirrored_or_restored_until_the_user_max_exists(self):
+        jellyfin = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True)], max=False)
+        state = self.run_pass(jellyfin)
+        self.assertEqual(state["items"], {})
+        self.assertEqual(jellyfin.posted, [])
 
     def test_a_fresh_jellyfin_gets_the_saved_state_back_even_under_another_file_name(self):
         old = FakeJellyfin([movie("a", "Toy Story", tmdb="862", Played=True, PlaybackPositionTicks=5)],
