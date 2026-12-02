@@ -8,6 +8,39 @@ home_files = importlib.import_module("step.m_copy_home_files")
 
 
 class HomeFileTests(unittest.TestCase):
+    def test_home_files_in_persisted_directories_belong_to_the_user(self) -> None:
+        # ~/app is persisted (a bind mount, left out by find -xdev): on a fresh
+        # install its home_file entries stayed root's (2026-12-02).
+        import shlex
+        from unittest.mock import patch
+
+        from util.shell import PROJECT_ROOT
+
+        with patch.object(home_files, "chroot") as chroot:
+            home_files._own_home_files(
+                "max", [PROJECT_ROOT / "home_file/all", PROJECT_ROOT / "home_file/desktop"]
+            )
+        command = chroot.call_args.args[0]
+        words = shlex.split(command)
+        self.assertEqual(words[:3], ["chown", "-h", "max:max"])
+        self.assertIn("/home/max/app/Claude Code/.claude", words)
+        self.assertIn("/home/max/app/Codex CLI/config.toml", words)
+        self.assertNotIn("-R", words)  # Only these entries: not what else the persisted directories hold
+
+    def test_a_fresh_install_gives_the_user_its_persisted_files_too(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(home_files, "chroot") as chroot:
+            home_files.fix_home_ownership("max", "install")
+        install = chroot.call_args.args[0]
+        self.assertNotIn("-xdev", install)
+        self.assertIn("-path /home/max/mnt -prune", install)
+        self.assertIn("chown --from=root:root max:max", install)
+
+        with patch.object(home_files, "chroot") as chroot:
+            home_files.fix_home_ownership("max", "update")
+        self.assertIn("-xdev", chroot.call_args.args[0])
+
     def test_creates_configured_xdg_directories(self) -> None:
         with TemporaryDirectory() as temporary:
             home = Path(temporary) / "home/max"

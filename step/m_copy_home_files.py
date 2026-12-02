@@ -49,6 +49,12 @@ def m_copy_home_files(username: str, hostname: HostName) -> None:
         f"find /home/{username} -xdev "
         f"-exec chown {username}:{username} {{}} +"
     )
+    # -xdev leaves out what home_file put into the persisted directories
+    # (~/app is one): on a fresh install it stayed root's, and the installers
+    # run as the user next could not write there (~/app/Claude Code/.claude,
+    # 2026-12-02). Give the user exactly those entries, not what else the
+    # persisted directories hold.
+    _own_home_files(username, [home_file_dir / "all", host_home_file])
 
 
 def _create_configured_xdg_directories(home: Path) -> None:
@@ -107,3 +113,34 @@ def _remove_obsolete_home_desktop_files(apps_dir: Path) -> None:
         path = apps_dir / name
         if path.exists():
             path.unlink()
+
+
+def _own_home_files(username: str, sources: list[Path]) -> None:
+    """Give the user every path the home_file trees ``sources`` put in the home."""
+    targets = sorted({
+        f"/home/{username}/{path.relative_to(source)}"
+        for source in sources
+        for path in source.rglob("*")
+    })
+    if targets:
+        chroot(f"chown -h {username}:{username} " + " ".join(shlex.quote(target) for target in targets))
+
+
+def fix_home_ownership(username: str, mode: str) -> None:
+    """What the build made as root in the home becomes the user's, before
+    @build is promoted (only files still root's).
+
+    An update leaves the persisted directories alone: they are the running
+    system's, bind-mounted, and its apps may be writing in them. A fresh
+    install includes them, as root made every file the steps wrote there
+    (Brave's preferences, say), except ~/mnt: the storage drives.
+    """
+    home = f"/home/{username}"
+    owner = f"{username}:{username}"
+    if mode == "install":
+        chroot(
+            f"find {home} -path {home}/mnt -prune -o "
+            f"-exec chown --from=root:root {owner} {{}} +"
+        )
+    else:
+        chroot(f"find {home} -xdev -exec chown --from=root:root {owner} {{}} +")

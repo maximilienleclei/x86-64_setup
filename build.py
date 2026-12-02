@@ -71,6 +71,7 @@ from step import (
     resolve_main_partition_name,
     z_cleanup,
 )
+from step.m_copy_home_files import fix_home_ownership
 from config.loader import load_config
 from config.util import detect_hostname
 from util.disk_password import apply_disk_password, update_password
@@ -82,7 +83,7 @@ from util.build_logging import (
     promote_build_log,
 )
 from util.misc import get_partition
-from util.shell import BUILD_ROOT, CommandError, acquire_build_lock, chroot, run_cmd
+from util.shell import BUILD_ROOT, CommandError, acquire_build_lock, run_cmd
 from util.live_network import connect_live_wifi
 
 logger = logging.getLogger(__name__)
@@ -255,14 +256,7 @@ if __name__ == "__main__":
         q_setup_drivers(config.hostname)
         r_prune_caches(config.username)
 
-        # Fix ownership of the non-persistent home tree before promoting
-        # @build to @clean. Persistent directories are bind-mounted from the
-        # live system and may be modified concurrently by running apps.
-        chroot(
-            f"find /home/{config.username} -xdev "
-            f"-exec chown --from=root:root "
-            f"{config.username}:{config.username} {{}} +"
-        )
+        fix_home_ownership(config.username, mode)
 
         success = True
         logger.info(f"Arch {mode} build complete; finalizing boot files")
