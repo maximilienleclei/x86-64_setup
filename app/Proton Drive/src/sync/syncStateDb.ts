@@ -5,7 +5,7 @@ import path from 'node:path';
 import { BUILTIN_IGNORE_PATTERNS } from './ignoreDefaults';
 import { relPathProblem, UNSAFE_PATH_SQL, UnsafeLocalPathError } from './localPath';
 import { selfOrDescendant, selfOrDescendantWhere } from './pathRange';
-import { type ConflictStrategy, isConflictStrategy, problemWithBlockedApps, RETIRED_CONFLICT_STRATEGIES, usableIgnorePatterns } from './settingsRules';
+import { type ConflictStrategy, isConflictStrategy, RETIRED_CONFLICT_STRATEGIES, usableIgnorePatterns } from './settingsRules';
 
 export type ItemSyncStatus = 'synced' | 'uploading' | 'downloading' | 'conflict' | 'error' | 'ignored';
 export { CONFLICT_STRATEGIES, type ConflictStrategy } from './settingsRules';
@@ -33,9 +33,10 @@ export interface SyncedItemRecord {
     localIdentity?: string | null;
 }
 
-// What the virtual drive showed of an online-only file when it turned it into a local one (POST /vfs/truncate): the
-// local file's content is an edit of that version of that node. Kept apart from the records, so a file that goes away
-// never reads as the user deleting something synced.
+// The version of a node that the local file at relPath is an edit of, as the virtual drive recorded it when it turned
+// an online-only file into a local one (a database it ran on can hold some): the local file's content uploads as an
+// edit of that version of that node. Kept apart from the records, so a file that goes
+// away never reads as the user deleting something synced.
 export interface EditBaseline {
     relPath: string;
     nodeUid: string;
@@ -46,8 +47,8 @@ export interface EditBaseline {
     createdAt: number;
 }
 
-// A file the virtual drive's disk guard cut short (#300): a write to it was refused for room, so it may hold only part
-// of what was being written. It isn't uploaded while held: until the user decides (upload it as it is, or put back
+// A file held as cut short (#300): the virtual drive's disk guard refused a write to it for room, so it may hold only
+// part of what was being written (a database it ran on can hold some). It isn't uploaded while held: until the user decides (upload it as it is, or put back
 // Proton Drive's version), or it is written again in full, goes away, or changes in Proton Drive. nodeUid is the node
 // it is an edit of (by its record or edit baseline when it was held), null for a new file. Kept in the database, so a
 // hold outlives a restart.
@@ -117,17 +118,12 @@ export interface SyncSettings {
     // When a timed pause ends (epoch ms), the engine resuming by itself then; null when it lasts until resumed (#205)
     pausedUntil: number | null;
     ignorePatterns: string[];
-    // Apps (by process name) that may not download online-only files from the virtual drive
-    blockedApps: string[];
 }
 
 export { BUILTIN_IGNORE_PATTERNS };
 
 // What a new install starts the user's own, editable list with
 export const DEFAULT_IGNORE_PATTERNS = ['.git', '.git/**', 'node_modules', 'node_modules/**', '*~'];
-
-// Meta keys whose change changes where the files are, so every emblem may be stale
-const RESET_META_KEYS: readonly string[] = ['driveLayout', 'virtualDriveWanted'];
 
 // A stored time (epoch ms), or null when there is none or it is not one
 function storedTime(raw: string | undefined): number | null {
@@ -324,19 +320,6 @@ export class SyncStateDatabase {
         return [...value];
     }
 
-    // A stored list that can't be used reads as none blocked, with a warning: a bad value must never stop the drive
-    private storedBlockedApps(raw: string | undefined): string[] {
-        if (raw === undefined) return [];
-        try {
-            const apps: unknown = JSON.parse(raw);
-            if (problemWithBlockedApps(apps) === null) return apps as string[];
-        } catch {
-            // not JSON
-        }
-        this.warnBadSetting('blockedApps', raw);
-        return [];
-    }
-
     getSettings(): SyncSettings {
         // PROTON_DRIVE_SYNC_DIR keeps upstream's name on purpose (existing setups set it).
         const defaultSyncDir = process.env.PROTON_DRIVE_SYNC_DIR || path.join(homedir(), 'ProtonDrive');
@@ -363,7 +346,6 @@ export class SyncStateDatabase {
             paused: map.get('paused') === 'true',
             pausedUntil: storedTime(map.get('pausedUntil')),
             ignorePatterns,
-            blockedApps: this.storedBlockedApps(map.get('blockedApps')),
         };
     }
 
@@ -388,7 +370,6 @@ export class SyncStateDatabase {
             store('pausedUntil', String(partial.pausedUntil));
         }
         store('ignorePatterns', JSON.stringify(next.ignorePatterns));
-        store('blockedApps', JSON.stringify(next.blockedApps));
 
         if (
             (partial.syncDir !== undefined && partial.syncDir !== current.syncDir) ||
@@ -406,11 +387,7 @@ export class SyncStateDatabase {
     }
 
     setMeta(key: string, value: string): void {
-        const before = RESET_META_KEYS.includes(key) ? this.getMeta(key) : value;
         this.db.query('INSERT OR REPLACE INTO settings (key, value) VALUES ($key, $value)').run({ $key: key, $value: value });
-        if (before !== value) {
-            this.onReset?.();
-        }
     }
 
     deleteMeta(key: string): void {

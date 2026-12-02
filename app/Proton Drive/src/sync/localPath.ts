@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { remoteNameProblem } from '../sdk/node';
 
-// The one way a path on disk is made from a relative path of the sync folder or the backing store (a record's, the
+// The one way a path on disk is made from a relative path of the sync folder (a record's, the
 // remote index's, or one made of names from Proton Drive): localPathIn refuses any that could lead elsewhere (#536).
 // Remote names are checked where they come in (see remoteNameProblem); this is what stops one that got past that, or a
 // bad path a sync before #536 left in the records, from ever reaching the disk.

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { NodeEntity } from '@protontech/drive-sdk';
 import { launchDesktopWindow } from '../gui/launcher';
-import { ensureSystemTrayIndicator, sendDesktopNotification } from '../linux/notifications';
+import { ensureSystemTrayIndicator } from '../linux/notifications';
 import { DEFAULT_DAEMON_HOST, DEFAULT_DAEMON_PORT, startSyncDaemon } from '../daemon/daemonServer';
 import {
     DEFAULT_APP_VERSION,
@@ -26,7 +26,6 @@ import {
 } from '../sdk';
 import { APP_PACKAGE_VERSION } from '../version';
 import { runHoldCommand } from './holdCommands';
-import { openDoc } from './openDoc';
 import { DAEMON_NOT_RUNNING_MESSAGE, runAvailabilityCommand } from './availabilityCommands';
 import { tellDaemonSignedIn } from './daemonSession';
 import { controlSocketDirProblem, daemonRunning, filesUnavailable, syncPassError } from './daemonProbe';
@@ -158,9 +157,6 @@ Daemon & Desktop GUI Commands:
   files-missing                  Show the files missing from the Proton Drive folder
   files-missing delete-in-cloud  Delete them from Proton Drive too
   files-missing keep-online-only Keep them in Proton Drive, online only
-
-Files Commands:
-  open-doc <file>                Open a Proton Docs or Sheets placeholder in the browser
 
 Authentication Commands (OS Keyring / XDG Fallback):
   auth login                     Sign in via web browser (stores session in OS Keyring)
@@ -677,22 +673,6 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
             console.log(`Moved '${remotePath}' (${node.uid}) to Proton Drive Trash.`);
         } finally {
             await runtime.dispose();
-        }
-        return;
-    }
-
-    if (cmd === 'open-doc') {
-        const file = args[1];
-        if (!file) {
-            throw new Error('Usage: proton_drive open-doc <file>');
-        }
-        // No runtime, daemon or sign-in: the file holds the whole link
-        const code = await openDoc(file, {
-            open: openBrowserUrl,
-            notify: (title, body) => sendDesktopNotification({ title, body }),
-        });
-        if (code !== 0) {
-            process.exit(code);
         }
         return;
     }

@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { type Dirent, lstatSync, readdirSync, renameSync, type Stats, statSync, utimesSync } from 'node:fs';
-import { lstat, mkdir, readdir, rm, rmdir, statfs, unlink, writeFile } from 'node:fs/promises';
+import { type Dirent, lstatSync, readdirSync, renameSync, type Stats, statSync } from 'node:fs';
+import { lstat, mkdir, readdir, rm, rmdir, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import {
-    AbortError,
-    ConnectionError,
     type DriveEvent,
     DriveEventType,
     type Logger,
@@ -17,14 +15,12 @@ import {
     ValidationError,
 } from '@protontech/drive-sdk';
 
-import { sendActionNotification, sendDesktopNotification } from '../linux/notifications';
+import { sendDesktopNotification } from '../linux/notifications';
 import type { Manager as EventsManager } from '../sdk/events/manager';
 import {
     computeLocalFileSha1,
     createRemoteFolder,
     downloadDriveNodeToLocal,
-    downloadRevisionToFile,
-    isSameFileAs,
     isUnsupportedRemoteNode,
     listFolderChildren,
     type UploadResult,
@@ -33,31 +29,25 @@ import {
 import { getClaimedSize, getName, quotedName, remoteNameProblem, syncableName } from '../sdk/node';
 import { cachedFor } from './cachedFor';
 import { AvailabilityPolicy, type ItemAvailability } from './availability';
-import { DownloadWatch } from './downloadWatch';
-import { problemWithBlockedApps } from './settingsRules';
 import { Slots } from './slots';
 import { type CloudChangeWatch, watchCloudChanges } from './cloudChanges';
 import { StateEvents } from './stateEvents';
 import { PIN_ROOT_ON_FIRST_SYNC } from './availabilityMigration';
 import { createLocalConflictCopy, formatConflictFileName, formatNotFullyWrittenName } from './conflictResolver';
 import { isTransient, permanentRefusal, unmappedApiCode } from './remoteErrors';
-import { homeTrash, type MoveToDesktopTrash } from './desktopTrash';
-import { readDriveLayout } from './driveMode';
-import { LAYOUT_MOVING } from './virtualStore';
+import { gioTrash, type MoveToDesktopTrash } from './desktopTrash';
 import { type MoveSeams, pathsOverlap, relocateFiles, SYNC_DIR_MOVING } from './folderMove';
-import { DriveOpError, type VfsEntry } from './driveOps';
+import { DriveOpError } from './driveOps';
 import { isDisposable } from './disposable';
-import { HYDRATE_STAGING_PREFIX, isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
+import { isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
 import { localIdentityOf, moveWithoutReplacing } from './localMove';
 import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
-import { DocNodes, docRecordOf, placeholderContent, placeholderName, type DocRecord } from './docNodes';
 import { entryFromNode, RemoteIndex, type RemoteIndexEntry } from './remoteIndex';
 import { type RemoteOp, RemoteOpsJournal } from './remoteOps';
-import type { ConflictRecord, CutShortFile, EditBaseline, SyncedItemRecord, SyncSettings, SyncStateDatabase } from './syncStateDb';
-import { forgetFailedThumbnail } from './thumbnailCache';
+import type { ConflictRecord, CutShortFile, SyncedItemRecord, SyncSettings, SyncStateDatabase } from './syncStateDb';
 
-export { DriveOpError, type DriveOpErrorCode, type VfsEntry } from './driveOps';
+export { DriveOpError, type DriveOpErrorCode } from './driveOps';
 
 // A sync folder path as the user typed it: '~' and '~/...' are the home folder
 export function resolveSyncDirInput(raw: string): string {
@@ -101,9 +91,6 @@ const MAX_PERMANENT_REFUSALS = 3;
 const GIVE_UP_UNMAPPED_AFTER_MS = 24 * 60 * 60_000;
 const MIN_UNMAPPED_FAILURES = 5;
 const MAX_REPLAY_BACKOFF_MS = 60 * 60_000;
-// How many fresh listings an rmdir asks for (#435): another is needed only when the folder changes while one is on its
-// way, which happening again and again is refused with EIO
-const RMDIR_LISTINGS = 2;
 // An item that keeps failing in sync passes is tried again after 1 minute, doubling each time, up to this (#18)
 const MAX_ITEM_BACKOFF_MS = 60 * 60_000;
 // How long what this computer did itself is remembered against what Proton Drive says just after it (see ownUploads,
@@ -156,35 +143,15 @@ const SETTLED_KEPT_MS = 60_000;
 // How long before a folder was last changed an item may have been moved out of it, for the look at where it went (see
 // unrecordedByIdentity): a folder an item was moved into was changed then too, by its ctime
 const LOCAL_MOVE_LOOKBACK_MS = 10 * 60_000;
-// A file being replaced through the virtual drive is held as long as the drive helper says it is open (#64; see
-// writingMarks). The helper says it again every 30 s; a mark it hasn't said again for this long is gone (the helper died)
-const DRIVE_MARK_EXPIRES_MS = 90_000;
-// A file the drive's disk guard cut short is told of in Activity (#300), but no more than one in this long: a folder
-// copy cut short holds hundreds at once, which Home lists
-const CUT_SHORT_TOLD_EVERY_MS = 60_000;
-// What the drive helper's guard keeps free on this computer's disk: a write through the drive that would leave less is
-// refused (#295), and so is the download for an open that would (#301; see roomToDownload). Equal to LOCAL_RESERVE in
-// upstream's native-vfs/src/fs.rs (the drive helper, not carried in this project).
+// What a download of a file shared with the user keeps free on this computer's disk (see sharedWithMe)
 export const LOCAL_RESERVE_BYTES = 5_000_000_000;
-// How long the status says this computer's disk is almost full after the last refusal for room (#299). It stops sooner
-// only once DISK_FULL_KEPT_MS have passed since the last refusal and the store's disk has the reserve free plus
-// DISK_FULL_ROOM_BYTES, or plus the most any refusal of these 10 minutes asked for, if that is more (see diskFull)
-const DISK_FULL_SHOWN_MS = 10 * 60_000;
-const DISK_FULL_KEPT_MS = 2 * 60_000;
-const DISK_FULL_ROOM_BYTES = 1_000_000_000;
-// An open refused for room is logged no more than once in this long (#301; see roomToDownload), as the drive helper logs
-// the writes its guard refuses: an app retrying, or walking a folder, would otherwise write a line for every try
-const ROOM_REFUSAL_LOGGED_EVERY_MS = 30_000;
 // Uid prefix of the remote index entries that stand for folders made here that Proton Drive doesn't have yet, holding
 // what a pending move puts in them (see applyPendingOpsToIndex). Never a node: never resolved, moved or trashed.
 const PROVISIONAL = 'provisional:';
 // What currentRemotePath answers for a node Proton Drive still has, under a name (its own, or a folder's above it) that
 // can't be one on this computer (#536)
 const UNSYNCABLE: unique symbol = Symbol('unsyncable name');
-// How long a download for the virtual drive (an app opening an online-only file) may take before the user is told
-// (those downloads are staged at the root of the backing store: see HYDRATE_STAGING_PREFIX in localCopies)
-const SLOW_DOWNLOAD_NOTICE_MS = 2000;
-// What everything that would touch the files answers while they move between the sync folder and the backing store
+// What everything that would touch the files answers while they move to a new sync folder
 const BUSY_MOVING = 'Proton Drive is busy moving files';
 // How long a start waits to check the account signed in to before going on as if offline (#35)
 const START_ACCOUNT_CHECK_MS = 10_000;
@@ -192,14 +159,6 @@ const START_ACCOUNT_CHECK_MS = 10_000;
 function isSameOrUnder(relPath: string, base: string): boolean {
     return relPath === base || relPath.startsWith(`${base}/`);
 }
-// The bytes an app (not root) can still write on the disk that holds dir: statfs(2)'s available blocks, by its block
-// size. What the engine reads of the store's disk unless a test gives its own (see diskFull). The drive helper's guard
-// reads f_bavail * f_frsize instead, the same on Linux file systems unless one says otherwise: Bun's StatFs has no frsize.
-export async function diskFreeAt(dir: string): Promise<number> {
-    const st = await statfs(dir);
-    return st.bavail * st.bsize;
-}
-
 // The status, and what everything that would make something in the folder answers, while the files are missing from it
 // (see filesGone): that all of them are missing from `where` (see missingPlace), or, when only some are, the one item
 // missing or how many items are
@@ -213,12 +172,8 @@ export function filesMissingMessage(where: string, missing?: { names: readonly s
     return `${what} missing from ${where}. Nothing was deleted in Proton Drive.`;
 }
 
-// Where the files are missing from, in the user's terms: the sync folder, with ~ for the home folder; or, in the virtual
-// layout (the files are kept in the backing store, which the user never sees), the drive's storage
-export function missingPlace(syncDir: string, virtual: boolean, home: string = os.homedir()): string {
-    if (virtual) {
-        return "the drive's storage";
-    }
+// Where the files are missing from, in the user's terms: the sync folder, with ~ for the home folder
+export function missingPlace(syncDir: string, home: string = os.homedir()): string {
     const homeDir = home.replace(/\/+$/, '');
     if (homeDir !== '' && (syncDir === homeDir || syncDir.startsWith(`${homeDir}/`))) {
         return `~${syncDir.slice(homeDir.length)}`;
@@ -306,7 +261,7 @@ function parseFilesHold(raw: string | null): { root: string; names: string[] } |
     return null;
 }
 
-// A file the drive's disk guard cut short, held from uploading until the user decides (#300; see CutShortFile): whether
+// A file held as cut short, held from uploading until the user decides (#300; see CutShortFile): whether
 // it is an edit of an item Proton Drive has (which Put back can bring back), its size, and when it was found
 export interface CutShortItem {
     relPath: string;
@@ -387,7 +342,7 @@ export class ProtonDriveSyncEngine {
     private lastError: string | null = null;
     private rootNode: NodeEntity | null = null;
     private activeTransfers = new Map<string, ActiveTransfer>();
-    // Local paths known to be waiting to upload (watcher, VFS writes, or sync pass scan), cleared once synced, deleted,
+    // Local paths known to be waiting to upload (watcher, or sync pass scan), cleared once synced, deleted,
     // or cut short. Rolled up into folder emblems so ancestor folders show syncing while children wait to upload (#53).
     private readonly pendingUploads = new Set<string>();
     // Nodes whose move or rename was given up on (or refused), or whose trash was skipped because the node moved
@@ -433,26 +388,16 @@ export class ProtonDriveSyncEngine {
     private removalBatches: Array<{ n: number; takenAway: TakenAway }> = [];
     private workSince = new Map<number, number>();
     private readonly index: RemoteIndex;
-    private readonly docs: DocNodes;
     private readonly policy: AvailabilityPolicy;
     // What changed, for the file manager's emblems (see StateEvents and the control socket's /fm/events)
     readonly stateEvents: StateEvents;
-    // Renames, moves and deletes made through the virtual drive that Proton Drive has yet to get, and the replay of them:
+    // Renames and moves made here that Proton Drive has yet to get, and the replay of them:
     // one at a time (replayRun), again when asked meanwhile (replayAgain), and, when asked during a sync pass, once its
     // walk is over (replayAfterPass): between two listings of its crawl of online-only folders, or after the pass (#235)
     private readonly journal: RemoteOpsJournal;
     private replayRun: Promise<void> | null = null;
     private replayAgain = false;
     private replayAfterPass = false;
-    // Downloads for the virtual drive under way, by path: a second open of the same file waits for the same one
-    private hydrations = new Map<string, Promise<void>>();
-    // The size of each file being downloaded for an open, by path, from its room check to the download's end: the next
-    // open's check counts them, since the disk as read has only what they have written so far (#301; see roomToDownload)
-    private readonly hydrationSizes = new Map<string, number>();
-    // A reading of the store's disk for an open failed, and was logged, with none working since (see roomToDownload)
-    private hydrateDiskUnreadLogged = false;
-    // When an open refused for room was last logged, by the settle clock (see roomToDownload)
-    private roomRefusalLoggedAt: number | null = null;
     // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
     private readonly localChangeSlots: Slots;
     // New files a sync pass downloads at once (see NEW_DOWNLOAD_CONCURRENCY)
@@ -493,11 +438,7 @@ export class ProtonDriveSyncEngine {
     private readonly localWaiting = new Map<string, Promise<void>>();
     // Stopped: changes still waiting for their turn do nothing when it comes
     private stopped = false;
-    // Downloads by app, to tell the user when one app downloads many files (see DownloadWatch)
-    private readonly downloadWatch = new DownloadWatch();
-    private hydrateStaging = new Set<string>(); // their staging files
-    private slowDownloadNoticeMs = SLOW_DOWNLOAD_NOTICE_MS;
-    // Held while the files move between the sync folder and the backing store (see holdForMove): nothing new starts, and
+    // Held while the files move to a new sync folder (see holdForMove): nothing new starts, and
     // inFlight counts what started before, which the move waits for
     private held = false;
     private inFlight = 0;
@@ -536,11 +477,6 @@ export class ProtonDriveSyncEngine {
     // or the strategy would act against the user's choice and the row would say what didn't happen (#77)
     private readonly manualResolvingPaths = new Set<string>();
     private readonly strategyResolvingPaths = new Set<string>();
-    // When each resolution ends (by its path), by hand or by the conflict setting, for a drive rename or delete of it to
-    // wait for; and the paths a drive rename or delete is working on right now, which a resolution doesn't start on
-    // (#112, #121)
-    private readonly resolutionEnds = new Map<string, Promise<void>>();
-    private readonly drivingPaths = new Map<string, number>();
     // The conflict copy a keep-both made of a file (by its path), and of what content, until that keep-both finishes or
     // the file's conflict is over some other way (resolved by hand, or the file synced): a retry after its download failed
     // goes on from it rather than make another (#25)
@@ -570,42 +506,13 @@ export class ProtonDriveSyncEngine {
             // Let through only because it had changed for SETTLE_MAX_WAIT_MS, not because it went quiet: still being
             // written, as far as anyone knows (see stillChangingWhenLetThrough)
             forced?: boolean;
-            // Only on a file held by a replacing mark (#64): how long the run of changes it was in had lasted when
-            // that writing began (by the settle clock), or null if it was in none. Its close goes on with that run from
-            // there (see settleClosed): the time it was held never counts as changing, however early the run began (a
-            // watcher's look can come before the helper's notice).
-            heldRunMs?: number | null;
             cancel: () => void;
         }
     >();
     // Looks again at settling files that are running now (stop() waits for them)
     private readonly runningLooks = new Set<Promise<void>>();
-    // Files open for writing through the virtual drive, by path, as the drive helper says (#64; driveWriting,
-    // driveClosed): whether the writing replaces the file (a copy over it, a save, a new file: held until its last close)
-    // or edits it in place (a log, a database: the 2-minute rule), and when the helper last said so (see
-    // stillBeingWritten). Timed by the monotonic clock (markNow), which a suspend doesn't move, as it doesn't move the
-    // helper's keepalives: a laptop asleep mid-copy wakes with the mark still on. In memory only: after a restart, the
-    // helper's keepalives mark the files being replaced again.
-    private readonly writingMarks = new Map<string, { replacing: boolean; at: number }>();
-    // When a file cut short was last told of in Activity, by the settle clock (see tellCutShort)
-    private cutShortToldAt: number | null = null;
-    // The read of a file just held as cut short that tells whether it holds what Proton Drive has, by path, while one
-    // runs (see checkCutShortLater)
-    private readonly cutShortChecks = new Map<string, Promise<void>>();
     // Cancels the timer that ends a timed pause (see setPaused), while one is set
     private cancelPauseTimer: (() => void) | null = null;
-    // When the drive last refused a write for lack of room on this computer's disk, by the settle clock, and the most
-    // any refusal asked for since the 10 minutes it began were last over (#299; see driveRefused, diskFull)
-    private lastRefusalAt: number | null = null;
-    private mostRefusedBytes = 0;
-    // The free bytes of the store's disk by the newest reading (see readDiskFree): null when it failed, or none has
-    // answered since the last refusal. Readings are numbered as they start: diskReadsStarted is the last one's number,
-    // diskReadKept the number of the one kept, or of the last one started before the last refusal (see driveRefused);
-    // diskReadRunning that of the one started since the last refusal that hasn't answered, if any.
-    private diskFreeBytes: number | null = null;
-    private diskReadsStarted = 0;
-    private diskReadKept = 0;
-    private diskReadRunning: number | null = null;
 
     constructor(
         sdk: ProtonDriveClient,
@@ -614,13 +521,8 @@ export class ProtonDriveSyncEngine {
         private readonly stateDb: SyncStateDatabase,
         private readonly logger: Logger,
         private readonly options: {
-            backingDir?: string;
             moveToDesktopTrash?: MoveToDesktopTrash;
-            // Deletes GNOME's failed-thumbnail record of a file by its path under the mount (see thumbnailCache)
-            forgetFailedThumbnail?: (mountFullPath: string) => Promise<void>;
             moveSeams?: MoveSeams; // for tests: moving the sync folder
-            // How the user is asked about an app downloading many files (sendActionNotification; for tests)
-            askWithActions?: typeof sendActionNotification;
             // How many local changes are handled at once (LOCAL_CHANGE_CONCURRENCY; for tests)
             localChangeConcurrency?: number;
             // How many new files a sync pass downloads at once in one folder (NEW_DOWNLOAD_CONCURRENCY; for tests)
@@ -641,18 +543,13 @@ export class ProtonDriveSyncEngine {
             filesMissingCacheMs?: number;
             // How long a changed file must stay as it is before it uploads (see stillBeingWritten); quietMs 0 uploads
             // at once. For tests: the clock it is timed by, and how the look once it should have settled is scheduled.
-            // markNow: the clock the drive's marks of files open for writing are timed by (see writingMarks); by
-            // default now, if given, else the monotonic clock, as the drive helper's keepalives are.
             settle?: {
                 quietMs?: number;
                 maxQuietMs?: number;
                 maxWaitMs?: number;
                 now?: () => number;
-                markNow?: () => number;
                 schedule?: (run: () => Promise<void>, delayMs: number) => () => void;
             };
-            // How the free bytes of the store's disk are read (see diskFull): diskFreeAt by default; for tests
-            diskFree?: (dir: string) => Promise<number>;
             // For tests: the clock a timed pause is timed by, and how its end is scheduled (see setPaused)
             pauseClock?: {
                 now?: () => number;
@@ -662,8 +559,6 @@ export class ProtonDriveSyncEngine {
     ) {
         this.sdk = watchCloudChanges(sdk, this.ownChanges);
         this.index = new RemoteIndex(this.stateDb.connection);
-        this.docs = new DocNodes(this.stateDb.connection);
-        this.index.onFoldersRemoved = (uids) => this.docs.removeInFolders(uids); // #436
         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
         this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
@@ -691,10 +586,9 @@ export class ProtonDriveSyncEngine {
         );
     }
 
-    // Where the engine keeps files: the backing store in the virtual layout, the sync folder otherwise.
-    // User-facing code (status, GUI, CLI paths) keeps using the sync folder.
+    // Where the engine keeps files: the sync folder
     localRoot(): string {
-        return this.inBackingStore() && this.options.backingDir ? this.options.backingDir : this.stateDb.getSettings().syncDir;
+        return this.stateDb.getSettings().syncDir;
     }
 
     // The path on disk of an item of the local root. Every path made from a record's, the remote index's or Proton
@@ -857,19 +751,17 @@ export class ProtonDriveSyncEngine {
         return findSymlinkInPath(this.localRoot(), relPath);
     }
 
-    // Records, remote index entries and Docs records whose path or name can't be one on this computer, as a sync before
+    // Records and remote index entries whose path or name can't be one on this computer, as a sync before
     // #536 could leave them (a folder in Proton Drive named `..`, say): dropped, so nothing ever acts on them. Only rows go:
     // nothing on disk is looked at or touched for them, and nothing in Proton Drive. Whatever they stood for that is still
     // in Proton Drive under a good name is synced afresh. Run before anything reads the records at a start and each pass.
     private dropUnsafePaths(): void {
         let records: SyncedItemRecord[] = [];
         let entries: RemoteIndexEntry[] = [];
-        let docs: DocRecord[] = [];
         try {
             this.stateDb.connection.transaction(() => {
                 records = this.stateDb.dropUnsafeItems();
                 entries = this.index.dropUnsafe();
-                docs = this.docs.dropUnsafe();
             })();
         } catch (error: unknown) {
             this.logger.warn(`Could not drop the records of paths that can't be on this computer: ${error}`);
@@ -882,9 +774,6 @@ export class ProtonDriveSyncEngine {
         }
         for (const entry of entries) {
             this.logger.warn(`Dropped ${quotedName(entry.relPath)} (${entry.uid}) from what is known of Proton Drive: its name can't be one on this computer`);
-        }
-        for (const doc of docs) {
-            this.logger.warn(`Dropped the Proton ${doc.kind === 'doc' ? 'Doc' : 'Sheet'} ${quotedName(doc.name)} (${doc.uid}): its name can't be one on this computer`);
         }
     }
 
@@ -948,60 +837,7 @@ export class ProtonDriveSyncEngine {
             settings,
             filesMissing,
             accountMismatch: this.accountMismatch,
-            diskFull: this.diskFull(),
         };
-    }
-
-    // Whether the status says this computer's disk is almost full (#299): for DISK_FULL_SHOWN_MS after the drive's last
-    // refusal for room. It stops sooner only when both hold: DISK_FULL_KEPT_MS have passed since the last refusal (an app
-    // that deletes what it wrote once refused gives the room back at once, and the notice must still be seen), and the
-    // newest reading of the store's disk since then has the reserve free plus DISK_FULL_ROOM_BYTES, or plus the most a
-    // refusal of these 10 minutes asked for if that is more (a big file grown at once, or an open, refused with more than
-    // that free). With no reading, only the 10 minutes apply. Read from what is known, never waiting: while the 10
-    // minutes run, each call starts a reading of the disk unless one is running, and a later call goes by it.
-    private diskFull(): { refusedAt: number } | null {
-        const refusedAt = this.lastRefusalAt;
-        if (refusedAt === null) {
-            return null;
-        }
-        const since = this.settleNow() - refusedAt;
-        if (since >= DISK_FULL_SHOWN_MS) {
-            return null;
-        }
-        this.readDiskFree();
-        const free = this.diskFreeBytes;
-        const room = LOCAL_RESERVE_BYTES + Math.max(DISK_FULL_ROOM_BYTES, this.mostRefusedBytes);
-        return since >= DISK_FULL_KEPT_MS && free !== null && free >= room ? null : { refusedAt };
-    }
-
-    // The free bytes of the store's disk now (options.diskFree, diskFreeAt by default); rejects when they can't be read.
-    private diskFreeNow(): Promise<number> {
-        try {
-            return (this.options.diskFree ?? diskFreeAt)(this.localRoot());
-        } catch (error: unknown) {
-            return Promise.reject(error);
-        }
-    }
-
-    // Starts a reading of the free bytes of the store's disk (see diskFreeNow), not waited on, unless one started since
-    // the last refusal is still running: a disk that doesn't answer never piles them up. It is kept unless it began
-    // before the last refusal (see driveRefused); one that fails leaves no reading, which is no proof of room.
-    private readDiskFree(): void {
-        if (this.diskReadRunning !== null) {
-            return;
-        }
-        const reading = ++this.diskReadsStarted;
-        this.diskReadRunning = reading;
-        const answered = (bytes: number | null) => {
-            if (this.diskReadRunning === reading) {
-                this.diskReadRunning = null;
-            }
-            if (reading > this.diskReadKept) {
-                this.diskReadKept = reading;
-                this.diskFreeBytes = bytes;
-            }
-        };
-        this.diskFreeNow().then(answered, () => answered(null));
     }
 
     async start(options: { backgroundInitialReconcile?: boolean } = {}): Promise<void> {
@@ -1027,7 +863,6 @@ export class ProtonDriveSyncEngine {
             await mkdir(this.localRoot(), { recursive: true });
         }
         this.recoverLocalMove();
-        await this.sweepHydrateStaging();
         this.reconcilePasses = 0;
         this.onlineOnlyCrawlDue = true;
         if (this.stopped) {
@@ -1100,7 +935,7 @@ export class ProtonDriveSyncEngine {
     // After a clean stop (recordCleanStop), catching up as Dropbox does rather than walking everything: Proton Drive's
     // changes since the stop come from its events, resumed from where they were (each scope's latest event id, kept on
     // disk), and this computer's from a look at the records, one stat each. Only when nothing is in doubt: the account
-    // checked online, the plain layout (the virtual one sends drive changes between listings, #235), nothing missing,
+    // checked online, nothing missing,
     // held, waiting or failed, and an event id kept for the drive. A file missing or a folder new here sends it to the pass
     // (their handling is the pass's), as does anything else it can't tell; edited and new files go as the watcher's do.
     // Events that report changes missed (TreeRefresh, FastForward) start a pass as ever, and the pass on the timer comes
@@ -1114,7 +949,6 @@ export class ProtonDriveSyncEngine {
         }
         if (
             !scope ||
-            readDriveLayout(this.stateDb) !== 'plain' ||
             this.filesGone(true) ||
             this.journal.hasPending() ||
             this.stateDb.hasFailedItems() || // Failed before the stop: a walk tries them again
@@ -1213,7 +1047,6 @@ export class ProtonDriveSyncEngine {
             this.quickAfterPass.size > 0 ||
             this.localQueue.size > 0 ||
             this.runningLooks.size > 0 ||
-            this.hydrations.size > 0 ||
             this.replayRun !== null
         ) {
             this.catchUpPending = false;
@@ -1241,7 +1074,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // At a shutdown, once the engine is stopped and the uploads under way are done (waitForRunningLooks): records a
-    // clean stop when nothing is half done (no pass, change, look, download or drive change running, nothing failing,
+    // clean stop when nothing is half done (no pass, change, look, download or rename to send running, nothing failing,
     // everything known acted on), so the next start catches up without walking everything (fastStart). Whether it did.
     recordCleanStop(): boolean {
         const clean =
@@ -1279,10 +1112,10 @@ export class ProtonDriveSyncEngine {
         this.state = 'idle';
     }
 
-    // Stops the engine for a move of the files between the sync folder and the backing store, and waits until nothing
-    // that touches them runs any more: a sync pass, a replay, a drive change or download, an availability change, a
-    // local or cloud change being handled. Until releaseHold(), nothing new starts (start() does nothing, a pass or a
-    // replay asked for doesn't run, a drive change or availability change is refused with BUSY_MOVING). Waiting longer
+    // Stops the engine for a move of the files to a new sync folder, and waits until nothing that touches them runs any
+    // more: a sync pass, a replay, a download, an availability change, a local or cloud change being handled. Until
+    // releaseHold(), nothing new starts (start() does nothing, a pass or a replay asked for doesn't run, an availability
+    // change is refused with BUSY_MOVING). Waiting longer
     // than timeoutMs gives up, throwing, with the hold released (the caller starts the engine again).
     async holdForMove(opts: { timeoutMs?: number } = {}): Promise<void> {
         this.held = true;
@@ -1306,15 +1139,15 @@ export class ProtonDriveSyncEngine {
         this.held = false;
     }
 
-    // Held for a move (holdForMove), or the files are moving now or a move was cut short (meta layoutMoving or
-    // syncDirMoving): an engine that was never held, such as the CLI's own while the daemon is stopped, finds them half
-    // moved, and the half not moved yet would read as deleted here. The daemon finishes such a move with its engine held
+    // Held for a move (holdForMove), or the files are moving now or a move was cut short (meta syncDirMoving): an engine
+    // that was never held, such as the CLI's own while the daemon is stopped, finds them half moved, and the half not
+    // moved yet would read as deleted here. The daemon finishes such a move with its engine held
     // and starts it once the marker is gone. Said once per marker found.
     private holding(): boolean {
         if (this.held) {
             return true;
         }
-        const marker = [LAYOUT_MOVING, SYNC_DIR_MOVING].find((key) => this.stateDb.getMeta(key) !== null) ?? null;
+        const marker = this.stateDb.getMeta(SYNC_DIR_MOVING) !== null ? SYNC_DIR_MOVING : null;
         if (marker !== null && marker !== this.markerSeen) {
             this.logger.warn(`Proton Drive is moving files (${marker} is set): not syncing until the Proton Drive app finishes the move`);
         }
@@ -1328,7 +1161,7 @@ export class ProtonDriveSyncEngine {
     // change handling at all, so a file saved meanwhile waits rather than being uploaded and recorded; no cloud change
     // handling), nothing is made in it, and the status says what is missing. The hold is on the recorded top-level items
     // missing when it began (filesHold.names), so nothing new in the folder can end it. It ends when every one of them is
-    // back (one whose records went meanwhile, deleted through the drive, no longer counts), when the local root changes,
+    // back (one whose records went meanwhile no longer counts), when the local root changes,
     // or when the user confirms they were deleted on purpose (confirmFilesMissingDeleted). A top-level folder back is not
     // all of it back (a restore by copy makes the folder first): until a pass has looked at what is missing after a hold,
     // nothing missing is taken for a delete (see heldBack), and whatever recorded item is still missing then, at any
@@ -1415,19 +1248,14 @@ export class ProtonDriveSyncEngine {
         return missing;
     }
 
-    // Whether the engine keeps the files in the backing store (the virtual layout), not in the sync folder
-    private inBackingStore(): boolean {
-        return readDriveLayout(this.stateDb) === 'virtual' && Boolean(this.options.backingDir);
-    }
-
-    // The status's root, which a confirmation names: the sync folder, in the virtual layout too
+    // The status's root, which a confirmation names: the sync folder
     private shownRoot(): string {
         return this.stateDb.getSettings().syncDir;
     }
 
     // Where the messages say the files are missing from, in the user's terms (see missingPlace)
     private shownPlace(): string {
-        return missingPlace(this.stateDb.getSettings().syncDir, this.inBackingStore());
+        return missingPlace(this.stateDb.getSettings().syncDir);
     }
 
     private noteFilesGone(root: string, missing: MissingItems): void {
@@ -1440,7 +1268,7 @@ export class ProtonDriveSyncEngine {
             return;
         }
         this.filesGoneSaid = root;
-        this.logger.warn(this.inBackingStore() ? `${message} (the virtual drive keeps them in ${root})` : message);
+        this.logger.warn(message);
         this.stateDb.logActivity({ action: 'error', localRelPath: '/', details: message });
         sendDesktopNotification({
             title: 'Proton Drive: files missing',
@@ -1515,7 +1343,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // The topmost recorded items missing from the local root, leaving out those a pass leaves alone: ignored, hidden, or
-    // with a rename, move or delete through the drive on its way to Proton Drive
+    // with a rename or move made here on its way to Proton Drive
     private missingRecordedItems(): string[] {
         const root = this.localRoot();
         const rootThere = isFolderAt(root); // looked at once, not for every record
@@ -1549,7 +1377,7 @@ export class ProtonDriveSyncEngine {
 
     // What is missing while the files are held as missing (see filesGone), for the status: the sync folder (the root a
     // confirmation names), the recorded items still missing, how many records are at and under them, and what the
-    // status says about it (lastError). None while the files move between the sync folder and the backing store: the
+    // status says about it (lastError). None while the files move to a new sync folder: the
     // folder is half moved, and is looked at once they have.
     filesMissing(fresh = false): FilesMissingStatus | null {
         if (this.holding()) {
@@ -1575,7 +1403,7 @@ export class ProtonDriveSyncEngine {
     // after it is held again. `expected` is what the user was shown (filesMissing's root and names): it must still be
     // exactly what is missing, in any order, or the confirmation is refused, as what would be deleted is no longer what
     // the user agreed to. Answers what was confirmed. Throws FilesMissingRefused (409) when nothing is held, for a
-    // mismatch, or while the files move between the sync folder and the backing store; DriveOpError (EIO) while the
+    // mismatch, or while the files move to a new sync folder; DriveOpError (EIO) while the
     // account signed in to can't be checked to be the records' (offline), or is another's (#35).
     async confirmFilesMissingDeleted(expected: { root: string; names: string[] }): Promise<FilesMissingStatus> {
         await this.refuseUntilAccountChecked(); // about the records of the account they are of (#35)
@@ -1595,7 +1423,7 @@ export class ProtonDriveSyncEngine {
     // later; and what of them was kept on this device stops being kept (an explicit unpin, as Free up space gives), so
     // nothing comes down again. They show as online-only, in the drive and in My files, and the hold ends. `expected` is
     // checked as for confirmFilesMissingDeleted. Answers what was kept. Throws FilesMissingRefused (409) when nothing is
-    // held, for a mismatch, or while the files move between the sync folder and the backing store; DriveOpError (EIO)
+    // held, for a mismatch, or while the files move to a new sync folder; DriveOpError (EIO)
     // while the account can't be checked to be the records', or is another's (#35).
     async keepFilesMissingOnlineOnly(expected: { root: string; names: string[] }): Promise<FilesMissingStatus> {
         await this.refuseUntilAccountChecked(); // about the records of the account they are of (#35)
@@ -1626,7 +1454,7 @@ export class ProtonDriveSyncEngine {
 
     // What is missing now, checked against what the user was shown (`expected`, filesMissing's root and names) before
     // acting on it: the folder held, and the hold's names, in any order. Throws FilesMissingRefused (409) when nothing is
-    // held, for a mismatch (saying `nothingDone`), or while the files move between the sync folder and the backing store.
+    // held, for a mismatch (saying `nothingDone`), or while the files move to a new sync folder.
     private shownMissing(expected: { root: string; names: string[] }, nothingDone: string): { root: string; missing: FilesMissingStatus } {
         if (this.holding()) {
             throw new FilesMissingRefused(BUSY_MOVING);
@@ -1659,7 +1487,6 @@ export class ProtonDriveSyncEngine {
             !this.reconcileRunning &&
             this.replayRun === null &&
             this.localQueue.size === 0 &&
-            this.hydrations.size === 0 &&
             this.runningLooks.size === 0
         );
     }
@@ -1786,11 +1613,6 @@ export class ProtonDriveSyncEngine {
             return resolvedNew;
         }
 
-        // The files are in the backing store, not the sync folder: only the setting changes (the mount moves with it)
-        if (readDriveLayout(this.stateDb) === 'virtual') {
-            this.stateDb.updateSettings({ syncDir: resolvedNew });
-            return resolvedNew;
-        }
         if (pathsOverlap(resolvedNew, resolvedOld)) {
             throw new Error(`${resolvedNew} and ${resolvedOld} are inside one another; choose a folder outside the current Proton Drive folder`);
         }
@@ -1959,7 +1781,7 @@ export class ProtonDriveSyncEngine {
                 this.dropStaleEditBaselines();
                 this.dropStaleCutShort();
             });
-            // Changes made through the drive reach Proton Drive before the pass looks at it
+            // Renames and moves made here reach Proton Drive before the pass looks at it
             await this.runReplay();
 
             // Sync folder-by-folder incrementally so files & folders appear in ~/ProtonDrive
@@ -1967,7 +1789,7 @@ export class ProtonDriveSyncEngine {
             const remoteMap = new Map<string, NodeEntity>();
             const onlineOnly: OnlineOnlyFolder[] = [];
             const failed: SyncFailure[] = [];
-            // Its walk fetches listings ahead: changes through the drive wait for it to be over (see replayRemoteOps), and
+            // Its walk fetches listings ahead: renames and moves made here wait for it to be over (see replayRemoteOps), and
             // any other change this engine makes to Proton Drive meanwhile makes those fetched before it unused
             this.passGone = [];
             await this.observingLocal((since) =>
@@ -1989,7 +1811,7 @@ export class ProtonDriveSyncEngine {
             }
             // Hides that were waiting for uploads finish once those are done
             await this.completePendingHides();
-            // Last, so nothing on this computer waits behind it; drive changes made meanwhile go between its listings
+            // Last, so nothing on this computer waits behind it; renames and moves made meanwhile go between its listings
             if (crawl) {
                 await this.crawlOnlineOnly(onlineOnly, true);
             }
@@ -2096,7 +1918,7 @@ export class ProtonDriveSyncEngine {
         since: number,
     ): Promise<void> {
         if (this.awaitsRemoteOp(relPath, remoteNode?.uid)) {
-            return; // A rename, move or delete through the drive is on its way to Proton Drive: looked at once it is there
+            return; // A rename or move made here is on its way to Proton Drive: looked at once it is there
         }
         const localFullPath = this.localPath(relPath);
         const symlinkRel = this.symlinkIn(relPath);
@@ -2113,16 +1935,15 @@ export class ProtonDriveSyncEngine {
         // Being hidden: its local changes (edits, new files, deletes) sync as for a visible item, so the hide can
         // finish, but nothing new comes down from the cloud
         const hiding = hiddenBy !== null;
-        // A file the drive's disk guard cut short is held until the user decides (#300): never uploaded, nor made a
-        // conflict of, so its wait to settle is no matter. A change in Proton Drive to what it is an edit of puts that
-        // version back at its path, the file kept beside it (see putBackNow), once nothing writes to it through the drive.
+        // A file held as cut short is held until the user decides (#300): never uploaded, nor made a conflict of, so its
+        // wait to settle is no matter. A change in Proton Drive to what it is an edit of puts that version back at its
+        // path, the file kept beside it (see putBackNow).
         // One gone from Proton Drive goes on below: followed where its item moved (its hold with it), or else kept in the
         // desktop Trash, as anything changed here is.
         if (localInfo && !localInfo.isDirectory && this.stateDb.getCutShort(relPath) && (remoteNode || !dbRecord)) {
             this.clearPendingUpload(relPath);
             if (
                 remoteNode?.type === NodeType.File &&
-                this.liveWritingMark(relPath) === undefined &&
                 this.cloudMovedOnFromHeld(relPath, remoteNode, dbRecord)
             ) {
                 await this.inAvailabilityRun(() => this.putBackNow(relPath, 'changed in Proton Drive'));
@@ -2131,15 +1952,14 @@ export class ProtonDriveSyncEngine {
         }
         // A recorded item the user moved here from elsewhere in the sync folder moves in Proton Drive too: never uploaded
         // again, nor waited for as a file being written (a rename sets its ctime)
-        if (localInfo && !remoteNode && !dbRecord && this.followsLocalMoves()) {
+        if (localInfo && !remoteNode && !dbRecord) {
             const st = await lstat(localFullPath).catch(() => null);
             if (st && (await this.followLocalMoveTo(relPath, st))) {
                 return;
             }
         }
-        // A file still being written is left alone (not uploaded, nor downloaded over) until it stays as it is; one being
-        // replaced through the drive until it is closed, even as its record says (#64)
-        if (localInfo && !localInfo.isDirectory && (changedSinceRecord(localInfo, dbRecord) || this.beingReplaced(relPath))) {
+        // A file still being written is left alone (not uploaded, nor downloaded over) until it stays as it is
+        if (localInfo && !localInfo.isDirectory && changedSinceRecord(localInfo, dbRecord)) {
             const st = await lstat(localFullPath).catch(() => null);
             if (st?.isFile() && this.stillBeingWritten(relPath, st)) {
                 return;
@@ -2160,7 +1980,7 @@ export class ProtonDriveSyncEngine {
                 );
                 // Not after a hold, until a pass has looked at what is missing (#46): it may not be back yet
                 if (stillTracked && !backLocally && !this.heldBack(relPath)) {
-                    if (this.passGone !== null && this.followsLocalMoves()) {
+                    if (this.passGone !== null) {
                         this.passGone.push({ relPath, remoteNode }); // Decided once the pass has seen where it may have gone
                     } else if (!(await this.followLocalMoveFrom(relPath))) {
                         await this.trashForDeletedLocal(relPath, remoteNode);
@@ -2230,7 +2050,7 @@ export class ProtonDriveSyncEngine {
                 if (await this.existsLocally(relPath)) {
                     return;
                 }
-                // Never one the user deleted (or renamed) through the drive since this work began, nor one in the
+                // Never one the user moved away here since this work began, nor one in the
                 // Proton Drive trash now: the listing it came from may predate its delete, and downloading it would
                 // bring back what was deleted, gigabytes of it for nothing (#179)
                 if (this.driveTouched(relPath, since)) {
@@ -2408,9 +2228,9 @@ export class ProtonDriveSyncEngine {
                     return;
                 }
 
-                // With no record, a file the drive turned from online-only into local (POST /vfs/truncate) is an edit
-                // of the version the drive showed then: a new revision of it if the cloud still has that, the conflict
-                // handling if the cloud changed since or has another node there. Without a baseline it is a new file.
+                // With no record, a file with an edit baseline is an edit of the version the baseline names: a new
+                // revision of it if the cloud still has that, the conflict handling if the cloud changed since or has
+                // another node there. Without a baseline it is a new file.
                 const edit = dbRecord ? null : this.stateDb.getEditBaseline(relPath);
                 const editOfThis = edit?.nodeUid === remoteNode.uid ? edit : null;
                 const localChangedSinceSync = !dbRecord || localSha1 !== dbRecord.localSha1;
@@ -2493,9 +2313,8 @@ export class ProtonDriveSyncEngine {
             return;
         }
         if (this.driveTouched(relPath, since)) {
-            // Renamed, deleted or replaced through the drive since this work read it: what was read is no longer what is
-            // at this path, even with no record to say so (a file the drive made local has only an edit baseline; one a
-            // rename put here, replacing it). The next pass decides, from what is there then (#139)
+            // Renamed or moved here since this work read it: what was read is no longer what is at this path, even with
+            // no record to say so. The next pass decides, from what is there then (#139)
             return;
         }
         if (strategy === 'keep-both' && this.stillChangingWhenLetThrough(relPath)) {
@@ -2538,16 +2357,10 @@ export class ProtonDriveSyncEngine {
             }
             return;
         }
-        if ([...this.drivingPaths.keys()].some((p) => isSameOrUnder(relPath, p))) {
-            return; // Being renamed or deleted through the drive right now: the next pass decides, from what it leaves (#121)
-        }
         notify();
 
-        // Claimed until it is done: a manual resolution of it meanwhile is refused (#77), and a drive rename or delete of
-        // it waits (#121)
+        // Claimed until it is done: a manual resolution of it meanwhile is refused (#77)
         this.strategyResolvingPaths.add(relPath);
-        let ended!: () => void;
-        this.resolutionEnds.set(relPath, new Promise<void>((resolve) => (ended = resolve)));
         try {
             // keep-both: the only strategy that settles a conflict on its own, and it never replaces either side (#91)
             const kept = await this.keepBoth(relPath, localFullPath, localSha1, remoteNode, remoteMap, since);
@@ -2577,8 +2390,6 @@ export class ProtonDriveSyncEngine {
             });
         } finally {
             this.strategyResolvingPaths.delete(relPath);
-            this.resolutionEnds.delete(relPath);
-            ended();
         }
     }
 
@@ -2843,26 +2654,16 @@ export class ProtonDriveSyncEngine {
                 `Proton Drive is resolving ${conflict.localRelPath} by your conflict setting right now; try again in a moment`,
             );
         }
-        if ([...this.drivingPaths.keys()].some((p) => isSameOrUnder(conflict.localRelPath, p))) {
-            throw new ConflictRefusedError(
-                409,
-                `${conflict.localRelPath} is being renamed, moved or deleted on this computer right now; try again in a moment`,
-            );
-        }
         if (choice !== 'keep-remote') {
             this.refuseUploadOfHeld(conflict.localRelPath);
         }
         this.resolvingConflicts.add(conflictId);
         this.manualResolvingPaths.add(conflict.localRelPath);
-        let ended!: () => void;
-        this.resolutionEnds.set(conflict.localRelPath, new Promise<void>((resolve) => (ended = resolve)));
         try {
             await this.resolveUnresolvedConflict(conflict, choice);
         } finally {
             this.resolvingConflicts.delete(conflictId);
             this.manualResolvingPaths.delete(conflict.localRelPath);
-            this.resolutionEnds.delete(conflict.localRelPath);
-            ended();
         }
         return this.stateDb.getConflictById(conflictId)!;
     }
@@ -3210,7 +3011,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // #50: what the user confirmed as deleted (confirmFilesMissingDeleted) that this pass couldn't reach through the tree.
-    // A record whose folders above have none, as a file opened through the virtual drive has, sits under a folder the
+    // A record whose folders above have none sits under a folder the
     // pass doesn't go into (online-only here), so it was never looked at, and the hold came back for ever. Each such
     // item, still recorded and still missing, goes as the pass would have taken it (see trashForDeletedLocal), by its
     // recorded node; one gone from Proton Drive already just loses its records. Nothing outside what was confirmed. An
@@ -3398,11 +3199,11 @@ export class ProtonDriveSyncEngine {
             this.logger.info(`Not acting on ${relPath} gone here yet: its conflict is being resolved`);
             return;
         }
-        // A rename, move or delete through the drive pending in it makes the remote index show it as it will be, not as
+        // A rename or move made here pending in it makes the remote index show it as it will be, not as
         // the cloud has it: nothing is trashed from that picture; the next look, once those have run, decides
         const { uids, paths } = this.journal.guard();
         if (uids.has(remoteNode.uid) || paths.some((p) => isWithin(p, relPath))) {
-            this.logger.warn(`Not trashing ${relPath} yet: changes made through the drive in it are on their way`);
+            this.logger.warn(`Not trashing ${relPath} yet: renames or moves made here in it are on their way`);
             return;
         }
         if (remoteNode.type !== NodeType.Folder) {
@@ -3421,7 +3222,7 @@ export class ProtonDriveSyncEngine {
             }
             if (this.inQueuedConflict(relPath, record)) {
                 // This computer's side of a conflict waiting for the user is what went (#63): the cloud has another
-                // device's revision, never seen here, which stays, as a delete through the drive leaves it (#29)
+                // device's revision, never seen here, which stays (#29)
                 this.stateDb.removeItemByPath(relPath);
                 this.endConflictsAsKeepRemote([relPath]);
                 this.stateDb.logActivity({
@@ -3604,7 +3405,7 @@ export class ProtonDriveSyncEngine {
         return true;
     }
 
-    // Whether a rename or delete through the drive since `since` took the item at this path away, or put another there
+    // Whether a rename or move made here since `since` took the item at this path away, or put another there
     // (renamed onto it, or into a folder above it)
     private driveTouched(relPath: string, since: number): boolean {
         const changes = [
@@ -3616,9 +3417,9 @@ export class ProtonDriveSyncEngine {
         );
     }
 
-    // Where a rename or delete through the drive took an item that work begun when `since` removals had finished was
+    // Where a rename or move made here took an item that work begun when `since` removals had finished was
     // about: its path now (following renames in order), null when deleted (or replaced by the user), undefined when no
-    // drive change took it (Free up space, Hide or a cloud delete may have).
+    // rename or move made here took it (Free up space, Hide or a cloud delete may have).
     private driveDestination(relPath: string, since: number): string | null | undefined {
         const changes = [
             ...this.removalBatches.filter((batch) => batch.n > since).map((batch) => batch.takenAway),
@@ -3639,7 +3440,7 @@ export class ProtonDriveSyncEngine {
         return moved ? current : undefined;
     }
 
-    // A node that work begun before a rename or delete through the drive just made in Proton Drive, for an item that
+    // A node that work begun before a rename or move made here just made in Proton Drive, for an item that
     // is no longer at its path (its record was refused): left alone, it would come back as a stray copy. It follows the
     // item, recorded at its new path with a journalled rename or move; or goes to the trash with it when the item was
     // deleted or replaced by the user (or, for a file, when its new place already holds another copy). A node taken
@@ -3680,7 +3481,7 @@ export class ProtonDriveSyncEngine {
 
     // A folder of this computer that Proton Drive now has (made for it, or found there under its name): recorded, so it
     // is known as synced (a rename of it then renames it there too), and put in the remote index. One made now for a
-    // folder that a rename or delete through the drive took away meanwhile is followed up (see adoptStrayNode).
+    // folder that a rename or move made here took away meanwhile is followed up (see adoptStrayNode).
     private recordFolderMadeFor(relPath: string, folder: NodeEntity, created: boolean, since: number): void {
         this.indexCreatedFolder(folder, relPath);
         if (this.stateDb.getItemByPath(relPath)) {
@@ -3832,7 +3633,7 @@ export class ProtonDriveSyncEngine {
             this.clearPendingUpload(relPath);
             return;
         }
-        // A rename, move or delete through the drive that Proton Drive hasn't got yet is about it: left to the sync after
+        // A rename or move made here that Proton Drive hasn't got yet is about it: left to the sync after
         // that, as an upload now could land on the old item, which still has this name there
         if (this.awaitsRemoteOp(relPath)) {
             return;
@@ -3873,7 +3674,7 @@ export class ProtonDriveSyncEngine {
             if (!st?.isFile()) {
                 this.forgetSettling(relPath);
             } else if (this.stateDb.getCutShort(relPath)) {
-                // Cut short by the drive's disk guard (#300): held until the user decides, with no wait to settle, as it
+                // Held as cut short (#300): held until the user decides, with no wait to settle, as it
                 // isn't uploaded either way; a sync pass sees a change in Proton Drive
                 this.clearPendingUpload(relPath);
                 return;
@@ -3889,8 +3690,8 @@ export class ProtonDriveSyncEngine {
                 // container, cp -p, touch -r) still goes on to be hashed and uploaded
                 this.clearPendingUpload(relPath);
                 return;
-            } else if ((changedSinceRecord(st, dbRecord) || this.beingReplaced(relPath)) && this.stillBeingWritten(relPath, st)) {
-                return; // Looked at again once it has stayed as it is (one being replaced through the drive, once closed)
+            } else if (changedSinceRecord(st, dbRecord) && this.stillBeingWritten(relPath, st)) {
+                return; // Looked at again once it has stayed as it is
             }
 
             if (!st) {
@@ -4029,29 +3830,11 @@ export class ProtonDriveSyncEngine {
     // SETTLE_MAX_WAIT_MS, and then at most that often: it uploads as it is (a change during the upload uploads again),
     // and its path is never kept from syncing for long. A file let through stays so while it is as it was then, so the
     // look after the one that settled it (as handling it goes on) never waits again.
-    // Through the virtual drive, the drive helper says which files are open for writing (#64; see writingMarks). One
-    // being replaced is held until its last writer closes it (driveClosed), however long that takes: no 2-minute
-    // exception, since a copy cut short after that must not have replaced what Proton Drive has. One edited in place
-    // waits as above, except that going quiet doesn't let it through: until it is closed it uploads only once it has
-    // changed for SETTLE_MAX_WAIT_MS, and then at most that often. Once closed, either settles as any other file.
     private stillBeingWritten(relPath: string, st: Stats): boolean {
         const settle = this.options.settle ?? {};
         const baseQuietMs = settle.quietMs ?? SETTLE_QUIET_MS;
         const now = this.settleNow();
         const seen = seenAs(st);
-        const mark = this.liveWritingMark(relPath);
-        if (mark?.replacing) {
-            // Looked at again meanwhile, so that it settles as any other once the mark is gone without a close. It
-            // keeps the run of changes it was in before this writing began (written in sessions more often than it
-            // settles: see settleClosed)
-            const held = this.settlingFiles.get(relPath);
-            const heldRunMs =
-                !held || held.settled ? null : held.heldRunMs !== undefined ? held.heldRunMs : Math.max(now - held.changingSince, 0);
-            this.forgetSettling(relPath);
-            const cancel = this.scheduleLook(relPath, baseQuietMs > 0 ? baseQuietMs : SETTLE_QUIET_MS);
-            this.settlingFiles.set(relPath, { seen, since: now, quietMs: baseQuietMs, changingSince: now, settled: false, heldRunMs, cancel });
-            return true;
-        }
         if (baseQuietMs <= 0) {
             return false;
         }
@@ -4060,16 +3843,7 @@ export class ProtonDriveSyncEngine {
                 this.settlingFiles.delete(rel); // Long settled: its ctime says so by now
             }
         }
-        let earlier = this.settlingFiles.get(relPath);
-        if (earlier?.heldRunMs !== undefined) {
-            // Held by a replacing mark that went without a close (it lapsed: the helper died; the helper started again;
-            // a rename replaced the file): it settles over from now, by the settle clock, never let through as having
-            // changed for SETTLE_MAX_WAIT_MS, nor as quiet since a look while it was held. Its ctime still counts, by the
-            // system clock: a file not written for SETTLE_QUIET_MS is quiet at the first look (a helper that died
-            // mid-copy left it so: accepted, see the design)
-            this.forgetSettling(relPath);
-            earlier = undefined;
-        }
+        const earlier = this.settlingFiles.get(relPath);
         if (earlier?.settled && earlier.seen === seen) {
             if (earlier.forced && (now - earlier.since >= earlier.quietMs || Date.now() - st.ctimeMs >= earlier.quietMs)) {
                 earlier.forced = false; // Let through while it changed, and quiet since: settled after all
@@ -4090,13 +3864,11 @@ export class ProtonDriveSyncEngine {
         const maxWaitMs = settle.maxWaitMs ?? SETTLE_MAX_WAIT_MS;
         // ctime is by the system clock: so is Date.now(), whatever clock the looks are timed by
         const quiet = now - since >= quietMs || Date.now() - st.ctimeMs >= quietMs;
-        // Open for writing in place through the drive (mark, not replacing): quiet doesn't let it through
-        const inPlace = mark !== undefined;
-        if ((quiet && !inPlace) || now - changingSince >= maxWaitMs) {
+        if (quiet || now - changingSince >= maxWaitMs) {
             this.settlingFiles.set(relPath, { seen, since: now, quietMs, changingSince: now, settled: true, forced: !quiet, cancel: () => {} });
             return false;
         }
-        const lookAt = inPlace ? changingSince + maxWaitMs : Math.min(since + quietMs, changingSince + maxWaitMs);
+        const lookAt = Math.min(since + quietMs, changingSince + maxWaitMs);
         const cancel = this.scheduleLook(relPath, lookAt - now);
         this.settlingFiles.set(relPath, { seen, since, quietMs, changingSince, settled: false, cancel });
         return true;
@@ -4134,29 +3906,6 @@ export class ProtonDriveSyncEngine {
         return look.finally(() => {
             this.runningLooks.delete(look);
         });
-    }
-
-    // The clock the drive's marks are timed by (see writingMarks): the monotonic one, which a suspend doesn't move (as
-    // performance.now() is in Bun: CLOCK_MONOTONIC); tests move it on
-    private markNow(): number {
-        const settle = this.options.settle;
-        return (settle?.markNow ?? settle?.now ?? (() => performance.now()))();
-    }
-
-    // A file's mark as open for writing through the drive (see writingMarks), if it has a live one: a replacing mark the
-    // helper hasn't said again for DRIVE_MARK_EXPIRES_MS (by the mark clock) is gone
-    private liveWritingMark(relPath: string): { replacing: boolean; at: number } | undefined {
-        const mark = this.writingMarks.get(relPath);
-        if (mark?.replacing && this.markNow() - mark.at > DRIVE_MARK_EXPIRES_MS) {
-            this.writingMarks.delete(relPath);
-            return undefined;
-        }
-        return mark;
-    }
-
-    // Whether a file is being replaced through the drive right now: never uploaded while it is (see stillBeingWritten)
-    private beingReplaced(relPath: string): boolean {
-        return this.liveWritingMark(relPath)?.replacing === true;
     }
 
     // For a one-off sync (the CLI's): waits, up to timeoutMs, for the files still being written to settle and be looked
@@ -4280,9 +4029,8 @@ export class ProtonDriveSyncEngine {
             this.forgetHeldNodes(event.nodeUid);
             this.givenUpMoves.delete(event.nodeUid);
             this.index.removeSubtree(event.nodeUid);
-            this.touchDocFolders([this.docs.remove(event.nodeUid)]);
             const tracked = this.stateDb.getItemByNodeUid(event.nodeUid);
-            // One with a rename or move through the drive on its way is left to its replay, which keeps its local copy
+            // One with a rename or move made here on its way is left to its replay, which keeps its local copy
             if (tracked && !this.awaitsRemoteOp(tracked.localRelPath, event.nodeUid)) {
                 await this.removeAfterCloudDelete(tracked.localRelPath, 'deleted');
             }
@@ -4294,8 +4042,7 @@ export class ProtonDriveSyncEngine {
                 this.forgetHeldNodes(event.nodeUid);
                 this.givenUpMoves.delete(event.nodeUid);
                 this.index.removeSubtree(event.nodeUid);
-                this.touchDocFolders([this.docs.remove(event.nodeUid)]);
-                const tracked = this.stateDb.getItemByNodeUid(event.nodeUid);
+                    const tracked = this.stateDb.getItemByNodeUid(event.nodeUid);
                 if (tracked && !this.awaitsRemoteOp(tracked.localRelPath, event.nodeUid)) {
                     await this.removeAfterCloudDelete(tracked.localRelPath, 'trashed');
                 }
@@ -4444,8 +4191,8 @@ export class ProtonDriveSyncEngine {
         }
     }
 
-    // What the user is told of the items a removal kept at relPath (the desktop Trash refused them), where they see them
-    // (never the virtual drive's backing store): they upload again, as new items, except files cut short (#300), which
+    // What the user is told of the items a removal kept at relPath (the desktop Trash refused them), where they see them:
+    // they upload again, as new items, except files cut short (#300), which
     // stay held here until the user chooses on Home (see holdsAfterRemoval)
     private keptHere(stayed: number, relPath: string): string {
         const where = localPathIn(this.stateDb.getSettings().syncDir, relPath);
@@ -4500,10 +4247,8 @@ export class ProtonDriveSyncEngine {
                 continue; // Gone meanwhile, or an empty folder: nothing in it to keep
             }
             let wasMoved = false;
-            // In the virtual layout the item is in the hidden store, but the user knows it under the drive (#40)
-            const shownPath = this.inBackingStore() ? localPathIn(this.stateDb.getSettings().syncDir, rel) : undefined;
             try {
-                wasMoved = await this.moveToDesktopTrash(fullPath, shownPath);
+                wasMoved = await this.moveToDesktopTrash(fullPath);
             } catch {
                 // Counts as not moved
             }
@@ -4524,7 +4269,7 @@ export class ProtonDriveSyncEngine {
     }
 
     private get moveToDesktopTrash(): MoveToDesktopTrash {
-        return this.options.moveToDesktopTrash ?? homeTrash();
+        return this.options.moveToDesktopTrash ?? gioTrash;
     }
 
     // A synced item the cloud no longer lists at its path. Renamed or moved there, its local copy follows; deleted or
@@ -4764,7 +4509,7 @@ export class ProtonDriveSyncEngine {
     // be (online-only, or hidden) needs nothing more than the index, which indexChangeInOnlineOnlyFolder has seen to.
     // 'busy': a pass or a pin's download is running, so it waits for that to be over (quickAfterPass). Anything else is
     // left to a pass, as before ('pass'): a move or rename (the item recorded elsewhere, or another item recorded at its
-    // path), an item waiting on a drive change or failing, or anything going wrong here.
+    // path), an item waiting on a rename or move made here, or failing, or anything going wrong here.
     private async cloudAsRecorded(uid: string, record: SyncedItemRecord): Promise<boolean> {
         try {
             const node = await this.sdk.getNode(uid);
@@ -4870,7 +4615,7 @@ export class ProtonDriveSyncEngine {
                 return this.fullPassFor('another item is recorded at its path');
             }
             if (this.awaitsRemoteOp(itemRel, uid) || this.isResolvingWithin(itemRel)) {
-                return this.fullPassFor('a change through the drive or a conflict is on its way');
+                return this.fullPassFor('a rename or move made here or a conflict is on its way');
             }
             if (backingOff && Date.now() < backingOff.retryAt) {
                 return this.fullPassFor('it keeps failing');
@@ -4948,7 +4693,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // Records the subtrees of folders found online-only during a pass, one after another. In the sync pass's own crawl
-    // (ofPass), drive changes asked for during the pass reach Proton Drive between two listings (see indexRemoteSubtree).
+    // (ofPass), renames and moves asked for during the pass reach Proton Drive between two listings (see indexRemoteSubtree).
     private async crawlOnlineOnly(folders: OnlineOnlyFolder[], ofPass = false): Promise<void> {
         for (const folder of folders) {
             if (this.stateDb.getSettings().paused) {
@@ -4969,301 +4714,7 @@ export class ProtonDriveSyncEngine {
         }
     }
 
-    // Renames or moves an item of My files through the virtual drive. It happens here at once (its local copy if it has
-    // one, its records, and the remote index, so listings show it), and in Proton Drive from the journal of remote
-    // operations (see replayRemoteOps), so it also works offline. Replacing an existing file (an editor's atomic save)
-    // keeps the replaced file's identity: the new content uploads as a new revision of it, and the file that replaced it
-    // goes to the Proton Drive trash if it was ever uploaded. Only a file on this computer can replace, and only a file.
-    // Moving into an ignored name takes the item out of what is synced: Proton Drive keeps it where it was. With
-    // noReplace, nothing that is at toRel (here or only in Proton Drive) is ever replaced.
-    // With deadlineMs, a rename whose turn comes after it is refused with `Timed out waiting: <path>` (EIO), changing
-    // nothing (deleteItem and truncateItem take it too).
-    // Rejects with a DriveOpError: `Not found: <path>` (ENOENT), `Already exists: <path>` (EEXIST), `Hidden: <path>`
-    // (EACCES), or EXDEV for an online-only file replacing another (it has no local copy to put there: mv then copies it,
-    // which downloads it, and deletes it); with `Invalid path: <path>` for a path that climbs out of My files.
-    async renameItem(
-        fromRel: string,
-        toRel: string,
-        opts: { noReplace?: boolean; deadlineMs?: number } = {},
-    ): Promise<void> {
-        this.refuseWhileHeld();
-        this.refuseWhileFilesGone();
-        const from = normalizeDrivePath(fromRel);
-        const to = normalizeDrivePath(toRel);
-        if (from === '' || to === '') {
-            throw new Error("The whole of Proton Drive can't be renamed or replaced");
-        }
-        if (from === to) {
-            return;
-        }
-        if (to.startsWith(`${from}/`)) {
-            throw new Error(`Can't move ${from} into itself`);
-        }
-        this.refusePlaceholder(from);
-        this.refusePlaceholder(to);
-        await this.afterResolutions([from, to], opts.deadlineMs);
-        await this.inAvailabilityRun(() => {
-            this.refuseWhileHeld(); // again: a move of the files may have begun while it waited
-            this.inTime(opts.deadlineMs, from);
-            return this.drivingAt([from, to], () => this.renameLocally(from, to, opts.noReplace === true));
-        });
-        void this.replayRemoteOps();
-    }
-
-    // Deletes an item of My files through the virtual drive: its local copy (everything in it, things that exist only on
-    // this computer included, as the user asked), its records and its index entries go at once, and Proton Drive moves it
-    // to its trash from the journal, downloading nothing. An ignored item is only ever local, so only its local copy goes.
-    // With onlyIfEmpty (rmdir), only a folder that holds nothing, here or in Proton Drive, is deleted: one Proton Drive
-    // has is listed there first (#435). With trash (Move to Trash through the drive), what exists only on this computer
-    // (never uploaded, or changed since) goes to the desktop Trash rather than away, as after a cloud delete, and the user
-    // is told.
-    // Rejects with a DriveOpError: `Not found: <path>` (ENOENT), `Hidden: <path>` (EACCES), with onlyIfEmpty `Not empty:
-    // <path>` (ENOTEMPTY), `Not a folder: <path>` (EIO), or EIO when the folder can't be listed in Proton Drive; without
-    // either, `Is a folder: <path>` (EISDIR); or with `Invalid path: <path>`.
-    async deleteItem(
-        relPath: string,
-        opts: { onlyIfEmpty?: boolean; trash?: boolean; deadlineMs?: number } = {},
-    ): Promise<void> {
-        this.refuseWhileHeld();
-        const rel = normalizeDrivePath(relPath);
-        if (rel === '') {
-            throw new Error("The whole of Proton Drive can't be deleted");
-        }
-        this.refusePlaceholder(rel);
-        await this.afterResolutions([rel], opts.deadlineMs);
-        // An rmdir that would trash a cloud folder needs a fresh listing of it (#435). The listing is asked for between
-        // two turns, never during one, and the next turn looks at the folder afresh: it may have changed meanwhile, and
-        // then need a listing of another node.
-        let listing: RmdirListing | null = null;
-        for (let listed = 0; ; listed += 1) {
-            const toList = await this.inAvailabilityRun(() => {
-                this.refuseWhileHeld(); // again: a move of the files may have begun while it waited
-                this.inTime(opts.deadlineMs, rel);
-                return this.drivingAt([rel], () => this.deleteLocally(rel, opts.onlyIfEmpty === true, opts.trash === true, listing));
-            });
-            if (toList === null) {
-                break;
-            }
-            if (listed === RMDIR_LISTINGS) {
-                throw new DriveOpError('EIO', `Changed while being looked at: ${rel}`);
-            }
-            listing = await this.listForRmdir(toList, rel);
-        }
-        void this.replayRemoteOps();
-    }
-
-    // A drive rename or delete of a file being resolved, by hand or by the conflict setting (or of a folder holding one),
-    // waits for that to finish: done meanwhile, it would end the conflict and drop the record under the resolution, whose
-    // upload could still land (#112, #121). Waits no longer than the drive op's deadline, which then refuses it
-    private async afterResolutions(paths: string[], deadlineMs?: number): Promise<void> {
-        for (;;) {
-            const ends = [...this.resolutionEnds].filter(([r]) => paths.some((p) => isSameOrUnder(r, p))).map(([, end]) => end);
-            if (ends.length === 0) {
-                return;
-            }
-            const left = deadlineMs === undefined ? null : deadlineMs - Date.now();
-            if (left !== null && left <= 0) {
-                return; // inTime refuses it
-            }
-            await (left === null ? Promise.all(ends) : Promise.race([Promise.all(ends), Bun.sleep(left)]));
-        }
-    }
-
-    // Runs a drive rename or delete with its paths marked, so that a resolution by hand doesn't start on them meanwhile;
-    // one that started since the wait above (its turn came while this one queued) refuses this one instead (#112)
-    private async drivingAt<T>(paths: string[], work: () => Promise<T>): Promise<T> {
-        const resolving = [...this.manualResolvingPaths, ...this.strategyResolvingPaths].find((r) =>
-            paths.some((p) => isSameOrUnder(r, p)),
-        );
-        if (resolving !== undefined) {
-            throw new DriveOpError('EIO', `Busy resolving a conflict: ${resolving}`);
-        }
-        for (const p of paths) {
-            this.drivingPaths.set(p, (this.drivingPaths.get(p) ?? 0) + 1);
-        }
-        try {
-            return await work();
-        } finally {
-            for (const p of paths) {
-                const left = (this.drivingPaths.get(p) ?? 1) - 1;
-                if (left > 0) {
-                    this.drivingPaths.set(p, left);
-                } else {
-                    this.drivingPaths.delete(p);
-                }
-            }
-        }
-    }
-
-    // Turns an online-only file into an empty local one for the virtual drive (an app opened it with O_TRUNC, or cut it
-    // to nothing), downloading nothing. What the drive showed of it, its index entry, is kept as the baseline that the
-    // file's new content is an edit of (see EditBaseline): a new revision of that node while the cloud still has that
-    // version, the conflict handling once it doesn't. The empty file is never put over anything that appeared meanwhile.
-    // Rejects with a DriveOpError: `Not found: <path>` (ENOENT) for anything but an online-only file, `Hidden: <path>`
-    // (EACCES), `Already exists: <path>` (EEXIST) when it is on this computer; or with `Invalid path: <path>`.
-    async truncateItem(relPath: string, opts: { deadlineMs?: number } = {}): Promise<void> {
-        this.refuseWhileHeld();
-        this.refuseWhileFilesGone();
-        const rel = normalizeDrivePath(relPath);
-        this.refusePlaceholder(rel);
-        await this.inAvailabilityRun(() => {
-            this.inTime(opts.deadlineMs, rel);
-            return this.truncateLocally(rel);
-        });
-    }
-
-    // The drive helper says a file is open for writing through the drive (#64): at its first writer, as its writing
-    // turns into a replace (cut to nothing), and every 30 s while it replaces it. A file being replaced isn't uploaded
-    // until its last writer closes it (driveClosed); one edited in place keeps the 2-minute rule (see stillBeingWritten).
-    // Never refused, and never waits: a path that isn't one of My files changes nothing.
-    driveWriting(relPath: string, replacing: boolean): void {
-        const rel = drivePathOrNull(relPath);
-        if (rel) {
-            this.writingMarks.set(rel, { replacing, at: this.markNow() });
-            const settings = this.stateDb.getSettings();
-            if (!matchesIgnorePatterns(rel, settings.ignorePatterns) && this.policy.hiddenBy(rel)?.hide !== 'hidden') {
-                this.markPendingUpload(rel);
-            }
-        }
-    }
-
-    // The drive helper says the last writer of a file closed it (#64): with refused, the drive refused a write to it for
-    // room, so it may be cut short; with replaced, its writing replaced it. Its session is over: it settles as any other
-    // file (see settleClosed), unless it was cut short, which holds it (#300, see holdIfCutShort). A close that replaced
-    // it whole, nothing refused (the copy run again), lifts such a hold. Answers at once, never waiting for a look, an
-    // upload or a read of the file: the helper's other notices wait behind it; a hold is written before it answers.
-    // Never refused: a path never marked, gone, or not one of My files is harmless, and the same close twice is the same
-    // as once.
-    async driveClosed(relPath: string, opts: { refused: boolean; replaced: boolean }): Promise<void> {
-        const rel = drivePathOrNull(relPath);
-        if (!rel) {
-            return;
-        }
-        this.writingMarks.delete(rel);
-        if (opts.refused) {
-            this.holdIfCutShort(rel);
-            return;
-        }
-        if (opts.replaced && this.stateDb.getCutShort(rel)) {
-            this.stateDb.dropCutShort(rel); // Written again in full: it uploads as any other file
-        }
-        await this.settleClosed(rel);
-    }
-
-    // A file a write to which the drive refused for room (#300): what is here may be only part of what was being written
-    // (a copy that stopped once the disk was nearly full), so it is held from uploading (see CutShortFile) until the user
-    // decides, unless it holds just what Proton Drive has (an open whose write was refused before anything changed, say).
-    // An existing item (with a record, or an edit baseline: a copy over an online-only file) is held as an edit of its
-    // node, anything else as a new file; told of in Activity. Decided and written at once, with nothing waited on: so
-    // before the close is answered, and before any look at the file could upload it. Where only reading the whole file
-    // can tell it from Proton Drive's version, it is held all the same, and that read runs in the background (see
-    // checkCutShortLater), which lets it go again if they match. A file held already (the same close again, or another
-    // refused session) is held as it is now, at once, with no read: it keeps when it was found, and the hold stays.
-    private holdIfCutShort(rel: string): void {
-        this.forgetSettling(rel); // Held, not looked at once settled
-        this.clearPendingUpload(rel);
-        const fullPath = this.localPath(rel);
-        let st: Stats | undefined;
-        try {
-            st = lstatSync(fullPath, { throwIfNoEntry: false });
-        } catch {
-            st = undefined; // Can't be looked at: nothing to hold (a look at it can't upload it either)
-        }
-        if (!st?.isFile() || matchesIgnorePatterns(rel, this.stateDb.getSettings().ignorePatterns)) {
-            return; // Gone, or never uploaded anyway
-        }
-        // Read before anything could upload it: an upload's record would consume the edit baseline
-        const record = this.stateDb.getItemByPath(rel) ?? null;
-        const edit = record ? null : this.stateDb.getEditBaseline(rel);
-        const earlier = this.stateDb.getCutShort(rel);
-        if (earlier) {
-            this.stateDb.holdCutShort({
-                ...earlier,
-                nodeUid: record?.nodeUid ?? edit?.nodeUid ?? earlier.nodeUid,
-                size: st.size,
-                mtimeMs: st.mtimeMs,
-            });
-            return;
-        }
-        const verdict = asProtonDriveHasIt(st, record, edit);
-        if (verdict === 'same') {
-            return;
-        }
-        this.stateDb.holdCutShort({
-            relPath: rel,
-            nodeUid: record?.nodeUid ?? edit?.nodeUid ?? null,
-            size: st.size,
-            mtimeMs: st.mtimeMs,
-            detectedAt: Date.now(),
-        });
-        if (verdict === 'hash') {
-            const held = record ? (record.remoteSha1 ?? record.localSha1) : (edit?.sha1 ?? null);
-            this.checkCutShortLater(rel, fullPath, held, this.stateDb.getCutShort(rel)!);
-            return;
-        }
-        this.tellCutShort(rel);
-    }
-
-    // Whether a file just held as cut short holds just what Proton Drive has after all (sha1 `held`), which only reading
-    // all of it can tell (see holdIfCutShort). In the background, so that the close is answered at once (the helper gives
-    // up on a post after 5 s and sends it again, and its other notices, the keepalives of files being copied in included,
-    // wait behind it). The hold stays meanwhile, so nothing uploads. It goes if the file matches and is still as it was
-    // held (not written, not held again or carried away since); otherwise the file stays held and is told of in Activity.
-    // One read at a time per path (a later one waits for the earlier), counted among the running looks, which the daemon
-    // waits for before it closes the database and a move of the files waits for. Never rejects.
-    private checkCutShortLater(rel: string, fullPath: string, held: string | null, written: CutShortFile): void {
-        const before = this.cutShortChecks.get(rel) ?? Promise.resolve();
-        const check = before.then(async () => {
-            const sha1 = held === null ? null : await computeLocalFileSha1(fullPath).catch(() => null);
-            const now = this.stateDb.getCutShort(rel);
-            if (!now) {
-                return; // Let go of meanwhile (written in full, uploaded, gone, moved away): that decided
-            }
-            let st: Stats | undefined;
-            try {
-                st = lstatSync(fullPath, { throwIfNoEntry: false });
-            } catch {
-                st = undefined;
-            }
-            const asHeld =
-                JSON.stringify(now) === JSON.stringify(written) &&
-                st?.isFile() === true &&
-                st.size === written.size &&
-                Math.round(st.mtimeMs) === written.mtimeMs;
-            if (asHeld && sha1 !== null && sha1 === held) {
-                this.stateDb.dropCutShort(rel); // Just what Proton Drive has: nothing was cut short of it
-                return;
-            }
-            this.tellCutShort(rel);
-        }).catch((error: unknown) => {
-            this.logger.warn(`Could not tell whether ${rel} holds what Proton Drive has; it stays held: ${error}`);
-        });
-        this.cutShortChecks.set(rel, check);
-        this.runningLooks.add(check);
-        void check.finally(() => {
-            this.runningLooks.delete(check);
-            if (this.cutShortChecks.get(rel) === check) {
-                this.cutShortChecks.delete(rel);
-            }
-        });
-    }
-
-    // Activity says a file was cut short (#300), for the first of a burst only: none for CUT_SHORT_TOLD_EVERY_MS after
-    // one, by the settle clock. Home lists them all.
-    private tellCutShort(rel: string): void {
-        const now = this.settleNow();
-        if (this.cutShortToldAt !== null && now - this.cutShortToldAt < CUT_SHORT_TOLD_EVERY_MS) {
-            return;
-        }
-        this.cutShortToldAt = now;
-        this.stateDb.logActivity({
-            action: 'error',
-            localRelPath: rel,
-            details: `Not uploaded: ${rel} wasn't fully written (disk nearly full)`,
-        });
-    }
-
-    // The files the drive's disk guard cut short, held from uploading until the user decides (#300), in the order they
+    // The files held as cut short, held from uploading until the user decides (#300), in the order they
     // were found
     listCutShort(): CutShortItem[] {
         return this.stateDb
@@ -5288,8 +4739,7 @@ export class ProtonDriveSyncEngine {
 
     // Put back the Proton Drive version (#300) of each file held as cut short (see putBackNow), one after another.
     // Refused before anything is done: with EINVAL, a file Proton Drive has no version of (a new file, or one an earlier
-    // put back kept), which only uploading can let go of; with EIO, one being written through the drive right now
-    // (moved now, its writer would go on writing the copy), and while the files move or the account isn't checked. A
+    // put back kept), which only uploading can let go of; with EIO, while the files move or the account isn't checked. A
     // path that isn't held is skipped.
     async putBackCutShort(paths: string[]): Promise<void> {
         this.catchUpPending = false; // What it does is left to a walk, not to a catch-up from the events
@@ -5304,9 +4754,6 @@ export class ProtonDriveSyncEngine {
             }
             if (hold.nodeUid === null) {
                 throw new DriveOpError('EINVAL', `Proton Drive has no version of ${rel} to put back: it can only be uploaded`);
-            }
-            if (this.liveWritingMark(rel) !== undefined) {
-                throw new DriveOpError('EIO', `${rel} is being written right now: try again once it is saved`);
             }
             held.push(rel);
         }
@@ -5420,8 +4867,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // Keep Local and Keep Both upload what is here (#300): refused, before anything is done, for a file held as cut short
-    // (which waits for the user's own choice about it: Upload this version, or Put back), and for one being replaced
-    // through the drive right now, which would upload half written (#64)
+    // (which waits for the user's own choice about it: Upload this version, or Put back)
     private refuseUploadOfHeld(relPath: string): void {
         if (this.stateDb.getCutShort(relPath)) {
             throw new ConflictRefusedError(
@@ -5429,91 +4875,6 @@ export class ProtonDriveSyncEngine {
                 `${relPath} wasn't fully written (your computer's disk was nearly full): choose Upload this version or Put back first`,
             );
         }
-        if (this.beingReplaced(relPath)) {
-            throw new ConflictRefusedError(409, `${relPath} is still being written: try again once it is saved`);
-        }
-    }
-
-    // The drive's guard refused a write for lack of room on this computer's disk (#299; the helper says so at most every
-    // 30 s, with the bytes asked and what the disk had): the status says the disk is almost full, for DISK_FULL_SHOWN_MS
-    // (see diskFull), with the most a refusal asked for since those 10 minutes were last over. What the disk was read
-    // to have before is no proof of room now: the readings under way are no news, and a new one starts, not waited on.
-    // An open refused for room (#301) is recorded here too (see roomToDownload). Never refused, and never waits.
-    driveRefused(needed: number, _available: number): void {
-        const now = this.settleNow();
-        const stillRunning = this.lastRefusalAt !== null && now - this.lastRefusalAt < DISK_FULL_SHOWN_MS;
-        this.mostRefusedBytes = stillRunning ? Math.max(this.mostRefusedBytes, needed) : needed;
-        this.lastRefusalAt = now;
-        this.diskFreeBytes = null;
-        this.diskReadKept = this.diskReadsStarted;
-        this.diskReadRunning = null;
-        this.readDiskFree();
-    }
-
-    // The drive helper (re)started: no file is open for writing through it any more, and those that were settle as any
-    // other (see stillBeingWritten)
-    clearDriveWriting(): void {
-        const paths = [...this.writingMarks.keys()];
-        this.writingMarks.clear();
-        for (const rel of paths) {
-            this.noteLocalChangePending(rel);
-        }
-    }
-
-    // A file whose last writer closed it settles as any other (see stillBeingWritten), from what it is at the close: it
-    // is looked at once it should have settled (SETTLE_QUIET_MS), and uploads then if it has stayed so and changed. Not
-    // at once: an editor saving through a temp file renames it over the file right after closing it, and the temp file,
-    // gone by that look, never uploads (only the file does, once). A file that isn't there isn't looked at: a close is
-    // never what reads as a delete (the watcher's report of it going, and the sync pass, decide).
-    // A file written again before it settled (in sessions more often than every SETTLE_QUIET_MS: a status file rewritten
-    // every second, a log opened for each line) goes on with the run of changes it was in, so that it uploads once it
-    // has changed for SETTLE_MAX_WAIT_MS, as any file that never stops changing does: looked at as soon as that is due,
-    // between two sessions, never while one replaces it. The time a replacing session held it isn't part of a run: a
-    // copy that took 10 minutes starts its run at its close.
-    private async settleClosed(rel: string): Promise<void> {
-        if (this.symlinkIn(rel) !== null) {
-            this.forgetSettling(rel);
-            this.clearPendingUpload(rel);
-            return;
-        }
-        const st = await lstat(this.localPath(rel)).catch(() => null);
-        const earlier = this.settlingFiles.get(rel);
-        this.forgetSettling(rel); // its wait, and one that a report began meanwhile
-        if (!st?.isFile()) {
-            this.clearPendingUpload(rel);
-            return;
-        }
-        const dbRecord = this.stateDb.getItemByPath(rel);
-        if (
-            dbRecord?.type === 'file' &&
-            dbRecord.syncStatus === 'synced' &&
-            !changedSinceRecord(st, dbRecord) &&
-            notWrittenSince(st, dbRecord)
-        ) {
-            this.clearPendingUpload(rel);
-        }
-        const now = this.settleNow();
-        const settle = this.options.settle ?? {};
-        const quietMs = settle.quietMs ?? SETTLE_QUIET_MS;
-        const maxWaitMs = settle.maxWaitMs ?? SETTLE_MAX_WAIT_MS;
-        // The run it was in: as it began, if nothing held it since (an in-place session's writing counts); or resumed
-        // from now with what it had lasted when a replacing session began holding it
-        const changingSince =
-            !earlier || earlier.settled
-                ? now
-                : earlier.heldRunMs === undefined
-                  ? earlier.changingSince
-                  : now - (earlier.heldRunMs ?? 0);
-        const entry = { seen: seenAs(st), since: now, quietMs, changingSince, settled: false, cancel: () => {} };
-        entry.cancel = this.scheduleSettling(async () => {
-            await this.lookAgain(rel);
-            // A look that never weighed it (the file as recorded, or gone) leaves nothing settling: kept, it would count
-            // as changing since the close at a later change, and let that through as having changed for 2 minutes
-            if (this.settlingFiles.get(rel) === entry) {
-                this.settlingFiles.delete(rel);
-            }
-        }, Math.max(Math.min(quietMs, changingSince + maxWaitMs - now), 0));
-        this.settlingFiles.set(rel, entry);
     }
 
     // Drive changes and availability changes made while the files move would touch a half-moved tree
@@ -5618,7 +4979,7 @@ export class ProtonDriveSyncEngine {
         }
         // Checked against the account signed in to now, never only by what is remembered: a mismatch kept from before
         // (see ACCOUNT_MISMATCH) may be over, signed back in to the records' account, and starting fresh then would
-        // drop their records and the drive changes still to be sent
+        // drop their records and the renames and moves still to be sent
         if (this.recordsAreOf(root.uid)) {
             this.accountVerified = true;
             throw new Error('The files on this computer are synced with the same Proton account: there is nothing to start fresh from');
@@ -5653,53 +5014,6 @@ export class ProtonDriveSyncEngine {
         });
     }
 
-    // A drive change carries the time the helper stops waiting for it (it has told the app EIO by then): one whose turn
-    // comes later is refused, before it touches anything, rather than done behind the app's back.
-    private inTime(deadlineMs: number | undefined, relPath: string): void {
-        if (deadlineMs !== undefined && Date.now() > deadlineMs) {
-            throw new DriveOpError('EIO', `Timed out waiting: ${relPath}`);
-        }
-    }
-
-    private async truncateLocally(rel: string): Promise<void> {
-        if (rel !== '' && this.policy.hiddenBy(rel) !== null) {
-            throw new DriveOpError('EACCES', `Hidden: ${rel}`);
-        }
-        const symlinkRel = this.symlinkIn(rel);
-        if (symlinkRel !== null) {
-            this.noteSkippedSymlink(symlinkRel);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${symlinkRel}`);
-        }
-        const fullPath = this.localPath(rel);
-        if (rel !== '' && lstatSync(fullPath, { throwIfNoEntry: false })) {
-            throw new DriveOpError('EEXIST', `Already exists: ${rel}`);
-        }
-        const ignored = matchesIgnorePatterns(rel, this.stateDb.getSettings().ignorePatterns);
-        const entry = rel === '' || ignored ? null : this.liveIndexEntry(rel);
-        if (!entry || entry.type !== 'file' || isProvisional(entry.uid)) {
-            throw new DriveOpError('ENOENT', `Not found: ${rel}`);
-        }
-        await ensureNoSymlinkDir(this.localRoot(), parentOf(rel));
-        // First, so that whoever sees the file (the watcher, a pass) finds what it is an edit of
-        this.stateDb.recordEditBaseline({
-            relPath: rel,
-            nodeUid: entry.uid,
-            parentUid: entry.parentUid,
-            sha1: entry.sha1,
-            mtimeMs: entry.mtimeMs,
-            size: entry.size,
-        });
-        try {
-            await writeFile(fullPath, '', { flag: 'wx' });
-        } catch (error: unknown) {
-            this.stateDb.dropEditBaselines(rel);
-            if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-                throw new DriveOpError('EEXIST', `Already exists: ${rel}`, { cause: error });
-            }
-            throw error;
-        }
-    }
-
     // A hold of a file cut short (#300) whose file has gone (deleted outside the drive, say, or moved there) holds nothing
     // any more: a file put there later is another. Not one missing after a hold of the files, until a pass has looked at
     // what is missing (see heldBack): it may yet come back. Takes its turn on availabilityRun, as Put back does.
@@ -5727,68 +5041,6 @@ export class ProtonDriveSyncEngine {
         }
     }
 
-    // The Proton Doc or Sheet that the virtual drive shows as a read-only placeholder at rel, or null. Only the virtual
-    // drive has them, and only in a folder it lists (not hidden, not ignored), under a name that no real item (in Proton
-    // Drive or on this computer) has: a real item wins, and is then not a placeholder.
-    private placeholderAt(rel: string): DocRecord | null {
-        const slash = rel.lastIndexOf('/');
-        const parentRel = slash < 0 ? '' : rel.slice(0, slash);
-        const name = rel.slice(slash + 1);
-        if (!this.inBackingStore() || name === '') {
-            return null;
-        }
-        const parent = this.liveIndexEntry(parentRel);
-        if (!parent || parent.type !== 'folder') {
-            return null;
-        }
-        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
-        if (
-            matchesIgnorePatterns(parentRel, ignorePatterns) ||
-            this.policy.hiddenBy(parentRel) !== null ||
-            matchesIgnorePatterns(rel, ignorePatterns) ||
-            this.policy.hiddenBy(rel) !== null
-        ) {
-            return null;
-        }
-        const doc = this.docNodes.listChildren(parent.uid).find((d) => placeholderName(d) === name);
-        if (!doc || this.liveIndexEntry(rel) || (this.localChildNames(parentRel) ?? []).includes(name)) {
-            return null;
-        }
-        return doc;
-    }
-
-    // Tells the file manager that the documents of these folders changed (their placeholders came, went or changed). A
-    // folder the index doesn't know is the top, which the index doesn't hold.
-    private touchDocFolders(uids: Array<string | null>, known: Map<string, string> = new Map()): void {
-        for (const uid of uids) {
-            if (uid !== null) {
-                this.stateEvents.touch(known.get(uid) ?? this.index.getByUid(uid)?.relPath ?? '');
-            }
-        }
-    }
-
-    // The documents of a folder whose placeholders the drive shows: not those whose name a real item holds (logged once per
-    // path: the user may wonder where a document went) nor those an ignore pattern leaves out
-    private shownPlaceholders(folderUid: string, rel: string, taken: Set<string>, ignorePatterns: string[]): DocRecord[] {
-        const shown: DocRecord[] = [];
-        for (const doc of this.docNodes.listChildren(folderUid)) {
-            if (remoteNameProblem(doc.name) !== null || remoteNameProblem(placeholderName(doc)) !== null) {
-                continue; // Never recorded since #536: one a listing before it recorded is dropped at the next pass
-            }
-            const path = childRel(rel, placeholderName(doc));
-            if (taken.has(placeholderName(doc))) {
-                if (!this.loggedPlaceholderClashes.has(path)) {
-                    this.loggedPlaceholderClashes.add(path);
-                    this.logger.info(`A file named ${path} hides the placeholder of the Proton ${doc.kind === 'doc' ? 'Doc' : 'Sheet'} ${quotedName(doc.name)}`);
-                }
-            } else if (!matchesIgnorePatterns(path, ignorePatterns)) {
-                shown.push(doc);
-            }
-        }
-        return shown;
-    }
-
-    private readonly loggedPlaceholderClashes = new Set<string>();
     // Nodes skipped for a name that can't be one on this computer, already said (see skipsName)
     private readonly unsafeNamesTold = new Set<string>();
     // Symbolic links skipped, already said, and whether those past MAX_SYMLINKS_TOLD were (see noteSkippedSymlink)
@@ -5798,76 +5050,6 @@ export class ProtonDriveSyncEngine {
     private linkRecordsDropsTold = 0;
     // Whether the records' paths were looked at for links since this engine was made (see dropRecordsAtLinks)
     private linksLookedAt = false;
-
-    private refusePlaceholder(rel: string): void {
-        if (this.placeholderAt(rel)) {
-            throw new DriveOpError('EPERM', "Proton Docs and Sheets open in the browser; they can't be changed here");
-        }
-    }
-
-    // A folder's listing for the virtual drive: what the remote index holds in it, as this computer sees it, online-only
-    // and downloaded items alike (the helper merges it with the backing store), sorted by name. Left out are hidden items
-    // (and those being hidden), ignored names, and entries that a pending rename, move or delete takes away from there
-    // (see liveIndexEntry); Proton Docs and Sheets aren't indexed, and are listed in the virtual drive as read-only placeholders
-    // (see placeholderAt). A folder made here that Proton Drive doesn't have yet
-    // is listed as the folder it is. A folder the index doesn't hold lists nothing.
-    vfsChildren(relPath: string): VfsEntry[] {
-        this.refuseWhileHeld();
-        const rel = normalizeDrivePath(relPath);
-        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
-        const folder = this.liveIndexEntry(rel);
-        if (
-            !folder ||
-            folder.type !== 'folder' ||
-            matchesIgnorePatterns(rel, ignorePatterns) ||
-            this.policy.hiddenBy(rel) !== null
-        ) {
-            return [];
-        }
-        // The folder is where its entry is, so only a child's own pending operation can take the child away
-        const latest = new Map(this.latestOpPerNode().map((op) => [op.nodeUid, op]));
-        const localNames = new Set(this.localChildNames(rel) ?? []);
-        const conflictPaths = new Set(this.stateDb.listConflicts().map((conflict) => conflict.localRelPath));
-        const entries: VfsEntry[] = [];
-        // A real item holds its name even when hidden or ignored (placeholderAt agrees): no placeholder takes its place
-        const taken = new Set(localNames);
-        for (const child of this.index.listChildren(rel)) {
-            if (remoteNameProblem(child.name) !== null) {
-                continue; // Never indexed since #536: one a listing before it recorded is dropped at the next pass
-            }
-            if (!takesAway(latest.get(child.uid), child)) {
-                taken.add(child.name);
-            }
-            if (
-                takesAway(latest.get(child.uid), child) ||
-                matchesIgnorePatterns(child.relPath, ignorePatterns) ||
-                this.policy.hiddenBy(child.relPath) !== null
-            ) {
-                continue;
-            }
-            // Where a local file and another cloud file collide, the local one is what the drive shows (#29)
-            const local = localNames.has(child.name) ? this.unresolvedCollision(child.relPath, child, conflictPaths) : null;
-            entries.push(
-                local
-                    ? { name: child.name, type: 'file', size: local.size, mtimeMs: local.mtimeMs }
-                    : { name: child.name, type: child.type, size: child.size, mtimeMs: child.mtimeMs },
-            );
-        }
-        if (this.inBackingStore()) {
-            for (const doc of this.shownPlaceholders(folder.uid, rel, taken, ignorePatterns)) {
-                const name = placeholderName(doc);
-                const content = placeholderContent(doc);
-                entries.push({
-                    name,
-                    type: 'file',
-                    size: Buffer.byteLength(content),
-                    mtimeMs: doc.mtimeMs,
-                    placeholder: { kind: doc.kind, content },
-                });
-            }
-        }
-        return entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    }
 
     // What the file manager shows on a folder and each of its children, in a fixed number of queries (see
     // AvailabilityPolicy.childStates): the availability, and a transfer under way, an error or a conflict at the item or
@@ -5937,20 +5119,8 @@ export class ProtonDriveSyncEngine {
         for (const name of localNames ?? []) {
             if (!(name in children) && !availability.has(name)) {
                 // Local-only item waiting to upload (syncing), or worse if cut short (#300); pending uploads seen by
-                // the watcher, VFS writes, or a sync pass also roll up to ancestor folders via transfersBelow (#53)
+                // the watcher or a sync pass also roll up to ancestor folders via transfersBelow (#53)
                 children[name] = this.localOnlyState(childRel(rel, name), ignorePatterns, transfers.get(name));
-            }
-        }
-        // Docs and Sheets are listed as placeholders, which no action applies to: no state, so the menu offers nothing
-        if (folder && folder.type === 'folder' && this.inBackingStore()) {
-            const taken = new Set(localNames ?? []);
-            for (const child of this.index.listChildren(rel)) {
-                if (!takesAway(latest.get(child.uid), child)) {
-                    taken.add(child.name);
-                }
-            }
-            for (const doc of this.shownPlaceholders(folder.uid, rel, taken, ignorePatterns)) {
-                children[placeholderName(doc)] = null;
             }
         }
         let below: Transfer = this.pendingUploads.has(rel) || this.hasActiveTransferAt(rel) ? 'syncing' : null;
@@ -6079,19 +5249,12 @@ export class ProtonDriveSyncEngine {
             dbRecord?.type === 'file' &&
             dbRecord.syncStatus === 'synced' &&
             !changedSinceRecord(st, dbRecord) &&
-            notWrittenSince(st, dbRecord) &&
-            !this.beingReplaced(relPath);
+            notWrittenSince(st, dbRecord);
         if (unchanged) {
             this.clearPendingUpload(relPath);
         } else {
             this.markPendingUpload(relPath);
         }
-    }
-
-    // The names in a folder of the local root (engine temp files left out), or null when it isn't a folder here, or is a
-    // symbolic link or under one
-    private localChildNames(rel: string): string[] | null {
-        return this.localChildren(rel)?.names ?? null;
     }
 
     // The same, with which of them are symbolic links
@@ -6135,8 +5298,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // The worst transfer at or below each child of a folder, by the child's name: uploads and downloads under way,
-    // pending local uploads (#53), opens of online-only files (syncing), errors and files cut short by the drive's disk
-    // guard (#300), and unresolved conflicts
+    // pending local uploads (#53), errors and files held as cut short (#300), and unresolved conflicts
     private transfersBelow(folderRel: string): Map<string, Transfer> {
         const prefix = folderRel === '' ? '' : `${folderRel}/`;
         const below = (column: string) => (folderRel === '' ? `${column} != ''` : `(${column} >= $lo AND ${column} < $hi)`);
@@ -6174,9 +5336,6 @@ export class ProtonDriveSyncEngine {
             const name = relPath.slice(prefix.length).split('/')[0]!;
             out.set(name, worseTransfer(out.get(name) ?? null, 'syncing'));
         };
-        for (const opening of this.hydrations.keys()) {
-            markSyncing(opening);
-        }
         for (const transfer of this.activeTransfers.values()) {
             markSyncing(transfer.relPath);
         }
@@ -6184,445 +5343,6 @@ export class ProtonDriveSyncEngine {
             markSyncing(pending);
         }
         return out;
-    }
-
-    // Downloads an online-only file into the backing store, for the virtual drive to open it (an app opened it). Calls for
-    // the same path while one runs get that one; a file already here resolves at once. Nothing waits for the download,
-    // and whatever happens to the item meanwhile wins (see hydrateFile). The user is told when the download takes over
-    // 2 s, and when it fails; once the file is here, GNOME's failed-thumbnail record of it goes, so its thumbnail shows.
-    // A rename, delete or cloud move of it meanwhile makes it reject with ENOENT. Rejects with a DriveOpError:
-    // `Hidden: <path>` (EACCES) for an item hidden or being hidden, `Not in Proton Drive: <path>` (ENOENT), `Not a file:
-    // <path>` (EIO), `Not enough room on this computer's disk` (ENOSPC) for a download that would leave the disk with
-    // less than the reserve (see roomToDownload), or the download's error (EIO); with `Invalid path: <path>` for a path
-    // that climbs out of My files.
-    hydrate(relPath: string, opts: { opener?: string } = {}): Promise<void> {
-        let rel: string;
-        try {
-            // An app the user blocked is refused first, quietly: it may be walking a whole folder
-            if (opts.opener !== undefined && this.stateDb.getSettings().blockedApps.includes(opts.opener)) {
-                throw new DriveOpError('EACCES', `Blocked: ${opts.opener}`);
-            }
-            this.refuseWhileHeld();
-            this.refuseWhileFilesGone();
-            rel = normalizeDrivePath(relPath);
-            this.refusePlaceholder(rel);
-        } catch (error: unknown) {
-            return Promise.reject(error);
-        }
-        const running = this.hydrations.get(rel);
-        if (running) {
-            return running;
-        }
-        const run = this.hydrateNow(rel, opts.opener).finally(() => {
-            this.hydrations.delete(rel);
-            this.stateEvents.touch(rel);
-        });
-        this.hydrations.set(rel, run);
-        this.stateEvents.touch(rel); // shown as syncing while it opens
-        return run;
-    }
-
-    // One app downloaded many files in the last minute: the user is told, and can block it from the notification. Without
-    // buttons (an old notify-send), the notification says where to block it instead.
-    private noticeMassDownload(app: string, count: number): void {
-        const enabled = this.stateDb.getSettings().notificationsEnabled;
-        if (!enabled) {
-            return;
-        }
-        const title = `${app} is downloading many files from Proton Drive`;
-        const body = `It has downloaded ${count} files in the last minute.`;
-        this.logger.info(`${title} (${count} in the last minute)`);
-        const ask = this.options.askWithActions ?? sendActionNotification;
-        void ask({ title, body, actions: [{ key: 'block', label: 'Block this app' }], enabled })
-            .then((choice) => {
-                if (choice === 'block') {
-                    this.blockApp(app);
-                } else if (choice === 'unsupported') {
-                    sendDesktopNotification({ title, body: `${body} You can block it in Proton Drive's Settings.`, enabled });
-                }
-            })
-            .catch(() => {});
-    }
-
-    // Adds an app to the blocklist (the user chose Block this app), unless it is there already or the list is full
-    private blockApp(app: string): void {
-        const current = this.stateDb.getSettings().blockedApps;
-        const next = current.includes(app) ? current : [...current, app];
-        if (problemWithBlockedApps(next) !== null) {
-            this.logger.warn(`Can't block ${app}: ${problemWithBlockedApps(next)}`);
-            return;
-        }
-        if (next !== current) {
-            this.stateDb.updateSettings({ blockedApps: next });
-            this.logger.info(`Blocked ${app} from downloading files from Proton Drive`);
-        }
-        sendDesktopNotification({
-            title: `${app} is blocked`,
-            body: "It can't download files from Proton Drive any more. Unblock it in Settings.",
-            enabled: this.stateDb.getSettings().notificationsEnabled,
-        });
-    }
-
-    private async hydrateNow(rel: string, opener: string | undefined): Promise<void> {
-        const name = path.posix.basename(rel);
-        // Counted from when the download itself starts: a refusal, or a slow look-up before it, says nothing
-        let slowNotice: ReturnType<typeof setTimeout> | undefined;
-        const downloadStarted = () => {
-            if (slowNotice === undefined) {
-                const count = this.downloadWatch.record(opener);
-                if (count !== null && opener !== undefined) {
-                    this.noticeMassDownload(opener, count);
-                }
-            }
-            slowNotice ??= setTimeout(() => {
-                sendDesktopNotification({
-                    title: `Downloading ${name}…`,
-                    body: 'It opens once it is on this computer.',
-                    urgency: 'low',
-                    enabled: this.stateDb.getSettings().notificationsEnabled,
-                });
-            }, this.slowDownloadNoticeMs);
-        };
-        try {
-            if (await this.observingLocal((since) => this.hydrateFile(rel, since, downloadStarted))) {
-                await this.forgetFailedThumbnailOf(rel);
-            }
-        } catch (error: unknown) {
-            const failure = error instanceof DriveOpError ? error : new DriveOpError('EIO', messageOf(error), { cause: error });
-            // A download that failed (not a refusal: hidden, not there, or not a file)
-            if (failure.code === 'EIO' && !failure.message.startsWith('Not a file:')) {
-                this.logger.warn(`Could not download ${rel} for an app to open it: ${failure.message}`);
-                const cause = failure.cause ?? error;
-                sendDesktopNotification({
-                    title: `Couldn't open ${name}`,
-                    body:
-                        cause instanceof ConnectionError || cause instanceof AbortError
-                            ? `${name} can't be downloaded while Proton Drive is unreachable. Try again once you are back online.`
-                            : `${name} could not be downloaded: ${failure.message}`,
-                    urgency: 'normal',
-                    enabled: this.stateDb.getSettings().notificationsEnabled,
-                });
-            }
-            throw failure;
-        } finally {
-            clearTimeout(slowNotice);
-        }
-    }
-
-    // The download runs outside availabilityRun, into a staging file at the root of the backing store (where a rename of
-    // a folder above the item can't take it), so nothing waits for it: renames, deletes, availability changes, other
-    // opens and local change handling all go on meanwhile. Only placing it takes a turn there, for a moment, and whatever
-    // happened meanwhile wins: a rename, delete or hide, a cloud move followed here, or a file written at the path (never
-    // replaced). The staging file goes whatever happens. A download that wouldn't leave the disk its reserve is refused
-    // before anything is asked of Proton Drive, by the size the index has, and again once the node is read if Proton
-    // Drive says it is bigger (see roomToDownload). Returns whether it placed the file (false when a local copy is there
-    // instead, which is what opens).
-    private async hydrateFile(rel: string, since: number, downloadStarted: () => void): Promise<boolean> {
-        const symlinkRel = this.symlinkIn(rel);
-        if (symlinkRel !== null) {
-            this.noteSkippedSymlink(symlinkRel);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${symlinkRel}`);
-        }
-        if (await this.existsLocally(rel)) {
-            return false;
-        }
-        const entry = this.hydratableEntry(rel);
-        if (!this.auth.isLoggedIn()) {
-            throw new DriveOpError('EIO', 'Sign in to Proton Drive to download it');
-        }
-        await this.roomToDownload(rel, entry.size);
-        try {
-            return await this.downloadForOpen(rel, entry, since, downloadStarted);
-        } finally {
-            this.hydrationSizes.delete(rel);
-        }
-    }
-
-    // Whether this computer's disk has room for a download for an open (#301): the store's disk, as read now, must keep
-    // the drive's reserve (LOCAL_RESERVE_BYTES, as the helper's guard does for writes, #295) once `size` bytes, and the
-    // whole of each other download for an open under way, are on it. If not, it is refused with ENOSPC (the app is told
-    // "No space left on device"), as a refusal for room the status tells of (see driveRefused), and logged, no more than
-    // once every ROOM_REFUSAL_LOGGED_EVERY_MS. If it has room, the download counts as `size` (hydrationSizes) until it
-    // ends, for the next check. Checked again with a bigger size (Proton Drive's, once the node is read), with the bytes
-    // it already counts as `counted`, the count goes up to it, or the download is refused. A size of 0 has nothing to
-    // make room for, as the guard never refuses what doesn't grow a file: it isn't checked (a file whose size the index
-    // doesn't have, which it says is 0, is checked once the node is read). A disk that can't be read refuses nothing, as
-    // before the check: that is logged, once until a reading works again. Nothing runs between the reading and the
-    // count, so two opens at once can't both squeeze into the room of one.
-    private async roomToDownload(rel: string, size: number, counted = 0): Promise<void> {
-        if (size === 0) {
-            this.hydrationSizes.set(rel, 0);
-            return;
-        }
-        let available: number | null;
-        try {
-            available = await this.diskFreeNow();
-            this.hydrateDiskUnreadLogged = false;
-        } catch (error: unknown) {
-            available = null;
-            if (!this.hydrateDiskUnreadLogged) {
-                this.hydrateDiskUnreadLogged = true;
-                this.logger.warn(`Couldn't read the free space of this computer's disk before downloading ${rel}: ${messageOf(error)}`);
-            }
-        }
-        let underWay = -counted;
-        for (const bytes of this.hydrationSizes.values()) {
-            underWay += bytes;
-        }
-        if (available !== null && available - (size + underWay) < LOCAL_RESERVE_BYTES) {
-            this.driveRefused(size, available);
-            this.logRoomRefusal(rel, size, available);
-            throw new DriveOpError('ENOSPC', "Not enough room on this computer's disk");
-        }
-        this.hydrationSizes.set(rel, size);
-    }
-
-    // The log's line for an open refused for room (see roomToDownload), unless one was written in the last
-    // ROOM_REFUSAL_LOGGED_EVERY_MS: the status says the disk is almost full, and this is where the user finds which
-    // file, and how much it asked for
-    private logRoomRefusal(rel: string, size: number, available: number): void {
-        const now = this.settleNow();
-        const last = this.roomRefusalLoggedAt;
-        if (last !== null && now >= last && now - last < ROOM_REFUSAL_LOGGED_EVERY_MS) {
-            return;
-        }
-        this.roomRefusalLoggedAt = now;
-        const reserve = `${LOCAL_RESERVE_BYTES / 1_000_000_000} GB`;
-        this.logger.info(
-            `Not enough room to download ${rel} for an app to open it: Proton Drive keeps ${reserve} free on this computer's disk (${size} bytes asked, ${available} available)`,
-        );
-    }
-
-    // hydrateFile's download, once there is room for it
-    private async downloadForOpen(rel: string, entry: RemoteIndexEntry, since: number, downloadStarted: () => void): Promise<boolean> {
-        let node: NodeEntity;
-        try {
-            node = await this.sdk.getNode(entry.uid);
-        } catch (error: unknown) {
-            if (error instanceof ValidationError) {
-                throw new DriveOpError('ENOENT', `Not in Proton Drive: ${rel}`, { cause: error });
-            }
-            throw new DriveOpError('EIO', messageOf(error), { cause: error });
-        }
-        if (node.trashTime) {
-            throw new DriveOpError('ENOENT', `Not in Proton Drive: ${rel}`);
-        }
-        if (node.type !== NodeType.File || isUnsupportedRemoteNode(node)) {
-            throw new DriveOpError('EIO', `Not a file: ${rel}`);
-        }
-        // Proton Drive's own size, which the index may not have had: a file whose size it doesn't claim (0 in the
-        // index), or a newer version, bigger. Without a claimed size, the stored size (encrypted, so never less) stands in.
-        const size = node.activeRevision?.claimedSize ?? node.activeRevision?.storageSize ?? 0;
-        const counted = this.hydrationSizes.get(rel) ?? 0;
-        if (size > counted) {
-            await this.roomToDownload(rel, size, counted);
-        }
-        const staging = this.localPath(`${HYDRATE_STAGING_PREFIX}${randomUUID()}`);
-        const transferId = `dl:${rel}`;
-        this.hydrateStaging.add(staging);
-        this.activeTransfers.set(transferId, {
-            id: transferId,
-            direction: 'download',
-            relPath: rel,
-            bytesTransferred: 0,
-            totalBytes: node.activeRevision?.claimedSize ?? 0,
-            startedAt: Date.now(),
-        });
-        try {
-            let downloaded: { sha1: string; size: number; mtimeMs: number };
-            try {
-                downloaded = await downloadRevisionToFile({
-                    sdk: this.sdk,
-                    logger: this.logger,
-                    remoteNode: node,
-                    filePath: staging,
-                    onStart: downloadStarted,
-                    onProgress: (bytes, total) => {
-                        const transfer = this.activeTransfers.get(transferId);
-                        if (transfer) {
-                            transfer.bytesTransferred = bytes;
-                            transfer.totalBytes = total;
-                        }
-                    },
-                });
-            } catch (error: unknown) {
-                this.stateDb.logActivity({ action: 'error', localRelPath: rel, details: `Download failed: ${messageOf(error)}` });
-                throw new DriveOpError('EIO', messageOf(error), { cause: error });
-            }
-            return await this.inAvailabilityRun(() => this.placeHydrated(rel, node, staging, downloaded, since));
-        } finally {
-            this.activeTransfers.delete(transferId);
-            await unlink(staging).catch(() => {});
-            this.hydrateStaging.delete(staging);
-        }
-    }
-
-    // The index entry of a file hydrate can download: `Hidden: <path>` (EACCES) for an item hidden or being hidden; `Not
-    // in Proton Drive: <path>` (ENOENT) for an ignored name, or one with no entry here, or an entry that a pending
-    // operation takes elsewhere (a second copy of that node would come down); `Not a file: <path>` (EIO) for a folder,
-    // provisional ones included, whose uid is never asked about.
-    private hydratableEntry(rel: string): RemoteIndexEntry {
-        if (this.policy.hiddenBy(rel) !== null) {
-            throw new DriveOpError('EACCES', `Hidden: ${rel}`);
-        }
-        const entry = matchesIgnorePatterns(rel, this.stateDb.getSettings().ignorePatterns) ? null : this.liveIndexEntry(rel);
-        if (!entry) {
-            throw new DriveOpError('ENOENT', `Not in Proton Drive: ${rel}`);
-        }
-        if (isProvisional(entry.uid) || entry.type !== 'file') {
-            throw new DriveOpError('EIO', `Not a file: ${rel}`);
-        }
-        return entry;
-    }
-
-    // Puts a downloaded file in place, in its turn on availabilityRun, if the path still leads to its node (see
-    // hydrateFile), making the folders above it that aren't on this computer. From the last look to the record nothing
-    // can run in between, and something put at the path meanwhile is never replaced.
-    private async placeHydrated(
-        rel: string,
-        node: NodeEntity,
-        staging: string,
-        downloaded: { sha1: string; mtimeMs: number },
-        since: number,
-    ): Promise<boolean> {
-        this.recoverLocalMove();
-        const stillThere = () => {
-            if (this.hydratableEntry(rel).uid !== node.uid) {
-                throw new DriveOpError('ENOENT', `Not in Proton Drive: ${rel}`);
-            }
-        };
-        if (this.localItemExists(rel)) {
-            return false;
-        }
-        stillThere();
-        const root = this.localRoot();
-        const symlinkRel = findSymlinkInPath(root, rel);
-        if (symlinkRel !== null) {
-            this.noteSkippedSymlink(symlinkRel);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${symlinkRel}`);
-        }
-        const target = localPathIn(root, rel);
-        const madeFrom = await this.firstMissingAncestor(rel);
-        for (let slash = rel.indexOf('/'); slash !== -1; slash = rel.indexOf('/', slash + 1)) {
-            this.watcher.suppressPath(rel.slice(0, slash));
-        }
-        this.watcher.suppressPath(rel);
-        let placed = false;
-        let size = 0;
-        try {
-            if (madeFrom !== null) {
-                await ensureNoSymlinkDir(root, parentOf(rel));
-            }
-            const readFrom = Date.now(); // before it is placed (see placedReadAt)
-            // Its time set, and looked at, before it is placed: set after, a write between the placing and the setting
-            // (by the app that opened it) would get the cloud's time and pass for the download (#199)
-            const mtime = new Date(downloaded.mtimeMs);
-            try {
-                utimesSync(staging, mtime, mtime);
-            } catch {
-                // Keeps the time it was written at
-            }
-            const placing = lstatSync(staging);
-            if (!this.localItemExists(rel)) {
-                stillThere();
-                if (findSymlinkInPath(root, rel) !== null) {
-                    throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${rel}`);
-                }
-                placed = moveWithoutReplacing(staging, target);
-            }
-            if (placed) {
-                const st = lstatSync(target);
-                size = placing.size;
-                this.recordSynced(
-                    {
-                        localRelPath: rel,
-                        nodeUid: node.uid,
-                        parentNodeUid: node.parentUid ?? null,
-                        type: 'file',
-                        localSha1: downloaded.sha1,
-                        remoteSha1: node.activeRevision?.claimedDigests?.sha1 ?? null, // as the cloud claims it
-                        localMtimeMs: placing.mtimeMs,
-                        remoteMtimeMs: (node.activeRevision?.claimedModificationTime ?? node.modificationTime).getTime(),
-                        size: placing.size,
-                        syncStatus: 'synced',
-                        lastError: null,
-                        // Written meanwhile: not what was downloaded, so looked at again
-                        contentReadAt: isSameFileAs(st, placing) ? placedReadAt(st.ctimeMs, readFrom) : null,
-                    },
-                    since,
-                );
-            }
-        } catch (error: unknown) {
-            if (!placed && madeFrom !== null) {
-                await this.removeEmptyFolders(parentOf(rel), madeFrom);
-            }
-            throw error instanceof DriveOpError ? error : new DriveOpError('EIO', messageOf(error), { cause: error });
-        }
-        if (!placed) {
-            if (madeFrom !== null) {
-                await this.removeEmptyFolders(parentOf(rel), madeFrom);
-            }
-            // Something was put there meanwhile, and it is what opens; or the move left the file where it was
-            if (this.localItemExists(rel)) {
-                return false;
-            }
-            throw new DriveOpError('EIO', `${rel} could not be put in place`);
-        }
-        this.stateDb.logActivity({
-            action: 'download',
-            localRelPath: rel,
-            details: `Downloaded from Proton Drive (${formatBytes(size)})`,
-            bytesTransferred: size,
-        });
-        return true;
-    }
-
-    // Staging files of hydrates that a crash or a kill interrupted (see hydrateFile), at the root of the backing store
-    private async sweepHydrateStaging(): Promise<void> {
-        const root = this.localRoot();
-        for (const name of await readdir(root).catch(() => [] as string[])) {
-            if (!name.startsWith(HYDRATE_STAGING_PREFIX)) {
-                continue;
-            }
-            const fullPath = localPathIn(root, name);
-            if (!this.hydrateStaging.has(fullPath)) {
-                await unlink(fullPath).catch(() => {});
-            }
-        }
-    }
-
-    // The topmost folder above relPath missing on this computer, or null when they are all here
-    private async firstMissingAncestor(relPath: string): Promise<string | null> {
-        for (let slash = relPath.indexOf('/'); slash !== -1; slash = relPath.indexOf('/', slash + 1)) {
-            const folder = relPath.slice(0, slash);
-            if (!(await this.existsLocally(folder))) {
-                return folder;
-            }
-        }
-        return null;
-    }
-
-    // Removes the folders from `from` up to `upTo` (both included) while they are empty
-    private async removeEmptyFolders(from: string, upTo: string): Promise<void> {
-        for (let folder = from; isWithin(folder, upTo); folder = parentOf(folder)) {
-            try {
-                await rmdir(this.localPath(folder));
-            } catch {
-                return; // Not empty (something was put there meanwhile), or gone already
-            }
-            if (folder === upTo) {
-                return;
-            }
-        }
-    }
-
-    private async forgetFailedThumbnailOf(rel: string): Promise<void> {
-        try {
-            const mountFullPath = localPathIn(this.stateDb.getSettings().syncDir, rel);
-            await (this.options.forgetFailedThumbnail ?? forgetFailedThumbnail)(mountFullPath);
-        } catch (error: unknown) {
-            this.logger.warn(`Could not clear the failed thumbnail of ${rel}: ${error}`);
-        }
     }
 
     // Sends the journalled renames, moves and deletes to Proton Drive, in the order they were made (spec §5.2). A network
@@ -6659,7 +5379,7 @@ export class ProtonDriveSyncEngine {
                     await this.replayPending();
                 } while (this.replayAgain);
             } catch (error: unknown) {
-                this.logger.warn(`Could not send changes made through the drive to Proton Drive; trying again later: ${error}`);
+                this.logger.warn(`Could not send renames and moves made here to Proton Drive; trying again later: ${error}`);
             } finally {
                 this.replayRun = null;
             }
@@ -6703,351 +5423,6 @@ export class ProtonDriveSyncEngine {
                 runsLeft = 0;
             }
         }
-    }
-
-    private async renameLocally(fromRel: string, toRel: string, noReplace: boolean): Promise<void> {
-        this.recoverLocalMove();
-        for (const p of [fromRel, toRel]) {
-            if (this.policy.hiddenBy(p)?.hide === 'hidden') {
-                throw new DriveOpError('EACCES', `Hidden: ${p}`);
-            }
-        }
-        const root = this.localRoot();
-        const fromAncestorLink = findSymlinkInPath(root, parentOf(fromRel));
-        if (fromAncestorLink !== null) {
-            this.noteSkippedSymlink(fromAncestorLink);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${fromAncestorLink}`);
-        }
-        const toLink = findSymlinkInPath(root, toRel);
-        if (toLink !== null) {
-            this.noteSkippedSymlink(toLink);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${toLink}`);
-        }
-        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
-        const ignoredFrom = matchesIgnorePatterns(fromRel, ignorePatterns);
-        const ignoredTo = matchesIgnorePatterns(toRel, ignorePatterns);
-        const source = lstatSync(localPathIn(root, fromRel), { throwIfNoEntry: false });
-        // An ignored item is never in Proton Drive, whatever the cloud holds at its path; and an entry that a pending
-        // operation takes elsewhere isn't what is at its path here
-        const sourceEntry = ignoredFrom ? null : this.liveIndexEntry(fromRel);
-        if (source?.isSymbolicLink() && !sourceEntry) {
-            this.noteSkippedSymlink(fromRel);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${fromRel}`);
-        }
-        if (!source && !sourceEntry) {
-            throw new DriveOpError('ENOENT', `Not found: ${fromRel}`);
-        }
-        // A file being edited through the drive with no record yet is an edit of its baseline's node: the index may hold
-        // another node at its path since (another device's), which isn't the one this file stands for
-        // A local file in an unresolved collision stands for no node: the cloud file at its path is another device's,
-        // which stays where it is (#29)
-        const sourceCollides = !ignoredFrom && source?.isFile() === true && (await this.collidingLocalFile(fromRel, sourceEntry)) !== null;
-        // A local item of the other kind than the cloud item at its path (see otherKindAt) stands for no node of that
-        // item, whatever its record or edit baseline says: only it moves, as a new item, and the cloud item stays where it
-        // is, listed again there once the local one has gone (#453, as a delete, #447). A record of another node is
-        // still what it was synced as.
-        const sourceOtherKind = otherKindAt(source, sourceEntry);
-        const sourceOwnUid =
-            this.stateDb.getItemByPath(fromRel)?.nodeUid ??
-            this.stateDb.getEditBaseline(fromRel)?.nodeUid ??
-            nodeUidOf(sourceOtherKind ? null : sourceEntry);
-        const sourceDisowned = sourceOtherKind !== null && sourceOwnUid !== null && this.isAtOrIn(sourceOwnUid, sourceOtherKind);
-        // A recorded (or baselined) node another device has moved away from fromRel is not the item here (#461, as a
-        // delete, #454): neither trashed on a replace nor renamed back. Only the local item moves, as a new item.
-        const sourceMovedAway = sourceOwnUid !== null && this.movedAwayFrom(sourceOwnUid, fromRel);
-        const sourceUid = ignoredFrom || sourceCollides || sourceDisowned || sourceMovedAway ? null : sourceOwnUid;
-        // A local item of the other kind with no cloud node of its own (unrecorded, disowned, colliding or moved away):
-        // no record, edit baseline, cut-short nodeUid or queued move under fromRel follows it (#453, #463)
-        const sourceOtherUnowned = sourceOtherKind !== null && sourceUid === null;
-        // A local file over a cloud folder can never have real children under fromRel/, even if recorded as another file
-        // node: any stale record, baseline, cut-short hold or queued move strictly under fromRel/ stays behind (#463)
-        const sourceOverCloudFolder = sourceOtherKind?.type === 'folder';
-        // But a local folder of the other kind with no node of its own can hold what this computer moved or renamed into
-        // it, still queued (see ownQueuedUnder). That is no stale record: it goes on with the folder to toRel, with its
-        // records, queued operations, edit baselines and cut-short holds, as before #485. Dropped, the move was given up
-        // and the item came back at its old place, with a copy of it uploading at the new one (#490). Only what is stale
-        // stays behind. A local file over a cloud folder holds nothing, and into an ignored name nothing follows.
-        const ownQueued =
-            sourceOtherKind !== null && sourceUid === null && !ignoredTo && source?.isDirectory() === true
-                ? this.ownQueuedUnder(fromRel, sourceOtherKind.uid).map((from) => ({ from, to: toRel + from.slice(fromRel.length) }))
-                : [];
-        const target = lstatSync(localPathIn(root, toRel), { throwIfNoEntry: false });
-        const targetRecord = this.stateDb.getItemByPath(toRel);
-        const targetEntry = ignoredTo ? null : this.liveIndexEntry(toRel);
-        // Nor is a local item that is replaced the cloud item of the other kind at its path (only a file replaces: a file
-        // here where Proton Drive has a folder). What replaces it takes none of that item's identity, and is a new item,
-        // as over a file only here (#453). A record of another node is still the replaced file's.
-        const targetOtherKind = otherKindAt(target, targetEntry);
-        const targetOwnUid = targetRecord?.nodeUid ?? nodeUidOf(targetOtherKind ? null : targetEntry);
-        const targetDisowned = targetOtherKind !== null && targetOwnUid !== null && this.isAtOrIn(targetOwnUid, targetOtherKind);
-        const parentRel = parentOf(toRel);
-        const parent = parentRel === '' ? null : lstatSync(localPathIn(root, parentRel), { throwIfNoEntry: false });
-        if (parentRel !== '' && (parent ? !parent.isDirectory() : this.liveIndexEntry(parentRel)?.type !== 'folder')) {
-            throw new DriveOpError('ENOENT', `Not found: ${parentRel}`);
-        }
-        const replacing = Boolean(target || targetRecord || targetEntry);
-        if (replacing && noReplace) {
-            throw new DriveOpError('EEXIST', `Already exists: ${toRel}`);
-        }
-        // Nor does a target in an unresolved collision: what replaces it stays unrecorded, for the conflict handling to
-        // decide, rather than turning into a new revision of the other device's file (#29). Only something with no node
-        // of its own replaces it, as an editor's save does: one with a node would be moved onto that file's name.
-        const targetCollides = replacing && !ignoredTo && target?.isFile() === true && (await this.collidingLocalFile(toRel, targetEntry)) !== null;
-        if (targetCollides && sourceUid !== null) {
-            throw new DriveOpError('EEXIST', `Already exists: ${toRel}`);
-        }
-        const targetUid = !replacing || ignoredTo || targetCollides || targetDisowned ? null : targetOwnUid;
-        if (replacing) {
-            // Only a file on this computer replaces, and only a file
-            const targetIsFile = target ? target.isFile() : (targetRecord?.type ?? targetEntry?.type) === 'file';
-            if (!source && sourceEntry?.type === 'file' && targetIsFile) {
-                // Online-only, it has no local copy to put in the target's place: mv copies it instead (downloading it)
-                throw new DriveOpError('EXDEV', `Can't replace ${toRel} with ${fromRel}, which isn't on this computer`);
-            }
-            if (!source?.isFile() || !targetIsFile) {
-                throw new DriveOpError('EEXIST', `Already exists: ${toRel}`);
-            }
-        }
-        if (source && parentRel !== '' && !parent) {
-            // Into a folder only Proton Drive has (online-only): made here to hold the local copy; the next sync records it
-            for (let slash = toRel.indexOf('/'); slash !== -1; slash = toRel.indexOf('/', slash + 1)) {
-                this.watcher.suppressPath(toRel.slice(0, slash));
-            }
-            await ensureNoSymlinkDir(root, parentRel);
-        }
-        // The user's replace of a file with an identity in Proton Drive keeps that identity: the replacing file's own node
-        // goes to the trash. Otherwise the item itself moves to toRel.
-        const keepsTarget = replacing && targetUid !== null;
-        // A folder with no node of its own (made here) can still hold items Proton Drive has: they move with it there
-        const pendingUids = new Set(this.journal.pending().map((op) => op.nodeUid));
-        const carried =
-            sourceUid === null && !keepsTarget && !ignoredFrom && !ignoredTo && !sourceOtherKind && !sourceMovedAway && source?.isDirectory()
-                ? this.topmostRecordedUnder(fromRel).filter(
-                      (item) => item.localRelPath !== fromRel && !pendingUids.has(item.nodeUid) && !this.movedAwayFrom(item.nodeUid, item.localRelPath),
-                  )
-                : [];
-        this.watcher.suppressPath(fromRel);
-        if (
-            ownQueued.length > 0 ||
-            (!keepsTarget &&
-                !sourceCollides &&
-                !sourceOtherUnowned &&
-                !sourceMovedAway &&
-                (sourceUid !== null || this.stateDb.getItemsUnder(fromRel).some((i) => !this.movedAwayFrom(i.nodeUid, i.localRelPath))))
-        ) {
-            this.watcher.suppressPath(toRel); // Its records go with it: reported as something new, it would upload again
-        }
-        // Not toRel when the target is kept: its new content is reported, and uploads as a new revision
-        const kept = this.keptForPendingOps();
-        const movedCutShorts = new Set(
-            this.stateDb
-                .listCutShort()
-                .filter((hold) => isSameOrUnder(hold.relPath, fromRel) && hold.nodeUid !== null && this.movedAwayFrom(hold.nodeUid, hold.relPath))
-                .map((hold) => toRel + hold.relPath.slice(fromRel.length)),
-        );
-        const droppedBaselines = this.stateDb
-            .listEditBaselines()
-            .filter(
-                (baseline) =>
-                    isSameOrUnder(baseline.relPath, fromRel) &&
-                    ((sourceOverCloudFolder && baseline.relPath !== fromRel) || this.movedAwayFrom(baseline.nodeUid, baseline.relPath)),
-            )
-            .map((baseline) => baseline.relPath);
-        await this.whileRemoving(
-            async (records) => {
-                const snapshot = this.snapshotLocalStep([fromRel, toRel], sourceUid === null ? [] : [sourceUid]);
-                // Records, journal and index first, in one transaction with a note of the move, then the item itself, with
-                // nothing able to run in between; a crash between the two is finished on the next start (recoverLocalMove)
-                this.stateDb.connection.transaction(() => {
-                    if (keepsTarget) {
-                        // The replaced file keeps its identity, marked as changed here, so the next look uploads its new
-                        // content as a new revision of it. A target being edited through the drive with no record yet
-                        // keeps its edit baseline instead: what the drive showed decides, not the index, which may
-                        // have moved on to another device's change since, or to another node altogether (which the
-                        // baseline then doesn't match: the conflict handling)
-                        const edit = targetRecord ? null : this.stateDb.getEditBaseline(toRel);
-                        this.stateDb.removeItemByPath(fromRel);
-                        if (!edit) {
-                            const base =
-                                targetRecord?.nodeUid === targetUid ? targetRecord : recordFromIndexEntry(targetEntry!, toRel);
-                            this.stateDb.upsertItem({
-                                ...base,
-                                localSha1: null,
-                                localMtimeMs: 0,
-                                syncStatus: 'synced',
-                                lastError: null,
-                                updatedAt: undefined,
-                                contentReadAt: null, // what is here now was never read (#109)
-                            });
-                        }
-                        if (sourceUid !== null && sourceUid !== targetUid) {
-                            this.journal.enqueue(
-                                { kind: 'trash', nodeUid: sourceUid, path: fromRel },
-                                this.cloudPathInPending(sourceUid, fromRel) ?? undefined,
-                            );
-                        }
-                    } else {
-                        this.stateDb.removeItemByPath(toRel); // Only something that exists only here (or nothing) is there
-                        if (sourceCollides) {
-                            // Its record (one of a conflict) stands for the cloud file, which stays: the local file goes
-                            // on as a new one, and the conflict is over, both kept
-                            this.stateDb.removeItemByPath(fromRel);
-                            for (const conflict of this.unresolvedConflictsAt(fromRel)) {
-                                this.stateDb.markConflictResolved(conflict.id, 'keep-both');
-                            }
-                        } else if (sourceOtherUnowned || sourceMovedAway) {
-                            // Local item of the other kind with no cloud node of its own (#453, #463), or whose
-                            // recorded node moved away (#461): drop any records at or under fromRel so stale records
-                            // never follow it to toRel. What this computer queued into it goes on, with the records
-                            // under it that have their item here (#490)
-                            for (const own of ownQueued) {
-                                for (const item of this.stateDb.getItemsUnder(own.from)) {
-                                    if (!this.hasItsLocalItem(item) || this.movedAwayFrom(item.nodeUid, item.localRelPath)) {
-                                        this.stateDb.removeItemByPath(item.localRelPath);
-                                    }
-                                }
-                                this.stateDb.renameItemPath(own.from, own.to);
-                            }
-                            this.stateDb.removeItemByPath(fromRel);
-                        } else if (ignoredTo || !source) {
-                            // Into an ignored name nothing follows it; and records with no local copy would read as deletes
-                            this.stateDb.removeItemByPath(fromRel);
-                        } else {
-                            for (const item of this.stateDb.getItemsUnder(fromRel)) {
-                                if (
-                                    (sourceOverCloudFolder && item.localRelPath !== fromRel) ||
-                                    this.movedAwayFrom(item.nodeUid, item.localRelPath)
-                                ) {
-                                    this.stateDb.removeItemByPath(item.localRelPath);
-                                }
-                            }
-                            this.stateDb.renameItemPath(fromRel, toRel, this.cloudParentOf(toRel));
-                        }
-                        if (!sourceOtherUnowned && !sourceOverCloudFolder) {
-                            this.journal.retarget(fromRel, toRel);
-                        } else if (sourceUid !== null) {
-                            // Local file over a cloud folder recorded as another node: only a pending move of that node
-                            // itself at fromRel follows to toRel, never queued moves aimed under fromRel/ (#463)
-                            for (const op of this.journal.pending()) {
-                                if (op.kind !== 'trash' && op.nodeUid === sourceUid && op.toPath === fromRel) {
-                                    this.journal.setTarget(op.id, toRel);
-                                }
-                            }
-                        } else {
-                            // Local folder of the other kind with no node of its own: only what this computer queued into
-                            // it follows, as its records do (#490)
-                            for (const own of ownQueued) {
-                                this.journal.retarget(own.from, own.to);
-                            }
-                        }
-                        if (!ignoredTo) {
-                            if (sourceUid !== null) {
-                                this.journal.enqueue(
-                                    {
-                                        kind: parentOf(fromRel) === parentRel ? 'rename' : 'move',
-                                        nodeUid: sourceUid,
-                                        toPath: toRel,
-                                        fromPath: fromRel,
-                                    },
-                                    this.cloudPathInPending(sourceUid, fromRel) ?? undefined,
-                                );
-                            }
-                            for (const item of carried) {
-                                this.journal.enqueue(
-                                    {
-                                        kind: 'move',
-                                        nodeUid: item.nodeUid,
-                                        toPath: toRel + item.localRelPath.slice(fromRel.length),
-                                        fromPath: item.localRelPath,
-                                    },
-                                    this.cloudPathInPending(item.nodeUid, item.localRelPath) ?? undefined,
-                                );
-                            }
-                        }
-                    }
-                    // A hold of a file cut short goes with it (#300), with its record, before it moves: never left behind
-                    // for the file to upload from its new path. One at what it replaces goes: that content is gone. A
-                    // file that now stands for the replaced one's node is an edit of it; a colliding, disowned or
-                    // moved-away one, of none. One in what this computer queued into a local folder of the other kind
-                    // is still an edit of its node (#490)
-                    this.stateDb.moveCutShort(fromRel, toRel);
-                    for (const hold of this.stateDb.listCutShort()) {
-                        if (!isSameOrUnder(hold.relPath, toRel)) {
-                            continue;
-                        }
-                        const inOwnQueued = ownQueued.some((own) => isSameOrUnder(hold.relPath, own.to));
-                        if (sourceOverCloudFolder && hold.relPath !== toRel) {
-                            this.stateDb.dropCutShort(hold.relPath);
-                        } else if (keepsTarget && hold.relPath === toRel) {
-                            this.stateDb.holdCutShort({ ...hold, nodeUid: targetUid });
-                        } else if (
-                            (!inOwnQueued && (sourceCollides || sourceOtherUnowned || sourceMovedAway)) ||
-                            movedCutShorts.has(hold.relPath)
-                        ) {
-                            this.stateDb.holdCutShort({ ...hold, nodeUid: null });
-                        }
-                    }
-                    if (source) {
-                        this.stateDb.setMeta(LOCAL_MOVE_IN_PROGRESS, this.moveIntent(fromRel, toRel, replacing));
-                    }
-                })();
-                if (source) {
-                    this.moveLocalOrUndo(fromRel, toRel, replacing, snapshot, () => records.dropSubtree(fromRel));
-                }
-                // Work still under way anywhere in the old subtree (an upload, say) must not record its old path once
-                // done; a node it makes follows the item (see adoptStrayNode). Noted as soon as the item has moved, so that
-                // the rename is seen by such work even if a step after this fails (#145)
-                records.dropSubtree(fromRel);
-                // An edit baseline follows its file, unless the file now stands for the target (its record) or leaves
-                // what is synced
-                // A colliding file goes on as a new one: what it was an edit of stays where it is (#65). A colliding target
-                // keeps its own baseline, if any: what replaces it is judged by it, as an edit of what the drive showed
-                if (keepsTarget || ignoredTo || sourceCollides || sourceOtherUnowned || sourceMovedAway || targetCollides) {
-                    // But what this computer queued into a local folder of the other kind keeps its own, as its records
-                    // do (#490)
-                    for (const own of ownQueued) {
-                        for (const relPath of droppedBaselines.filter((p) => isSameOrUnder(p, own.from))) {
-                            this.stateDb.dropEditBaselines(relPath);
-                        }
-                        this.stateDb.moveEditBaselines(own.from, own.to);
-                    }
-                    this.stateDb.dropEditBaselines(fromRel);
-                } else {
-                    for (const relPath of droppedBaselines) {
-                        this.stateDb.dropEditBaselines(relPath);
-                    }
-                    this.stateDb.moveEditBaselines(fromRel, toRel);
-                }
-                this.moveWritingMarks(fromRel, toRel);
-                if (ignoredTo) {
-                    this.clearPendingUploadsWithin(fromRel);
-                } else {
-                    this.movePendingUploads(fromRel, toRel);
-                }
-                // What was settling at the old path went with what the rename took away: a file made there next (a
-                // save through a temp file of a fixed name) starts afresh, never in the run of the one before (#64)
-                for (const rel of [...this.settlingFiles.keys()]) {
-                    if (isSameOrUnder(rel, fromRel)) {
-                        this.forgetSettling(rel);
-                    }
-                }
-            },
-            { from: fromRel, to: keepsTarget ? null : toRel },
-        );
-        // Once the item is where it goes, so a folder made here is found holding it
-        this.applyPendingOpsToIndex(kept);
-        const renamed = keepsTarget ? `Replaced on this computer by ${fromRel}` : `Renamed on this computer: ${fromRel} → ${toRel}`;
-        this.stateDb.logActivity({
-            action: 'sync',
-            localRelPath: toRel,
-            details: sourceOtherKind ? `${renamed}; the ${sourceOtherKind.type} Proton Drive has at ${fromRel} stays` : renamed,
-        });
-    }
-
-    // Whether a move or rename made in the sync folder itself is followed in Proton Drive as one (see adoptLocalMove). In
-    // the virtual layout the drive says what is renamed (renameItem), and the backing store isn't the user's to change.
-    private followsLocalMoves(): boolean {
-        return !this.inBackingStore();
     }
 
     // The identity (see localIdentityOf) of the item at a path, when it is of the kind given; null otherwise, or when it
@@ -7117,7 +5492,7 @@ export class ProtonDriveSyncEngine {
     // The unrecorded item at relPath (reported by the watcher, or found by a pass) is a recorded one the user moved or
     // renamed here within the sync folder: followed as a move (see adoptLocalMove). Says whether it was.
     private async followLocalMoveTo(relPath: string, st: Stats): Promise<boolean> {
-        if (!this.followsLocalMoves() || (!st.isFile() && !st.isDirectory()) || this.stateDb.getItemByPath(relPath) !== null) {
+        if ((!st.isFile() && !st.isDirectory()) || this.stateDb.getItemByPath(relPath) !== null) {
             return false;
         }
         const move = this.localMoveTo(relPath, st);
@@ -7130,9 +5505,6 @@ export class ProtonDriveSyncEngine {
     // followed too, so that its trash doesn't take them along; it is still gone (false). `found` is a look already taken
     // after it was seen gone (see unrecordedByIdentity).
     private async followLocalMoveFrom(relPath: string, found?: Map<string, string[]>): Promise<boolean> {
-        if (!this.followsLocalMoves()) {
-            return false;
-        }
         // It and every recorded folder above it that is gone too, topmost first
         const chain: string[] = [];
         for (let p = relPath; p !== '' && this.stateDb.getItemByPath(p) !== null && this.nothingAt(p); p = parentOf(p)) {
@@ -7275,7 +5647,7 @@ export class ProtonDriveSyncEngine {
 
     // The recorded item at fromRel is now at toRel, moved there by the user within the sync folder (it has the identity
     // its record was last seen with, and nothing is left at fromRel): it is moved or renamed in Proton Drive as it is when
-    // renamed through the drive (see renameLocally), with its records, so nothing in it is trashed, uploaded again, or
+    // renamed in Proton Drive, with its records, so nothing in it is trashed, uploaded again, or
     // downloaded again on other devices, which follow the move. What Proton Drive has in a moved folder that isn't here
     // (online-only or hidden items) moves along with it there. Checked and done with nothing able to run in between.
     // Nothing is done, and it says so, when the move can't be followed safely: the item is then taken for a delete and a
@@ -7286,7 +5658,6 @@ export class ProtonDriveSyncEngine {
         if (
             this.holding() ||
             this.stateDb.getSettings().paused ||
-            !this.followsLocalMoves() ||
             isSameOrUnder(toRel, fromRel) ||
             isSameOrUnder(fromRel, toRel)
         ) {
@@ -7335,7 +5706,6 @@ export class ProtonDriveSyncEngine {
                 // follows the item (see adoptStrayNode)
                 records.dropSubtree(fromRel);
                 this.movePendingUploads(fromRel, toRel);
-                this.moveWritingMarks(fromRel, toRel);
                 for (const rel of [...this.settlingFiles.keys()]) {
                     if (isSameOrUnder(rel, fromRel)) {
                         this.forgetSettling(rel);
@@ -7389,410 +5759,6 @@ export class ProtonDriveSyncEngine {
         }
     }
 
-    // Whether a node is the cloud item at entry's path, or anything in it, as the index has them
-    private isAtOrIn(uid: string, entry: RemoteIndexEntry): boolean {
-        const node = this.index.getByUid(uid);
-        return node !== null && isSameOrUnder(node.relPath, entry.relPath);
-    }
-
-    // What this computer itself put into a local folder of the other kind with no node of its own, its rename or move
-    // still queued (#490): the topmost records strictly under folderRel whose node's latest pending rename or move puts it
-    // right there, with its item here, of the kind recorded. That is the user's own work, not a stale record (#463): it
-    // goes on with the folder when it is renamed, as before #485. The cloud item at folderRel (cloudUid) never does.
-    private ownQueuedUnder(folderRel: string, cloudUid: string): string[] {
-        const latest = new Map(this.latestOpPerNode().map((op) => [op.nodeUid, op]));
-        const roots: string[] = [];
-        // In path order, so a folder comes before what is in it
-        for (const item of this.stateDb.getItemsUnder(folderRel)) {
-            if (item.localRelPath === folderRel || roots.some((root) => isSameOrUnder(item.localRelPath, root))) {
-                continue;
-            }
-            const op = latest.get(item.nodeUid);
-            if (op && op.kind !== 'trash' && op.toPath === item.localRelPath && item.nodeUid !== cloudUid && this.hasItsLocalItem(item)) {
-                roots.push(item.localRelPath);
-            }
-        }
-        return roots;
-    }
-
-    // Whether a record's item is here, of the kind recorded. Any failure to look (ENOTDIR, EACCES, …) counts as not, as
-    // does a path that could lead outside the local root (#536).
-    private hasItsLocalItem(item: SyncedItemRecord): boolean {
-        try {
-            const local = lstatSync(this.localPath(item.localRelPath), { throwIfNoEntry: false });
-            return item.type === 'folder' ? local?.isDirectory() === true : local?.isFile() === true;
-        } catch {
-            return false;
-        }
-    }
-
-    // A drive rename of a file open for writing through the drive, or of a folder holding some (#64): each keeps its mark
-    // under its new path, which its close names. A mark at what it replaced goes: that file is gone, and its writers'
-    // close is never said.
-    private moveWritingMarks(fromRel: string, toRel: string): void {
-        const moved: Array<[string, { replacing: boolean; at: number }]> = [];
-        for (const [rel, mark] of this.writingMarks) {
-            if (isSameOrUnder(rel, toRel)) {
-                this.writingMarks.delete(rel);
-            } else if (isSameOrUnder(rel, fromRel)) {
-                this.writingMarks.delete(rel);
-                moved.push([toRel + rel.slice(fromRel.length), mark]);
-            }
-        }
-        for (const [rel, mark] of moved) {
-            this.writingMarks.set(rel, mark);
-        }
-    }
-
-    // Resolves to null once done, or, for an rmdir, to the uid of the cloud folder it has to have a fresh listing of
-    // before it goes on (nothing has changed then): see deleteItem.
-    private async deleteLocally(
-        relPath: string,
-        onlyIfEmpty: boolean,
-        trash: boolean,
-        listing: RmdirListing | null = null,
-    ): Promise<string | null> {
-        this.recoverLocalMove();
-        if (this.policy.hiddenBy(relPath)?.hide === 'hidden') {
-            throw new DriveOpError('EACCES', `Hidden: ${relPath}`);
-        }
-        const root = this.localRoot();
-        const ancestorLink = findSymlinkInPath(root, parentOf(relPath));
-        if (ancestorLink !== null) {
-            this.noteSkippedSymlink(ancestorLink);
-            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${ancestorLink}`);
-        }
-        const fullPath = localPathIn(root, relPath);
-        const ignored = matchesIgnorePatterns(relPath, this.stateDb.getSettings().ignorePatterns);
-        const local = lstatSync(fullPath, { throwIfNoEntry: false });
-        const entry = ignored ? null : this.liveIndexEntry(relPath);
-        if (!local && !entry) {
-            throw new DriveOpError('ENOENT', `Not found: ${relPath}`);
-        }
-        // Only a file or a folder here counts: the drive doesn't show anything else of its backing store (a symlink, say),
-        // and shows the cloud item at that name instead, which is then what the user deletes. The folder checks below
-        // go by the item the drive shows, not by what lstat finds, or a link over a cloud folder is refused as "not a
-        // folder" (#456). The link is never followed.
-        const shown = local && (local.isFile() || local.isDirectory()) ? local : null;
-        // An unlink (neither flag) is what the drive sends for a file, and for a folder it is refused as unlink(2) does,
-        // before any trash is journalled or anything is removed here (#432). rmdir and Move to Trash take folders.
-        if (!onlyIfEmpty && !trash && (shown ? shown.isDirectory() : entry?.type === 'folder')) {
-            throw new DriveOpError('EISDIR', `Is a folder: ${relPath}`);
-        }
-        // A local item of the other kind than the cloud item at its path (see otherKindAt): the drive shows the local
-        // one, and only it goes. The cloud item stays, in Proton Drive and in the index, with everything in it, and is
-        // listed again once the local one is gone (#447). When unsure, keep both.
-        const otherKind = otherKindAt(local, entry);
-        const ownEntry = otherKind ? null : entry;
-        // Another cloud node sits at relPath when this computer's local record (or edit baseline) names a different
-        // node (#462): that other device's node and its subtree are neither trashed nor dropped from the index.
-        const otherNode =
-            ownEntry !== null && !isProvisional(ownEntry.uid) && this.ownNodeAt(relPath, ownEntry) !== ownEntry.uid ? ownEntry : null;
-        if (onlyIfEmpty) {
-            if (shown ? !shown.isDirectory() : entry?.type !== 'folder') {
-                throw new DriveOpError('EIO', `Not a folder: ${relPath}`);
-            }
-            if (await this.holdsAnything(relPath, Boolean(shown), entry)) {
-                throw new DriveOpError('ENOTEMPTY', `Not empty: ${relPath}`);
-            }
-            // What this computer knows of the cloud folder can be behind (#435): Docs and Sheets not recorded yet, an item
-            // added since the last listing. The folder goes to the Proton Drive trash with whatever it holds there, so
-            // it goes only once a listing of it, asked for after this turn's look, finds nothing more.
-            const cloudFolder = ignored ? null : this.cloudFolderOfRmdir(relPath, ownEntry);
-            if (cloudFolder !== null) {
-                if (!listing || listing.uid !== cloudFolder) {
-                    return cloudFolder;
-                }
-                if (this.listingHoldsAnything(relPath, listing)) {
-                    this.recordRmdirListing(relPath, listing);
-                    throw new DriveOpError('ENOTEMPTY', `Not empty: ${relPath}`);
-                }
-            }
-        }
-        // A local file in an unresolved collision is what the drive shows there (#29): only it goes, and the other file
-        // Proton Drive has at that name stays (with the folders it is in), listed again once the local one is gone.
-        // Everything else in a folder being deleted goes to the Proton Drive trash, item by item.
-        const collisions = ignored || onlyIfEmpty ? [] : await this.collisionsAt(relPath, entry, local);
-        const collision = collisions.length > 0;
-        const toTrash =
-            ignored || (collision && otherNode)
-                ? new Map<string, string>()
-                : collision
-                  ? this.trashTargetsKeeping(relPath, collisions)
-                  : this.trashTargets(relPath, otherNode ? null : ownEntry);
-        const keptCloud = otherKind ?? otherNode;
-        for (const kept of keptCloud ? this.index.listSubtree(keptCloud.relPath) : []) {
-            toTrash.delete(kept.uid);
-        }
-        // Note where Proton Drive still keeps any recorded/baselined node(s) skipped because another device moved them
-        // away (#454, #465), before the transaction below drops the local records and edit baselines.
-        const trashedInCloud = (uid: string): boolean => {
-            if (toTrash.has(uid)) {
-                return true;
-            }
-            for (let e = this.index.getByUid(uid); e; e = e.parentUid ? this.index.getByUid(e.parentUid) : null) {
-                if (toTrash.has(e.uid)) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        const rawMovedPlaces: string[] = [];
-        if (!ignored) {
-            const addMoved = (uid: string, atRel: string) => {
-                if (trashedInCloud(uid) || (otherKind !== null && this.isAtOrIn(uid, otherKind))) {
-                    return;
-                }
-                const at = this.movedAwayTo(uid, atRel);
-                if (at !== null && !rawMovedPlaces.includes(at)) {
-                    rawMovedPlaces.push(at);
-                }
-            };
-            const own = this.ownNodeAt(relPath, otherNode ? null : ownEntry);
-            if (own !== null) {
-                addMoved(own, relPath);
-            }
-            for (const item of this.stateDb.getItemsUnder(relPath)) {
-                addMoved(item.nodeUid, item.localRelPath);
-            }
-            for (const baseline of this.stateDb.listEditBaselines()) {
-                if (isSameOrUnder(baseline.relPath, relPath)) {
-                    addMoved(baseline.nodeUid, baseline.relPath);
-                }
-            }
-        }
-        const movedPlaces = rawMovedPlaces.filter((p) => !rawMovedPlaces.some((q) => q !== p && isSameOrUnder(p, q)));
-        this.watcher.suppressPath(relPath);
-        // For a Move to Trash, what is only here is told apart from unchanged synced copies while the records still say
-        // which those are
-        const scan =
-            trash && local
-                ? await scanLocalCopies({
-                      syncDir: root,
-                      relPath,
-                      ignorePatterns: this.stateDb.getSettings().ignorePatterns,
-                      stopAtFirst: false,
-                      isUnchangedSyncedCopy: (rel, fullPath, st) => this.isUnchangedSyncedCopy(rel, fullPath, st),
-                  })
-                : null;
-        let kept = { moved: 0, stayed: 0 };
-        let removed = false; // its records gone, and its trash journalled: what is left of it here is seen to after
-        await this.whileRemoving(
-            async (records) => {
-                // Records first, in one transaction with the index and the journalled trash: a crash before the files
-                // are gone leaves them unrecorded, to upload again as new items (nothing lost), never recorded without
-                // their files
-                this.stateDb.connection.transaction(() => {
-                    const cloudPaths = new Map([...toTrash].map(([uid, where]) => [uid, this.cloudPathInPending(uid, where) ?? undefined]));
-                    this.stateDb.removeItemByPath(relPath);
-                    this.stateDb.dropEditBaselines(relPath);
-                    // Not the holds of files cut short (#300): a Move to Trash keeps here what the desktop Trash refuses,
-                    // which must stay held. They are seen to once the files have gone (see holdsAfterRemoval)
-                    if (collision) {
-                        // Nothing is left of this computer's side: what stays is the cloud's version
-                        this.endConflictsAsKeepRemote(collisions);
-                    }
-                    // Drop only nodes actually being trashed: another node the index holds at relPath (e.g. made by
-                    // another device after this item's recorded node moved away) is neither trashed nor dropped from
-                    // the index, so it doesn't vanish and come back (#462). Unneeded provisional folders are cleaned
-                    // up by applyPendingOpsToIndex below.
-                    for (const uid of toTrash.keys()) {
-                        this.index.removeSubtree(uid);
-                    }
-                    for (const [uid, where] of toTrash) {
-                        this.journal.enqueue({ kind: 'trash', nodeUid: uid, path: where }, cloudPaths.get(uid));
-                    }
-                    this.applyPendingOpsToIndex();
-                })();
-                // Noted for work under way once it has happened: a transaction that threw rolled everything back, and no
-                // delete is there to see (#154). Nothing runs between the commit and this, which writes nothing (the
-                // records went in the transaction), so it can't fail after the delete committed
-                records.noteSubtree(relPath);
-                removed = true;
-                if (local && !shown && onlyIfEmpty) {
-                    // The cloud folder is what goes (trashed above); of the backing store only the link itself, not its
-                    // target (#456)
-                    await rm(fullPath, { force: true });
-                } else if (local && onlyIfEmpty) {
-                    // Never what was put in it since the look above: that stays, and syncs as new, folder and all
-                    await rmdir(fullPath).catch((error: NodeJS.ErrnoException) => {
-                        throw error.code === 'ENOTEMPTY' || error.code === 'EEXIST'
-                            ? new DriveOpError('ENOTEMPTY', `Not empty: ${relPath}`, { cause: error })
-                            : error;
-                    });
-                } else if (scan) {
-                    // Unchanged synced copies go (their records already have), the rest to the desktop Trash
-                    const removal = await removeScannedEntries({
-                        syncDir: root,
-                        entries: scan.entries,
-                        keep: new Set(scan.localOnly.map((item) => item.relPath)),
-                        mode: 'keep-changed',
-                        dropRecord: () => {},
-                        shouldContinue: () => true,
-                    });
-                    kept = await this.clearKeptAfterCloudDelete(root, relPath, scan.entries, removal.kept);
-                } else if (local) {
-                    await rm(fullPath, { recursive: true, force: true });
-                }
-            },
-            { from: relPath, to: null },
-        ).finally(() => {
-            if (removed) {
-                this.clearPendingUploadsWithin(relPath);
-                this.holdsAfterRemoval(relPath);
-            }
-        });
-        const told: string[] = [];
-        if (kept.moved > 0) {
-            told.push(`${kept.moved} item(s) that existed only on this computer were moved to your Trash.`);
-        }
-        if (kept.stayed > 0) {
-            told.push(this.keptHere(kept.stayed, relPath));
-        }
-        const notes: string[] = [];
-        if (toTrash.size > 0) {
-            notes.push('it goes to Proton Drive Trash');
-        }
-        if (movedPlaces.length > 0) {
-            notes.push(
-                toTrash.size > 0
-                    ? `Proton Drive keeps ${listNames(movedPlaces)}`
-                    : `Proton Drive keeps ${movedPlaces.length === 1 ? 'it' : 'them'} at ${listNames(movedPlaces)}`,
-            );
-        }
-        if (otherKind) {
-            notes.push(`the ${otherKind.type} Proton Drive has at that name stays`);
-        } else if (otherNode) {
-            notes.push(`the other ${otherNode.type} Proton Drive has at that name stays`);
-        } else if (collision) {
-            notes.push(
-                collisions.includes(relPath)
-                    ? 'the other file Proton Drive has at that name stays'
-                    : collisions.length === 1
-                      ? `the other file Proton Drive has at ${collisions[0]} stays`
-                      : `the other files Proton Drive has at ${listNames(collisions)} stay`,
-            );
-        }
-        const deleted = notes.length > 0 ? `Deleted on this computer; ${notes.join('; ')}` : 'Deleted on this computer';
-        this.stateDb.logActivity({
-            action: 'delete-local',
-            localRelPath: relPath,
-            details: told.length > 0 ? `${deleted}. ${told.join(' ')}` : deleted,
-        });
-        if (told.length > 0) {
-            sendDesktopNotification({
-                title: 'Proton Drive: items only on this computer were kept',
-                body: `${relPath} was moved to the Trash. ${told.join(' ')}`,
-                urgency: 'normal',
-                enabled: this.stateDb.getSettings().notificationsEnabled,
-            });
-        }
-        return null;
-    }
-
-    // The local file at a path in an unresolved collision (#29), or null: a file made or changed here and another file,
-    // or another version, in Proton Drive at that path, with neither chosen yet. That is a conflict waiting for the user
-    // (prompt), a local file with no record and no edit baseline where the remote index has a file, which the conflict
-    // handling has yet to see (see uploadNewFile), or a file edited through the drive whose node has changed since (#65).
-    // The drive shows the local file there (vfsChildren), and a delete through it removes only that (deleteLocally): the
-    // cloud file is the other device's, never seen here.
-    // conflictPaths: the paths of the unresolved conflicts, when the caller has them already (a listing looks at many)
-    private unresolvedCollision(relPath: string, entry: RemoteIndexEntry | null, conflictPaths?: Set<string>): Stats | null {
-        if (!entry || entry.type !== 'file' || isProvisional(entry.uid)) {
-            return null;
-        }
-        const local = lstatSync(this.localPath(relPath), { throwIfNoEntry: false });
-        if (!local?.isFile()) {
-            return null;
-        }
-        const record = this.stateDb.getItemByPath(relPath);
-        if (record) {
-            return this.inQueuedConflict(relPath, record, conflictPaths) ? local : null;
-        }
-        // A file edited through the drive is an edit of its baseline: a collision once the node it is an edit of has
-        // changed in the cloud since, as far as the index knows (#65). Another node at its path since is left to the
-        // baseline's own node (see trashTargets).
-        const edit = this.stateDb.getEditBaseline(relPath);
-        const colliding = !edit || (edit.nodeUid === entry.uid && cloudChangedSince(edit, entry));
-        return colliding ? local : null;
-    }
-
-    // The local file a delete or rename through the drive finds in an unresolved collision, or null. With no record, a
-    // local file with the very content of the cloud file (by its SHA1) is that file, not recorded yet: it goes, or moves,
-    // as a synced file does. One whose content can't be compared stays a collision, so the cloud file is kept.
-    private async collidingLocalFile(
-        relPath: string,
-        entry: RemoteIndexEntry | null,
-        conflictPaths?: Set<string>,
-    ): Promise<Stats | null> {
-        const local = this.unresolvedCollision(relPath, entry, conflictPaths);
-        if (!local || !entry?.sha1 || this.stateDb.getItemByPath(relPath)) {
-            return local;
-        }
-        const localSha1 = await computeLocalFileSha1(this.localPath(relPath)).catch(() => null);
-        return localSha1 === entry.sha1 ? null : local;
-    }
-
-    // The local files at or under relPath that are in an unresolved collision (see collidingLocalFile)
-    private async collisionsAt(relPath: string, entry: RemoteIndexEntry | null, local: Stats | undefined): Promise<string[]> {
-        if (!local) {
-            return [];
-        }
-        if (!local.isDirectory()) {
-            return (await this.collidingLocalFile(relPath, entry)) ? [relPath] : [];
-        }
-        const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
-        const conflictPaths = new Set(this.stateDb.listConflicts().map((conflict) => conflict.localRelPath));
-        const found: string[] = [];
-        const walk = async (dirRel: string) => {
-            const children = await readdir(this.localPath(dirRel), { withFileTypes: true }).catch(() => []);
-            for (const child of children) {
-                const rel = `${dirRel}/${child.name}`;
-                if (isEngineTempName(child.name) || matchesIgnorePatterns(rel, ignorePatterns)) {
-                    continue;
-                }
-                if (child.isDirectory()) {
-                    await walk(rel);
-                } else if (child.isFile() && (await this.collidingLocalFile(rel, this.liveIndexEntry(rel), conflictPaths))) {
-                    found.push(rel);
-                }
-            }
-        };
-        await walk(relPath);
-        return found;
-    }
-
-    // What goes to the Proton Drive trash for a delete of relPath that keeps the cloud files of the collisions in it, and
-    // the folders they are in: everything else in those folders, item by item (as trashTargets otherwise), and whatever
-    // a pending move puts in it
-    private trashTargetsKeeping(relPath: string, collisions: string[]): Map<string, string> {
-        const targets = new Map<string, string>();
-        const latest = new Map(this.latestOpPerNode().map((op) => [op.nodeUid, op]));
-        const holdsCollision = (folderRel: string) => collisions.some((rel) => rel.startsWith(`${folderRel}/`));
-        const visit = (folderRel: string) => {
-            for (const child of this.index.listChildren(folderRel)) {
-                if (takesAway(latest.get(child.uid), child) || collisions.includes(child.relPath)) {
-                    continue;
-                }
-                if (child.type === 'folder' && holdsCollision(child.relPath)) {
-                    visit(child.relPath);
-                    continue;
-                }
-                const uid = nodeUidOf(child);
-                if (uid !== null) {
-                    targets.set(uid, child.relPath);
-                }
-            }
-        };
-        visit(relPath);
-        for (const op of latest.values()) {
-            if (op.kind !== 'trash' && op.toPath.startsWith(`${relPath}/`) && !targets.has(op.nodeUid)) {
-                targets.set(op.nodeUid, op.toPath);
-            }
-        }
-        return targets;
-    }
-
     // Whether a recorded item is in a conflict waiting for the user (prompt)
     private inQueuedConflict(relPath: string, record: SyncedItemRecord, conflictPaths?: Set<string>): boolean {
         return (
@@ -7823,169 +5789,6 @@ export class ProtonDriveSyncEngine {
 
     private unresolvedConflictsAt(relPath: string): ConflictRecord[] {
         return this.stateDb.listConflicts().filter((conflict) => conflict.localRelPath === relPath);
-    }
-
-    // Whether a folder holds anything: on this computer, in Proton Drive as this computer sees it (hidden and ignored items
-    // included, not what a pending operation takes elsewhere), or what a pending move puts in it
-    private async holdsAnything(relPath: string, local: boolean, entry: RemoteIndexEntry | null): Promise<boolean> {
-        if (local && (await readdir(this.localPath(relPath))).length > 0) {
-            return true;
-        }
-        const latest = new Map(this.latestOpPerNode().map((op) => [op.nodeUid, op]));
-        if (entry && this.index.listChildren(relPath).some((child) => !takesAway(latest.get(child.uid), child))) {
-            return true;
-        }
-        // Proton Docs and Sheets in it (the index leaves them out) are something too: a folder of only those isn't empty
-        if (entry && this.docNodes.anyChildren(entry.uid)) {
-            return true;
-        }
-        return [...latest.values()].some((op) => op.kind !== 'trash' && op.toPath.startsWith(`${relPath}/`));
-    }
-
-    // The cloud folder an rmdir of relPath sends to the Proton Drive trash as the item itself, if any: the node trashTargets
-    // trashes for it, given the same entry (ownNodeAt, unless another device moved that node away since). A folder only
-    // on this computer has none, nor does one whose node is elsewhere now (only the local folder goes then), nor a file
-    // node (nothing is in it).
-    private cloudFolderOfRmdir(relPath: string, entry: RemoteIndexEntry | null): string | null {
-        const own = this.ownNodeAt(relPath, entry);
-        if (own === null || isProvisional(own) || this.movedAwayFrom(own, relPath)) {
-            return null;
-        }
-        // Not indexed: the record's node, as it says, or else an edit baseline's, a file
-        const record = this.stateDb.getItemByPath(relPath);
-        const type = this.index.getByUid(own)?.type ?? (record?.nodeUid === own ? record.type : 'file');
-        return type === 'folder' ? own : null;
-    }
-
-    // A fresh listing of the cloud folder an rmdir would trash (#435), with the journal as it was just before it was asked
-    // for. A listing that fails (offline, say) refuses the rmdir with EIO, which the drive's helper passes on for an rmdir
-    // (an app may try again): while what is in the folder isn't known, nothing is trashed.
-    private async listForRmdir(uid: string, relPath: string): Promise<RmdirListing> {
-        const pending = this.journal.pending();
-        const before = {
-            latestOpBefore: new Map(pending.map((op) => [op.nodeUid, op])), // in journal order: the latest of each node wins
-            opsBefore: pending.map((op) => op.id),
-            lastOpBefore: this.journal.lastId(),
-        };
-        try {
-            const node = await this.sdk.getNode(uid);
-            return { uid, node, children: await listFolderChildren(this.sdk, node), ...before };
-        } catch (error: unknown) {
-            throw new DriveOpError('EIO', `Could not list ${relPath} in Proton Drive to see that it is empty: ${messageOf(error)}`, {
-                cause: error,
-            });
-        }
-    }
-
-    // Whether a fresh listing of the folder at relPath has anything in it that is to stay there: a Proton Doc or Sheet, or
-    // any item that no trash or move elsewhere through the drive takes away. Such an operation can still be pending, or
-    // can have been pending when the listing was asked for and have reached Proton Drive since (the listing may still
-    // have the item then): that item counts only while the remote index still has it in the folder, or while a given-up
-    // move has yet to put the index back (#466).
-    private listingHoldsAnything(relPath: string, listing: RmdirListing): boolean {
-        const latest = new Map(this.latestOpPerNode().map((op) => [op.nodeUid, op]));
-        const takesOut = (op: RemoteOp | undefined) => op !== undefined && (op.kind === 'trash' || !op.toPath.startsWith(`${relPath}/`));
-        return listing.children.some((child) => {
-            const now = latest.get(child.uid);
-            if (now) {
-                return !takesOut(now);
-            }
-            if (takesOut(listing.latestOpBefore.get(child.uid))) {
-                return this.givenUpMoves.has(child.uid) || this.index.getByUid(child.uid)?.parentUid === listing.uid;
-            }
-            return true;
-        });
-    }
-
-    // Records the listing an rmdir was refused for, so the remote index and the recorded Docs and Sheets catch up and the
-    // drive shows what is in the folder. Not when an operation of the journal reached Proton Drive (or was given up on)
-    // while the listing was on its way: the listing may be older than what that put in the index (#235). The next listing
-    // of the folder records it then.
-    private recordRmdirListing(relPath: string, listing: RmdirListing): void {
-        const pending = new Set(this.journal.pending().map((op) => op.id));
-        const lastOp = this.journal.lastId();
-        let overtaken = listing.opsBefore.some((id) => !pending.has(id));
-        for (let id = listing.lastOpBefore + 1; id <= lastOp && !overtaken; id += 1) {
-            overtaken = !pending.has(id);
-        }
-        if (!overtaken) {
-            this.recordListing(listing.node, relPath, listing.children);
-        }
-    }
-
-    // What goes to the Proton Drive trash for a delete of relPath: the item itself if Proton Drive has it, and whatever was
-    // moved into it whose move hasn't reached Proton Drive yet (it isn't in the item there yet). A folder made here that
-    // never reached Proton Drive holds only such things, or things that are still where they were there. A pending move
-    // to relPath itself is no reason: its node is the item (then it is that already), or is hidden behind it, as the
-    // cloud has another node at that name, which is what the user deleted. A recorded node another device has moved away
-    // from where it is recorded is not the item there (see movedAwayFrom, #454).
-    private trashTargets(relPath: string, entry: RemoteIndexEntry | null): Map<string, string> {
-        const targets = new Map<string, string>();
-        const own = this.ownNodeAt(relPath, entry);
-        if (own !== null) {
-            if (!this.movedAwayFrom(own, relPath)) {
-                targets.set(own, relPath);
-            }
-        } else {
-            for (const item of this.topmostRecordedUnder(relPath)) {
-                if (!this.movedAwayFrom(item.nodeUid, item.localRelPath)) {
-                    targets.set(item.nodeUid, item.localRelPath);
-                }
-            }
-        }
-        for (const op of this.latestOpPerNode()) {
-            if (op.kind !== 'trash' && op.toPath.startsWith(`${relPath}/`) && !targets.has(op.nodeUid)) {
-                targets.set(op.nodeUid, op.toPath);
-            }
-        }
-        return targets;
-    }
-
-    // The node a delete of relPath takes as the item itself (see trashTargets, and cloudFolderOfRmdir for an rmdir), null
-    // for none: the one its record names, else its edit baseline's (a file being edited through the drive with no record
-    // yet stands for that node, not for another node the index may hold at its path since), else the index's node there
-    private ownNodeAt(relPath: string, entry: RemoteIndexEntry | null): string | null {
-        return this.stateDb.getItemByPath(relPath)?.nodeUid ?? this.stateDb.getEditBaseline(relPath)?.nodeUid ?? nodeUidOf(entry);
-    }
-
-    // Where the remote index has a recorded (or baselined) node when another device moved it away from relPath (#454,
-    // #465), or null when it is still at relPath (including via this computer's own pending move) or not indexed:
-    // another device renamed or moved it, or a folder it is in, and the index has heard before the local copy followed.
-    // A delete through the drive at relPath is then of the local copy only, which is all the drive shows there:
-    // trashing the node would trash it at its new place, with whatever the other device put in it (#454). When unsure,
-    // keep both. A node the index has no entry for is gone from Proton Drive or not indexed yet, and is trashed as
-    // before. Nor has a node moved away that this computer's own pending rename or move (of it, or of a folder above
-    // it) puts at relPath: the index keeps it where the cloud has it while another node holds that place (see
-    // applyPendingOpsToIndex), but the replay takes it there all the same. Left alone, it would come back under a
-    // conflict name, undoing the delete (#454).
-    private movedAwayTo(uid: string, relPath: string): string | null {
-        const now = this.index.getByUid(uid);
-        if (now === null || now.relPath === relPath) {
-            return null;
-        }
-        const pending = this.pendingPlaceOf(now);
-        if (pending === relPath) {
-            return null;
-        }
-        return pending ?? now.relPath;
-    }
-
-    private movedAwayFrom(uid: string, relPath: string): boolean {
-        return this.movedAwayTo(uid, relPath) !== null;
-    }
-
-    // Where this computer's pending renames and moves put an indexed node once they reach Proton Drive: the target of
-    // its own latest one, or else of the nearest folder above it with one, with the node's path below that folder there
-    // (null: none of them is pending)
-    private pendingPlaceOf(entry: RemoteIndexEntry): string | null {
-        const latest = new Map(this.latestOpPerNode().map((op) => [op.nodeUid, op]));
-        for (let e: RemoteIndexEntry | null = entry; e; e = e.parentUid ? this.index.getByUid(e.parentUid) : null) {
-            const op = latest.get(e.uid);
-            if (op !== undefined && op.kind !== 'trash') {
-                return op.toPath + entry.relPath.slice(e.relPath.length);
-            }
-        }
-        return null;
     }
 
     // Where Proton Drive currently has `uid` when a pending rename or move of it (or of a folder above it) hasn't
@@ -8027,17 +5830,6 @@ export class ProtonDriveSyncEngine {
             }
         }
         return best ? best.cloudAt + localRelPath.slice(best.toPath.length) : null;
-    }
-
-    // The records at or under a path that aren't under another of them
-    private topmostRecordedUnder(relPath: string): SyncedItemRecord[] {
-        const topmost: SyncedItemRecord[] = [];
-        for (const item of this.stateDb.getItemsUnder(relPath)) {
-            if (!topmost.some((t) => item.localRelPath.startsWith(`${t.localRelPath}/`))) {
-                topmost.push(item);
-            }
-        }
-        return topmost;
     }
 
     private latestOpPerNode(): RemoteOp[] {
@@ -8271,7 +6063,7 @@ export class ProtonDriveSyncEngine {
     }
 
     // A file just uploaded, as a new node or a new revision, goes into the remote index at once, as a listing of its folder
-    // would put it there (#47): Free up space, status, the drive's listings and an open then see it without waiting for
+    // would put it there (#47): Free up space and the status then see it without waiting for
     // the next pass to list that folder. Its size, time and checksum are what the upload claimed. A new revision updates
     // the node's entry where it is (it doesn't rename the node), and only while the index has it: one dropped meanwhile,
     // deleted in the cloud, isn't put back. A new node goes into its folder, if the index has that folder (if not, the
@@ -8404,8 +6196,8 @@ export class ProtonDriveSyncEngine {
 
     // A crash between a local move's transaction (records moved, cloud change journalled) and the move itself leaves the
     // records at the new path without the item: once the change reached Proton Drive, they would read as the user
-    // deleting it there, which trashes it. So the move is finished on the next start, and before the files move between
-    // the sync folder and the backing store. Whatever happens, no record is left where nothing is: if the item can't be
+    // deleting it there, which trashes it. So the move is finished on the next start, and before the files move to a new
+    // sync folder. Whatever happens, no record is left where nothing is: if the item can't be
     // put there, it syncs as a new one from where it is (nothing lost or trashed).
     // What a local move is about to do, for recoverLocalMove: with the item it moves (inode and birth time, which a rename
     // keeps, and which a new file never has both of), so that a move found done already is never done again over what
@@ -8447,7 +6239,7 @@ export class ProtonDriveSyncEngine {
                     throw new SymlinkPathError(root, intent.to, toLink);
                 }
             } catch (error: unknown) {
-                // Never a move made through the drive, whose paths are checked (#536): nothing is moved or dropped for it
+                // A path that could lead outside the sync folder (#536): nothing is moved or dropped for it
                 this.logger.warn(`Not finishing a move after an interruption: ${error}`);
                 this.stateDb.deleteMeta(LOCAL_MOVE_IN_PROGRESS);
                 return;
@@ -9082,11 +6874,6 @@ export class ProtonDriveSyncEngine {
 
     get remoteIndex(): RemoteIndex {
         return this.index;
-    }
-
-    // The account's Docs and Sheets, for the virtual drive's placeholders (they are not in the remote index)
-    get docNodes(): DocNodes {
-        return this.docs;
     }
 
     get availability(): AvailabilityPolicy {
@@ -9736,7 +7523,7 @@ export class ProtonDriveSyncEngine {
         // Its local copy is gone, so no record under it may be left (say, for a file deleted while it was hiding)
         this.clearPendingUploadsWithin(relPath);
         await this.dropRecordsWithoutFiles(relPath);
-        // Emit again after local removal completes so listeners (e.g. VFS) observe the finished hide even if removal took >250ms (#408)
+        // Emit again after local removal completes so listeners (the file manager) observe the finished hide even if removal took >250ms (#408)
         this.stateEvents.touchSubtree(relPath);
         this.stateDb.logActivity({
             action: 'hide',
@@ -9796,7 +7583,7 @@ export class ProtonDriveSyncEngine {
         } catch (error: unknown) {
             this.logger.warn(`Could not read ${relPath} again for the remote index: ${error}`);
         }
-        // Emit after re-indexing completes so VFS sees the unhidden entry even if getNode/index took >250ms (#408)
+        // Emit after re-indexing completes so the file manager sees the unhidden entry even if getNode/index took >250ms (#408)
         this.stateEvents.touchSubtree(relPath);
         return this.availabilityResult(relPath);
     }
@@ -9935,7 +7722,7 @@ export class ProtonDriveSyncEngine {
 
     // The index is a cache: a listing is written only for a folder the index still holds at that path (so no orphan rows),
     // and a failed write is logged without aborting the sync.
-    // A child whose name can't be one on this computer is left out, as entryFromNode and docRecordOf leave it out, and said
+    // A child whose name can't be one on this computer is left out, as entryFromNode leaves it out, and said
     // once (#536).
     private recordListing(folder: NodeEntity, relPath: string, children: NodeEntity[]): boolean {
         try {
@@ -9945,24 +7732,11 @@ export class ProtonDriveSyncEngine {
             for (const child of children) {
                 this.skipsName(child, relPath);
             }
-            let docFolders: string[] = [];
-            this.indexWrite(() => {
-                this.index.replaceChildren(folder.uid, relPath, this.indexEntries(children, relPath));
-                // Docs and Sheets are not synced files, so the index leaves them out; they are recorded beside it, keyed by uid
-                // (a document listed under a new folder leaves its old one), for the virtual drive's placeholders.
-                docFolders = this.docs.replaceChildren(
-                    folder.uid,
-                    children.flatMap((child) => {
-                        const rec = docRecordOf(child, folder.uid);
-                        return rec ? [rec] : [];
-                    }),
-                );
-            });
+            // Docs and Sheets are not synced files, so the index leaves them out
+            this.indexWrite(() => this.index.replaceChildren(folder.uid, relPath, this.indexEntries(children, relPath)));
             for (const child of children) {
                 this.givenUpMoves.delete(child.uid);
             }
-            // A change among the documents shows in an open file manager window like any other (#408)
-            this.touchDocFolders(docFolders, new Map([[folder.uid, relPath]]));
             return true;
         } catch (error: unknown) {
             this.logger.warn(`Failed to update the remote index for ${relPath || '/'}: ${error}`);
@@ -9975,18 +7749,16 @@ export class ProtonDriveSyncEngine {
     // (that is logged, and the rest is still crawled). Nothing is listed below a hidden folder. The index leaves out
     // Proton Docs and Sheets, and nodes whose name can't be one on this computer (with what is in them, #536), so the
     // folders whose listing holds one are added to `unsupportedIn` when given.
-    // With replayFirst (the sync pass's crawl of online-only folders), the drive changes asked for during the pass are sent
-    // before each folder is listed: between two listings, never while one is on its way, so no listing asked for before a
+    // With replayFirst (the sync pass's crawl of online-only folders), the renames and moves asked for during the pass
+    // are sent before each folder is listed: between two listings, never while one is on its way, so no listing asked for before a
     // change is sent is recorded after it (#235). As one may have renamed, moved or deleted the folder, it is then taken
     // where the index has it now, by its uid, and skipped if the index no longer has it. Its listing is looked up that way
-    // again once it is in: a rename or move through the drive meanwhile changed only where this computer has the folder
+    // again once it is in: a rename or move made here meanwhile changed only where this computer has the folder
     // (none reached Proton Drive while the listing was out), so the listing is still the folder's own, recorded at its
     // new path; one deleted or hidden meanwhile is not recorded.
-    // In the plain layout, the listings of the next subfolders are fetched ahead of the crawl (see LISTINGS_AHEAD), and each
-    // is recorded when the crawl gets to its folder, in the same order, if it is still fresh then; `fetched` is this
-    // folder's, fetched so by the folder above. Not in the virtual layout: there, drive changes are sent between two
-    // listings (replayFirst, #235), which only holds while no listing is on its way. The plain layout has no drive changes
-    // to send (they come through the drive, which it hasn't).
+    // The listings of the next subfolders are fetched ahead of the crawl (see LISTINGS_AHEAD), and each is recorded when
+    // the crawl gets to its folder, in the same order, if it is still fresh then; `fetched` is this folder's, fetched so
+    // by the folder above.
     private async indexRemoteSubtree(
         node: NodeEntity,
         relPath: string,
@@ -10036,7 +7808,7 @@ export class ProtonDriveSyncEngine {
             }
         }
         let complete = true;
-        await this.intoSubfolders(subfolders, readDriveLayout(this.stateDb) === 'plain', async (sub, subFetched) => {
+        await this.intoSubfolders(subfolders, true, async (sub, subFetched) => {
             complete = (await this.indexRemoteSubtree(sub.node, sub.relPath, opts, subFetched)) && complete;
         });
         return complete;
@@ -10343,7 +8115,7 @@ export class ProtonDriveSyncEngine {
                 continue;
             }
             if (this.awaitsRemoteOp(relPath, remoteChildByName.get(name)?.uid)) {
-                continue; // Nor what is in it: a rename, move or delete through the drive is on its way to Proton Drive
+                continue; // Nor what is in it: a rename or move made here is on its way to Proton Drive
             }
 
             const backingOff = this.failingItems.get(relPath);
@@ -10509,24 +8281,12 @@ export interface FilesMissingStatus {
     message: string;
 }
 
-// A fresh listing of a cloud folder for an rmdir (#435): the uid it was asked for, the node and its children in Proton
-// Drive, and the journal just before the listing was asked for (the latest pending operation of each node, the ids of
-// those pending, and the latest id given)
-interface RmdirListing {
-    uid: string;
-    node: NodeEntity;
-    children: NodeEntity[];
-    latestOpBefore: Map<string, RemoteOp>;
-    opsBefore: number[];
-    lastOpBefore: number;
-}
-
 // What one removal of local copies took away: paths whose records it dropped, and whole subtrees it moved away (a move
 // can't list everything in them: an ignored node_modules can be huge).
 interface TakenAway {
     paths: Set<string>;
     subtrees: Set<string>;
-    // For a rename or delete through the drive: where the subtree went (null when deleted, or replaced by the user)
+    // For a rename or move made here: where the subtree went (null when deleted, or replaced by the user)
     drive?: DriveChange;
 }
 
@@ -10562,8 +8322,6 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
     }
 }
 
-// A path from the virtual drive as a path of My files: no slash at either end, and no empty, '.' or '..' segment, so
-// it can't climb out of it.
 export type Transfer = 'syncing' | 'error' | 'conflict' | null;
 export interface ItemState {
     availability: 'pinned' | 'downloaded' | 'partial' | 'online-only';
@@ -10585,6 +8343,8 @@ function childRel(parentRel: string, name: string): string {
     return parentRel === '' ? name : `${parentRel}/${name}`;
 }
 
+// A path given over the control socket as a path of My files: no slash at either end, and no empty, '.' or '..'
+// segment, so it can't climb out of it
 function normalizeDrivePath(relPath: string): string {
     const trimmed = relPath.replace(/^\/+|\/+$/g, '');
     if (relPathProblem(trimmed) !== null) {
@@ -10611,8 +8371,8 @@ function takesAway(op: RemoteOp | undefined, entry: RemoteIndexEntry): boolean {
     return op !== undefined && (op.kind === 'trash' || op.toPath !== entry.relPath);
 }
 
-// Why the file system step of a local move failed, as a drive operation error where its errno means something to the
-// drive (null is something having taken toRel since the look at it)
+// Why the file system step of a local move failed, as a DriveOpError where its errno says what happened (null is
+// something having taken toRel since the look at it)
 function driveOpErrorOf(failure: unknown, toRel: string): unknown {
     const code = (failure as NodeJS.ErrnoException | null)?.code;
     if (failure === null || code === 'EEXIST' || code === 'ENOTEMPTY') {
@@ -10658,21 +8418,6 @@ function seenAs(st: Stats): string {
     return `${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
 }
 
-// The node an index entry stands for; none for a provisional one
-function nodeUidOf(entry: RemoteIndexEntry | null): string | null {
-    return entry && !isProvisional(entry.uid) ? entry.uid : null;
-}
-
-// The cloud item at a path when the local item there is of the other kind (a file here where Proton Drive has a folder,
-// made by another device before the file uploaded, or the reverse), else null. That cloud item, and everything in it, is
-// not the local item, whatever a record says: a delete or rename through the drive is of the local one only (#447, #453).
-// Only a file or a folder here counts: the drive doesn't show anything else of its backing store (a symlink, say), and
-// shows the cloud item at that name instead, which is then what the user acts on.
-function otherKindAt(local: Stats | undefined, entry: RemoteIndexEntry | null): RemoteIndexEntry | null {
-    const shown = local !== undefined && (local.isFile() || local.isDirectory());
-    return shown && entry && local.isDirectory() !== (entry.type === 'folder') ? entry : null;
-}
-
 function parentOf(relPath: string): string {
     const slash = relPath.lastIndexOf('/');
     return slash === -1 ? '' : relPath.slice(0, slash);
@@ -10711,47 +8456,6 @@ function cloudChangedSince(seen: CloudVersion, now: CloudVersion): boolean {
         return now.sha1 !== seen.sha1;
     }
     return now.sha1 !== seen.sha1 || now.mtimeMs !== seen.mtimeMs || now.size !== seen.size;
-}
-
-// Whether a local file holds what Proton Drive has of it, as far as can be told without reading it (#300): 'same',
-// 'differs', or 'hash' when only its content can tell. By its record (what Proton Drive held when the record was made),
-// else by its edit baseline (what the drive showed); a file with neither is new, of which Proton Drive has nothing. Any
-// doubt is 'differs': the file is then held, which loses nothing.
-function asProtonDriveHasIt(st: Stats, record: SyncedItemRecord | null, edit: EditBaseline | null): 'same' | 'differs' | 'hash' {
-    if (record) {
-        const held = record.remoteSha1 ?? record.localSha1;
-        if (record.type !== 'file' || st.size !== record.size || !held) {
-            return 'differs';
-        }
-        const unwritten =
-            record.syncStatus === 'synced' &&
-            Math.abs(st.mtimeMs - record.localMtimeMs) < 10 &&
-            notWrittenSince(st, record) &&
-            record.localSha1 === held;
-        return unwritten ? 'same' : 'hash';
-    }
-    if (edit) {
-        return st.size !== edit.size || !edit.sha1 ? 'differs' : 'hash';
-    }
-    return 'differs';
-}
-
-// A record for a file only the remote index knows (online-only), as replaced through the drive: its node, and what the
-// cloud holds, so the new local content reads as an edit of it
-function recordFromIndexEntry(entry: RemoteIndexEntry, relPath: string): Omit<SyncedItemRecord, 'updatedAt'> {
-    return {
-        localRelPath: relPath,
-        nodeUid: entry.uid,
-        parentNodeUid: entry.parentUid,
-        type: 'file',
-        localSha1: null,
-        remoteSha1: entry.sha1,
-        localMtimeMs: 0,
-        remoteMtimeMs: entry.mtimeMs,
-        size: entry.size,
-        syncStatus: 'synced',
-        lastError: null,
-    };
 }
 
 function isTakenAway(takenAway: TakenAway, relPath: string): boolean {

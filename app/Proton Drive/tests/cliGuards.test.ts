@@ -15,8 +15,8 @@ import {
 } from '../src/cli/daemonProbe';
 import { SyncStateDatabase } from '../src/sync/syncStateDb';
 
-// Final review I-1: the CLI runs an engine of its own only when no daemon runs, and never while files are moving
-// between the sync folder and the backing store (the daemon finishes that move with its engine held)
+// Final review I-1: the CLI runs an engine of its own only when no daemon runs, and never while files are moving to a
+// new sync folder (the daemon finishes that move with its engine held) or are in the virtual drive's store
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {

@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite';
 
 import { selfOrDescendant, selfOrDescendantWhere } from './pathRange';
 
-// A change made through the virtual drive that Proton Drive has yet to get. Renames and moves name the node and the path
+// A change made here that Proton Drive has yet to get (a rename or move followed from the sync folder, say). Renames and moves name the node and the path
 // it now has here (the new folder and name are worked out from it when the operation runs); a trash names the node and
 // the path Proton Drive has it at (where it was deleted here, unless renames or moves of it before were still pending:
 // then where the cloud has it until they run, and where they put it once they have).

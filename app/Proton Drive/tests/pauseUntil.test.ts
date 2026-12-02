@@ -46,7 +46,6 @@ function setup(opts: { loggedIn?: boolean; stateDir?: string } = {}) {
     const drive = makeMockDrive();
     const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => opts.loggedIn ?? false }, stateDb, drive.logger, {
         ...uploadAtOnce,
-        backingDir: path.join(dir, 'files'),
         pauseClock: clock.options,
     });
     cleanups.push(() => void engine.stop());

@@ -215,7 +215,7 @@ async function folderMoveRoute(req: Request, folderMove: ControlServerOptions['f
     }
 }
 
-// POST /drive/settings {ignorePatterns?, conflictStrategy?, notificationsEnabled?, blockedApps?, syncDir?}: the only
+// POST /drive/settings {ignorePatterns?, conflictStrategy?, notificationsEnabled?, syncDir?}: the only
 // way to save settings. syncDir moves every file, so it is reachable only here, never through the TCP API. Every field
 // is checked before any is stored (see parseSettingsRequest; an unknown key is refused). Answers 200 { ok: true,
 // settings, vfs, folderError } (folderError is null or why the folder was refused or its move failed); 400 { error,

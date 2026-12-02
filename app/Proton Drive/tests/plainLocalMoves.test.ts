@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ProtonDriveSyncEngine } from '../src/sync/syncEngine';
 import { RemoteOpsJournal } from '../src/sync/remoteOps';
 import { SyncStateDatabase } from '../src/sync/syncStateDb';
-import { roomyDisk, uploadAtOnce } from './helpers/engineOptions';
+import { uploadAtOnce } from './helpers/engineOptions';
 import { makeMockDrive } from './helpers/mockDrive';
 
 // In the plain layout the user moves and renames files and folders in the sync folder itself (mv, a file manager's cut
@@ -37,7 +37,6 @@ describe('a move or rename in the plain sync folder', () => {
         for (const [rel, content] of Object.entries(files)) d.add(rel, content);
         engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
             ...uploadAtOnce,
-            ...roomyDisk,
         });
         engine.availability.setPin(d.root.uid, 'pinned', false);
         await engine.reconcileNow();

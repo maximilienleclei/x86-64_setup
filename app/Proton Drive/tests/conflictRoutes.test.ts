@@ -30,7 +30,6 @@ function setup() {
     const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
     const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => false }, stateDb, logger, {
         ...uploadAtOnce,
-        backingDir: path.join(appDir, 'files'),
     });
     cleanups.push(() => engine.stop());
 

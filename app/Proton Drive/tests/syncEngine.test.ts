@@ -27,11 +27,9 @@ import { entryFromNode } from '../src/sync/remoteIndex';
 import { startControlServer } from '../src/daemon/controlServer';
 import { createLocalConflictCopy, formatConflictFileName, formatNotFullyWrittenName } from '../src/sync/conflictResolver';
 import { DriveOpError } from '../src/sync/driveOps';
-import { placeholderContent } from '../src/sync/docNodes';
 import { matchesIgnorePatterns } from '../src/sync/localWatcher';
 import {
     type AvailabilityResult,
-    diskFreeAt,
     FILES_HOLD,
     filesMissingMessage,
     LOCAL_MOVE_IN_PROGRESS,
@@ -40,14 +38,14 @@ import {
     ProtonDriveSyncEngine,
     STATUS_STATS_MAX_AGE_MS,
 } from '../src/sync/syncEngine';
-import { LAYOUT_MOVING } from '../src/sync/virtualStore';
+import { SYNC_DIR_MOVING } from '../src/sync/folderMove';
 import { RemoteOpsJournal } from '../src/sync/remoteOps';
 import { SyncStateDatabase } from '../src/sync/syncStateDb';
 import { APICodeError, APIHTTPError } from '@protontech/drive-sdk/internal/apiService/errors';
 import { localFiles } from './helpers/localFiles';
 import { makeMockDrive } from './helpers/mockDrive';
 import { makeMockNode } from './helpers/mockNodes';
-import { roomyDisk, uploadAtOnce } from './helpers/engineOptions';
+import { uploadAtOnce } from './helpers/engineOptions';
 
 // What an engine can be given beyond its SDK, events, auth, database and logger
 type EngineOptions = NonNullable<ConstructorParameters<typeof ProtonDriveSyncEngine>[5]>;
@@ -538,120 +536,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             remoteNodes.set(uid, node);
             return node;
         };
-
-        test("a listing records the folder's Docs and Sheets, and the next listing follows renames and moves", async () => {
-            const { engine, remoteNodes, rootNode, archive, fire } = setup();
-            const update = (parentNodeUid: string) =>
-                fire({ type: DriveEventType.NodeUpdated, nodeUid: 'vol~plan', parentNodeUid, isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
-            addDoc(remoteNodes, 'vol~plan', archive.uid, 'Plan');
-            addDoc(remoteNodes, 'vol~budget', rootNode.uid, 'Budget', 'application/vnd.proton.sheet');
-            await engine.start();
-
-            expect(engine.docNodes.listChildren(archive.uid).map((d) => [d.uid, d.name, d.kind])).toEqual([['vol~plan', 'Plan', 'doc']]);
-            expect(engine.docNodes.listChildren(rootNode.uid).map((d) => [d.name, d.kind])).toEqual([['Budget', 'sheet']]);
-            // Documents are not synced files: the remote index leaves them out
-            expect(engine.remoteIndex.getByUid('vol~plan')).toBeNull();
-            expect(engine.remoteIndex.getByPath('Archive/Plan')).toBeNull();
-
-            // Renamed in place, then moved to another folder: only the new parent is re-listed
-            addDoc(remoteNodes, 'vol~plan', archive.uid, 'Plan v2');
-            await update(archive.uid);
-            expect(engine.docNodes.listChildren(archive.uid).map((d) => d.name)).toEqual(['Plan v2']);
-
-            addDoc(remoteNodes, 'vol~plan', 'vol~year', 'Plan v2');
-            await update('vol~year');
-            expect(engine.docNodes.listChildren('vol~year').map((d) => d.uid)).toEqual(['vol~plan']);
-            expect(engine.docNodes.listChildren(archive.uid)).toEqual([]);
-            await engine.stop();
-        });
-
-        test('a document moved by an event leaves its old folder even when only the new parent is listed', async () => {
-            const { engine, remoteNodes, archive, rootNode, fire } = setup();
-            addDoc(remoteNodes, 'vol~plan', archive.uid, 'Plan');
-            await engine.start();
-            expect(engine.docNodes.anyChildren(archive.uid)).toBe(true);
-
-            addDoc(remoteNodes, 'vol~plan', rootNode.uid, 'Plan');
-            await fire({ type: DriveEventType.NodeUpdated, nodeUid: 'vol~plan', parentNodeUid: rootNode.uid, isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
-
-            expect(engine.docNodes.listChildren(rootNode.uid).map((d) => d.uid)).toEqual(['vol~plan']);
-            expect(engine.docNodes.anyChildren(archive.uid)).toBe(false);
-            await engine.stop();
-        });
-
-        test('a trashed or deleted document event removes its record', async () => {
-            const { engine, remoteNodes, archive, fire } = setup();
-            addDoc(remoteNodes, 'vol~plan', archive.uid, 'Plan');
-            addDoc(remoteNodes, 'vol~other', archive.uid, 'Other');
-            await engine.start();
-            expect(engine.docNodes.listChildren(archive.uid)).toHaveLength(2);
-
-            await fire({ type: DriveEventType.NodeUpdated, nodeUid: 'vol~plan', parentNodeUid: archive.uid, isTrashed: true, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
-            expect(engine.docNodes.listChildren(archive.uid).map((d) => d.uid)).toEqual(['vol~other']);
-
-            await fire({ type: DriveEventType.NodeDeleted, nodeUid: 'vol~other', parentNodeUid: archive.uid, treeEventScopeId: 'scope-main', eventId: 'evt-2' } as DriveEvent);
-            expect(engine.docNodes.anyChildren(archive.uid)).toBe(false);
-            await engine.stop();
-        });
-
-        describe('Docs and Sheets records leave with their folder (#436)', () => {
-            const withDocsBelow = async () => {
-                const d = setup();
-                addDoc(d.remoteNodes, 'vol~inA', d.archive.uid, 'InArchive');
-                addDoc(d.remoteNodes, 'vol~inYear', 'vol~year', 'InYear', 'application/vnd.proton.sheet');
-                addDoc(d.remoteNodes, 'vol~inRoot', d.rootNode.uid, 'InRoot');
-                await d.engine.start();
-                expect(d.engine.docNodes.anyChildren(d.archive.uid)).toBe(true);
-                expect(d.engine.docNodes.anyChildren('vol~year')).toBe(true);
-                return d;
-            };
-            const gone = (type: DriveEventType, nodeUid: string, isTrashed?: boolean) =>
-                ({ type, nodeUid, parentNodeUid: 'vol~root', isTrashed, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-436' }) as unknown as DriveEvent;
-
-            test('a deleted folder takes the records of the documents in it and in its subfolders, and no others', async () => {
-                const d = await withDocsBelow();
-                await d.fire(gone(DriveEventType.NodeDeleted, d.archive.uid));
-                expect(d.engine.remoteIndex.getByUid('vol~year')).toBeNull();
-                expect(d.engine.docNodes.anyChildren(d.archive.uid)).toBe(false);
-                expect(d.engine.docNodes.anyChildren('vol~year')).toBe(false);
-                expect(d.engine.docNodes.listChildren(d.rootNode.uid).map((r) => r.uid)).toEqual(['vol~inRoot']);
-                await d.engine.stop();
-            });
-
-            test('a trashed folder takes them too', async () => {
-                const d = await withDocsBelow();
-                await d.fire(gone(DriveEventType.NodeUpdated, d.archive.uid, true));
-                expect(d.engine.docNodes.anyChildren(d.archive.uid)).toBe(false);
-                expect(d.engine.docNodes.anyChildren('vol~year')).toBe(false);
-                expect(d.engine.docNodes.listChildren(d.rootNode.uid).map((r) => r.uid)).toEqual(['vol~inRoot']);
-                await d.engine.stop();
-            });
-
-            test('a folder restored under the same uid shows what the fresh listing holds, not what it held', async () => {
-                const d = await withDocsBelow();
-                await d.fire(gone(DriveEventType.NodeDeleted, d.archive.uid));
-                // Restored: the same uids are back in the index, and nothing from before shows until they are listed again
-                d.engine.remoteIndex.upsert(entryFromNode(d.archive, '')!);
-                d.engine.remoteIndex.upsert(entryFromNode(d.remoteNodes.get('vol~year')!, 'Archive')!);
-                expect(d.engine.docNodes.anyChildren(d.archive.uid)).toBe(false);
-                expect(d.engine.docNodes.anyChildren('vol~year')).toBe(false);
-                d.remoteNodes.delete('vol~inYear');
-                addDoc(d.remoteNodes, 'vol~fresh', 'vol~year', 'Fresh');
-                (d.engine as any).recordListing(d.remoteNodes.get('vol~year')!, 'Archive/2025', [d.remoteNodes.get('vol~fresh')!]);
-                expect(d.engine.docNodes.listChildren('vol~year').map((r) => r.uid)).toEqual(['vol~fresh']);
-                await d.engine.stop();
-            });
-
-            test('a folder renamed keeps its records', async () => {
-                const d = await withDocsBelow();
-                d.remoteNodes.set(d.archive.uid, { ...d.archive, name: { ok: true, value: 'Old' } });
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByUid(d.archive.uid)?.relPath).toBe('Old');
-                expect(d.engine.docNodes.listChildren(d.archive.uid).map((r) => r.uid)).toEqual(['vol~inA']);
-                expect(d.engine.docNodes.listChildren('vol~year').map((r) => r.uid)).toEqual(['vol~inYear']);
-                await d.engine.stop();
-            });
-        });
 
         test('a locally deleted synced folder leaves no index entries once it is trashed', async () => {
             const { engine, remoteNodes, rootNode, archive } = setup();
@@ -1659,456 +1543,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await d.event(DriveEventType.NodeCreated, 'Docs/new.txt', 'evt-1');
             expect(d.listings()).toContain('');
             expect(await readFile(d.local('Docs/new.txt'), 'utf8')).toBe('new');
-        });
-    });
-
-    // #235: changes made through the drive while a sync pass crawls the online-only folders reach Proton Drive between two
-    // of its listings, not once the whole crawl is over; the pass's walk still never runs alongside one
-    describe('drive changes during the online-only crawl (#235)', () => {
-        // Stopped even when a test fails, so no watcher outlives the database
-        const engines: ProtonDriveSyncEngine[] = [];
-        afterEach(async () => {
-            while (engines.length) await engines.pop()!.stop();
-        });
-        const setup = () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const drive = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                ...uploadAtOnce,
-                backingDir: path.join(tempDir, 'files'),
-            });
-            engines.push(engine);
-            // What the engine asks of Proton Drive and writes to the index, in order, each node named by the path it was
-            // added at (its uid): `list:<folder>` as a listing is asked for, `record:<folder>@<path>` as one is written to
-            // the index at a path, and `download:`, `rename:`, `move:` and `trash:` as each is done
-            const log: string[] = [];
-            const at = (uid: string) => (uid === drive.root.uid ? '' : uid.replace(/^vol~/, ''));
-            // Listings held open (see hold) answer with what the folder held when they were asked for, as a server does
-            // that answered before a change reached it
-            const holds = new Map<string, { asked: () => void; released: Promise<void> }>();
-            const sdk = drive.sdk as any;
-            const iterate = sdk.iterateFolderChildren;
-            sdk.iterateFolderChildren = async function* (parent: NodeEntity | string) {
-                const folder = at(typeof parent === 'string' ? parent : parent.uid);
-                log.push(`list:${folder}`);
-                const children: NodeEntity[] = [];
-                for await (const child of iterate(parent)) children.push(child);
-                const held = holds.get(folder);
-                if (held) {
-                    holds.delete(folder);
-                    held.asked();
-                    await held.released;
-                }
-                yield* children;
-            };
-            const downloader = sdk.getFileRevisionDownloader;
-            sdk.getFileRevisionDownloader = async (revisionUid: string) => {
-                log.push(`download:${at(revisionUid.replace(/~rev\d+$/, ''))}`);
-                return downloader(revisionUid);
-            };
-            const renameNode = sdk.renameNode;
-            sdk.renameNode = async (uid: string, name: string) => {
-                const renamed = await renameNode(uid, name);
-                log.push(`rename:${at(uid)}>${name}`);
-                return renamed;
-            };
-            const moveNodes = sdk.moveNodes;
-            sdk.moveNodes = async function* (uids: string[], parentUid: string) {
-                for await (const result of moveNodes(uids, parentUid)) {
-                    if (result.ok) log.push(`move:${at(result.uid)}>${at(parentUid)}`);
-                    yield result;
-                }
-            };
-            const trashNodes = sdk.trashNodes;
-            sdk.trashNodes = async function* (uids: string[]) {
-                for await (const result of trashNodes(uids)) {
-                    if (result.ok) log.push(`trash:${at(result.uid)}`);
-                    yield result;
-                }
-            };
-            const index = engine.remoteIndex;
-            const replaceChildren = index.replaceChildren.bind(index);
-            index.replaceChildren = (parentUid: string, parentRelPath: string, children) => {
-                log.push(`record:${at(parentUid)}@${parentRelPath}`);
-                replaceChildren(parentUid, parentRelPath, children);
-            };
-            // Holds the next listing of the folder added at `folder` open until released; `asked` settles once it is asked for
-            const hold = (folder: string) => {
-                let asked!: () => void;
-                let release!: () => void;
-                const reached = new Promise<void>((resolve) => (asked = resolve));
-                const released = new Promise<void>((resolve) => (release = resolve));
-                holds.set(folder, { asked, released });
-                return { asked: reached, release };
-            };
-            // The next pass crawls the online-only folders again, as after a TreeRefresh event
-            const crawlNext = () => {
-                (engine as any).onlineOnlyCrawlDue = true;
-            };
-            // No listing was recorded after a rename, move or trash reached Proton Drive since it was asked for. A listing
-            // thrown away (never recorded) is no longer looked at: the next listing of that folder starts afresh.
-            const expectNoChangeWhileListing = () => {
-                const sentSince = new Map<string, string[]>(); // by folder: the changes sent since its listing was asked for
-                for (const entry of log) {
-                    if (entry.startsWith('list:')) {
-                        sentSince.set(entry.slice('list:'.length), []);
-                    } else if (entry.startsWith('record:')) {
-                        const folder = entry.slice('record:'.length, entry.lastIndexOf('@'));
-                        expect({ recorded: entry, changesSentSinceAsked: sentSince.get(folder) ?? [] }).toEqual({
-                            recorded: entry,
-                            changesSentSinceAsked: [],
-                        });
-                        sentSince.delete(folder);
-                    } else if (/^(rename|move|trash):/.test(entry)) {
-                        for (const changes of sentSince.values()) changes.push(entry);
-                    }
-                }
-            };
-            return {
-                ...drive,
-                engine,
-                log,
-                hold,
-                crawlNext,
-                expectNoChangeWhileListing,
-                journal: () => new RemoteOpsJournal(stateDb.connection).pending(),
-            };
-        };
-
-        test('a drive rename made while the crawl runs reaches Proton Drive before the crawl ends', async () => {
-            const d = setup();
-            d.add('notes.txt', 'n');
-            d.add('A/a.txt', 'a');
-            d.add('B/b.txt', 'b');
-            const a = d.hold('A');
-            const b = d.hold('B');
-            const pass = d.engine.reconcileNow(); // the first pass crawls A and B, which aren't on this computer
-            await a.asked;
-            await d.engine.renameItem('notes.txt', 'renamed.txt');
-            a.release();
-            await b.asked; // the crawl is still on: B's listing is held open
-
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~notes.txt', name: 'renamed.txt' }]);
-            expect(d.journal()).toEqual([]);
-            b.release();
-            await pass;
-            expect(d.log).toEqual(['list:', 'record:@', 'list:A', 'record:A@A', 'rename:notes.txt>renamed.txt', 'list:B', 'record:B@B']);
-            expect(d.engine.remoteIndex.getByPath('renamed.txt')?.uid).toBe('vol~notes.txt');
-            expect(d.engine.remoteIndex.getByPath('notes.txt')).toBeNull();
-        });
-
-        for (const [how, to, change] of [
-            ['renamed', 'C2', 'rename:C>C2'],
-            ['moved into a folder crawled already', 'A/C', 'move:C>A'],
-        ] as const) {
-            test(`a folder the crawl has yet to reach, ${how} through the drive, is listed where it is now and never recorded where it was`, async () => {
-                const d = setup();
-                d.add('A/a.txt', 'a');
-                d.add('C/Deep/c.txt', 'c');
-                const a = d.hold('A');
-                const pass = d.engine.reconcileNow(); // the first pass crawls A, then C
-                await a.asked;
-                await d.engine.renameItem('C', to);
-                a.release();
-                await pass;
-                await d.engine.replayRemoteOps();
-
-                // Sent before C's turn came, and C then listed (by its uid) at its new path
-                expect(d.log).toEqual([
-                    'list:',
-                    'record:@',
-                    'list:A',
-                    'record:A@A',
-                    change,
-                    'list:C',
-                    `record:C@${to}`,
-                    'list:C/Deep',
-                    `record:C/Deep@${to}/Deep`,
-                ]);
-                for (const under of ['', '/Deep', '/Deep/c.txt']) {
-                    expect({ path: `${to}${under}`, uid: d.engine.remoteIndex.getByPath(`${to}${under}`)?.uid }).toEqual({
-                        path: `${to}${under}`,
-                        uid: `vol~C${under}`,
-                    });
-                    expect(d.engine.remoteIndex.getByPath(`C${under}`)).toBeNull();
-                }
-                expect(d.journal()).toEqual([]);
-            });
-        }
-
-        test('a folder the crawl has yet to reach, deleted through the drive as its folder is listed, is never put back in the index', async () => {
-            const d = setup();
-            d.add('B/b.txt', 'b'); // crawled before A
-            d.add('A/C/c.txt', 'c');
-            d.add('A/a.txt', 'a');
-            await d.engine.reconcileNow(); // the first pass crawls: A/C is in the index
-            d.crawlNext();
-            d.log.length = 0;
-            const a = d.hold('A');
-            const pass = d.engine.reconcileNow();
-            await a.asked; // A's listing, which still holds C, is on its way
-            await d.engine.deleteItem('A/C', { trash: true });
-            a.release();
-            await pass;
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.trashed).toEqual([['vol~A/C']]);
-            for (const gone of ['A/C', 'A/C/c.txt']) {
-                expect(d.engine.remoteIndex.getByPath(gone)).toBeNull();
-            }
-            expect(d.engine.remoteIndex.getByPath('A/a.txt')).not.toBeNull();
-            // Never listed: the trash reached Proton Drive before its turn came
-            expect(d.log.filter((entry) => entry.includes('A/C'))).toEqual(['trash:A/C']);
-            d.expectNoChangeWhileListing();
-        });
-
-        test('a deleted folder the crawl has yet to reach is skipped, and not put back in the index', async () => {
-            const d = setup();
-            d.add('A/a.txt', 'a');
-            d.add('C/Deep/c.txt', 'c');
-            const a = d.hold('A');
-            const pass = d.engine.reconcileNow(); // the first pass crawls A, then C
-            await a.asked;
-            await d.engine.deleteItem('C', { trash: true });
-            a.release();
-            await pass;
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.trashed).toEqual([['vol~C']]);
-            expect(d.log).toEqual(['list:', 'record:@', 'list:A', 'record:A@A', 'trash:C']);
-            for (const gone of ['C', 'C/Deep', 'C/Deep/c.txt']) {
-                expect(d.engine.remoteIndex.getByPath(gone)).toBeNull();
-            }
-        });
-
-        test('a listing asked for before a drive change is recorded before that change is sent, never after', async () => {
-            const d = setup();
-            d.add('A/a.txt', 'a');
-            d.add('B/b.txt', 'b');
-            await d.engine.reconcileNow(); // the first pass crawls: A/a.txt is in the index
-            d.crawlNext();
-            d.log.length = 0;
-            const a = d.hold('A');
-            const pass = d.engine.reconcileNow();
-            await a.asked; // A's listing, with a.txt under its old name, is on its way
-            await d.engine.renameItem('A/a.txt', 'A/renamed.txt');
-            await Bun.sleep(20); // time enough for a change sent alongside the listing to land
-            expect(d.calls.renamed).toEqual([]);
-            a.release();
-            await pass;
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~A/a.txt', name: 'renamed.txt' }]);
-            d.expectNoChangeWhileListing();
-            expect(d.engine.remoteIndex.getByPath('A/renamed.txt')?.uid).toBe('vol~A/a.txt');
-            expect(d.engine.remoteIndex.getByPath('A/a.txt')).toBeNull();
-        });
-
-        test('a drive change made during the walk waits for the walk to end, then goes before the crawl lists anything', async () => {
-            const d = setup();
-            d.add('notes.txt', 'n');
-            d.add('Docs/d.txt', 'd');
-            d.add('Other/o.txt', 'o');
-            d.engine.availability.setPin('vol~Docs', 'pinned', false);
-            const docs = d.hold('Docs');
-            const pass = d.engine.reconcileNow(); // walks the root and Docs, which is on this computer, then crawls Other
-            await docs.asked;
-            await d.engine.renameItem('notes.txt', 'renamed.txt');
-            await Bun.sleep(20);
-            expect(d.calls.renamed).toEqual([]);
-            docs.release();
-            await pass;
-
-            expect(d.log).toEqual([
-                'list:',
-                'record:@',
-                'list:Docs',
-                'record:Docs@Docs',
-                'download:Docs/d.txt',
-                'rename:notes.txt>renamed.txt',
-                'list:Other',
-                'record:Other@Other',
-            ]);
-        });
-
-        test('with no crawl in the pass, a drive change made during the walk goes once the pass is over', async () => {
-            const d = setup();
-            d.add('notes.txt', 'n');
-            d.add('Docs/d.txt', 'd');
-            d.add('Other/o.txt', 'o');
-            d.engine.availability.setPin('vol~Docs', 'pinned', false);
-            await d.engine.reconcileNow(); // the first pass crawls; the second doesn't
-            d.log.length = 0;
-            const docs = d.hold('Docs');
-            const pass = d.engine.reconcileNow();
-            await docs.asked;
-            await d.engine.renameItem('notes.txt', 'renamed.txt');
-            await Bun.sleep(20);
-            expect(d.calls.renamed).toEqual([]);
-            docs.release();
-            await pass;
-            await d.engine.replayRemoteOps();
-
-            expect(d.log).toEqual(['list:', 'record:@', 'list:Docs', 'record:Docs@Docs', 'rename:notes.txt>renamed.txt']);
-            expect(d.journal()).toEqual([]);
-        });
-
-        test('an online-only folder renamed through the drive during the walk is listed at its new path by the crawl', async () => {
-            const d = setup();
-            d.add('Docs/d.txt', 'd');
-            d.add('Other/Sub/o.txt', 'o');
-            d.engine.availability.setPin('vol~Docs', 'pinned', false);
-            const docs = d.hold('Docs');
-            const pass = d.engine.reconcileNow(); // walks the root and Docs, then crawls Other
-            await docs.asked;
-            await d.engine.renameItem('Other', 'Other2');
-            docs.release();
-            await pass;
-
-            expect(d.log).toEqual([
-                'list:',
-                'record:@',
-                'list:Docs',
-                'record:Docs@Docs',
-                'download:Docs/d.txt',
-                'rename:Other>Other2',
-                'list:Other',
-                'record:Other@Other2',
-                'list:Other/Sub',
-                'record:Other/Sub@Other2/Sub',
-            ]);
-            expect(d.engine.remoteIndex.getByPath('Other2/Sub/o.txt')?.uid).toBe('vol~Other/Sub/o.txt');
-            for (const old of ['Other', 'Other/Sub', 'Other/Sub/o.txt']) {
-                expect(d.engine.remoteIndex.getByPath(old)).toBeNull();
-            }
-            expect(d.journal()).toEqual([]);
-        });
-
-        test('a folder renamed through the drive while its own listing is on its way is recorded at its new path, with what is in it', async () => {
-            const d = setup();
-            d.add('A/a.txt', 'a');
-            d.add('C/Deep/c.txt', 'c');
-            await d.engine.reconcileNow(); // the first pass crawls
-            d.add('C/Deep/new.txt', 'new'); // added in the cloud since
-            d.crawlNext();
-            d.log.length = 0;
-            const c = d.hold('C');
-            const pass = d.engine.reconcileNow();
-            await c.asked; // C's listing is on its way, from before the rename
-            await d.engine.renameItem('C', 'C2');
-            c.release();
-            await pass;
-
-            // Its listing is still C's own (nothing reached Proton Drive while it was out), so it isn't thrown away
-            expect(d.log).toEqual([
-                'list:',
-                'record:@',
-                'list:A',
-                'record:A@A',
-                'list:C',
-                'record:C@C2',
-                'rename:C>C2',
-                'list:C/Deep',
-                'record:C/Deep@C2/Deep',
-            ]);
-            for (const under of ['', '/Deep', '/Deep/c.txt', '/Deep/new.txt']) {
-                expect({ path: `C2${under}`, uid: d.engine.remoteIndex.getByPath(`C2${under}`)?.uid }).toEqual({
-                    path: `C2${under}`,
-                    uid: `vol~C${under}`,
-                });
-                expect(d.engine.remoteIndex.getByPath(`C${under}`)).toBeNull();
-            }
-            expect(d.journal()).toEqual([]);
-            d.expectNoChangeWhileListing();
-        });
-
-        test('a rename that fails to reach Proton Drive mid-crawl stays pending, and the folder is recorded where it is here', async () => {
-            const d = setup();
-            d.add('A/a.txt', 'a');
-            d.add('C/Deep/c.txt', 'c');
-            const a = d.hold('A');
-            const pass = d.engine.reconcileNow(); // the first pass crawls A, then C
-            await a.asked;
-            d.failNext('renameNode'); // offline for a moment
-            await d.engine.renameItem('C', 'C2');
-            a.release();
-            await pass;
-
-            // Tried before C's turn came, and still to go; C is listed where it is here, and recorded there
-            expect(d.calls.renamed).toEqual([]);
-            expect(d.journal()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~C', toPath: 'C2' }]);
-            expect(d.log).toEqual(['list:', 'record:@', 'list:A', 'record:A@A', 'list:C', 'record:C@C2', 'list:C/Deep', 'record:C/Deep@C2/Deep']);
-            const expectAtNewPath = () => {
-                for (const under of ['', '/Deep', '/Deep/c.txt']) {
-                    expect(d.engine.remoteIndex.getByPath(`C2${under}`)?.uid).toBe(`vol~C${under}`);
-                    expect(d.engine.remoteIndex.getByPath(`C${under}`)).toBeNull();
-                }
-            };
-            expectAtNewPath();
-
-            await d.engine.replayRemoteOps();
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~C', name: 'C2' }]);
-            expect(d.journal()).toEqual([]);
-            expectAtNewPath();
-        });
-
-        // Only the sync pass's own crawl sends drive changes between its listings: an unhide's listing, or a pin's crawl,
-        // can run while the pass walks, and must not send one then
-        test('an unhide during the walk sends no drive change waiting for the pass', async () => {
-            const d = setup();
-            d.add('notes.txt', 'n');
-            d.add('Docs/d.txt', 'd');
-            d.add('Other/Sub/o.txt', 'o');
-            d.engine.availability.setPin('vol~Docs', 'pinned', false);
-            await d.engine.reconcileNow(); // the first pass crawls; the second doesn't
-            await d.engine.setAvailability('Other', 'hide');
-            d.log.length = 0;
-            const docs = d.hold('Docs');
-            const pass = d.engine.reconcileNow();
-            await docs.asked;
-            await d.engine.renameItem('notes.txt', 'renamed.txt');
-            // Lists Other's subtree again, while the walk is held. It runs in the availability chain, which a replay waits
-            // for too: one sent from here would never end, so what was sent is looked at before it is waited for.
-            const unhide = d.engine.setAvailability('Other', 'unhide');
-            await Bun.sleep(20);
-            expect(d.calls.renamed).toEqual([]);
-            await unhide;
-            expect(d.log).toEqual(expect.arrayContaining(['list:Other', 'list:Other/Sub']));
-            expect(d.calls.renamed).toEqual([]);
-            docs.release();
-            await pass;
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~notes.txt', name: 'renamed.txt' }]);
-            expect(d.log.indexOf('rename:notes.txt>renamed.txt')).toBeGreaterThan(d.log.indexOf('record:Docs@Docs'));
-        });
-
-        test("a pin's crawl during the walk sends no drive change waiting for the pass", async () => {
-            const d = setup();
-            d.add('notes.txt', 'n');
-            d.add('Docs/d.txt', 'd');
-            d.add('Other/x.txt', 'x');
-            d.add('Other/Sub/o.txt', 'o');
-            d.engine.availability.setPin('vol~Docs', 'pinned', false);
-            await d.engine.reconcileNow(); // the first pass crawls; the second doesn't
-            d.log.length = 0;
-            const docs = d.hold('Docs');
-            const pass = d.engine.reconcileNow();
-            await docs.asked;
-            await d.engine.renameItem('notes.txt', 'renamed.txt');
-            // Other pinned, with Sub freed inside it: bringing Other down crawls Sub, while the walk is held
-            d.engine.availability.setPin('vol~Other', 'pinned', false);
-            d.engine.availability.setPin('vol~Other/Sub', 'unpinned', false);
-            await (d.engine as any).downloadPinned('Other');
-            expect(d.log).toEqual(expect.arrayContaining(['download:Other/x.txt', 'list:Other/Sub']));
-            await Bun.sleep(20);
-            expect(d.calls.renamed).toEqual([]);
-            docs.release();
-            await pass;
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~notes.txt', name: 'renamed.txt' }]);
-            expect(d.log.indexOf('rename:notes.txt>renamed.txt')).toBeGreaterThan(d.log.indexOf('record:Docs@Docs'));
         });
     });
 
@@ -3235,67 +2669,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
     });
 
-    describe('virtual layout', () => {
-        test('the engine works entirely in the backing dir and never creates anything in the sync folder', async () => {
-            const backingDir = path.join(tempDir, 'files');
-            const syncDir = stateDb.getSettings().syncDir;
-            stateDb.setMeta('driveLayout', 'virtual');
-            const drive = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                ...uploadAtOnce,
-                backingDir,
-            });
-            const files = localFiles(stateDb, () => backingDir);
-            expect(engine.localRoot()).toBe(backingDir);
-            expect(engine.getStatus().syncDir).toBe(syncDir);
-
-            drive.add('Docs/a.txt', 'a');
-            engine.availability.setPin(drive.add('Docs').uid, 'pinned', false);
-            await engine.reconcileNow();
-            expect(await readFile(path.join(backingDir, 'Docs/a.txt'), 'utf8')).toBe('a');
-
-            await files.writeLocal('Docs/new.txt', 'new');
-            await engine.reconcileNow();
-            expect(drive.calls.uploads).toEqual(['Docs/new.txt']);
-
-            await engine.setAvailability('Docs', 'free');
-            expect(await files.exists('Docs/a.txt')).toBe(false);
-            expect(drive.calls.trashed).toEqual([]);
-
-            expect(await stat(syncDir).then(() => true, () => false)).toBe(false);
-            await engine.stop();
-        });
-        test('relocating the sync folder only changes the setting, leaving the backing dir alone', async () => {
-            const backingDir = path.join(tempDir, 'files');
-            stateDb.setMeta('driveLayout', 'virtual');
-            await mkdir(backingDir, { recursive: true });
-            await writeFile(path.join(backingDir, 'a.txt'), 'a');
-            const drive = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                ...uploadAtOnce,
-                backingDir,
-            });
-            const target = path.join(tempDir, 'Elsewhere');
-
-            const result = await engine.relocateSyncFolder(stateDb.getSettings().syncDir, target);
-
-            expect(result).toBe(target);
-            expect(stateDb.getSettings().syncDir).toBe(target);
-            expect(await readFile(path.join(backingDir, 'a.txt'), 'utf8')).toBe('a');
-            expect(await stat(target).then(() => true, () => false)).toBe(false);
-        });
-    });
-
-    // While files move between the sync folder and the backing store, nothing in the engine may look at them: a half-moved
+    // While files move to a new sync folder, nothing in the engine may look at them: a half-moved
     // tree reads as files deleted here, which trashes them in the cloud
-    describe('holding the engine for a layout move', () => {
+    describe('holding the engine for a move of the sync folder', () => {
         const setup = () => {
-            stateDb.setMeta('driveLayout', 'virtual');
             const drive = makeMockDrive();
-            const backingDir = path.join(tempDir, 'files');
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                backingDir,
             });
             // Cloud listings, counted, and held up while `gate` is set
             const listing = { calls: 0, gate: null as Promise<void> | null };
@@ -3323,11 +2703,11 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                     release();
                 };
             };
-            return { ...drive, engine, listing, events, holdUpListings, files: localFiles(stateDb, () => backingDir) };
+            return { ...drive, engine, listing, events, holdUpListings, files: localFiles(stateDb) };
         };
-        const busy = { code: 'EIO', message: 'Proton Drive is busy moving files' };
+        const busy = { message: 'Proton Drive is busy moving files' };
 
-        test('waits for a running pass; while held, passes, starts and drive changes do nothing and are refused', async () => {
+        test('waits for a running pass; while held, passes and starts do nothing and changes are refused', async () => {
             const d = setup();
             d.add('Docs/a.txt', 'a');
             d.engine.availability.setPin(d.add('Docs').uid, 'pinned', false);
@@ -3348,11 +2728,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await d.engine.start({ backgroundInitialReconcile: false });
             await d.engine.replayRemoteOps();
             expect(d.listing.calls).toBe(callsWhenHeld);
-            await expect(d.engine.renameItem('Docs/a.txt', 'Docs/b.txt')).rejects.toMatchObject(busy);
-            await expect(d.engine.deleteItem('Docs/a.txt')).rejects.toMatchObject(busy);
-            await expect(d.engine.truncateItem('Docs/new.txt')).rejects.toMatchObject(busy);
-            await expect(d.engine.hydrate('Docs/a.txt')).rejects.toMatchObject(busy);
-            expect(() => d.engine.vfsChildren('Docs')).toThrow(busy.message);
             await expect(d.engine.setAvailability('Docs', 'free')).rejects.toThrow(busy.message);
             await d.events.listener!('drive', {
                 type: DriveEventType.NodeDeleted,
@@ -3367,14 +2742,15 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             d.engine.releaseHold();
             await d.engine.start({ backgroundInitialReconcile: false });
             expect(d.listing.calls).toBeGreaterThan(callsWhenHeld);
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            expect(await d.files.exists('Docs/b.txt')).toBe(true);
+            await d.engine.setAvailability('Docs', 'free');
+            expect(await d.files.exists('Docs/a.txt')).toBe(false);
             await d.engine.stop();
         });
 
         // Final review I-1: an engine that was never held (the CLI's own, with the daemon stopped) finds the files half
-        // moved. Nothing in it may look at them while a move marker is set: the half not yet moved reads as deleted.
-        for (const marker of ['layoutMoving', 'syncDirMoving'] as const) {
+        // moved. Nothing in it may look at them while the move marker is set: the half not yet moved reads as deleted.
+        {
+            const marker = 'syncDirMoving';
             test(`an engine never held does nothing while ${marker} is set, and logs it once`, async () => {
                 const d = setup();
                 d.add('Docs/a.txt', 'a');
@@ -3382,18 +2758,18 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 d.engine.availability.setPin(d.add('Docs').uid, 'pinned', false);
                 await d.engine.reconcileNow();
                 expect(await d.files.exists('Docs/a.txt')).toBe(true);
-                // A move out of the backing store cut short: a.txt is in the sync folder already, b.txt isn't yet
+                // A move to a new folder cut short: a.txt is in the new folder already, b.txt isn't yet
                 const syncDir = stateDb.getSettings().syncDir;
-                stateDb.setMeta(marker, marker === 'layoutMoving' ? 'plain' : JSON.stringify({ from: syncDir, to: path.join(tempDir, 'New') }));
-                await mkdir(path.join(syncDir, 'Docs'), { recursive: true });
-                await rename(path.join(tempDir, 'files', 'Docs/a.txt'), path.join(syncDir, 'Docs/a.txt'));
+                const newDir = path.join(tempDir, 'New');
+                stateDb.setMeta(marker, JSON.stringify({ from: syncDir, to: newDir }));
+                await mkdir(path.join(newDir, 'Docs'), { recursive: true });
+                await rename(path.join(syncDir, 'Docs/a.txt'), path.join(newDir, 'Docs/a.txt'));
                 const records = stateDb.getAllItems().length;
                 const listings = d.listing.calls;
 
                 // A fresh engine on the same database, as `proton_drive sync` or `conflicts resolve` builds one
                 const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
                     ...uploadAtOnce,
-                    backingDir: path.join(tempDir, 'files'),
                 });
                 try {
                     const warnings = d.warnings.length;
@@ -3411,7 +2787,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                     const refusal = (p: Promise<unknown>) => p.then(() => 'done', (e: Error) => e.message);
                     const refusals = [
                         await refusal(engine.resolveConflictManually(1, 'keep-local')),
-                        await refusal(engine.deleteItem('Docs/b.txt')),
                         await refusal(engine.setAvailability('Docs', 'free')),
                     ];
 
@@ -3420,12 +2795,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                     expect(d.listing.calls).toBe(listings);
                     expect(stateDb.getAllItems()).toHaveLength(records);
                     expect(await d.files.exists('Docs/b.txt')).toBe(true);
-                    expect(refusals).toEqual([busy.message, busy.message, busy.message]);
+                    expect(refusals).toEqual([busy.message, busy.message]);
                     expect(d.warnings.slice(warnings).filter((w) => /moving files/.test(w))).toHaveLength(1);
 
                     // Once the move is done (the daemon finishes it), the engine works again
                     stateDb.deleteMeta(marker);
-                    await rename(path.join(syncDir, 'Docs/a.txt'), path.join(tempDir, 'files', 'Docs/a.txt'));
+                    await rename(path.join(newDir, 'Docs/a.txt'), path.join(syncDir, 'Docs/a.txt'));
                     await engine.reconcileNow();
                     expect(d.listing.calls).toBeGreaterThan(listings);
                     expect(d.calls.trashed).toEqual([]);
@@ -3449,31 +2824,26 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
     });
 
-    // #45 (S38): a sync folder deleted or moved away, or an emptied backing store, leaves records whose files are all
+    // #45 (S38): a sync folder deleted or moved away, or emptied, leaves records whose files are all
     // gone. That is never taken for the user deleting everything: the engine holds, says so, and goes on once the files
     // are back. A partial loss is still the user deleting those items.
     describe('a missing or emptied local root (#45)', () => {
         const missing = (root: string) => `Proton Drive's files are missing from ${root}. Nothing was deleted in Proton Drive.`;
         const exists = (p: string) => stat(p).then(() => true, () => false);
         // Engines here look at what is missing afresh every time (filesMissingCacheMs 0), unless a test says otherwise
-        const setup = (layout: 'plain' | 'virtual' = 'plain', opts: { cacheMs?: number } = {}) => {
-            if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
+        const setup = (opts: { cacheMs?: number } = {}) => {
             const drive = makeMockDrive();
-            const backingDir = path.join(tempDir, 'files');
-            const localRoot = layout === 'virtual' ? backingDir : stateDb.getSettings().syncDir;
+            const localRoot = stateDb.getSettings().syncDir;
             // A new engine on the same database and drive is what a restart of the daemon gives
             const restart = () =>
                 new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                     ...uploadAtOnce,
-                    ...roomyDisk,
-                    backingDir,
                     filesMissingCacheMs: opts.cacheMs ?? 0,
                 });
-            // The status's root, which a confirmation names: the sync folder, also in the virtual layout (where the files
-            // are kept in the backing store)
+            // The status's root, which a confirmation names: the sync folder
             const shown = stateDb.getSettings().syncDir;
             // Where the messages say the files are missing from, in the user's terms
-            const place = layout === 'virtual' ? "the drive's storage" : shown;
+            const place = shown;
             return { ...drive, engine: restart(), restart, localRoot, shown, place, files: localFiles(stateDb, () => localRoot) };
         };
         // Confirms what the status says is missing, as the app does
@@ -3540,22 +2910,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.engine.getStatus()).toMatchObject({ state: 'error', lastError: missing(d.place) });
         });
 
-        test('the virtual layout with an emptied store trashes nothing, and an open of an online-only file is refused', async () => {
-            const d = setup('virtual');
-            const records = await synced(d);
-            await rm(d.localRoot, { recursive: true, force: true });
-            await mkdir(d.localRoot);
-
-            await d.engine.reconcileNow();
-            await expect(d.engine.hydrate('Notes/n.txt')).rejects.toMatchObject({ code: 'EIO', message: missing(d.place) });
-
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.downloads.filter((p) => p.startsWith('Notes'))).toEqual([]);
-            expect(stateDb.getAllItems()).toHaveLength(records);
-            expect(await readdir(d.localRoot)).toEqual([]);
-            expect(d.engine.getStatus()).toMatchObject({ state: 'error', lastError: missing(d.place) });
-        });
-
         test('once the files are back, the next pass syncs as usual, and a genuine delete then reaches Proton Drive', async () => {
             const d = setup();
             await synced(d);
@@ -3601,33 +2955,31 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         // S39-a, the reviewer's probe: a new file saved into the emptied folder (an app saving into the bare folder of a
         // disk not mounted, or through the drive) used to be uploaded and recorded, which ended the hold, and the next
         // pass trashed everything missing
-        for (const layout of ['plain', 'virtual'] as const) {
-            test(`${layout}: a new file saved while the files are missing neither ends the hold nor uploads, until they are back`, async () => {
-                const d = setup(layout);
-                await synced(d);
-                const away = path.join(tempDir, 'away');
-                await rename(d.localRoot, away);
-                await mkdir(d.localRoot);
-                await d.engine.reconcileNow();
-                expect(d.engine.getStatus().state).toBe('error');
+        test(`a new file saved while the files are missing neither ends the hold nor uploads, until they are back`, async () => {
+            const d = setup();
+            await synced(d);
+            const away = path.join(tempDir, 'away');
+            await rename(d.localRoot, away);
+            await mkdir(d.localRoot);
+            await d.engine.reconcileNow();
+            expect(d.engine.getStatus().state).toBe('error');
 
-                await writeFile(path.join(d.localRoot, 'New.txt'), 'new');
-                await (d.engine as any).handleLocalFileChange('New.txt');
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.uploads).toEqual([]);
-                expect(stateDb.getItemByPath('New.txt')).toBeNull();
-                expect(d.engine.getStatus()).toMatchObject({ state: 'error', lastError: missing(d.place) });
+            await writeFile(path.join(d.localRoot, 'New.txt'), 'new');
+            await (d.engine as any).handleLocalFileChange('New.txt');
+            await d.engine.reconcileNow();
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.calls.uploads).toEqual([]);
+            expect(stateDb.getItemByPath('New.txt')).toBeNull();
+            expect(d.engine.getStatus()).toMatchObject({ state: 'error', lastError: missing(d.place) });
 
-                // The originals back (the new file stays beside them): everything goes on, the new file uploads
-                for (const name of await readdir(away)) await rename(path.join(away, name), path.join(d.localRoot, name));
-                await d.engine.reconcileNow();
-                expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.uploads).toEqual(['New.txt']);
-            });
-        }
+            // The originals back (the new file stays beside them): everything goes on, the new file uploads
+            for (const name of await readdir(away)) await rename(path.join(away, name), path.join(d.localRoot, name));
+            await d.engine.reconcileNow();
+            expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.calls.uploads).toEqual(['New.txt']);
+        });
 
         test('the hold lasts until every original top-level item is back: one back of two still trashes nothing', async () => {
             const d = setup();
@@ -3778,34 +3130,32 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             filesMissing: { root: d.shown, names, items, message: someMissing(d, names, items) },
         });
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            test(`${layout}: a restore by copy that has made Photos with one of its two files trashes nothing, and holds on the other`, async () => {
-                const d = setup(layout);
-                const copyBack = await lost(d);
-                await copyBack('Docs');
-                await copyBack('Photos', { onlyTheFolder: true });
-                await copyBack('Photos/p.jpg'); // p2.jpg isn't copied yet
+        test(`a restore by copy that has made Photos with one of its two files trashes nothing, and holds on the other`, async () => {
+            const d = setup();
+            const copyBack = await lost(d);
+            await copyBack('Docs');
+            await copyBack('Photos', { onlyTheFolder: true });
+            await copyBack('Photos/p.jpg'); // p2.jpg isn't copied yet
 
-                await d.engine.reconcileNow(); // the timer's next pass
-                await d.engine.reconcileNow();
+            await d.engine.reconcileNow(); // the timer's next pass
+            await d.engine.reconcileNow();
 
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.engine.getStatus()).toMatchObject(held(d, ['Photos/p2.jpg'], 1));
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.engine.getStatus()).toMatchObject(held(d, ['Photos/p2.jpg'], 1));
 
-                // p2.jpg lands: everything goes on, with nothing uploaded again or trashed
-                await copyBack('Photos/p2.jpg');
-                await d.engine.reconcileNow();
-                expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.has('vol~Photos/p2.jpg')).toBe(true);
+            // p2.jpg lands: everything goes on, with nothing uploaded again or trashed
+            await copyBack('Photos/p2.jpg');
+            await d.engine.reconcileNow();
+            expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.calls.uploads).toEqual([]);
+            expect(d.nodes.has('vol~Photos/p2.jpg')).toBe(true);
 
-                // A delete after that is the user's, as ever
-                await rm(path.join(d.localRoot, 'Docs/a.txt'));
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-            });
-        }
+            // A delete after that is the user's, as ever
+            await rm(path.join(d.localRoot, 'Docs/a.txt'));
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
+        });
 
         test('a full restore ends the hold, and the pass after it syncs as usual', async () => {
             const d = setup();
@@ -3894,29 +3244,27 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
         // I1: a local change seen after the hold ended, before a pass has looked: a copy cancelled part-way writes a file
         // and removes it again, which the watcher reports as a delete of that recorded file
-        for (const layout of ['plain', 'virtual'] as const) {
-            test(`${layout}: a file written and removed again by a cancelled copy after the hold ends isn't taken for a delete`, async () => {
-                const d = setup(layout);
-                const copyBack = await lost(d);
-                await copyBack('Photos');
-                await copyBack('Docs', { onlyTheFolder: true });
-                await copyBack('Docs/a.txt');
-                expect(d.engine.getStatus().filesMissing).toBeNull(); // every top-level item waited for is back
+        test(`a file written and removed again by a cancelled copy after the hold ends isn't taken for a delete`, async () => {
+            const d = setup();
+            const copyBack = await lost(d);
+            await copyBack('Photos');
+            await copyBack('Docs', { onlyTheFolder: true });
+            await copyBack('Docs/a.txt');
+            expect(d.engine.getStatus().filesMissing).toBeNull(); // every top-level item waited for is back
 
-                await writeFile(path.join(d.localRoot, 'Docs/b.txt'), 'part of'); // the copy of b.txt, cancelled
-                await rm(path.join(d.localRoot, 'Docs/b.txt'));
-                await (d.engine as any).handleLocalFileChange('Docs/b.txt');
+            await writeFile(path.join(d.localRoot, 'Docs/b.txt'), 'part of'); // the copy of b.txt, cancelled
+            await rm(path.join(d.localRoot, 'Docs/b.txt'));
+            await (d.engine as any).handleLocalFileChange('Docs/b.txt');
 
-                expect(d.calls.trashed).toEqual([]);
-                expect(stateDb.getItemByPath('Docs/b.txt')).not.toBeNull();
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.engine.getStatus()).toMatchObject(held(d, ['Docs/b.txt'], 1));
-            });
-        }
+            expect(d.calls.trashed).toEqual([]);
+            expect(stateDb.getItemByPath('Docs/b.txt')).not.toBeNull();
+            await d.engine.reconcileNow();
+            expect(d.calls.trashed).toEqual([]);
+            expect(d.engine.getStatus()).toMatchObject(held(d, ['Docs/b.txt'], 1));
+        });
 
         test('while held, the status and local changes look at what is missing at most once a second; a pass looks afresh', async () => {
-            const d = setup('plain', { cacheMs: 1000 });
+            const d = setup({ cacheMs: 1000 });
             const copyBack = await lost(d);
             const looks = spyOn(stateDb, 'countItemsUnder'); // once for each item held, at each look
             const start = Date.now();
@@ -3946,11 +3294,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             }
         });
 
-        test('while the files move between the folder and the store, a saved hold is neither taken up nor said', async () => {
+        test('while the files move to a new folder, a saved hold is neither taken up nor said', async () => {
             const d = setup();
             await lost(d);
             const said = d.warnings.filter((w) => w === missing(d.place)).length;
-            stateDb.setMeta(LAYOUT_MOVING, 'virtual'); // a move cut short, which the daemon finishes before syncing
+            // A move cut short, which the daemon finishes before syncing
+            stateDb.setMeta(SYNC_DIR_MOVING, JSON.stringify({ from: d.shown, to: path.join(tempDir, 'New') }));
 
             const engine = d.restart();
             expect(engine.getStatus().filesMissing).toBeNull();
@@ -3960,17 +3309,16 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             });
             expect(d.warnings.filter((w) => w === missing(d.place))).toHaveLength(said);
 
-            stateDb.deleteMeta(LAYOUT_MOVING);
+            stateDb.deleteMeta(SYNC_DIR_MOVING);
             expect(engine.getStatus()).toMatchObject({ state: 'error', filesMissing: { names: ['Docs', 'Photos'] } });
             expect(d.calls.trashed).toEqual([]);
         });
 
         test("the messages say what is missing, and where, in the user's terms", () => {
-            expect(missingPlace('/home/u/ProtonDrive', false, '/home/u')).toBe('~/ProtonDrive');
-            expect(missingPlace('/home/u', false, '/home/u/')).toBe('~');
-            expect(missingPlace('/home/user/ProtonDrive', false, '/home/u')).toBe('/home/user/ProtonDrive');
-            expect(missingPlace('/mnt/disk/ProtonDrive', false, '/home/u')).toBe('/mnt/disk/ProtonDrive');
-            expect(missingPlace('/home/u/ProtonDrive', true, '/home/u')).toBe("the drive's storage");
+            expect(missingPlace('/home/u/ProtonDrive', '/home/u')).toBe('~/ProtonDrive');
+            expect(missingPlace('/home/u', '/home/u/')).toBe('~');
+            expect(missingPlace('/home/user/ProtonDrive', '/home/u')).toBe('/home/user/ProtonDrive');
+            expect(missingPlace('/mnt/disk/ProtonDrive', '/home/u')).toBe('/mnt/disk/ProtonDrive');
             const where = '~/ProtonDrive';
             expect(filesMissingMessage(where)).toBe("Proton Drive's files are missing from ~/ProtonDrive. Nothing was deleted in Proton Drive.");
             expect(filesMissingMessage(where, { names: ['Docs', 'Photos'], items: 9, whole: true })).toBe(filesMissingMessage(where));
@@ -4079,38 +3427,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.calls.trashed).toEqual([]);
         };
 
-        test("virtual: the messages say the drive's storage, and the status names the sync folder, never the store", async () => {
-            const d = setup('virtual');
-            await synced(d);
-            await rm(d.localRoot, { recursive: true, force: true });
-            await mkdir(d.localRoot);
-            await d.engine.reconcileNow();
-
-            const status = d.engine.getStatus();
-            expect(status.filesMissing?.root).toBe(stateDb.getSettings().syncDir);
-            expect(status.lastError).toBe("Proton Drive's files are missing from the drive's storage. Nothing was deleted in Proton Drive.");
-            expect(status.filesMissing?.message).toBe(status.lastError!);
-            expect(JSON.stringify(status.filesMissing)).not.toContain(d.localRoot);
-            expect(stateDb.listActivity(50).map((a) => a.details).join('\n')).not.toContain(`missing from ${d.localRoot}`);
-        });
-
-        // #50: a file opened on demand is recorded without records for the folders above it. With the store emptied, the
-        // hold is on its top-level folder, which has no record: a confirmation's pass never reached the file, trashed
-        // nothing, and the next pass held again, for ever. A confirmation now trashes what it names by its recorded node
-        // when the pass can't reach it; or the user keeps them in Proton Drive, online-only, which deletes nothing.
-        // Photos/2024 holds p.jpg, opened once (so recorded alone), and q.jpg, never on this computer; then the files go
-        const openedOnly = async (d: ReturnType<typeof setup>) => {
-            d.add('Photos/2024/p.jpg', 'p');
-            d.add('Photos/2024/q.jpg', 'q');
-            await d.engine.reconcileNow();
-            await d.engine.hydrate('Photos/2024/p.jpg');
-            expect(stateDb.getAllItems().map((item) => item.localRelPath)).toEqual(['Photos/2024/p.jpg']);
-            await rm(d.localRoot, { recursive: true, force: true });
-            await mkdir(d.localRoot);
-            await d.engine.reconcileNow();
-            expect(d.engine.getStatus()).toMatchObject({ state: 'error', filesMissing: { root: d.shown, names: ['Photos'], items: 1 } });
-            expect(d.calls.trashed).toEqual([]);
-        };
         // Keeps what the status says is missing in Proton Drive, online-only, as the app does
         const keepShown = (d: ReturnType<typeof setup>, engine = d.engine) =>
             engine.keepFilesMissingOnlineOnly(engine.getStatus().filesMissing!);
@@ -4120,260 +3436,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             d.engine.releaseHold();
         };
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            test(`${layout}: deleting a file opened on demand, recorded without its folders, trashes exactly that node, for good`, async () => {
-                const d = setup(layout);
-                await openedOnly(d);
-
-                expect(await confirmShown(d)).toMatchObject({ names: ['Photos'], items: 1 });
-                await settled(d);
-
-                expect(d.calls.trashed).toEqual([['vol~Photos/2024/p.jpg']]);
-                expect(d.nodes.has('vol~Photos/2024/q.jpg')).toBe(true); // never on this computer: it stays
-                expect(d.nodes.has('vol~Photos/2024')).toBe(true);
-                expect(stateDb.getAllItems()).toEqual([]);
-                expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                expect(stateDb.getMeta(FILES_HOLD)).toBeNull();
-                // For good: no hold again, nothing more trashed
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                expect(d.calls.trashed).toEqual([['vol~Photos/2024/p.jpg']]);
-            });
-
-            test(`${layout}: keeping a file opened on demand online-only drops its record, leaves the cloud alone, and lists it`, async () => {
-                const d = setup(layout);
-                await openedOnly(d);
-
-                expect(await keepShown(d)).toMatchObject({ root: d.shown, names: ['Photos'], items: 1 });
-                // At once: the hold is over and the record gone (records before files: there are none)
-                expect(d.engine.getStatus().filesMissing).toBeNull();
-                expect(stateDb.getAllItems()).toEqual([]);
-                await settled(d);
-                await d.engine.reconcileNow();
-
-                expect(d.calls.trashed).toEqual([]);
-                expect([...d.nodes.keys()].filter((uid) => uid.startsWith('vol~Photos')).sort()).toEqual([
-                    'vol~Photos',
-                    'vol~Photos/2024',
-                    'vol~Photos/2024/p.jpg',
-                    'vol~Photos/2024/q.jpg',
-                ]);
-                expect(d.calls.downloads).toEqual(['Photos/2024/p.jpg']); // the one open, before: nothing comes down again
-                expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                expect(stateDb.getMeta(FILES_HOLD)).toBeNull();
-                // Online-only: the drive lists it, My files says so, and an open brings it back
-                expect(d.engine.vfsChildren('').map((e) => e.name)).toEqual(['Photos']);
-                expect(d.engine.vfsChildren('Photos/2024').map((e) => e.name)).toEqual(['p.jpg', 'q.jpg']);
-                expect(d.engine.availability.stateOf('Photos/2024/p.jpg')).toBe('online-only');
-                expect(d.engine.availability.stateOf('Photos')).toBe('online-only');
-                expect(await d.files.exists('Photos/2024/p.jpg')).toBe(false);
-                await d.engine.hydrate('Photos/2024/p.jpg');
-                expect(await readFile(path.join(d.localRoot, 'Photos/2024/p.jpg'), 'utf8')).toBe('p');
-                expect(stateDb.listActivity(50).some((a) => a.details.includes('online-only'))).toBe(true);
-            });
-        }
-
-        // I1: a file moved or renamed on the web during the hold is not where the user deleted it: never trashed there
-        for (const layout of ['plain', 'virtual'] as const) {
-            for (const how of ['moved', 'renamed'] as const) {
-                test(`${layout}: a file opened on demand and ${how} on the web during the hold is never trashed; its record goes`, async () => {
-                    const d = setup(layout);
-                    await openedOnly(d);
-                    const file = d.nodes.get('vol~Photos/2024/p.jpg')!;
-                    if (how === 'moved') {
-                        d.nodes.set(file.uid, { ...file, parentUid: d.add('Archive').uid });
-                    } else {
-                        d.nodes.set(file.uid, { ...file, name: { ok: true as const, value: 'renamed.jpg' } });
-                    }
-
-                    await confirmShown(d);
-                    await settled(d);
-
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get(file.uid)).toBeDefined();
-                    expect(d.warnings).toContain('Not trashing Photos/2024/p.jpg: it moved in Proton Drive meanwhile, so it stays there');
-                    expect(stateDb.getAllItems()).toEqual([]);
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                    // And for good: the next pass holds on nothing, and trashes nothing
-                    await d.engine.reconcileNow();
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                    expect(stateDb.getMeta(FILES_HOLD)).toBeNull();
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-        }
-
-        // I1, the rest: a folder above the file moved or renamed on the web during the hold leaves the file elsewhere too
-        const aboveChanged: Record<string, (d: ReturnType<typeof setup>) => void> = {
-            'Photos/2024 moved out of Photos': (d) => {
-                const folder = d.nodes.get('vol~Photos/2024')!;
-                d.nodes.set(folder.uid, { ...folder, parentUid: d.add('Elsewhere').uid });
-            },
-            'Photos renamed': (d) => {
-                const folder = d.nodes.get('vol~Photos')!;
-                d.nodes.set(folder.uid, { ...folder, name: { ok: true as const, value: 'Pictures' } });
-            },
-            'Photos/2024 renamed': (d) => {
-                const folder = d.nodes.get('vol~Photos/2024')!;
-                d.nodes.set(folder.uid, { ...folder, name: { ok: true as const, value: '2024-old' } });
-            },
-        };
-        for (const layout of ['plain', 'virtual'] as const) {
-            for (const [what, change] of Object.entries(aboveChanged)) {
-                test(`${layout}: with ${what} on the web during the hold, a file opened on demand under it is never trashed`, async () => {
-                    const d = setup(layout);
-                    await openedOnly(d);
-                    change(d);
-
-                    await confirmShown(d);
-                    await settled(d);
-
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~Photos/2024/p.jpg')).toBe(true);
-                    expect(d.warnings).toContain('Not trashing Photos/2024/p.jpg: it moved in Proton Drive meanwhile, so it stays there');
-                    expect(stateDb.getAllItems()).toEqual([]);
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                    await d.engine.reconcileNow();
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                    expect(stateDb.getMeta(FILES_HOLD)).toBeNull();
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-        }
-
-        test('virtual: files opened on demand under the same folders are each trashed, the folders looked up once', async () => {
-            const d = setup('virtual');
-            d.add('Photos/2024/p.jpg', 'p');
-            d.add('Photos/2024/q.jpg', 'q');
-            d.add('Photos/2024/r.jpg', 'r');
-            await d.engine.reconcileNow();
-            await d.engine.hydrate('Photos/2024/p.jpg');
-            await d.engine.hydrate('Photos/2024/q.jpg');
-            await rm(d.localRoot, { recursive: true, force: true });
-            await mkdir(d.localRoot);
-            await d.engine.reconcileNow();
-            const looked = spyOn(d.sdk, 'getNode');
-            try {
-                await confirmShown(d);
-                await settled(d);
-                const lookups = looked.mock.calls.map(([uid]) => uid as string);
-                expect(lookups.filter((uid) => uid === 'vol~Photos/2024')).toHaveLength(1);
-                expect(lookups.filter((uid) => uid === 'vol~Photos')).toHaveLength(1);
-            } finally {
-                looked.mockRestore();
-            }
-            expect(d.calls.trashed.flat().sort()).toEqual(['vol~Photos/2024/p.jpg', 'vol~Photos/2024/q.jpg']);
-            expect(d.nodes.has('vol~Photos/2024/r.jpg')).toBe(true);
-            expect(d.engine.getStatus()).toMatchObject({ state: 'idle', filesMissing: null });
-        });
-
-        // P6: brought back while its node was being looked up: it keeps its record, so the next pass follows the move
-        // rather than uploading it again
-        test('virtual: a file restored while its node is looked up keeps its record, and nothing is trashed', async () => {
-            const d = setup('virtual');
-            await openedOnly(d);
-            const file = d.nodes.get('vol~Photos/2024/p.jpg')!;
-            d.nodes.set(file.uid, { ...file, parentUid: d.add('Archive').uid }); // moved on the web
-            const getNode = d.sdk.getNode.bind(d.sdk);
-            (d.sdk as any).getNode = async (uid: string) => {
-                if (uid === file.uid) {
-                    // The user copies it back from a backup just then
-                    await mkdir(path.join(d.localRoot, 'Photos/2024'), { recursive: true });
-                    await writeFile(path.join(d.localRoot, 'Photos/2024/p.jpg'), 'p');
-                }
-                return getNode(uid);
-            };
-
-            await confirmShown(d);
-            await settled(d);
-
-            expect(d.calls.trashed).toEqual([]);
-            expect(stateDb.getItemByPath('Photos/2024/p.jpg')?.nodeUid).toBe(file.uid);
-            expect(d.warnings.filter((w) => w.startsWith('Not trashing'))).toEqual([]);
-            await d.engine.reconcileNow();
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-        });
-
-        for (const moved of [false, true]) {
-            test(`virtual: a folder recorded without the folder above it goes by its node too${moved ? ', but not once moved on the web' : ''}`, async () => {
-                const d = setup('virtual');
-                await openedOnly(d);
-                // Made through the drive, say: Photos/2024 has a record, Photos still has none
-                const folder = d.nodes.get('vol~Photos/2024')!;
-                stateDb.upsertItem({
-                    localRelPath: 'Photos/2024',
-                    nodeUid: folder.uid,
-                    parentNodeUid: 'vol~Photos',
-                    type: 'folder',
-                    localSha1: null,
-                    remoteSha1: null,
-                    localMtimeMs: 0,
-                    remoteMtimeMs: 0,
-                    size: 0,
-                    syncStatus: 'synced',
-                    lastError: null,
-                });
-                if (moved) {
-                    d.add('Elsewhere');
-                    d.nodes.set(folder.uid, { ...folder, parentUid: 'vol~Elsewhere' });
-                }
-                await d.engine.reconcileNow();
-                expect(d.engine.getStatus().filesMissing).toMatchObject({ names: ['Photos'], items: 2 });
-
-                await confirmShown(d);
-                await settled(d);
-
-                if (moved) {
-                    // Not where the user deleted it any more: it stays in Proton Drive where it went, its records go, and
-                    // nothing holds again
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get(folder.uid)?.parentUid).toBe('vol~Elsewhere');
-                    expect(d.nodes.has('vol~Photos/2024/p.jpg')).toBe(true);
-                    expect(d.warnings).toContain('Not trashing Photos/2024: it moved in Proton Drive meanwhile, so it stays there');
-                    expect(stateDb.getAllItems()).toEqual([]);
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', filesMissing: null });
-                    await d.engine.reconcileNow();
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', lastError: null, filesMissing: null });
-                    expect(stateDb.getMeta(FILES_HOLD)).toBeNull();
-                    expect(d.calls.trashed).toEqual([]);
-                } else {
-                    // As a pass takes a folder deleted here: what was on this computer goes, q.jpg (never here) stays
-                    expect(d.calls.trashed).toEqual([['vol~Photos/2024/p.jpg']]);
-                    expect(d.nodes.has('vol~Photos/2024/q.jpg')).toBe(true);
-                    expect(stateDb.getAllItems()).toEqual([]);
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'idle', filesMissing: null });
-                }
-            });
-        }
-
-        test('virtual: kept online-only, a name with no uid known is unpinned through the records under it', async () => {
-            const d = setup('virtual');
-            d.add('Photos/2024/p.jpg', 'p');
-            d.add('Photos/2024/q.jpg', 'q');
-            await d.engine.reconcileNow();
-            await d.engine.hydrate('Photos/2024/p.jpg');
-            d.engine.availability.setPin(d.root.uid, 'pinned', false); // the whole drive kept on this device since
-            d.engine.remoteIndex.removeSubtree('vol~Photos'); // and Photos no longer in the listing kept here
-            await rm(d.localRoot, { recursive: true, force: true });
-            await mkdir(d.localRoot);
-            await d.engine.reconcileNow();
-            expect(d.engine.getStatus().filesMissing).toMatchObject({ names: ['Photos'], items: 1 });
-
-            await keepShown(d);
-            await settled(d);
-            await d.engine.reconcileNow();
-
-            expect(d.calls.trashed).toEqual([]);
-            // p.jpg, kept online-only, is not downloaded again, though everything around it is kept on this device
-            expect(d.calls.downloads.filter((p) => p === 'Photos/2024/p.jpg')).toEqual(['Photos/2024/p.jpg']); // the open
-            expect(await d.files.exists('Photos/2024/p.jpg')).toBe(false);
-            expect(d.engine.availability.stateOf('Photos/2024/p.jpg')).toBe('online-only');
-            expect(d.engine.getStatus()).toMatchObject({ state: 'idle', filesMissing: null });
-        });
-
-        test('plain: kept online-only, what was kept on this device (here the whole drive) is not downloaded again', async () => {
+        test('kept online-only, what was kept on this device (here the whole drive) is not downloaded again', async () => {
             const d = setup();
             d.add('Docs/a.txt', 'a');
             d.add('Photos/p.jpg', 'p');
@@ -4401,7 +3464,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(await d.files.exists('New.txt')).toBe(true);
         });
 
-        test('plain: a restore from an older backup without some files can keep those online-only', async () => {
+        test('a restore from an older backup without some files can keep those online-only', async () => {
             const d = setup();
             const copyBack = await lost(d);
             await copyBack('Docs');
@@ -4463,13 +3526,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             const d = setup();
             await expect(d.engine.keepFilesMissingOnlineOnly({ root: d.shown, names: ['Docs'] })).rejects.toMatchObject({ status: 409 });
             await lost(d);
-            stateDb.setMeta(LAYOUT_MOVING, 'virtual');
+            stateDb.setMeta(SYNC_DIR_MOVING, JSON.stringify({ from: d.shown, to: path.join(tempDir, 'New') }));
             const engine = d.restart();
             await expect(engine.keepFilesMissingOnlineOnly({ root: d.shown, names: ['Docs', 'Photos'] })).rejects.toMatchObject({
                 status: 409,
                 message: 'Proton Drive is busy moving files',
             });
-            stateDb.deleteMeta(LAYOUT_MOVING);
+            stateDb.deleteMeta(SYNC_DIR_MOVING);
             expect(stateDb.getAllItems().length).toBeGreaterThan(0);
             expect(engine.getStatus().filesMissing).toMatchObject({ names: ['Docs', 'Photos'] });
         });
@@ -4479,97 +3542,91 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     // folder, so freeing it right away hid it from the drive ("Not in Proton Drive"). An upload, a new node or a new
     // revision, now goes into the index at once, as a listing would put it there.
     describe('an upload is in the remote index at once (#47)', () => {
-        const setup = (layout: 'plain' | 'virtual') => {
-            if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
+        const setup = () => {
             const drive = makeMockDrive();
-            const backingDir = path.join(tempDir, 'files');
-            const localRoot = layout === 'virtual' ? backingDir : stateDb.getSettings().syncDir;
+            const localRoot = stateDb.getSettings().syncDir;
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                ...roomyDisk,
-                backingDir,
             });
             return { ...drive, engine, localRoot, files: localFiles(stateDb, () => localRoot), local: (rel: string) => path.join(localRoot, rel) };
         };
         const sha1Of = (content: string) => new Bun.CryptoHasher('sha1').update(content).digest('hex');
-        // Freed right after its upload, a file is online-only: the drive lists it, status says so, and an open brings it back
+        // Freed right after its upload, a file is online-only: the index has it, status says so, and a pin brings it back
         const freedRightAway = async (d: ReturnType<typeof setup>, folder: string, name: string, content: string) => {
             const rel = `${folder}/${name}`;
             const entry = d.engine.remoteIndex.getByPath(rel);
             expect(entry).toMatchObject({ type: 'file', name, size: Buffer.byteLength(content), sha1: sha1Of(content) });
             expect((await d.engine.setAvailability(folder, 'free')).state).toBe('online-only');
             expect(await d.files.exists(rel)).toBe(false);
-            expect(d.engine.vfsChildren(folder)).toContainEqual({ name, type: 'file', size: Buffer.byteLength(content), mtimeMs: entry!.mtimeMs });
+            expect(d.engine.remoteIndex.getByPath(rel)).toMatchObject({ name, type: 'file', size: Buffer.byteLength(content), mtimeMs: entry!.mtimeMs });
             expect(await d.engine.availabilityOf(rel)).toBe('online-only');
-            await d.engine.hydrate(rel);
+            await d.engine.setAvailability(rel, 'pin');
             expect(await readFile(d.local(rel), 'utf8')).toBe(content);
             expect(d.calls.trashed).toEqual([]);
         };
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            test(`${layout}: a file the watcher uploads, freed right away, stays in the drive as online-only`, async () => {
-                const d = setup(layout);
-                await d.engine.reconcileNow(); // an empty drive
-                const content = 'written through the drive, then freed';
-                await d.files.writeLocal('fod2-test/a.txt', content);
+        test(`a file the watcher uploads, freed right away, stays in the drive as online-only`, async () => {
+            const d = setup();
+            await d.engine.reconcileNow(); // an empty drive
+            const content = 'written here, then freed';
+            await d.files.writeLocal('fod2-test/a.txt', content);
 
-                await (d.engine as any).handleLocalFileChange('fod2-test');
-                await (d.engine as any).handleLocalFileChange('fod2-test/a.txt');
+            await (d.engine as any).handleLocalFileChange('fod2-test');
+            await (d.engine as any).handleLocalFileChange('fod2-test/a.txt');
 
-                expect(d.calls.uploads).toEqual(['fod2-test/a.txt']);
-                await freedRightAway(d, 'fod2-test', 'a.txt', content);
-            });
+            expect(d.calls.uploads).toEqual(['fod2-test/a.txt']);
+            await freedRightAway(d, 'fod2-test', 'a.txt', content);
+        });
 
-            test(`${layout}: a file a sync pass uploads, freed right away, stays in the drive as online-only`, async () => {
-                const d = setup(layout);
-                const content = 'new on this computer';
-                await d.files.writeLocal('Docs/n.txt', content);
+        test(`a file a sync pass uploads, freed right away, stays in the drive as online-only`, async () => {
+            const d = setup();
+            const content = 'new on this computer';
+            await d.files.writeLocal('Docs/n.txt', content);
 
-                await d.engine.reconcileNow();
+            await d.engine.reconcileNow();
 
-                expect(d.calls.uploads).toEqual(['Docs/n.txt']);
-                await freedRightAway(d, 'Docs', 'n.txt', content);
-            });
+            expect(d.calls.uploads).toEqual(['Docs/n.txt']);
+            await freedRightAway(d, 'Docs', 'n.txt', content);
+        });
 
-            test(`${layout}: the folders made on the way for a file are in the index with it`, async () => {
-                const d = setup(layout);
-                await d.engine.reconcileNow();
-                const content = 'deep';
-                await d.files.writeLocal('A/B/c.txt', content);
+        test(`the folders made on the way for a file are in the index with it`, async () => {
+            const d = setup();
+            await d.engine.reconcileNow();
+            const content = 'deep';
+            await d.files.writeLocal('A/B/c.txt', content);
 
-                await (d.engine as any).handleLocalFileChange('A/B/c.txt'); // only the file: its folders are made for it
+            await (d.engine as any).handleLocalFileChange('A/B/c.txt'); // only the file: its folders are made for it
 
-                expect(d.engine.vfsChildren('').map((e) => e.name)).toEqual(['A']);
-                expect(d.engine.vfsChildren('A').map((e) => e.name)).toEqual(['B']);
-                await freedRightAway(d, 'A/B', 'c.txt', content);
-                expect(d.engine.vfsChildren('A').map((e) => e.name)).toEqual(['B']);
-            });
+            expect(d.engine.remoteIndex.listChildren('').map((e) => e.name)).toEqual(['A']);
+            expect(d.engine.remoteIndex.listChildren('A').map((e) => e.name)).toEqual(['B']);
+            await freedRightAway(d, 'A/B', 'c.txt', content);
+            expect(d.engine.remoteIndex.listChildren('A').map((e) => e.name)).toEqual(['B']);
+        });
 
-            test(`${layout}: a new revision, from the watcher or a pass, updates the size, time and checksum in the index`, async () => {
-                const d = setup(layout);
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('a.txt', 'v1');
-                await (d.engine as any).handleLocalFileChange('a.txt');
-                const uid = d.engine.remoteIndex.getByPath('a.txt')!.uid;
-                const edit = async (content: string, at: number) => {
-                    await writeFile(d.local('a.txt'), content);
-                    await utimes(d.local('a.txt'), at, at);
-                    return { uid, size: Buffer.byteLength(content), sha1: sha1Of(content), mtimeMs: at * 1000 };
-                };
+        test(`a new revision, from the watcher or a pass, updates the size, time and checksum in the index`, async () => {
+            const d = setup();
+            await d.engine.reconcileNow();
+            await d.files.writeLocal('a.txt', 'v1');
+            await (d.engine as any).handleLocalFileChange('a.txt');
+            const uid = d.engine.remoteIndex.getByPath('a.txt')!.uid;
+            const edit = async (content: string, at: number) => {
+                await writeFile(d.local('a.txt'), content);
+                await utimes(d.local('a.txt'), at, at);
+                return { uid, size: Buffer.byteLength(content), sha1: sha1Of(content), mtimeMs: at * 1000 };
+            };
 
-                const second = await edit('the second version', 1_700_000_000);
-                await (d.engine as any).handleLocalFileChange('a.txt');
-                expect(d.engine.remoteIndex.getByPath('a.txt')).toMatchObject(second);
+            const second = await edit('the second version', 1_700_000_000);
+            await (d.engine as any).handleLocalFileChange('a.txt');
+            expect(d.engine.remoteIndex.getByPath('a.txt')).toMatchObject(second);
 
-                const third = await edit('a third version, longer still', 1_700_000_100);
-                await d.engine.reconcileNow(); // lists the root first, then uploads
-                expect(d.engine.remoteIndex.getByPath('a.txt')).toMatchObject(third);
-                expect(d.calls.uploads).toEqual(['a.txt', 'a.txt', 'a.txt']);
-            });
-        }
+            const third = await edit('a third version, longer still', 1_700_000_100);
+            await d.engine.reconcileNow(); // lists the root first, then uploads
+            expect(d.engine.remoteIndex.getByPath('a.txt')).toMatchObject(third);
+            expect(d.calls.uploads).toEqual(['a.txt', 'a.txt', 'a.txt']);
+        });
 
         test('a new revision of a node the index dropped meanwhile (a cloud delete event) does not put it back', async () => {
-            const d = setup('virtual');
+            const d = setup();
             await d.engine.reconcileNow();
             await d.files.writeLocal('a.txt', 'v1');
             await (d.engine as any).handleLocalFileChange('a.txt');
@@ -4583,7 +3640,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
 
         test('a conflict copy is in the index once uploaded', async () => {
-            const d = setup('virtual');
+            const d = setup();
             d.add('Docs/doc.txt', 'base');
             await d.engine.reconcileNow();
             await d.engine.setAvailability('Docs', 'pin');
@@ -4610,351 +3667,21 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     // #51: a copy that stalls longer than the watcher's debounce used to upload the half-written file as a new revision.
     // A changed file now uploads only once it has stayed as it is for a while (longer each time it is seen growing).
     describe('a file still being written (#51)', () => {
-        for (const layout of ['plain', 'virtual'] as const) {
-            describe(`in the ${layout} layout`, () => {
-                // The engine's settle clock runs ahead of the real one by what advance() adds; the looks it schedules run
-                // when advance() reaches them
-                // quietMs: the wait (2 s by default here)
-                const setup = (opts: { quietMs?: number } = {}) => {
-                    const backingDir = path.join(tempDir, 'files');
-                    if (layout === 'virtual') {
-                        stateDb.setMeta('driveLayout', 'virtual');
-                    }
-                    const drive = makeMockDrive();
-                    let offset = 0;
-                    const now = () => Date.now() + offset;
-                    let looks: Array<{ at: number; run: () => Promise<void> }> = [];
-                    const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                        ...(layout === 'virtual' ? { backingDir, moveToDesktopTrash: async () => false } : {}),
-                        settle: {
-                            quietMs: opts.quietMs ?? 2000,
-                            maxQuietMs: 16_000,
-                            maxWaitMs: 120_000,
-                            now,
-                            schedule: (run, delayMs) => {
-                                const look = { at: now() + delayMs, run };
-                                looks.push(look);
-                                return () => {
-                                    looks = looks.filter((l) => l !== look);
-                                };
-                            },
-                        },
-                    });
-                    const advance = async (ms: number) => {
-                        offset += ms;
-                        const due = looks.filter((l) => l.at <= now());
-                        looks = looks.filter((l) => !due.includes(l));
-                        await Promise.all(due.map((l) => l.run()));
-                    };
-                    const files = localFiles(stateDb, () => engine.localRoot());
-                    const local = (rel: string) => path.join(engine.localRoot(), rel);
-                    const changed = (rel: string) => (engine as any).handleLocalFileChange(rel) as Promise<void>;
-                    return { ...drive, engine, advance, files, local, changed, pendingLooks: () => looks.length };
-                };
-                // Something on Proton Drive already, so that the folder never reads as missing its files (#45)
-                const started = async (opts: { quietMs?: number } = {}) => {
-                    const d = setup(opts);
-                    d.add('Kept.txt', 'kept');
-                    d.engine.availability.setPin(d.root.uid, 'pinned', false);
-                    await d.engine.reconcileNow();
-                    d.calls.uploads.length = 0;
-                    return d;
-                };
-
-                test('a file that grows across several looks uploads once, when it is complete', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('big.bin', 'part 1;');
-                    await d.changed('big.bin'); // the watcher, once the copy stalls
-                    expect(d.calls.uploads).toEqual([]);
-
-                    await d.advance(1000);
-                    appendFileSync(d.local('big.bin'), ' part 2;');
-                    await d.changed('big.bin');
-                    await d.engine.reconcileNow(); // a pass meanwhile leaves it alone too
-                    expect(d.calls.uploads).toEqual([]);
-
-                    await d.advance(3000); // stalled again, longer than the first wait
-                    appendFileSync(d.local('big.bin'), ' part 3.');
-                    await d.changed('big.bin');
-                    await d.advance(4000);
-                    expect(d.calls.uploads).toEqual([]); // seen growing twice: it waits longer each time
-
-                    await d.advance(8000);
-                    expect(d.calls.uploads).toEqual(['big.bin']);
-                    expect([...d.nodes.values()].find((n) => n.parentUid === d.root.uid && d.nameOf(n) === 'big.bin')?.content).toBe(
-                        'part 1; part 2; part 3.',
-                    );
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual(['big.bin']);
-                    expect(d.pendingLooks()).toBe(0);
-                });
-
-                test('a file not in conflict that keeps changing still uploads once it has for 2 minutes', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('busy.log', 'start\n');
-                    for (let i = 1; i <= 130 && d.calls.uploads.length === 0; i++) {
-                        appendFileSync(d.local('busy.log'), `line ${i}\n`);
-                        await d.changed('busy.log');
-                        await d.advance(1000);
-                    }
-                    expect(d.calls.uploads).toEqual(['busy.log']);
-                });
-
-                test('a file saved in one go uploads once, a couple of seconds after the save', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('note.txt', 'saved');
-                    await d.changed('note.txt');
-                    expect(d.calls.uploads).toEqual([]);
-
-                    await d.advance(2000);
-                    expect(d.calls.uploads).toEqual(['note.txt']);
-                    await d.changed('note.txt'); // a late watcher report changes nothing
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual(['note.txt']);
-                });
-
-                const cloudNamed = (d: ReturnType<typeof setup>, name: string) =>
-                    [...d.nodes.values()].filter((n) => n.parentUid === d.root.uid && d.nameOf(n) === name);
-                const conflictCopies = (d: ReturnType<typeof setup>) =>
-                    [...d.nodes.values()].filter((n) => n.parentUid === d.root.uid && d.nameOf(n).includes(' (conflict '));
-
-                test('a new file where Proton Drive has another of that name meets the conflict handling once it settles', async () => {
-                    const d = await started();
-                    d.add('doc.txt', 'theirs'); // since the last listing: the root is pinned, and it would come down
-                    await d.files.writeLocal('doc.txt', 'mine');
-                    await d.changed('doc.txt');
-                    await d.engine.reconcileNow();
-                    expect(conflictCopies(d)).toEqual([]);
-
-                    await d.advance(2000);
-                    expect(conflictCopies(d).map((n) => n.content)).toEqual(['mine']);
-                    expect(cloudNamed(d, 'doc.txt')[0]?.content).toBe('theirs');
-                    expect(d.pendingLooks()).toBe(0);
-                });
-
-                // cp -a or rsync of files whose times are ahead (a camera's SD card, say): its own mtime never says it
-                // settled, and the look that settles it must not schedule another
-                test('a file with an mtime in the future settles, meets the conflict handling, and is not looked at again', async () => {
-                    stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                    const d = await started();
-                    d.add('extra.txt', 'theirs'); // since the last listing
-                    await d.files.writeLocal('extra.txt', 'mine');
-                    const tomorrow = new Date(Date.now() + 24 * 60 * 60_000);
-                    await utimes(d.local('extra.txt'), tomorrow, tomorrow);
-                    await d.changed('extra.txt');
-
-                    await d.advance(2000);
-                    expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['extra.txt']);
-                    expect(d.pendingLooks()).toBe(0);
-                    await d.engine.reconcileNow(); // a pass after: settled already, by its ctime
-                    expect(d.pendingLooks()).toBe(0);
-                    expect(d.calls.uploads).toEqual([]);
-                });
-
-                test('a file deleted while it waits uploads nothing, and is not looked at again', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('gone.txt', 'half');
-                    await d.changed('gone.txt');
-                    await rm(d.local('gone.txt'));
-                    await d.changed('gone.txt');
-                    expect(d.pendingLooks()).toBe(0);
-
-                    await d.advance(20_000);
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(d.calls.trashed).toEqual([]);
-                });
-
-                test('a file renamed while it waits uploads once, under its new name', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('draft.txt', 'text');
-                    await d.changed('draft.txt');
-                    await rename(d.local('draft.txt'), d.local('final.txt'));
-                    await d.changed('draft.txt');
-                    await d.changed('final.txt');
-
-                    await d.advance(2000);
-                    expect(d.calls.uploads).toEqual(['final.txt']);
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual(['final.txt']);
-                    expect(d.pendingLooks()).toBe(0);
-                });
-
-                test('after a restart, a file last changed longer ago than the wait uploads at the first look', async () => {
-                    const d = await started({ quietMs: 50 });
-                    await d.files.writeLocal('old.txt', 'written while the daemon was down');
-                    await Bun.sleep(80); // by the system clock, as file times are; the settle clock is not moved
-
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual(['old.txt']);
-                    expect(d.pendingLooks()).toBe(0);
-                });
-
-                test('stop() calls off the looks, and waitForRunningLooks waits for one already running', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('a.txt', 'a');
-                    await d.changed('a.txt');
-                    expect(d.pendingLooks()).toBe(1);
-                    await d.engine.stop();
-                    expect(d.pendingLooks()).toBe(0);
-
-                    // A look whose upload is held: waitForRunningLooks returns only once it is done, or at its timeout
-                    await d.engine.start({ backgroundInitialReconcile: false });
-                    await d.files.writeLocal('b.txt', 'b');
-                    await d.changed('b.txt');
-                    const sdk = d.sdk as any;
-                    const real = sdk.getFileUploader.bind(sdk);
-                    let release!: () => void;
-                    const held = new Promise<void>((resolve) => (release = resolve));
-                    sdk.getFileUploader = async (...args: unknown[]) => {
-                        await held;
-                        return real(...args);
-                    };
-                    const looking = d.advance(2000);
-                    await Bun.sleep(20);
-                    await d.engine.stop(); // never waits for it (holdForMove does, within its timeout)
-                    expect(await d.engine.waitForRunningLooks(20)).toBe(false);
-                    let done = false;
-                    const waiting = d.engine.waitForRunningLooks().then(() => (done = true));
-                    await Bun.sleep(20);
-                    expect(done).toBe(false);
-                    release();
-                    await Promise.all([looking, waiting]);
-                    expect(done).toBe(true);
-                    expect(d.calls.uploads).toContain('b.txt');
-                });
-
-                test('holdForMove still gives up after its timeout while a look is uploading', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('big.bin', 'big');
-                    await d.changed('big.bin');
-                    const sdk = d.sdk as any;
-                    const real = sdk.getFileUploader.bind(sdk);
-                    let release!: () => void;
-                    const held = new Promise<void>((resolve) => (release = resolve));
-                    sdk.getFileUploader = async (...args: unknown[]) => {
-                        await held;
-                        return real(...args);
-                    };
-                    const looking = d.advance(2000);
-                    await Bun.sleep(20);
-
-                    const outcome = await Promise.race([
-                        d.engine.holdForMove({ timeoutMs: 200 }).then(
-                            () => 'held',
-                            (e: Error) => e.message,
-                        ),
-                        Bun.sleep(1500).then(() => 'still waiting'),
-                    ]);
-                    expect(outcome).toBe('Proton Drive is still busy syncing; try again in a moment');
-                    release();
-                    await looking;
-                    expect(d.calls.uploads).toEqual(['big.bin']);
-                });
-
-                test('waitForSettling (a one-off sync) waits for a file being written to upload, and says how many still wait', async () => {
-                    const drive = makeMockDrive();
-                    drive.add('Kept.txt', 'kept');
-                    const backingDir = path.join(tempDir, 'files');
-                    if (layout === 'virtual') {
-                        stateDb.setMeta('driveLayout', 'virtual');
-                    }
-                    const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                        ...(layout === 'virtual' ? { backingDir, moveToDesktopTrash: async () => false } : {}),
-                        settle: { quietMs: 100 }, // real timers
-                    });
-                    engine.availability.setPin(drive.root.uid, 'pinned', false);
-                    await engine.reconcileNow();
-                    await localFiles(stateDb, () => engine.localRoot()).writeLocal('new.txt', 'new');
-                    await engine.reconcileNow();
-                    expect(drive.calls.uploads).toEqual([]);
-
-                    expect(await engine.waitForSettling(5000)).toBe(0);
-                    expect(drive.calls.uploads).toEqual(['new.txt']);
-
-                    // One that keeps changing outlasts a short wait: it is counted, and stop() calls its look off
-                    appendFileSync(path.join(engine.localRoot(), 'new.txt'), ' more');
-                    await (engine as any).handleLocalFileChange('new.txt');
-                    expect(await engine.waitForSettling(10)).toBe(1);
-                    await engine.stop();
-                    expect(drive.calls.uploads).toEqual(['new.txt']);
-                });
-
-                test('a file that never stops changing still uploads after 2 minutes, and then at most every 2 minutes', async () => {
-                    const d = await started();
-                    await d.files.writeLocal('log.txt', 'line 0\n');
-                    await d.changed('log.txt');
-                    for (let second = 1; second <= 119; second++) {
-                        await d.advance(1000);
-                        appendFileSync(d.local('log.txt'), `line ${second}\n`);
-                        await d.changed('log.txt');
-                    }
-                    expect(d.calls.uploads).toEqual([]);
-                    await d.advance(1000);
-                    appendFileSync(d.local('log.txt'), 'line 120\n');
-                    await d.changed('log.txt');
-                    expect(d.calls.uploads).toEqual(['log.txt']);
-
-                    for (let second = 121; second <= 230; second++) {
-                        await d.advance(1000);
-                        appendFileSync(d.local('log.txt'), `line ${second}\n`);
-                        await d.changed('log.txt');
-                    }
-                    expect(d.calls.uploads).toEqual(['log.txt']); // not again within 2 minutes
-                    for (let second = 231; second <= 245; second++) {
-                        await d.advance(1000);
-                        appendFileSync(d.local('log.txt'), `line ${second}\n`);
-                        await d.changed('log.txt');
-                    }
-                    expect(d.calls.uploads).toEqual(['log.txt', 'log.txt']);
-                });
-
-                test('an edit of a synced file waits the same way, and a file not changed since its sync never waits', async () => {
-                    const d = await started();
-                    expect(d.pendingLooks()).toBe(0); // Kept.txt, just downloaded, is as its record says
-                    await d.files.writeLocal('Kept.txt', 'kept, half');
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual([]);
-                    appendFileSync(d.local('Kept.txt'), ' and the rest');
-                    await d.changed('Kept.txt');
-                    expect(d.calls.uploads).toEqual([]);
-
-                    await d.advance(4000);
-                    expect(d.calls.uploads).toEqual(['Kept.txt']);
-                    expect(d.nodes.get(d.uid('Kept.txt'))?.content).toBe('kept, half and the rest');
-                    await d.engine.reconcileNow();
-                    expect(d.pendingLooks()).toBe(0);
-                });
-            });
-        }
-    });
-
-    // #64: through the virtual drive, a file being replaced (a copy over it, a save, a new file) uploads when the last app
-    // writing it closes it, and never while it is open, however long that takes; a file edited in place (a log, a
-    // database) keeps the 2-minute rule of #51. The drive helper says so (POST /vfs/writing and /vfs/closed: driveWriting
-    // and driveClosed), repeating a replacing file's mark every 30 s. The settle clock is moved on as in #51.
-    describe('upload on the last close (#64)', () => {
-        const setup = () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const backingDir = path.join(tempDir, 'files');
-            const drive = makeMockDrive();
-            // The settle clock (the wall clock, which counts a suspend), and the marks' clock (the monotonic one, which
-            // doesn't): advance() moves both, suspend() only the first
-            let offset = 0;
-            let markOffset = 0;
-            const now = () => Date.now() + offset;
-            const markNow = () => Date.now() + markOffset;
-            let looks: Array<{ at: number; run: () => Promise<void> }> = [];
-            // A new engine on the same database and drive is what a restart of the daemon gives
-            const make = () =>
-                new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                    backingDir,
-                    moveToDesktopTrash: async () => false,
+        describe('in the sync folder', () => {
+            // The engine's settle clock runs ahead of the real one by what advance() adds; the looks it schedules run
+            // when advance() reaches them
+            // quietMs: the wait (2 s by default here)
+            const setup = (opts: { quietMs?: number } = {}) => {
+                const drive = makeMockDrive();
+                let offset = 0;
+                const now = () => Date.now() + offset;
+                let looks: Array<{ at: number; run: () => Promise<void> }> = [];
+                const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                     settle: {
-                        quietMs: 2000,
+                        quietMs: opts.quietMs ?? 2000,
                         maxQuietMs: 16_000,
                         maxWaitMs: 120_000,
                         now,
-                        markNow,
                         schedule: (run, delayMs) => {
                             const look = { at: now() + delayMs, run };
                             looks.push(look);
@@ -4964,1653 +3691,285 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                         },
                     },
                 });
-            let engine = make();
-            const local = (rel: string) => path.join(backingDir, rel);
-            const changed = (rel: string): Promise<void> => (engine as any).handleLocalFileChange(rel);
-            const runDue = async () => {
-                const due = looks.filter((l) => l.at <= now());
-                looks = looks.filter((l) => !due.includes(l));
-                await Promise.all(due.map((l) => l.run()));
-            };
-            const advance = async (ms: number) => {
-                offset += ms;
-                markOffset += ms;
-                await runDue();
-            };
-            return {
-                ...drive,
-                get engine() {
-                    return engine;
-                },
-                restart: async () => {
-                    await engine.stop();
-                    engine = make();
-                },
-                advance,
-                // The laptop asleep for ms: the wall clock jumps, the monotonic one doesn't, and the looks due run on waking
-                suspend: async (ms: number) => {
+                const advance = async (ms: number) => {
                     offset += ms;
-                    await runDue();
-                },
-                files: localFiles(stateDb, () => backingDir),
-                local,
-                changed, // the watcher's report of a change
-                pendingLooks: () => looks.length,
-                cloudContent: (name: string) =>
-                    [...drive.nodes.values()].find((n) => n.parentUid === drive.root.uid && drive.nameOf(n) === name)?.content,
-                // A copy through the drive that goes on for ms: a write every 5 s, the helper's keepalive every 30 s
-                // (unless it has died), and a sync pass every minute
-                copying: async (rel: string, ms: number, opts: { keepalive?: boolean } = {}) => {
-                    for (let t = 5000; t <= ms; t += 5000) {
-                        await advance(5000);
-                        appendFileSync(local(rel), ` part ${t};`);
-                        await changed(rel);
-                        if (t % 30_000 === 0 && opts.keepalive !== false) engine.driveWriting(rel, true);
-                        if (t % 60_000 === 0) await engine.reconcileNow();
-                    }
-                },
+                    const due = looks.filter((l) => l.at <= now());
+                    looks = looks.filter((l) => !due.includes(l));
+                    await Promise.all(due.map((l) => l.run()));
+                };
+                const files = localFiles(stateDb, () => engine.localRoot());
+                const local = (rel: string) => path.join(engine.localRoot(), rel);
+                const changed = (rel: string) => (engine as any).handleLocalFileChange(rel) as Promise<void>;
+                return { ...drive, engine, advance, files, local, changed, pendingLooks: () => looks.length };
             };
-        };
-        // Something on Proton Drive already, so that the folder never reads as missing its files (#45)
-        const started = async () => {
-            const d = setup();
-            d.add('Kept.txt', 'kept');
-            d.engine.availability.setPin(d.root.uid, 'pinned', false);
-            await d.engine.reconcileNow();
-            d.calls.uploads.length = 0;
-            return d;
-        };
-        // The helper's post for a file's first writer, opened to replace it, and the first write
-        const replacing = async (d: Awaited<ReturnType<typeof started>>, rel: string) => {
-            d.engine.driveWriting(rel, true);
-            await d.files.writeLocal(rel, 'part 0;');
-            await d.changed(rel);
-        };
-        const closed = { refused: false, replaced: true };
-
-        test('a file being replaced never uploads while it is open: not when it goes quiet, nor after 2 minutes, nor in a pass', async () => {
-            const d = await started();
-            await replacing(d, 'big.bin');
-            await d.copying('big.bin', 10 * 60_000);
-            expect(d.calls.uploads).toEqual([]);
-            // Stalled, its keepalives still coming: still held, however quiet
-            for (let i = 0; i < 3; i++) {
-                await d.advance(30_000);
-                d.engine.driveWriting('big.bin', true);
-            }
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual([]);
-        });
-
-        // Not at once: an editor's temp file, renamed away right after its close, must be gone by the look (see below)
-        test('its last close uploads it once it has stayed so for the settle wait: whole, and only once', async () => {
-            const d = await started();
-            await replacing(d, 'big.bin');
-            await d.copying('big.bin', 3 * 60_000);
-            appendFileSync(d.local('big.bin'), ' the end.'); // the last write, just before the close
-            await d.changed('big.bin');
-            expect(d.calls.uploads).toEqual([]);
-
-            // The looks at it from now on (a file written long before its close is quiet by its ctime at any look: only
-            // the look's own wait keeps an editor's temp file from uploading before its rename)
-            const looked: string[] = [];
-            const look = (d.engine as any).handleLocalFileChange.bind(d.engine);
-            (d.engine as any).handleLocalFileChange = (rel: string) => (looked.push(rel), look(rel));
-            await d.engine.driveClosed('big.bin', closed);
-            await d.engine.waitForRunningLooks();
-            await d.advance(1500); // (the settle clock runs on with the real one: a margin)
-            expect(looked).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-            await d.advance(500);
-            expect(looked).toEqual(['big.bin']);
-            expect(d.calls.uploads).toEqual(['big.bin']);
-            expect(d.cloudContent('big.bin')).toBe(await readFile(d.local('big.bin'), 'utf8'));
-            expect(d.pendingLooks()).toBe(0);
-            // The same close again (the helper may post it twice), a late watcher report, and a pass: nothing more
-            await d.engine.driveClosed('big.bin', closed);
-            await d.changed('big.bin');
-            await d.engine.reconcileNow();
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['big.bin']);
-            expect(d.pendingLooks()).toBe(0);
-        });
-
-        // An editor's save through a temp file (gedit's, through GIO): the temp file is written and closed, then renamed
-        // over the file, a moment later
-        test('a temp file renamed over the file right after its close never uploads: only the file does, once', async () => {
-            const d = await started();
-            await replacing(d, '.goutputstream-ABC123');
-            await d.engine.driveClosed('.goutputstream-ABC123', closed);
-            await d.advance(100); // the rename comes a moment after the close: what is due by then has run
-            await d.engine.waitForRunningLooks();
-            await d.engine.renameItem('.goutputstream-ABC123', 'Kept.txt');
-            await d.changed('.goutputstream-ABC123');
-            await d.changed('Kept.txt');
-            await d.advance(5000);
-            await d.engine.reconcileNow();
-            await d.engine.replayRemoteOps();
-            expect(d.calls.uploads).toEqual(['Kept.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.nodes.get(d.uid('Kept.txt'))?.content).toBe('part 0;');
-            expect(d.cloudContent('.goutputstream-ABC123')).toBeUndefined();
-            expect(d.pendingLooks()).toBe(0);
-        });
-
-        // cp -p puts the old mtime back once it has written, before it closes: same size and time as the record
-        test('a file being replaced stays held while its size and mtime are as recorded', async () => {
-            const d = await started();
-            const record = stateDb.getItemByPath('Kept.txt')!;
-            d.engine.driveWriting('Kept.txt', true);
-            await d.files.writeLocal('Kept.txt', 'KEPT');
-            const mtime = new Date(record.localMtimeMs);
-            await utimes(d.local('Kept.txt'), mtime, mtime);
-            await d.changed('Kept.txt');
-            await d.engine.reconcileNow();
-            await d.advance(5000);
-            expect(d.calls.uploads).toEqual([]);
-            await d.engine.driveClosed('Kept.txt', closed);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['Kept.txt']);
-            expect(d.nodes.get(d.uid('Kept.txt'))?.content).toBe('KEPT');
-        });
-
-        test('the close answers at once, never waiting for the look or the upload it leads to', async () => {
-            const d = await started();
-            await replacing(d, 'a.bin');
-            const sdk = d.sdk as any;
-            const real = sdk.getFileUploader.bind(sdk);
-            let release!: () => void;
-            const held = new Promise<void>((resolve) => (release = resolve));
-            sdk.getFileUploader = async (...args: unknown[]) => {
-                await held;
-                return real(...args);
+            // Something on Proton Drive already, so that the folder never reads as missing its files (#45)
+            const started = async (opts: { quietMs?: number } = {}) => {
+                const d = setup(opts);
+                d.add('Kept.txt', 'kept');
+                d.engine.availability.setPin(d.root.uid, 'pinned', false);
+                await d.engine.reconcileNow();
+                d.calls.uploads.length = 0;
+                return d;
             };
-            const answer = await Promise.race([
-                d.engine.driveClosed('a.bin', closed).then(() => 'answered'),
-                Bun.sleep(1000).then(() => 'still waiting'),
-            ]);
-            expect(answer).toBe('answered');
-            const looking = d.advance(2000);
-            await Bun.sleep(20);
-            expect(d.calls.uploads).toEqual([]); // its upload, waiting
-            release();
-            await looking;
-            expect(d.calls.uploads).toEqual(['a.bin']);
-        });
 
-        test('a file edited in place keeps the 2-minute rule: quiet spells never let it through, 2 minutes of changes do', async () => {
-            const d = await started();
-            d.engine.driveWriting('db.sqlite', false);
-            await d.files.writeLocal('db.sqlite', 'v0;');
-            await d.changed('db.sqlite');
-            // Quiet for 5 s between writes: unmarked, it would upload 2 s after the first
-            for (let t = 5000; t < 120_000; t += 5000) {
-                await d.advance(5000);
+            test('a file that grows across several looks uploads once, when it is complete', async () => {
+                const d = await started();
+                await d.files.writeLocal('big.bin', 'part 1;');
+                await d.changed('big.bin'); // the watcher, once the copy stalls
                 expect(d.calls.uploads).toEqual([]);
-                appendFileSync(d.local('db.sqlite'), `v${t};`);
-                await d.changed('db.sqlite');
-            }
-            await d.advance(5000);
-            expect(d.calls.uploads).toEqual(['db.sqlite']);
-            // Once closed, what was written since uploads after the settle wait, not 2 minutes after
-            appendFileSync(d.local('db.sqlite'), 'last;');
-            await d.changed('db.sqlite');
-            await d.engine.driveClosed('db.sqlite', { refused: false, replaced: false });
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['db.sqlite', 'db.sqlite']);
-            expect(d.cloudContent('db.sqlite')).toBe(await readFile(d.local('db.sqlite'), 'utf8'));
-        });
 
-        test('a replacing mark not repeated for 90 s is gone (the helper died): the file then settles over, from then', async () => {
-            const d = await started();
-            await replacing(d, 'kept.bin');
-            await replacing(d, 'lapsed.bin');
-            await d.advance(60_000);
-            d.engine.driveWriting('kept.bin', true); // its keepalive; lapsed.bin's helper went quiet
-            await d.advance(29_000);
-            expect(d.calls.uploads).toEqual([]); // 89 s: both still held
-            await d.advance(2000); // 91 s: lapsed.bin's mark is gone, and its wait starts now
-            expect(d.calls.uploads).toEqual([]);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['lapsed.bin']);
-            // A change to it settles as any other's does
-            appendFileSync(d.local('lapsed.bin'), ' more;');
-            await d.changed('lapsed.bin');
-            expect(d.calls.uploads).toEqual(['lapsed.bin']);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['lapsed.bin', 'lapsed.bin']);
-            d.engine.driveWriting('kept.bin', true);
-            await d.advance(60_000);
-            expect(d.calls.uploads).toEqual(['lapsed.bin', 'lapsed.bin']);
-        });
-
-        // A lapse says the helper is gone, not that the file is written: what happened while it was held never lets it
-        // through, however long ago the last look was (a daemon too busy to look, say). By the settle clock only: the
-        // test clock doesn't move file times, so a file whose ctime is 2 s old by the system clock, quiet at the first
-        // look after a lapse (which the design accepts), isn't what this covers
-        test('a lapsed mark starts the wait over by the settle clock: never forced through by the 2-minute rule', async () => {
-            const d = await started();
-            await replacing(d, 'big.bin');
-            await d.copying('big.bin', 60_000);
-            appendFileSync(d.local('big.bin'), ' a last part;'); // written before the next look, which comes late
-            await d.advance(150_000); // no keepalive: the mark lapsed long ago
-            expect(d.calls.uploads).toEqual([]);
-            // Written every second from then on: never quiet, and not changing for 2 minutes yet
-            for (let t = 1; t <= 60; t++) {
-                appendFileSync(d.local('big.bin'), ` more ${t};`);
+                await d.advance(1000);
+                appendFileSync(d.local('big.bin'), ' part 2;');
                 await d.changed('big.bin');
-                await d.advance(1000);
-            }
-            expect(d.calls.uploads).toEqual([]);
-            await d.advance(16_000);
-            expect(d.calls.uploads).toEqual(['big.bin']);
-        });
-
-        // R9: the marks are timed by the monotonic clock, as the helper's keepalives are: the first look on waking must
-        // not find a mark that a suspend alone made look 90 s old
-        test('a laptop asleep mid-copy wakes with the file still held: nothing uploads until its close', async () => {
-            const d = await started();
-            await replacing(d, 'big.bin');
-            await d.copying('big.bin', 60_000);
-            await d.suspend(300_000);
-            expect(d.calls.uploads).toEqual([]);
-            await d.copying('big.bin', 60_000); // the copy goes on, and the helper's keepalives with it
-            await d.suspend(30 * 60_000);
-            appendFileSync(d.local('big.bin'), ' the end.');
-            await d.changed('big.bin');
-            expect(d.calls.uploads).toEqual([]);
-            await d.engine.driveClosed('big.bin', closed);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['big.bin']);
-            expect(d.cloudContent('big.bin')).toBe(await readFile(d.local('big.bin'), 'utf8'));
-        });
-
-        // The 2-minute rule for files written in sessions more often than they settle: a log opened for each line, a
-        // status file rewritten every second. Each close's wait is cut short by the next session; the run of changes
-        // goes on across them
-        const sessionsEverySecond = async (d: Awaited<ReturnType<typeof started>>, rel: string, replacingThem: boolean) => {
-            const uploadedAt: number[] = [];
-            await d.files.writeLocal(rel, 'start;');
-            for (let t = 1; t <= 300; t++) {
-                const before = d.calls.uploads.length;
-                d.engine.driveWriting(rel, replacingThem);
-                if (replacingThem) {
-                    await d.files.writeLocal(rel, `status ${t}`);
-                } else {
-                    appendFileSync(d.local(rel), `line ${t};`);
-                }
-                await d.changed(rel);
-                if (replacingThem) {
-                    expect(d.calls.uploads.length).toBe(before); // never while it is being replaced
-                }
-                await d.engine.driveClosed(rel, { refused: false, replaced: replacingThem });
-                await d.advance(1000);
-                if (d.calls.uploads.length > before) uploadedAt.push(t);
-            }
-            return uploadedAt;
-        };
-        const atMostEvery2Minutes = (uploadedAt: number[]) => {
-            expect(uploadedAt.length).toBeGreaterThanOrEqual(2); // 5 minutes of it
-            expect(uploadedAt[0]!).toBeLessThanOrEqual(123); // 2 minutes and the settle wait
-            for (let i = 1; i < uploadedAt.length; i++) {
-                expect(uploadedAt[i]! - uploadedAt[i - 1]!).toBeGreaterThanOrEqual(119);
-            }
-        };
-
-        test('a file written in short sessions more often than it settles uploads by the 2-minute rule, at most that often', async () => {
-            const d = await started();
-            const uploadedAt = await sessionsEverySecond(d, 'app.log', false);
-            atMostEvery2Minutes(uploadedAt);
-            await d.advance(2000); // the sessions stop: the last close settles
-            expect(d.cloudContent('app.log')).toBe(await readFile(d.local('app.log'), 'utf8'));
-        });
-
-        test('a file replaced every second uploads by the 2-minute rule between two sessions, never during one', async () => {
-            const d = await started();
-            const uploadedAt = await sessionsEverySecond(d, 'status.txt', true);
-            atMostEvery2Minutes(uploadedAt);
-            await d.advance(2000);
-            expect(d.cloudContent('status.txt')).toBe('status 300');
-        });
-
-        // The helper's notices go out from a queue of their own: the watcher can report the new file before its
-        // /vfs/writing comes. That earlier look's run must not make the time the copy held it count
-        test("a watcher's look before the helper's notice doesn't make a long temp-file save's time count", async () => {
-            const d = await started();
-            await d.files.writeLocal('.goutputstream-LATE', 'part 0;');
-            await d.changed('.goutputstream-LATE');
-            d.engine.driveWriting('.goutputstream-LATE', true);
-            await d.copying('.goutputstream-LATE', 3 * 60_000);
-            await d.engine.driveClosed('.goutputstream-LATE', closed);
-            await d.advance(100); // the rename comes a moment after the close: what is due by then has run
-            await d.engine.renameItem('.goutputstream-LATE', 'Kept.txt');
-            await d.changed('Kept.txt');
-            await d.advance(5000);
-            await d.engine.reconcileNow();
-            await d.engine.replayRemoteOps();
-            expect(d.calls.uploads).toEqual(['Kept.txt']);
-            expect(d.calls.trashed).toEqual([]);
-        });
-
-        // A save through a temp file of a fixed name (Kept.txt.tmp), every second, each taking half a second: what was
-        // settling at the temp name went with the file the rename took away, and isn't the next temp file's
-        test('a save through a fixed temp name every second never uploads the temp file', async () => {
-            const d = await started();
-            const settlingAt = (rel: string) => (d.engine as any).settlingFiles.has(rel) as boolean;
-            for (let t = 1; t <= 240; t++) {
-                d.engine.driveWriting('Kept.txt.tmp', true);
-                await d.files.writeLocal('Kept.txt.tmp', `v${t}`);
-                await d.changed('Kept.txt.tmp');
-                await d.advance(500); // the save takes half a second
-                await d.engine.driveClosed('Kept.txt.tmp', closed);
-                await d.advance(100); // the rename a moment after the close
-                await d.engine.waitForRunningLooks();
-                await d.engine.renameItem('Kept.txt.tmp', 'Kept.txt');
-                expect(settlingAt('Kept.txt.tmp')).toBe(false);
-                await d.changed('Kept.txt');
-                await d.advance(400);
-            }
-            await d.advance(16_000);
-            await d.engine.reconcileNow();
-            await d.engine.replayRemoteOps();
-            expect(d.calls.uploads.filter((u) => u !== 'Kept.txt')).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads.length).toBeGreaterThanOrEqual(2); // by the 2-minute rule, and once quiet
-            expect(d.nodes.get(d.uid('Kept.txt'))?.content).toBe('v240');
-        });
-
-        test('a copy longer than 2 minutes, closed, still waits to settle: the time it was held is not a run of changes', async () => {
-            const d = await started();
-            await replacing(d, '.goutputstream-BIG');
-            await d.copying('.goutputstream-BIG', 5 * 60_000);
-            await d.engine.driveClosed('.goutputstream-BIG', closed);
-            await d.advance(100); // the rename comes a moment after the close: what is due by then has run
-            await d.engine.renameItem('.goutputstream-BIG', 'Kept.txt'); // a big save through a temp file
-            await d.changed('Kept.txt');
-            await d.advance(5000);
-            expect(d.calls.uploads).toEqual(['Kept.txt']);
-            expect(d.calls.trashed).toEqual([]);
-        });
-
-        test("after a daemon restart, the helper's next keepalive marks the file again", async () => {
-            const d = await started();
-            await replacing(d, 'big.bin');
-            await d.copying('big.bin', 20_000);
-            await d.restart();
-            d.engine.driveWriting('big.bin', true); // within 30 s of the restart
-            await d.engine.reconcileNow(); // the pass at the start
-            await d.changed('big.bin');
-            await d.copying('big.bin', 5 * 60_000);
-            expect(d.calls.uploads).toEqual([]);
-            await d.engine.driveClosed('big.bin', closed);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['big.bin']);
-        });
-
-        test('a rename through the drive moves the mark: held under its new name, it uploads at its close there', async () => {
-            const d = await started();
-            await replacing(d, 'draft.bin');
-            await d.engine.renameItem('draft.bin', 'final.bin');
-            await d.changed('draft.bin');
-            await d.changed('final.bin');
-            await d.copying('final.bin', 3 * 60_000);
-            expect(d.calls.uploads).toEqual([]);
-            await d.engine.driveClosed('final.bin', closed);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['final.bin']);
-            expect(d.cloudContent('draft.bin')).toBeUndefined();
-        });
-
-        test("a save renamed over a file takes its mark there, and drops the replaced file's own", async () => {
-            const d = await started();
-            // An editor's save: a temp file written, then renamed over the file, which stays held until the close
-            await replacing(d, '.Kept.txt.save');
-            await d.engine.renameItem('.Kept.txt.save', 'Kept.txt');
-            await d.changed('Kept.txt');
-            await d.copying('Kept.txt', 3 * 60_000);
-            expect(d.calls.uploads).toEqual([]);
-            await d.engine.driveClosed('Kept.txt', closed);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['Kept.txt']);
-
-            // An app writing over the file, which a save of another renamed over it meanwhile: what replaced it isn't
-            // being written, and settles as any other
-            await replacing(d, 'Kept.txt');
-            await d.files.writeLocal('other.tmp', 'saved whole');
-            await d.engine.renameItem('other.tmp', 'Kept.txt');
-            await d.changed('Kept.txt');
-            await d.advance(16_000);
-            expect(d.calls.uploads).toEqual(['Kept.txt', 'Kept.txt']);
-            expect(d.nodes.get(d.uid('Kept.txt'))?.content).toBe('saved whole');
-        });
-
-        test('a helper (re)start drops every mark: those files settle as any other', async () => {
-            const d = await started();
-            await replacing(d, 'a.bin');
-            d.engine.driveWriting('b.log', false);
-            await d.files.writeLocal('b.log', 'line 0;');
-            await d.changed('b.log');
-            await d.advance(10_000);
-            expect(d.calls.uploads).toEqual([]);
-
-            d.engine.clearDriveWriting();
-            appendFileSync(d.local('a.bin'), ' more;');
-            appendFileSync(d.local('b.log'), ' line 1;');
-            await d.changed('a.bin');
-            await d.changed('b.log');
-            await d.advance(16_000);
-            expect(d.calls.uploads.sort()).toEqual(['a.bin', 'b.log']);
-        });
-
-        test('a close for a path never marked, gone, or not in My files does nothing harmful', async () => {
-            const d = await started();
-            d.add('Docs/a.txt', 'a');
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual([]);
-
-            // Never marked, and as synced: nothing to upload
-            await d.engine.driveClosed('Kept.txt', { refused: false, replaced: false });
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual([]);
-            // Never marked, and new: looked at as any change, once settled
-            await d.files.writeLocal('note.txt', 'new');
-            await d.engine.driveClosed('note.txt', closed);
-            expect(d.calls.uploads).toEqual([]);
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['note.txt']);
-            expect(d.pendingLooks()).toBe(0);
-
-            // Gone with the folder holding it: never read as a delete, and not even looked at
-            await rm(d.local('Docs'), { recursive: true });
-            await d.engine.driveClosed('Docs/a.txt', closed);
-            await d.engine.driveClosed('Docs/a.txt', { refused: true, replaced: true });
-            // Never anywhere, and paths that aren't in My files
-            for (const rel of ['nowhere.txt', 'No/such/folder.txt', '', '/', '../outside.txt', 'a/../../b', 'nul\0.txt']) {
-                await d.engine.driveClosed(rel, closed);
-                d.engine.driveWriting(rel, true);
-            }
-            expect(d.pendingLooks()).toBe(0);
-            await d.engine.waitForRunningLooks();
-            await d.advance(5000);
-            expect(d.calls.uploads).toEqual(['note.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            expect(stateDb.getItemByPath('Docs/a.txt')).not.toBeNull();
-        });
-
-        // An app opening a file read-write and writing nothing: its close leaves nothing that counts later
-        test('a close of a file as it is recorded leaves nothing behind: a later change still waits to settle', async () => {
-            const d = await started();
-            await d.engine.driveClosed('Kept.txt', { refused: false, replaced: false });
-            await d.advance(2000);
-            await d.advance(3 * 60_000);
-            // Written outside a session the drive told of (a notice lost), and to another size than recorded
-            await d.files.writeLocal('Kept.txt', 'half written');
-            await d.changed('Kept.txt');
-            expect(d.calls.uploads).toEqual([]); // not let through as changing for 2 minutes since the close
-            await d.advance(2000);
-            expect(d.calls.uploads).toEqual(['Kept.txt']);
-        });
-
-    });
-
-    // #300: a file the drive's disk guard cut short (a write to it refused for room) isn't uploaded until the user
-    // decides: Upload this version, or Put back the Proton Drive version (keeping the cut-short file beside it)
-    describe('cut-short files (#300)', () => {
-        // trashWorks: the desktop Trash takes what is handed to it (into tempDir/Trash); otherwise it refuses
-        const setup = (opts: { trashWorks?: boolean } = {}) => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const backingDir = path.join(tempDir, 'files');
-            const trashDir = path.join(tempDir, 'Trash');
-            const drive = makeMockDrive();
-            let offset = 0;
-            const now = () => Date.now() + offset;
-            let looks: Array<{ at: number; run: () => Promise<void> }> = [];
-            // A new engine on the same database and drive is what a restart of the daemon gives
-            const make = () =>
-                new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                    ...roomyDisk,
-                    backingDir,
-                    moveToDesktopTrash: async (fullPath: string) => {
-                        if (!opts.trashWorks) {
-                            return false;
-                        }
-                        await mkdir(trashDir, { recursive: true });
-                        await rename(fullPath, path.join(trashDir, path.basename(fullPath)));
-                        return true;
-                    },
-                    settle: {
-                        quietMs: 2000,
-                        maxQuietMs: 16_000,
-                        maxWaitMs: 120_000,
-                        now,
-                        schedule: (run, delayMs) => {
-                            const look = { at: now() + delayMs, run };
-                            looks.push(look);
-                            return () => {
-                                looks = looks.filter((l) => l !== look);
-                            };
-                        },
-                    },
-                });
-            let engine = make();
-            const local = (rel: string) => path.join(backingDir, rel);
-            const advance = async (ms: number) => {
-                offset += ms;
-                const due = looks.filter((l) => l.at <= now());
-                looks = looks.filter((l) => !due.includes(l));
-                await Promise.all(due.map((l) => l.run()));
-            };
-            return {
-                ...drive,
-                get engine() {
-                    return engine;
-                },
-                restart: async () => {
-                    await engine.stop();
-                    engine = make();
-                },
-                advance,
-                trashDir,
-                files: localFiles(stateDb, () => backingDir),
-                local,
-                changed: (rel: string): Promise<void> => (engine as any).handleLocalFileChange(rel), // the watcher's report
-                // Proton Drive's event that an item was deleted there
-                deletedInCloud: async (rel: string) => {
-                    const uid = drive.uid(rel);
-                    const parentNodeUid = drive.nodes.get(uid)!.parentUid!;
-                    drive.nodes.delete(uid);
-                    await (engine as any).handleRemoteDriveEvent({
-                        type: DriveEventType.NodeDeleted,
-                        nodeUid: uid,
-                        parentNodeUid,
-                        treeEventScopeId: 'scope-main',
-                        eventId: `evt-${uid}`,
-                    });
-                },
-                // Proton Drive's event that an item was moved to its trash
-                trashedInCloud: async (rel: string) => {
-                    const uid = drive.uid(rel);
-                    const node = drive.nodes.get(uid)!;
-                    drive.nodes.set(uid, { ...node, trashTime: new Date() });
-                    await (engine as any).handleRemoteDriveEvent({
-                        type: DriveEventType.NodeUpdated,
-                        nodeUid: uid,
-                        parentNodeUid: node.parentUid,
-                        isTrashed: true,
-                        isShared: false,
-                        treeEventScopeId: 'scope-main',
-                        eventId: `evt-trashed-${uid}`,
-                    });
-                },
-                journal: () => new RemoteOpsJournal(stateDb.connection).pending(),
-                // Another device's edit of a file in Proton Drive
-                cloudEdit: (rel: string, content: string) => {
-                    const node = drive.nodes.get(drive.uid(rel))!;
-                    drive.nodes.set(
-                        node.uid,
-                        makeMockNode({ uid: node.uid, parentUid: node.parentUid, nameStr: drive.nameOf(node), type: NodeType.File, content }),
-                    );
-                },
-                pendingLooks: () => looks.length,
-                // What is in a folder of the backing store, here
-                localNames: async (rel = '') => (await readdir(path.join(backingDir, rel)).catch(() => [] as string[])).sort(),
-            };
-        };
-        type Drive = ReturnType<typeof setup>;
-        // Nothing marked Always keep: a.txt, Kept.txt and Docs/b.txt opened through the drive (so downloaded and
-        // recorded), online.txt online-only. Kept.txt so that the folder never reads as missing its files (#45)
-        const started = async (opts: { trashWorks?: boolean } = {}) => {
-            const d = setup(opts);
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'the version from before');
-            d.add('online.txt', 'the online version');
-            d.add('Docs/b.txt', 'b from before');
-            await d.engine.reconcileNow();
-            for (const rel of ['Kept.txt', 'a.txt', 'Docs/b.txt']) {
-                await d.engine.hydrate(rel);
-            }
-            await d.engine.reconcileNow();
-            d.calls.uploads.length = 0;
-            d.calls.downloads.length = 0;
-            expect(stateDb.getItemByPath('a.txt')?.nodeUid).toBe(d.uid('a.txt'));
-            expect(await d.files.exists('online.txt')).toBe(false);
-            return d;
-        };
-        const refused = { refused: true, replaced: true };
-        // A copy over a file that the guard cut short: the file left shorter than what it was meant to be
-        const cutShort = async (d: Drive, rel: string, content: string) => {
-            d.engine.driveWriting(rel, true);
-            await d.files.writeLocal(rel, content);
-            await d.changed(rel);
-            await d.engine.driveClosed(rel, refused);
-        };
-        // Everything that would upload it: the watcher, its looks once settled, sync passes, and time
-        const everythingRuns = async (d: Drive, rel: string) => {
-            await d.changed(rel);
-            await d.advance(10 * 60_000);
-            await d.engine.reconcileNow();
-            await d.engine.replayRemoteOps();
-            await d.advance(10 * 60_000);
-            await d.changed(rel);
-            await d.engine.reconcileNow();
-        };
-        const notFullyWritten = /^a \(not fully written \d{4}-\d\d-\d\d \d\d-\d\d-\d\d [A-Za-z0-9_-]+\)\.txt$/;
-
-        describe('holding', () => {
-            test('a refused close holds an existing file: nothing uploads, and the status counts it', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                expect(stateDb.getCutShort('a.txt')).toMatchObject({ relPath: 'a.txt', nodeUid: d.uid('a.txt'), size: 7 });
-                await everythingRuns(d, 'a.txt');
+                await d.engine.reconcileNow(); // a pass meanwhile leaves it alone too
                 expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the version from before');
-                expect(d.engine.getStatus().stats.cutShortFiles).toBe(1);
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getCutShort('a.txt')).not.toBeNull();
-            });
 
-            // No settle wait: held by the time the close is answered, so even a look right then doesn't upload it
-            test('a refused close holds at once', async () => {
-                const d = await started();
-                d.engine.driveWriting('a.txt', true);
-                await d.files.writeLocal('a.txt', 'the ver');
-                const closing = d.engine.driveClosed('a.txt', refused);
-                expect(stateDb.getCutShort('a.txt')).not.toBeNull(); // before it has even answered
-                await closing;
-                await d.changed('a.txt');
-                await d.advance(2000);
-                expect(d.calls.uploads).toEqual([]);
+                await d.advance(3000); // stalled again, longer than the first wait
+                appendFileSync(d.local('big.bin'), ' part 3.');
+                await d.changed('big.bin');
+                await d.advance(4000);
+                expect(d.calls.uploads).toEqual([]); // seen growing twice: it waits longer each time
+
+                await d.advance(8000);
+                expect(d.calls.uploads).toEqual(['big.bin']);
+                expect([...d.nodes.values()].find((n) => n.parentUid === d.root.uid && d.nameOf(n) === 'big.bin')?.content).toBe(
+                    'part 1; part 2; part 3.',
+                );
+                await d.engine.reconcileNow();
+                expect(d.calls.uploads).toEqual(['big.bin']);
                 expect(d.pendingLooks()).toBe(0);
             });
 
-            test('a copy over an online-only file counts as an existing item, by its edit baseline', async () => {
+            test('a file not in conflict that keeps changing still uploads once it has for 2 minutes', async () => {
                 const d = await started();
-                await d.engine.truncateItem('online.txt'); // the copy's O_TRUNC open
-                await cutShort(d, 'online.txt', 'the onl');
-                expect(stateDb.getItemByPath('online.txt')).toBeNull();
-                expect(stateDb.getCutShort('online.txt')?.nodeUid).toBe(d.uid('online.txt'));
-                expect(d.engine.listCutShort()).toEqual([{ relPath: 'online.txt', existing: true, size: 7, detectedAt: expect.any(Number) }]);
-                await everythingRuns(d, 'online.txt');
+                await d.files.writeLocal('busy.log', 'start\n');
+                for (let i = 1; i <= 130 && d.calls.uploads.length === 0; i++) {
+                    appendFileSync(d.local('busy.log'), `line ${i}\n`);
+                    await d.changed('busy.log');
+                    await d.advance(1000);
+                }
+                expect(d.calls.uploads).toEqual(['busy.log']);
+            });
+
+            test('a file saved in one go uploads once, a couple of seconds after the save', async () => {
+                const d = await started();
+                await d.files.writeLocal('note.txt', 'saved');
+                await d.changed('note.txt');
                 expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('online.txt'))?.content).toBe('the online version');
-            });
 
-            test('a refused close holds a new file', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                expect(stateDb.getCutShort('Docs/new.bin')).toMatchObject({ nodeUid: null, size: 10 });
-                expect(d.engine.listCutShort()).toEqual([
-                    { relPath: 'Docs/new.bin', existing: false, size: 10, detectedAt: expect.any(Number) },
-                ]);
-                await everythingRuns(d, 'Docs/new.bin');
-                expect(d.calls.uploads).toEqual([]);
-            });
-
-            test("a file as Proton Drive has it isn't held, however its write was refused", async () => {
-                const d = await started();
-                // Opened, its write refused, nothing written
-                d.engine.driveWriting('a.txt', false);
-                await d.engine.driveClosed('a.txt', { refused: true, replaced: false });
-                // Written again with what it held (a new time, the same content)
-                d.engine.driveWriting('Docs/b.txt', true);
-                await d.files.writeLocal('Docs/b.txt', 'b from before');
-                await d.engine.driveClosed('Docs/b.txt', refused);
-                // An online-only file emptied by the drive and written again with what the drive showed
-                await d.engine.truncateItem('online.txt');
-                d.engine.driveWriting('online.txt', true);
-                await d.files.writeLocal('online.txt', 'the online version');
-                await d.engine.driveClosed('online.txt', refused);
-                await d.engine.waitForRunningLooks(); // their reads, which only then tell them from Proton Drive's version
-                expect(d.engine.listCutShort()).toEqual([]);
-                expect(stateDb.listActivity(500).filter((a) => a.details.startsWith('Not uploaded:'))).toEqual([]);
-                expect(d.engine.getStatus().stats.cutShortFiles).toBe(0);
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-            });
-
-            test('the hold survives a restart of the daemon', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await d.restart();
-                await everythingRuns(d, 'a.txt');
-                await everythingRuns(d, 'Docs/new.bin');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.engine.listCutShort().map((i) => i.relPath).sort()).toEqual(['Docs/new.bin', 'a.txt']);
-            });
-
-            test('the same refused close twice holds once, and keeps when it was found', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                const first = stateDb.getCutShort('a.txt')!;
-                await d.advance(5000);
-                await d.engine.driveClosed('a.txt', refused);
-                expect(d.engine.listCutShort()).toEqual([{ relPath: 'a.txt', existing: true, size: 7, detectedAt: first.detectedAt }]);
-            });
-
-            // The helper waits on its posts one at a time and gives up after 5 s, sending a refused close again: a close
-            // that waited for a whole large file to be read would hold up every notice behind it, the keepalives of
-            // files being copied in included (#64)
-            describe('a close that only reading the whole file can decide', () => {
-                const original = 'the version from before';
-                const answers = (closing: Promise<void>) =>
-                    Promise.race([closing.then(() => 'answered'), Bun.sleep(1000).then(() => 'still reading the file')]);
-                // Reads of a.txt wait until released, and then answer `sha1` (what a read gives), or read the file
-                const readsOfA = (sha1?: string) => {
-                    let release!: () => void;
-                    const released = new Promise<void>((resolve) => (release = resolve));
-                    const read = fileOpsModule.computeLocalFileSha1;
-                    const spy = spyOn(fileOpsModule, 'computeLocalFileSha1').mockImplementation(async (p: string) => {
-                        if (!p.endsWith('/a.txt')) return read(p);
-                        await released;
-                        return sha1 ?? read(p);
-                    });
-                    return { spy, release, count: () => spy.mock.calls.filter(([p]) => String(p).endsWith('/a.txt')).length };
-                };
-                const told = () => stateDb.listActivity(500).filter((a) => a.details.startsWith('Not uploaded:')).map((a) => a.localRelPath);
-
-                test('answers at once, held meanwhile, and the same close again reads nothing more', async () => {
-                    const d = await started();
-                    const reads = readsOfA();
-                    try {
-                        d.engine.driveWriting('a.txt', true);
-                        await d.files.writeLocal('a.txt', original.toUpperCase()); // as long as Proton Drive's, written since
-                        expect(await answers(d.engine.driveClosed('a.txt', refused))).toBe('answered');
-                        expect(stateDb.getCutShort('a.txt')).toMatchObject({ nodeUid: d.uid('a.txt'), size: original.length });
-                        // Sent again (the helper gave up waiting): answered at once each time
-                        for (let i = 0; i < 3; i++) {
-                            expect(await answers(d.engine.driveClosed('a.txt', refused))).toBe('answered');
-                        }
-                        // Held while it is read: nothing uploads it
-                        await d.changed('a.txt');
-                        await d.engine.reconcileNow();
-                        await d.advance(5000);
-                        expect(d.calls.uploads).toEqual([]);
-                        reads.release();
-                        await d.engine.waitForRunningLooks();
-                        expect(reads.count()).toBe(1); // one read, for all four closes
-                        expect(stateDb.getCutShort('a.txt')).not.toBeNull(); // not what Proton Drive has: held on
-                        expect(told()).toEqual(['a.txt']);
-                        await everythingRuns(d, 'a.txt');
-                        expect(d.calls.uploads).toEqual([]);
-                    } finally {
-                        reads.release();
-                        reads.spy.mockRestore();
-                    }
-                });
-
-                test("one that holds just Proton Drive's version is let go of once read, and told of nowhere", async () => {
-                    const d = await started();
-                    const reads = readsOfA();
-                    try {
-                        d.engine.driveWriting('a.txt', true);
-                        await d.files.writeLocal('a.txt', original); // written again, with what it held
-                        expect(await answers(d.engine.driveClosed('a.txt', refused))).toBe('answered');
-                        expect(stateDb.getCutShort('a.txt')).not.toBeNull();
-                        reads.release();
-                        await d.engine.waitForRunningLooks();
-                        expect(stateDb.getCutShort('a.txt')).toBeNull();
-                        expect(told()).toEqual([]);
-                        await everythingRuns(d, 'a.txt');
-                        expect(d.calls.uploads).toEqual([]);
-                    } finally {
-                        reads.release();
-                        reads.spy.mockRestore();
-                    }
-                });
-
-                test('one written again while it was read stays held, whatever the read found', async () => {
-                    const d = await started();
-                    const reads = readsOfA(stateDb.getItemByPath('a.txt')!.remoteSha1!); // the read saw Proton Drive's version
-                    try {
-                        d.engine.driveWriting('a.txt', true);
-                        await d.files.writeLocal('a.txt', original);
-                        expect(await answers(d.engine.driveClosed('a.txt', refused))).toBe('answered');
-                        // Meanwhile edited in place through the drive
-                        d.engine.driveWriting('a.txt', false);
-                        appendFileSync(d.local('a.txt'), ' and more');
-                        await d.engine.driveClosed('a.txt', { refused: false, replaced: false });
-                        reads.release();
-                        await d.engine.waitForRunningLooks();
-                        expect(stateDb.getCutShort('a.txt')).not.toBeNull();
-                        await everythingRuns(d, 'a.txt');
-                        expect(d.calls.uploads).toEqual([]);
-                    } finally {
-                        reads.release();
-                        reads.spy.mockRestore();
-                    }
-                });
-            });
-        });
-
-        describe('lifting the hold', () => {
-            test('a full rewrite lifts it: the file uploads once, whole', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                // The copy run again
-                d.engine.driveWriting('a.txt', true);
-                await d.files.writeLocal('a.txt', 'the version from now, whole');
-                await d.changed('a.txt');
-                await d.engine.driveClosed('a.txt', { refused: false, replaced: true });
-                expect(stateDb.getCutShort('a.txt')).toBeNull();
                 await d.advance(2000);
-                expect(d.calls.uploads).toEqual(['a.txt']);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the version from now, whole');
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual(['a.txt']);
-            });
-
-            test("a close that didn't replace the file keeps the hold", async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                d.engine.driveWriting('a.txt', false);
-                appendFileSync(d.local('a.txt'), 'sion');
-                await d.changed('a.txt');
-                await d.engine.driveClosed('a.txt', { refused: false, replaced: false });
-                expect(stateDb.getCutShort('a.txt')).not.toBeNull();
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-            });
-
-            test('the file gone drops its hold: seen by the watcher, by a sync pass, or deleted through the drive', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await cutShort(d, 'Docs/other.bin', 'part of that');
-                await cutShort(d, 'a.txt', 'the ver');
-                await rm(d.local('Docs/new.bin'));
-                await d.changed('Docs/new.bin');
-                expect(stateDb.getCutShort('Docs/new.bin')).toBeNull();
-                await rm(d.local('Docs/other.bin'));
+                expect(d.calls.uploads).toEqual(['note.txt']);
+                await d.changed('note.txt'); // a late watcher report changes nothing
                 await d.engine.reconcileNow();
-                expect(stateDb.getCutShort('Docs/other.bin')).toBeNull();
-                await d.engine.deleteItem('a.txt');
-                expect(stateDb.getCutShort('a.txt')).toBeNull();
-                expect(d.engine.listCutShort()).toEqual([]);
-                expect(d.calls.uploads).toEqual([]);
+                expect(d.calls.uploads).toEqual(['note.txt']);
             });
 
-            test('an unlink of a folder is refused (#432), and the holds in it stay', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await cutShort(d, 'Docs/b.txt', 'b fr');
-                const held = d.engine.listCutShort();
-                await expect(d.engine.deleteItem('Docs')).rejects.toMatchObject({ code: 'EISDIR' });
-                expect(d.engine.listCutShort()).toEqual(held);
-            });
+            const cloudNamed = (d: ReturnType<typeof setup>, name: string) =>
+                [...d.nodes.values()].filter((n) => n.parentUid === d.root.uid && d.nameOf(n) === name);
+            const conflictCopies = (d: ReturnType<typeof setup>) =>
+                [...d.nodes.values()].filter((n) => n.parentUid === d.root.uid && d.nameOf(n).includes(' (conflict '));
 
-            test('a drive rename carries the hold to the new name, and the file stays held there', async () => {
+            test('a new file where Proton Drive has another of that name meets the conflict handling once it settles', async () => {
                 const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await d.engine.renameItem('a.txt', 'Docs/a moved.txt');
-                await d.engine.renameItem('Docs', 'Papers');
-                expect(stateDb.getCutShort('a.txt')).toBeNull();
-                expect(stateDb.getCutShort('Papers/a moved.txt')).toMatchObject({ nodeUid: d.uid('a.txt'), size: 7 });
-                expect(stateDb.getCutShort('Papers/new.bin')).toMatchObject({ nodeUid: null, size: 10 });
-                await d.engine.replayRemoteOps();
-                await everythingRuns(d, 'Papers/a moved.txt');
-                await everythingRuns(d, 'Papers/new.bin');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the version from before');
-            });
-
-            test("a rename over a held file drops its hold: that file's content is gone", async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                // An editor's save through a temp file, renamed over it
-                await d.files.writeLocal('.a.txt.swp', 'saved whole');
-                await d.engine.renameItem('.a.txt.swp', 'a.txt');
-                expect(stateDb.getCutShort('a.txt')).toBeNull();
-                await d.changed('a.txt');
-                await d.advance(16_000);
+                d.add('doc.txt', 'theirs'); // since the last listing: the root is pinned, and it would come down
+                await d.files.writeLocal('doc.txt', 'mine');
+                await d.changed('doc.txt');
                 await d.engine.reconcileNow();
-                await d.engine.replayRemoteOps();
-                expect(d.calls.uploads).toEqual(['a.txt']);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('saved whole');
-            });
+                expect(conflictCopies(d)).toEqual([]);
 
-            test('a held file renamed over another takes its hold there, as an edit of the file it replaced', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await d.engine.renameItem('Docs/new.bin', 'a.txt');
-                expect(stateDb.getCutShort('Docs/new.bin')).toBeNull();
-                expect(stateDb.getCutShort('a.txt')).toMatchObject({ nodeUid: d.uid('a.txt'), size: 10 });
-                await d.engine.replayRemoteOps();
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the version from before');
-            });
-
-            test('a change to it in Proton Drive puts it back: the cloud version is at its path, the cut-short file beside it, held', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                d.cloudEdit('a.txt', 'the version from another device');
-                await d.engine.reconcileNow();
-                expect(await d.files.exists('a.txt')).toBe(false);
-                expect(stateDb.getItemByPath('a.txt')).toBeNull();
-                const listed = d.engine.vfsChildren('').find((e) => e.name === 'a.txt');
-                expect(listed).toMatchObject({ type: 'file', size: 'the version from another device'.length });
-                const copies = (await d.localNames()).filter((n) => notFullyWritten.test(n));
-                expect(copies).toHaveLength(1);
-                expect(await readFile(d.local(copies[0]!), 'utf8')).toBe('the ver');
-                expect(d.engine.listCutShort()).toEqual([{ relPath: copies[0], existing: false, size: 7, detectedAt: expect.any(Number) }]);
-                expect(stateDb.listConflicts(true)).toEqual([]);
-                await everythingRuns(d, copies[0]!);
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the version from another device');
-            });
-
-            test('a held file moved in Proton Drive follows it there, still held, and never uploads', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                const node = d.nodes.get(d.uid('a.txt'))!;
-                d.nodes.set(node.uid, { ...node, parentUid: d.uid('Docs') }); // moved into Docs, on another device
-                await d.engine.reconcileNow();
-                await d.advance(2000); // just written: the pass moves it once it has settled
-                await d.engine.reconcileNow();
-                expect(await d.files.exists('a.txt')).toBe(false);
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getItemByPath('Docs/a.txt')?.nodeUid).toBe(node.uid);
-                expect(d.engine.listCutShort()).toEqual([{ relPath: 'Docs/a.txt', existing: true, size: 7, detectedAt: expect.any(Number) }]);
-                await everythingRuns(d, 'Docs/a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.get(node.uid)?.content).toBe('the version from before');
-            });
-
-            test('a held file deleted in Proton Drive goes to the desktop Trash, and its hold with it', async () => {
-                const d = await started({ trashWorks: true });
-                await cutShort(d, 'a.txt', 'the ver');
-                await d.deletedInCloud('a.txt');
-                expect(await d.files.exists('a.txt')).toBe(false);
-                expect(await readFile(path.join(d.trashDir, 'a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getItemByPath('a.txt')).toBeNull();
-                expect(d.engine.listCutShort()).toEqual([]);
-                expect(d.engine.getStatus().stats.cutShortFiles).toBe(0);
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('a held file deleted in Proton Drive that the desktop Trash refuses stays here, held as a new file', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                await d.deletedInCloud('a.txt');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getItemByPath('a.txt')).toBeNull();
-                expect(d.engine.listCutShort()).toEqual([{ relPath: 'a.txt', existing: false, size: 7, detectedAt: expect.any(Number) }]);
-                // Not said to upload: it waits for the user
-                const said = stateDb.listActivity(500).find((a) => a.action === 'delete-local')!.details;
-                expect(said).toContain("The 1 file(s) there that weren't fully written stay on this computer until you choose");
-                expect(said).not.toContain('and will upload again');
-                await everythingRuns(d, 'a.txt');
-                await d.restart();
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-            });
-
-            // Move to Trash through the drive: what isn't in Proton Drive goes to the desktop Trash, and what that refuses
-            // stays here. A held file kept so must stay held, never upload as a new item
-            test('a folder moved to the Trash through the drive, which the desktop Trash refuses, keeps its held files held', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/b.txt', 'b fr');
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await d.engine.deleteItem('Docs', { trash: true });
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([[d.uid('Docs')]]); // the folder, in Proton Drive, as the user asked
-                expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('b fr');
-                expect(await readFile(d.local('Docs/new.bin'), 'utf8')).toBe('part of it');
-                expect(d.engine.listCutShort().map((i) => [i.relPath, i.existing]).sort()).toEqual([
-                    ['Docs/b.txt', false],
-                    ['Docs/new.bin', false],
-                ]);
-                const said = stateDb.listActivity(500).find((a) => a.action === 'delete-local')!.details;
-                expect(said).toContain("The 2 file(s) there that weren't fully written stay on this computer until you choose");
-                expect(said).not.toContain('and will upload again');
-                await everythingRuns(d, 'Docs/b.txt');
-                await everythingRuns(d, 'Docs/new.bin');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.engine.listCutShort()).toHaveLength(2);
-            });
-
-            test('a folder moved to the Trash through the drive takes its held files to the desktop Trash, and their holds', async () => {
-                const d = await started({ trashWorks: true });
-                await cutShort(d, 'Docs/b.txt', 'b fr');
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await d.engine.deleteItem('Docs', { trash: true });
-                expect(await d.files.exists('Docs')).toBe(false);
-                expect(await readFile(path.join(d.trashDir, 'Docs', 'new.bin'), 'utf8')).toBe('part of it');
-                expect(d.engine.listCutShort()).toEqual([]);
-                await everythingRuns(d, 'Docs/b.txt');
-                expect(d.calls.uploads).toEqual([]);
-            });
-
-            test('a held copy over an online-only file whose item goes from Proton Drive is held on as a new file', async () => {
-                const d = await started();
-                d.add('Docs/elsewhere.txt', 'another online version');
-                await d.engine.reconcileNow();
-                for (const rel of ['online.txt', 'Docs/elsewhere.txt']) {
-                    await d.engine.truncateItem(rel); // copied over through the drive, and cut short
-                    await cutShort(d, rel, 'cut');
-                }
-                expect(d.engine.listCutShort().every((i) => i.existing)).toBe(true);
-                await d.deletedInCloud('online.txt');
-                await d.trashedInCloud('Docs/elsewhere.txt');
-                expect(d.engine.listCutShort().map((i) => [i.relPath, i.existing]).sort()).toEqual([
-                    ['Docs/elsewhere.txt', false],
-                    ['online.txt', false],
-                ]);
-                // Nothing to put back: only Upload it anyway is left
-                await expect(d.engine.putBackCutShort(['online.txt'])).rejects.toMatchObject({ code: 'EINVAL' });
-                for (const rel of ['online.txt', 'Docs/elsewhere.txt']) {
-                    expect(await readFile(d.local(rel), 'utf8')).toBe('cut');
-                }
-                await everythingRuns(d, 'online.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('a drive rename whose move fails leaves the hold with the file, where it stayed', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                const spy = spyOn(localMoveModule, 'moveWithoutReplacing').mockImplementation(() => {
-                    throw Object.assign(new Error('EIO: i/o error, link'), { code: 'EIO' });
-                });
-                try {
-                    await expect(d.engine.renameItem('a.txt', 'b.txt')).rejects.toThrow();
-                } finally {
-                    spy.mockRestore();
-                }
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getItemByPath('a.txt')?.nodeUid).toBe(d.uid('a.txt'));
-                expect(d.engine.listCutShort()).toEqual([{ relPath: 'a.txt', existing: true, size: 7, detectedAt: expect.any(Number) }]);
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('a drive rename the daemon stopped in the middle of, and that can not be finished, leaves the hold with the file', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                // As the rename's transaction left it: records and holds at the new path, the file not moved yet (and its
-                // folder there gone since)
-                stateDb.renameItemPath('a.txt', 'Gone/a.txt');
-                stateDb.moveCutShort('a.txt', 'Gone/a.txt');
-                stateDb.setMeta(LOCAL_MOVE_IN_PROGRESS, JSON.stringify({ from: 'a.txt', to: 'Gone/a.txt', replace: false }));
-                await d.restart();
-                await d.engine.reconcileNow();
-                expect(stateDb.getMeta(LOCAL_MOVE_IN_PROGRESS)).toBeNull();
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-                expect(d.engine.listCutShort().map((i) => i.relPath)).toEqual(['a.txt']);
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('a cloud change to a held copy over an online-only file puts it back too', async () => {
-                const d = await started();
-                await d.engine.truncateItem('online.txt');
-                await cutShort(d, 'online.txt', 'the onl');
-                d.cloudEdit('online.txt', 'edited elsewhere');
-                await d.engine.reconcileNow();
-                expect(await d.files.exists('online.txt')).toBe(false);
-                expect(stateDb.getEditBaseline('online.txt')).toBeNull();
-                const copies = (await d.localNames()).filter((n) => n.startsWith('online (not fully written '));
-                expect(copies).toHaveLength(1);
-                await everythingRuns(d, 'online.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(stateDb.listConflicts(true)).toEqual([]);
-            });
-        });
-
-        describe("the user's choices", () => {
-            test('Upload this version uploads it once, as it is', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                await d.advance(10_000);
-                await d.engine.uploadCutShort(['a.txt', 'never held.txt']);
-                expect(stateDb.getCutShort('a.txt')).toBeNull();
-                await d.engine.waitForRunningLooks();
                 await d.advance(2000);
-                await d.engine.waitForRunningLooks();
-                expect(d.calls.uploads).toEqual(['a.txt']);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the ver');
-                await everythingRuns(d, 'a.txt');
-                expect(d.calls.uploads).toEqual(['a.txt']);
+                expect(conflictCopies(d).map((n) => n.content)).toEqual(['mine']);
+                expect(cloudNamed(d, 'doc.txt')[0]?.content).toBe('theirs');
+                expect(d.pendingLooks()).toBe(0);
             });
 
-            test('Upload it anyway uploads a new file', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await d.advance(10_000);
-                await d.engine.uploadCutShort(['Docs/new.bin']);
-                await d.engine.waitForRunningLooks();
-                await d.advance(2000);
-                await d.engine.waitForRunningLooks();
-                expect(d.calls.uploads).toEqual(['Docs/new.bin']);
-                expect(d.engine.listCutShort()).toEqual([]);
-            });
-
-            test('Put back keeps both and touches nothing in Proton Drive: the path online-only, the cut-short file beside it', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                await d.engine.truncateItem('online.txt');
-                await cutShort(d, 'online.txt', 'the onl');
-                const cloud = new Map([...d.nodes].map(([uid, node]) => [uid, node]));
-                await d.engine.putBackCutShort(['a.txt', 'online.txt', 'never held.txt']);
-
-                const names = await d.localNames();
-                const copyOfA = names.find((n) => notFullyWritten.test(n))!;
-                const copyOfOnline = names.find((n) => n.startsWith('online (not fully written '))!;
-                expect(copyOfA).toBeDefined();
-                expect(copyOfOnline).toBeDefined();
-                expect(await readFile(d.local(copyOfA), 'utf8')).toBe('the ver');
-                expect(await readFile(d.local(copyOfOnline), 'utf8')).toBe('the onl');
-                // The copies are held, as new files
-                expect(d.engine.listCutShort().sort((x, y) => x.relPath.localeCompare(y.relPath))).toEqual([
-                    { relPath: copyOfA, existing: false, size: 7, detectedAt: expect.any(Number) },
-                    { relPath: copyOfOnline, existing: false, size: 7, detectedAt: expect.any(Number) },
-                ]);
-                // Each path online-only again: no file here, no record, no baseline, listed as Proton Drive has it
-                for (const [rel, content] of [['a.txt', 'the version from before'], ['online.txt', 'the online version']] as const) {
-                    expect(await d.files.exists(rel)).toBe(false);
-                    expect(stateDb.getItemByPath(rel)).toBeNull();
-                    expect(stateDb.getEditBaseline(rel)).toBeNull();
-                    expect(stateDb.getCutShort(rel)).toBeNull();
-                    expect(d.engine.vfsChildren('').find((e) => e.name === rel)).toMatchObject({ type: 'file', size: content.length });
-                }
-                // Nothing downloaded, uploaded or trashed; every cloud node as it was
-                const untouched = () => {
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(d.calls.downloads).toEqual([]);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(d.calls.moved).toEqual([]);
-                    expect(d.journal()).toEqual([]);
-                    expect(new Map(d.nodes)).toEqual(cloud);
-                    for (const [uid, node] of cloud) {
-                        expect(d.nodes.get(uid)).toBe(node);
-                    }
-                };
-                untouched();
-                // A watcher's report of each, sync passes, a restart and time: never read as a delete
-                for (const rel of ['a.txt', 'online.txt', copyOfA, copyOfOnline]) {
-                    await d.changed(rel);
-                }
-                await everythingRuns(d, 'a.txt');
-                await d.restart();
-                await everythingRuns(d, 'online.txt');
-                untouched();
-                expect(d.engine.listCutShort()).toHaveLength(2);
-                // Opened again, the path downloads Proton Drive's version
-                await d.engine.hydrate('a.txt');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the version from before');
-                expect(await readFile(d.local(copyOfA), 'utf8')).toBe('the ver');
-            });
-
-            test('Put back of a file Proton Drive has no version of is refused, and changes nothing', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await cutShort(d, 'a.txt', 'the ver');
-                for (const paths of [['Docs/new.bin'], ['a.txt', 'Docs/new.bin']]) {
-                    await expect(d.engine.putBackCutShort(paths)).rejects.toMatchObject({ code: 'EINVAL' });
-                }
-                expect(await readFile(d.local('Docs/new.bin'), 'utf8')).toBe('part of it');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getItemByPath('a.txt')).not.toBeNull();
-                expect(d.engine.listCutShort().map((i) => i.relPath).sort()).toEqual(['Docs/new.bin', 'a.txt']);
-            });
-
-            test('Put back next to a name already taken picks the next free one', async () => {
-                const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                const taken = new Date();
-                // Taken here, whatever second the put back lands on
-                for (let s = -1; s <= 3; s++) {
-                    await d.files.writeLocal(formatNotFullyWrittenName('a.txt', new Date(taken.getTime() + s * 1000)), 'someone else');
-                }
-                await d.engine.putBackCutShort(['a.txt']);
-                const copies = d.engine.listCutShort().map((i) => i.relPath);
-                expect(copies).toHaveLength(1);
-                expect(copies[0]).toMatch(/^a \(not fully written .*\)-\d+\.txt$/);
-                expect(await readFile(d.local(copies[0]!), 'utf8')).toBe('the ver');
-                for (const name of (await d.localNames()).filter((n) => notFullyWritten.test(n))) {
-                    expect(await readFile(d.local(name), 'utf8')).toBe('someone else');
-                }
-            });
-        });
-
-        describe('around the edges', () => {
-            // a.txt edited here and in Proton Drive while the setting is prompt: a conflict waits; then cut short
-            const inConflict = async () => {
-                const d = await started();
+            // cp -a or rsync of files whose times are ahead (a camera's SD card, say): its own mtime never says it
+            // settled, and the look that settles it must not schedule another
+            test('a file with an mtime in the future settles, meets the conflict handling, and is not looked at again', async () => {
                 stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                d.cloudEdit('a.txt', 'a cloud edit');
-                d.cloudEdit('Docs/b.txt', 'b cloud edit');
-                await d.files.writeLocal('a.txt', 'a local edit');
-                await d.files.writeLocal('Docs/b.txt', 'b local edit');
-                await d.changed('a.txt');
-                await d.changed('Docs/b.txt');
-                await d.advance(2000); // settled, each is looked at again: changed on both sides
-                const conflict = (rel: string) => stateDb.listConflicts().find((c) => c.localRelPath === rel)!;
-                expect(conflict('a.txt')).toBeDefined();
-                expect(conflict('Docs/b.txt')).toBeDefined();
-                d.calls.uploads.length = 0;
-                return { ...d, conflict };
-            };
-
-            test('Keep Local and Keep Both on a held file are refused, and upload nothing', async () => {
-                const d = await inConflict();
-                await cutShort(d, 'a.txt', 'a lo');
-                for (const choice of ['keep-local', 'keep-both'] as const) {
-                    const refusal = await d.engine.resolveConflictManually(d.conflict('a.txt').id, choice).catch((e: unknown) => e);
-                    expect(refusal).toMatchObject({ name: 'ConflictRefusedError', status: 409 });
-                    expect((refusal as Error).message).toMatch(/wasn't fully written/);
-                }
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.conflict('a.txt').resolved).toBe(0);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('a cloud edit');
-            });
-
-            // Held while Proton Drive was asked, after the first check: the check just before the upload refuses it
-            test('Keep Local and Keep Both on a file cut short while they ask Proton Drive are refused, and upload nothing', async () => {
-                const d = await inConflict();
-                const getNode = (d.sdk as any).getNode;
-                const cutWhileAsked = new Map([[d.uid('a.txt'), 'a.txt'], [d.uid('Docs/b.txt'), 'Docs/b.txt']]);
-                (d.sdk as any).getNode = async (uid: string) => {
-                    const rel = cutWhileAsked.get(uid);
-                    if (rel) {
-                        cutWhileAsked.delete(uid);
-                        await cutShort(d, rel, 'cut');
-                    }
-                    return getNode(uid);
-                };
-                for (const [rel, choice] of [['a.txt', 'keep-local'], ['Docs/b.txt', 'keep-both']] as const) {
-                    const refusal = await d.engine.resolveConflictManually(d.conflict(rel).id, choice).catch((e: unknown) => e);
-                    expect({ rel, refusal }).toMatchObject({ rel, refusal: { name: 'ConflictRefusedError', status: 409 } });
-                    expect((refusal as Error).message).toMatch(/wasn't fully written/);
-                    expect(d.conflict(rel).resolved).toBe(0);
-                }
-                expect(cutWhileAsked.size).toBe(0);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('a cloud edit');
-            });
-
-            test('a look held up asking Proton Drive, as the file is cut short, never uploads it', async () => {
                 const d = await started();
-                await d.files.writeLocal('a.txt', 'a whole new version, longer than before');
-                await d.changed('a.txt'); // looked at again once settled
-                const getNode = (d.sdk as any).getNode;
-                let cut = false;
-                (d.sdk as any).getNode = async (uid: string) => {
-                    if (uid === d.uid('a.txt') && !cut) {
-                        cut = true;
-                        // After the look found it not held: rewritten through the drive, and cut short
-                        d.engine.driveWriting('a.txt', true);
-                        await d.files.writeLocal('a.txt', 'a who');
-                        await d.engine.driveClosed('a.txt', refused);
-                    }
-                    return getNode(uid);
-                };
+                d.add('extra.txt', 'theirs'); // since the last listing
+                await d.files.writeLocal('extra.txt', 'mine');
+                const tomorrow = new Date(Date.now() + 24 * 60 * 60_000);
+                await utimes(d.local('extra.txt'), tomorrow, tomorrow);
+                await d.changed('extra.txt');
+
                 await d.advance(2000);
-                await d.engine.waitForRunningLooks();
-                expect(cut).toBe(true);
-                expect(stateDb.getCutShort('a.txt')).not.toBeNull();
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('the version from before');
-            });
-
-            test('Keep Local on a file still being written is refused, and uploads nothing', async () => {
-                const d = await inConflict();
-                d.engine.driveWriting('Docs/b.txt', true);
-                await d.files.writeLocal('Docs/b.txt', 'b lo');
-                const refusal = await d.engine.resolveConflictManually(d.conflict('Docs/b.txt').id, 'keep-local').catch((e: unknown) => e);
-                expect(refusal).toMatchObject({ name: 'ConflictRefusedError', status: 409 });
-                expect((refusal as Error).message).toMatch(/still being written/);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.conflict('Docs/b.txt').resolved).toBe(0);
-                // Once closed, Keep Local goes ahead as ever
-                await d.engine.driveClosed('Docs/b.txt', { refused: false, replaced: true });
-                await d.engine.resolveConflictManually(d.conflict('Docs/b.txt').id, 'keep-local');
-                expect(d.nodes.get(d.uid('Docs/b.txt'))?.content).toBe('b lo');
-            });
-
-            test('Keep Remote on a held file puts the cloud version there, and its hold goes with what it held', async () => {
-                const d = await inConflict();
-                await cutShort(d, 'a.txt', 'a lo');
-                await d.engine.resolveConflictManually(d.conflict('a.txt').id, 'keep-remote');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('a cloud edit');
-                expect(stateDb.getCutShort('a.txt')).toBeNull();
+                expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['extra.txt']);
+                expect(d.pendingLooks()).toBe(0);
+                await d.engine.reconcileNow(); // a pass after: settled already, by its ctime
+                expect(d.pendingLooks()).toBe(0);
                 expect(d.calls.uploads).toEqual([]);
             });
 
-            test('a sync pass puts back a held file whose conflict waits, and closes the conflict, keeping both', async () => {
-                const d = await inConflict();
-                await cutShort(d, 'a.txt', 'a lo');
-                const id = d.conflict('a.txt').id;
-                await d.engine.reconcileNow();
-                const copy = (await d.localNames()).find((n) => notFullyWritten.test(n))!;
-                expect(await readFile(d.local(copy), 'utf8')).toBe('a lo');
-                expect(stateDb.getConflictById(id)).toMatchObject({ resolved: 1, resolution: 'keep-both', conflictCopyPath: copy });
-                expect(await d.files.exists('a.txt')).toBe(false);
+            test('a file deleted while it waits uploads nothing, and is not looked at again', async () => {
+                const d = await started();
+                await d.files.writeLocal('gone.txt', 'half');
+                await d.changed('gone.txt');
+                await rm(d.local('gone.txt'));
+                await d.changed('gone.txt');
+                expect(d.pendingLooks()).toBe(0);
+
+                await d.advance(20_000);
                 expect(d.calls.uploads).toEqual([]);
                 expect(d.calls.trashed).toEqual([]);
             });
 
-            test('Free up space never frees a held file', async () => {
+            test('a file renamed while it waits uploads once, under its new name', async () => {
                 const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                const freed = await d.engine.setAvailability('a.txt', 'free');
-                expect(freed.kept).toEqual(['a.txt']);
-                await d.engine.setAvailability('', 'free');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('the ver');
-                expect(stateDb.getCutShort('a.txt')).not.toBeNull();
-                expect(d.calls.uploads).toEqual([]);
+                await d.files.writeLocal('draft.txt', 'text');
+                await d.changed('draft.txt');
+                await rename(d.local('draft.txt'), d.local('final.txt'));
+                await d.changed('draft.txt');
+                await d.changed('final.txt');
+
+                await d.advance(2000);
+                expect(d.calls.uploads).toEqual(['final.txt']);
+                await d.engine.reconcileNow();
+                expect(d.calls.uploads).toEqual(['final.txt']);
+                expect(d.pendingLooks()).toBe(0);
             });
 
-            test('a held file shows the error emblem, and so do the folders holding it', async () => {
-                const d = await started();
-                await cutShort(d, 'Docs/b.txt', 'b fr');
-                await cutShort(d, 'Docs/new.bin', 'part of it');
-                await cutShort(d, 'Fresh/deep/new.bin', 'part');
-                const docs = d.engine.itemStates('Docs')!;
-                expect(docs.children['b.txt']?.transfer).toBe('error');
-                expect(docs.children['new.bin']).toEqual({ availability: 'downloaded', transfer: 'error' });
-                expect(docs.self?.transfer).toBe('error');
-                const top = d.engine.itemStates('')!;
-                expect(top.children.Docs?.transfer).toBe('error');
-                expect(top.children.Fresh).toEqual({ availability: 'downloaded', transfer: 'error' });
-                expect(top.children['a.txt']?.transfer).toBeNull();
-                const fresh = d.engine.itemStates('Fresh')!;
-                expect(fresh.self).toEqual({ availability: 'downloaded', transfer: 'error' });
-                expect(fresh.children.deep).toEqual({ availability: 'downloaded', transfer: 'error' });
-                expect(d.engine.itemStates('Fresh/deep')!.children['new.bin']).toEqual({ availability: 'downloaded', transfer: 'error' });
-                // A conflict still shows over it
-                stateDb.recordConflict({
-                    localRelPath: 'Docs/b.txt', nodeUid: d.uid('Docs/b.txt'), localSha1: null, remoteSha1: null, localMtimeMs: 0, remoteMtimeMs: 0,
-                });
-                expect(d.engine.itemStates('Docs')!.children['b.txt']?.transfer).toBe('conflict');
+            test('after a restart, a file last changed longer ago than the wait uploads at the first look', async () => {
+                const d = await started({ quietMs: 50 });
+                await d.files.writeLocal('old.txt', 'written while the daemon was down');
+                await Bun.sleep(80); // by the system clock, as file times are; the settle clock is not moved
+
+                await d.engine.reconcileNow();
+                expect(d.calls.uploads).toEqual(['old.txt']);
+                expect(d.pendingLooks()).toBe(0);
             });
 
-            test('Activity logs the first cut-short file of a burst, and the next one a minute later', async () => {
+            test('stop() calls off the looks, and waitForRunningLooks waits for one already running', async () => {
                 const d = await started();
-                const told = () =>
-                    stateDb
-                        .listActivity(500)
-                        .filter((a) => a.details.startsWith('Not uploaded:'))
-                        .map((a) => [a.action, a.localRelPath, a.details])
-                        .reverse();
-                await cutShort(d, 'Docs/one.bin', 'part');
-                await d.advance(30_000);
-                await cutShort(d, 'Docs/two.bin', 'part');
-                await d.engine.driveClosed('Docs/one.bin', refused); // the same close again
-                expect(told()).toEqual([['error', 'Docs/one.bin', "Not uploaded: Docs/one.bin wasn't fully written (disk nearly full)"]]);
-                await d.advance(31_000);
-                await cutShort(d, 'Docs/three.bin', 'part');
-                expect(told()).toEqual([
-                    ['error', 'Docs/one.bin', "Not uploaded: Docs/one.bin wasn't fully written (disk nearly full)"],
-                    ['error', 'Docs/three.bin', "Not uploaded: Docs/three.bin wasn't fully written (disk nearly full)"],
+                await d.files.writeLocal('a.txt', 'a');
+                await d.changed('a.txt');
+                expect(d.pendingLooks()).toBe(1);
+                await d.engine.stop();
+                expect(d.pendingLooks()).toBe(0);
+
+                // A look whose upload is held: waitForRunningLooks returns only once it is done, or at its timeout
+                await d.engine.start({ backgroundInitialReconcile: false });
+                await d.files.writeLocal('b.txt', 'b');
+                await d.changed('b.txt');
+                const sdk = d.sdk as any;
+                const real = sdk.getFileUploader.bind(sdk);
+                let release!: () => void;
+                const held = new Promise<void>((resolve) => (release = resolve));
+                sdk.getFileUploader = async (...args: unknown[]) => {
+                    await held;
+                    return real(...args);
+                };
+                const looking = d.advance(2000);
+                await Bun.sleep(20);
+                await d.engine.stop(); // never waits for it (holdForMove does, within its timeout)
+                expect(await d.engine.waitForRunningLooks(20)).toBe(false);
+                let done = false;
+                const waiting = d.engine.waitForRunningLooks().then(() => (done = true));
+                await Bun.sleep(20);
+                expect(done).toBe(false);
+                release();
+                await Promise.all([looking, waiting]);
+                expect(done).toBe(true);
+                expect(d.calls.uploads).toContain('b.txt');
+            });
+
+            test('holdForMove still gives up after its timeout while a look is uploading', async () => {
+                const d = await started();
+                await d.files.writeLocal('big.bin', 'big');
+                await d.changed('big.bin');
+                const sdk = d.sdk as any;
+                const real = sdk.getFileUploader.bind(sdk);
+                let release!: () => void;
+                const held = new Promise<void>((resolve) => (release = resolve));
+                sdk.getFileUploader = async (...args: unknown[]) => {
+                    await held;
+                    return real(...args);
+                };
+                const looking = d.advance(2000);
+                await Bun.sleep(20);
+
+                const outcome = await Promise.race([
+                    d.engine.holdForMove({ timeoutMs: 200 }).then(
+                        () => 'held',
+                        (e: Error) => e.message,
+                    ),
+                    Bun.sleep(1500).then(() => 'still waiting'),
                 ]);
+                expect(outcome).toBe('Proton Drive is still busy syncing; try again in a moment');
+                release();
+                await looking;
+                expect(d.calls.uploads).toEqual(['big.bin']);
             });
 
-            test('starting fresh with another account keeps every hold, as new files', async () => {
+            test('waitForSettling (a one-off sync) waits for a file being written to upload, and says how many still wait', async () => {
+                const drive = makeMockDrive();
+                drive.add('Kept.txt', 'kept');
+                const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
+                    settle: { quietMs: 100 }, // real timers
+                });
+                engine.availability.setPin(drive.root.uid, 'pinned', false);
+                await engine.reconcileNow();
+                await localFiles(stateDb, () => engine.localRoot()).writeLocal('new.txt', 'new');
+                await engine.reconcileNow();
+                expect(drive.calls.uploads).toEqual([]);
+
+                expect(await engine.waitForSettling(5000)).toBe(0);
+                expect(drive.calls.uploads).toEqual(['new.txt']);
+
+                // One that keeps changing outlasts a short wait: it is counted, and stop() calls its look off
+                appendFileSync(path.join(engine.localRoot(), 'new.txt'), ' more');
+                await (engine as any).handleLocalFileChange('new.txt');
+                expect(await engine.waitForSettling(10)).toBe(1);
+                await engine.stop();
+                expect(drive.calls.uploads).toEqual(['new.txt']);
+            });
+
+            test('a file that never stops changing still uploads after 2 minutes, and then at most every 2 minutes', async () => {
                 const d = await started();
-                await cutShort(d, 'a.txt', 'the ver');
-                stateDb.setMeta('accountRoot', 'other~root');
-                await d.engine.reconcileNow();
-                await d.engine.startFreshForThisAccount();
-                expect(d.engine.listCutShort()).toEqual([{ relPath: 'a.txt', existing: false, size: 7, detectedAt: expect.any(Number) }]);
-                await d.engine.reconcileNow();
-                await d.advance(10 * 60_000);
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads.filter((u) => u === 'a.txt')).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
+                await d.files.writeLocal('log.txt', 'line 0\n');
+                await d.changed('log.txt');
+                for (let second = 1; second <= 119; second++) {
+                    await d.advance(1000);
+                    appendFileSync(d.local('log.txt'), `line ${second}\n`);
+                    await d.changed('log.txt');
+                }
+                expect(d.calls.uploads).toEqual([]);
+                await d.advance(1000);
+                appendFileSync(d.local('log.txt'), 'line 120\n');
+                await d.changed('log.txt');
+                expect(d.calls.uploads).toEqual(['log.txt']);
+
+                for (let second = 121; second <= 230; second++) {
+                    await d.advance(1000);
+                    appendFileSync(d.local('log.txt'), `line ${second}\n`);
+                    await d.changed('log.txt');
+                }
+                expect(d.calls.uploads).toEqual(['log.txt']); // not again within 2 minutes
+                for (let second = 231; second <= 245; second++) {
+                    await d.advance(1000);
+                    appendFileSync(d.local('log.txt'), `line ${second}\n`);
+                    await d.changed('log.txt');
+                }
+                expect(d.calls.uploads).toEqual(['log.txt', 'log.txt']);
             });
 
-        });
-    });
+            test('an edit of a synced file waits the same way, and a file not changed since its sync never waits', async () => {
+                const d = await started();
+                expect(d.pendingLooks()).toBe(0); // Kept.txt, just downloaded, is as its record says
+                await d.files.writeLocal('Kept.txt', 'kept, half');
+                await d.engine.reconcileNow();
+                expect(d.calls.uploads).toEqual([]);
+                appendFileSync(d.local('Kept.txt'), ' and the rest');
+                await d.changed('Kept.txt');
+                expect(d.calls.uploads).toEqual([]);
 
-    // #299: the drive's disk guard refuses writes that would leave this computer's disk with less than 5 GB, while Files
-    // shows Proton's free space: the status says why saves fail, for 10 minutes after the last refusal, or until the
-    // disk has room again
-    describe('disk full (#299)', () => {
-        const T0 = 1_800_000_000_000;
-        const GB = 1_000_000_000;
-        // The settle clock, which a test moves on; and the store's disk as the engine reads it: its free bytes, or null
-        // when it can't be read. With slow, each reading waits until the test answers it (answerRead, by the reading's
-        // number: the first is 0).
-        const setup = (free: number | null) => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const backingDir = path.join(tempDir, 'files');
-            const drive = makeMockDrive();
-            let t = T0;
-            const disk = { free, slow: false, reads: [] as string[], waiting: new Map<number, () => void>() };
-            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                backingDir,
-                settle: { quietMs: 0, now: () => t },
-                diskFree: (dir: string) => {
-                    const reading = disk.reads.push(dir) - 1;
-                    const free = disk.free; // what it has as it is read
-                    return new Promise<number>((resolve, reject) => {
-                        const answer = () => (free === null ? reject(new Error('EIO: statfs failed')) : resolve(free));
-                        if (disk.slow) disk.waiting.set(reading, answer);
-                        else answer();
-                    });
-                },
+                await d.advance(4000);
+                expect(d.calls.uploads).toEqual(['Kept.txt']);
+                expect(d.nodes.get(d.uid('Kept.txt'))?.content).toBe('kept, half and the rest');
+                await d.engine.reconcileNow();
+                expect(d.pendingLooks()).toBe(0);
             });
-            return {
-                engine,
-                disk,
-                backingDir,
-                advance: (ms: number) => {
-                    t += ms;
-                },
-                // The readings started so far have answered, and the engine has what they said
-                read: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
-                answerRead: async (reading: number) => {
-                    disk.waiting.get(reading)!();
-                    disk.waiting.delete(reading);
-                    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-                },
-                diskFull: () => engine.getStatus().diskFull,
-                // A status read once the disk has been read again (by the read before it, if one is due)
-                readThenPoll: async () => {
-                    engine.getStatus();
-                    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-                    return engine.getStatus().diskFull;
-                },
-            };
-        };
-        // A write refused near the reserve, as a copy's are: one chunk asked for
-        const refused = (d: ReturnType<typeof setup>) => d.engine.driveRefused(131_072, 4_900_000_000);
-
-        test('a refusal sets diskFull for 10 minutes', async () => {
-            const d = setup(4_900_000_000);
-            expect(d.diskFull()).toBeNull();
-            refused(d);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 });
-            d.advance(10 * 60_000 - 1);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 });
-            d.advance(1);
-            expect(d.diskFull()).toBeNull();
-            // Each refusal starts the 10 minutes again
-            refused(d);
-            d.advance(5 * 60_000);
-            refused(d);
-            d.advance(10 * 60_000 - 1);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 + 15 * 60_000 });
-            d.advance(1);
-            expect(d.diskFull()).toBeNull();
-        });
-
-        test('diskFull clears early once there is room again, 2 minutes on from the last refusal', async () => {
-            // A byte short of the reserve and 1 GB: not room enough, however long
-            const d = setup(LOCAL_RESERVE_BYTES + GB - 1);
-            refused(d);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 });
-            d.advance(3 * 60_000);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            // Files deleted meanwhile: a status read gives the last reading, and starts the one the next read gives
-            d.disk.free = LOCAL_RESERVE_BYTES + GB;
-            expect(d.diskFull()).toEqual({ refusedAt: T0 });
-            await d.read();
-            expect(d.diskFull()).toBeNull();
-            // Filled again: the next refusal sets it at once, and it stays while the disk has no more room
-            d.advance(60_000);
-            d.disk.free = 4_900_000_000;
-            refused(d);
-            expect(d.diskFull()).toEqual({ refusedAt: T0 + 4 * 60_000 });
-            d.advance(3 * 60_000);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 + 4 * 60_000 });
-        });
-
-        // Probe A: a file grown by 10 GB at once (ftruncate, a write far past its end) with 8 GB free
-        test('a growth refused with more than the reserve and 1 GB free still shows, until there is room for it', async () => {
-            const d = setup(8 * GB);
-            d.engine.driveRefused(10 * GB, 8 * GB);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 }); // the app's next poll
-            d.advance(2 * 60_000);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 }); // 8 GB: not the reserve and 10 GB
-            d.disk.free = LOCAL_RESERVE_BYTES + 10 * GB;
-            expect(await d.readThenPoll()).toBeNull();
-        });
-
-        // Probe B: an open of a 4 GB online-only file refused with 8.5 GB free (#301's rule)
-        test('a refusal of 4 GB with 8.5 GB free clears only 2 minutes on, and with 9 GB free', async () => {
-            const d = setup(8_500_000_000);
-            d.engine.driveRefused(4 * GB, 8_500_000_000);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 });
-            // Room for it at once: not 2 minutes on yet
-            d.disk.free = 9 * GB;
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            d.advance(2 * 60_000 - 1);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            // 2 minutes on, a byte short
-            d.disk.free = 9 * GB - 1;
-            d.advance(1);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            d.disk.free = 9 * GB;
-            expect(await d.readThenPoll()).toBeNull();
-        });
-
-        // A save or copy whose app deletes what it wrote once a write is refused: the room comes back at once
-        test('an app that cleans up after a refusal leaves the notice on for 2 minutes', async () => {
-            const d = setup(5_050_000_000);
-            refused(d);
-            d.disk.free = 7 * GB;
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            d.advance(2 * 60_000 - 1);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            d.advance(1);
-            expect(await d.readThenPoll()).toBeNull();
-        });
-
-        test('the most a refusal asked for counts until its 10 minutes are over', async () => {
-            const d = setup(7 * GB);
-            d.engine.driveRefused(10 * GB, 7 * GB);
-            d.advance(3 * 60_000);
-            refused(d); // a small one after it: the 10 GB still counts
-            d.advance(3 * 60_000);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 + 3 * 60_000 });
-            d.advance(7 * 60_000);
-            expect(d.diskFull()).toBeNull();
-            // New 10 minutes: only what is asked in them counts
-            refused(d);
-            d.advance(2 * 60_000);
-            expect(await d.readThenPoll()).toBeNull();
-        });
-
-        test('a reading from before the last refusal never clears it', async () => {
-            const d = setup(7 * GB);
-            d.disk.slow = true;
-            refused(d); // reading 0: room
-            d.advance(2 * 60_000);
-            d.disk.free = 4_900_000_000;
-            refused(d); // reading 1: none, though reading 0 hasn't answered
-            const refusedAt = T0 + 2 * 60_000;
-            // Reading 0 answers, room, but it was read before the last refusal
-            await d.answerRead(0);
-            d.advance(2 * 60_000);
-            expect(d.diskFull()).toEqual({ refusedAt }); // reading 1 still running: no new one
-            await d.answerRead(1);
-            d.disk.free = 7 * GB;
-            expect(d.diskFull()).toEqual({ refusedAt }); // reading 2: room
-            await d.answerRead(2);
-            expect(d.diskFull()).toBeNull();
-            expect(d.disk.reads).toHaveLength(4);
-        });
-
-        test('with no reading of the disk, only the 10 minutes apply', async () => {
-            const d = setup(null);
-            refused(d);
-            await d.read();
-            expect(d.diskFull()).toEqual({ refusedAt: T0 });
-            d.advance(10 * 60_000 - 1);
-            expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-            d.advance(1);
-            expect(d.diskFull()).toBeNull();
-            // A disk that could be read and no longer can: what it said then is no proof of room now
-            const e = setup(7 * GB);
-            refused(e);
-            await e.read();
-            e.disk.free = null;
-            e.advance(2 * 60_000);
-            expect(await e.readThenPoll()).toEqual({ refusedAt: T0 });
-        });
-
-        test("the store's disk is read only within the 10 minutes, one reading at a time, never waited on", async () => {
-            const d = setup(4_900_000_000);
-            d.disk.slow = true; // answered only when the test says
-            // No refusal: never read, however often the status is
-            for (let i = 0; i < 100; i++) expect(d.engine.getStatus().diskFull).toBeNull();
-            expect(d.disk.reads).toEqual([]);
-            refused(d);
-            expect(d.disk.reads).toEqual([d.backingDir]);
-            // A disk that doesn't answer: one reading, however often the status is read
-            for (let i = 0; i < 100; i++) expect(d.engine.getStatus().diskFull).toEqual({ refusedAt: T0 });
-            expect(d.disk.reads).toHaveLength(1);
-            // The next once it has answered
-            await d.answerRead(0);
-            d.engine.getStatus();
-            expect(d.disk.reads).toHaveLength(2);
-            // A refusal doesn't wait for one begun before it
-            refused(d);
-            expect(d.disk.reads).toHaveLength(3);
-            // The 10 minutes over: none
-            d.advance(10 * 60_000);
-            await d.answerRead(1);
-            await d.answerRead(2);
-            for (let i = 0; i < 100; i++) expect(d.engine.getStatus().diskFull).toBeNull();
-            expect(d.disk.reads).toHaveLength(3);
-        });
-
-        test("by default the disk is read with statfs: the bytes it has available, as df says", async () => {
-            const available = async () => {
-                const df = Bun.spawnSync(['df', '-B1', '--output=avail', tempDir]).stdout.toString();
-                return Number(df.trim().split('\n').at(-1));
-            };
-            const free = await diskFreeAt(tempDir);
-            expect(Math.abs(free - (await available()))).toBeLessThan(100_000_000);
-            await expect(diskFreeAt(path.join(tempDir, 'missing'))).rejects.toThrow();
-        });
-
-        // The helper's guard keeps LOCAL_RESERVE free (upstream's native-vfs/src/fs.rs): the status speaks of the same 5 GB
-        // Upstream also checked this against the drive helper's own constant (native-vfs), which this project doesn't carry
-        test('the reserve is 5 GB', () => {
-            expect(LOCAL_RESERVE_BYTES).toBe(5_000_000_000);
         });
     });
 
@@ -6620,17 +3979,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         const activity = () => stateDb.listActivity(500).map((a) => a.details);
         // Projects downloaded through the engine, so the records are real. The desktop Trash is a fake that records
         // what it is handed and, when it works, moves it into tempDir/Trash.
-        const downloadedProjects = async (layout: 'plain' | 'virtual', trashWorks = true) => {
-            if (layout === 'virtual') {
-                stateDb.setMeta('driveLayout', 'virtual');
-            }
+        const downloadedProjects = async (trashWorks = true) => {
             const drive = makeMockDrive();
             const trashDir = path.join(tempDir, 'Trash');
             const handedToTrash: string[] = [];
-            const shownToTrash: Array<string | undefined> = [];
-            const moveToDesktopTrash = async (fullPath: string, shownPath?: string) => {
+            const moveToDesktopTrash = async (fullPath: string) => {
                 handedToTrash.push(fullPath);
-                shownToTrash.push(shownPath);
                 if (!trashWorks) {
                     return false;
                 }
@@ -6640,7 +3994,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             };
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                backingDir: path.join(tempDir, 'files'),
                 moveToDesktopTrash,
             });
             drive.add('Projects/readme.txt', 'readme');
@@ -6651,9 +4004,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(drive.calls.downloads.sort()).toEqual(['Projects/app/index.ts', 'Projects/notes.txt', 'Projects/readme.txt']);
             const local = (rel: string) => path.join(engine.localRoot(), rel);
             const trashed = () => handedToTrash.map((p) => path.relative(engine.localRoot(), p)).sort();
-            // Where the Trash is told each came from: under the drive in the virtual layout (#40), nothing extra in the plain
-            const shown = () => shownToTrash.map((p) => (p === undefined ? p : path.relative(stateDb.getSettings().syncDir, p))).sort();
-            return { ...drive, engine, files: localFiles(stateDb, () => engine.localRoot()), local, trashDir, trashed, shown };
+            return { ...drive, engine, files: localFiles(stateDb, () => engine.localRoot()), local, trashDir, trashed };
         };
         type Drive = Awaited<ReturnType<typeof downloadedProjects>>;
         // An ignored .git, which is never uploaded, and an edit that hasn't uploaded yet
@@ -6698,79 +4049,73 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             ],
         ];
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            for (const [how, deleteInCloud] of cloudDeletes) {
-                test(`${layout}, ${how}: an ignored .git and an unsynced edit go to the desktop Trash, the rest is removed`, async () => {
-                    const d = await downloadedProjects(layout);
-                    await addLocalOnly(d);
-                    goneFromCloud(d, 'Projects');
+        for (const [how, deleteInCloud] of cloudDeletes) {
+            test(`${how}: an ignored .git and an unsynced edit go to the desktop Trash, the rest is removed`, async () => {
+                const d = await downloadedProjects();
+                await addLocalOnly(d);
+                goneFromCloud(d, 'Projects');
 
-                    await deleteInCloud(d);
+                await deleteInCloud(d);
 
-                    // The topmost local-only things, not the folders holding them
-                    expect(d.trashed()).toEqual(['Projects/app/.git', 'Projects/notes.txt']);
-                    expect(d.shown()).toEqual(layout === 'virtual' ? ['Projects/app/.git', 'Projects/notes.txt'] : [undefined, undefined]);
-                    expect(await readFile(path.join(d.trashDir, '.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main');
-                    expect(await readFile(path.join(d.trashDir, 'notes.txt'), 'utf8')).toBe('edited, not uploaded yet');
-                    expect(await d.files.exists('Projects')).toBe(false); // emptied, so removed
-                    expect(d.files.recordCount('Projects')).toBe(0);
-                    expect(activity()).toContain(
-                        'Projects was removed from Proton Drive. 2 item(s) that existed only on this computer were moved to your Trash.',
-                    );
-                    // Nothing is trashed in the cloud or uploaded again afterwards
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(await d.files.exists('Projects')).toBe(false);
-                    if (layout === 'virtual') {
-                        expect(await stat(stateDb.getSettings().syncDir).then(() => true, () => false)).toBe(false);
-                    }
-                });
+                // The topmost local-only things, not the folders holding them
+                expect(d.trashed()).toEqual(['Projects/app/.git', 'Projects/notes.txt']);
+                expect(await readFile(path.join(d.trashDir, '.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main');
+                expect(await readFile(path.join(d.trashDir, 'notes.txt'), 'utf8')).toBe('edited, not uploaded yet');
+                expect(await d.files.exists('Projects')).toBe(false); // emptied, so removed
+                expect(d.files.recordCount('Projects')).toBe(0);
+                expect(activity()).toContain(
+                    'Projects was removed from Proton Drive. 2 item(s) that existed only on this computer were moved to your Trash.',
+                );
+                // Nothing is trashed in the cloud or uploaded again afterwards
+                await d.engine.reconcileNow();
+                expect(d.calls.trashed).toEqual([]);
+                expect(d.calls.uploads).toEqual([]);
+                expect(await d.files.exists('Projects')).toBe(false);
+            });
 
-                test(`${layout}, ${how}: a fully synced folder is removed and the desktop Trash is never called`, async () => {
-                    const d = await downloadedProjects(layout);
-                    goneFromCloud(d, 'Projects');
+            test(`${how}: a fully synced folder is removed and the desktop Trash is never called`, async () => {
+                const d = await downloadedProjects();
+                goneFromCloud(d, 'Projects');
 
-                    await deleteInCloud(d);
+                await deleteInCloud(d);
 
-                    expect(d.trashed()).toEqual([]);
-                    expect(await d.files.exists('Projects')).toBe(false);
-                    expect(d.files.recordCount('Projects')).toBe(0);
-                    expect(activity().filter((a) => a.includes('was removed from Proton Drive'))).toEqual([]);
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.uploads).toEqual([]);
-                });
+                expect(d.trashed()).toEqual([]);
+                expect(await d.files.exists('Projects')).toBe(false);
+                expect(d.files.recordCount('Projects')).toBe(0);
+                expect(activity().filter((a) => a.includes('was removed from Proton Drive'))).toEqual([]);
+                await d.engine.reconcileNow();
+                expect(d.calls.trashed).toEqual([]);
+                expect(d.calls.uploads).toEqual([]);
+            });
 
-                test(`${layout}, ${how}: what the desktop Trash can't take stays in place, unrecorded, and uploads again`, async () => {
-                    const d = await downloadedProjects(layout, false);
-                    await addLocalOnly(d);
-                    goneFromCloud(d, 'Projects');
+            test(`${how}: what the desktop Trash can't take stays in place, unrecorded, and uploads again`, async () => {
+                const d = await downloadedProjects(false);
+                await addLocalOnly(d);
+                goneFromCloud(d, 'Projects');
 
-                    await deleteInCloud(d);
+                await deleteInCloud(d);
 
-                    expect(d.trashed()).toEqual(['Projects/app/.git', 'Projects/notes.txt']);
-                    expect(await readFile(d.local('Projects/app/.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main');
-                    expect(await readFile(d.local('Projects/notes.txt'), 'utf8')).toBe('edited, not uploaded yet');
-                    expect(await d.files.exists('Projects/readme.txt')).toBe(false);
-                    expect(await d.files.exists('Projects/app/index.ts')).toBe(false);
-                    expect(d.files.recordCount('Projects')).toBe(0);
-                    // Where the user sees it: the sync folder, also when the files are in the backing store
-                    const where = path.join(stateDb.getSettings().syncDir, 'Projects');
-                    expect(activity()).toContain(
-                        `Projects was removed from Proton Drive. 2 item(s) that existed only on this computer were kept at ${where} and will upload again.`,
-                    );
-                    // A new local item from now on: the edit uploads (the ignored .git never does), nothing is trashed
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.uploads).toEqual(['Projects/notes.txt']);
-                    expect(await readFile(d.local('Projects/app/.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main');
-                });
-            }
+                expect(d.trashed()).toEqual(['Projects/app/.git', 'Projects/notes.txt']);
+                expect(await readFile(d.local('Projects/app/.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main');
+                expect(await readFile(d.local('Projects/notes.txt'), 'utf8')).toBe('edited, not uploaded yet');
+                expect(await d.files.exists('Projects/readme.txt')).toBe(false);
+                expect(await d.files.exists('Projects/app/index.ts')).toBe(false);
+                expect(d.files.recordCount('Projects')).toBe(0);
+                // Where the user sees it: the sync folder
+                const where = path.join(stateDb.getSettings().syncDir, 'Projects');
+                expect(activity()).toContain(
+                    `Projects was removed from Proton Drive. 2 item(s) that existed only on this computer were kept at ${where} and will upload again.`,
+                );
+                // A new local item from now on: the edit uploads (the ignored .git never does), nothing is trashed
+                await d.engine.reconcileNow();
+                expect(d.calls.trashed).toEqual([]);
+                expect(d.calls.uploads).toEqual(['Projects/notes.txt']);
+                expect(await readFile(d.local('Projects/app/.git/HEAD'), 'utf8')).toBe('ref: refs/heads/main');
+            });
         }
 
         test('a folder made here and never uploaded goes to the desktop Trash as one item', async () => {
-            const d = await downloadedProjects('plain');
+            const d = await downloadedProjects();
             await d.files.writeLocal('Projects/drafts/a.txt', 'a');
             await d.files.writeLocal('Projects/drafts/b.txt', 'b');
             goneFromCloud(d, 'Projects');
@@ -6793,7 +4138,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
 
         test('a single edited file deleted in the cloud goes to the desktop Trash', async () => {
-            const d = await downloadedProjects('plain');
+            const d = await downloadedProjects();
             await writeFile(d.local('Projects/notes.txt'), 'edited, not uploaded yet');
             goneFromCloud(d, 'Projects/notes.txt');
 
@@ -6819,7 +4164,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         // finishing afterwards must not record it, or the next sync takes the missing item for a local delete
         for (const what of ['file', 'folder'] as const) {
             test(`a new ${what} still uploading when its folder is deleted in the cloud is not recorded once it went to the desktop Trash`, async () => {
-                const d = await downloadedProjects('plain');
+                const d = await downloadedProjects();
                 const made = what === 'file' ? 'Projects/new.txt' : 'Projects/newdir';
                 let release!: () => void;
                 const answer = new Promise<void>((resolve) => (release = resolve));
@@ -6878,7 +4223,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
         // Interleaved, Free's putBack could bring back a record that the cloud delete then leaves without its file
         test('a cloud delete arriving while Free up space runs on the folder waits for it, then leaves no records', async () => {
-            const d = await downloadedProjects('plain');
+            const d = await downloadedProjects();
             await addLocalOnly(d);
             let cloudDelete: Promise<void> | undefined;
             let trashedWhileFreeRan: string[] | undefined;
@@ -6916,16 +4261,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     // to match, keeping what exists only on this computer, rather than being removed and downloaded again (issue #16)
     describe('cloud-side renames', () => {
         const activity = () => stateDb.listActivity(500).map((a) => a.details);
-        const setup = (layout: 'plain' | 'virtual' = 'plain') => {
-            if (layout === 'virtual') {
-                stateDb.setMeta('driveLayout', 'virtual');
-            }
+        const setup = () => {
             const drive = makeMockDrive();
             const trashDir = path.join(tempDir, 'Trash');
             const handedToTrash: string[] = [];
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                backingDir: path.join(tempDir, 'files'),
                 moveToDesktopTrash: async (fullPath: string) => {
                     handedToTrash.push(fullPath);
                     await mkdir(trashDir, { recursive: true });
@@ -6973,40 +4314,35 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         };
 
         // Work sorts after Projects, so the sync pass meets the old path first; Archive sorts before it, so the new one
-        for (const layout of ['plain', 'virtual'] as const) {
-            for (const target of ['Work', 'Archive']) {
-                test(`${layout}: a pinned folder renamed to ${target} in the cloud is moved here with its ignored .git, and nothing is downloaded, uploaded or trashed`, async () => {
-                    const d = setup(layout);
-                    d.add('Projects/readme.txt', 'readme');
-                    d.add('Projects/app/index.ts', 'index');
-                    d.engine.availability.setPin(d.add('Projects').uid, 'pinned', false);
-                    await d.engine.reconcileNow();
-                    expect(d.calls.downloads.sort()).toEqual(['Projects/app/index.ts', 'Projects/readme.txt']);
-                    d.calls.downloads.length = 0;
-                    await d.files.writeLocal('Projects/app/.git/HEAD', 'ref: refs/heads/main');
+        for (const target of ['Work', 'Archive']) {
+            test(`a pinned folder renamed to ${target} in the cloud is moved here with its ignored .git, and nothing is downloaded, uploaded or trashed`, async () => {
+                const d = setup();
+                d.add('Projects/readme.txt', 'readme');
+                d.add('Projects/app/index.ts', 'index');
+                d.engine.availability.setPin(d.add('Projects').uid, 'pinned', false);
+                await d.engine.reconcileNow();
+                expect(d.calls.downloads.sort()).toEqual(['Projects/app/index.ts', 'Projects/readme.txt']);
+                d.calls.downloads.length = 0;
+                await d.files.writeLocal('Projects/app/.git/HEAD', 'ref: refs/heads/main');
 
-                    d.moveInCloud('vol~Projects', { name: target });
-                    await d.engine.reconcileNow();
+                d.moveInCloud('vol~Projects', { name: target });
+                await d.engine.reconcileNow();
 
-                    expect(await readFile(d.local(`${target}/app/.git/HEAD`), 'utf8')).toBe('ref: refs/heads/main');
-                    expect(await readFile(d.local(`${target}/readme.txt`), 'utf8')).toBe('readme');
-                    expect(await d.files.exists('Projects')).toBe(false);
-                    d.expectNoTransfers();
-                    expect(d.recordedUnder(target)).toEqual([target, `${target}/app`, `${target}/app/index.ts`, `${target}/readme.txt`]);
-                    expect(d.files.recordCount('Projects')).toBe(0);
-                    expect(stateDb.getItemByPath(`${target}/readme.txt`)?.nodeUid).toBe('vol~Projects/readme.txt');
-                    await d.expectEveryRecordHasItsFile();
-                    expect(d.engine.availability.stateOf(target)).toBe('pinned'); // the pin follows the node
-                    expect(activity()).toContain(`Moved locally to follow a rename in Proton Drive: Projects → ${target}`);
-                    // The next sync finds everything in place
-                    await d.engine.reconcileNow();
-                    d.expectNoTransfers();
-                    expect(await readFile(d.local(`${target}/app/.git/HEAD`), 'utf8')).toBe('ref: refs/heads/main');
-                    if (layout === 'virtual') {
-                        expect(await stat(stateDb.getSettings().syncDir).then(() => true, () => false)).toBe(false);
-                    }
-                });
-            }
+                expect(await readFile(d.local(`${target}/app/.git/HEAD`), 'utf8')).toBe('ref: refs/heads/main');
+                expect(await readFile(d.local(`${target}/readme.txt`), 'utf8')).toBe('readme');
+                expect(await d.files.exists('Projects')).toBe(false);
+                d.expectNoTransfers();
+                expect(d.recordedUnder(target)).toEqual([target, `${target}/app`, `${target}/app/index.ts`, `${target}/readme.txt`]);
+                expect(d.files.recordCount('Projects')).toBe(0);
+                expect(stateDb.getItemByPath(`${target}/readme.txt`)?.nodeUid).toBe('vol~Projects/readme.txt');
+                await d.expectEveryRecordHasItsFile();
+                expect(d.engine.availability.stateOf(target)).toBe('pinned'); // the pin follows the node
+                expect(activity()).toContain(`Moved locally to follow a rename in Proton Drive: Projects → ${target}`);
+                // The next sync finds everything in place
+                await d.engine.reconcileNow();
+                d.expectNoTransfers();
+                expect(await readFile(d.local(`${target}/app/.git/HEAD`), 'utf8')).toBe('ref: refs/heads/main');
+            });
         }
 
         // Renamed where it is: x-notes.txt sorts after notes.txt, so the pass meets the old name first, and a-notes.txt
@@ -7292,14 +4628,10 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     describe('a recorded file changed on both sides', () => {
         // Docs/doc.txt downloaded through the engine (pinned), so its record is real; withoutChecksum makes its cloud node
         // one another client uploaded with no claimed SHA1
-        const synced = async (layout: 'plain' | 'virtual', withoutChecksum = false) => {
-            if (layout === 'virtual') {
-                stateDb.setMeta('driveLayout', 'virtual');
-            }
+        const synced = async (withoutChecksum = false) => {
             const drive = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                backingDir: path.join(tempDir, 'files'),
                 moveToDesktopTrash: async () => false,
             });
             drive.add('Docs/doc.txt', 'old');
@@ -7335,12 +4667,12 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             return { ...drive, engine, local, changeInCloud, copiesIn, cloudCopies };
         };
 
-        // #63: in the plain layout, a file deleted here while its conflict waits for the user (prompt) is this computer's
-        // side going away: the other device's revision stays in the cloud, as through the drive (#29)
+        // #63: a file deleted here while its conflict waits for the user (prompt) is this computer's side going away: the
+        // other device's revision stays in the cloud (#29)
         describe('deleted here while its conflict waits for the user (#63)', () => {
             const queued = async () => {
                 stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                const d = await synced('plain');
+                const d = await synced();
                 d.changeInCloud('theirs');
                 await writeFile(d.local('Docs/doc.txt'), 'mine');
                 await d.engine.reconcileNow();
@@ -7387,437 +4719,431 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             });
         });
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            describe(`in the ${layout} layout`, () => {
-                // #24: with no SHA1 on either side, the record and the cloud are compared by claimed time and size
-                describe('with no checksum on either side (#24)', () => {
-                    // As a record made from what the remote index knows of such a node (a file replaced through the
-                    // drive) has it: no SHA1 for the cloud side
-                    const withRecordWithoutChecksum = async () => {
-                        const d = await synced(layout, true);
-                        const record = stateDb.getItemByPath('Docs/doc.txt')!;
-                        stateDb.upsertItem({ ...record, remoteSha1: null });
-                        return d;
-                    };
+        describe('in the sync folder', () => {
+            // #24: with no SHA1 on either side, the record and the cloud are compared by claimed time and size
+            describe('with no checksum on either side (#24)', () => {
+                // As a record made from what the remote index knows of such a node (a file replaced through the
+                // drive) has it: no SHA1 for the cloud side
+                const withRecordWithoutChecksum = async () => {
+                    const d = await synced(true);
+                    const record = stateDb.getItemByPath('Docs/doc.txt')!;
+                    stateDb.upsertItem({ ...record, remoteSha1: null });
+                    return d;
+                };
 
-                    test("another device's edit comes down", async () => {
-                        const d = await withRecordWithoutChecksum();
-                        d.changeInCloud('theirs!', false);
+                test("another device's edit comes down", async () => {
+                    const d = await withRecordWithoutChecksum();
+                    d.changeInCloud('theirs!', false);
 
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
 
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
-                        expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs!');
-                        expect(d.calls.uploads).toEqual([]);
-                        expect(d.calls.trashed).toEqual([]);
-                    });
-
-                    test('a local edit after it is a conflict, never uploaded over it', async () => {
-                        const d = await withRecordWithoutChecksum();
-                        d.changeInCloud('theirs!', false);
-                        await writeFile(d.local('Docs/doc.txt'), 'mine');
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs!');
-                        expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
-                        const copies = d.cloudCopies();
-                        expect(copies.length).toBe(1);
-                        expect(copies[0]?.content).toBe('mine');
-                        expect(d.calls.trashed).toEqual([]);
-                    });
-
-                    test('unchanged in the cloud, nothing comes down, and a local edit uploads as a new revision', async () => {
-                        const d = await withRecordWithoutChecksum();
-                        await d.engine.reconcileNow();
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.calls.uploads).toEqual([]);
-
-                        await writeFile(d.local('Docs/doc.txt'), 'mine');
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
-                        expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.cloudCopies()).toEqual([]);
-                    });
+                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
+                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs!');
+                    expect(d.calls.uploads).toEqual([]);
+                    expect(d.calls.trashed).toEqual([]);
                 });
 
-                // A record keeps what the cloud claims, never a SHA1 computed here in place of one it doesn't claim: a
-                // node with none then reads as unchanged until its time or size change (#24 follow-up)
-                describe('downloaded from a cloud node with no checksum', () => {
-                    test('the record keeps no SHA1 for the cloud side, and later passes bring nothing more down', async () => {
-                        const d = await synced(layout, true);
-                        expect(stateDb.getItemByPath('Docs/doc.txt')?.remoteSha1).toBeNull();
-                        expect(stateDb.getItemByPath('Docs/doc.txt')?.localSha1).toHaveLength(40);
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.calls.uploads).toEqual([]);
-                    });
-
-                    test('a local edit uploads as a new revision, not a conflict', async () => {
-                        const d = await synced(layout, true);
-                        await writeFile(d.local('Docs/doc.txt'), 'mine');
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
-                        expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.cloudCopies()).toEqual([]);
-                    });
-
-                    test("another device's edit (a new time and size, still with no checksum) comes down once", async () => {
-                        const d = await synced(layout, true);
-                        d.changeInCloud('theirs!', false);
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
-                        expect(d.calls.downloads).toEqual(['Docs/doc.txt']);
-                        expect(d.calls.uploads).toEqual([]);
-                    });
-
-                    test('a new time alone in the cloud is a change too', async () => {
-                        const d = await synced(layout, true);
-                        const node = d.nodes.get('vol~Docs/doc.txt')!;
-                        const later = new Date(node.modificationTime.getTime() + 60_000);
-                        d.nodes.set(node.uid, {
-                            ...node,
-                            content: 'new',
-                            modificationTime: later,
-                            activeRevision: { ...node.activeRevision!, claimedModificationTime: later },
-                        });
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('new');
-                        expect(d.calls.downloads).toEqual(['Docs/doc.txt']);
-                    });
-
-                    test('with no claimed size either, later passes still bring nothing more down', async () => {
-                        const d = await synced(layout, true);
-                        const node = d.nodes.get('vol~Docs/doc.txt')!;
-                        d.nodes.set(node.uid, { ...node, activeRevision: { ...node.activeRevision!, claimedSize: undefined } } as any);
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.calls.uploads).toEqual([]);
-                    });
-
-                    test('its unchanged local copy can still be freed', async () => {
-                        const d = await synced(layout, true);
-
-                        const result = await d.engine.setAvailability('Docs/doc.txt', 'free');
-
-                        expect(result.kept).toEqual([]);
-                        expect(await stat(d.local('Docs/doc.txt')).then(() => true, () => false)).toBe(false);
-                        expect(d.calls.trashed).toEqual([]);
-                    });
-                });
-
-                // The common case stays as it was: with a SHA1 on both sides, the SHA1 alone decides
-                describe('with a checksum on both sides', () => {
-                    test('a new time in the cloud for the same content brings nothing down, and a local edit uploads', async () => {
-                        const d = await synced(layout);
-                        const node = d.nodes.get('vol~Docs/doc.txt')!;
-                        const later = new Date(node.modificationTime.getTime() + 60_000);
-                        d.nodes.set(node.uid, {
-                            ...node,
-                            modificationTime: later,
-                            activeRevision: { ...node.activeRevision!, claimedModificationTime: later },
-                        });
-
-                        await d.engine.reconcileNow();
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.calls.uploads).toEqual([]);
-
-                        await writeFile(d.local('Docs/doc.txt'), 'mine');
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
-                        expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
-                        expect(d.calls.downloads).toEqual([]);
-                        expect(d.cloudCopies()).toEqual([]);
-                    });
-
-                    test("another device's edit comes down once", async () => {
-                        const d = await synced(layout);
-                        d.changeInCloud('theirs!');
-
-                        await d.engine.reconcileNow();
-                        await d.engine.reconcileNow();
-
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
-                        expect(d.calls.downloads).toEqual(['Docs/doc.txt']);
-                        expect(d.calls.uploads).toEqual([]);
-                    });
-                });
-
-                // #67: what is written to the local file after keep-both took its copy (it was still being written) must
-                // not be lost under the cloud's version
-                test('keep-both never puts the cloud version over local content written after its copy (#67)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
+                test('a local edit after it is a conflict, never uploaded over it', async () => {
+                    const d = await withRecordWithoutChecksum();
+                    d.changeInCloud('theirs!', false);
                     await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    // Written to again while the cloud version downloads
-                    const sdk = d.sdk as any;
-                    const real = sdk.getFileRevisionDownloader.bind(sdk);
-                    sdk.getFileRevisionDownloader = async (revisionUid: string) => {
-                        appendFileSync(d.local('Docs/doc.txt'), ' and more');
-                        sdk.getFileRevisionDownloader = real;
-                        return real(revisionUid);
-                    };
 
-                    await d.engine.reconcileNow();
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine and more');
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-
-                    // The next pass keeps both again, from what the file holds now
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-                    const copies = await d.copiesIn('Docs');
-                    const contents = await Promise.all(copies.map((c) => readFile(d.local(`Docs/${c}`), 'utf8')));
-                    expect(contents).toContain('mine and more');
-                    expect(d.cloudCopies().map((n) => n.content)).toContain('mine and more');
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                });
-
-                test('keep-both of a file that keeps changing leaves no pile of conflict copies, one per try (#67)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    // Written to again during every download of the cloud version, until it stops
-                    const sdk = d.sdk as any;
-                    const real = sdk.getFileRevisionDownloader.bind(sdk);
-                    let writing = true;
-                    let line = 0;
-                    sdk.getFileRevisionDownloader = async (revisionUid: string) => {
-                        if (writing) {
-                            appendFileSync(d.local('Docs/doc.txt'), ` ${++line}`);
-                        }
-                        return real(revisionUid);
-                    };
-
-                    for (let pass = 0; pass < 5; pass++) {
-                        await d.engine.reconcileNow();
-                    }
-                    expect(await d.copiesIn('Docs')).toEqual([]);
-                    expect(d.cloudCopies()).toEqual([]);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine 1 2 3 4 5');
-
-                    writing = false;
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-                    expect(d.cloudCopies().map((n) => n.content)).toEqual(['mine 1 2 3 4 5']);
-                    expect((await d.copiesIn('Docs')).length).toBe(1);
-                });
-
-                // #25: a keep-both whose download of the cloud version fails makes its conflict copy once
-                test('keep-both makes one conflict copy while the cloud version fails to download, then brings it down (#25)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.down.add('getFileRevisionDownloader'); // offline for downloads, pass after pass
-
-                    for (let pass = 0; pass < 3; pass++) {
-                        await d.engine.reconcileNow();
-                    }
-                    expect(await d.copiesIn('Docs')).toHaveLength(1);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine');
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-
-                    d.down.delete('getFileRevisionDownloader');
                     await d.engine.reconcileNow();
                     await d.engine.reconcileNow();
 
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-                    const copies = await d.copiesIn('Docs');
-                    expect(copies).toHaveLength(1);
-                    expect(await readFile(d.local(`Docs/${copies[0]}`), 'utf8')).toBe('mine');
-                    expect(d.cloudCopies().map((n) => [d.nameOf(n), n.content])).toEqual([[copies[0], 'mine']]);
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
+                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs!');
                     expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                    expect(d.calls.trashed).toEqual([]);
-                    const resolved = stateDb.listConflicts(true).filter((c) => c.localRelPath === 'Docs/doc.txt');
-                    expect(resolved.map((c) => c.conflictCopyPath)).toEqual([`Docs/${copies[0]}`]);
-                });
-
-                test('a retry while fully offline uploads the copy it made, and makes no other (#25)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.down.add('getFileRevisionDownloader');
-                    d.down.add('getFileUploader');
-
-                    for (let pass = 0; pass < 3; pass++) {
-                        await d.engine.reconcileNow();
-                    }
-                    expect(await d.copiesIn('Docs')).toHaveLength(1);
-                    expect(d.cloudCopies()).toEqual([]);
-
-                    d.down.clear();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    const copies = await d.copiesIn('Docs');
-                    expect(copies).toHaveLength(1);
-                    expect(d.cloudCopies().map((n) => [d.nameOf(n), n.content])).toEqual([[copies[0], 'mine']]);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
+                    const copies = d.cloudCopies();
+                    expect(copies.length).toBe(1);
+                    expect(copies[0]?.content).toBe('mine');
                     expect(d.calls.trashed).toEqual([]);
                 });
 
-                test('a copy edited in the cloud while the download fails is left as it is, and a new copy keeps the local version (#25)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
+                test('unchanged in the cloud, nothing comes down, and a local edit uploads as a new revision', async () => {
+                    const d = await withRecordWithoutChecksum();
+                    await d.engine.reconcileNow();
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.calls.uploads).toEqual([]);
+
                     await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.down.add('getFileRevisionDownloader');
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    const [made] = d.cloudCopies();
-                    expect(made?.content).toBe('mine'); // uploaded by a pass, as a new local file
-                    d.nodes.set(made!.uid, makeMockNode({ uid: made!.uid, parentUid: 'vol~Docs', nameStr: d.nameOf(made!), type: NodeType.File, content: 'their edit' }));
-
-                    d.down.clear();
                     await d.engine.reconcileNow();
                     await d.engine.reconcileNow();
 
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get(made!.uid)?.content).toBe('their edit');
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-                    const cloud = d.cloudCopies().map((n) => n.content);
-                    expect(cloud.sort()).toEqual(['mine', 'their edit']);
-                });
-
-                test('a copy deleted in the cloud while the download fails is not taken for the copy: a new one keeps the local version (#25)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.down.add('getFileRevisionDownloader');
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    const [made] = d.cloudCopies();
-                    expect(made?.content).toBe('mine');
-                    d.nodes.delete(made!.uid); // another device deletes it
-
-                    d.down.clear();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has(made!.uid)).toBe(false);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-                    const cloud = d.cloudCopies();
-                    expect(cloud.map((n) => n.content)).toEqual(['mine']);
-                    expect(cloud[0]?.uid).not.toBe(made!.uid);
-                    expect(await d.copiesIn('Docs')).toEqual([d.nameOf(cloud[0]!)]);
-                });
-
-                test('a conflict resolved another way forgets its copy: a later conflict of the same content makes its own (#25)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.down.add('getFileRevisionDownloader');
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    const [made] = d.cloudCopies();
-                    expect(made?.content).toBe('mine'); // the keep-both's copy, uploaded by a pass, its download still to come
-
-                    // Resolved by hand, keeping the local version, instead
-                    stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                    d.down.clear();
-                    await d.engine.reconcileNow();
-                    const [conflict] = stateDb.listConflicts().filter((c) => c.localRelPath === 'Docs/doc.txt');
-                    await d.engine.resolveConflictManually(conflict!.id, 'keep-local');
                     expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
-                    await writeFile(d.local('Docs/doc.txt'), 'other');
-                    await d.engine.reconcileNow();
-
-                    // A later conflict, with the same local content as the first
-                    stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.changeInCloud('theirs again');
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs again');
-                    const mine = d.cloudCopies().filter((n) => n.content === 'mine');
-                    expect(mine).toHaveLength(2);
-                    const latest = stateDb.listConflicts(true).find((c) => c.resolution === 'keep-both');
-                    expect(latest?.conflictCopyPath).toBeDefined();
-                    expect(latest?.conflictCopyPath).not.toBe(`Docs/${d.nameOf(made!)}`);
-                    expect(d.calls.trashed).toEqual([]);
-                });
-
-                // Review of #25: the copy an earlier, finished conflict made (synced, and since edited in the cloud by
-                // another device) is never taken for this conflict's copy: nothing renames it, and nothing trashes it
-                test('a later keep-both never takes the synced copy of an earlier conflict for its own (#25 review)', async () => {
-                    const d = await synced(layout);
-                    d.changeInCloud('theirs');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    const [first] = await d.copiesIn('Docs');
-                    expect(first).toBeDefined();
-                    expect(d.cloudCopies().map((n) => d.nameOf(n))).toEqual([first!]);
-
-                    // A second conflict, left to the user, with the same local content as the first
-                    stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    d.changeInCloud('theirs again');
-                    await d.engine.reconcileNow();
-                    const [conflict] = stateDb.listConflicts().filter((c) => c.localRelPath === 'Docs/doc.txt');
-                    expect(conflict).toBeDefined();
-
-                    // Another device edits the first conflict's copy in the cloud
-                    const firstCopy = d.cloudCopies()[0]!;
-                    d.nodes.set(
-                        firstCopy.uid,
-                        makeMockNode({ uid: firstCopy.uid, parentUid: 'vol~Docs', nameStr: first!, type: NodeType.File, content: 'their edit of the copy' }),
-                    );
-
-                    await d.engine.resolveConflictManually(conflict!.id, 'keep-both');
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get(firstCopy.uid)?.content).toBe('their edit of the copy');
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs again');
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs again');
-                    const cloud = d.cloudCopies().map((n) => [d.nameOf(n), n.content]);
-                    expect(cloud).toHaveLength(2);
-                    expect(cloud).toContainEqual([first!, 'their edit of the copy']);
-                    expect(cloud.filter(([, content]) => content === 'mine')).toHaveLength(1);
+                    expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.cloudCopies()).toEqual([]);
                 });
             });
-        }
+
+            // A record keeps what the cloud claims, never a SHA1 computed here in place of one it doesn't claim: a
+            // node with none then reads as unchanged until its time or size change (#24 follow-up)
+            describe('downloaded from a cloud node with no checksum', () => {
+                test('the record keeps no SHA1 for the cloud side, and later passes bring nothing more down', async () => {
+                    const d = await synced(true);
+                    expect(stateDb.getItemByPath('Docs/doc.txt')?.remoteSha1).toBeNull();
+                    expect(stateDb.getItemByPath('Docs/doc.txt')?.localSha1).toHaveLength(40);
+
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.calls.uploads).toEqual([]);
+                });
+
+                test('a local edit uploads as a new revision, not a conflict', async () => {
+                    const d = await synced(true);
+                    await writeFile(d.local('Docs/doc.txt'), 'mine');
+
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
+                    expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.cloudCopies()).toEqual([]);
+                });
+
+                test("another device's edit (a new time and size, still with no checksum) comes down once", async () => {
+                    const d = await synced(true);
+                    d.changeInCloud('theirs!', false);
+
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
+                    expect(d.calls.downloads).toEqual(['Docs/doc.txt']);
+                    expect(d.calls.uploads).toEqual([]);
+                });
+
+                test('a new time alone in the cloud is a change too', async () => {
+                    const d = await synced(true);
+                    const node = d.nodes.get('vol~Docs/doc.txt')!;
+                    const later = new Date(node.modificationTime.getTime() + 60_000);
+                    d.nodes.set(node.uid, {
+                        ...node,
+                        content: 'new',
+                        modificationTime: later,
+                        activeRevision: { ...node.activeRevision!, claimedModificationTime: later },
+                    });
+
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('new');
+                    expect(d.calls.downloads).toEqual(['Docs/doc.txt']);
+                });
+
+                test('with no claimed size either, later passes still bring nothing more down', async () => {
+                    const d = await synced(true);
+                    const node = d.nodes.get('vol~Docs/doc.txt')!;
+                    d.nodes.set(node.uid, { ...node, activeRevision: { ...node.activeRevision!, claimedSize: undefined } } as any);
+
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.calls.uploads).toEqual([]);
+                });
+
+                test('its unchanged local copy can still be freed', async () => {
+                    const d = await synced(true);
+
+                    const result = await d.engine.setAvailability('Docs/doc.txt', 'free');
+
+                    expect(result.kept).toEqual([]);
+                    expect(await stat(d.local('Docs/doc.txt')).then(() => true, () => false)).toBe(false);
+                    expect(d.calls.trashed).toEqual([]);
+                });
+            });
+
+            // The common case stays as it was: with a SHA1 on both sides, the SHA1 alone decides
+            describe('with a checksum on both sides', () => {
+                test('a new time in the cloud for the same content brings nothing down, and a local edit uploads', async () => {
+                    const d = await synced();
+                    const node = d.nodes.get('vol~Docs/doc.txt')!;
+                    const later = new Date(node.modificationTime.getTime() + 60_000);
+                    d.nodes.set(node.uid, {
+                        ...node,
+                        modificationTime: later,
+                        activeRevision: { ...node.activeRevision!, claimedModificationTime: later },
+                    });
+
+                    await d.engine.reconcileNow();
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.calls.uploads).toEqual([]);
+
+                    await writeFile(d.local('Docs/doc.txt'), 'mine');
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
+                    expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
+                    expect(d.calls.downloads).toEqual([]);
+                    expect(d.cloudCopies()).toEqual([]);
+                });
+
+                test("another device's edit comes down once", async () => {
+                    const d = await synced();
+                    d.changeInCloud('theirs!');
+
+                    await d.engine.reconcileNow();
+                    await d.engine.reconcileNow();
+
+                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs!');
+                    expect(d.calls.downloads).toEqual(['Docs/doc.txt']);
+                    expect(d.calls.uploads).toEqual([]);
+                });
+            });
+
+            // #67: what is written to the local file after keep-both took its copy (it was still being written) must
+            // not be lost under the cloud's version
+            test('keep-both never puts the cloud version over local content written after its copy (#67)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                // Written to again while the cloud version downloads
+                const sdk = d.sdk as any;
+                const real = sdk.getFileRevisionDownloader.bind(sdk);
+                sdk.getFileRevisionDownloader = async (revisionUid: string) => {
+                    appendFileSync(d.local('Docs/doc.txt'), ' and more');
+                    sdk.getFileRevisionDownloader = real;
+                    return real(revisionUid);
+                };
+
+                await d.engine.reconcileNow();
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine and more');
+                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
+
+                // The next pass keeps both again, from what the file holds now
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                const copies = await d.copiesIn('Docs');
+                const contents = await Promise.all(copies.map((c) => readFile(d.local(`Docs/${c}`), 'utf8')));
+                expect(contents).toContain('mine and more');
+                expect(d.cloudCopies().map((n) => n.content)).toContain('mine and more');
+                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
+            });
+
+            test('keep-both of a file that keeps changing leaves no pile of conflict copies, one per try (#67)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                // Written to again during every download of the cloud version, until it stops
+                const sdk = d.sdk as any;
+                const real = sdk.getFileRevisionDownloader.bind(sdk);
+                let writing = true;
+                let line = 0;
+                sdk.getFileRevisionDownloader = async (revisionUid: string) => {
+                    if (writing) {
+                        appendFileSync(d.local('Docs/doc.txt'), ` ${++line}`);
+                    }
+                    return real(revisionUid);
+                };
+
+                for (let pass = 0; pass < 5; pass++) {
+                    await d.engine.reconcileNow();
+                }
+                expect(await d.copiesIn('Docs')).toEqual([]);
+                expect(d.cloudCopies()).toEqual([]);
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine 1 2 3 4 5');
+
+                writing = false;
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                expect(d.cloudCopies().map((n) => n.content)).toEqual(['mine 1 2 3 4 5']);
+                expect((await d.copiesIn('Docs')).length).toBe(1);
+            });
+
+            // #25: a keep-both whose download of the cloud version fails makes its conflict copy once
+            test('keep-both makes one conflict copy while the cloud version fails to download, then brings it down (#25)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.down.add('getFileRevisionDownloader'); // offline for downloads, pass after pass
+
+                for (let pass = 0; pass < 3; pass++) {
+                    await d.engine.reconcileNow();
+                }
+                expect(await d.copiesIn('Docs')).toHaveLength(1);
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine');
+                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
+
+                d.down.delete('getFileRevisionDownloader');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                const copies = await d.copiesIn('Docs');
+                expect(copies).toHaveLength(1);
+                expect(await readFile(d.local(`Docs/${copies[0]}`), 'utf8')).toBe('mine');
+                expect(d.cloudCopies().map((n) => [d.nameOf(n), n.content])).toEqual([[copies[0], 'mine']]);
+                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
+                expect(d.calls.uploads).not.toContain('Docs/doc.txt');
+                expect(d.calls.trashed).toEqual([]);
+                const resolved = stateDb.listConflicts(true).filter((c) => c.localRelPath === 'Docs/doc.txt');
+                expect(resolved.map((c) => c.conflictCopyPath)).toEqual([`Docs/${copies[0]}`]);
+            });
+
+            test('a retry while fully offline uploads the copy it made, and makes no other (#25)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.down.add('getFileRevisionDownloader');
+                d.down.add('getFileUploader');
+
+                for (let pass = 0; pass < 3; pass++) {
+                    await d.engine.reconcileNow();
+                }
+                expect(await d.copiesIn('Docs')).toHaveLength(1);
+                expect(d.cloudCopies()).toEqual([]);
+
+                d.down.clear();
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                const copies = await d.copiesIn('Docs');
+                expect(copies).toHaveLength(1);
+                expect(d.cloudCopies().map((n) => [d.nameOf(n), n.content])).toEqual([[copies[0], 'mine']]);
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                expect(d.calls.trashed).toEqual([]);
+            });
+
+            test('a copy edited in the cloud while the download fails is left as it is, and a new copy keeps the local version (#25)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.down.add('getFileRevisionDownloader');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                const [made] = d.cloudCopies();
+                expect(made?.content).toBe('mine'); // uploaded by a pass, as a new local file
+                d.nodes.set(made!.uid, makeMockNode({ uid: made!.uid, parentUid: 'vol~Docs', nameStr: d.nameOf(made!), type: NodeType.File, content: 'their edit' }));
+
+                d.down.clear();
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                expect(d.calls.trashed).toEqual([]);
+                expect(d.nodes.get(made!.uid)?.content).toBe('their edit');
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                const cloud = d.cloudCopies().map((n) => n.content);
+                expect(cloud.sort()).toEqual(['mine', 'their edit']);
+            });
+
+            test('a copy deleted in the cloud while the download fails is not taken for the copy: a new one keeps the local version (#25)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.down.add('getFileRevisionDownloader');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                const [made] = d.cloudCopies();
+                expect(made?.content).toBe('mine');
+                d.nodes.delete(made!.uid); // another device deletes it
+
+                d.down.clear();
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                expect(d.calls.trashed).toEqual([]);
+                expect(d.nodes.has(made!.uid)).toBe(false);
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
+                const cloud = d.cloudCopies();
+                expect(cloud.map((n) => n.content)).toEqual(['mine']);
+                expect(cloud[0]?.uid).not.toBe(made!.uid);
+                expect(await d.copiesIn('Docs')).toEqual([d.nameOf(cloud[0]!)]);
+            });
+
+            test('a conflict resolved another way forgets its copy: a later conflict of the same content makes its own (#25)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.down.add('getFileRevisionDownloader');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                const [made] = d.cloudCopies();
+                expect(made?.content).toBe('mine'); // the keep-both's copy, uploaded by a pass, its download still to come
+
+                // Resolved by hand, keeping the local version, instead
+                stateDb.updateSettings({ conflictStrategy: 'prompt' });
+                d.down.clear();
+                await d.engine.reconcileNow();
+                const [conflict] = stateDb.listConflicts().filter((c) => c.localRelPath === 'Docs/doc.txt');
+                await d.engine.resolveConflictManually(conflict!.id, 'keep-local');
+                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
+                await writeFile(d.local('Docs/doc.txt'), 'other');
+                await d.engine.reconcileNow();
+
+                // A later conflict, with the same local content as the first
+                stateDb.updateSettings({ conflictStrategy: 'keep-both' });
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.changeInCloud('theirs again');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs again');
+                const mine = d.cloudCopies().filter((n) => n.content === 'mine');
+                expect(mine).toHaveLength(2);
+                const latest = stateDb.listConflicts(true).find((c) => c.resolution === 'keep-both');
+                expect(latest?.conflictCopyPath).toBeDefined();
+                expect(latest?.conflictCopyPath).not.toBe(`Docs/${d.nameOf(made!)}`);
+                expect(d.calls.trashed).toEqual([]);
+            });
+
+            // Review of #25: the copy an earlier, finished conflict made (synced, and since edited in the cloud by
+            // another device) is never taken for this conflict's copy: nothing renames it, and nothing trashes it
+            test('a later keep-both never takes the synced copy of an earlier conflict for its own (#25 review)', async () => {
+                const d = await synced();
+                d.changeInCloud('theirs');
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                const [first] = await d.copiesIn('Docs');
+                expect(first).toBeDefined();
+                expect(d.cloudCopies().map((n) => d.nameOf(n))).toEqual([first!]);
+
+                // A second conflict, left to the user, with the same local content as the first
+                stateDb.updateSettings({ conflictStrategy: 'prompt' });
+                await writeFile(d.local('Docs/doc.txt'), 'mine');
+                d.changeInCloud('theirs again');
+                await d.engine.reconcileNow();
+                const [conflict] = stateDb.listConflicts().filter((c) => c.localRelPath === 'Docs/doc.txt');
+                expect(conflict).toBeDefined();
+
+                // Another device edits the first conflict's copy in the cloud
+                const firstCopy = d.cloudCopies()[0]!;
+                d.nodes.set(
+                    firstCopy.uid,
+                    makeMockNode({ uid: firstCopy.uid, parentUid: 'vol~Docs', nameStr: first!, type: NodeType.File, content: 'their edit of the copy' }),
+                );
+
+                await d.engine.resolveConflictManually(conflict!.id, 'keep-both');
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                expect(d.calls.trashed).toEqual([]);
+                expect(d.nodes.get(firstCopy.uid)?.content).toBe('their edit of the copy');
+                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs again');
+                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs again');
+                const cloud = d.cloudCopies().map((n) => [d.nameOf(n), n.content]);
+                expect(cloud).toHaveLength(2);
+                expect(cloud).toContainEqual([first!, 'their edit of the copy']);
+                expect(cloud.filter(([, content]) => content === 'mine')).toHaveLength(1);
+            });
+        });
     });
 
     // #18: an item that fails is marked and retried next pass; the pass goes on with everything else
     describe('an item that fails in a sync pass (#18)', () => {
-        const withFailingDownload = async (layout: 'plain' | 'virtual', failure: () => Error) => {
-            if (layout === 'virtual') {
-                stateDb.setMeta('driveLayout', 'virtual');
-            }
+        const withFailingDownload = async (failure: () => Error) => {
             const drive = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                backingDir: path.join(tempDir, 'files'),
                 moveToDesktopTrash: async () => false,
             });
             const a = drive.add('A');
@@ -7860,7504 +5186,194 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         afterEach(() => setSystemTime());
         const errorsFor = (rel: string) => stateDb.listActivity(500).filter((a) => a.action === 'error' && a.localRelPath === rel);
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            describe(`in the ${layout} layout`, () => {
-                test('a download that keeps failing is marked and retried, while the pass syncs everything else', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
-
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(await readFile(d.local('A/fine.txt'), 'utf8')).toBe('fine');
-                    expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
-                    expect(await d.exists('A/bad.txt')).toBe(false);
-                    expect(d.engine.remoteIndex.getByPath('Z/Deep/x.txt')).not.toBeNull(); // the crawl still ran
-                    const status = d.engine.getStatus();
-                    expect(status.state).toBe('error');
-                    expect(status.lastError).toContain('A/bad.txt');
-                    const failures = stateDb.listActivity(100).filter((a) => a.action === 'error' && a.localRelPath === 'A/bad.txt');
-                    expect(failures.length).toBeGreaterThan(0);
-                    expect(d.calls.trashed).toEqual([]);
-
-                    d.heal();
-                    later(2 * 60_000); // past its backoff
-                    await d.engine.reconcileNow();
-
-                    expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
-                    expect(d.engine.getStatus().state).toBe('idle');
-                    expect(d.engine.getStatus().lastError).toBeNull();
-                    expect(d.calls.trashed).toEqual([]);
-                });
-
-                test('a request refused for that item alone (an HTTP 4xx) fails only that item', async () => {
-                    const d = await withFailingDownload(layout, () => new APIHTTPError('Forbidden', 403));
-
-                    await d.engine.reconcileNow();
-
-                    expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
-                    expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
-                    expect(d.calls.trashed).toEqual([]);
-                });
-
-                test('an item that keeps failing is logged once, until its error changes', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
-                    for (let pass = 0; pass < 4; pass++) {
-                        await d.engine.reconcileNow();
-                        later(2 * 60 * 60_000); // past any backoff
-                    }
-                    expect(d.tries()).toBe(4);
-                    expect(errorsFor('A/bad.txt')).toHaveLength(1);
-
-                    d.failWith(() => new Error('Decryption failed'));
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(errorsFor('A/bad.txt').map((a) => a.details.includes('Decryption failed'))).toEqual([true, false]);
-                });
-
-                test('an item that keeps failing backs off, 1 minute doubling up to an hour, and still shows as failing', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.tries()).toBe(1);
-                    expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
-                    expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
-
-                    later(61_000);
-                    await d.engine.reconcileNow();
-                    expect(d.tries()).toBe(2);
-                    later(61_000); // its second failure waits 2 minutes
-                    await d.engine.reconcileNow();
-                    expect(d.tries()).toBe(2);
-                    later(60_000);
-                    await d.engine.reconcileNow();
-                    expect(d.tries()).toBe(3);
-
-                    for (let i = 0; i < 10; i++) {
-                        later(61 * 60_000); // never more than an hour apart
-                        await d.engine.reconcileNow();
-                    }
-                    expect(d.tries()).toBe(13);
-                });
-
-                // A pass's "Could not sync" stayed in the status, and the tray said a problem needed the user, after the
-                // item had synced on its own (#2511 for a .git/index replaced while it uploaded)
-                test('the error goes once what failed has synced on its own', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
-                    await d.engine.start();
-                    expect(d.engine.getStatus()).toMatchObject({ state: 'error' });
-                    expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
-
-                    d.heal();
-                    later(2 * 60_000); // Past its first wait
-                    await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: d.uid('A/bad.txt'), parentNodeUid: d.uid('A'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
-
-                    expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
-                    expect(d.engine.getStatus().lastError).toBeNull();
-                    expect(d.engine.getStatus().state).not.toBe('error');
-                    await d.engine.stop();
-                });
-
-                test('the error stays while another item it names still fails', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
-                    d.add('A/worse.txt', 'worse');
-                    const real = (d.sdk as any).getFileRevisionDownloader;
-                    (d.sdk as any).getFileRevisionDownloader = async (revisionUid: string) => {
-                        if (revisionUid.startsWith('vol~A/worse.txt')) throw new Error('Integrity check failed');
-                        return real(revisionUid);
-                    };
-                    await d.engine.start();
-                    expect(d.engine.getStatus().lastError).toContain('2 items');
-
-                    d.heal();
-                    later(2 * 60_000); // Past its first wait
-                    await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: d.uid('A/bad.txt'), parentNodeUid: d.uid('A'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
-
-                    expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
-                    expect(d.engine.getStatus().lastError).toContain('2 items');
-                    await d.engine.stop();
-                });
-
-                test('a local change to an item backing off has it looked at again at once', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('Integrity check failed'));
-                    await d.engine.reconcileNow();
-                    expect(d.tries()).toBe(1);
-
-                    await (d.engine as any).handleLocalFileChange('A/bad.txt');
-                    await d.engine.reconcileNow();
-
-                    expect(d.tries()).toBe(2);
-                });
-
-                // Review of #18: an unmapped API code can be that one item's (an outage ends the pass through the SDK's
-                // plain ServerError once its requests keep failing)
-                test('an unmapped API code for one item fails only that item', async () => {
-                    const d = await withFailingDownload(layout, () => new APICodeError('Unknown', 98765));
-
-                    await d.engine.reconcileNow();
-
-                    expect(await readFile(d.local('A/fine.txt'), 'utf8')).toBe('fine');
-                    expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
-                    expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
-                    expect(d.calls.trashed).toEqual([]);
-                });
-
-                test('a folder whose listing keeps failing backs off and is logged once', async () => {
-                    const d = await withFailingDownload(layout, () => new Error('unused'));
-                    d.heal();
-                    let listingsOfA = 0;
-                    const iterate = (d.sdk as any).iterateFolderChildren;
-                    (d.sdk as any).iterateFolderChildren = (parent: NodeEntity | string) => {
-                        if ((typeof parent === 'string' ? parent : parent.uid) === 'vol~A') {
-                            listingsOfA += 1;
-                        }
-                        return iterate(parent);
-                    };
-                    d.failListing.add('vol~A');
-
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(listingsOfA).toBe(1);
-                    expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
-                    expect(d.engine.getStatus().lastError).toContain('A');
-
-                    for (let pass = 0; pass < 3; pass++) {
-                        later(2 * 60 * 60_000);
-                        await d.engine.reconcileNow();
-                    }
-                    expect(listingsOfA).toBe(4);
-                    expect(errorsFor('A')).toHaveLength(1);
-                });
-
-                test('offline, the pass still stops at the first failure rather than fail every item', async () => {
-                    const d = await withFailingDownload(layout, () => new ConnectionError('Network unreachable'));
-
-                    await d.engine.reconcileNow();
-
-                    expect(d.engine.getStatus().state).toBe('error');
-                    expect(await d.exists('B/good.txt')).toBe(false);
-                    expect(d.calls.downloads).not.toContain('B/good.txt');
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            });
-        }
-    });
-
-    // Renames, moves and deletes made through the virtual drive: done here at once, and in Proton Drive from a persistent,
-    // ordered journal, so they also work offline (spec §5.2)
-    describe('drive operations', () => {
-        const activity = () => stateDb.listActivity(500).map((a) => a.details);
-        const setup = () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const drive = makeMockDrive();
-            const backingDir = path.join(tempDir, 'files');
-            const handedToTrash: string[] = [];
-            // A new engine on the same database and drive is what a restart of the daemon gives
-            const start = () =>
-                new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                    ...uploadAtOnce,
-                    backingDir,
-                    moveToDesktopTrash: async (fullPath: string) => {
-                        handedToTrash.push(fullPath);
-                        return false;
-                    },
-                });
-            const engine = start();
-            const files = localFiles(stateDb, () => backingDir);
-            // A record that names a node of the other kind (a file recorded as a folder's node, or the reverse) is trusted
-            // by the sync: an upload of the file goes out as a new revision of the folder, and the file gone reads as the
-            // folder deleted (#453). Each record is of the kind the index has its node as, when the index has it
-            const expectNoRecordOfTheOtherKind = () => {
-                for (const item of stateDb.getAllItems()) {
-                    const entry = engine.remoteIndex.getByUid(item.nodeUid);
-                    if (entry) {
-                        expect({ path: item.localRelPath, nodeUid: item.nodeUid, type: item.type }).toEqual({
-                            path: item.localRelPath,
-                            nodeUid: item.nodeUid,
-                            type: entry.type,
-                        });
-                    }
-                }
-            };
-            // A record whose file is gone reads as the user deleting it, which trashes the cloud copy
-            const expectEveryRecordHasItsFile = async () => {
-                for (const item of stateDb.getAllItems()) {
-                    expect({ path: item.localRelPath, exists: await files.exists(item.localRelPath) }).toEqual({
-                        path: item.localRelPath,
-                        exists: true,
-                    });
-                }
-                expectNoRecordOfTheOtherKind();
-            };
-            const named = (parentUid: string, name: string) =>
-                [...drive.nodes.values()].filter((n) => n.parentUid === parentUid && drive.nameOf(n) === name && n.uid !== drive.root.uid);
-            return {
-                ...drive,
-                engine,
-                restart: start,
-                files,
-                handedToTrash,
-                expectEveryRecordHasItsFile,
-                expectNoRecordOfTheOtherKind,
-                named,
-                journal: () => new RemoteOpsJournal(stateDb.connection).pending(),
-                local: (rel: string) => path.join(backingDir, rel),
-            };
-        };
-        // Downloaded through the engine, so the records are real
-        const pinnedAndSynced = async (d: ReturnType<typeof setup>, uid: string) => {
-            d.engine.availability.setPin(uid, 'pinned', false);
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow(); // records the folders made to hold what came down
-        };
-
-        // #39: a refusal the SDK doesn't map (an APICodeError, or an APIHTTPError with a 4xx) never stalls the journal
-        describe('an operation Proton Drive keeps refusing (#39)', () => {
-            const refusing = async (error: () => Error) => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/b.txt', 'b');
-                await d.engine.reconcileNow();
-                const rename = (d.sdk as any).renameNode;
-                let refusals = 0;
-                (d.sdk as any).renameNode = async (uid: string, name: string) => {
-                    if (uid === 'vol~Docs/a.txt') {
-                        refusals += 1;
-                        throw error();
-                    }
-                    return rename(uid, name);
-                };
-                await d.engine.renameItem('Docs/a.txt', 'Docs/a2.txt');
-                await d.engine.renameItem('Docs/b.txt', 'Docs/b2.txt'); // later, and independent of it
-                return { ...d, refusals: () => refusals };
-            };
-
-            for (const [kind, error, tries] of [
-                ['an HTTP 4xx', () => new APIHTTPError('Unprocessable Entity', 422), 3],
-                // The 2xxx family of API codes are validation refusals, which don't change
-                ['an API code of the 2xxx validation family', () => new APICodeError('Operation not allowed', 2061), 3],
-            ] as const) {
-                test(`refused with ${kind}, it is given up on after ${tries} tries, the user told once, and later operations go on`, async () => {
-                    const d = await refusing(error);
-
-                    for (let i = 0; i < tries + 3; i++) {
-                        await d.engine.replayRemoteOps();
-                    }
-
-                    expect(d.refusals()).toBe(tries);
-                    expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/b.txt', name: 'b2.txt' }]);
-                    expect(d.journal()).toEqual([]);
-                    const told = activity().filter((a) => a.includes('Docs/a2.txt') && a.includes('given up on'));
-                    expect(told).toHaveLength(1);
-
-                    // The next sync follows what Proton Drive has: the item is back under its old name, nothing lost
-                    await d.engine.reconcileNow();
-                    expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~Docs/a.txt');
-                    expect(d.engine.remoteIndex.getByPath('Docs/a2.txt')).toBeNull();
-                    expect(d.engine.remoteIndex.getByPath('Docs/b2.txt')?.uid).toBe('vol~Docs/b.txt');
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(true);
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-
-            // An API code outside the 2xxx family may be what a 5xx outage or an expired session answers with (the SDK
-            // keeps no HTTP status with it): only a day of failing gives it up
-            describe('refused with an API code outside the 2xxx family, which a server outage can answer with', () => {
-                afterEach(() => setSystemTime());
-
-                test('it is still tried after many tries and over an hour, keeping the order', async () => {
-                    let now = Date.parse('2026-11-02T08:00:00Z');
-                    setSystemTime(now);
-                    const d = await refusing(() => new APICodeError('Service unavailable', 503));
-
-                    for (let i = 0; i < 30; i++) {
-                        now += 3 * 60_000;
-                        setSystemTime(now);
-                        await d.engine.replayRemoteOps();
-                    }
-
-                    expect(d.refusals()).toBeGreaterThanOrEqual(5); // with backoff, never given up on
-                    expect(d.journal().map((op) => (op.kind === 'trash' ? op.path : op.toPath))).toEqual(['Docs/a2.txt', 'Docs/b2.txt']);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(activity().filter((a) => a.includes('given up on'))).toEqual([]);
-                });
-
-                test('it is retried with backoff, not on every replay', async () => {
-                    const now = Date.parse('2026-11-02T08:00:00Z');
-                    setSystemTime(now);
-                    const d = await refusing(() => new APICodeError('Service unavailable', 503));
-                    for (let i = 0; i < 10; i++) {
-                        await d.engine.replayRemoteOps(); // all at the same moment
-                    }
-                    expect(d.refusals()).toBeLessThanOrEqual(3);
-                });
-
-                test('it is given up on after a day of failing, the user told once, and later operations go on', async () => {
-                    let now = Date.parse('2026-11-02T08:00:00Z');
-                    setSystemTime(now);
-                    const d = await refusing(() => new APICodeError('Unknown', 98765));
-
-                    for (let hour = 0; hour < 23; hour++) {
-                        now += 60 * 60_000;
-                        setSystemTime(now);
-                        await d.engine.replayRemoteOps();
-                    }
-                    expect(d.journal()).toHaveLength(2);
-                    for (let i = 0; i < 3; i++) {
-                        now += 60 * 60_000;
-                        setSystemTime(now);
-                        await d.engine.replayRemoteOps();
-                    }
-
-                    expect(d.journal()).toEqual([]);
-                    expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/b.txt', name: 'b2.txt' }]);
-                    expect(activity().filter((a) => a.includes('Docs/a2.txt') && a.includes('given up on'))).toHaveLength(1);
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            });
-
-            // Review of #39: the day counts only unmapped-code failures in a row, never time spent offline
-            describe('the day an unmapped API code is given', () => {
-                afterEach(() => setSystemTime());
-                const refusingWith = async () => {
-                    let now = Date.parse('2026-11-02T08:00:00Z');
-                    setSystemTime(now);
-                    let next: () => Error = () => new ConnectionError('Network unreachable');
-                    const d = await refusing(() => next());
-                    return {
-                        ...d,
-                        answer: (error: () => Error) => (next = error),
-                        at: (ms: number) => {
-                            now += ms;
-                            setSystemTime(now);
-                        },
-                    };
-                };
-
-                test('two days offline, then one unmapped-code blip, gives nothing up', async () => {
-                    const d = await refusingWith();
-                    for (let hour = 0; hour < 48; hour++) {
-                        d.at(60 * 60_000);
-                        await d.engine.replayRemoteOps();
-                    }
-                    d.answer(() => new APICodeError('Service unavailable', 503));
-                    d.at(60_000);
-                    await d.engine.replayRemoteOps();
-
-                    expect(d.journal()).toHaveLength(2);
-                    expect(activity().filter((a) => a.includes('given up on'))).toEqual([]);
-                });
-
-                test('an unmapped code after other failures starts its day afresh', async () => {
-                    const d = await refusingWith();
-                    d.answer(() => new APICodeError('Service unavailable', 503));
-                    for (let hour = 0; hour < 20; hour++) {
-                        d.at(60 * 60_000);
-                        await d.engine.replayRemoteOps();
-                    }
-                    d.answer(() => new APIHTTPError('Bad Gateway', 502)); // a failure of another kind ends the run
-                    d.at(60 * 60_000);
-                    await d.engine.replayRemoteOps();
-                    d.answer(() => new APICodeError('Service unavailable', 503));
-                    for (let hour = 0; hour < 10; hour++) {
-                        d.at(60 * 60_000);
-                        await d.engine.replayRemoteOps();
-                    }
-
-                    expect(d.journal()).toHaveLength(2);
-                    expect(activity().filter((a) => a.includes('given up on'))).toEqual([]);
-                });
-
-                test('a day with fewer than 5 unmapped-code tries gives nothing up yet; the 5th does', async () => {
-                    const d = await refusingWith();
-                    d.answer(() => new APICodeError('Unknown', 98765));
-                    d.at(60_000);
-                    await d.engine.replayRemoteOps(); // 1st
-                    d.at(25 * 60 * 60_000); // asleep for a day
-                    await d.engine.replayRemoteOps(); // 2nd
-                    d.at(2 * 60 * 60_000);
-                    await d.engine.replayRemoteOps(); // 3rd
-                    d.at(2 * 60 * 60_000);
-                    await d.engine.replayRemoteOps(); // 4th
-                    expect(d.journal()).toHaveLength(2);
-
-                    d.at(2 * 60 * 60_000);
-                    await d.engine.replayRemoteOps(); // 5th
-
-                    expect(d.journal()).toEqual([]);
-                    expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/b.txt', name: 'b2.txt' }]);
-                    expect(activity().filter((a) => a.includes('Docs/a2.txt') && a.includes('given up on'))).toHaveLength(1);
-                });
-            });
-
-            test('refused with an HTTP 401 (a session that expired), it is never given up on quickly', async () => {
-                const d = await refusing(() => new APIHTTPError('Unauthorized', 401));
-
-                for (let i = 0; i < 12; i++) {
-                    await d.engine.replayRemoteOps();
-                }
-
-                expect(d.journal()).toHaveLength(2);
-                expect(d.calls.renamed).toEqual([]);
-                expect(activity().filter((a) => a.includes('given up on'))).toEqual([]);
-            });
-
-            test('a rename of a file kept on this computer, given up on, puts its local copy back under the old name', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                await pinnedAndSynced(d, d.nodes.get('vol~Docs')!.uid);
-                (d.sdk as any).renameNode = async () => {
-                    throw new APICodeError('Operation not allowed', 2061);
-                };
-                await d.engine.renameItem('Docs/a.txt', 'Docs/a2.txt');
-                for (let i = 0; i < 12; i++) {
-                    await d.engine.replayRemoteOps();
-                }
-                expect(d.journal()).toEqual([]);
+        describe('in the sync folder', () => {
+            test('a download that keeps failing is marked and retried, while the pass syncs everything else', async () => {
+                const d = await withFailingDownload(() => new Error('Integrity check failed'));
 
                 await d.engine.reconcileNow();
                 await d.engine.reconcileNow();
 
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a');
-                expect(await d.files.exists('Docs/a2.txt')).toBe(false);
-                expect(stateDb.getItemByPath('Docs/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                expect(d.calls.uploads).toEqual([]);
+                expect(await readFile(d.local('A/fine.txt'), 'utf8')).toBe('fine');
+                expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
+                expect(await d.exists('A/bad.txt')).toBe(false);
+                expect(d.engine.remoteIndex.getByPath('Z/Deep/x.txt')).not.toBeNull(); // the crawl still ran
+                const status = d.engine.getStatus();
+                expect(status.state).toBe('error');
+                expect(status.lastError).toContain('A/bad.txt');
+                const failures = stateDb.listActivity(100).filter((a) => a.action === 'error' && a.localRelPath === 'A/bad.txt');
+                expect(failures.length).toBeGreaterThan(0);
                 expect(d.calls.trashed).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
 
-            test('a delete given up on brings the item back, never losing it', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/b.txt', 'b');
-                await d.engine.reconcileNow();
-                (d.sdk as any).trashNodes = async function* (uids: string[]) {
-                    for (const uid of uids) yield { uid, ok: false as const, error: new APIHTTPError('Forbidden', 403) };
-                };
-                await d.engine.deleteItem('Docs/a.txt');
-                expect(d.engine.remoteIndex.getByPath('Docs/a.txt')).toBeNull();
-                for (let i = 0; i < 4; i++) {
-                    await d.engine.replayRemoteOps();
-                }
-
-                expect(d.journal()).toEqual([]);
-                expect(d.nodes.has('vol~Docs/a.txt')).toBe(true);
-                expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~Docs/a.txt');
-                expect(activity().filter((a) => a.includes('Docs/a.txt') && a.includes('given up on'))).toHaveLength(1);
-            });
-
-            test('refused with an HTTP 5xx, it stays pending and is tried again, keeping the order', async () => {
-                const d = await refusing(() => new APIHTTPError('Bad Gateway', 502));
-
-                for (let i = 0; i < 6; i++) {
-                    await d.engine.replayRemoteOps();
-                }
-
-                expect(d.refusals()).toBeGreaterThanOrEqual(6); // never given up on
-                expect(d.journal().map((op) => (op.kind === 'trash' ? op.path : op.toPath))).toEqual(['Docs/a2.txt', 'Docs/b2.txt']);
-                expect(d.calls.renamed).toEqual([]);
-            });
-        });
-
-        test('renaming a folder holding online-only items offline shows at once, survives a restart, and renames once in the cloud when back online', async () => {
-            const d = setup();
-            d.add('Projects/a.txt', 'a');
-            d.add('Projects/b.txt', 'b');
-            await d.engine.reconcileNow();
-            await d.engine.setAvailability('Projects/a.txt', 'pin');
-            await d.engine.reconcileNow();
-            expect(d.calls.downloads).toEqual(['Projects/a.txt']);
-            d.down.add('renameNode');
-
-            await d.engine.renameItem('Projects', 'Work');
-            await d.engine.replayRemoteOps();
-
-            // This computer and the listings show the new name already
-            expect(await readFile(d.local('Work/a.txt'), 'utf8')).toBe('a');
-            expect(await d.files.exists('Projects')).toBe(false);
-            expect(stateDb.getItemByPath('Work/a.txt')?.nodeUid).toBe('vol~Projects/a.txt');
-            expect(d.files.recordCount('Projects')).toBe(0);
-            expect(d.engine.remoteIndex.getByPath('Work')?.uid).toBe('vol~Projects');
-            expect(d.engine.remoteIndex.getByPath('Work/b.txt')?.uid).toBe('vol~Projects/b.txt');
-            expect(d.engine.remoteIndex.getByPath('Projects')).toBeNull();
-            expect(d.engine.availability.stateOf('Work/a.txt')).toBe('pinned');
-            expect(d.engine.availability.stateOf('Work/b.txt')).toBe('online-only');
-            expect(d.journal()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~Projects', toPath: 'Work' }]);
-            expect(d.calls.renamed).toEqual([]);
-            // A sync pass meanwhile (listings work, the rename doesn't) leaves it alone: nothing is moved back
-            await d.engine.reconcileNow();
-            expect(await readFile(d.local('Work/a.txt'), 'utf8')).toBe('a');
-            expect(await d.files.exists('Projects')).toBe(false);
-            await d.expectEveryRecordHasItsFile();
-
-            const restarted = d.restart();
-            expect(d.journal()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~Projects', toPath: 'Work' }]);
-            d.down.clear();
-            await restarted.replayRemoteOps();
-
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Projects', name: 'Work' }]);
-            expect(d.nameOf(d.nodes.get('vol~Projects')!)).toBe('Work');
-            expect(d.journal()).toEqual([]);
-            await restarted.reconcileNow();
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Projects', name: 'Work' }]);
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.downloads).toEqual(['Projects/a.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            expect(await readFile(d.local('Work/a.txt'), 'utf8')).toBe('a');
-            expect(restarted.availability.stateOf('Work/b.txt')).toBe('online-only');
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a move into another folder uses moveNodes with that folder, then a rename when the name changes too', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Other/x.txt', 'x');
-            await pinnedAndSynced(d, d.root.uid);
-
-            await d.engine.renameItem('Docs/a.txt', 'Other/a.txt');
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.moved).toEqual([{ uid: 'vol~Docs/a.txt', parentUid: 'vol~Other' }]);
-            expect(d.calls.renamed).toEqual([]);
-            expect(d.nodes.get('vol~Docs/a.txt')?.parentUid).toBe('vol~Other');
-            expect(await readFile(d.local('Other/a.txt'), 'utf8')).toBe('a');
-            expect(await d.files.exists('Docs/a.txt')).toBe(false);
-            expect(stateDb.getItemByPath('Other/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-            expect(d.engine.remoteIndex.getByPath('Other/a.txt')?.uid).toBe('vol~Docs/a.txt');
-
-            await d.engine.renameItem('Other/a.txt', 'Docs/b.txt');
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.moved).toEqual([
-                { uid: 'vol~Docs/a.txt', parentUid: 'vol~Other' },
-                { uid: 'vol~Docs/a.txt', parentUid: 'vol~Docs' },
-            ]);
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            expect(d.journal()).toEqual([]);
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.downloads.sort()).toEqual(['Docs/a.txt', 'Other/x.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a downloaded file moved into an online-only folder keeps its local copy there, and nothing else comes down', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Archive/old.txt', 'old');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            expect(await d.files.exists('Archive')).toBe(false);
-
-            await d.engine.renameItem('Docs/a.txt', 'Archive/a.txt');
-            await d.engine.replayRemoteOps();
-            await d.engine.reconcileNow();
-
-            expect(d.calls.moved).toEqual([{ uid: 'vol~Docs/a.txt', parentUid: 'vol~Archive' }]);
-            expect(await readFile(d.local('Archive/a.txt'), 'utf8')).toBe('a');
-            expect(await d.files.exists('Archive/old.txt')).toBe(false);
-            expect(d.engine.availability.stateOf('Archive/a.txt')).toBe('downloaded');
-            expect(d.calls.downloads).toEqual(['Docs/a.txt']);
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test("an editor's atomic save (a temp file renamed over the file) is a new revision of the same file, and the temp file goes to the trash", async () => {
-            const d = setup();
-            d.add('report.txt', 'v1');
-            await pinnedAndSynced(d, d.root.uid);
-            await d.files.writeLocal('.report.txt.tmp', 'v2');
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual(['.report.txt.tmp']);
-            const tempUid = stateDb.getItemByPath('.report.txt.tmp')!.nodeUid;
-
-            await d.engine.renameItem('.report.txt.tmp', 'report.txt');
-
-            expect(await readFile(d.local('report.txt'), 'utf8')).toBe('v2');
-            expect(await d.files.exists('.report.txt.tmp')).toBe(false);
-            expect(stateDb.getItemByPath('report.txt')?.nodeUid).toBe('vol~report.txt');
-            expect(stateDb.getItemByPath('.report.txt.tmp')).toBeNull();
-            expect(d.engine.remoteIndex.getByPath('report.txt')?.uid).toBe('vol~report.txt');
-            expect(d.engine.remoteIndex.getByUid(tempUid)).toBeNull();
-            await d.engine.reconcileNow();
-
-            expect(d.calls.trashed).toEqual([[tempUid]]);
-            expect(d.calls.uploads).toEqual(['.report.txt.tmp', 'report.txt']);
-            expect(d.nodes.get('vol~report.txt')?.content).toBe('v2');
-            expect(d.named(d.root.uid, 'report.txt').map((n) => n.uid)).toEqual(['vol~report.txt']);
-            expect(d.named(d.root.uid, '.report.txt.tmp')).toEqual([]);
-            expect(d.journal()).toEqual([]);
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual(['.report.txt.tmp', 'report.txt']);
-            expect(d.calls.trashed).toEqual([[tempUid]]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a name taken in the cloud while offline gives the moved item a conflict name, the same here and there', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'mine');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.engine.replayRemoteOps();
-            d.add('Docs/b.txt', 'theirs'); // made on the web meanwhile
-            d.down.clear();
-
-            await d.engine.reconcileNow();
-
-            const name = d.nameOf(d.nodes.get('vol~Docs/a.txt')!);
-            expect(name).toMatch(/^b \(conflict .+\)\.txt$/);
-            expect(await readFile(d.local(`Docs/${name}`), 'utf8')).toBe('mine');
-            expect(stateDb.getItemByPath(`Docs/${name}`)?.nodeUid).toBe('vol~Docs/a.txt');
-            expect(d.engine.remoteIndex.getByPath(`Docs/${name}`)?.uid).toBe('vol~Docs/a.txt');
-            expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('theirs');
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('theirs'); // theirs comes down as Docs is pinned
-            expect(activity().some((a) => a.includes(name))).toBe(true);
-            expect(d.journal()).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a 250-byte name taken in the cloud gets a conflict name within 255 bytes even on a clash', async () => {
-            const when = new Date(2026, 10, 16, 9, 5, 7);
-            setSystemTime(when);
-            try {
-                const longTarget = `${'b'.repeat(246)}.txt`;
-                const d = setup();
-                d.add('Docs/a.txt', 'mine');
-                await pinnedAndSynced(d, d.add('Docs').uid);
-                d.down.add('renameNode');
-                await d.engine.renameItem('Docs/a.txt', `Docs/${longTarget}`);
-                await d.engine.replayRemoteOps();
-                d.add(`Docs/${longTarget}`, 'theirs');
-                d.add(`Docs/${formatConflictFileName(longTarget, when)}`, 'earlier');
-                d.down.clear();
-
+                d.heal();
+                later(2 * 60_000); // past its backoff
                 await d.engine.reconcileNow();
 
-                const name = d.nameOf(d.nodes.get('vol~Docs/a.txt')!);
-                expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
-                expect(name).toBe(formatConflictFileName(longTarget, when, undefined, 1));
-                expect(await readFile(d.local(`Docs/${name}`), 'utf8')).toBe('mine');
-                await d.expectEveryRecordHasItsFile();
-            } finally {
-                setSystemTime();
-            }
-        });
-
-        test('deleting an online-only file trashes it in the cloud and downloads nothing', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Docs/keep.txt', 'keep');
-            await d.engine.reconcileNow();
-            expect(d.engine.remoteIndex.getByPath('Docs/a.txt')).not.toBeNull();
-
-            await d.engine.deleteItem('Docs/a.txt');
-            expect(d.engine.remoteIndex.getByPath('Docs/a.txt')).toBeNull(); // gone from listings at once
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-            expect(d.calls.downloads).toEqual([]);
-            expect(d.nodes.has('vol~Docs/a.txt')).toBe(false);
-            expect(d.nodes.has('vol~Docs/keep.txt')).toBe(true);
-            expect(d.journal()).toEqual([]);
-            await d.engine.reconcileNow();
-            expect(d.calls.downloads).toEqual([]);
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-        });
-
-        // #432: an unlink (neither onlyIfEmpty nor trash) is what FUSE sends for a file. For a folder it is refused
-        // before anything is trashed or removed; rmdir and Move to Trash stay as they were.
-        describe('a folder and the three ways to delete it (#432)', () => {
-            const folderWithFiles = async () => {
-                const d = setup();
-                d.add('Projects/readme.txt', 'readme');
-                d.add('Projects/Inner/b.txt', 'b');
-                await pinnedAndSynced(d, d.add('Projects').uid);
-                return d;
-            };
-
-            test('an unlink of a folder is refused with EISDIR: nothing trashed, nothing removed here, no records lost', async () => {
-                const d = await folderWithFiles();
-                const recordsBefore = d.files.recordCount('Projects');
-                const error = await d.engine.deleteItem('Projects').then(() => null, (e: unknown) => e);
-                expect(error).toBeInstanceOf(DriveOpError);
-                expect((error as DriveOpError).code).toBe('EISDIR');
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.handedToTrash).toEqual([]);
-                expect(await d.files.exists('Projects/readme.txt')).toBe(true);
-                expect(await d.files.exists('Projects/Inner/b.txt')).toBe(true);
-                expect(d.files.recordCount('Projects')).toBe(recordsBefore);
-                expect(d.engine.remoteIndex.getByPath('Projects')).not.toBeNull();
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('an unlink of a folder that is only in the cloud (online-only) is refused too', async () => {
-                const d = setup();
-                d.add('Cloud/a.txt', 'a');
-                await d.engine.reconcileNow();
-                const error = await d.engine.deleteItem('Cloud').then(() => null, (e: unknown) => e);
-                expect((error as DriveOpError | null)?.code).toBe('EISDIR');
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
+                expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
+                expect(d.engine.getStatus().state).toBe('idle');
+                expect(d.engine.getStatus().lastError).toBeNull();
                 expect(d.calls.trashed).toEqual([]);
             });
 
-            test('rmdir of an empty folder still works', async () => {
-                const d = setup();
-                await d.engine.reconcileNow();
-                await mkdir(d.local('Empty'), { recursive: true });
-                await d.engine.reconcileNow();
-                await d.engine.deleteItem('Empty', { onlyIfEmpty: true });
-                expect(await d.files.exists('Empty')).toBe(false);
-            });
+            test('a request refused for that item alone (an HTTP 4xx) fails only that item', async () => {
+                const d = await withFailingDownload(() => new APIHTTPError('Forbidden', 403));
 
-            test('Move to Trash of a folder still trashes it', async () => {
-                const d = await folderWithFiles();
-                await d.engine.deleteItem('Projects', { trash: true });
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([['vol~Projects']]);
-                expect(await d.files.exists('Projects')).toBe(false);
-            });
-        });
-
-        // #447: a file here where Proton Drive has a folder of that name (another device made it before the file
-        // uploaded), or a folder here where it has a file. The drive shows the local item (local wins), so a delete
-        // through it is of that item only: nothing is journalled for the cloud item, which stays indexed and is listed
-        // again once the local one is gone. #432's refusals still hold.
-        describe('a local item of the other kind than the cloud item at its path (#447)', () => {
-            // A desktop Trash that works: what is only here goes to it
-            const withDesktopTrash = (d: ReturnType<typeof setup>) => {
-                const desktopTrash = path.join(tempDir, 'DesktopTrash');
-                (d.engine as any).options.moveToDesktopTrash = async (fullPath: string) => {
-                    d.handedToTrash.push(fullPath);
-                    await mkdir(desktopTrash, { recursive: true });
-                    await rename(fullPath, path.join(desktopTrash, `${d.handedToTrash.length}-${path.basename(fullPath)}`));
-                    return true;
-                };
-                return () => d.handedToTrash.map((p) => path.relative(path.join(tempDir, 'files'), p));
-            };
-            // Everything journalled from here on, whether or not a replay has sent it since (deleteItem starts one)
-            const journalling = (d: ReturnType<typeof setup>) => {
-                const enqueue = spyOn((d.engine as any).journal as RemoteOpsJournal, 'enqueue');
-                return Object.assign(d, { journalled: () => enqueue.mock.calls.map(([op]) => op) });
-            };
-            type Watched = ReturnType<typeof journalling>;
-            // A file made here, never uploaded, where Proton Drive has a folder X with a file in it
-            const fileOverFolder = async () => {
-                const d = setup();
-                d.add('X/inner.txt', 'inner');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('X', 'mine');
-                return journalling(d);
-            };
-            // A folder made here, never uploaded, where Proton Drive has a file X
-            const folderOverFile = async (holding?: string) => {
-                const d = setup();
-                d.add('X', 'theirs');
-                await d.engine.reconcileNow();
-                await mkdir(d.local('X'));
-                if (holding !== undefined) {
-                    await d.files.writeLocal(`X/${holding}`, 'mine');
-                }
-                return journalling(d);
-            };
-            const refusal = (d: Watched, opts?: { onlyIfEmpty?: boolean; trash?: boolean }) =>
-                d.engine.deleteItem('X', opts).then(
-                    () => null,
-                    (e: unknown) => (e instanceof DriveOpError ? e.code : e),
-                );
-            // Nothing journalled or trashed, the cloud item still indexed, and after the next sync still there and
-            // listed by the drive as Proton Drive has it, with nothing uploaded or downloaded
-            const expectCloudItemKept = async (d: Watched, type: 'file' | 'folder') => {
-                expect(d.journalled()).toEqual([]);
-                expect(d.journal()).toEqual([]);
-                expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type });
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.downloads).toEqual([]);
-                expect(d.nodes.has('vol~X')).toBe(true);
-                expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type });
-                expect(d.engine.vfsChildren('').find((e) => e.name === 'X')?.type).toBe(type);
-                await d.expectEveryRecordHasItsFile();
-            };
-            const recordX = (nodeUid: string, type: 'file' | 'folder') =>
-                stateDb.upsertItem({
-                    localRelPath: 'X',
-                    nodeUid,
-                    parentNodeUid: null,
-                    type,
-                    localSha1: null,
-                    remoteSha1: null,
-                    localMtimeMs: 0,
-                    remoteMtimeMs: 0,
-                    size: 0,
-                    syncStatus: 'synced',
-                    lastError: null,
-                });
-            const expectFolderContentKept = (d: ReturnType<typeof setup>) => {
-                expect(d.nodes.has('vol~X/inner.txt')).toBe(true);
-                expect(d.engine.remoteIndex.getByPath('X/inner.txt')).not.toBeNull();
-                expect(d.engine.vfsChildren('X').map((e) => e.name)).toEqual(['inner.txt']);
-            };
-
-            describe('a file here, a folder in Proton Drive', () => {
-                test('an unlink removes only the local file, and the cloud folder stays', async () => {
-                    const d = await fileOverFolder();
-
-                    await d.engine.deleteItem('X');
-
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(d.handedToTrash).toEqual([]);
-                    await expectCloudItemKept(d, 'folder');
-                    expectFolderContentKept(d);
-                    expect(activity()).toContain('Deleted on this computer; the folder Proton Drive has at that name stays');
-                });
-
-                test('a Move to Trash puts only the local file in the desktop Trash, and the cloud folder stays', async () => {
-                    const d = await fileOverFolder();
-                    const handed = withDesktopTrash(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(handed()).toEqual(['X']);
-                    await expectCloudItemKept(d, 'folder');
-                    expectFolderContentKept(d);
-                });
-
-                test('an rmdir is refused, as the local item is a file: nothing changes', async () => {
-                    const d = await fileOverFolder();
-
-                    expect(await refusal(d, { onlyIfEmpty: true })).toBe('EIO');
-
-                    expect(await readFile(d.local('X'), 'utf8')).toBe('mine');
-                    expect(d.journalled()).toEqual([]);
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                });
-
-                // Only the drive's helper sends deletes, but deleteItem isn't tied to the layout: in the plain one, the
-                // local file is in the sync folder, and the same holds
-                test('in the plain layout too, an unlink removes only the local file, and the cloud folder stays', async () => {
-                    const d = setup();
-                    d.add('X/inner.txt', 'inner');
-                    await d.engine.reconcileNow();
-                    stateDb.setMeta('driveLayout', 'plain');
-                    const inSyncFolder = path.join(stateDb.getSettings().syncDir, 'X');
-                    await mkdir(path.dirname(inSyncFolder), { recursive: true });
-                    await writeFile(inSyncFolder, 'mine');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('X');
-
-                    expect(await stat(inSyncFolder).catch(() => null)).toBeNull();
-                    expect(w.journalled()).toEqual([]);
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                    expect(d.engine.remoteIndex.getByPath('X/inner.txt')).not.toBeNull();
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~X/inner.txt')).toBe(true);
-                });
-
-                // A record naming the cloud folder itself can't be this file's: the folder isn't trashed for it
-                test('a stale record that names the cloud folder: an unlink still leaves the folder', async () => {
-                    const d = await fileOverFolder();
-                    recordX('vol~X', 'folder');
-
-                    await d.engine.deleteItem('X');
-
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(stateDb.getItemByPath('X')).toBeNull();
-                    await expectCloudItemKept(d, 'folder');
-                    expectFolderContentKept(d);
-                });
-
-                // A record of another node is what the file was synced as: that goes as before, never the folder
-                test('a file recorded as another node: the folder stays indexed and untouched', async () => {
-                    const d = await fileOverFolder();
-                    recordX('vol~Elsewhere/mine.txt', 'file');
-
-                    await d.engine.deleteItem('X');
-
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(d.journalled().map((op) => op.nodeUid)).toEqual(['vol~Elsewhere/mine.txt']);
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                    expectFolderContentKept(d);
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed.flat()).not.toContain('vol~X');
-                    expect(d.nodes.has('vol~X/inner.txt')).toBe(true);
-                });
-            });
-
-            describe('a folder here, a file in Proton Drive', () => {
-                test('an unlink is refused with EISDIR (#432): nothing changes', async () => {
-                    const d = await folderOverFile('mine.txt');
-
-                    expect(await refusal(d)).toBe('EISDIR');
-
-                    expect(await readFile(d.local('X/mine.txt'), 'utf8')).toBe('mine');
-                    expect(d.handedToTrash).toEqual([]);
-                    expect(d.journalled()).toEqual([]);
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'file' });
-                });
-
-                test('an rmdir of the empty local folder removes only it, and the cloud file stays', async () => {
-                    const d = await folderOverFile();
-
-                    await d.engine.deleteItem('X', { onlyIfEmpty: true });
-
-                    expect(await d.files.exists('X')).toBe(false);
-                    await expectCloudItemKept(d, 'file');
-                    expect(d.nodes.get('vol~X')?.content).toBe('theirs');
-                });
-
-                test('an rmdir of a local folder that holds something is refused with ENOTEMPTY (#432): nothing changes', async () => {
-                    const d = await folderOverFile('mine.txt');
-
-                    expect(await refusal(d, { onlyIfEmpty: true })).toBe('ENOTEMPTY');
-
-                    expect(await readFile(d.local('X/mine.txt'), 'utf8')).toBe('mine');
-                    expect(d.journalled()).toEqual([]);
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'file' });
-                });
-
-                test('a Move to Trash puts only the local folder in the desktop Trash, and the cloud file stays', async () => {
-                    const d = await folderOverFile('mine.txt');
-                    const handed = withDesktopTrash(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(handed()).toEqual(['X']);
-                    await expectCloudItemKept(d, 'file');
-                    expect(d.nodes.get('vol~X')?.content).toBe('theirs');
-                });
-            });
-
-            // Controls: where the local item is of the same kind as the cloud item, with no record either, a delete is of
-            // that cloud item, as before
-            describe('the same kind here and in Proton Drive', () => {
-                const sameKind = async (make: (d: ReturnType<typeof setup>) => Promise<void>) => {
-                    const d = setup();
-                    await make(d);
-                    withDesktopTrash(d);
-                    return journalling(d);
-                };
-                const expectCloudItemTrashed = async (d: Watched) => {
-                    expect(d.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X' }]);
-                    expect(d.engine.remoteIndex.getByPath('X')).toBeNull();
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([['vol~X']]);
-                    expect(await d.files.exists('X')).toBe(false);
-                };
-
-                test('an unlink of a local file with the very content of the cloud file trashes that file', async () => {
-                    const d = await sameKind(async (d) => {
-                        d.add('X', 'same');
-                        await d.engine.reconcileNow();
-                        await d.files.writeLocal('X', 'same');
-                    });
-                    await d.engine.deleteItem('X');
-                    await expectCloudItemTrashed(d);
-                });
-
-                test('an rmdir of an empty local folder where Proton Drive has an empty folder trashes that folder', async () => {
-                    const d = await sameKind(async (d) => {
-                        d.add('X');
-                        await d.engine.reconcileNow();
-                        await mkdir(d.local('X'), { recursive: true });
-                    });
-                    await d.engine.deleteItem('X', { onlyIfEmpty: true });
-                    await expectCloudItemTrashed(d);
-                });
-
-                test('a Move to Trash of a local folder where Proton Drive has a folder trashes that folder', async () => {
-                    const d = await sameKind(async (d) => {
-                        d.add('X/inner.txt', 'inner');
-                        await d.engine.reconcileNow();
-                        await mkdir(d.local('X'), { recursive: true });
-                    });
-                    await d.engine.deleteItem('X', { trash: true });
-                    await expectCloudItemTrashed(d);
-                });
-            });
-
-            // The drive shows only files and folders of its backing store (listing.rs read_local, fs.rs resolve): over a
-            // symlink there it shows the cloud item, so a delete of that name is of the cloud item, as before #447
-            test('a symlink here, which the drive does not show: a Move to Trash of the cloud folder it shows trashes it', async () => {
-                const d = setup();
-                d.add('X/inner.txt', 'inner');
-                await d.engine.reconcileNow();
-                const target = path.join(tempDir, 'elsewhere.txt');
-                await writeFile(target, 'not in the drive');
-                await mkdir(d.local(''), { recursive: true });
-                await symlink(target, d.local('X'));
-                withDesktopTrash(d);
-                const w = journalling(d);
-
-                await d.engine.deleteItem('X', { trash: true });
-
-                expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X' }]);
-                expect(d.engine.remoteIndex.getByPath('X')).toBeNull();
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([['vol~X']]);
-                expect(await readFile(target, 'utf8')).toBe('not in the drive');
-            });
-
-            // #453: a rename from or onto such a path takes its nodes as a delete does (#447). The local item moves as
-            // itself, a new item as one only here would be: nothing is journalled for the cloud item, which stays where
-            // it is, indexed and listed again at its name, and no record ever names it. Renames of the same kind, and of a
-            // symlink the drive doesn't show, are as before.
-            describe('a rename through the drive (#453)', () => {
-                const touchesX = (uid: string) => uid === 'vol~X' || uid.startsWith('vol~X/');
-                // Nothing journalled for the cloud item, which no record names, and after the next sync it is at X as it
-                // was, not renamed, moved, trashed or written over, and listed by the drive there as Proton Drive has it
-                const expectCloudItemStays = async (d: Watched, type: 'file' | 'folder') => {
-                    expect(d.journalled().filter((op) => touchesX(op.nodeUid))).toEqual([]);
-                    expect(stateDb.getItemByNodeUid('vol~X')).toBeNull();
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type });
-                    d.expectNoRecordOfTheOtherKind();
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.renamed.filter((r) => touchesX(r.uid))).toEqual([]);
-                    expect(d.calls.moved.filter((m) => touchesX(m.uid))).toEqual([]);
-                    expect(d.calls.trashed.flat().filter(touchesX)).toEqual([]);
-                    expect(d.nodes.get('vol~X')).toMatchObject({ type, parentUid: d.root.uid, name: { ok: true, value: 'X' } });
-                    if (type === 'file') {
-                        expect(d.nodes.get('vol~X')?.content).toBe('theirs');
-                    }
-                    expect(stateDb.getItemByNodeUid('vol~X')).toBeNull();
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type });
-                    expect(d.engine.vfsChildren('').find((e) => e.name === 'X')?.type).toBe(type);
-                    await d.expectEveryRecordHasItsFile();
-                };
-                // What uploaded as a new item at a name, by content
-                const uploadedAt = (d: Watched, name: string) =>
-                    d.named(d.root.uid, name).filter((n) => n.uid.startsWith('vol~uploaded')).map((n) => n.content);
-                const refusedRename = (d: Watched, from: string, to: string) =>
-                    d.engine.renameItem(from, to).then(
-                        () => null,
-                        (e: unknown) => (e instanceof DriveOpError ? e.code : e),
-                    );
-
-                describe('a file here, a folder in Proton Drive', () => {
-                    test('renaming the local file moves only it: the cloud folder keeps its name, and the file uploads as new', async () => {
-                        const d = await fileOverFolder();
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(await d.files.exists('X')).toBe(false);
-                        expect(await readFile(d.local('Y'), 'utf8')).toBe('mine');
-                        expect(stateDb.getItemByPath('Y')).toBeNull();
-                        expect(d.engine.vfsChildren('').find((e) => e.name === 'X')?.type).toBe('folder');
-                        expect(activity()).toContain('Renamed on this computer: X → Y; the folder Proton Drive has at X stays');
-                        await expectCloudItemStays(d, 'folder');
-                        expectFolderContentKept(d);
-                        expect(d.calls.uploads).toEqual(['Y']);
-                        expect(uploadedAt(d, 'Y')).toEqual(['mine']);
-                        expect(stateDb.getItemByPath('Y')?.nodeUid).toBe(d.named(d.root.uid, 'Y')[0]!.uid);
-                    });
-
-                    // The replace keeps the target's identity, as any replace of a cloud file does; the source stands for
-                    // no node, so nothing of it goes to the trash
-                    test('renaming the local file over a cloud file is a new revision of that file, and the cloud folder stays', async () => {
-                        const d = await fileOverFolder();
-                        d.add('Y', 'old');
-                        await d.engine.reconcileNow();
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(stateDb.getItemByPath('Y')).toMatchObject({ nodeUid: 'vol~Y', type: 'file' });
-                        await expectCloudItemStays(d, 'folder');
-                        expectFolderContentKept(d);
-                        expect(d.calls.uploads).toEqual(['Y']);
-                        expect(d.nodes.get('vol~Y')?.content).toBe('mine');
-                        expect(d.calls.trashed).toEqual([]);
-                    });
-
-                    // Both sides mismatched: a local file over a cloud folder renamed onto another local file over another
-                    // cloud folder. Before #453 this journalled a trash of the folder at X and recorded Y as the folder at Y
-                    test('renaming such a file onto another such file touches neither cloud folder', async () => {
-                        const d = await fileOverFolder();
-                        d.add('Y/inner2.txt', 'inner2');
-                        await d.engine.reconcileNow();
-                        await d.files.writeLocal('Y', 'also mine');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(await d.files.exists('X')).toBe(false);
-                        expect(await readFile(d.local('Y'), 'utf8')).toBe('mine');
-                        expect(stateDb.getItemByNodeUid('vol~X')).toBeNull();
-                        expect(stateDb.getItemByNodeUid('vol~Y')).toBeNull();
-                        d.expectNoRecordOfTheOtherKind();
-                        await d.engine.replayRemoteOps();
-                        await d.engine.reconcileNow();
-                        expect(d.calls.trashed).toEqual([]);
-                        expect(d.calls.renamed).toEqual([]);
-                        expect(d.calls.moved).toEqual([]);
-                        expect(d.nodes.get('vol~X')).toMatchObject({ type: 'folder', name: { ok: true, value: 'X' } });
-                        expect(d.nodes.get('vol~Y')).toMatchObject({ type: 'folder', name: { ok: true, value: 'Y' } });
-                        expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                        expect(d.engine.remoteIndex.getByPath('Y')).toMatchObject({ uid: 'vol~Y', type: 'folder' });
-                        expectFolderContentKept(d);
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    // An editor's save: the new content is written to a temp file, which is renamed over the file. What
-                    // replaces the local file is a new item, as it would be over a file only here: it doesn't take the
-                    // cloud folder's identity. It stays here, beside the folder in Proton Drive, until the sync can put
-                    // a local file whose name a cloud folder holds anywhere (#171): never written over the folder
-                    test("an editor's save over the local file takes nothing of the cloud folder: no record names it, and both stay", async () => {
-                        const d = await fileOverFolder();
-                        await d.files.writeLocal('X.tmp', 'mine, saved');
-
-                        await d.engine.renameItem('X.tmp', 'X');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(stateDb.getItemByPath('X')).toBeNull();
-                        expect(await d.files.exists('X.tmp')).toBe(false);
-                        await expectCloudItemStays(d, 'folder');
-                        expectFolderContentKept(d);
-                        expect(await readFile(d.local('X'), 'utf8')).toBe('mine, saved');
-                        expect(d.calls.uploads).toEqual([]);
-                        expect(stateDb.getItemByPath('X')).toBeNull();
-                    });
-
-                    // A temp file that uploaded before the save has its own node: that moves to the name, as over a file
-                    // only here. Proton Drive refuses it the folder's name: it takes a conflict name, here and there
-                    test("an editor's save from a temp file that had uploaded: its node takes the name, and the folder keeps it in Proton Drive", async () => {
-                        const d = await fileOverFolder();
-                        await d.files.writeLocal('X.tmp', 'mine, saved');
-                        await d.engine.reconcileNow();
-                        expect(d.calls.uploads).toEqual(['X.tmp']);
-                        const tempUid = stateDb.getItemByPath('X.tmp')!.nodeUid;
-
-                        await d.engine.renameItem('X.tmp', 'X');
-
-                        expect(d.journalled()).toMatchObject([{ kind: 'rename', nodeUid: tempUid, toPath: 'X' }]);
-                        expect(stateDb.getItemByPath('X')?.nodeUid).toBe(tempUid);
-                        await expectCloudItemStays(d, 'folder');
-                        expectFolderContentKept(d);
-                        expect(d.calls.uploads).toEqual(['X.tmp']);
-                        expect(d.nodes.get(tempUid)?.content).toBe('mine, saved');
-                        const conflictName = d.nameOf(d.nodes.get(tempUid)!);
-                        expect(conflictName).toMatch(/^X \(conflict .+\)$/);
-                        expect(await readdir(d.local(''))).toEqual([conflictName]);
-                        expect(await readFile(d.local(conflictName), 'utf8')).toBe('mine, saved');
-                        expect(stateDb.getItemByPath(conflictName)).toMatchObject({ nodeUid: tempUid, type: 'file' });
-                        expect(d.calls.trashed).toEqual([]);
-                    });
-
-                    test('a stale record that names the cloud folder: renaming the file moves only it, and the record goes', async () => {
-                        const d = await fileOverFolder();
-                        recordX('vol~X', 'folder');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(stateDb.getItemByPath('Y')).toBeNull();
-                        expect(stateDb.getItemByPath('X')).toBeNull();
-                        await expectCloudItemStays(d, 'folder');
-                        expectFolderContentKept(d);
-                        expect(uploadedAt(d, 'Y')).toEqual(['mine']);
-                    });
-
-                    test("an editor's save over a file with a stale record that names the cloud folder: the record goes, and no record names the folder", async () => {
-                        const d = await fileOverFolder();
-                        recordX('vol~X', 'folder');
-                        await d.files.writeLocal('X.tmp', 'mine, saved');
-
-                        await d.engine.renameItem('X.tmp', 'X');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(stateDb.getItemByPath('X')).toBeNull();
-                        await expectCloudItemStays(d, 'folder');
-                        expectFolderContentKept(d);
-                        expect(await readFile(d.local('X'), 'utf8')).toBe('mine, saved');
-                    });
-
-                    // A record of another node is what the file was synced as: that node is renamed with it, never the
-                    // folder (as a delete trashes that node, #447)
-                    test('a file recorded as another node: renaming it renames that node, and the folder stays', async () => {
-                        const d = await fileOverFolder();
-                        recordX('vol~Elsewhere/mine.txt', 'file');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~Elsewhere/mine.txt', toPath: 'Y' }]);
-                        expect(stateDb.getItemByPath('Y')?.nodeUid).toBe('vol~Elsewhere/mine.txt');
-                        expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                        expectFolderContentKept(d);
-                    });
-                });
-
-                describe('a folder here, a file in Proton Drive', () => {
-                    test('renaming the local folder moves only it, with what is in it: the cloud file keeps its name, and the folder uploads as new', async () => {
-                        const d = await folderOverFile('mine.txt');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(await d.files.exists('X')).toBe(false);
-                        expect(await readFile(d.local('Y/mine.txt'), 'utf8')).toBe('mine');
-                        expect(d.engine.vfsChildren('').find((e) => e.name === 'X')?.type).toBe('file');
-                        expect(activity()).toContain('Renamed on this computer: X → Y; the file Proton Drive has at X stays');
-                        await expectCloudItemStays(d, 'file');
-                        expect(d.calls.uploads).toEqual(['Y/mine.txt']);
-                        expect(stateDb.getItemByPath('Y')?.type).toBe('folder');
-                        expect(stateDb.getItemByPath('Y/mine.txt')?.type).toBe('file');
-                    });
-
-                    test('a stale record that names the cloud file: renaming the folder moves only it, and the record goes', async () => {
-                        const d = await folderOverFile('mine.txt');
-                        recordX('vol~X', 'file');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(stateDb.getItemByPath('Y')).toBeNull();
-                        await expectCloudItemStays(d, 'file');
-                        expect(d.calls.uploads).toEqual(['Y/mine.txt']);
-                    });
-
-                    // Only a file replaces, and only a file: as before #453
-                    test("an editor's save over the local folder is refused with EEXIST: nothing changes", async () => {
-                        const d = await folderOverFile('mine.txt');
-                        await d.files.writeLocal('X.tmp', 'saved');
-
-                        expect(await refusedRename(d, 'X.tmp', 'X')).toBe('EEXIST');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(await readFile(d.local('X/mine.txt'), 'utf8')).toBe('mine');
-                        expect(await readFile(d.local('X.tmp'), 'utf8')).toBe('saved');
-                        expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'file' });
-                    });
-                });
-
-                // #463: renaming a local item of the other kind drops stale records under the old path and never
-                // retargets queued moves aimed under it; a local folder over a cloud file keeps its children's
-                // records consistent whether or not a stale record exists at the folder path.
-                describe('stale records and queued moves under an other-kind source (#463)', () => {
-                    const recordAt = (localRelPath: string, nodeUid: string, type: 'file' | 'folder') =>
-                        stateDb.upsertItem({
-                            localRelPath,
-                            nodeUid,
-                            parentNodeUid: null,
-                            type,
-                            localSha1: null,
-                            remoteSha1: null,
-                            localMtimeMs: 0,
-                            remoteMtimeMs: 0,
-                            size: 0,
-                            syncStatus: 'synced',
-                            lastError: null,
-                        });
-
-                    test('local file over cloud folder: stale record and queued move under X/ do not follow the rename to Y/', async () => {
-                        const d = await fileOverFolder();
-                        d.add('Other/m.txt', 'moved');
-                        await d.engine.reconcileNow();
-                        // Stale record under X/ and a queued move aimed into the cloud folder X/
-                        recordAt('X/inner.txt', 'vol~X/inner.txt', 'file');
-                        (d.engine as any).journal.enqueue({
-                            kind: 'move',
-                            nodeUid: 'vol~Other/m.txt',
-                            toPath: 'X/m.txt',
-                            fromPath: 'Other/m.txt',
-                        });
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getItemByPath('X/inner.txt')).toBeNull();
-                        expect(stateDb.getItemByPath('Y/inner.txt')).toBeNull();
-                        // Queued move aimed into cloud folder X/ was not retargeted to Y/m.txt
-                        expect(d.journal()).toMatchObject([{ kind: 'move', nodeUid: 'vol~Other/m.txt', toPath: 'X/m.txt' }]);
-                        await expectCloudItemStays(d, 'folder');
-                        await d.engine.reconcileNow();
-                        expect(stateDb.getItemByPath('Y/inner.txt')).toBeNull();
-                        expect(d.nodes.get('vol~Other/m.txt')?.parentUid).toBe('vol~X');
-                        expect(uploadedAt(d, 'Y')).toEqual(['mine']);
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    test('local file recorded as another node over cloud folder: stale record and queued move under X/ still do not follow to Y/', async () => {
-                        const d = await fileOverFolder();
-                        d.add('Elsewhere/mine.txt', 'mine');
-                        d.add('Other/m.txt', 'moved');
-                        await d.engine.reconcileNow();
-                        recordAt('X', 'vol~Elsewhere/mine.txt', 'file');
-                        recordAt('X/inner.txt', 'vol~X/inner.txt', 'file');
-                        // Pending move of vol~Elsewhere/mine.txt itself targeting X, plus a queued move under cloud folder X/
-                        const ownOpId = (d.engine as any).journal.enqueue({
-                            kind: 'move',
-                            nodeUid: 'vol~Elsewhere/mine.txt',
-                            toPath: 'X',
-                            fromPath: 'Elsewhere/mine.txt',
-                        });
-                        (d.engine as any).journal.enqueue({
-                            kind: 'move',
-                            nodeUid: 'vol~Other/m.txt',
-                            toPath: 'X/m.txt',
-                            fromPath: 'Other/m.txt',
-                        });
-
-                        stateDb.updateSettings({ paused: true });
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getItemByPath('Y')?.nodeUid).toBe('vol~Elsewhere/mine.txt');
-                        expect(stateDb.getItemByPath('X/inner.txt')).toBeNull();
-                        expect(stateDb.getItemByPath('Y/inner.txt')).toBeNull();
-                        // The pending move of vol~Elsewhere/mine.txt itself was retargeted to Y; X/m.txt stayed at X/m.txt
-                        expect((d.engine as any).journal.get(ownOpId)).toMatchObject({
-                            kind: 'move',
-                            nodeUid: 'vol~Elsewhere/mine.txt',
-                            toPath: 'Y',
-                        });
-                        expect(d.journal().find((op) => op.nodeUid === 'vol~Other/m.txt')).toMatchObject({
-                            kind: 'move',
-                            toPath: 'X/m.txt',
-                        });
-                        stateDb.updateSettings({ paused: false });
-                        await expectCloudItemStays(d, 'folder');
-                        await d.engine.reconcileNow();
-                        expect(d.nodes.get('vol~Elsewhere/mine.txt')?.parentUid).toBe(d.root.uid);
-                        expect(d.nameOf(d.nodes.get('vol~Elsewhere/mine.txt')!)).toBe('Y');
-                        expect(d.nodes.get('vol~Other/m.txt')?.parentUid).toBe('vol~X');
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    test('local folder with its own cloud folder renamed onto a cloud file and then to Y keeps its children records and pending moves', async () => {
-                        const d = setup();
-                        d.add('A/child.txt', 'child');
-                        d.add('Other/m.txt', 'moved');
-                        await pinnedAndSynced(d, d.add('A').uid);
-                        await pinnedAndSynced(d, d.add('Other').uid);
-                        d.down.add('renameNode');
-                        d.down.add('moveNodes');
-                        await d.engine.renameItem('A', 'X');
-                        await d.engine.renameItem('Other/m.txt', 'X/m.txt');
-                        await d.files.writeLocal('X/child.txt', 'child edited');
-                        // Another device creates a cloud file at X while the renames are still pending
-                        d.add('X', 'theirs');
-                        await d.engine.reconcileNow();
-                        expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'file' });
-                        const w = journalling(d);
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getItemByPath('Y')?.nodeUid).toBe('vol~A');
-                        expect(stateDb.getItemByPath('Y/child.txt')?.nodeUid).toBe('vol~A/child.txt');
-                        expect(stateDb.getItemByPath('Y/m.txt')?.nodeUid).toBe('vol~Other/m.txt');
-                        expect(d.journal().find((op) => op.nodeUid === 'vol~Other/m.txt')).toMatchObject({
-                            kind: 'move',
-                            toPath: 'Y/m.txt',
-                        });
-                        d.down.clear();
-                        await expectCloudItemStays(w, 'file');
-                        await d.engine.reconcileNow();
-                        expect(d.nameOf(d.nodes.get('vol~A')!)).toBe('Y');
-                        expect(d.nodes.get('vol~A/child.txt')?.content).toBe('child edited');
-                        expect(d.nodes.get('vol~Other/m.txt')?.parentUid).toBe('vol~A');
-                        expect(d.named('vol~A', 'child.txt')).toHaveLength(1);
-                        expect(d.named('vol~A', 'm.txt')).toHaveLength(1);
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    for (const withStaleFolderRecord of [false, true]) {
-                        test(`local folder over cloud file (${withStaleFolderRecord ? 'with' : 'without'} stale folder record): children records are handled consistently`, async () => {
-                            const d = await folderOverFile('child.txt');
-                            d.add('Other/orig.txt', 'orig');
-                            await d.engine.reconcileNow();
-                            if (withStaleFolderRecord) {
-                                recordAt('X', 'vol~X', 'file');
-                            }
-                            recordAt('X/child.txt', 'vol~Other/orig.txt', 'file');
-                            // Make vol~Other/orig.txt not look moved away (e.g. absent from index) so #463's rule is tested directly
-                            d.engine.remoteIndex.removeSubtree('vol~Other/orig.txt');
-
-                            await d.engine.renameItem('X', 'Y');
-
-                            expect(d.journalled()).toEqual([]);
-                            expect(stateDb.getItemByPath('X')).toBeNull();
-                            expect(stateDb.getItemByPath('X/child.txt')).toBeNull();
-                            expect(stateDb.getItemByPath('Y')).toBeNull();
-                            expect(stateDb.getItemByPath('Y/child.txt')).toBeNull();
-                            await expectCloudItemStays(d, 'file');
-                            expect(d.calls.uploads).toEqual(['Y/child.txt']);
-                            expect(d.nodes.get('vol~Other/orig.txt')?.parentUid).toBe('vol~Other');
-                            expect(stateDb.getItemByPath('Y/child.txt')?.nodeUid).not.toBe('vol~Other/orig.txt');
-                            await d.expectEveryRecordHasItsFile();
-                        });
-                    }
-
-                    test('local folder over cloud file: stale child record with no file and queued move under X/ are not carried to Y/', async () => {
-                        const d = await folderOverFile('mine.txt');
-                        d.add('Other/m.txt', 'moved');
-                        await d.engine.reconcileNow();
-                        recordAt('X/ghost.txt', 'vol~Ghost', 'file');
-                        (d.engine as any).journal.enqueue({
-                            kind: 'move',
-                            nodeUid: 'vol~Other/m.txt',
-                            toPath: 'X/m.txt',
-                            fromPath: 'Other/m.txt',
-                        });
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getItemByPath('X/ghost.txt')).toBeNull();
-                        expect(stateDb.getItemByPath('Y/ghost.txt')).toBeNull();
-                        expect(d.journal()).toMatchObject([{ kind: 'move', nodeUid: 'vol~Other/m.txt', toPath: 'X/m.txt' }]);
-                        await expectCloudItemStays(d, 'file');
-                        await d.engine.reconcileNow();
-                        expect(stateDb.getItemByPath('Y/ghost.txt')).toBeNull();
-                        expect(d.nodes.get('vol~Other/m.txt')?.parentUid).toBe('vol~Other');
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    // #490: a move of this computer's own, still queued into the folder (its record and its local copy
-                    // there), is no stale record: it follows the rename, as before #485, and the one node ends in the
-                    // renamed folder. Beside it, a record with no file, one with a file but no queued operation that put
-                    // its node there, and a queued move with no record or file there are stale: they stay behind (#463).
-                    // So does a stale record of the folder itself that names the cloud file (#453).
-                    for (const withStaleFolderRecord of [false, true]) {
-                        test(`local folder over cloud file (${withStaleFolderRecord ? 'with' : 'without'} stale folder record): a move of this computer queued into it follows the rename to Y, stale records and moves stay behind (#490)`, async () => {
-                            const d = await folderOverFile('child.txt');
-                            d.add('Other/m.txt', 'moved');
-                            d.add('Other/n.txt', 'not moved');
-                            await pinnedAndSynced(d, d.add('Other').uid);
-                            stateDb.updateSettings({ paused: true }); // the move stays queued, as when offline
-                            await d.engine.renameItem('Other/m.txt', 'X/m.txt');
-                            expect(stateDb.getItemByPath('X/m.txt')?.nodeUid).toBe('vol~Other/m.txt');
-                            // Stale: a record with no file, a record with a file that no queued operation put there, and a
-                            // queued move under X/ with no record or file there
-                            recordAt('X/ghost.txt', 'vol~Ghost', 'file');
-                            recordAt('X/child.txt', 'vol~Stale', 'file');
-                            if (withStaleFolderRecord) {
-                                recordX('vol~X', 'file');
-                            }
-                            (d.engine as any).journal.enqueue({
-                                kind: 'move',
-                                nodeUid: 'vol~Other/n.txt',
-                                toPath: 'X/n.txt',
-                                fromPath: 'Other/n.txt',
-                            });
-
-                            await d.engine.renameItem('X', 'Y');
-
-                            expect(stateDb.getItemsUnder('X')).toEqual([]);
-                            expect(stateDb.getItemByPath('Y/m.txt')).toMatchObject({ nodeUid: 'vol~Other/m.txt', type: 'file' });
-                            // Its records went with it: reported as something new, it would upload again
-                            expect((d.engine as any).watcher.isSuppressed('Y')).toBe(true);
-                            expect(stateDb.getItemByPath('Y/ghost.txt')).toBeNull();
-                            expect(stateDb.getItemByPath('Y/child.txt')).toBeNull();
-                            expect(stateDb.getItemByPath('Y')).toBeNull();
-                            expect(d.journal()).toMatchObject([
-                                { kind: 'move', nodeUid: 'vol~Other/m.txt', toPath: 'Y/m.txt' },
-                                { kind: 'move', nodeUid: 'vol~Other/n.txt', toPath: 'X/n.txt' },
-                            ]);
-                            stateDb.updateSettings({ paused: false });
-                            await expectCloudItemStays(d, 'file');
-                            await d.engine.reconcileNow();
-                            // One node, the one moved, ends at Y/m.txt: nothing is back at Other/, nothing uploaded as a copy
-                            const [y, ...moreY] = d.named(d.root.uid, 'Y');
-                            expect(moreY).toEqual([]);
-                            expect(y).toMatchObject({ type: NodeType.Folder });
-                            expect(d.nodes.get('vol~Other/m.txt')?.parentUid).toBe(y!.uid);
-                            expect(d.named(y!.uid, 'm.txt').map((n) => n.uid)).toEqual(['vol~Other/m.txt']);
-                            expect(d.named('vol~Other', 'm.txt')).toEqual([]);
-                            expect(await d.files.exists('Other/m.txt')).toBe(false);
-                            expect(await readFile(d.local('Y/m.txt'), 'utf8')).toBe('moved');
-                            expect(stateDb.getItemByPath('Y/m.txt')?.nodeUid).toBe('vol~Other/m.txt');
-                            expect(d.calls.uploads).toEqual(['Y/child.txt']);
-                            // The stale ones: their nodes stay where Proton Drive has them, and no record names them
-                            expect(d.nodes.get('vol~Other/n.txt')?.parentUid).toBe('vol~Other');
-                            expect(stateDb.getItemByNodeUid('vol~Stale')).toBeNull();
-                            expect(stateDb.getItemByNodeUid('vol~Ghost')).toBeNull();
-                            expect(stateDb.getItemByPath('Y/child.txt')?.nodeUid).toBe(d.named(y!.uid, 'child.txt')[0]!.uid);
-                            await d.expectEveryRecordHasItsFile();
-                        });
-                    }
-
-                    // #490: a rename inside the folder of what this computer moved into it, both still queued, follows too
-                    test('local folder over cloud file: a queued move into it and a queued rename of it there follow the rename to Y (#490)', async () => {
-                        const d = await folderOverFile();
-                        d.add('Other/a.txt', 'a');
-                        await pinnedAndSynced(d, d.add('Other').uid);
-                        stateDb.updateSettings({ paused: true });
-                        await d.engine.renameItem('Other/a.txt', 'X/a.txt');
-                        await d.engine.renameItem('X/a.txt', 'X/b.txt');
-                        expect(stateDb.getItemByPath('X/b.txt')?.nodeUid).toBe('vol~Other/a.txt');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getItemsUnder('X')).toEqual([]);
-                        expect(stateDb.getItemByPath('Y/b.txt')?.nodeUid).toBe('vol~Other/a.txt');
-                        expect(d.journal().map((op) => [op.nodeUid, op.kind === 'trash' ? null : op.toPath])).toEqual([
-                            ['vol~Other/a.txt', 'Y/b.txt'],
-                            ['vol~Other/a.txt', 'Y/b.txt'],
-                        ]);
-                        stateDb.updateSettings({ paused: false });
-                        await expectCloudItemStays(d, 'file');
-                        await d.engine.reconcileNow();
-                        const [y, ...moreY] = d.named(d.root.uid, 'Y');
-                        expect(moreY).toEqual([]);
-                        expect(d.named(y!.uid, 'b.txt').map((n) => n.uid)).toEqual(['vol~Other/a.txt']);
-                        expect(d.named('vol~Other', 'a.txt')).toEqual([]);
-                        expect(await d.files.exists('Other/a.txt')).toBe(false);
-                        expect(await readFile(d.local('Y/b.txt'), 'utf8')).toBe('a');
-                        expect(d.calls.uploads).toEqual([]);
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    // #490: a folder this computer moved into it goes on with what is in it, under its records
-                    test('local folder over cloud file: a folder moved into it, still queued, follows the rename to Y with what is in it (#490)', async () => {
-                        const d = await folderOverFile();
-                        d.add('Other/sub/c.txt', 'c');
-                        await pinnedAndSynced(d, d.add('Other').uid);
-                        stateDb.updateSettings({ paused: true });
-                        await d.engine.renameItem('Other/sub', 'X/sub');
-                        expect(stateDb.getItemByPath('X/sub/c.txt')?.nodeUid).toBe('vol~Other/sub/c.txt');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getItemsUnder('X')).toEqual([]);
-                        expect(stateDb.getItemByPath('Y/sub')?.nodeUid).toBe('vol~Other/sub');
-                        expect(stateDb.getItemByPath('Y/sub/c.txt')?.nodeUid).toBe('vol~Other/sub/c.txt');
-                        expect(d.journal()).toMatchObject([{ kind: 'move', nodeUid: 'vol~Other/sub', toPath: 'Y/sub' }]);
-                        stateDb.updateSettings({ paused: false });
-                        await expectCloudItemStays(d, 'file');
-                        await d.engine.reconcileNow();
-                        const [y, ...moreY] = d.named(d.root.uid, 'Y');
-                        expect(moreY).toEqual([]);
-                        expect(d.nodes.get('vol~Other/sub')?.parentUid).toBe(y!.uid);
-                        expect(d.named('vol~Other/sub', 'c.txt').map((n) => n.uid)).toEqual(['vol~Other/sub/c.txt']);
-                        expect(d.named('vol~Other', 'sub')).toEqual([]);
-                        expect(await readFile(d.local('Y/sub/c.txt'), 'utf8')).toBe('c');
-                        expect(d.calls.uploads).toEqual([]);
-                        await d.expectEveryRecordHasItsFile();
-                    });
-
-                    // #490: an edit baseline or a cut-short hold in what this computer queued into the folder still names
-                    // its node, as its record does; one in the folder outside it names none (#463)
-                    test('local folder over cloud file: edit baselines and cut-short holds in a folder moved into it keep their nodes on the rename to Y (#490)', async () => {
-                        const d = await folderOverFile('child.txt');
-                        d.add('Other/sub/c.txt', 'c');
-                        d.add('Other/sub/e.txt', 'e');
-                        await pinnedAndSynced(d, d.add('Other').uid);
-                        stateDb.updateSettings({ paused: true });
-                        await d.engine.renameItem('Other/sub', 'X/sub');
-                        const hold = (relPath: string, nodeUid: string) => {
-                            const st = lstatSync(d.local(relPath));
-                            stateDb.holdCutShort({ relPath, nodeUid, size: st.size, mtimeMs: st.mtimeMs, detectedAt: Date.now() });
-                        };
-                        const baseline = (relPath: string, nodeUid: string, parentUid: string) =>
-                            stateDb.recordEditBaseline({ relPath, nodeUid, parentUid, sha1: null, mtimeMs: 0, size: 1 });
-                        hold('X/sub/c.txt', 'vol~Other/sub/c.txt');
-                        // Being edited through the drive with no record yet
-                        stateDb.removeItemByPath('X/sub/e.txt');
-                        baseline('X/sub/e.txt', 'vol~Other/sub/e.txt', 'vol~Other/sub');
-                        // Stale: in the folder, outside what this computer queued into it
-                        hold('X/child.txt', 'vol~Stale');
-                        baseline('X/child.txt', 'vol~Stale', 'vol~Other');
-
-                        await d.engine.renameItem('X', 'Y');
-
-                        expect(stateDb.getCutShort('Y/sub/c.txt')).toMatchObject({ nodeUid: 'vol~Other/sub/c.txt' });
-                        expect(stateDb.getEditBaseline('Y/sub/e.txt')).toMatchObject({ nodeUid: 'vol~Other/sub/e.txt' });
-                        expect(stateDb.getCutShort('Y/child.txt')).toMatchObject({ nodeUid: null });
-                        expect(stateDb.getEditBaseline('Y/child.txt')).toBeNull();
-                        expect(stateDb.listEditBaselines().filter((b) => b.relPath.startsWith('X/'))).toEqual([]);
-                        expect(stateDb.listCutShort().filter((h) => h.relPath.startsWith('X/'))).toEqual([]);
-                    });
-                });
-
-                // Controls: the local item of the same kind as the cloud item at its path, with no record either, is that
-                // item, as before
-                describe('the same kind here and in Proton Drive', () => {
-                    const sameKind = async (make: (d: ReturnType<typeof setup>) => Promise<void>) => {
-                        const d = setup();
-                        await make(d);
-                        return journalling(d);
-                    };
-                    const expectCloudItemRenamed = async (d: Watched) => {
-                        expect(d.journalled()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~X', toPath: 'Y' }]);
-                        expect(d.engine.remoteIndex.getByPath('Y')?.uid).toBe('vol~X');
-                        await d.engine.replayRemoteOps();
-                        expect(d.calls.renamed).toEqual([{ uid: 'vol~X', name: 'Y' }]);
-                        expect(d.calls.trashed).toEqual([]);
-                    };
-
-                    test('renaming a local file with the very content of the cloud file renames that file', async () => {
-                        const d = await sameKind(async (d) => {
-                            d.add('X', 'same');
-                            await d.engine.reconcileNow();
-                            await d.files.writeLocal('X', 'same');
-                        });
-                        await d.engine.renameItem('X', 'Y');
-                        await expectCloudItemRenamed(d);
-                        expect(await readFile(d.local('Y'), 'utf8')).toBe('same');
-                    });
-
-                    test('renaming a local folder where Proton Drive has a folder renames that folder', async () => {
-                        const d = await sameKind(async (d) => {
-                            d.add('X/inner.txt', 'inner');
-                            await d.engine.reconcileNow();
-                            await mkdir(d.local('X'), { recursive: true });
-                        });
-                        await d.engine.renameItem('X', 'Y');
-                        await expectCloudItemRenamed(d);
-                        expect(d.engine.remoteIndex.getByPath('Y/inner.txt')?.uid).toBe('vol~X/inner.txt');
-                    });
-
-                    test("an editor's save over a local file with the very content of the cloud file is a new revision of that file", async () => {
-                        const d = await sameKind(async (d) => {
-                            d.add('X', 'same');
-                            await d.engine.reconcileNow();
-                            await d.files.writeLocal('X', 'same');
-                        });
-                        await d.files.writeLocal('X.tmp', 'saved');
-
-                        await d.engine.renameItem('X.tmp', 'X');
-
-                        expect(d.journalled()).toEqual([]);
-                        expect(stateDb.getItemByPath('X')).toMatchObject({ nodeUid: 'vol~X', type: 'file' });
-                        await d.engine.reconcileNow();
-                        expect(d.calls.uploads).toEqual(['X']);
-                        expect(d.nodes.get('vol~X')?.content).toBe('saved');
-                        expect(d.calls.trashed).toEqual([]);
-                        await d.expectEveryRecordHasItsFile();
-                    });
-                });
-
-                // The drive doesn't show a symlink of its backing store, and shows the cloud folder there instead: a
-                // rename of that name is of the cloud folder, as before #453
-                test('a symlink here, which the drive does not show: a rename of the cloud folder it shows renames it', async () => {
-                    const d = setup();
-                    d.add('X/inner.txt', 'inner');
-                    await d.engine.reconcileNow();
-                    const target = path.join(tempDir, 'elsewhere.txt');
-                    await writeFile(target, 'not in the drive');
-                    await mkdir(d.local(''), { recursive: true });
-                    await symlink(target, d.local('X'));
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('X', 'Y');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~X', toPath: 'Y' }]);
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.renamed).toEqual([{ uid: 'vol~X', name: 'Y' }]);
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(await readFile(target, 'utf8')).toBe('not in the drive');
-                });
-            });
-        });
-
-        // #456: the folder checks of a delete (rmdir's "not a folder" and "not empty", unlink's EISDIR) go by the item the
-        // drive shows, which over a symlink of the backing store is the cloud item. The link is never followed.
-        describe('a cloud item shown over a symlink of the backing store (#456)', () => {
-            const over = async (kind: 'folder' | 'empty folder' | 'file') => {
-                const d = setup();
-                if (kind === 'folder') {
-                    d.add('X/inner.txt', 'inner');
-                } else if (kind === 'empty folder') {
-                    d.add('X');
-                } else {
-                    d.add('X', 'theirs');
-                }
-                await d.engine.reconcileNow();
-                const target = path.join(tempDir, 'elsewhere.txt');
-                await writeFile(target, 'not in the drive');
-                await mkdir(d.local(''), { recursive: true });
-                await rm(d.local('X'), { recursive: true, force: true });
-                await symlink(target, d.local('X'));
-                const enqueue = spyOn((d.engine as any).journal as RemoteOpsJournal, 'enqueue');
-                return { d, target, journalled: () => enqueue.mock.calls.map(([op]) => op) };
-            };
-            const code = (d: ReturnType<typeof setup>, opts?: { onlyIfEmpty?: boolean }) =>
-                d.engine.deleteItem('X', opts).then(
-                    () => null,
-                    (e: unknown) => (e instanceof DriveOpError ? e.code : e),
-                );
-            const targetKept = async (target: string) => expect(await readFile(target, 'utf8')).toBe('not in the drive');
-            const linkGone = (d: ReturnType<typeof setup>) =>
-                expect(lstatSync(d.local('X'), { throwIfNoEntry: false })).toBeUndefined();
-
-            test('rmdir of an empty cloud folder trashes it and removes only the link', async () => {
-                const { d, target, journalled } = await over('empty folder');
-                expect(await code(d, { onlyIfEmpty: true })).toBeNull();
-                expect(journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X' }]);
-                linkGone(d);
-                await targetKept(target);
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([['vol~X']]);
-            });
-
-            test('rmdir of a non-empty cloud folder is ENOTEMPTY and changes nothing', async () => {
-                const { d, target, journalled } = await over('folder');
-                expect(await code(d, { onlyIfEmpty: true })).toBe('ENOTEMPTY');
-                expect(journalled()).toEqual([]);
-                expect(lstatSync(d.local('X')).isSymbolicLink()).toBe(true);
-                expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                await targetKept(target);
-            });
-
-            test('unlink of a cloud folder is EISDIR and changes nothing', async () => {
-                for (const kind of ['folder', 'empty folder'] as const) {
-                    const { d, target, journalled } = await over(kind);
-                    expect(await code(d)).toBe('EISDIR');
-                    expect(journalled()).toEqual([]);
-                    expect(lstatSync(d.local('X')).isSymbolicLink()).toBe(true);
-                    expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'folder' });
-                    await targetKept(target);
-                }
-            });
-
-            test('unlink of a cloud file trashes it and removes only the link', async () => {
-                const { d, target, journalled } = await over('file');
-                expect(await code(d)).toBeNull();
-                expect(journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X' }]);
-                linkGone(d);
-                await targetKept(target);
-            });
-
-            test('rmdir of a cloud file is refused as not a folder and changes nothing', async () => {
-                const { d, target, journalled } = await over('file');
-                expect(await code(d, { onlyIfEmpty: true })).toBe('EIO');
-                expect(journalled()).toEqual([]);
-                expect(lstatSync(d.local('X')).isSymbolicLink()).toBe(true);
-                expect(d.engine.remoteIndex.getByPath('X')).toMatchObject({ uid: 'vol~X', type: 'file' });
-                await targetKept(target);
-            });
-        });
-
-        // #435: an rmdir sends the folder to the Proton Drive trash with whatever Proton Drive has in it, and what this
-        // computer knows of that (the remote index, the recorded Docs and Sheets) can be behind. So a folder with a cloud
-        // node that looks empty is listed afresh first: anything in it refuses the rmdir (and is recorded, so the drive
-        // shows it), and so does a listing that fails. Only a folder that is empty there too goes.
-        describe('an rmdir lists the folder in Proton Drive before trashing it (#435)', () => {
-            const DOC = 'application/vnd.proton.doc';
-            const SHEET = 'application/vnd.proton.sheet';
-            // The cloud calls and journalled operations from here on
-            const watching = (d: ReturnType<typeof setup>) => {
-                const enqueue = spyOn((d.engine as any).journal as RemoteOpsJournal, 'enqueue');
-                const getNode = spyOn(d.sdk as any, 'getNode');
-                const listing = spyOn(d.sdk as any, 'iterateFolderChildren');
-                return Object.assign(d, {
-                    journalled: () => enqueue.mock.calls.map(([op]) => op),
-                    cloudCalls: () => getNode.mock.calls.length + listing.mock.calls.length,
-                    listed: () => listing.mock.calls.map(([parent]) => (typeof parent === 'string' ? parent : (parent as { uid: string }).uid)),
-                });
-            };
-            // An empty folder Cloud, online-only and indexed, and then what `then` adds to it in Proton Drive, which
-            // this computer hasn't seen
-            const onlineOnly = async (then: (d: ReturnType<typeof setup>) => unknown = () => {}) => {
-                const d = setup();
-                d.add('Cloud');
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByPath('Cloud')).toMatchObject({ uid: 'vol~Cloud', type: 'folder' });
-                then(d);
-                return watching(d);
-            };
-            const addDoc = (d: ReturnType<typeof setup>, rel: string, mediaType = DOC) => Object.assign(d.add(rel, 'x'), { mediaType });
-            const rmdir = (d: ReturnType<typeof setup>, rel = 'Cloud') =>
-                d.engine.deleteItem(rel, { onlyIfEmpty: true }).then(
-                    () => null,
-                    (e: unknown) => (e instanceof DriveOpError ? e.code : e),
-                );
-            // Nothing journalled or trashed, and the folder still indexed with what is in it in Proton Drive
-            const expectKept = async (d: ReturnType<typeof watching>, inside: string) => {
-                expect(d.journalled()).toEqual([]);
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.has('vol~Cloud')).toBe(true);
-                expect(d.nodes.has(`vol~Cloud/${inside}`)).toBe(true);
-                expect(d.engine.remoteIndex.getByPath('Cloud')).toMatchObject({ uid: 'vol~Cloud', type: 'folder' });
-            };
-
-            test('a folder whose only children are Docs and Sheets not recorded yet is not empty: ENOTEMPTY, nothing trashed, and they are recorded', async () => {
-                const d = await onlineOnly((d) => {
-                    addDoc(d, 'Cloud/Notes');
-                    addDoc(d, 'Cloud/Budget', SHEET);
-                });
-                expect(d.engine.docNodes.anyChildren('vol~Cloud')).toBe(false); // all #430 alone went by
-
-                expect(await rmdir(d)).toBe('ENOTEMPTY');
-
-                await expectKept(d, 'Notes');
-                expect(d.nodes.has('vol~Cloud/Budget')).toBe(true);
-                expect(d.engine.docNodes.listChildren('vol~Cloud').map((r) => [r.name, r.kind])).toEqual([
-                    ['Budget', 'sheet'],
-                    ['Notes', 'doc'],
-                ]);
-                expect(d.engine.vfsChildren('Cloud').map((e) => e.name)).toEqual(['Budget.protonsheet', 'Notes.protondoc']);
-            });
-
-            for (const [kind, add, type] of [
-                ['a file', (d: ReturnType<typeof setup>) => d.add('Cloud/New', 'new'), 'file'],
-                ['a folder', (d: ReturnType<typeof setup>) => d.add('Cloud/New'), 'folder'],
-            ] as const) {
-                test(`a folder holding ${kind} the remote index hasn't seen yet is not empty: ENOTEMPTY, nothing trashed, and it is indexed`, async () => {
-                    const d = await onlineOnly(add);
-                    expect(d.engine.remoteIndex.getByPath('Cloud/New')).toBeNull();
-
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-
-                    await expectKept(d, 'New');
-                    expect(d.engine.remoteIndex.getByPath('Cloud/New')).toMatchObject({ uid: 'vol~Cloud/New', type });
-                    expect(d.engine.vfsChildren('Cloud').map((e) => e.name)).toEqual(['New']);
-                });
-            }
-
-            test('a folder on this computer is listed too: one holding a file the index has not seen stays, here and there', async () => {
-                const d = setup();
-                await pinnedAndSynced(d, d.add('Kept').uid);
-                expect(await d.files.exists('Kept')).toBe(true);
-                expect(stateDb.getItemByPath('Kept')).not.toBeNull();
-                d.add('Kept/new.txt', 'new');
-                const w = watching(d);
-
-                expect(await rmdir(w, 'Kept')).toBe('ENOTEMPTY');
-
-                expect(w.journalled()).toEqual([]);
-                expect(await d.files.exists('Kept')).toBe(true);
-                expect(stateDb.getItemByPath('Kept')).not.toBeNull();
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.has('vol~Kept/new.txt')).toBe(true);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            // The folder listed is the one a delete would trash (#454): a recorded node another device has moved away since
-            // isn't trashed, as only the local folder goes, so it isn't listed either, and that works offline
-            test('a folder whose node another device moved away since is removed here only, without asking Proton Drive, offline too', async () => {
-                const d = setup();
-                d.add('Docs/E');
-                await pinnedAndSynced(d, d.add('Docs').uid);
-                expect(stateDb.getItemByPath('Docs/E')?.nodeUid).toBe('vol~Docs/E');
-                const node = d.nodes.get('vol~Docs/E')!;
-                d.nodes.set(node.uid, { ...node, name: { ok: true as const, value: 'E2' } });
-                d.engine.remoteIndex.upsert(entryFromNode(d.nodes.get(node.uid)!, 'Docs')!);
-                const w = watching(d);
-                d.down.add('getNode');
-                d.down.add('iterateFolderChildren');
-
-                expect(await rmdir(w, 'Docs/E')).toBeNull();
-
-                expect(w.cloudCalls()).toBe(0);
-                expect(w.journalled()).toEqual([]);
-                expect(await d.files.exists('Docs/E')).toBe(false);
-                expect(d.engine.remoteIndex.getByUid('vol~Docs/E')?.relPath).toBe('Docs/E2');
-            });
-
-            for (const [how, fail] of [
-                ['its listing fails', (d: ReturnType<typeof setup>) => d.failListing.add('vol~Cloud')],
-                ['Proton Drive is out of reach', (d: ReturnType<typeof setup>) => ['getNode', 'iterateFolderChildren'].forEach((m) => d.down.add(m))],
-            ] as const) {
-                test(`when ${how}, the rmdir is refused with EIO, to be tried again, and nothing changes`, async () => {
-                    const d = await onlineOnly((d) => addDoc(d, 'Cloud/Notes'));
-                    fail(d);
-
-                    expect(await rmdir(d)).toBe('EIO');
-
-                    await expectKept(d, 'Notes');
-                    // Once it can be listed, the document is found
-                    d.failListing.clear();
-                    d.down.clear();
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-                    expect(d.engine.docNodes.anyChildren('vol~Cloud')).toBe(true);
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-
-            test('a folder that is empty in Proton Drive too is trashed as before, after one listing of it', async () => {
-                const d = await onlineOnly();
-
-                expect(await rmdir(d)).toBeNull();
-
-                expect(d.listed()).toEqual(['vol~Cloud']);
-                expect(d.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Cloud' }]);
-                expect(d.engine.remoteIndex.getByPath('Cloud')).toBeNull();
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([['vol~Cloud']]);
-            });
-
-            test('a folder only on this computer is removed without asking Proton Drive anything, offline too', async () => {
-                const d = setup();
-                await d.engine.reconcileNow();
-                await mkdir(d.local('Mine'), { recursive: true }); // never synced: no record, no index entry
-                const w = watching(d);
-                d.down.add('getNode');
-                d.down.add('iterateFolderChildren');
-
-                expect(await rmdir(w, 'Mine')).toBeNull();
-
-                expect(await d.files.exists('Mine')).toBe(false);
-                expect(w.cloudCalls()).toBe(0);
-                expect(w.journalled()).toEqual([]);
-            });
-
-            test('a folder that holds something here is refused without asking Proton Drive', async () => {
-                const d = await onlineOnly();
-                await d.files.writeLocal('Cloud/mine.txt', 'mine');
-
-                expect(await rmdir(d)).toBe('ENOTEMPTY');
-
-                expect(d.cloudCalls()).toBe(0);
-                expect(await readFile(d.local('Cloud/mine.txt'), 'utf8')).toBe('mine');
-            });
-
-            test('Move to Trash of a folder holding Docs not recorded yet still trashes it whole, without listing it', async () => {
-                const d = await onlineOnly((d) => addDoc(d, 'Cloud/Notes'));
-
-                await d.engine.deleteItem('Cloud', { trash: true });
-                await d.engine.replayRemoteOps();
-
-                // PINNED (#430): the folder goes to the Proton Drive trash as a whole, its documents with it
-                expect(d.calls.trashed).toEqual([['vol~Cloud']]);
-                expect(d.listed()).toEqual([]);
-            });
-
-            // rm -r through the drive unlinks what is in a folder, then removes it: the trashes and moves of its children are
-            // in the journal, not yet in Proton Drive, whose listing still has them. They don't keep the folder, and none
-            // of them is trashed with it: a child moved elsewhere is moved first, as the journal keeps the order.
-            test('children deleted or moved away through the drive, not yet in Proton Drive, do not keep the folder', async () => {
-                const d = setup();
-                d.add('Cloud/a.txt', 'a');
-                d.add('Cloud/b.txt', 'b');
-                d.add('Other');
-                await d.engine.reconcileNow();
-                d.down.add('trashNodes');
-                d.down.add('moveNodes');
-                await d.engine.deleteItem('Cloud/a.txt');
-                await d.engine.renameItem('Cloud/b.txt', 'Other/b.txt');
-                const w = watching(d);
-
-                expect(await rmdir(w)).toBeNull();
-
-                expect(w.listed()).toEqual(['vol~Cloud']);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([['vol~Cloud/a.txt'], ['vol~Cloud']]);
-                expect(d.calls.moved).toEqual([{ uid: 'vol~Cloud/b.txt', parentUid: 'vol~Other' }]);
-                expect(d.nodes.get('vol~Cloud/b.txt')?.parentUid).toBe('vol~Other');
-            });
-
-            // The listing is asked for outside the engine's turn, so the folder at that path can change meanwhile: the
-            // turn after it goes by the folder there then, and a listing of another node doesn't do for it
-            describe('a folder replaced at that path while the listing is on its way', () => {
-                // Empty folders Cloud and `next`, indexed; each listing renames the folder at Cloud away and the next of
-                // `next` to Cloud, through the drive
-                const replacingDuringListing = async (next: string[], then: (d: ReturnType<typeof setup>) => unknown = () => {}) => {
-                    const d = setup();
-                    for (const rel of ['Cloud', ...next]) {
-                        d.add(rel);
-                    }
-                    await d.engine.reconcileNow();
-                    then(d);
-                    const real = (d.sdk as any).iterateFolderChildren;
-                    let n = 0;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of real(parent)) listed.push(child);
-                        const to = next[n];
-                        if (to !== undefined) {
-                            await d.engine.renameItem('Cloud', `Old${n}`);
-                            await d.engine.renameItem(to, 'Cloud');
-                            n += 1;
-                        }
-                        yield* listed;
-                    };
-                    return watching(d);
-                };
-
-                test('the folder now there is listed in turn, and what it holds keeps it', async () => {
-                    const d = await replacingDuringListing(['Other'], (d) => addDoc(d, 'Other/Notes'));
-
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-
-                    expect(d.listed()).toEqual(['vol~Cloud', 'vol~Other']);
-                    expect(d.journalled().filter((op) => op.kind === 'trash')).toEqual([]);
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~Other/Notes')).toBe(true);
-                });
-
-                test('a folder that keeps changing is refused with EIO after two listings, and nothing is trashed', async () => {
-                    const d = await replacingDuringListing(['Next0', 'Next1']);
-
-                    expect(await rmdir(d)).toBe('EIO');
-
-                    expect(d.listed()).toEqual(['vol~Cloud', 'vol~Next0']);
-                    expect(d.journalled().filter((op) => op.kind === 'trash')).toEqual([]);
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            });
-
-            // The trash of a child deleted through the drive can reach Proton Drive while the listing is on its way, which
-            // then still has the child: it doesn't keep the folder either. Such a listing is out of date, so it isn't
-            // recorded: it would put the trashed child back in the remote index (#235).
-            describe('a trash that reaches Proton Drive while the listing is on its way', () => {
-                const settlingDuringListing = async (withDoc: boolean) => {
-                    const d = setup();
-                    d.add('Cloud/a.txt', 'a');
-                    await d.engine.reconcileNow();
-                    d.down.add('trashNodes');
-                    await d.engine.deleteItem('Cloud/a.txt');
-                    if (withDoc) {
-                        addDoc(d, 'Cloud/Notes');
-                    }
-                    const real = (d.sdk as any).iterateFolderChildren;
-                    let once = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of real(parent)) listed.push(child);
-                        if (once) {
-                            once = false;
-                            d.down.delete('trashNodes');
-                            await d.engine.replayRemoteOps(); // a.txt goes to the trash now, after the listing was taken
-                            expect(d.calls.trashed).toEqual([['vol~Cloud/a.txt']]);
-                        }
-                        yield* listed;
-                    };
-                    return d;
-                };
-
-                test('it does not keep the folder', async () => {
-                    const d = await settlingDuringListing(false);
-
-                    expect(await rmdir(d)).toBeNull();
-
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([['vol~Cloud/a.txt'], ['vol~Cloud']]);
-                });
-
-                test('a document there still keeps it, and the out-of-date listing is not recorded', async () => {
-                    const d = await settlingDuringListing(true);
-
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-
-                    expect(d.engine.remoteIndex.getByPath('Cloud/a.txt')).toBeNull();
-                    expect(d.engine.vfsChildren('Cloud').map((e) => e.name)).not.toContain('a.txt');
-                    expect(d.journal()).toEqual([]);
-                    // A listing that nothing overtook is recorded
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-                    expect(d.engine.docNodes.listChildren('vol~Cloud').map((r) => r.name)).toEqual(['Notes']);
-                    expect(d.engine.remoteIndex.getByPath('Cloud/a.txt')).toBeNull();
-                    expect(d.calls.trashed).toEqual([['vol~Cloud/a.txt']]);
-                });
-            });
-
-            // #466: a move of a child out of the folder that is given up on while the rmdir's listing is on its way
-            // leaves the child in the folder in Proton Drive, even while followCloudAfterGivingUp's getNode is still
-            // running or if that getNode fails. The folder must be kept (ENOTEMPTY) and nothing trashed.
-            describe('a move that is given up on while the listing is on its way (#466)', () => {
-                // Online-only Cloud/a.txt and Other; user moves Cloud/a.txt to Other/a.txt while moveNodes refuses it,
-                // leaving it at 2 failed attempts so the next replayRemoteOps gives up on the 3rd attempt.
-                const pendingMoveAboutToGiveUp = async () => {
-                    const d = setup();
-                    d.add('Cloud/a.txt', 'a');
-                    d.add('Other');
-                    await d.engine.reconcileNow();
-                    const realMoveNodes = (d.sdk as any).moveNodes;
-                    let refusals = 0;
-                    (d.sdk as any).moveNodes = async function* () {
-                        refusals += 1;
-                        yield { uid: 'vol~Cloud/a.txt', ok: false, error: new APIHTTPError('Unprocessable Entity', 422) };
-                    };
-                    await d.engine.renameItem('Cloud/a.txt', 'Other/a.txt');
-                    await (d.engine as any).replayRun; // let renameItem's replay settle (attempt 1)
-                    while ((d.journal()[0]?.attempts ?? 0) < 2) {
-                        await d.engine.replayRemoteOps();
-                    }
-                    expect(d.journal()).toMatchObject([{ kind: 'move', nodeUid: 'vol~Cloud/a.txt', toPath: 'Other/a.txt', attempts: 2 }]);
-                    expect(d.engine.remoteIndex.getByUid('vol~Cloud/a.txt')?.parentUid).toBe('vol~Other');
-                    return Object.assign(d, { refusals: () => refusals, restoreMoveNodes: () => ((d.sdk as any).moveNodes = realMoveNodes) });
-                };
-
-                test('given up on while followCloudAfterGivingUp is still awaiting getNode: ENOTEMPTY and nothing trashed', async () => {
-                    const d = await pendingMoveAboutToGiveUp();
-                    const realGetNode = d.sdk.getNode.bind(d.sdk);
-                    let releaseGetNode!: () => void;
-                    let getNodeStarted!: () => void;
-                    const getNodeInFlight = new Promise<void>((resolve) => {
-                        getNodeStarted = resolve;
-                    });
-                    const gate = new Promise<void>((resolve) => {
-                        releaseGetNode = resolve;
-                    });
-                    d.sdk.getNode = async (uid: string) => {
-                        if (d.refusals() >= 3 && uid === 'vol~Cloud/a.txt') {
-                            getNodeStarted();
-                            await gate;
-                        }
-                        return realGetNode(uid);
-                    };
-
-                    const realList = (d.sdk as any).iterateFolderChildren;
-                    let replayPromise: Promise<void> | null = null;
-                    let once = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of realList(parent)) listed.push(child);
-                        if (once) {
-                            once = false;
-                            // Triggers the 3rd attempt: journal.complete runs, then followCloudAfterGivingUp pauses on getNode
-                            replayPromise = d.engine.replayRemoteOps();
-                            await getNodeInFlight;
-                            expect(d.journal()).toEqual([]);
-                            expect(d.engine.remoteIndex.getByUid('vol~Cloud/a.txt')?.parentUid).toBe('vol~Other');
-                        }
-                        yield* listed;
-                    };
-
-                    try {
-                        expect(await rmdir(d)).toBe('ENOTEMPTY');
-                    } finally {
-                        releaseGetNode();
-                        await replayPromise;
-                    }
-
-                    expect(d.journal()).toEqual([]);
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~Cloud')).toBe(true);
-                    expect(d.nodes.get('vol~Cloud/a.txt')?.parentUid).toBe('vol~Cloud');
-                    expect(d.engine.remoteIndex.getByUid('vol~Cloud/a.txt')?.parentUid).toBe('vol~Cloud');
-                });
-
-                test('given up on and followCloudAfterGivingUp getNode fails: ENOTEMPTY and nothing trashed', async () => {
-                    const d = await pendingMoveAboutToGiveUp();
-                    const realGetNode = d.sdk.getNode.bind(d.sdk);
-                    d.sdk.getNode = async (uid: string) => {
-                        if (d.refusals() >= 3 && uid === 'vol~Cloud/a.txt') {
-                            throw new Error('network down');
-                        }
-                        return realGetNode(uid);
-                    };
-
-                    const realList = (d.sdk as any).iterateFolderChildren;
-                    let once = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of realList(parent)) listed.push(child);
-                        if (once) {
-                            once = false;
-                            // Give up on the move; getNode fails inside followCloudAfterGivingUp, leaving index at Other
-                            await d.engine.replayRemoteOps();
-                            expect(d.journal()).toEqual([]);
-                            expect(d.engine.remoteIndex.getByUid('vol~Cloud/a.txt')?.parentUid).toBe('vol~Other');
-                        }
-                        yield* listed;
-                    };
-
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-
-                    expect(d.journal()).toEqual([]);
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~Cloud')).toBe(true);
-                    expect(d.nodes.get('vol~Cloud/a.txt')?.parentUid).toBe('vol~Cloud');
-                });
-
-                test('after a give-up whose getNode failed, once a crawl catches up and the child is moved out, rmdir succeeds', async () => {
-                    const d = await pendingMoveAboutToGiveUp();
-                    const realGetNode = d.sdk.getNode.bind(d.sdk);
-                    let failChildGetNode = true;
-                    d.sdk.getNode = async (uid: string) => {
-                        if (failChildGetNode && d.refusals() >= 3 && uid === 'vol~Cloud/a.txt') {
-                            throw new Error('network down');
-                        }
-                        return realGetNode(uid);
-                    };
-
-                    const realList = (d.sdk as any).iterateFolderChildren;
-                    let once = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of realList(parent)) listed.push(child);
-                        if (once) {
-                            once = false;
-                            await d.engine.replayRemoteOps();
-                        }
-                        yield* listed;
-                    };
-
-                    expect(await rmdir(d)).toBe('ENOTEMPTY');
-                    expect(d.calls.trashed).toEqual([]);
-
-                    // Network recovers: crawl puts a.txt back in Cloud, then a real move succeeds during rmdir's listing
-                    failChildGetNode = false;
-                    (d.sdk as any).iterateFolderChildren = realList;
-                    await d.engine.reconcileNow();
-                    expect(d.engine.remoteIndex.getByUid('vol~Cloud/a.txt')?.parentUid).toBe('vol~Cloud');
-
-                    d.restoreMoveNodes();
-                    d.down.add('moveNodes');
-                    await d.engine.renameItem('Cloud/a.txt', 'Other/a.txt');
-                    let replayOnce = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of realList(parent)) listed.push(child);
-                        if (replayOnce) {
-                            replayOnce = false;
-                            d.down.delete('moveNodes');
-                            await d.engine.replayRemoteOps();
-                        }
-                        yield* listed;
-                    };
-
-                    expect(await rmdir(d)).toBeNull();
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([['vol~Cloud']]);
-                    expect(d.nodes.get('vol~Cloud/a.txt')?.parentUid).toBe('vol~Other');
-                });
-
-                test('control: a move that succeeds while the listing is on its way does not keep the folder', async () => {
-                    const d = setup();
-                    d.add('Cloud/a.txt', 'a');
-                    d.add('Other');
-                    await d.engine.reconcileNow();
-                    d.down.add('moveNodes');
-                    await d.engine.renameItem('Cloud/a.txt', 'Other/a.txt');
-                    const realList = (d.sdk as any).iterateFolderChildren;
-                    let once = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of realList(parent)) listed.push(child);
-                        if (once) {
-                            once = false;
-                            d.down.delete('moveNodes');
-                            await d.engine.replayRemoteOps();
-                            expect(d.calls.moved).toEqual([{ uid: 'vol~Cloud/a.txt', parentUid: 'vol~Other' }]);
-                        }
-                        yield* listed;
-                    };
-
-                    expect(await rmdir(d)).toBeNull();
-
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([['vol~Cloud']]);
-                    expect(d.nodes.get('vol~Cloud/a.txt')?.parentUid).toBe('vol~Other');
-                });
-            });
-        });
-
-        // #454: a delete through the drive trashes the node a record (or an edit baseline) names only where the remote
-        // index still has that node at the deleted path. Another device may have moved it away since (renamed it, moved
-        // it, or renamed the folder it is in), and the index heard of it (a listing, an event) before this computer's copy
-        // followed: the drive then shows only the local copy at the old path, and only that goes, with its records. The
-        // node stays where it is now, indexed, with whatever the other device put in it.
-        describe('a recorded node another device has moved away since (#454)', () => {
-            // Everything journalled from here on, whether or not a replay has sent it since (deleteItem starts one)
-            const journalling = (d: ReturnType<typeof setup>) => {
-                const enqueue = spyOn((d.engine as any).journal as RemoteOpsJournal, 'enqueue');
-                return Object.assign(d, { journalled: () => enqueue.mock.calls.map(([op]) => op) });
-            };
-            // A cloud node put in the index as a listing of the folder it is in would put it, with everything under it
-            const indexed = (d: ReturnType<typeof setup>, uid: string) => {
-                const node = d.nodes.get(uid)!;
-                const parent = d.engine.remoteIndex.getByUid(node.parentUid!)!;
-                d.engine.remoteIndex.upsert(entryFromNode(node, parent.relPath)!);
-            };
-            // Another device renames or moves a node (its uid stays), and the index hears of it
-            const movedByAnotherDevice = (d: ReturnType<typeof setup>, uid: string, change: { name?: string; parentUid?: string }) => {
-                const node = d.nodes.get(uid)!;
-                d.nodes.set(uid, {
-                    ...node,
-                    ...(change.name === undefined ? {} : { name: { ok: true as const, value: change.name } }),
-                    ...(change.parentUid === undefined ? {} : { parentUid: change.parentUid }),
-                });
-                indexed(d, uid);
-            };
-            // The journal replayed and a sync pass run after the delete: nothing trashed in Proton Drive but `trashed`,
-            // nothing uploaded, nothing downloaded but what is pinned at the moved node's new place (`downloadsAt`, as
-            // its pin follows it), nothing back at the deleted path, and every record with its file
-            const afterReplayAndSync = async (
-                d: ReturnType<typeof setup>,
-                deleted: string,
-                expected: { trashed: string[][]; downloadsAt?: string },
-            ) => {
-                const downloadsBefore = d.calls.downloads.length;
-                await d.engine.replayRemoteOps();
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual(expected.trashed);
-                expect(d.calls.uploads).toEqual([]);
-                const at = expected.downloadsAt;
-                const elsewhere = (p: string) => at === undefined || (p !== at && !p.startsWith(`${at}/`));
-                expect(d.calls.downloads.slice(downloadsBefore).filter(elsewhere)).toEqual([]);
-                expect(await d.files.exists(deleted)).toBe(false);
-                expect(d.files.recordCount(deleted)).toBe(0);
-                expect(d.journal()).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            };
-
-            test('Move to Trash of a folder whose node was renamed, with a file added to it: only the local folder goes', async () => {
-                const d = setup();
-                d.add('X/a.txt', 'a');
-                await pinnedAndSynced(d, d.add('X').uid);
-                expect(stateDb.getItemByPath('X')?.nodeUid).toBe('vol~X');
-                expect(stateDb.getItemByPath('X/a.txt')?.nodeUid).toBe('vol~X/a.txt');
-                movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                indexed(d, d.add('Z/new.txt', 'theirs').uid);
-                expect(d.engine.remoteIndex.getByUid('vol~X')?.relPath).toBe('Z');
-                expect(d.engine.remoteIndex.getByPath('X')).toBeNull();
-                const w = journalling(d);
-
-                await d.engine.deleteItem('X', { trash: true });
-
-                expect(w.journalled()).toEqual([]);
-                expect(await d.files.exists('X')).toBe(false);
-                expect(d.files.recordCount('X')).toBe(0);
-                expect(d.handedToTrash).toEqual([]); // unchanged synced copies: they just go
-                expect(d.engine.remoteIndex.getByUid('vol~X')?.relPath).toBe('Z');
-                expect(d.engine.remoteIndex.getByPath('Z/a.txt')?.uid).toBe('vol~X/a.txt');
-                expect(d.engine.remoteIndex.getByPath('Z/new.txt')).not.toBeNull();
-                await afterReplayAndSync(d, 'X', { trashed: [], downloadsAt: 'Z' });
-                expect(d.nodes.get('vol~Z/new.txt')?.content).toBe('theirs');
-                expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                expect(d.engine.remoteIndex.getByPath('Z/new.txt')).not.toBeNull();
-                expect(d.engine.vfsChildren('').map((e) => e.name)).toEqual(['Z']);
-            });
-
-            // A folder made here to hold a file opened through the drive has no record until the next pass: what is
-            // recorded in it is what a delete of it trashes, each checked the same way
-            test('Move to Trash of a folder with no record yet, whose opened file was moved away with its folder: only the local folder goes', async () => {
-                const d = setup();
-                d.add('X/a.txt', 'a');
-                await d.engine.reconcileNow();
-                await d.engine.hydrate('X/a.txt');
-                expect(stateDb.getItemByPath('X')).toBeNull();
-                expect(lstatSync(d.local('X')).isDirectory()).toBe(true);
-                expect(stateDb.getItemByPath('X/a.txt')?.nodeUid).toBe('vol~X/a.txt');
-                movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                indexed(d, d.add('Z/new.txt', 'theirs').uid);
-                const w = journalling(d);
-
-                await d.engine.deleteItem('X', { trash: true });
-
-                expect(w.journalled()).toEqual([]);
-                expect(await d.files.exists('X')).toBe(false);
-                expect(d.files.recordCount('X')).toBe(0);
-                expect(d.engine.remoteIndex.getByPath('Z/a.txt')?.uid).toBe('vol~X/a.txt');
-                await afterReplayAndSync(d, 'X', { trashed: [], downloadsAt: 'Z' });
-                expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                expect(d.nodes.get('vol~Z/new.txt')?.content).toBe('theirs');
-            });
-
-            for (const [how, move, at] of [
-                ['renamed', (d: ReturnType<typeof setup>) => movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'b.txt' }), 'Docs/b.txt'],
-                [
-                    'moved to another folder',
-                    (d: ReturnType<typeof setup>) => movedByAnotherDevice(d, 'vol~Docs/a.txt', { parentUid: 'vol~Other' }),
-                    'Other/a.txt',
-                ],
-                ['in a folder that was renamed', (d: ReturnType<typeof setup>) => movedByAnotherDevice(d, 'vol~Docs', { name: 'Papers' }), 'Papers/a.txt'],
-            ] as const) {
-                test(`an unlink of a file whose node was ${how}: only the local file goes`, async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    d.add('Other');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    expect(stateDb.getItemByPath('Docs/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                    move(d);
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe(at);
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/a.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe(at);
-                    await afterReplayAndSync(d, 'Docs/a.txt', { trashed: [], downloadsAt: at });
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe(at);
-                });
-            }
-
-            test('an rmdir of an empty folder whose node was renamed, with a file added to it: only the local folder goes', async () => {
-                const d = setup();
-                d.add('Docs/E');
-                await pinnedAndSynced(d, d.add('Docs').uid);
-                expect(stateDb.getItemByPath('Docs/E')?.nodeUid).toBe('vol~Docs/E');
-                expect(lstatSync(d.local('Docs/E')).isDirectory()).toBe(true);
-                movedByAnotherDevice(d, 'vol~Docs/E', { name: 'E2' });
-                indexed(d, d.add('Docs/E2/new.txt', 'theirs').uid);
-                const w = journalling(d);
-
-                await d.engine.deleteItem('Docs/E', { onlyIfEmpty: true });
-
-                expect(w.journalled()).toEqual([]);
-                expect(await d.files.exists('Docs/E')).toBe(false);
-                expect(stateDb.getItemByPath('Docs/E')).toBeNull();
-                expect(d.engine.remoteIndex.getByUid('vol~Docs/E')?.relPath).toBe('Docs/E2');
-                expect(d.engine.remoteIndex.getByPath('Docs/E2/new.txt')).not.toBeNull();
-                await afterReplayAndSync(d, 'Docs/E', { trashed: [], downloadsAt: 'Docs/E2' });
-                expect(d.nodes.get('vol~Docs/E2/new.txt')?.content).toBe('theirs');
-            });
-
-            test('an unlink of a file being edited through the drive whose baseline node was renamed: only the local file goes', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await d.engine.truncateItem('Docs/doc.txt');
-                await writeFile(d.local('Docs/doc.txt'), 'mine');
-                expect(stateDb.getItemByPath('Docs/doc.txt')).toBeNull();
-                expect(stateDb.getEditBaseline('Docs/doc.txt')?.nodeUid).toBe('vol~Docs/doc.txt');
-                movedByAnotherDevice(d, 'vol~Docs/doc.txt', { name: 'theirs.txt' });
-                const w = journalling(d);
-
-                await d.engine.deleteItem('Docs/doc.txt');
-
-                expect(w.journalled()).toEqual([]);
-                expect(await d.files.exists('Docs/doc.txt')).toBe(false);
-                expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
-                expect(d.engine.remoteIndex.getByUid('vol~Docs/doc.txt')?.relPath).toBe('Docs/theirs.txt');
-                await afterReplayAndSync(d, 'Docs/doc.txt', { trashed: [] });
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-            });
-
-            test('Move to Trash of a folder that stayed, one of whose files was moved out of it: the folder goes, the moved file stays', async () => {
-                const d = setup();
-                d.add('X/a.txt', 'a');
-                d.add('X/b.txt', 'b');
-                d.add('Other');
-                await pinnedAndSynced(d, d.add('X').uid);
-                movedByAnotherDevice(d, 'vol~X/a.txt', { parentUid: 'vol~Other' });
-                expect(d.engine.remoteIndex.getByUid('vol~X/a.txt')?.relPath).toBe('Other/a.txt');
-                const w = journalling(d);
-
-                await d.engine.deleteItem('X', { trash: true });
-
-                expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X', path: 'X' }]);
-                expect(await d.files.exists('X')).toBe(false);
-                expect(d.files.recordCount('X')).toBe(0);
-                expect(d.engine.remoteIndex.getByPath('X')).toBeNull();
-                expect(d.engine.remoteIndex.getByPath('Other/a.txt')?.uid).toBe('vol~X/a.txt');
-                await afterReplayAndSync(d, 'X', { trashed: [['vol~X']] });
-                expect(d.nodes.has('vol~X')).toBe(false);
-                expect(d.nodes.has('vol~X/b.txt')).toBe(false);
-                expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                expect(d.engine.remoteIndex.getByPath('Other/a.txt')?.uid).toBe('vol~X/a.txt');
-            });
-
-            // Controls: a node still where the index has it at the deleted path is trashed, as before
-            describe('still at the deleted path', () => {
-                test('Move to Trash of a folder trashes its node, with what another device added to it', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    indexed(d, d.add('X/new.txt', 'theirs').uid);
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X', path: 'X' }]);
-                    expect(d.engine.remoteIndex.getByPath('X')).toBeNull();
-                    await afterReplayAndSync(d, 'X', { trashed: [['vol~X']] });
-                    expect(d.nodes.has('vol~X')).toBe(false);
-                });
-
-                test('an unlink of a file trashes its node', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/a.txt');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt', path: 'Docs/a.txt' }]);
-                    await afterReplayAndSync(d, 'Docs/a.txt', { trashed: [['vol~Docs/a.txt']] });
-                });
-
-                // This computer's own rename, not in Proton Drive yet, is where the index shows the node (see
-                // applyPendingOpsToIndex): a delete at its new name is of that node
-                test('an unlink of a file renamed through the drive, before the rename reached Proton Drive, trashes its node', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/b.txt');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/b.txt');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt', path: 'Docs/b.txt' }]);
-                    d.down.clear();
-                    await afterReplayAndSync(d, 'Docs/b.txt', { trashed: [['vol~Docs/a.txt']] });
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                });
-            });
-
-            // This computer's own rename, not in Proton Drive yet, onto a name another device has taken meanwhile: the
-            // index keeps the node where the cloud has it (see applyPendingOpsToIndex), but it belongs where this computer
-            // put it, which is where the replay takes it. A delete there is of that node, trashed as before: left alone,
-            // it would come back under a conflict name, undoing the delete
-            describe("where this computer's own pending rename puts it", () => {
-                // The journal replayed, with the rename through, and a sync pass run: only the node trashed, nothing
-                // uploaded, and nothing of it back, here or in Proton Drive
-                const afterReplay = async (d: ReturnType<typeof setup>) => {
-                    d.down.clear();
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(false);
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(d.journal()).toEqual([]);
-                    expect(stateDb.getAllItems().filter((item) => item.nodeUid === 'vol~Docs/a.txt')).toEqual([]);
-                    await d.expectEveryRecordHasItsFile();
-                };
-
-                test('an unlink of a file renamed through the drive onto a name another device took meanwhile trashes its node', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                    d.add('Docs/b.txt', 'theirs');
-                    await d.engine.reconcileNow(); // a listing of Docs, with the rename still not through
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/a.txt');
-                    expect(stateDb.getItemByPath('Docs/b.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/b.txt');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt' }]);
-                    await afterReplay(d);
-                    expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('theirs');
-                    expect(d.named('vol~Docs', 'b.txt').map((n) => n.uid)).toEqual(['vol~Docs/b.txt']);
-                    expect([...d.nodes.values()].filter((n) => n.parentUid === 'vol~Docs').map((n) => d.nameOf(n))).toEqual(['b.txt']);
-                    expect(await readdir(d.local('Docs'))).toEqual(['b.txt']);
-                    expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('theirs'); // theirs comes down as Docs is pinned
-                });
-
-                test('an unlink of a file in a folder renamed through the drive onto a name another device took meanwhile trashes its node', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs', 'Papers');
-                    d.add('Papers');
-                    await d.engine.reconcileNow(); // a listing of the drive's root, with the rename still not through
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs')?.relPath).toBe('Docs');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/a.txt');
-                    expect(stateDb.getItemByPath('Papers/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Papers/a.txt');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt' }]);
-                    await afterReplay(d);
-                    const docs = d.nameOf(d.nodes.get('vol~Docs')!);
-                    expect(docs).toMatch(/^Papers \(conflict .+\)$/);
-                    expect([...d.nodes.values()].filter((n) => n.parentUid === 'vol~Docs')).toEqual([]);
-                    expect(await d.files.exists(`${docs}/a.txt`)).toBe(false);
-                    expect(await d.files.exists('Papers/a.txt')).toBe(false);
-                });
-
-                // Only where it puts the node: one another device renamed in a folder this computer renamed has moved away
-                // all the same
-                test('an unlink of a file another device renamed, in a folder renamed through the drive: only the local file goes', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs', 'Papers');
-                    movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'c.txt' });
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Papers/c.txt');
-                    expect(stateDb.getItemByPath('Papers/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Papers/a.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    d.down.clear();
-                    await afterReplayAndSync(d, 'Papers/a.txt', { trashed: [], downloadsAt: 'Papers/c.txt' });
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Papers/c.txt');
-                });
-
-                // The same with the folder's rename stuck, as another device took its name: the index keeps the folder,
-                // and the renamed file in it, where the cloud has them, and the file goes with the folder to c.txt there
-                test('an unlink of a file another device renamed, in a folder renamed through the drive onto a name another device took: only the local file goes', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs', 'Papers');
-                    d.add('Papers');
-                    await d.engine.reconcileNow(); // a listing of the drive's root, with the rename still not through
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs')?.relPath).toBe('Docs');
-                    movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'c.txt' });
-                    const moved = d.engine.remoteIndex.getByUid('vol~Docs/a.txt')!;
-                    expect(moved.relPath).toBe('Docs/c.txt');
-                    expect((d.engine as any).pendingPlaceOf(moved)).toBe('Papers/c.txt');
-                    expect(stateDb.getItemByPath('Papers/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Papers/a.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Papers/a.txt')).toBe(false);
-                    expect(stateDb.getItemByPath('Papers/a.txt')).toBeNull();
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/c.txt');
-                    d.down.clear();
-                    const downloadsBefore = d.calls.downloads.length;
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    const docs = d.nameOf(d.nodes.get('vol~Docs')!);
-                    expect(docs).toMatch(/^Papers \(conflict .+\)$/);
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(d.calls.downloads.slice(downloadsBefore).filter((p) => !p.startsWith(`${docs}/`))).toEqual([]);
-                    expect(d.journal()).toEqual([]);
-                    expect(d.nodes.get('vol~Docs/a.txt')).toMatchObject({ parentUid: 'vol~Docs', content: 'a' });
-                    expect(d.nameOf(d.nodes.get('vol~Docs/a.txt')!)).toBe('c.txt');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe(`${docs}/c.txt`);
-                    expect(await d.files.exists('Papers/a.txt')).toBe(false);
-                    expect(await d.files.exists(`${docs}/a.txt`)).toBe(false);
-                    await d.expectEveryRecordHasItsFile();
-                });
-            });
-
-            // A node the index has no entry for is either gone from Proton Drive or not indexed yet: the delete journals
-            // its trash as before (here another device deleted it, the index heard, and the local copy hadn't gone yet),
-            // and the replay sees it is already gone (#179, #460) and finds nothing more to do
-            test('Move to Trash of a folder whose node the index has no entry for journals its trash, as before', async () => {
-                const d = setup();
-                d.add('X/a.txt', 'a');
-                await pinnedAndSynced(d, d.add('X').uid);
-                d.nodes.delete('vol~X/a.txt');
-                d.nodes.delete('vol~X');
-                d.engine.remoteIndex.removeSubtree('vol~X');
-                const w = journalling(d);
-
-                await d.engine.deleteItem('X', { trash: true });
-
-                expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X', path: 'X' }]);
-                expect(await d.files.exists('X')).toBe(false);
-                await afterReplayAndSync(d, 'X', { trashed: [] });
-                expect(d.engine.vfsChildren('')).toEqual([]);
-            });
-
-            // #460: even when the remote index has briefly lost a moved node (between listing its old folder and
-            // listing its new one) or has not heard of the move at all, replayTrash checks the node's live path in
-            // Proton Drive before trashing it and skips the trash if it moved.
-            describe('replay checks the cloud path before trashing (#460)', () => {
-                const moveInCloudOnly = (d: ReturnType<typeof setup>, uid: string, change: { name?: string; parentUid?: string }) => {
-                    const node = d.nodes.get(uid)!;
-                    d.nodes.set(uid, {
-                        ...node,
-                        ...(change.name === undefined ? {} : { name: { ok: true as const, value: change.name } }),
-                        ...(change.parentUid === undefined ? {} : { parentUid: change.parentUid }),
-                    });
-                };
-
-                test('a folder moved into another folder while briefly absent from the index is not trashed at replay', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    d.add('Q');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    moveInCloudOnly(d, 'vol~X', { parentUid: 'vol~Q' });
-                    // Listing of root dropped vol~X before Q was listed
-                    d.engine.remoteIndex.removeSubtree('vol~X');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X', path: 'X' }]);
-                    await afterReplayAndSync(d, 'X', { trashed: [], downloadsAt: 'Q/X' });
-                    expect(d.nodes.has('vol~X')).toBe(true);
-                    expect(d.nodes.get('vol~X')?.parentUid).toBe('vol~Q');
-                    expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByPath('Q/X')?.uid).toBe('vol~X');
-                    expect(d.engine.remoteIndex.getByPath('Q/X/a.txt')?.uid).toBe('vol~X/a.txt');
-                });
-
-                test('a folder renamed in Proton Drive when the index has not heard at all is not trashed at replay', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    moveInCloudOnly(d, 'vol~X', { name: 'Z' });
-                    d.add('Z/new.txt', 'theirs');
-                    // Index still believes vol~X is at X
-                    expect(d.engine.remoteIndex.getByPath('X')?.uid).toBe('vol~X');
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    await afterReplayAndSync(d, 'X', { trashed: [], downloadsAt: 'Z' });
-                    expect(d.nodes.has('vol~X')).toBe(true);
-                    expect(d.nameOf(d.nodes.get('vol~X')!)).toBe('Z');
-                    expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                    expect(d.nodes.get('vol~Z/new.txt')?.content).toBe('theirs');
-                    expect(d.engine.remoteIndex.getByPath('Z')?.uid).toBe('vol~X');
-                    expect(d.engine.remoteIndex.getByPath('Z/a.txt')?.uid).toBe('vol~X/a.txt');
-                    expect(d.engine.remoteIndex.getByPath('Z/new.txt')).not.toBeNull();
-                });
-
-                test('a file whose parent folder was renamed in Proton Drive without the index hearing is not trashed at replay', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    moveInCloudOnly(d, 'vol~Docs', { name: 'Papers' });
-                    expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~Docs/a.txt');
-
-                    await d.engine.deleteItem('Docs/a.txt');
-
-                    await afterReplayAndSync(d, 'Docs/a.txt', { trashed: [], downloadsAt: 'Papers' });
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByPath('Papers/a.txt')?.uid).toBe('vol~Docs/a.txt');
-                });
-
-                test('control: a node absent from the index that is still at the deleted path in Proton Drive is trashed', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    d.engine.remoteIndex.removeSubtree('vol~X');
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    await afterReplayAndSync(d, 'X', { trashed: [['vol~X']] });
-                    expect(d.nodes.has('vol~X')).toBe(false);
-                });
-
-                test('control: a node absent from the index that really is gone completes cleanly (#179)', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    d.nodes.delete('vol~X/a.txt');
-                    d.nodes.delete('vol~X');
-                    d.engine.remoteIndex.removeSubtree('vol~X');
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    await afterReplayAndSync(d, 'X', { trashed: [] });
-                    expect(activity()).toContain('Already in Proton Drive Trash');
-                });
-
-                test('a network error while checking the node keeps the trash pending and retries later', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('getNode');
-
-                    await d.engine.deleteItem('Docs/a.txt');
-                    await d.engine.replayRemoteOps();
-
-                    expect(d.journal()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt', path: 'Docs/a.txt' }]);
-                    expect(d.calls.trashed).toEqual([]);
-                    d.down.delete('getNode');
-                    await afterReplayAndSync(d, 'Docs/a.txt', { trashed: [['vol~Docs/a.txt']] });
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(false);
-                });
-
-                test('a file deleted inside a folder renamed twice while offline is still trashed at replay', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs', 'Papers');
-                    await d.engine.deleteItem('Papers/a.txt');
-                    await d.engine.renameItem('Papers', 'Notes');
-                    d.down.clear();
-
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(false);
-                    expect(d.nameOf(d.nodes.get('vol~Docs')!)).toBe('Notes');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('a file deleted under an inner folder rename whose outer folder rename was superseded is still trashed', async () => {
-                    const d = setup();
-                    d.add('Docs/Sub/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs', 'Papers');
-                    await d.engine.renameItem('Papers/Sub', 'Papers/Sub2');
-                    await d.engine.deleteItem('Papers/Sub2/a.txt');
-                    await d.engine.renameItem('Papers', 'Notes');
-                    d.down.clear();
-
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.calls.trashed).toEqual([['vol~Docs/Sub/a.txt']]);
-                    expect(d.nodes.has('vol~Docs/Sub/a.txt')).toBe(false);
-                    expect(d.nameOf(d.nodes.get('vol~Docs')!)).toBe('Notes');
-                    expect(d.nameOf(d.nodes.get('vol~Docs/Sub')!)).toBe('Sub2');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('a file deleted after inner then outer folder renames, where the outer folder gets a conflict name, is still trashed', async () => {
-                    const d = setup();
-                    d.add('A/B/c.txt', 'c');
-                    await pinnedAndSynced(d, d.add('A').uid);
-                    d.add('A2'); // taken in Proton Drive -> vol~A gets a conflict name
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('A/B', 'A/B2');
-                    await d.engine.renameItem('A', 'A2');
-                    await d.engine.deleteItem('A2/B2/c.txt');
-                    d.down.clear();
-
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.calls.trashed).toEqual([['vol~A/B/c.txt']]);
-                    expect(d.nodes.has('vol~A/B/c.txt')).toBe(false);
-                    expect(d.nameOf(d.nodes.get('vol~A')!)).toMatch(/^A2 \(conflict .+\)$/);
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('an unindexed file deleted inside a folder with a pending rename is still trashed when that rename gets a conflict name', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    d.add('Papers'); // forces conflict name for vol~Docs
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Docs', 'Papers');
-                    d.engine.remoteIndex.removeSubtree('vol~Docs/a.txt');
-                    await d.engine.deleteItem('Papers/a.txt');
-                    d.down.clear();
-
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(false);
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('rmdir keeps a folder absent from the index when a child trash is skipped during its listing because the child was renamed in place', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    moveInCloudOnly(d, 'vol~Docs/a.txt', { name: 'b.txt' });
-                    d.engine.remoteIndex.removeSubtree('vol~Docs');
-                    d.down.add('getNode');
-                    await d.engine.deleteItem('Docs/a.txt');
-                    expect(d.journal()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt', path: 'Docs/a.txt' }]);
-
-                    const realList = (d.sdk as any).iterateFolderChildren;
-                    let once = true;
-                    (d.sdk as any).iterateFolderChildren = async function* (parent: unknown) {
-                        const listed: unknown[] = [];
-                        for await (const child of realList(parent)) listed.push(child);
-                        if (once) {
-                            once = false;
-                            await d.engine.replayRemoteOps();
-                            expect(d.journal()).toEqual([]);
-                            expect(d.calls.trashed).toEqual([]);
-                        }
-                        yield* listed;
-                    };
-                    d.down.delete('getNode');
-
-                    const code = await d.engine.deleteItem('Docs', { onlyIfEmpty: true }).then(
-                        () => null,
-                        (e: unknown) => (e instanceof DriveOpError ? e.code : e),
-                    );
-                    expect(code).toBe('ENOTEMPTY');
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~Docs')).toBe(true);
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(true);
-                });
-            });
-
-            // #461: a rename through the drive (replacing or plain) journals nothing for the source's recorded or
-            // baselined node when the index has that node somewhere other than the source path: no trash and no rename.
-            // Only the local item moves, as a new item, and the cloud node stays where it is now, indexed.
-            describe('a rename whose source node another device has moved away (#461)', () => {
-                test('a replacing rename does not trash the source node moved away by another device', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    d.add('Docs/b.txt', 'b');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'c.txt' });
-                    d.nodes.set('vol~Docs/a.txt', { ...d.nodes.get('vol~Docs/a.txt')!, content: 'theirs' });
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-                    expect(stateDb.getItemByPath('Docs/b.txt')?.nodeUid).toBe('vol~Docs/b.txt');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/c.txt');
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('theirs');
-                    expect(d.nameOf(d.nodes.get('vol~Docs/a.txt')!)).toBe('c.txt');
-                    expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/c.txt');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('a plain rename moves only the local file as a new item and leaves the moved node where it is', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'c.txt' });
-                    d.nodes.set('vol~Docs/a.txt', { ...d.nodes.get('vol~Docs/a.txt')!, content: 'theirs' });
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/d.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    expect(await readFile(d.local('Docs/d.txt'), 'utf8')).toBe('a');
-                    expect(stateDb.getItemByPath('Docs/d.txt')).toBeNull();
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/a.txt')?.relPath).toBe('Docs/c.txt');
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('theirs');
-                    expect(d.nameOf(d.nodes.get('vol~Docs/a.txt')!)).toBe('c.txt');
-                    expect(d.calls.uploads).toContain('Docs/d.txt');
-                    const uploaded = d.named('vol~Docs', 'd.txt');
-                    expect(uploaded).toHaveLength(1);
-                    expect(uploaded[0]!.uid).not.toBe('vol~Docs/a.txt');
-                    expect(uploaded[0]!.content).toBe('a');
-                    expect(stateDb.getItemByPath('Docs/d.txt')?.nodeUid).toBe(uploaded[0]!.uid);
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('a plain rename of a file with an edit baseline whose node moved away drops the baseline and uploads as new', async () => {
-                    const d = setup();
-                    d.add('Docs/doc.txt', 'old');
-                    await d.engine.reconcileNow();
-                    await d.engine.truncateItem('Docs/doc.txt');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    expect(stateDb.getEditBaseline('Docs/doc.txt')?.nodeUid).toBe('vol~Docs/doc.txt');
-                    movedByAnotherDevice(d, 'vol~Docs/doc.txt', { name: 'theirs.txt' });
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('Docs/doc.txt', 'Docs/mine.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
-                    expect(stateDb.getEditBaseline('Docs/mine.txt')).toBeNull();
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                    expect(d.nameOf(d.nodes.get('vol~Docs/doc.txt')!)).toBe('theirs.txt');
-                    expect(d.named('vol~Docs', 'mine.txt').map((n) => n.content)).toEqual(['mine']);
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('a plain rename of a folder whose node moved away moves only the local folder as new', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                    indexed(d, d.add('Z/new.txt', 'theirs').uid);
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('X', 'Y');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(await readFile(d.local('Y/a.txt'), 'utf8')).toBe('a');
-                    expect(d.files.recordCount('Y')).toBe(0);
-                    expect(d.engine.remoteIndex.getByUid('vol~X')?.relPath).toBe('Z');
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(d.nameOf(d.nodes.get('vol~X')!)).toBe('Z');
-                    expect(d.nodes.get('vol~Z/new.txt')?.content).toBe('theirs');
-                    expect(d.named(d.root.uid, 'Y')).toHaveLength(1);
-                    expect(d.named(d.root.uid, 'Y')[0]!.uid).not.toBe('vol~X');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('a plain rename of an unrecorded local folder holding a hydrated file whose node moved away does not move the node', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await d.engine.reconcileNow();
-                    await d.engine.hydrate('X/a.txt');
-                    expect(stateDb.getItemByPath('X')).toBeNull();
-                    expect(stateDb.getItemByPath('X/a.txt')?.nodeUid).toBe('vol~X/a.txt');
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('X', 'Y');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(stateDb.getItemByPath('Y/a.txt')).toBeNull();
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.calls.moved).toEqual([]);
-                    expect(d.calls.renamed).toEqual([]);
-                    expect(d.nodes.get('vol~X/a.txt')?.parentUid).toBe('vol~X');
-                    expect(d.nameOf(d.nodes.get('vol~X')!)).toBe('Z');
-                    const yFolder = d.named(d.root.uid, 'Y');
-                    expect(yFolder).toHaveLength(1);
-                    expect(yFolder[0]!.uid).not.toBe('vol~X');
-                    expect(d.named(yFolder[0]!.uid, 'a.txt').map((n) => n.content)).toEqual(['a']);
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('renaming a folder holding a moved-away cut-short child clears its hold nodeUid', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    const st = lstatSync(d.local('X/a.txt'));
-                    stateDb.holdCutShort({
-                        relPath: 'X/a.txt',
-                        nodeUid: 'vol~X/a.txt',
-                        size: st.size,
-                        mtimeMs: st.mtimeMs,
-                        detectedAt: Date.now(),
-                    });
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-
-                    await d.engine.renameItem('X', 'Y');
-
-                    expect(stateDb.getCutShort('X/a.txt')).toBeNull();
-                    expect(stateDb.getCutShort('Y/a.txt')).toMatchObject({ relPath: 'Y/a.txt', nodeUid: null });
-                    await expect(d.engine.putBackCutShort(['Y/a.txt'])).rejects.toMatchObject({ code: 'EINVAL' });
-                });
-
-                test('renaming an in-place folder drops stale record, baseline and cut-short nodeUid for a moved-away child', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    d.add('X/b.txt', 'b');
-                    d.add('X/c.txt', 'c');
-                    d.add('Other');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    // Put a cut-short hold on a.txt and an edit baseline on c.txt
-                    const st = lstatSync(d.local('X/a.txt'));
-                    stateDb.holdCutShort({
-                        relPath: 'X/a.txt',
-                        nodeUid: 'vol~X/a.txt',
-                        size: st.size,
-                        mtimeMs: st.mtimeMs,
-                        detectedAt: Date.now(),
-                    });
-                    stateDb.removeItemByPath('X/c.txt');
-                    stateDb.recordEditBaseline({
-                        relPath: 'X/c.txt',
-                        nodeUid: 'vol~X/c.txt',
-                        parentUid: 'vol~X',
-                        sha1: null,
-                        mtimeMs: 0,
-                        size: 1,
-                    });
-                    movedByAnotherDevice(d, 'vol~X/a.txt', { parentUid: 'vol~Other' });
-                    movedByAnotherDevice(d, 'vol~X/c.txt', { parentUid: 'vol~Other' });
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('X', 'Y');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~X', toPath: 'Y' }]);
-                    expect(stateDb.getItemByPath('Y/a.txt')).toBeNull();
-                    expect(stateDb.getItemByPath('Y/b.txt')?.nodeUid).toBe('vol~X/b.txt');
-                    expect(stateDb.getEditBaseline('Y/c.txt')).toBeNull();
-                    expect(stateDb.getCutShort('Y/a.txt')).toMatchObject({ relPath: 'Y/a.txt', nodeUid: null });
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get('vol~X/a.txt')?.parentUid).toBe('vol~Other');
-                    expect(d.nodes.get('vol~X/c.txt')?.parentUid).toBe('vol~Other');
-                    expect(d.nameOf(d.nodes.get('vol~X')!)).toBe('Y');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('renaming a stuck-renamed folder keeps its in-place children cut-short nodeUid and edit baseline', async () => {
-                    const d = setup();
-                    d.add('Old/a.txt', 'a');
-                    d.add('Old/doc.txt', 'old');
-                    await pinnedAndSynced(d, d.add('Old').uid);
-                    d.down.add('renameNode');
-                    await d.engine.renameItem('Old', 'X');
-                    d.add('X'); // another device took X so index keeps vol~Old at Old while pending op puts it at X
-                    await d.engine.reconcileNow();
-                    expect(d.engine.remoteIndex.getByUid('vol~Old')?.relPath).toBe('Old');
-                    const st = lstatSync(d.local('X/a.txt'));
-                    stateDb.holdCutShort({
-                        relPath: 'X/a.txt',
-                        nodeUid: 'vol~Old/a.txt',
-                        size: st.size,
-                        mtimeMs: st.mtimeMs,
-                        detectedAt: Date.now(),
-                    });
-                    stateDb.removeItemByPath('X/doc.txt');
-                    stateDb.recordEditBaseline({
-                        relPath: 'X/doc.txt',
-                        nodeUid: 'vol~Old/doc.txt',
-                        parentUid: 'vol~Old',
-                        sha1: null,
-                        mtimeMs: 0,
-                        size: 3,
-                    });
-
-                    await d.engine.renameItem('X', 'Y');
-
-                    expect(stateDb.getCutShort('Y/a.txt')).toMatchObject({ relPath: 'Y/a.txt', nodeUid: 'vol~Old/a.txt' });
-                    expect(stateDb.getEditBaseline('Y/doc.txt')).toMatchObject({ relPath: 'Y/doc.txt', nodeUid: 'vol~Old/doc.txt' });
-                });
-
-                test('control: a replacing rename when the source node is still at the source path trashes it as before', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    d.add('Docs/b.txt', 'b');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~Docs/a.txt', path: 'Docs/a.txt' }]);
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                    expect(d.nodes.has('vol~Docs/a.txt')).toBe(false);
-                    expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('a');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('control: a plain rename when the source node is still at the source path renames it as before', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    const w = journalling(d);
-
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/d.txt');
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~Docs/a.txt', toPath: 'Docs/d.txt' }]);
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'd.txt' }]);
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(stateDb.getItemByPath('Docs/d.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                    await d.expectEveryRecordHasItsFile();
-                });
-            });
-
-            // #462: when a local item's record or edit baseline names a different node than the remote index has at
-            // its path (e.g. another device moved F away and created a new cloud item G at the same path), deleting
-            // the local item through the drive keeps G in the remote index (and never trashes G), so G doesn't
-            // vanish from the drive and reappear on the next listing.
-            describe('deleting a recorded item when the index holds another node at its path (#462)', () => {
-                // Adds a new cloud node at relPath under an explicit uid (so it differs from the moved node's uid)
-                const addOtherNode = (
-                    d: ReturnType<typeof setup>,
-                    uid: string,
-                    parentUid: string,
-                    name: string,
-                    content?: string,
-                ) => {
-                    const node = makeMockNode({
-                        uid,
-                        parentUid,
-                        nameStr: name,
-                        type: content === undefined ? NodeType.Folder : NodeType.File,
-                        content,
-                    });
-                    d.nodes.set(uid, node);
-                    indexed(d, uid);
-                    return node;
-                };
-
-                test('Move to Trash of a recorded folder whose node moved to Z while a new cloud folder G sits at X keeps G indexed', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                    addOtherNode(d, 'vol~G', d.root.uid, 'X');
-                    addOtherNode(d, 'vol~G/g.txt', 'vol~G', 'g.txt', 'theirs');
-                    expect(d.engine.vfsChildren('X').map((e) => e.name)).toEqual(['g.txt']);
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    // Neither F (at Z) nor G (at X) is trashed, and G stays in the index immediately
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(d.files.recordCount('X')).toBe(0);
-                    expect(d.engine.remoteIndex.getByPath('X')?.uid).toBe('vol~G');
-                    expect(d.engine.remoteIndex.getByPath('X/g.txt')?.uid).toBe('vol~G/g.txt');
-                    expect(d.engine.vfsChildren('X').map((e) => e.name)).toEqual(['g.txt']);
-                    expect(d.engine.remoteIndex.getByUid('vol~X')?.relPath).toBe('Z');
-
-                    await afterReplayAndSync(d, 'X', { trashed: [], downloadsAt: 'Z' });
-                    expect(d.nodes.has('vol~G')).toBe(true);
-                    expect(d.nodes.get('vol~G/g.txt')?.content).toBe('theirs');
-                    expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByPath('X')?.uid).toBe('vol~G');
-
-                    // A second delete now acts on G (no stale local record left)
-                    await d.engine.deleteItem('X', { trash: true });
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([['vol~G']]);
-                    expect(d.nodes.has('vol~G')).toBe(false);
-                    expect(d.nodes.has('vol~X')).toBe(true);
-                });
-
-                test('unlink of a recorded file whose node moved away while a new cloud file G sits at its path keeps G indexed', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'old.txt' });
-                    addOtherNode(d, 'vol~G', 'vol~Docs', 'a.txt', 'theirs');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/a.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~G');
-                    expect(d.engine.vfsChildren('Docs').map((e) => e.name).sort()).toEqual(['a.txt', 'old.txt']);
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get('vol~G')?.content).toBe('theirs');
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('a');
-                    expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~G');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('unlink of a baselined file whose node moved away while a new cloud file G sits at its path keeps G indexed', async () => {
-                    const d = setup();
-                    d.add('Docs/doc.txt', 'old');
-                    await d.engine.reconcileNow();
-                    await d.engine.truncateItem('Docs/doc.txt');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    movedByAnotherDevice(d, 'vol~Docs/doc.txt', { name: 'old.txt' });
-                    addOtherNode(d, 'vol~G', 'vol~Docs', 'doc.txt', 'theirs');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/doc.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/doc.txt')).toBe(false);
-                    expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
-                    expect(d.engine.remoteIndex.getByPath('Docs/doc.txt')?.uid).toBe('vol~G');
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get('vol~G')?.content).toBe('theirs');
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                    expect(d.engine.remoteIndex.getByPath('Docs/doc.txt')?.uid).toBe('vol~G');
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('Move to Trash of a folder whose recorded node was deleted while a new cloud folder G sits at X keeps G indexed', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    d.nodes.delete('vol~X/a.txt');
-                    d.nodes.delete('vol~X');
-                    d.engine.remoteIndex.removeSubtree('vol~X');
-                    addOtherNode(d, 'vol~G', d.root.uid, 'X');
-                    addOtherNode(d, 'vol~G/g.txt', 'vol~G', 'g.txt', 'theirs');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(w.journalled()).toMatchObject([{ kind: 'trash', nodeUid: 'vol~X', path: 'X' }]);
-                    expect(d.engine.remoteIndex.getByPath('X')?.uid).toBe('vol~G');
-                    expect(d.engine.remoteIndex.getByPath('X/g.txt')?.uid).toBe('vol~G/g.txt');
-                    await afterReplayAndSync(d, 'X', { trashed: [] });
-                    expect(d.nodes.has('vol~G')).toBe(true);
-                    expect(d.nodes.get('vol~G/g.txt')?.content).toBe('theirs');
-                });
-
-                test('Move to Trash of a moved-away recorded folder over a new cloud folder G with a colliding local file never trashes G or its children', async () => {
-                    const d = setup();
-                    const desktopTrash = path.join(tempDir, 'DesktopTrash');
-                    (d.engine as any).options.moveToDesktopTrash = async (fullPath: string) => {
-                        d.handedToTrash.push(fullPath);
-                        await mkdir(desktopTrash, { recursive: true });
-                        await rename(fullPath, path.join(desktopTrash, `${d.handedToTrash.length}-${path.basename(fullPath)}`));
-                        return true;
-                    };
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                    addOtherNode(d, 'vol~G', d.root.uid, 'X');
-                    addOtherNode(d, 'vol~G/g.txt', 'vol~G', 'g.txt', 'theirs');
-                    addOtherNode(d, 'vol~G/c.txt', 'vol~G', 'c.txt', 'cloud-c');
-                    await d.files.writeLocal('X/c.txt', 'local-c'); // unrecorded colliding file
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('X')).toBe(false);
-                    expect(d.handedToTrash.map((p) => path.relative(path.join(tempDir, 'files'), p))).toEqual(['X/c.txt']);
-                    expect(d.engine.remoteIndex.getByPath('X')?.uid).toBe('vol~G');
-                    expect(d.engine.remoteIndex.getByPath('X/g.txt')?.uid).toBe('vol~G/g.txt');
-                    expect(d.engine.remoteIndex.getByPath('X/c.txt')?.uid).toBe('vol~G/c.txt');
-                    await afterReplayAndSync(d, 'X', { trashed: [], downloadsAt: 'Z' });
-                    expect(d.nodes.get('vol~G/g.txt')?.content).toBe('theirs');
-                    expect(d.nodes.get('vol~G/c.txt')?.content).toBe('cloud-c');
-                    expect(d.nodes.get('vol~X/a.txt')?.content).toBe('a');
-                });
-
-                test('rmdir of an empty moved-away recorded folder over an empty new cloud folder G keeps G indexed and untrashed', async () => {
-                    const d = setup();
-                    d.add('Docs/E');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    movedByAnotherDevice(d, 'vol~Docs/E', { name: 'E2' });
-                    addOtherNode(d, 'vol~G', 'vol~Docs', 'E');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/E', { onlyIfEmpty: true });
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/E')).toBe(false);
-                    expect(stateDb.getItemByPath('Docs/E')).toBeNull();
-                    expect(d.engine.remoteIndex.getByPath('Docs/E')?.uid).toBe('vol~G');
-                    expect(d.engine.remoteIndex.getByUid('vol~Docs/E')?.relPath).toBe('Docs/E2');
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.has('vol~G')).toBe(true);
-                    expect(d.nodes.has('vol~Docs/E')).toBe(true);
-                    await d.expectEveryRecordHasItsFile();
-                });
-
-                test('unlink of a conflicted file whose recorded node is unindexed while a new cloud file G sits at its path trashes neither node', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'cloud-f');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    const rec = stateDb.getItemByPath('Docs/a.txt')!;
-                    stateDb.upsertItem({ ...rec, syncStatus: 'conflict' });
-                    // vol~Docs/a.txt is temporarily absent from remoteIndex while vol~G sits at Docs/a.txt
-                    d.engine.remoteIndex.removeSubtree('vol~Docs/a.txt');
-                    addOtherNode(d, 'vol~G', 'vol~Docs', 'a.txt', 'cloud-g');
-                    const w = journalling(d);
-
-                    await d.engine.deleteItem('Docs/a.txt');
-
-                    expect(w.journalled()).toEqual([]);
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~G');
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('cloud-f');
-                    expect(d.nodes.get('vol~G')?.content).toBe('cloud-g');
-                    await d.expectEveryRecordHasItsFile();
-                });
-            });
-
-            // #465: when a delete through the drive leaves a cloud item alone (moved away, other kind, or another
-            // cloud node at that path), the activity log says so rather than only "Deleted on this computer".
-            describe('activity wording when a drive delete keeps the cloud item (#465)', () => {
-                const deleteActivities = () =>
-                    stateDb
-                        .listActivity(50)
-                        .filter((a) => a.action === 'delete-local')
-                        .map((a) => ({ localRelPath: a.localRelPath, details: a.details }));
-
-                test('Move to Trash of a folder moved away to Z logs where Proton Drive keeps it', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; Proton Drive keeps it at Z',
-                    });
-                });
-
-                test('unlink of a file moved away to Docs/b.txt logs where Proton Drive keeps it', async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('Docs').uid);
-                    movedByAnotherDevice(d, 'vol~Docs/a.txt', { name: 'b.txt' });
-
-                    await d.engine.deleteItem('Docs/a.txt');
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'Docs/a.txt',
-                        details: 'Deleted on this computer; Proton Drive keeps it at Docs/b.txt',
-                    });
-                });
-
-                test('unlink of a baselined file moved away logs where Proton Drive keeps it', async () => {
-                    const d = setup();
-                    d.add('Docs/doc.txt', 'old');
-                    await d.engine.reconcileNow();
-                    await d.engine.truncateItem('Docs/doc.txt');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    movedByAnotherDevice(d, 'vol~Docs/doc.txt', { name: 'theirs.txt' });
-
-                    await d.engine.deleteItem('Docs/doc.txt');
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'Docs/doc.txt',
-                        details: 'Deleted on this computer; Proton Drive keeps it at Docs/theirs.txt',
-                    });
-                });
-
-                test('Move to Trash of an unrecorded folder holding a baselined file whose folder moved away logs where Proton Drive keeps it', async () => {
-                    const d = setup();
-                    d.add('X/doc.txt', 'old');
-                    await d.engine.reconcileNow();
-                    await d.engine.truncateItem('X/doc.txt');
-                    await writeFile(d.local('X/doc.txt'), 'mine');
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()[0]).toMatchObject({
-                        localRelPath: 'X',
-                        details: expect.stringContaining('Deleted on this computer; Proton Drive keeps it at Z/doc.txt'),
-                    });
-                });
-
-                test('Move to Trash of an unrecorded folder holding two moved-away hydrated files lists both places', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    d.add('X/b.txt', 'b');
-                    await d.engine.reconcileNow();
-                    await d.engine.hydrate('X/a.txt');
-                    await d.engine.hydrate('X/b.txt');
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; Proton Drive keeps them at Z/a.txt and Z/b.txt',
-                    });
-                });
-
-                test('Move to Trash of an in-place folder whose child moved out to Other/a.txt notes both the trash and the kept child', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    d.add('X/b.txt', 'b');
-                    d.add('Other');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X/a.txt', { parentUid: 'vol~Other' });
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; it goes to Proton Drive Trash; Proton Drive keeps Other/a.txt',
-                    });
-                });
-
-                test('control: Move to Trash of an in-place folder whose child was renamed inside it does not claim Proton Drive keeps that child', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X/a.txt', { name: 'b.txt' });
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; it goes to Proton Drive Trash',
-                    });
-                });
-
-                test('Move to Trash of a moved-away folder over another cloud folder G notes both the moved node and the folder at that name', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    await pinnedAndSynced(d, d.add('X').uid);
-                    movedByAnotherDevice(d, 'vol~X', { name: 'Z' });
-                    const g = makeMockNode({ uid: 'vol~G', parentUid: d.root.uid, nameStr: 'X', type: NodeType.Folder });
-                    d.nodes.set('vol~G', g);
-                    indexed(d, 'vol~G');
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; Proton Drive keeps it at Z; the other folder Proton Drive has at that name stays',
-                    });
-                });
-
-                test('Move to Trash of a local folder over a cloud file says the cloud file stays', async () => {
-                    const d = setup();
-                    d.add('X', 'theirs');
-                    await d.engine.reconcileNow();
-                    await mkdir(d.local('X'));
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; the file Proton Drive has at that name stays',
-                    });
-                });
-
-                test('unlink of a local file with a stale record inside the cloud folder at its path does not also report it as moved away', async () => {
-                    const d = setup();
-                    d.add('X/inner.txt', 'inner');
-                    await d.engine.reconcileNow();
-                    await d.files.writeLocal('X', 'mine');
-                    stateDb.upsertItem({
-                        localRelPath: 'X',
-                        nodeUid: 'vol~X/inner.txt',
-                        parentNodeUid: 'vol~X',
-                        type: 'file',
-                        localSha1: null,
-                        remoteSha1: null,
-                        localMtimeMs: 0,
-                        remoteMtimeMs: 0,
-                        size: 0,
-                        syncStatus: 'synced',
-                        lastError: null,
-                    });
-
-                    await d.engine.deleteItem('X');
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; the folder Proton Drive has at that name stays',
-                    });
-                });
-
-                test('unlink of a local file recorded as another node over a cloud folder notes both the trash and the staying folder', async () => {
-                    const d = setup();
-                    d.add('X/inner.txt', 'inner');
-                    await d.engine.reconcileNow();
-                    await d.files.writeLocal('X', 'mine');
-                    stateDb.upsertItem({
-                        localRelPath: 'X',
-                        nodeUid: 'vol~Elsewhere/mine.txt',
-                        parentNodeUid: null,
-                        type: 'file',
-                        localSha1: null,
-                        remoteSha1: null,
-                        localMtimeMs: 0,
-                        remoteMtimeMs: 0,
-                        size: 0,
-                        syncStatus: 'synced',
-                        lastError: null,
-                    });
-
-                    await d.engine.deleteItem('X');
-
-                    expect(deleteActivities()).toContainEqual({
-                        localRelPath: 'X',
-                        details: 'Deleted on this computer; it goes to Proton Drive Trash; the folder Proton Drive has at that name stays',
-                    });
-                });
-
-                test('Move to Trash of a folder holding a colliding file names that file in the activity line', async () => {
-                    const d = setup();
-                    d.add('X/a.txt', 'a');
-                    d.add('X/c.txt', 'cloud-c');
-                    await d.engine.reconcileNow();
-                    await d.files.writeLocal('X/c.txt', 'local-c');
-
-                    await d.engine.deleteItem('X', { trash: true });
-
-                    expect(deleteActivities()[0]).toMatchObject({
-                        localRelPath: 'X',
-                        details: expect.stringContaining(
-                            'Deleted on this computer; it goes to Proton Drive Trash; the other file Proton Drive has at X/c.txt stays',
-                        ),
-                    });
-                });
-            });
-        });
-
-        test('moving a downloaded folder to the Trash trashes it once in Proton Drive, uploads nothing of an ignored .git, and does not bring it back', async () => {
-            const d = setup();
-            d.add('Projects/readme.txt', 'readme');
-            await pinnedAndSynced(d, d.add('Projects').uid);
-            await d.files.writeLocal('Projects/app/.git/HEAD', 'ref: refs/heads/main');
-            // A desktop Trash that works: what is only here goes to it
-            const desktopTrash = path.join(tempDir, 'DesktopTrash');
-            (d.engine as any).options.moveToDesktopTrash = async (fullPath: string) => {
-                d.handedToTrash.push(fullPath);
-                await mkdir(desktopTrash, { recursive: true });
-                await rename(fullPath, path.join(desktopTrash, `${d.handedToTrash.length}-${path.basename(fullPath)}`));
-                return true;
-            };
-
-            await d.engine.deleteItem('Projects', { trash: true });
-
-            expect(await d.files.exists('Projects')).toBe(false);
-            expect(d.files.recordCount('Projects')).toBe(0);
-            expect(d.engine.remoteIndex.getByPath('Projects')).toBeNull();
-            expect(d.handedToTrash.map((p) => path.relative(path.join(tempDir, 'files'), p))).toEqual(['Projects/app']);
-            await d.engine.replayRemoteOps();
-            expect(d.calls.trashed).toEqual([['vol~Projects']]);
-            await d.engine.reconcileNow();
-            expect(await d.files.exists('Projects')).toBe(false);
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.downloads).toEqual(['Projects/readme.txt']);
-            expect(d.calls.trashed).toEqual([['vol~Projects']]);
-        });
-
-        test('an unlink of a downloaded folder (#432) removes nothing here, ignored things included, and trashes nothing', async () => {
-            const d = setup();
-            d.add('Projects/readme.txt', 'readme');
-            await pinnedAndSynced(d, d.add('Projects').uid);
-            await d.files.writeLocal('Projects/app/.git/HEAD', 'ref: refs/heads/main');
-
-            await expect(d.engine.deleteItem('Projects')).rejects.toMatchObject({ code: 'EISDIR' });
-
-            expect(await d.files.exists('Projects/app/.git/HEAD')).toBe(true);
-            expect(await d.files.exists('Projects/readme.txt')).toBe(true);
-            expect(d.engine.remoteIndex.getByPath('Projects')).not.toBeNull();
-            expect(d.handedToTrash).toEqual([]);
-            await d.engine.replayRemoteOps();
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.journal()).toEqual([]);
-        });
-
-        test('a new file made at the old name while a rename waits is not uploaded onto the renamed item, and uploads as new once the rename lands', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'original');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.files.writeLocal('Docs/a.txt', 'a new file');
-
-            await (d.engine as any).handleLocalFileChange('Docs/a.txt'); // as the watcher reports it
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('original');
-
-            d.down.clear();
-            await d.engine.reconcileNow();
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-            expect(d.calls.uploads).toEqual(['Docs/a.txt']);
-            expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('original');
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('original');
-            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a new file');
-            expect(stateDb.getItemByPath('Docs/a.txt')?.nodeUid).not.toBe('vol~Docs/a.txt');
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a move into a new folder made here makes that folder in Proton Drive, records it, and moves into it', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await mkdir(d.local('Docs/New'));
-
-            await d.engine.renameItem('Docs/a.txt', 'Docs/New/a.txt');
-            await d.engine.replayRemoteOps();
-
-            const created = d.named('vol~Docs', 'New');
-            expect(created.length).toBe(1);
-            expect(d.calls.moved).toEqual([{ uid: 'vol~Docs/a.txt', parentUid: created[0]!.uid }]);
-            expect(d.journal()).toEqual([]);
-            expect(stateDb.getItemByPath('Docs/New')?.nodeUid).toBe(created[0]!.uid);
-            expect(stateDb.getItemByPath('Docs/New/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-            expect(d.engine.remoteIndex.getByPath('Docs/New/a.txt')?.uid).toBe('vol~Docs/a.txt');
-            await d.engine.reconcileNow();
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.named('vol~Docs', 'New').length).toBe(1);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a move into a new folder that is then renamed here still lands in that folder once it is uploaded', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await mkdir(d.local('Docs/New'));
-            d.down.add('getNode'); // offline while both renames happen
-
-            await d.engine.renameItem('Docs/a.txt', 'Docs/New/a.txt');
-            await d.engine.renameItem('Docs/New', 'Docs/Renamed');
-            expect(d.journal()).toMatchObject([{ kind: 'move', nodeUid: 'vol~Docs/a.txt', toPath: 'Docs/Renamed/a.txt' }]);
-            d.down.clear();
-            await d.engine.reconcileNow();
-            await d.engine.replayRemoteOps();
-
-            const created = d.named('vol~Docs', 'Renamed');
-            expect(created.length).toBe(1);
-            expect(d.named('vol~Docs', 'New')).toEqual([]);
-            expect(d.calls.moved).toEqual([{ uid: 'vol~Docs/a.txt', parentUid: created[0]!.uid }]);
-            expect(stateDb.getItemByPath('Docs/Renamed/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-            await d.engine.reconcileNow();
-            expect(await readFile(d.local('Docs/Renamed/a.txt'), 'utf8')).toBe('a');
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // The replay asks the cloud about the item first; a rename here meanwhile changes where its move leads
-        test('a rename here while the replay is asking the cloud about a waiting move is taken into account, and the move is kept', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await mkdir(d.local('Docs/New'));
-            let release!: () => void;
-            const answer = new Promise<void>((resolve) => (release = resolve));
-            const getNode = d.sdk.getNode.bind(d.sdk);
-            let held = false;
-            (d.sdk as any).getNode = async (uid: string) => {
-                if (!held && uid === 'vol~Docs/a.txt') {
-                    held = true;
-                    await answer;
-                }
-                return getNode(uid);
-            };
-
-            await d.engine.renameItem('Docs/a.txt', 'Docs/New/a.txt'); // its replay now waits for the cloud's answer
-            expect(held).toBe(true);
-            await d.engine.renameItem('Docs/New', 'Docs/Renamed');
-            release();
-            await d.engine.replayRemoteOps();
-
-            // It goes into the folder by its new name, made in Proton Drive for it; nothing under the old name
-            const renamed = d.named('vol~Docs', 'Renamed');
-            expect(renamed.length).toBe(1);
-            expect(d.calls.moved).toEqual([{ uid: 'vol~Docs/a.txt', parentUid: renamed[0]!.uid }]);
-            expect(d.named('vol~Docs', 'New')).toEqual([]);
-            expect(d.journal()).toEqual([]);
-            await d.engine.reconcileNow();
-            expect(d.calls.moved.length).toBe(1);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // #234: an item deleted since its move is never moved in Proton Drive, nor a folder made for it (only a new name
-        // goes, in the folder it is in there)
-        test('a move still waiting for its folder is skipped once the item is deleted, and the delete reaches the cloud at once', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await mkdir(d.local('Docs/New'));
-            d.down.add('getNode'); // offline: the move waits
-
-            await d.engine.renameItem('Docs/a.txt', 'Docs/New/a.txt');
-            await d.engine.deleteItem('Docs/New/a.txt');
-            d.down.clear();
-            await d.engine.replayRemoteOps();
-
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-            expect(d.calls.moved).toEqual([]);
-            expect(d.named('vol~Docs', 'New')).toEqual([]); // nothing was made for it
-            expect(d.journal()).toEqual([]);
-            expect(await d.files.exists('Docs/New/a.txt')).toBe(false);
-            expect(await d.files.exists('Docs/New')).toBe(true);
-        });
-
-        // #234: the new name of an item still on its way to Proton Drive when the item is deleted reaches it first, in the
-        // folder Proton Drive has it in, so the item is in the Proton Drive trash under the name the user last gave it.
-        // It is never moved into another folder first (one shared, say, would show it until the trash lands).
-        describe('a rename or move followed by a delete, before they reached Proton Drive (#234)', () => {
-            // What Proton Drive trashed, with the name and folder each item had there then
-            const trashedAs = (d: ReturnType<typeof setup>) => {
-                const seen: Array<{ uid: string; name: string; parentUid: string | undefined }> = [];
-                const trashNodes = (d.sdk as any).trashNodes;
-                (d.sdk as any).trashNodes = async function* (uids: string[]) {
-                    const before = new Map(uids.map((uid) => [uid, d.nodes.get(uid)]));
-                    for await (const result of trashNodes(uids)) {
-                        const node = before.get(result.uid);
-                        if (result.ok && node) {
-                            seen.push({ uid: result.uid, name: d.nameOf(node), parentUid: node.parentUid });
-                        }
-                        yield result;
-                    }
-                };
-                return seen;
-            };
-            const trashLogged = () =>
-                stateDb
-                    .listActivity(500)
-                    .filter((a) => a.action === 'trash-remote')
-                    .map((a) => a.localRelPath);
-            const actions = (action: string) => stateDb.listActivity(500).filter((a) => a.action === action);
-            // A file downloaded here, its changes through the drive held back (as behind a sync pass) until `resume`
-            const heldBack = async (files: Record<string, string>) => {
-                const d = setup();
-                for (const [rel, content] of Object.entries(files)) {
-                    d.add(rel, content);
-                }
-                await pinnedAndSynced(d, d.root.uid);
-                const trashed = trashedAs(d);
-                await d.engine.setPaused(true);
-                const resume = async () => {
-                    await d.engine.setPaused(false);
-                    await d.engine.replayRemoteOps();
-                };
-                return { ...d, trashed, resume };
-            };
-
-            test('renamed, then deleted: Proton Drive gets the rename, then the trash', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.deleteItem('Docs/b.txt');
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt', parentUid: 'vol~Docs' }]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(trashLogged()).toEqual(['Docs/b.txt']);
-                expect(d.journal()).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                expect(await d.files.exists('Docs/b.txt')).toBe(false);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('renamed twice, then deleted: one rename, to the last name, then the trash', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.renameItem('Docs/b.txt', 'Docs/c.txt');
-                await d.engine.deleteItem('Docs/c.txt');
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'c.txt' }]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'c.txt', parentUid: 'vol~Docs' }]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(trashLogged()).toEqual(['Docs/c.txt']);
-                expect(d.journal()).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('moved to another folder, then deleted: no move, and the trash takes the item from where Proton Drive has it', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a', 'Other/x.txt': 'x' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Other/a.txt');
-                await d.engine.deleteItem('Other/a.txt');
-                await d.resume();
-
-                expect(d.calls.moved).toEqual([]);
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'a.txt', parentUid: 'vol~Docs' }]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(trashLogged()).toEqual(['Docs/a.txt']);
-                expect(d.journal()).toEqual([]);
-                expect(d.nodes.get('vol~Other/x.txt')?.content).toBe('x');
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('moved twice, to another folder under a new name, then deleted: only the last name, in place, then the trash', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a', 'Other/x.txt': 'x', 'Archive/y.txt': 'y' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Other/a.txt');
-                await d.engine.renameItem('Other/a.txt', 'Archive/b.txt');
-                await d.engine.deleteItem('Archive/b.txt');
-                await d.resume();
-
-                expect(d.calls.moved).toEqual([]);
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt', parentUid: 'vol~Docs' }]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(trashLogged()).toEqual(['Docs/b.txt']);
-                expect(d.journal()).toEqual([]);
-                expect(d.nodes.get('vol~Other/x.txt')?.content).toBe('x');
-                expect(d.nodes.get('vol~Archive/y.txt')?.content).toBe('y');
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('moved into a folder made here under a new name, then deleted: the replay makes no folder for it, and renames it in place', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                await pinnedAndSynced(d, d.root.uid);
-                const trashed = trashedAs(d);
-                await mkdir(d.local('Docs/New'));
-                d.down.add('getNode'); // offline: the changes wait, and no sync pass runs
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/New/b.txt');
-                await d.engine.deleteItem('Docs/New/b.txt');
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-
-                expect(d.named('vol~Docs', 'New')).toEqual([]);
-                expect(d.calls.moved).toEqual([]);
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-                expect(trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt', parentUid: 'vol~Docs' }]);
-                expect(trashLogged()).toEqual(['Docs/b.txt']);
-                expect(d.journal()).toEqual([]);
-                // The folder, still here, goes to Proton Drive as any folder made here does: empty
-                await d.engine.reconcileNow();
-                const made = d.named('vol~Docs', 'New');
-                expect(made.length).toBe(1);
-                expect([...d.nodes.values()].filter((n) => n.parentUid === made[0]!.uid)).toEqual([]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            // Probe P3 of the review: the folder can't be made there at all, and it doesn't matter
-            test('a move into a folder Proton Drive has a file in place of does not hold up the delete, and nothing is made or moved', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a' });
-                await mkdir(d.local('Docs/New'));
-                await d.engine.renameItem('Docs/a.txt', 'Docs/New/a.txt');
-                await d.engine.deleteItem('Docs/New/a.txt');
-                d.add('Docs/New', 'a file of that name, made on the web');
-
-                await d.resume();
-
-                expect(d.calls.moved).toEqual([]);
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'a.txt', parentUid: 'vol~Docs' }]);
-                expect(d.journal()).toEqual([]);
-                expect(d.named('vol~Docs', 'New').map((n) => n.content)).toEqual(['a file of that name, made on the web']);
-            });
-
-            test('a folder renamed, then deleted: the rename, then one trash of the folder, with what is in it', async () => {
-                const d = await heldBack({ 'Projects/a.txt': 'a', 'Projects/b.txt': 'b', 'keep.txt': 'k' });
-
-                await d.engine.renameItem('Projects', 'Work');
-                await d.engine.deleteItem('Work', { trash: true });
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Projects', name: 'Work' }]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Projects', name: 'Work', parentUid: d.root.uid }]);
-                expect(d.calls.trashed).toEqual([['vol~Projects']]);
-                expect(trashLogged()).toEqual(['Work']);
-                expect(d.journal()).toEqual([]);
-                expect(d.nodes.get('vol~keep.txt')?.content).toBe('k');
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Projects']]);
-                expect(d.calls.uploads).toEqual([]);
-                expect(await d.files.exists('Work')).toBe(false);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('renamed twice with no delete: only the last rename reaches Proton Drive, as before', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.renameItem('Docs/b.txt', 'Docs/c.txt');
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'c.txt' }]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.journal()).toEqual([]);
-                expect(await readFile(d.local('Docs/c.txt'), 'utf8')).toBe('a');
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            for (const [how, error] of [
-                ['offline', () => new ConnectionError('Network unreachable')],
-                ['the server failing (503)', () => new APIHTTPError('Service Unavailable', 503)],
-                ['an expired session (401)', () => new APIHTTPError('Unauthorized', 401)],
-                ['a rate limit', () => new RateLimitedError('Too many requests')],
-                ['an aborted request', () => new AbortError('Operation aborted')],
-            ] as const) {
-                test(`a rename failing because of ${how} keeps the order: the trash waits for it, and goes after it`, async () => {
-                    const d = await heldBack({ 'Docs/a.txt': 'a' });
-                    const rename = (d.sdk as any).renameNode;
-                    let failing = true;
-                    (d.sdk as any).renameNode = async (uid: string, name: string) => {
-                        if (failing) {
-                            throw error();
-                        }
-                        return rename(uid, name);
-                    };
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                    await d.engine.deleteItem('Docs/b.txt');
-
-                    await d.resume();
-                    await d.engine.replayRemoteOps();
-
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(d.journal().map((op) => op.kind)).toEqual(['rename', 'trash']);
-                    failing = false;
-                    await d.engine.replayRemoteOps();
-                    expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-                    expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt', parentUid: 'vol~Docs' }]);
-                    expect(d.journal()).toEqual([]);
-                });
-            }
-
-            // Its name in the trash isn't worth holding the delete up for, nor a conflict name the user never gave it
-            test('a rename to a name another device took meanwhile does not hold up the trash, and makes no conflict name', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'mine' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.deleteItem('Docs/b.txt');
-                d.add('Docs/b.txt', 'theirs'); // made on the web meanwhile
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'a.txt', parentUid: 'vol~Docs' }]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('theirs');
-                expect(d.journal()).toEqual([]);
-                expect(actions('sync').filter((a) => a.details.startsWith('Not renamed or moved in Proton Drive'))).toHaveLength(1);
-                expect(actions('conflict')).toEqual([]);
-                expect(actions('error')).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('theirs'); // theirs comes down
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            for (const [kind, error] of [
-                ['a name Proton Drive refuses', () => new ValidationError('Invalid name')],
-                ['an HTTP 4xx', () => new APIHTTPError('Unprocessable Entity', 422)],
-                ['an API code of the 2xxx validation family', () => new APICodeError('Operation not allowed', 2061)],
-                ['an API code outside the 2xxx family', () => new APICodeError('Unknown', 9001)],
-                ['an unexpected error', () => new Error('Could not encrypt the new name')],
-            ] as const) {
-                test(`a rename refused with ${kind} is given up on at the first refusal, and the trash goes on`, async () => {
-                    const d = await heldBack({ 'Docs/a.txt': 'a' });
-                    let refusals = 0;
-                    (d.sdk as any).renameNode = async () => {
-                        refusals += 1;
-                        throw error();
-                    };
-                    await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                    await d.engine.deleteItem('Docs/b.txt');
-
-                    await d.resume();
-
-                    expect(refusals).toBe(1);
-                    expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'a.txt', parentUid: 'vol~Docs' }]);
-                    expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                    expect(d.journal()).toEqual([]);
-                    expect(actions('sync').filter((a) => a.details.startsWith('Not renamed or moved in Proton Drive'))).toHaveLength(1);
-                    expect(actions('error')).toEqual([]);
-                    await d.engine.replayRemoteOps();
-                    expect(refusals).toBe(1);
-                });
-            }
-
-            // The delete arrives while the rename is on its way, and Proton Drive then finds the name taken
-            test('a delete arriving while the rename is in flight, its name taken there: no conflict name, no notice, and the trash goes', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'mine' });
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                d.add('Docs/b.txt', 'theirs'); // made on the web meanwhile
-                const rename = (d.sdk as any).renameNode;
-                let first = true;
-                (d.sdk as any).renameNode = async (uid: string, name: string) => {
-                    if (first) {
-                        first = false;
-                        await d.engine.deleteItem('Docs/b.txt');
-                    }
-                    return rename(uid, name);
-                };
-
-                await d.resume();
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'a.txt', parentUid: 'vol~Docs' }]);
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('theirs');
-                expect(d.journal()).toEqual([]);
-                expect(actions('conflict')).toEqual([]);
-                expect(actions('error')).toEqual([]);
-            });
-
-            // The rename that lands says where it put the item, not where the item has been moved here since
-            test('moved here again while its rename is in flight, then deleted: the trash names the item where Proton Drive has it', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a', 'Other/x.txt': 'x' });
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                const rename = (d.sdk as any).renameNode;
-                let first = true;
-                (d.sdk as any).renameNode = async (uid: string, name: string) => {
-                    if (first) {
-                        first = false;
-                        await d.engine.renameItem('Docs/b.txt', 'Other/b.txt');
-                        await d.engine.deleteItem('Other/b.txt');
-                    }
-                    return rename(uid, name);
-                };
-
-                await d.resume();
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-                expect(d.calls.moved).toEqual([]);
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt', parentUid: 'vol~Docs' }]);
-                expect(trashLogged()).toEqual(['Docs/b.txt']);
-                expect(d.journal()).toEqual([]);
-            });
-
-            // Probe P1 of the review: the rename landed, its trash didn't yet
-            test('the rename lands and its trash waits: a sync pass meanwhile downloads, lists and uploads nothing of the item', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a', 'Docs/keep.txt': 'k' });
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.deleteItem('Docs/b.txt');
-                d.down.add('trashNodes');
-
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-                expect(d.journal()).toMatchObject([{ kind: 'trash', path: 'Docs/b.txt' }]);
-                const downloads = d.calls.downloads.length;
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                expect(d.calls.downloads.length).toBe(downloads);
-                expect(d.calls.uploads).toEqual([]);
-                expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                expect(await d.files.exists('Docs/b.txt')).toBe(false);
-                expect(d.engine.vfsChildren('Docs').map((e) => e.name)).toEqual(['keep.txt']);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.trashed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt', parentUid: 'vol~Docs' }]);
-                expect(d.journal()).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            // Probe P5 of the review: the doomed item now has the name a new file here takes
-            test('a new file at the new name while the trash waits is never written onto the doomed item, and uploads as its own', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a', 'Docs/keep.txt': 'k' });
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.deleteItem('Docs/b.txt');
-                await d.files.writeLocal('Docs/b.txt', 'brand new');
-                d.down.add('trashNodes');
-                await d.resume();
-                expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-
-                await (d.engine as any).handleLocalFileChangeNow('Docs/b.txt'); // as the watcher reports it
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('a');
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                await d.engine.reconcileNow();
                 await d.engine.reconcileNow();
 
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('brand new');
-                const there = d.named('vol~Docs', 'b.txt');
-                expect(there.map((n) => n.content)).toEqual(['brand new']);
-                expect(there[0]!.uid).not.toBe('vol~Docs/a.txt');
-                expect(stateDb.getItemByPath('Docs/b.txt')?.nodeUid).toBe(there[0]!.uid);
-                await d.expectEveryRecordHasItsFile();
-            });
-
-            test('an item trashed on the web before its rename and delete arrive is let go quietly', async () => {
-                const d = await heldBack({ 'Docs/a.txt': 'a' });
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                await d.engine.deleteItem('Docs/b.txt');
-                d.nodes.delete('vol~Docs/a.txt'); // trashed on the web meanwhile
-                await d.resume();
-
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.journal()).toEqual([]);
-                expect(stateDb.listActivity(500).filter((a) => a.details.includes('could not be renamed'))).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual([]);
-                expect(await d.files.exists('Docs/b.txt')).toBe(false);
-                await d.expectEveryRecordHasItsFile();
-            });
-        });
-
-        test('a cloud trash of an item whose rename is still on its way keeps its local copy, which uploads again as new', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.engine.replayRemoteOps();
-            d.nodes.delete('vol~Docs/a.txt');
-
-            await (d.engine as any).handleRemoteDriveEvent({
-                type: DriveEventType.NodeUpdated,
-                nodeUid: 'vol~Docs/a.txt',
-                parentNodeUid: 'vol~Docs',
-                isTrashed: true,
-                isShared: false,
-                treeEventScopeId: 'scope-main',
-                eventId: 'evt-trashed',
-            });
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            d.down.clear();
-            await d.engine.reconcileNow();
-
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            expect(d.calls.uploads).toEqual(['Docs/b.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.handedToTrash).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('an item trashed in the cloud before its rename lands uploads again as new from its local copy; an online-only one is dropped', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Other/c.txt', 'c');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.engine.renameItem('Other/c.txt', 'Other/d.txt');
-            await d.engine.replayRemoteOps();
-            d.nodes.delete('vol~Docs/a.txt'); // both trashed on the web meanwhile
-            d.nodes.delete('vol~Other/c.txt');
-            d.down.clear();
-
-            await d.engine.reconcileNow();
-
-            expect(d.journal()).toEqual([]);
-            expect(d.calls.renamed).toEqual([]);
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            expect(d.calls.uploads).toEqual(['Docs/b.txt']);
-            expect(stateDb.getItemByPath('Docs/b.txt')?.nodeUid).not.toBe('vol~Docs/a.txt');
-            expect(d.engine.remoteIndex.getByPath('Other/d.txt')).toBeNull();
-            expect(d.calls.downloads).toEqual(['Docs/a.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            expect(activity().some((a) => a.includes('Other/d.txt'))).toBe(true);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('while paused, renames still happen here but wait to reach the cloud until resumed', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await d.engine.setPaused(true);
-
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.engine.replayRemoteOps();
-
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            expect(d.calls.renamed).toEqual([]);
-            expect(d.journal().length).toBe(1);
-            await d.engine.setPaused(false);
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-            expect(d.journal()).toEqual([]);
-        });
-
-        test('an atomic save whose temp file never reached the cloud uploads a new revision and trashes nothing', async () => {
-            const d = setup();
-            d.add('report.txt', 'v1');
-            await pinnedAndSynced(d, d.root.uid);
-            await d.files.writeLocal('.report.txt.tmp', 'v2');
-
-            await d.engine.renameItem('.report.txt.tmp', 'report.txt');
-            expect(d.journal()).toEqual([]);
-            await d.engine.reconcileNow();
-
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual(['report.txt']);
-            expect(d.nodes.get('vol~report.txt')?.content).toBe('v2');
-            expect(d.named(d.root.uid, 'report.txt').length).toBe(1);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a synced file renamed over a file that exists only here keeps its own identity: renamed in the cloud, nothing trashed', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await d.files.writeLocal('Docs/b.txt', 'only here');
-
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.engine.reconcileNow();
-
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-            expect(stateDb.getItemByPath('Docs/b.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // Some editors keep a backup by renaming the file to an ignored name (report.txt~) before writing it anew
-        test('a rename into an ignored name takes the item out of what is synced, and Proton Drive keeps it as it was', async () => {
-            const d = setup();
-            d.add('report.txt', 'v1');
-            await pinnedAndSynced(d, d.root.uid);
-
-            await d.engine.renameItem('report.txt', 'report.txt~');
-            await d.engine.replayRemoteOps();
-
-            expect(await readFile(d.local('report.txt~'), 'utf8')).toBe('v1');
-            expect(d.journal()).toEqual([]);
-            expect(stateDb.getItemByPath('report.txt')).toBeNull();
-            expect(stateDb.getItemByPath('report.txt~')).toBeNull();
-            expect(d.calls.renamed).toEqual([]);
-            expect(d.nameOf(d.nodes.get('vol~report.txt')!)).toBe('report.txt');
-            await d.engine.reconcileNow();
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // The repositories' .git synced, then the ignore list took it out (each machine keeps its own): nothing of it
-        // may be trashed, here or in Proton Drive, and its changes on either side stay where they are
-        test('synced files whose pattern becomes ignored stay as they are on both sides', async () => {
-            const d = setup();
-            stateDb.updateSettings({ ignorePatterns: [] }); // as the machines had it: .git synced
-            d.add('Repo/.git/HEAD', 'ref: main');
-            d.add('Repo/.git/index', 'v1');
-            d.add('Repo/code.py', 'print(1)');
-            await pinnedAndSynced(d, d.add('Repo').uid);
-
-            stateDb.updateSettings({ ignorePatterns: ['.git', '.git/**'] });
-            await d.engine.reconcileNow();
-            await writeFile(d.local('Repo/.git/index'), 'v2 here');
-            d.add('Repo/.git/HEAD', 'ref: other'); // and changed in Proton Drive
-            await d.engine.reconcileNow();
-
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-            expect(await readFile(d.local('Repo/.git/index'), 'utf8')).toBe('v2 here');
-            expect(await readFile(d.local('Repo/.git/HEAD'), 'utf8')).toBe('ref: main');
-            expect(d.nodes.has('vol~Repo/.git/index')).toBe(true);
-            expect(await readFile(d.local('Repo/code.py'), 'utf8')).toBe('print(1)');
-            await d.engine.stop?.();
-        });
-
-        test('when the move on disk fails, the records, the journal and the index are put back as they were', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            // Something takes the new name after every look at it, just as the move starts
-            const engine = d.engine as any;
-            const snapshot = engine.snapshotLocalStep.bind(engine);
-            engine.snapshotLocalStep = (...args: unknown[]) => {
-                const taken = snapshot(...args);
-                writeFileSync(d.local('Docs/b.txt'), 'made here meanwhile');
-                return taken;
-            };
-
-            const error = await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt').then(
-                () => null,
-                (e: Error) => e.message,
-            );
-
-            expect(error).toBe('Already exists: Docs/b.txt');
-            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a');
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('made here meanwhile');
-            expect(stateDb.getItemByPath('Docs/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-            expect(stateDb.getItemByPath('Docs/b.txt')).toBeNull();
-            expect(d.journal()).toEqual([]);
-            expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~Docs/a.txt');
-            expect(d.engine.remoteIndex.getByPath('Docs/b.txt')).toBeNull();
-            expect(stateDb.getMeta(LOCAL_MOVE_IN_PROGRESS)).toBeNull();
-            await d.engine.replayRemoteOps();
-            expect(d.calls.renamed).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-        });
-
-        // Review C1: a listing puts the cloud's view back into the index; the old name must not come back as something
-        // that can be deleted (it is the renamed folder)
-        test('a sync pass while a rename waits keeps the new name in the index, and deleting the old name finds nothing to trash', async () => {
-            const d = setup();
-            d.add('Projects/a.txt', 'a');
-            d.add('Projects/b.txt', 'b');
-            await d.engine.reconcileNow();
-            await d.engine.setAvailability('Projects/a.txt', 'pin');
-            await d.engine.reconcileNow();
-            d.down.add('renameNode');
-            await d.engine.renameItem('Projects', 'Work');
-
-            await d.engine.reconcileNow(); // listings work, the rename doesn't
-
-            expect(d.engine.remoteIndex.getByPath('Work')?.uid).toBe('vol~Projects');
-            expect(d.engine.remoteIndex.getByPath('Work/b.txt')?.uid).toBe('vol~Projects/b.txt');
-            expect(d.engine.remoteIndex.getByPath('Projects')).toBeNull();
-            const error = await d.engine.deleteItem('Projects', { trash: true }).then(() => null, (e: Error) => e.message);
-            expect(error).toBe('Not found: Projects');
-            d.down.clear();
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Projects', name: 'Work' }]);
-            expect(await readFile(d.local('Work/a.txt'), 'utf8')).toBe('a');
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('while a rename waits for a name taken in the cloud, the old name left in the index is not deletable', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'mine');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            d.add('Docs/b.txt', 'theirs');
-            await d.engine.reconcileNow(); // the index keeps the cloud's b.txt, and mine where the cloud has it
-
-            const error = await d.engine.deleteItem('Docs/a.txt').then(() => null, (e: Error) => e.message);
-            expect(error).toBe('Not found: Docs/a.txt');
-            await d.engine.replayRemoteOps();
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('mine');
-        });
-
-        // Review C2: the earlier rename is superseded, but the cloud still has the item under its first name
-        test('renamed twice while offline, a new file at the first name is not uploaded onto the renamed item', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'original');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await d.engine.renameItem('Docs/b.txt', 'Docs/c.txt');
-            await d.engine.replayRemoteOps();
-            await d.files.writeLocal('Docs/a.txt', 'a new file');
-
-            await (d.engine as any).handleLocalFileChange('Docs/a.txt');
-            expect(d.calls.uploads).toEqual([]);
-            expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('original');
-            d.down.clear();
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-
-            expect(d.nameOf(d.nodes.get('vol~Docs/a.txt')!)).toBe('c.txt');
-            expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('original');
-            expect(await readFile(d.local('Docs/c.txt'), 'utf8')).toBe('original');
-            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a new file');
-            expect(d.named('vol~Docs', 'a.txt').map((n) => n.content)).toEqual(['a new file']);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('renamed to a backup name, saved anew, then the backup deleted: the new save is neither uploaded onto the old item nor trashed with it', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'original');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            d.down.add('trashNodes');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/a.txt.bak');
-            await d.files.writeLocal('Docs/a.txt', 'new save');
-            await d.engine.deleteItem('Docs/a.txt.bak');
-            await d.engine.replayRemoteOps();
-
-            await (d.engine as any).handleLocalFileChange('Docs/a.txt');
-            expect(d.calls.uploads).toEqual([]);
-            d.down.clear();
-            await d.engine.replayRemoteOps();
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-            await (d.engine as any).handleRemoteDriveEvent({
-                type: DriveEventType.NodeUpdated,
-                nodeUid: 'vol~Docs/a.txt',
-                parentNodeUid: 'vol~Docs',
-                isTrashed: true,
-                isShared: false,
-                treeEventScopeId: 'scope-main',
-                eventId: 'evt-trashed',
-            });
-            await d.engine.reconcileNow();
-
-            expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('new save');
-            expect(d.named('vol~Docs', 'a.txt').map((n) => n.content)).toEqual(['new save']);
-            expect(d.handedToTrash).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // Review C3: the move waits for its folder, which sits under a folder whose rename waits behind the move
-        test('a move into a new folder, then a rename of the folder above it, both reach the cloud', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await mkdir(d.local('Docs/New'));
-            await d.engine.renameItem('Docs/a.txt', 'Docs/New/a.txt');
-            await d.engine.renameItem('Docs', 'Docs2');
-
-            for (let round = 0; round < 2; round++) {
-                await d.engine.reconcileNow();
-                await d.engine.replayRemoteOps();
-            }
-
-            expect(d.journal()).toEqual([]);
-            expect(d.nameOf(d.nodes.get('vol~Docs')!)).toBe('Docs2');
-            const created = d.named('vol~Docs', 'New');
-            expect(created.length).toBe(1);
-            expect(d.nodes.get('vol~Docs/a.txt')?.parentUid).toBe(created[0]!.uid);
-            expect(await readFile(d.local('Docs2/New/a.txt'), 'utf8')).toBe('a');
-            expect(stateDb.getItemByPath('Docs2/New/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // Review I1: the node made by an upload that was still running when the item was deleted or renamed
-        const holdUploadAnswer = (d: ReturnType<typeof setup>) => {
-            let release!: () => void;
-            const answer = new Promise<void>((resolve) => (release = resolve));
-            let started!: () => void;
-            const sent = new Promise<void>((resolve) => (started = resolve));
-            const getFileUploader = (d.sdk as any).getFileUploader.bind(d.sdk);
-            (d.sdk as any).getFileUploader = async (...args: unknown[]) => {
-                const uploader = await getFileUploader(...args);
-                return {
-                    uploadFromStream: async (stream: ReadableStream<Uint8Array>) => {
-                        const controller = await uploader.uploadFromStream(stream); // sent: the node exists
-                        started();
-                        return { completion: async () => (await answer, controller.completion()) };
-                    },
-                };
-            };
-            return { release: () => release(), sent };
-        };
-        for (const how of ['deleted', 'renamed over another file'] as const) {
-            test(`a new file ${how} through the drive while its first upload runs leaves nothing behind in the cloud`, async () => {
-                const d = setup();
-                d.add('report.txt', 'v1');
-                await pinnedAndSynced(d, d.root.uid);
-                const name = how === 'deleted' ? 'tmp.txt' : '.report.txt.tmp';
-                await d.files.writeLocal(name, 'v2');
-                const held = holdUploadAnswer(d);
-                const upload: Promise<void> = (d.engine as any).handleLocalFileChange(name);
-                await held.sent;
-
-                if (how === 'deleted') {
-                    await d.engine.deleteItem(name);
-                } else {
-                    await d.engine.renameItem(name, 'report.txt');
-                }
-                held.release();
-                await upload;
-                await d.engine.replayRemoteOps();
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                expect(d.named(d.root.uid, name)).toEqual([]);
-                expect(await d.files.exists(name)).toBe(false);
-                expect(d.engine.remoteIndex.getByPath(name)).toBeNull();
-                expect(d.calls.trashed.length).toBe(1);
-                if (how === 'renamed over another file') {
-                    expect(d.nodes.get('vol~report.txt')?.content).toBe('v2');
-                }
-                await d.expectEveryRecordHasItsFile();
-            });
-        }
-
-        test('a new folder renamed while it is being made in the cloud ends up there once, under its new name', async () => {
-            const d = setup();
-            d.add('keep.txt', 'k');
-            await pinnedAndSynced(d, d.root.uid);
-            await mkdir(d.local('New Folder'));
-            let release!: () => void;
-            const answer = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const making = new Promise<void>((resolve) => (entered = resolve));
-            const createFolder = (d.sdk as any).createFolder.bind(d.sdk);
-            (d.sdk as any).createFolder = async (...args: unknown[]) => {
-                entered();
-                await answer;
-                return createFolder(...args);
-            };
-            const upload: Promise<void> = (d.engine as any).handleLocalFileChange('New Folder');
-            await making;
-
-            await d.engine.renameItem('New Folder', 'Photos');
-            release();
-            await upload;
-            (d.sdk as any).createFolder = createFolder;
-            await (d.engine as any).handleLocalFileChange('Photos'); // the watcher reports the renamed folder
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-
-            const top = [...d.nodes.values()].filter((n) => n.parentUid === d.root.uid && n.uid !== d.root.uid).map((n) => d.nameOf(n));
-            expect(top.sort()).toEqual(['Photos', 'keep.txt']);
-            expect(d.engine.remoteIndex.getByPath('New Folder')).toBeNull();
-            expect((await readdir(d.local(''))).sort()).toEqual(['Photos', 'keep.txt']);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // Review I2
-        test('an online-only file moved into a new folder made here stays in listings until it is in the cloud, and nothing downloads', async () => {
-            const d = setup();
-            d.add('Docs/x.txt', 'x');
-            await d.engine.reconcileNow();
-            await mkdir(d.local('New'));
-            d.down.add('getNode'); // the replay can't run yet
-
-            await d.engine.renameItem('Docs/x.txt', 'New/x.txt');
-            await d.engine.replayRemoteOps();
-
-            expect(d.engine.remoteIndex.getByPath('New/x.txt')?.uid).toBe('vol~Docs/x.txt');
-            expect(d.engine.remoteIndex.getByPath('Docs/x.txt')).toBeNull();
-            // The folder made here stands in the index for one Proton Drive doesn't have yet: never acted on as a node
-            const pin = await d.engine.setAvailability('New', 'pin').then(() => null, (e: Error) => e.message);
-            expect(pin).toBe('Not in Proton Drive: New');
-            await d.engine.reconcileNow(); // lists Docs (x.txt still there in the cloud) and uploads New
-            expect(d.engine.remoteIndex.getByPath('New/x.txt')?.uid).toBe('vol~Docs/x.txt');
-            expect(d.engine.remoteIndex.getByPath('Docs/x.txt')).toBeNull();
-            d.down.clear();
-            await d.engine.replayRemoteOps();
-
-            const created = d.named(d.root.uid, 'New');
-            expect(created.length).toBe(1);
-            expect(d.nodes.get('vol~Docs/x.txt')?.parentUid).toBe(created[0]!.uid);
-            expect(d.engine.remoteIndex.getByPath('New/x.txt')?.uid).toBe('vol~Docs/x.txt');
-            expect(d.engine.remoteIndex.getByPath('New')?.uid).toBe(created[0]!.uid);
-            expect(d.calls.downloads).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.engine.availability.stateOf('New/x.txt')).toBe('online-only');
-        });
-
-        // Review I3: a folder that reached the cloud only through the upload of a file in it
-        test('a folder made in the cloud for the upload of a file in it is renamed there with it, and nothing moves back', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await d.files.writeLocal('Docs/New/f.txt', 'f');
-            await (d.engine as any).handleLocalFileChange('Docs/New/f.txt');
-
-            await d.engine.renameItem('Docs/New', 'Docs/Renamed');
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-
-            expect((await readdir(d.local('Docs'))).sort()).toEqual(['Renamed', 'a.txt']);
-            expect(await readdir(d.local('Docs/Renamed'))).toEqual(['f.txt']);
-            const renamed = d.named('vol~Docs', 'Renamed');
-            expect(renamed.length).toBe(1);
-            expect(d.named(renamed[0]!.uid, 'f.txt').length).toBe(1);
-            expect(d.named('vol~Docs', 'New')).toEqual([]);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('renaming a folder that has no record of its own, but holds recorded items, takes those items along in the cloud', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            await d.files.writeLocal('Docs/New/f.txt', 'f');
-            await (d.engine as any).handleLocalFileChange('Docs/New/f.txt');
-            const fRecord = stateDb.getItemByPath('Docs/New/f.txt')!;
-            const f = fRecord.nodeUid;
-            // As an earlier version left it: the folder itself neither recorded nor in the remote index
-            stateDb.removeItemByPath('Docs/New');
-            stateDb.upsertItem(fRecord);
-            d.engine.remoteIndex.removeSubtree(d.named('vol~Docs', 'New')[0]!.uid);
-
-            await d.engine.renameItem('Docs/New', 'Docs/Renamed');
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-
-            // The emptied folder of the old name stays in Proton Drive (and so here): only a folder recorded as synced is
-            // renamed there with it
-            expect(await d.files.exists('Docs/New/f.txt')).toBe(false);
-            expect(await readdir(d.local('Docs/Renamed'))).toEqual(['f.txt']);
-            const renamed = d.named('vol~Docs', 'Renamed');
-            expect(renamed.length).toBe(1);
-            expect(d.nodes.get(f)?.parentUid).toBe(renamed[0]!.uid);
-            expect(d.calls.trashed).toEqual([]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        test('a file can replace an online-only file in a folder that is not on this computer', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Archive/b.txt', 'b');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-
-            await d.engine.renameItem('Docs/a.txt', 'Archive/b.txt');
-            await d.engine.reconcileNow();
-
-            expect(await readFile(d.local('Archive/b.txt'), 'utf8')).toBe('a');
-            expect(d.nodes.get('vol~Archive/b.txt')?.content).toBe('a');
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // The remote index shows pending moves as done, so a folder's listing there can miss what the cloud still holds in
-        // it: a local delete of the folder must not be judged from that
-        test('a folder deleted on disk while a move out of it waits is not trashed until the move has reached the cloud', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Docs/b.txt', 'b');
-            d.add('Other/x.txt', 'x');
-            await pinnedAndSynced(d, d.root.uid);
-            d.down.add('moveNodes');
-            await d.engine.renameItem('Docs/a.txt', 'Other/a.txt');
-            await rm(d.local('Docs'), { recursive: true }); // not through the drive
-
-            await d.engine.reconcileNow();
-            expect(d.calls.trashed).toEqual([]);
-            // Left for later on purpose, not by an error
-            expect(stateDb.listActivity(50).filter((a) => a.action === 'error')).toEqual([]);
-            d.down.clear();
-            await d.engine.reconcileNow();
-            await d.engine.reconcileNow();
-
-            expect(d.nodes.get('vol~Docs/a.txt')?.parentUid).toBe('vol~Other');
-            expect(await readFile(d.local('Other/a.txt'), 'utf8')).toBe('a');
-            expect(d.calls.trashed).toEqual([['vol~Docs']]); // the folder, with only b.txt in it by then
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // #62: with an unrelated change through the drive pending, a file deleted here (not through the drive) is trashed
-        // in the cloud as usual; it used to throw in trashForDeletedLocal, and was left alone only by that error
-        test('a synced file deleted on disk while an unrelated drive change waits is trashed as usual', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            d.add('Other/x.txt', 'x');
-            await pinnedAndSynced(d, d.root.uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Other/x.txt', 'Other/y.txt');
-            expect(d.journal()).toHaveLength(1);
-            await rm(d.local('Docs/a.txt')); // not through the drive
-
-            await d.engine.reconcileNow();
-
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-            expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-            expect(stateDb.listActivity(50).filter((a) => a.action === 'error')).toEqual([]);
-            expect(d.journal()).toHaveLength(1); // the rename still waits
-            await d.expectEveryRecordHasItsFile();
-        });
-
-        // Its records moved, and its rename went into the journal, but the item itself had not moved yet: its records would
-        // read as the user deleting it once the rename reaches the cloud, which trashes it there
-        test('a crash between journalling a rename and moving the item is finished on the next start, and nothing is trashed', async () => {
-            const d = setup();
-            d.add('Docs/a.txt', 'a');
-            await pinnedAndSynced(d, d.add('Docs').uid);
-            d.down.add('renameNode');
-            await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-            await rename(d.local('Docs/b.txt'), d.local('Docs/a.txt'));
-            stateDb.setMeta(LOCAL_MOVE_IN_PROGRESS, JSON.stringify({ from: 'Docs/a.txt', to: 'Docs/b.txt', replace: false }));
-            d.down.clear();
-
-            const restarted = d.restart();
-            await restarted.reconcileNow();
-            await restarted.reconcileNow();
-
-            expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('a');
-            expect(await d.files.exists('Docs/a.txt')).toBe(false);
-            expect(d.calls.renamed).toEqual([{ uid: 'vol~Docs/a.txt', name: 'b.txt' }]);
-            expect(d.calls.trashed).toEqual([]);
-            expect(d.calls.uploads).toEqual([]);
-            expect(stateDb.getMeta(LOCAL_MOVE_IN_PROGRESS)).toBeNull();
-            await d.expectEveryRecordHasItsFile();
-        });
-    });
-    describe('the virtual drive', () => {
-        // engine: options of the engine's own, over these (a disk of its own, a settle clock)
-        const setup = (mock: { slashFreeUids?: boolean } = {}, engine: EngineOptions = {}) => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const drive = makeMockDrive(mock);
-            const backingDir = path.join(tempDir, 'files');
-            const forgotten: string[] = [];
-            // A new engine on the same database and drive is what a restart of the daemon gives
-            const start = () =>
-                new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                    ...uploadAtOnce,
-                    ...roomyDisk,
-                    backingDir,
-                    moveToDesktopTrash: async () => false,
-                    forgetFailedThumbnail: async (mountFullPath: string) => {
-                        forgotten.push(mountFullPath);
-                    },
-                    ...engine,
-                });
-            return {
-                ...drive,
-                engine: start(),
-                restart: start,
-                files: localFiles(stateDb, () => backingDir),
-                forgotten,
-                local: (rel: string) => path.join(backingDir, rel),
-                mountPath: (rel: string) => path.join(stateDb.getSettings().syncDir, rel),
-                journal: () => new RemoteOpsJournal(stateDb.connection).pending(),
-                named: (parentUid: string, name: string) =>
-                    [...drive.nodes.values()].filter((n) => n.parentUid === parentUid && drive.nameOf(n) === name && n.uid !== drive.root.uid),
-                tempFilesIn: async (rel: string) =>
-                    (await readdir(path.join(backingDir, rel)).catch(() => [] as string[])).filter((n) => n.startsWith('.proton-drive-tmp-')),
-                // A rename or move in the cloud keeps the node's uid and changes its name or its parent
-                moveInCloud: (uid: string, name: string) => {
-                    const node = drive.nodes.get(uid)!;
-                    drive.nodes.set(uid, { ...node, name: { ok: true as const, value: name } });
-                },
-            };
-        };
-        // Whether a drive operation finished while a download was held, or was still waiting for it
-        const withoutWaiting = (p: Promise<unknown>) =>
-            Promise.race([p.then(() => 'done'), Bun.sleep(1000).then(() => 'waited for the download')]);
-        // How a drive operation failed (its errno code and message), or null when it didn't
-        const failure = (p: Promise<unknown>) =>
-            p.then(
-                () => null,
-                (e: unknown) => ({
-                    code: (e as { code?: string }).code,
-                    message: (e as Error).message,
-                    driveOpError: e instanceof DriveOpError,
-                }),
-            );
-        const until = async (cond: () => boolean) => {
-            for (let i = 0; i < 400 && !cond(); i++) {
-                await Bun.sleep(5);
-            }
-            expect(cond()).toBe(true);
-        };
-        // Downloads that wait until released (those of the nodes `held` picks, or all), so a test can act while one runs
-        const slowDownloads = (d: ReturnType<typeof setup>, held: (nodeUid: string) => boolean = () => true) => {
-            const sdk = d.sdk as any;
-            const real = sdk.getFileRevisionDownloader;
-            let release!: () => void;
-            const released = new Promise<void>((resolve) => {
-                release = resolve;
-            });
-            let started = 0;
-            sdk.getFileRevisionDownloader = async (revisionUid: string) => {
-                const downloader = await real(revisionUid);
-                if (!held(revisionUid.replace(/~rev\d+$/, ''))) {
-                    return downloader;
-                }
-                started += 1;
-                return {
-                    downloadToStream: (writable: WritableStream, onProgress?: (bytes: number) => void) => {
-                        const inner = downloader.downloadToStream(writable, onProgress);
-                        return {
-                            completion: async () => {
-                                await released;
-                                await inner.completion();
-                            },
-                        };
-                    },
-                };
-            };
-            return { release, started: () => started, restore: () => (sdk.getFileRevisionDownloader = real) };
-        };
-
-        describe('Docs and Sheets placeholders (#430)', () => {
-            const REFUSED = "Proton Docs and Sheets open in the browser; they can't be changed here";
-            const withDocs = async (d: ReturnType<typeof setup>) => {
-                d.add('Docs/a.txt', 'aaa');
-                d.add('Docs/Plan', 'x');
-                d.add('Docs/Budget', 'x');
-                d.add('OnlyDocs/Notes', 'x');
-                Object.assign(d.nodes.get('vol~Docs/Plan')!, { mediaType: 'application/vnd.proton.doc' });
-                Object.assign(d.nodes.get('vol~Docs/Budget')!, { mediaType: 'application/vnd.proton.sheet' });
-                Object.assign(d.nodes.get('vol~OnlyDocs/Notes')!, { mediaType: 'application/vnd.proton.doc' });
-                await d.engine.reconcileNow();
-            };
-
-            test('in virtual mode a folder lists its documents as read-only placeholders', async () => {
-                const d = setup();
-                await withDocs(d);
-                const rec = d.engine.docNodes.listChildren('vol~Docs').find((r) => r.name === 'Plan')!;
-                const content = placeholderContent(rec);
-                const listed = d.engine.vfsChildren('Docs');
-                expect(listed.map((e) => e.name)).toEqual(['Budget.protonsheet', 'Plan.protondoc', 'a.txt']);
-                expect(listed.find((e) => e.name === 'Plan.protondoc')).toEqual({
-                    name: 'Plan.protondoc',
-                    type: 'file',
-                    size: Buffer.byteLength(content),
-                    mtimeMs: rec.mtimeMs,
-                    placeholder: { kind: 'doc', content },
-                });
-                expect(listed.find((e) => e.name === 'Budget.protonsheet')!.placeholder?.kind).toBe('sheet');
-                expect(listed.find((e) => e.name === 'a.txt')!.placeholder).toBeUndefined();
-            });
-
-            test('plain mode lists no placeholders', async () => {
-                const d = setup();
-                stateDb.setMeta('driveLayout', 'plain');
-                await withDocs(d);
-                expect(d.engine.docNodes.anyChildren('vol~Docs')).toBe(true);
-                expect(d.engine.vfsChildren('Docs').map((e) => e.name)).toEqual(['a.txt']);
-            });
-
-            test("a real item with the placeholder's name wins", async () => {
-                const d = setup();
-                d.add('Docs/Plan.protondoc', 'real');
-                await withDocs(d);
-                const plans = d.engine.vfsChildren('Docs').filter((e) => e.name === 'Plan.protondoc');
-                expect(plans).toHaveLength(1);
-                expect(plans[0]!.placeholder).toBeUndefined();
-                // and a local file of that name
-                await mkdir(d.local('Docs'), { recursive: true });
-                await writeFile(d.local('Docs/Budget.protonsheet'), 'mine');
-                expect(d.engine.vfsChildren('Docs').filter((e) => e.name === 'Budget.protonsheet')).toEqual([]); // the helper lists the local file
-                expect((await failure(d.engine.truncateItem('Docs/Budget.protonsheet')))?.code).not.toBe('EPERM');
-                // not refused: it is a real file
-                expect((await failure(d.engine.truncateItem('Docs/Plan.protondoc')))?.code).not.toBe('EPERM');
-            });
-
-            test('a hidden real item with the placeholder name keeps it: no placeholder, no EPERM, and it stays hidden', async () => {
-                const d = setup();
-                d.add('Docs/Plan.protondoc', 'real');
-                await withDocs(d);
-                expect((await d.engine.setAvailability('Docs/Plan.protondoc', 'hide')).state).toBe('hidden');
-                const listed = d.engine.vfsChildren('Docs');
-                expect(listed.map((e) => e.name)).not.toContain('Plan.protondoc');
-                expect(listed.some((e) => e.placeholder?.content.includes('Plan'))).toBe(false);
-                for (const op of [
-                    () => d.engine.deleteItem('Docs/Plan.protondoc'),
-                    () => d.engine.truncateItem('Docs/Plan.protondoc'),
-                    () => d.engine.hydrate('Docs/Plan.protondoc'),
-                ]) {
-                    expect((await failure(op()))?.code).not.toBe('EPERM');
-                }
-            });
-
-            test('the size of a placeholder is the byte length of its content, not its character count', async () => {
-                const d = setup();
-                d.add('Docs/Été 2026', 'x');
-                Object.assign(d.nodes.get('vol~Docs/Été 2026')!, { mediaType: 'application/vnd.proton.doc' });
-                await d.engine.reconcileNow();
-                const e = d.engine.vfsChildren('Docs').find((x) => x.name === 'Été 2026.protondoc')!;
-                expect(e.size).toBe(Buffer.byteLength(e.placeholder!.content));
-                expect(e.size).not.toBe(e.placeholder!.content.length);
-            });
-
-            test('the Files menu gets no state for a placeholder, and a real item holding its name is logged once', async () => {
-                const d = setup();
-                await withDocs(d);
-                expect(d.engine.itemStates('Docs')!.children['Plan.protondoc']).toBeNull();
-                expect('Plan.protondoc' in d.engine.itemStates('Docs')!.children).toBe(true);
-                stateDb.setMeta('driveLayout', 'plain');
-                expect('Plan.protondoc' in d.engine.itemStates('Docs')!.children).toBe(false);
-                stateDb.setMeta('driveLayout', 'virtual');
-                const infos: string[] = [];
-                const info = spyOn(d.logger as any, 'info').mockImplementation((m: unknown) => void infos.push(String(m)));
-                await mkdir(d.local('Docs'), { recursive: true });
-                await writeFile(d.local('Docs/Plan.protondoc'), 'mine');
-                d.engine.vfsChildren('Docs');
-                d.engine.vfsChildren('Docs');
-                d.engine.itemStates('Docs');
-                info.mockRestore();
-                expect(infos.filter((m) => m.includes('Docs/Plan.protondoc'))).toHaveLength(1);
-            });
-
-            test('placeholders follow the ignore and hidden rules of their folder', async () => {
-                const d = setup();
-                await withDocs(d);
-                stateDb.updateSettings({ ignorePatterns: ['*.protonsheet'] });
-                expect(d.engine.vfsChildren('Docs').map((e) => e.name)).toEqual(['Plan.protondoc', 'a.txt']);
-                stateDb.updateSettings({ ignorePatterns: [] });
-                await d.engine.setAvailability('OnlyDocs', 'hide');
-                expect(d.engine.vfsChildren('OnlyDocs')).toEqual([]);
-            });
-
-            test('rename, delete, truncate and hydrate of a placeholder are refused with EPERM, changing nothing', async () => {
-                const d = setup();
-                await withDocs(d);
-                const before = d.engine.docNodes.listChildren('vol~Docs');
-                const eperm = { code: 'EPERM', message: REFUSED, driveOpError: true };
-                expect(await failure(d.engine.renameItem('Docs/Plan.protondoc', 'Docs/Other.protondoc'))).toEqual(eperm);
-                expect(await failure(d.engine.renameItem('Docs/a.txt', 'Docs/Plan.protondoc'))).toEqual(eperm);
-                expect(await failure(d.engine.renameItem('Docs/a.txt', 'Docs/Plan.protondoc', { noReplace: true }))).toEqual(eperm);
-                expect(await failure(d.engine.deleteItem('Docs/Plan.protondoc'))).toEqual(eperm);
-                expect(await failure(d.engine.truncateItem('Docs/Plan.protondoc'))).toEqual(eperm);
-                expect(await failure(d.engine.hydrate('Docs/Plan.protondoc'))).toEqual(eperm);
-                expect(d.engine.docNodes.listChildren('vol~Docs')).toEqual(before);
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.engine.vfsChildren('Docs').map((e) => e.name)).toContain('Plan.protondoc');
-                expect(await d.files.exists('Docs/a.txt')).toBe(false); // untouched: still online-only
-            });
-
-            test('a folder holding only documents is not empty: rmdir is refused, nothing is trashed', async () => {
-                const d = setup();
-                await withDocs(d);
-                expect(await failure(d.engine.deleteItem('OnlyDocs', { onlyIfEmpty: true }))).toMatchObject({ code: 'ENOTEMPTY' });
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.engine.docNodes.anyChildren('vol~OnlyDocs')).toBe(true);
-            });
-
-            test('Move to Trash of a folder holding documents behaves as before', async () => {
-                const d = setup();
-                await withDocs(d);
-                await d.engine.deleteItem('OnlyDocs', { trash: true });
-                await d.engine.replayRemoteOps();
-                // PINNED: the folder is trashed in Proton Drive as a whole, and the documents in it go with it
-                expect(d.calls.trashed).toEqual([['vol~OnlyDocs']]);
-            });
-        });
-
-        describe('vfsChildren', () => {
-            test('lists online-only and downloaded items with their size and mtime, leaving out hidden items and a remote .git', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'aaa');
-                d.add('Docs/b.txt', 'bb');
-                d.add('Docs/.git/HEAD', 'ref: refs/heads/main');
-                d.add('Docs/Private/secret.txt', 's');
-                d.add('Docs/Sub/c.txt', 'c');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/b.txt', 'pin');
-                expect((await d.engine.setAvailability('Docs/Private', 'hide')).state).toBe('hidden');
-                // Proton Drive has the .git folder, and the remote index with it; this computer ignores it
-                expect(d.engine.remoteIndex.getByPath('Docs/.git')).not.toBeNull();
-                const mtimeOf = (rel: string) => d.engine.remoteIndex.getByPath(rel)!.mtimeMs;
-
-                expect(d.engine.vfsChildren('Docs')).toEqual([
-                    { name: 'Sub', type: 'folder', size: 0, mtimeMs: mtimeOf('Docs/Sub') },
-                    {
-                        name: 'a.txt',
-                        type: 'file',
-                        size: 3,
-                        mtimeMs: d.nodes.get('vol~Docs/a.txt')!.activeRevision!.claimedModificationTime!.getTime(),
-                    },
-                    { name: 'b.txt', type: 'file', size: 2, mtimeMs: mtimeOf('Docs/b.txt') },
-                ]);
-                expect(d.engine.availability.stateOf('Docs/a.txt')).toBe('online-only');
-                expect(await readFile(d.local('Docs/b.txt'), 'utf8')).toBe('bb');
-                expect(d.engine.vfsChildren('')).toEqual([{ name: 'Docs', type: 'folder', size: 0, mtimeMs: mtimeOf('Docs') }]);
-                expect(d.engine.vfsChildren('/Docs/Sub/')).toEqual([
-                    { name: 'c.txt', type: 'file', size: 1, mtimeMs: mtimeOf('Docs/Sub/c.txt') },
-                ]);
-                // Nothing in a hidden folder, an ignored one, one Proton Drive doesn't have (or not yet), or a file
-                expect(d.engine.vfsChildren('Docs/Private')).toEqual([]);
-                expect(d.engine.vfsChildren('Docs/.git')).toEqual([]);
-                expect(d.engine.vfsChildren('Nowhere')).toEqual([]);
-                expect(d.engine.vfsChildren('Docs/a.txt')).toEqual([]);
-                expect(d.calls.downloads).toEqual(['Docs/b.txt']);
-            });
-
-            test('an index entry that a pending rename left behind (its new name taken in the cloud) is neither listed nor downloaded', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'mine');
-                d.add('Docs/keep.txt', 'keep');
-                await d.engine.reconcileNow();
-                d.down.add('renameNode');
-                await d.engine.renameItem('Docs/a.txt', 'Docs/b.txt');
-                expect(d.engine.vfsChildren('Docs').map((e) => e.name)).toEqual(['b.txt', 'keep.txt']);
-                d.add('Docs/b.txt', 'theirs'); // made on the web meanwhile
-                const engine = d.restart(); // its first pass lists the folders that aren't on this computer again
-                await engine.reconcileNow();
-                // The cloud's b.txt has that name in the index; mine is left where the cloud has it, as a ghost
-                expect(engine.remoteIndex.getByPath('Docs/b.txt')?.uid).toBe('vol~Docs/b.txt');
-                expect(engine.remoteIndex.getByPath('Docs/a.txt')?.uid).toBe('vol~Docs/a.txt');
-
-                expect(engine.vfsChildren('Docs').map((e) => e.name)).toEqual(['b.txt', 'keep.txt']);
-                expect(engine.vfsChildren('Docs').find((e) => e.name === 'b.txt')?.size).toBe('theirs'.length);
-                expect(await failure(engine.hydrate('Docs/a.txt'))).toEqual({
-                    code: 'ENOENT',
-                    message: 'Not in Proton Drive: Docs/a.txt',
-                    driveOpError: true,
-                });
-                expect(d.calls.downloads).toEqual([]);
-                expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-                expect(d.journal()).toMatchObject([{ kind: 'rename', nodeUid: 'vol~Docs/a.txt', toPath: 'Docs/b.txt' }]);
-            });
-
-            test('a folder made here that Proton Drive does not have yet is listed as a folder with what was moved into it, and its uid is never looked up', async () => {
-                const d = setup();
-                d.add('Docs/x.txt', 'x');
-                await d.engine.reconcileNow();
-                await mkdir(d.local('New'));
-                d.down.add('getNode'); // the replay can't run yet
-                await d.engine.renameItem('Docs/x.txt', 'New/x.txt');
-                const provisional = d.engine.remoteIndex.getByPath('New')!;
-                expect(provisional.uid.startsWith('provisional:')).toBe(true);
-                const getNode = spyOn(d.sdk, 'getNode');
-
-                expect(d.engine.vfsChildren('')).toEqual([
-                    { name: 'Docs', type: 'folder', size: 0, mtimeMs: d.engine.remoteIndex.getByPath('Docs')!.mtimeMs },
-                    { name: 'New', type: 'folder', size: 0, mtimeMs: provisional.mtimeMs },
-                ]);
-                expect(d.engine.vfsChildren('New')).toEqual([
-                    { name: 'x.txt', type: 'file', size: 1, mtimeMs: d.engine.remoteIndex.getByPath('New/x.txt')!.mtimeMs },
-                ]);
-                expect(d.engine.vfsChildren('Docs')).toEqual([]);
-
-                // The folder is here: nothing to download
-                await d.engine.hydrate('New');
-                // Not here (gone from disk, still in the index): a folder is never downloaded, and its provisional uid is
-                // never asked about
-                await rm(d.local('New'), { recursive: true });
-                expect(await failure(d.engine.hydrate('New'))).toEqual({ code: 'EIO', message: 'Not a file: New', driveOpError: true });
-                await mkdir(d.local('New'));
-                // Offline: the download of what is in it fails, leaving nothing behind
-                expect(await failure(d.engine.hydrate('New/x.txt'))).toMatchObject({ code: 'EIO', driveOpError: true });
-                expect(await d.files.exists('New/x.txt')).toBe(false);
-                expect(stateDb.getItemByPath('New/x.txt')).toBeNull();
-
-                d.down.clear();
-                await d.engine.hydrate('New/x.txt');
-
-                expect(await readFile(d.local('New/x.txt'), 'utf8')).toBe('x');
-                expect(stateDb.getItemByPath('New/x.txt')?.nodeUid).toBe('vol~Docs/x.txt');
-                expect(d.engine.availability.stateOf('New/x.txt')).toBe('downloaded');
-                expect(getNode.mock.calls.map(([uid]) => uid)).not.toContainEqual(expect.stringMatching(/^provisional:/));
-                expect(getNode.mock.calls.length).toBeGreaterThan(0);
-                getNode.mockRestore();
-                // Then the folder reaches Proton Drive, and the file is moved into it there, not uploaded again
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                const created = d.named(d.root.uid, 'New');
-                expect(created.length).toBe(1);
-                expect(d.nodes.get('vol~Docs/x.txt')?.parentUid).toBe(created[0]!.uid);
-                expect(d.calls.downloads).toEqual(['Docs/x.txt']);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.journal()).toEqual([]);
-                expect(d.engine.availability.stateOf('New/x.txt')).toBe('downloaded');
-            });
-        });
-
-        describe('hydrate', () => {
-            test('one app downloading more than 20 files in a minute is told about once, and Block this app blocks it', async () => {
-                stateDb.updateSettings({ notificationsEnabled: true });
-                const asked: Array<{ title: string; body: string }> = [];
-                let answer!: (choice: string | null) => void;
-                const d = setup();
-                const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                    ...uploadAtOnce,
-                    ...roomyDisk,
-                    backingDir: path.join(tempDir, 'files'),
-                    moveToDesktopTrash: async () => false,
-                    askWithActions: (n) => {
-                        asked.push({ title: n.title, body: n.body });
-                        return new Promise((resolve) => (answer = resolve));
-                    },
-                });
-                for (let i = 0; i < 25; i++) d.add(`Big/f${i}.txt`, `${i}`);
-                d.add('Big/here.txt', 'here');
-                await engine.reconcileNow();
-                await engine.hydrate('Big/here.txt', { opener: 'rg' }); // already here afterwards: asking again counts nothing
-                for (let i = 0; i < 19; i++) await engine.hydrate('Big/here.txt', { opener: 'rg' });
-                const notify = spyOn(notifications, 'sendDesktopNotification').mockImplementation(() => {});
-                try {
-                    for (let i = 0; i < 19; i++) await engine.hydrate(`Big/f${i}.txt`, { opener: 'rg' });
-                    expect(asked).toEqual([]); // 20 downloads so far
-                    await engine.hydrate('Big/f19.txt', { opener: 'rg' });
-                    expect(asked).toEqual([{ title: 'rg is downloading many files from Proton Drive', body: 'It has downloaded 21 files in the last minute.' }]);
-                    await engine.hydrate('Big/f20.txt', { opener: 'rg' });
-                    expect(asked.length).toBe(1);
-
-                    answer('block');
-                    await Bun.sleep(10);
-                    expect(stateDb.getSettings().blockedApps).toEqual(['rg']);
-                    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'rg is blocked' }));
-                    await expect(engine.hydrate('Big/f21.txt', { opener: 'rg' })).rejects.toMatchObject({ code: 'EACCES' });
-                    await engine.hydrate('Big/f22.txt', { opener: 'gedit' });
-                } finally {
-                    notify.mockRestore();
-                }
-            });
-
-            test('without buttons the notice says where to block the app, and with notifications off nothing is said', async () => {
-                const d = setup();
-                let asked = 0;
-                const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                    ...uploadAtOnce,
-                    ...roomyDisk,
-                    backingDir: path.join(tempDir, 'files'),
-                    moveToDesktopTrash: async () => false,
-                    askWithActions: async () => {
-                        asked += 1;
-                        return 'unsupported';
-                    },
-                });
-                for (let i = 0; i < 50; i++) d.add(`Big/f${i}.txt`, `${i}`);
-                await engine.reconcileNow();
-                const notify = spyOn(notifications, 'sendDesktopNotification').mockImplementation(() => {});
-                try {
-                    for (let i = 0; i < 25; i++) await engine.hydrate(`Big/f${i}.txt`, { opener: 'code' });
-                    expect(asked).toBe(0); // notificationsEnabled is off in this suite
-                    stateDb.updateSettings({ notificationsEnabled: true });
-                    for (let i = 25; i < 50; i++) await engine.hydrate(`Big/f${i}.txt`, { opener: 'backup' });
-                    await Bun.sleep(10);
-                    expect(asked).toBe(1);
-                    expect(notify).toHaveBeenCalledWith(
-                        expect.objectContaining({ body: "It has downloaded 21 files in the last minute. You can block it in Proton Drive's Settings." }),
-                    );
-                    expect(stateDb.getSettings().blockedApps).toEqual([]);
-                } finally {
-                    notify.mockRestore();
-                }
-            });
-
-            test('an app the user blocked is refused, quietly, and downloads nothing; others and unknown openers download', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/b.txt', 'b');
-                d.add('Docs/c.txt', 'c');
-                await d.engine.reconcileNow();
-                stateDb.updateSettings({ blockedApps: ['rg'] });
-                const notify = spyOn(notifications, 'sendDesktopNotification');
-                try {
-                    await expect(d.engine.hydrate('Docs/a.txt', { opener: 'rg' })).rejects.toMatchObject({ code: 'EACCES', message: 'Blocked: rg' });
-                    expect(d.calls.downloads).toEqual([]);
-                    expect(notify).not.toHaveBeenCalled();
-                    await d.engine.hydrate('Docs/b.txt', { opener: 'gedit' });
-                    await d.engine.hydrate('Docs/c.txt'); // an older helper sends no opener
-                    expect(d.calls.downloads.sort()).toEqual(['Docs/b.txt', 'Docs/c.txt']);
-                } finally {
-                    notify.mockRestore();
-                }
-            });
-
-            test('downloads a file once for concurrent calls, records it, and forgets its failed thumbnail', async () => {
-                const d = setup();
-                d.add('Docs/été/a b.txt', 'hello');
-                d.add('Docs/other.txt', 'other');
-                await d.engine.reconcileNow();
-                expect(d.engine.availability.stateOf('Docs/été/a b.txt')).toBe('online-only');
-
-                const first = d.engine.hydrate('Docs/été/a b.txt');
-                const second = d.engine.hydrate('Docs/été/a b.txt');
-                expect(second).toBe(first); // the same download
-                await Promise.all([first, second]);
-
-                expect(d.calls.downloads).toEqual(['Docs/été/a b.txt']);
-                expect(await readFile(d.local('Docs/été/a b.txt'), 'utf8')).toBe('hello');
-                expect(stateDb.getItemByPath('Docs/été/a b.txt')?.nodeUid).toBe('vol~Docs/été/a b.txt');
-                expect(d.engine.availability.stateOf('Docs/été/a b.txt')).toBe('downloaded');
-                expect(d.forgotten).toEqual([d.mountPath('Docs/été/a b.txt')]);
-                expect(await d.files.exists('Docs/other.txt')).toBe(false);
-                expect(await d.tempFilesIn('Docs/été')).toEqual([]);
-                expect(await d.tempFilesIn('')).toEqual([]);
-                // Once it is here, asking again resolves at once
-                const again = d.engine.hydrate('Docs/été/a b.txt');
-                expect(again).not.toBe(first);
-                await again;
-                expect(d.calls.downloads).toEqual(['Docs/été/a b.txt']);
-                expect(d.forgotten.length).toBe(1);
-                // The next syncs take it as synced: nothing goes up, comes down or goes to the trash
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                expect(d.calls.downloads).toEqual(['Docs/été/a b.txt']);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.engine.availability.stateOf('Docs/été/a b.txt')).toBe('downloaded');
-                expect(await d.files.exists('Docs/other.txt')).toBe(false);
-            });
-
-            test('refuses a hidden item (EACCES), and a path Proton Drive does not have or that is ignored (ENOENT), downloading nothing', async () => {
-                const d = setup();
-                d.add('Private/secret.txt', 's');
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/movie.part', 'p');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Private', 'hide');
-
-                expect(await failure(d.engine.hydrate('Private/secret.txt'))).toEqual({
-                    code: 'EACCES',
-                    message: 'Hidden: Private/secret.txt',
-                    driveOpError: true,
-                });
-                expect(await failure(d.engine.hydrate('Docs/nope.txt'))).toEqual({
-                    code: 'ENOENT',
-                    message: 'Not in Proton Drive: Docs/nope.txt',
-                    driveOpError: true,
-                });
-                expect(await failure(d.engine.hydrate('Docs/movie.part'))).toEqual({
-                    code: 'ENOENT',
-                    message: 'Not in Proton Drive: Docs/movie.part',
-                    driveOpError: true,
-                });
-                expect(d.calls.downloads).toEqual([]);
-                expect(await d.files.exists('Private')).toBe(false);
-                expect(await d.files.exists('Docs')).toBe(false);
-                expect(d.forgotten).toEqual([]);
-            });
-
-            test('a failed download rejects with EIO and leaves no temp file, no record and no folder; a later try works', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'hello');
-                d.add('Docs/keep.txt', 'keep');
-                d.add('Other/b.txt', 'b');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/keep.txt', 'pin'); // so Docs is a folder on this computer
-                const sdk = d.sdk as any;
-                const real = sdk.getFileRevisionDownloader;
-
-                // Offline before the download starts
-                d.failNext('getFileRevisionDownloader');
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toEqual({
-                    code: 'EIO',
-                    message: 'Network unreachable',
-                    driveOpError: true,
-                });
-                // Looked at after each failure: a later try could reuse the same temp name
-                expect(await d.tempFilesIn('Docs')).toEqual([]);
-                expect(await d.tempFilesIn('')).toEqual([]);
-                // The connection drops half way through
-                sdk.getFileRevisionDownloader = async () => ({
-                    downloadToStream: (writable: WritableStream) => {
-                        const writer = writable.getWriter() as unknown as { write(bytes: Uint8Array): unknown };
-                        return {
-                            completion: async () => {
-                                writer.write(Buffer.from('hel'));
-                                throw new ConnectionError('Connection dropped');
-                            },
-                        };
-                    },
-                });
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toEqual({
-                    code: 'EIO',
-                    message: 'Connection dropped',
-                    driveOpError: true,
-                });
-                expect(await d.tempFilesIn('Docs')).toEqual([]);
-                expect(await d.tempFilesIn('')).toEqual([]);
-                // In a folder that isn't on this computer: the folder made to hold it goes too
-                expect(await failure(d.engine.hydrate('Other/b.txt'))).toMatchObject({ code: 'EIO', driveOpError: true });
-                sdk.getFileRevisionDownloader = real;
-                // Proton Drive can't be asked about it
-                d.failNext('getNode');
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toMatchObject({ code: 'EIO', driveOpError: true });
-
-                expect(await d.tempFilesIn('Docs')).toEqual([]);
-                expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                expect(await d.files.exists('Other')).toBe(false);
-                expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-                expect(stateDb.getItemByPath('Other/b.txt')).toBeNull();
-                expect(d.engine.availability.stateOf('Docs/a.txt')).toBe('online-only');
-                expect(d.forgotten).toEqual([]);
-
-                await d.engine.hydrate('Docs/a.txt');
-                await d.engine.hydrate('Other/b.txt');
-
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('hello');
-                expect(await readFile(d.local('Other/b.txt'), 'utf8')).toBe('b');
-                expect(await d.tempFilesIn('Docs')).toEqual([]);
-                expect(await d.tempFilesIn('Other')).toEqual([]);
-                expect(await d.tempFilesIn('')).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual([]);
+                expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
+                expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
                 expect(d.calls.trashed).toEqual([]);
             });
 
-            test('tells the user when a download takes a while, and when it fails', async () => {
-                stateDb.updateSettings({ notificationsEnabled: true });
-                const notices: string[] = [];
-                const notify = spyOn(notifications, 'sendDesktopNotification').mockImplementation((n) => {
-                    notices.push(n.title);
-                });
-                try {
-                    const d = setup();
-                    d.add('Docs/big.mov', 'big');
-                    d.add('Docs/small.txt', 'small');
-                    d.add('Docs/slow lookup.txt', 'slow');
-                    d.add('Docs/lost.txt', 'lost');
-                    d.add('Docs/Sub/x.txt', 'x');
+            test('an item that keeps failing is logged once, until its error changes', async () => {
+                const d = await withFailingDownload(() => new Error('Integrity check failed'));
+                for (let pass = 0; pass < 4; pass++) {
                     await d.engine.reconcileNow();
-                    (d.engine as any).slowDownloadNoticeMs = 40;
-
-                    await d.engine.hydrate('Docs/small.txt'); // quick: no notice
-                    await Bun.sleep(80);
-                    expect(notices).toEqual([]);
-                    // Only the download itself counts, not a slow look-up before it
-                    const sdk = d.sdk as any;
-                    const getNode = sdk.getNode;
-                    sdk.getNode = async (uid: string) => {
-                        await Bun.sleep(150);
-                        return getNode(uid);
-                    };
-                    await d.engine.hydrate('Docs/slow lookup.txt');
-                    sdk.getNode = getNode;
-                    await Bun.sleep(80);
-                    expect(notices).toEqual([]);
-
-                    const slow = slowDownloads(d);
-                    const big = d.engine.hydrate('Docs/big.mov');
-                    await until(() => notices.length > 0);
-                    expect(notices).toEqual(['Downloading big.mov…']);
-                    slow.release();
-                    await big;
-                    await Bun.sleep(80);
-                    expect(notices).toEqual(['Downloading big.mov…']);
-
-                    d.failNext('getFileRevisionDownloader');
-                    expect(await failure(d.engine.hydrate('Docs/lost.txt'))).toMatchObject({ code: 'EIO' });
-                    expect(notices).toEqual(['Downloading big.mov…', "Couldn't open lost.txt"]);
-                    // Refusals are not download failures: no notice
-                    expect(await failure(d.engine.hydrate('Docs/nope.txt'))).toMatchObject({ code: 'ENOENT' });
-                    expect(await failure(d.engine.hydrate('Docs/Sub'))).toMatchObject({ code: 'EIO', message: 'Not a file: Docs/Sub' });
-                    expect(notices.length).toBe(2);
-                } finally {
-                    notify.mockRestore();
+                    later(2 * 60 * 60_000); // past any backoff
                 }
+                expect(d.tries()).toBe(4);
+                expect(errorsFor('A/bad.txt')).toHaveLength(1);
+
+                d.failWith(() => new Error('Decryption failed'));
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+
+                expect(errorsFor('A/bad.txt').map((a) => a.details.includes('Decryption failed'))).toEqual([true, false]);
             });
 
-            for (const [what, from, to] of [
-                ['the file', 'Docs/a.txt', 'Docs/b.txt'],
-                ['the folder above it', 'Docs', 'Work'],
-            ] as const) {
-                test(`a rename of ${what} through the drive during the download goes ahead at once; the hydrate answers ENOENT and nothing comes back at the old name`, async () => {
-                    const d = setup();
-                    d.add('Docs/a.txt', 'hello');
-                    d.add('Docs/keep.txt', 'keep');
+            test('an item that keeps failing backs off, 1 minute doubling up to an hour, and still shows as failing', async () => {
+                const d = await withFailingDownload(() => new Error('Integrity check failed'));
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                expect(d.tries()).toBe(1);
+                expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
+                expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
+
+                later(61_000);
+                await d.engine.reconcileNow();
+                expect(d.tries()).toBe(2);
+                later(61_000); // its second failure waits 2 minutes
+                await d.engine.reconcileNow();
+                expect(d.tries()).toBe(2);
+                later(60_000);
+                await d.engine.reconcileNow();
+                expect(d.tries()).toBe(3);
+
+                for (let i = 0; i < 10; i++) {
+                    later(61 * 60_000); // never more than an hour apart
                     await d.engine.reconcileNow();
-                    await d.engine.setAvailability('Docs/keep.txt', 'pin');
-                    await d.engine.reconcileNow(); // records Docs
-                    const slow = slowDownloads(d);
-
-                    const hydrating = failure(d.engine.hydrate('Docs/a.txt'));
-                    await until(() => slow.started() === 1);
-                    expect(await withoutWaiting(d.engine.renameItem(from, to))).toBe('done');
-                    slow.release();
-
-                    expect(await hydrating).toEqual({ code: 'ENOENT', message: 'Not in Proton Drive: Docs/a.txt', driveOpError: true });
-                    const renamedTo = from === 'Docs' ? 'Work/a.txt' : 'Docs/b.txt';
-                    expect(d.engine.remoteIndex.getByPath(renamedTo)?.uid).toBe('vol~Docs/a.txt');
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    expect(await d.files.exists(renamedTo)).toBe(false); // still online-only
-                    expect(await d.files.exists('Docs')).toBe(from !== 'Docs');
-                    expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-                    expect(stateDb.getItemByPath(renamedTo)).toBeNull();
-                    expect(await d.tempFilesIn('')).toEqual([]);
-                    expect(d.forgotten).toEqual([]);
-                    await d.engine.replayRemoteOps();
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(d.calls.trashed).toEqual([]);
-                    expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                    // Opened under its new name, it downloads there
-                    await d.engine.hydrate(renamedTo);
-                    expect(await readFile(d.local(renamedTo), 'utf8')).toBe('hello');
-                    expect(stateDb.getItemByPath(renamedTo)?.nodeUid).toBe('vol~Docs/a.txt');
-                });
-            }
-
-            test('nothing waits for a running download: other opens, pins and local changes go ahead', async () => {
-                const d = setup();
-                d.add('Docs/big.mov', 'big');
-                d.add('Docs/small.txt', 'small');
-                d.add('Docs/pinned.txt', 'pinned');
-                d.add('Docs/keep.txt', 'keep');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/keep.txt', 'pin');
-                const slow = slowDownloads(d, (uid) => uid === 'vol~Docs/big.mov');
-
-                const big = d.engine.hydrate('Docs/big.mov');
-                await until(() => slow.started() === 1);
-                expect(await withoutWaiting(d.engine.hydrate('Docs/small.txt'))).toBe('done');
-                expect(await withoutWaiting(d.engine.setAvailability('Docs/pinned.txt', 'pin'))).toBe('done');
-                await d.files.writeLocal('Docs/new.txt', 'new');
-                expect(await withoutWaiting((d.engine as any).handleLocalFileChange('Docs/new.txt'))).toBe('done');
-                expect(await readFile(d.local('Docs/small.txt'), 'utf8')).toBe('small');
-                expect(await readFile(d.local('Docs/pinned.txt'), 'utf8')).toBe('pinned');
-                expect(d.calls.uploads).toEqual(['Docs/new.txt']);
-                expect(await d.files.exists('Docs/big.mov')).toBe(false);
-                slow.release();
-                await big;
-                expect(await readFile(d.local('Docs/big.mov'), 'utf8')).toBe('big');
-                expect(d.engine.availability.stateOf('Docs/big.mov')).toBe('downloaded');
+                }
+                expect(d.tries()).toBe(13);
             });
 
-            test('a delete through the drive during the download goes ahead at once; the hydrate answers ENOENT and leaves nothing behind', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'hello');
-                d.add('Docs/keep.txt', 'keep');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/keep.txt', 'pin');
-                const slow = slowDownloads(d);
-
-                const hydrating = failure(d.engine.hydrate('Docs/a.txt'));
-                await until(() => slow.started() === 1);
-                expect(await withoutWaiting(d.engine.deleteItem('Docs/a.txt'))).toBe('done');
-                slow.release();
-
-                expect(await hydrating).toEqual({ code: 'ENOENT', message: 'Not in Proton Drive: Docs/a.txt', driveOpError: true });
-                expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-                expect(await d.tempFilesIn('')).toEqual([]);
-                await d.engine.replayRemoteOps();
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-                expect(d.calls.uploads).toEqual([]);
-                expect(await d.files.exists('Docs/a.txt')).toBe(false);
-                expect(await readFile(d.local('Docs/keep.txt'), 'utf8')).toBe('keep');
-            });
-
-            test('a cloud rename of the folder above, followed here during the download: the hydrate answers ENOENT and the old folder does not come back', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'hello');
-                d.add('Docs/keep.txt', 'keep');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/keep.txt', 'pin');
-                await d.engine.reconcileNow(); // records Docs
-                const slow = slowDownloads(d);
-
-                const hydrating = failure(d.engine.hydrate('Docs/a.txt'));
-                await until(() => slow.started() === 1);
-                d.moveInCloud('vol~Docs', 'Work');
-                expect(await withoutWaiting(d.engine.reconcileNow())).toBe('done'); // follows it here
-                expect(await readFile(d.local('Work/keep.txt'), 'utf8')).toBe('keep');
-                expect(await d.files.exists('Docs')).toBe(false);
-                slow.release();
-
-                expect(await hydrating).toEqual({ code: 'ENOENT', message: 'Not in Proton Drive: Docs/a.txt', driveOpError: true });
-                expect(await d.files.exists('Docs')).toBe(false);
-                expect(await d.files.exists('Work/a.txt')).toBe(false);
-                expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-                expect(stateDb.getItemByPath('Work/a.txt')).toBeNull();
-                expect(await d.tempFilesIn('')).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(await d.files.exists('Docs')).toBe(false);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.engine.remoteIndex.getByPath('Work/a.txt')?.uid).toBe('vol~Docs/a.txt');
-            });
-
-            // Review I2: an app writes the file (an open with O_TRUNC doesn't hydrate) while its hydrate downloads
-            test('a file written at the path during the download is kept, not replaced by the download and recorded as synced', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'cloud');
-                d.add('Docs/keep.txt', 'k');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/keep.txt', 'pin');
-                const slow = slowDownloads(d);
-
-                const hydrating = d.engine.hydrate('Docs/a.txt');
-                await until(() => slow.started() === 1);
-                await writeFile(d.local('Docs/a.txt'), 'NEW WORK');
-                slow.release();
-                await hydrating; // there is a local copy to open: this one
-
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('NEW WORK');
-                expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull(); // not taken for the cloud's copy
-                expect(await d.tempFilesIn('')).toEqual([]);
-                expect(d.forgotten).toEqual([]);
-                await d.engine.reconcileNow();
-                // The new content is not lost: it reaches Proton Drive (as a conflict copy, the default strategy)
-                expect([...d.nodes.values()].some((n) => n.content === 'NEW WORK')).toBe(true);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('staging files left by an interrupted hydrate are swept from the backing store on start', async () => {
-                const d = setup();
-                await mkdir(d.local(''), { recursive: true });
-                await writeFile(d.local('.proton-drive-tmp-hydrate-0b1d'), 'half a download');
-                await writeFile(d.local('.proton-drive-tmp-hydrate-77aa'), 'another');
-
+            // A pass's "Could not sync" stayed in the status, and the tray said a problem needed the user, after the
+            // item had synced on its own (#2511 for a .git/index replaced while it uploaded)
+            test('the error goes once what failed has synced on its own', async () => {
+                const d = await withFailingDownload(() => new Error('Integrity check failed'));
                 await d.engine.start();
+                expect(d.engine.getStatus()).toMatchObject({ state: 'error' });
+                expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
+
+                d.heal();
+                later(2 * 60_000); // Past its first wait
+                await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: d.uid('A/bad.txt'), parentNodeUid: d.uid('A'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
+
+                expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
+                expect(d.engine.getStatus().lastError).toBeNull();
+                expect(d.engine.getStatus().state).not.toBe('error');
                 await d.engine.stop();
-
-                expect(await d.tempFilesIn('')).toEqual([]);
             });
-        });
 
-        // #301: an app opening an online-only file has the daemon download it, outside the drive's write path that the
-        // drive's guard covers (#295): the download is refused with ENOSPC when it would leave this computer's disk with
-        // less than the reserve, counting the downloads for opens already running, and that counts as a refusal for the
-        // disk-full notice (#299)
-        describe('an open that would fill the disk (#301)', () => {
-            const T0 = 1_800_000_000_000;
-            const GB = 1_000_000_000;
-            const noRoom = { code: 'ENOSPC', message: "Not enough room on this computer's disk", driveOpError: true };
-            // The store's disk as the engine reads it (its free bytes, or null when it can't be read), how often it was
-            // read, and the settle clock, which the disk-full notice is timed by
-            const roomSetup = (free: number | null) => {
-                let t = T0;
-                const disk = { free, reads: 0 };
-                const d = setup(
-                    {},
-                    {
-                        settle: { quietMs: 0, now: () => t },
-                        diskFree: async () => {
-                            disk.reads += 1;
-                            if (disk.free === null) throw new Error('EIO: statfs failed');
-                            return disk.free;
-                        },
-                    },
-                );
-                return {
-                    ...d,
-                    disk,
-                    advance: (ms: number) => {
-                        t += ms;
-                    },
-                    // A status read once the disk has been read again (by the read before it, if one is due)
-                    readThenPoll: async () => {
-                        d.engine.getStatus();
-                        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-                        return d.engine.getStatus().diskFull;
-                    },
+            test('the error stays while another item it names still fails', async () => {
+                const d = await withFailingDownload(() => new Error('Integrity check failed'));
+                d.add('A/worse.txt', 'worse');
+                const real = (d.sdk as any).getFileRevisionDownloader;
+                (d.sdk as any).getFileRevisionDownloader = async (revisionUid: string) => {
+                    if (revisionUid.startsWith('vol~A/worse.txt')) throw new Error('Integrity check failed');
+                    return real(revisionUid);
                 };
-            };
-            // A file Proton Drive says is `size` bytes, whatever its content here
-            const claimed = (d: ReturnType<typeof setup>, rel: string, size: number) => {
-                const node = d.add(rel, 'content');
-                d.nodes.set(node.uid, { ...node, activeRevision: { ...node.activeRevision!, claimedSize: size } });
-            };
-            // A file Proton Drive stores as `storageSize` bytes (encrypted) without claiming a size for it, which the
-            // index then has as 0 bytes
-            const unclaimed = (d: ReturnType<typeof setup>, rel: string, storageSize: number) => {
-                const node = d.add(rel, 'content');
-                d.nodes.set(node.uid, { ...node, activeRevision: { ...node.activeRevision!, claimedSize: undefined, storageSize } });
-            };
-            // The engine's lines about opens refused for room, from now on
-            const refusalLines = (d: ReturnType<typeof setup>) => {
-                const lines: string[] = [];
-                Object.assign(d.logger, { info: (line: string) => lines.push(line) });
-                return () => lines.filter((line) => line.startsWith('Not enough room to download'));
-            };
+                await d.engine.start();
+                expect(d.engine.getStatus().lastError).toContain('2 items');
 
-            test('an open that would leave less than the reserve is refused with ENOSPC', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 100);
-                d.add('Docs/a.txt', 'x'.repeat(1000));
-                await d.engine.reconcileNow();
-                const notify = spyOn(notifications, 'sendDesktopNotification');
-                try {
-                    expect(await failure(d.engine.hydrate('Docs/a.txt'))).toEqual(noRoom);
-                    // Not a failed download: nothing said of it, nothing came down, and nothing was made for it
-                    expect(notify).not.toHaveBeenCalled();
-                } finally {
-                    notify.mockRestore();
-                }
-                expect(d.calls.downloads).toEqual([]);
-                expect(await d.files.exists('Docs')).toBe(false);
-                expect(await d.tempFilesIn('')).toEqual([]);
-                expect(stateDb.listActivity(50).filter((a) => a.action === 'error')).toEqual([]);
-                expect(d.engine.availability.stateOf('Docs/a.txt')).toBe('online-only');
-                // Home says the disk is almost full, at once
-                expect(d.engine.getStatus().diskFull).toEqual({ refusedAt: T0 });
+                d.heal();
+                later(2 * 60_000); // Past its first wait
+                await d.fire({ type: DriveEventType.NodeUpdated, nodeUid: d.uid('A/bad.txt'), parentNodeUid: d.uid('A'), isTrashed: false, isShared: false, treeEventScopeId: 'scope-main', eventId: 'evt-1' } as DriveEvent);
+
+                expect(await readFile(d.local('A/bad.txt'), 'utf8')).toBe('bad');
+                expect(d.engine.getStatus().lastError).toContain('2 items');
+                await d.engine.stop();
             });
 
-            test('an open that fits downloads, down to exactly the reserve left', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 1000);
-                d.add('Docs/a.txt', 'x'.repeat(1000));
+            test('a local change to an item backing off has it looked at again at once', async () => {
+                const d = await withFailingDownload(() => new Error('Integrity check failed'));
                 await d.engine.reconcileNow();
-                await d.engine.hydrate('Docs/a.txt');
-                expect(d.calls.downloads).toEqual(['Docs/a.txt']);
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('x'.repeat(1000));
-                expect(d.disk.reads).toBe(1);
-                expect(d.engine.getStatus().diskFull).toBeNull();
+                expect(d.tries()).toBe(1);
+
+                await (d.engine as any).handleLocalFileChange('A/bad.txt');
+                await d.engine.reconcileNow();
+
+                expect(d.tries()).toBe(2);
             });
 
-            test('two opens at once count each other', async () => {
-                // Room for one of them above the reserve, not both
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 1000);
-                d.add('Docs/a.txt', 'a'.repeat(600));
-                d.add('Docs/b.txt', 'b'.repeat(600));
-                await d.engine.reconcileNow();
-                const slow = slowDownloads(d);
-                try {
-                    const first = d.engine.hydrate('Docs/a.txt');
-                    await until(() => slow.started() === 1);
-                    // The disk as read doesn't have a's 600 bytes yet: its download counts all the same
-                    expect(await failure(d.engine.hydrate('Docs/b.txt'))).toEqual(noRoom);
-                    slow.release();
-                    await first;
-                } finally {
-                    slow.restore();
-                }
-                expect(d.calls.downloads).toEqual(['Docs/a.txt']);
-                // a's download is over (the disk as read has room for b again): b downloads
-                await d.engine.hydrate('Docs/b.txt');
-                expect(d.calls.downloads).toEqual(['Docs/a.txt', 'Docs/b.txt']);
-            });
+            // Review of #18: an unmapped API code can be that one item's (an outage ends the pass through the SDK's
+            // plain ServerError once its requests keep failing)
+            test('an unmapped API code for one item fails only that item', async () => {
+                const d = await withFailingDownload(() => new APICodeError('Unknown', 98765));
 
-            // The download is the first open's: the second doesn't count it against itself
-            test('two opens of the same file at once, with room for one, both open it', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 1000);
-                d.add('Docs/a.txt', 'a'.repeat(600));
-                await d.engine.reconcileNow();
-                const slow = slowDownloads(d);
-                try {
-                    const first = d.engine.hydrate('Docs/a.txt');
-                    await until(() => slow.started() === 1);
-                    const second = d.engine.hydrate('Docs/a.txt');
-                    slow.release();
-                    await Promise.all([first, second]);
-                } finally {
-                    slow.restore();
-                }
-                expect(d.calls.downloads).toEqual(['Docs/a.txt']);
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a'.repeat(600));
-            });
-
-            test("a file whose size Proton Drive doesn't claim is checked by its stored size, once its node is read", async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 1000);
-                unclaimed(d, 'Docs/big.bin', 5000);
-                unclaimed(d, 'Docs/small.bin', 600);
-                d.add('Docs/c.txt', 'c'.repeat(600));
-                d.add('Docs/all.txt', 'x'.repeat(1000));
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByPath('Docs/big.bin')?.size).toBe(0);
-                expect(await failure(d.engine.hydrate('Docs/big.bin'))).toEqual(noRoom);
-                expect(d.calls.downloads).toEqual([]);
-                expect(d.engine.getStatus().diskFull).toEqual({ refusedAt: T0 });
-                // One that fits counts its stored size while it downloads
-                const slow = slowDownloads(d);
-                try {
-                    const small = d.engine.hydrate('Docs/small.bin');
-                    await until(() => slow.started() === 1);
-                    expect(await failure(d.engine.hydrate('Docs/c.txt'))).toEqual(noRoom);
-                    slow.release();
-                    await small;
-                } finally {
-                    slow.restore();
-                }
-                // Neither counts any more: one that takes all the room downloads
-                await d.engine.hydrate('Docs/all.txt');
-                expect(d.calls.downloads).toEqual(['Docs/small.bin', 'Docs/all.txt']);
-            });
-
-            test('a file grown in the cloud since the index had it is checked by its new size', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 1000);
-                d.add('Docs/a.txt', 'a'.repeat(100));
-                d.add('Docs/b.txt', 'b'.repeat(1000));
-                await d.engine.reconcileNow();
-                const node = d.nodes.get(d.uid('Docs/a.txt'))!;
-                d.nodes.set(node.uid, { ...node, activeRevision: { ...node.activeRevision!, claimedSize: 4 * GB } });
-                expect(d.engine.remoteIndex.getByPath('Docs/a.txt')?.size).toBe(100);
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toEqual(noRoom);
-                expect(d.calls.downloads).toEqual([]);
-                // Its count went with the refusal: one that takes all the room downloads
-                await d.engine.hydrate('Docs/b.txt');
-                expect(d.calls.downloads).toEqual(['Docs/b.txt']);
-                // Home's notice stays until there is room for the size it was refused at
-                d.advance(2 * 60_000);
-                d.disk.free = LOCAL_RESERVE_BYTES + 4 * GB - 1;
-                expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-                d.disk.free = LOCAL_RESERVE_BYTES + 4 * GB;
-                expect(await d.readThenPoll()).toBeNull();
-            });
-
-            // As the drive helper's guard never refuses what doesn't grow a file
-            test('an empty file opens on a disk already under the reserve, with no look at the disk', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES - 1);
-                d.add('Docs/empty.txt', '');
-                await d.engine.reconcileNow();
-                await d.engine.hydrate('Docs/empty.txt');
-                expect(d.calls.downloads).toEqual(['Docs/empty.txt']);
-                expect(await readFile(d.local('Docs/empty.txt'), 'utf8')).toBe('');
-                expect(d.disk.reads).toBe(0);
-                expect(d.engine.getStatus().diskFull).toBeNull();
-            });
-
-            test('a refused open is logged, with what it asked and what the disk had, no more than once every 30 s', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 100);
-                const lines = refusalLines(d);
-                d.add('Docs/a.txt', 'a'.repeat(1000));
-                d.add('Docs/b.txt', 'b'.repeat(2000));
-                await d.engine.reconcileNow();
-                const line = (rel: string, asked: number) =>
-                    `Not enough room to download ${rel} for an app to open it: Proton Drive keeps 5 GB free on this computer's disk (${asked} bytes asked, ${LOCAL_RESERVE_BYTES + 100} available)`;
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toEqual(noRoom);
-                expect(await failure(d.engine.hydrate('Docs/b.txt'))).toEqual(noRoom);
-                expect(lines()).toEqual([line('Docs/a.txt', 1000)]);
-                d.advance(30_000 - 1);
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toEqual(noRoom);
-                expect(lines()).toEqual([line('Docs/a.txt', 1000)]);
-                d.advance(1);
-                expect(await failure(d.engine.hydrate('Docs/b.txt'))).toEqual(noRoom);
-                expect(lines()).toEqual([line('Docs/a.txt', 1000), line('Docs/b.txt', 2000)]);
-            });
-
-            test("a download's room is given back however it ends", async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 1000);
-                d.add('Docs/a.txt', 'a'.repeat(600));
-                d.add('Docs/b.txt', 'b'.repeat(600));
-                d.add('Docs/c.txt', 'c'.repeat(600));
-                await d.engine.reconcileNow();
-                // Failed before the download (Proton Drive unreachable), and during it
-                d.failNext('getNode');
-                expect(await failure(d.engine.hydrate('Docs/a.txt'))).toMatchObject({ code: 'EIO' });
-                d.failNext('getFileRevisionDownloader');
-                expect(await failure(d.engine.hydrate('Docs/b.txt'))).toMatchObject({ code: 'EIO' });
-                // Refused for room
-                d.disk.free = LOCAL_RESERVE_BYTES + 100;
-                expect(await failure(d.engine.hydrate('Docs/c.txt'))).toEqual(noRoom);
-                // None of them counts any more
-                d.disk.free = LOCAL_RESERVE_BYTES + 600;
-                await d.engine.hydrate('Docs/c.txt');
-                expect(d.calls.downloads).toEqual(['Docs/c.txt']);
-            });
-
-            test('a file already here opens with no look at the disk', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + GB);
-                d.add('Docs/a.txt', 'hello');
-                await d.engine.reconcileNow();
-                await d.engine.hydrate('Docs/a.txt');
-                const reads = d.disk.reads;
-                d.disk.free = 0;
-                await d.engine.hydrate('Docs/a.txt');
-                expect(d.disk.reads).toBe(reads);
-                expect(d.engine.getStatus().diskFull).toBeNull();
-            });
-
-            test('the refusals before it come first, with no look at the disk', async () => {
-                const d = roomSetup(0);
-                d.add('Private/secret.txt', 's');
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/folder/f.txt', 'f');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Private', 'hide');
-                stateDb.updateSettings({ blockedApps: ['rg'] });
-                expect(await failure(d.engine.hydrate('Docs/a.txt', { opener: 'rg' }))).toMatchObject({ code: 'EACCES' });
-                expect(await failure(d.engine.hydrate('Private/secret.txt'))).toMatchObject({ code: 'EACCES' });
-                expect(await failure(d.engine.hydrate('Docs/nope.txt'))).toMatchObject({ code: 'ENOENT' });
-                expect(await failure(d.engine.hydrate('Docs/folder'))).toMatchObject({ code: 'EIO' });
-                expect(d.disk.reads).toBe(0);
-                expect(d.engine.getStatus().diskFull).toBeNull();
-            });
-
-            test("a disk that can't be read refuses nothing, and is logged once", async () => {
-                const d = roomSetup(null);
-                for (const name of ['a', 'b', 'c', 'd']) d.add(`Docs/${name}.txt`, name);
-                await d.engine.reconcileNow();
-                await d.engine.hydrate('Docs/a.txt');
-                await d.engine.hydrate('Docs/b.txt');
-                expect(d.calls.downloads).toEqual(['Docs/a.txt', 'Docs/b.txt']);
-                const unread = () => d.warnings.filter((w) => w.startsWith("Couldn't read the free space"));
-                expect(unread()).toHaveLength(1);
-                expect(d.engine.getStatus().diskFull).toBeNull();
-                // Read once more, then not: logged again
-                d.disk.free = LOCAL_RESERVE_BYTES + GB;
-                await d.engine.hydrate('Docs/c.txt');
-                d.disk.free = null;
-                await d.engine.hydrate('Docs/d.txt');
-                expect(d.calls.downloads).toEqual(['Docs/a.txt', 'Docs/b.txt', 'Docs/c.txt', 'Docs/d.txt']);
-                expect(unread()).toHaveLength(2);
-            });
-
-            // A big file refused with more than the reserve and 1 GB free: the notice must still show, and stay until
-            // there is room for it (#299's rule)
-            test('a 4 GB file refused with the reserve and 3.5 GB free shows at once, for 2 minutes at least, and until it fits', async () => {
-                const d = roomSetup(LOCAL_RESERVE_BYTES + 3_500_000_000);
-                claimed(d, 'Videos/film.mkv', 4 * GB);
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByPath('Videos/film.mkv')?.size).toBe(4 * GB);
-                expect(await failure(d.engine.hydrate('Videos/film.mkv'))).toEqual(noRoom);
-                expect(d.calls.downloads).toEqual([]);
-                expect(d.engine.getStatus().diskFull).toEqual({ refusedAt: T0 });
-                // Room for it at once (files deleted): not 2 minutes on yet
-                d.disk.free = LOCAL_RESERVE_BYTES + 4 * GB;
-                expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-                d.advance(2 * 60_000 - 1);
-                expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-                // 2 minutes on, with the reserve and 1 GB free (and more): not room for it
-                d.disk.free = LOCAL_RESERVE_BYTES + 4 * GB - 1;
-                d.advance(1);
-                expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-                d.advance(60_000);
-                expect(await d.readThenPoll()).toEqual({ refusedAt: T0 });
-                // Room for it: the notice goes
-                d.disk.free = LOCAL_RESERVE_BYTES + 4 * GB;
-                expect(await d.readThenPoll()).toBeNull();
-            });
-        });
-
-        describe('deleting only if empty', () => {
-        });
-
-        describe('saving into an online-only folder', () => {
-            // The drive makes the folder in the backing store to hold a file saved into it: that folder is the cloud's
-            // own, never a new one, and the rest of what is in it stays online-only
-            const saveInto = async (reported: (d: ReturnType<typeof setup>) => Promise<void>) => {
-                const d = setup();
-                d.add('A/x.txt', 'x');
-                d.add('A/y.txt', 'y');
-                d.add('A/Sub/z.txt', 'z');
-                await d.engine.reconcileNow();
-                expect(d.engine.availability.stateOf('A')).toBe('online-only');
-                expect(await d.files.exists('A')).toBe(false);
-
-                await d.files.writeLocal('A/new.txt', 'new');
-                await reported(d);
-                await d.engine.reconcileNow();
                 await d.engine.reconcileNow();
 
-                expect(d.named(d.root.uid, 'A').map((n) => n.uid)).toEqual(['vol~A']);
-                const inA = [...d.nodes.values()].filter((n) => n.parentUid === 'vol~A').map((n) => d.nameOf(n));
-                expect(inA.sort()).toEqual(['Sub', 'new.txt', 'x.txt', 'y.txt']);
-                expect(d.named('vol~A', 'new.txt')[0]?.content).toBe('new');
-                expect(d.calls.uploads).toEqual(['A/new.txt']);
-                expect(stateDb.getItemByPath('A')?.nodeUid).toBe('vol~A');
-                expect(d.engine.remoteIndex.getByPath('A')?.uid).toBe('vol~A');
-                expect(d.engine.vfsChildren('A').map((e) => e.name)).toEqual(['Sub', 'new.txt', 'x.txt', 'y.txt']);
-                expect((await readdir(d.local('A'))).sort()).toEqual(['new.txt']);
-                expect(d.engine.availability.stateOf('A/x.txt')).toBe('online-only');
-                expect(d.engine.availability.stateOf('A/Sub')).toBe('online-only');
-                expect(d.calls.downloads).toEqual([]);
+                expect(await readFile(d.local('A/fine.txt'), 'utf8')).toBe('fine');
+                expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
+                expect(d.engine.getStatus().lastError).toContain('A/bad.txt');
                 expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.calls.moved).toEqual([]);
-            };
-
-            test('a file saved into a folder only Proton Drive has uploads into that folder after a sync pass', async () => {
-                await saveInto(async () => {});
             });
 
-            for (const via of ['pass', 'watcher'] as const) {
-                test(`a file saved two online-only folders down goes into those very folders (${via})`, async () => {
-                    const d = setup();
-                    d.add('A/B/x.txt', 'x');
-                    d.add('A/y.txt', 'y');
-                    await d.engine.reconcileNow();
-                    expect(await d.files.exists('A')).toBe(false);
-
-                    await d.files.writeLocal('A/B/new.txt', 'new'); // the drive makes A and B to hold it
-                    if (via === 'watcher') {
-                        for (const rel of ['A', 'A/B', 'A/B/new.txt']) {
-                            await (d.engine as any).handleLocalFileChange(rel);
-                        }
+            test('a folder whose listing keeps failing backs off and is logged once', async () => {
+                const d = await withFailingDownload(() => new Error('unused'));
+                d.heal();
+                let listingsOfA = 0;
+                const iterate = (d.sdk as any).iterateFolderChildren;
+                (d.sdk as any).iterateFolderChildren = (parent: NodeEntity | string) => {
+                    if ((typeof parent === 'string' ? parent : parent.uid) === 'vol~A') {
+                        listingsOfA += 1;
                     }
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.named(d.root.uid, 'A').map((n) => n.uid)).toEqual(['vol~A']);
-                    expect(d.named('vol~A', 'B').map((n) => n.uid)).toEqual(['vol~A/B']);
-                    expect(d.named('vol~A/B', 'new.txt')[0]?.content).toBe('new');
-                    expect(d.calls.uploads).toEqual(['A/B/new.txt']);
-                    expect(await readdir(d.local('A'))).toEqual(['B']);
-                    expect(await readdir(d.local('A/B'))).toEqual(['new.txt']);
-                    expect(d.engine.availability.stateOf('A/B/x.txt')).toBe('online-only');
-                    expect(d.calls.downloads).toEqual([]);
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-
-            test('the watcher reporting the folder made for it, then the file, adopts the cloud folder too', async () => {
-                await saveInto(async (d) => {
-                    await (d.engine as any).handleLocalFileChange('A');
-                    await (d.engine as any).handleLocalFileChange('A/new.txt');
-                });
-            });
-        });
-
-        describe('editing an online-only file through the drive', () => {
-            // The drive turns an online-only file into an empty local one (an O_TRUNC open, a truncate) through POST
-            // /vfs/truncate, which keeps what the drive showed then as the baseline the new content is an edit of
-            const changeInCloud = (d: ReturnType<typeof setup>, uid: string, content: string) => {
-                const node = d.nodes.get(uid)!;
-                d.nodes.set(uid, makeMockNode({ uid, parentUid: node.parentUid, nameStr: d.nameOf(node), type: NodeType.File, content }));
-            };
-            const truncatedAndWritten = async (d: ReturnType<typeof setup>, rel: string, content: string) => {
-                await d.engine.truncateItem(rel);
-                expect(await readFile(d.local(rel), 'utf8')).toBe('');
-                await writeFile(d.local(rel), content);
-            };
-            const editThroughTheDrive = async (via: 'pass' | 'watcher', cloudChangedMeanwhile: boolean) => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                d.add('Docs/other.txt', 'o');
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByPath('Docs/doc.txt')?.uid).toBe('vol~Docs/doc.txt');
-                expect(d.engine.availability.stateOf('Docs/doc.txt')).toBe('online-only');
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                if (cloudChangedMeanwhile) {
-                    changeInCloud(d, 'vol~Docs/doc.txt', 'theirs'); // another device, after the drive showed it
-                }
-                if (via === 'watcher') {
-                    await (d.engine as any).handleLocalFileChange('Docs');
-                    await (d.engine as any).handleLocalFileChange('Docs/doc.txt');
-                }
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-                return d;
-            };
-            const cloudNamesIn = (d: ReturnType<typeof setup>, parentUid: string) =>
-                [...d.nodes.values()].filter((n) => n.parentUid === parentUid).map((n) => d.nameOf(n)).sort();
-            const expectConflictKeptTheirs = async (d: ReturnType<typeof setup>) => {
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                const copies = cloudNamesIn(d, 'vol~Docs').filter((n) => n.startsWith('doc (conflict '));
-                expect(copies.length).toBe(1); // one conflict, one copy, even when a download failed after it was made (#25)
-                for (const copy of copies) {
-                    expect(d.named('vol~Docs', copy)[0]?.content).toBe('mine');
-                }
-                expect(d.calls.trashed).toEqual([]);
-            };
-
-            for (const via of ['pass', 'watcher'] as const) {
-                const first = via === 'pass' ? 'a sync pass' : 'the watcher';
-                test(`seen by ${first} first, it uploads as a new revision of that file, with no conflict copy and nothing downloaded`, async () => {
-                    const d = await editThroughTheDrive(via, false);
-
-                    expect(d.named('vol~Docs', 'doc.txt').map((n) => n.uid)).toEqual(['vol~Docs/doc.txt']);
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('mine');
-                    expect(cloudNamesIn(d, 'vol~Docs')).toEqual(['doc.txt', 'other.txt']);
-                    expect(d.calls.uploads.filter((u) => u === 'Docs/doc.txt').length).toBeGreaterThan(0);
-                    expect(d.calls.uploads.every((u) => u === 'Docs/doc.txt')).toBe(true);
-                    expect(d.calls.downloads).toEqual([]);
-                    expect(d.calls.trashed).toEqual([]);
-                    expect((await readdir(d.local('Docs'))).sort()).toEqual(['doc.txt']);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine');
-                    expect(stateDb.getItemByPath('Docs/doc.txt')?.nodeUid).toBe('vol~Docs/doc.txt');
-                    expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull(); // consumed by the record
-                    expect(d.engine.availability.stateOf('Docs/other.txt')).toBe('online-only');
-                });
-
-                test(`seen by ${first} first after another device changed the file, it meets the conflict handling, never overwriting that change`, async () => {
-                    const d = await editThroughTheDrive(via, true);
-
-                    await expectConflictKeptTheirs(d);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-                });
-
-                // Review C1: with the prompt strategy no record is made, and a later pass must still not take the
-                // changed cloud for what the drive showed
-                test(`seen by ${first} first after another device changed the file, with conflicts left to the user, no later pass overwrites that change`, async () => {
-                    stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                    const d = await editThroughTheDrive(via, true);
-
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine');
-                    expect(stateDb.listConflicts().map((c) => c.localRelPath)).toContain('Docs/doc.txt');
-                });
-            }
-
-            test('a keep-both cut short after the conflict copy is made still never overwrites the cloud change', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                changeInCloud(d, 'vol~Docs/doc.txt', 'theirs');
-                d.failNext('getFileRevisionDownloader'); // the conflict copy is made, then the download fails
-
-                await d.engine.reconcileNow();
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                await expectConflictKeptTheirs(d);
-            });
-
-            test('with no checksum in the cloud, what the drive showed is compared by size and time', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                d.add('Docs/same.txt', 'same');
-                for (const uid of ['vol~Docs/doc.txt', 'vol~Docs/same.txt']) {
-                    const node = d.nodes.get(uid)!;
-                    d.nodes.set(uid, { ...node, activeRevision: { ...node.activeRevision!, claimedDigests: undefined } } as any);
-                }
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByPath('Docs/doc.txt')?.sha1).toBeNull();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                await truncatedAndWritten(d, 'Docs/same.txt', 'edited');
-                // Another device writes doc.txt again, still with no checksum: only its size and time changed
-                const node = d.nodes.get('vol~Docs/doc.txt')!;
-                const later = new Date(node.modificationTime.getTime() + 60_000);
-                d.nodes.set('vol~Docs/doc.txt', {
-                    ...node,
-                    content: 'theirs!',
-                    modificationTime: later,
-                    activeRevision: { ...node.activeRevision!, claimedDigests: undefined, claimedModificationTime: later, claimedSize: 7 },
-                } as any);
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs!');
-                expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                expect(cloudNamesIn(d, 'vol~Docs').some((n) => n.startsWith('doc (conflict '))).toBe(true);
-                // Unchanged by size and time: an edit, as with a checksum
-                expect(d.named('vol~Docs', 'same.txt').map((n) => n.uid)).toEqual(['vol~Docs/same.txt']);
-                expect(d.nodes.get('vol~Docs/same.txt')?.content).toBe('edited');
-            });
-
-            test('with no baseline, a local file where the drive shows an online-only file is a new file: a conflict', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/doc.txt', 'mine'); // made while the daemon was down, say, or a stray merge
-
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                expect(cloudNamesIn(d, 'vol~Docs').some((n) => n.startsWith('doc (conflict '))).toBe(true);
-                expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-            });
-
-            test('the baseline follows renames through the drive, goes with deletes, and outlives a restart', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/b.txt', 'b');
-                d.add('Docs/c.txt', 'c');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/a.txt', 'A');
-                await truncatedAndWritten(d, 'Docs/b.txt', 'B');
-                await truncatedAndWritten(d, 'Docs/c.txt', 'C');
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/a2.txt');
-                await d.engine.replayRemoteOps();
-                expect(stateDb.getEditBaseline('Docs/a.txt')).toBeNull();
-                expect(stateDb.getEditBaseline('Docs/a2.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                await d.engine.renameItem('Docs', 'Work');
-                await d.engine.replayRemoteOps();
-                expect(stateDb.getEditBaseline('Work/a2.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                expect(stateDb.getEditBaseline('Work/b.txt')?.nodeUid).toBe('vol~Docs/b.txt');
-                await d.engine.deleteItem('Work/c.txt');
-                expect(stateDb.getEditBaseline('Work/c.txt')).toBeNull();
-
-                const restarted = d.restart();
-                await restarted.replayRemoteOps();
-                await restarted.reconcileNow();
-                await restarted.reconcileNow();
-                expect(d.nodes.get('vol~Docs/a.txt')?.content).toBe('A');
-                expect(d.nameOf(d.nodes.get('vol~Docs/a.txt')!)).toBe('a2.txt');
-                expect(d.nodes.get('vol~Docs/b.txt')?.content).toBe('B');
-                expect(cloudNamesIn(d, 'vol~Docs').sort()).toEqual(['a2.txt', 'b.txt']);
-                expect(d.calls.downloads).toEqual([]);
-            });
-
-            // Review N1: an editor's atomic save over a file whose edit is still unsettled keeps judging by the baseline
-            test('an atomic save over an edit still in conflict (prompt) never overwrites the cloud change', async () => {
-                stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                changeInCloud(d, 'vol~Docs/doc.txt', 'theirs');
-                await d.engine.reconcileNow(); // the conflict is queued, with no record; the index now has 'theirs'
-                // The editor saves again: a temp file renamed over the file, through the drive
-                await writeFile(d.local('Docs/doc.txt.new'), 'mine again');
-                await d.engine.renameItem('Docs/doc.txt.new', 'Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-                expect(stateDb.getEditBaseline('Docs/doc.txt')?.sha1).toBe(new Bun.CryptoHasher('sha1').update('old').digest('hex'));
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                expect(d.calls.uploads).toEqual([]);
-                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine again');
-            });
-
-            test('an atomic save after a keep-both cut short never overwrites the cloud change', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                changeInCloud(d, 'vol~Docs/doc.txt', 'theirs');
-                d.failNext('getFileRevisionDownloader'); // the conflict copy is made, then the download fails
-                await d.engine.reconcileNow();
-                await writeFile(d.local('Docs/doc.txt.new'), 'mine again');
-                await d.engine.renameItem('Docs/doc.txt.new', 'Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                const copies = cloudNamesIn(d, 'vol~Docs').filter((n) => n.startsWith('doc (conflict '));
-                expect(copies.map((c) => d.named('vol~Docs', c)[0]?.content)).toContain('mine again');
-            });
-
-            // Review R1: the cloud's file was replaced by another node meanwhile; the save must not land on it unseen
-            test('an atomic save over an edit still in conflict, whose cloud file became another node, never overwrites that node', async () => {
-                stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                // Another device replaces the file with a new node of the same name
-                d.nodes.delete('vol~Docs/doc.txt');
-                d.nodes.set('vol~other', makeMockNode({ uid: 'vol~other', parentUid: 'vol~Docs', nameStr: 'doc.txt', type: NodeType.File, content: 'theirs' }));
-                await d.engine.reconcileNow(); // the conflict is queued, with no record; the index now has vol~other
-                await writeFile(d.local('Docs/doc.txt.new'), 'mine again');
-                await d.engine.renameItem('Docs/doc.txt.new', 'Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-                expect(stateDb.getEditBaseline('Docs/doc.txt')?.nodeUid).toBe('vol~Docs/doc.txt');
-                expect(stateDb.getItemByPath('Docs/doc.txt')).toBeNull();
-                await d.engine.reconcileNow();
-                await d.engine.reconcileNow();
-
-                expect(d.nodes.get('vol~other')?.content).toBe('theirs');
-                expect(d.calls.uploads).toEqual([]);
-                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine again');
-            });
-
-            // Review N5: deleted outside the drive and reported by the watcher
-            test('the watcher reporting the file gone drops its baseline', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await d.engine.truncateItem('Docs/doc.txt');
-                await rm(d.local('Docs/doc.txt'));
-
-                await (d.engine as any).handleLocalFileChange('Docs/doc.txt');
-
-                expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            // S24: the helper gives up after its own limit; what it gave up on mustn't happen later
-            test('a truncate, rename or delete whose turn comes after its deadline changes nothing', async () => {
-                const d = setup();
-                d.add('Docs/online.txt', 'o');
-                d.add('Docs/keep.txt', 'k');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/keep.txt', 'pin');
-                let release!: () => void;
-                const held = (d.engine as any).inAvailabilityRun(() => new Promise<void>((resolve) => (release = resolve)));
-                const deadlineMs = Date.now() + 20;
-                const late = [
-                    failure(d.engine.truncateItem('Docs/online.txt', { deadlineMs })),
-                    failure(d.engine.renameItem('Docs/keep.txt', 'Docs/moved.txt', { deadlineMs })),
-                    failure(d.engine.deleteItem('Docs/keep.txt', { deadlineMs })),
-                ];
-                await Bun.sleep(200);
-                release();
-                await held;
-
-                expect(await Promise.all(late)).toEqual([
-                    { code: 'EIO', message: 'Timed out waiting: Docs/online.txt', driveOpError: true },
-                    { code: 'EIO', message: 'Timed out waiting: Docs/keep.txt', driveOpError: true },
-                    { code: 'EIO', message: 'Timed out waiting: Docs/keep.txt', driveOpError: true },
-                ]);
-                expect(await d.files.exists('Docs/online.txt')).toBe(false);
-                expect(stateDb.getEditBaseline('Docs/online.txt')).toBeNull();
-                expect(await readFile(d.local('Docs/keep.txt'), 'utf8')).toBe('k');
-                expect(await d.files.exists('Docs/moved.txt')).toBe(false);
-                expect(d.journal()).toEqual([]);
-                // In time, as before
-                await d.engine.truncateItem('Docs/online.txt', { deadlineMs: Date.now() + 60_000 });
-                expect(await readFile(d.local('Docs/online.txt'), 'utf8')).toBe('');
-            });
-
-            test('a baseline whose file is gone is dropped at the next pass', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await d.engine.truncateItem('Docs/doc.txt');
-                await rm(d.local('Docs/doc.txt'));
-
-                await d.engine.reconcileNow();
-
-                expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('in the plain layout, where the online-only file never showed, a file of that name stays a conflict', async () => {
-                const drive = makeMockDrive();
-                const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
-                const files = localFiles(stateDb);
-                drive.add('Docs/doc.txt', 'old');
-                await engine.reconcileNow();
-                expect(engine.availability.stateOf('Docs/doc.txt')).toBe('online-only');
-                await files.writeLocal('Docs/doc.txt', 'mine');
-                await engine.reconcileNow();
-                await engine.reconcileNow();
-
-                expect(drive.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                const names = [...drive.nodes.values()].filter((n) => n.parentUid === 'vol~Docs').map((n) => drive.nameOf(n));
-                expect(names.length).toBe(2);
-                expect(names.some((n) => n.startsWith('doc (conflict '))).toBe(true);
-                expect(await readFile(path.join(files.syncDir(), 'Docs/doc.txt'), 'utf8')).toBe('old');
-            });
-
-            // #65: another device changed the node since the drive showed it, and the remote index has heard (a listing,
-            // an event): the file here is no longer an edit of what the cloud has, so a delete or rename through the
-            // drive leaves the cloud node alone, as for a collision (#29), for the conflict handling to see
-            const changedSinceShown = async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                changeInCloud(d, 'vol~Docs/doc.txt', 'theirs, longer');
-                d.engine.remoteIndex.upsert(entryFromNode(d.nodes.get('vol~Docs/doc.txt')!, 'Docs')!); // as a listing would
-                expect(stateDb.getEditBaseline('Docs/doc.txt')?.nodeUid).toBe('vol~Docs/doc.txt');
-                return d;
-            };
-            const docEntry = (d: ReturnType<typeof setup>) => d.engine.vfsChildren('Docs').find((e) => e.name === 'doc.txt');
-
-            test('changed in the cloud since the drive showed it, it lists as the local file, and a delete keeps the cloud node', async () => {
-                const d = await changedSinceShown();
-                expect(docEntry(d)?.size).toBe(4);
-
-                await d.engine.deleteItem('Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs, longer');
-                expect(await d.files.exists('Docs/doc.txt')).toBe(false);
-                expect(stateDb.getEditBaseline('Docs/doc.txt')).toBeNull();
-                expect(docEntry(d)?.size).toBe('theirs, longer'.length);
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.uploads).toEqual([]);
-            });
-
-            test('changed in the cloud since the drive showed it, a rename moves only the local file', async () => {
-                const d = await changedSinceShown();
-
-                await d.engine.renameItem('Docs/doc.txt', 'Docs/mine.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.nameOf(d.nodes.get('vol~Docs/doc.txt')!)).toBe('doc.txt');
-                expect(stateDb.getEditBaseline('Docs/mine.txt')).toBeNull();
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual(['Docs/mine.txt']);
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs, longer');
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('unchanged in the cloud since the drive showed it, a delete through the drive still trashes the node', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-
-                await d.engine.deleteItem('Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.trashed).toEqual([['vol~Docs/doc.txt']]);
-            });
-
-            // Final review M-3 (deferred L157): a file being edited through the drive with no record yet is an edit of
-            // its baseline's node. Another device may have put a node of its own at that path since, which the index then
-            // holds: deleting or renaming the file here acts on the baseline's node, never on that one.
-            const replacedByAnotherDevice = async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await truncatedAndWritten(d, 'Docs/doc.txt', 'mine');
-                d.nodes.delete('vol~Docs/doc.txt');
-                const theirs = makeMockNode({ uid: 'vol~theirs', parentUid: 'vol~Docs', nameStr: 'doc.txt', type: NodeType.File, content: 'theirs' });
-                d.nodes.set(theirs.uid, theirs);
-                d.engine.remoteIndex.upsert(entryFromNode(theirs, 'Docs')!); // as a listing of Docs would
-                expect(stateDb.getItemByPath('Docs/doc.txt')).toBeNull();
-                expect(stateDb.getEditBaseline('Docs/doc.txt')?.nodeUid).toBe('vol~Docs/doc.txt');
-                expect(d.engine.remoteIndex.getByPath('Docs/doc.txt')?.uid).toBe('vol~theirs');
-                return d;
-            };
-
-            test('deleting it through the drive trashes the node it is an edit of, never the one another device put there', async () => {
-                const d = await replacedByAnotherDevice();
-
-                await d.engine.deleteItem('Docs/doc.txt');
-                expect(d.journal().map((op) => [op.kind, op.nodeUid])).toEqual([['trash', 'vol~Docs/doc.txt']]);
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.trashed.flat()).not.toContain('vol~theirs');
-                expect(d.nodes.get('vol~theirs')?.content).toBe('theirs');
-            });
-
-            test('renaming it through the drive renames the node it is an edit of, never the one another device put there', async () => {
-                const d = await replacedByAnotherDevice();
-
-                await d.engine.renameItem('Docs/doc.txt', 'Docs/renamed.txt');
-                expect(d.journal().map((op) => [op.kind, op.nodeUid])).toEqual([['rename', 'vol~Docs/doc.txt']]);
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.renamed.map((r) => r.uid)).not.toContain('vol~theirs');
-                expect(d.nameOf(d.nodes.get('vol~theirs')!)).toBe('doc.txt');
-                expect(await readFile(d.local('Docs/renamed.txt'), 'utf8')).toBe('mine');
-            });
-        });
-
-        // #21: the watcher used to upload such a file as a new revision of the cloud's, overwriting it unseen
-        describe('a new local file where Proton Drive has a file of that name', () => {
-            const conflictNames = (nodes: Map<string, { parentUid?: string }>, nameOf: (n: any) => string, parentUid: string) =>
-                [...nodes.values()].filter((n) => n.parentUid === parentUid).map((n) => nameOf(n)).filter((n) => n.includes(' (conflict '));
-
-            for (const strategy of ['keep-both', 'prompt'] as const) {
-                test(`reported by the watcher, it meets the conflict handling (${strategy}) as a pass would, never a new revision`, async () => {
-                    stateDb.updateSettings({ conflictStrategy: strategy });
-                    const d = setup();
-                    d.add('Docs/doc.txt', 'old');
-                    await d.engine.reconcileNow();
-                    await d.files.writeLocal('Docs/doc.txt', 'mine'); // no baseline: made while the daemon was down, say
-
-                    await (d.engine as any).handleLocalFileChange('Docs');
-                    await (d.engine as any).handleLocalFileChange('Docs/doc.txt');
-                    await d.engine.reconcileNow();
-
-                    expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                    expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                    if (strategy === 'keep-both') {
-                        expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs').length).toBe(1);
-                    } else {
-                        expect(stateDb.listConflicts().map((c) => c.localRelPath)).toContain('Docs/doc.txt');
-                        expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('mine');
-                    }
-                });
-            }
-
-            test('one the index has yet to hear of, found by the upload being refused, meets the conflict handling too', async () => {
-                const d = setup();
-                d.add('Docs/keep.txt', 'k');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs', 'pin');
-                await d.engine.reconcileNow();
-                d.add('Docs/late.txt', 'cloud'); // since the last listing
-                await d.files.writeLocal('Docs/late.txt', 'mine');
-
-                await (d.engine as any).handleLocalFileChange('Docs/late.txt');
-
-                expect(d.nodes.get('vol~Docs/late.txt')?.content).toBe('cloud');
-                expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs').length).toBe(1);
-                expect(await readFile(d.local('Docs/late.txt'), 'utf8')).toBe('cloud');
-            });
-
-            test('the same content is simply recorded, and a name nobody has uploads as a new file', async () => {
-                const d = setup();
-                d.add('Docs/same.txt', 'same');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/same.txt', 'same');
-                await d.files.writeLocal('Docs/new.txt', 'new');
-
-                await (d.engine as any).handleLocalFileChange('Docs/same.txt');
-                await (d.engine as any).handleLocalFileChange('Docs/new.txt');
-
-                expect(stateDb.getItemByPath('Docs/same.txt')?.nodeUid).toBe('vol~Docs/same.txt');
-                expect(d.calls.uploads).toEqual(['Docs/new.txt']);
-                expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs')).toEqual([]);
-            });
-
-            test('in the plain layout too', async () => {
-                const drive = makeMockDrive();
-                const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
-                const files = localFiles(stateDb);
-                drive.add('Docs/doc.txt', 'old');
-                await engine.reconcileNow();
-                await files.writeLocal('Docs/doc.txt', 'mine');
-
-                await (engine as any).handleLocalFileChange('Docs');
-                await (engine as any).handleLocalFileChange('Docs/doc.txt');
-
-                expect(drive.nodes.get('vol~Docs/doc.txt')?.content).toBe('old');
-                expect(drive.calls.uploads).not.toContain('Docs/doc.txt');
-                expect(conflictNames(drive.nodes, drive.nameOf, 'vol~Docs').length).toBe(1);
-            });
-
-            // #23: a sync pass whose listing of the folder came before another device uploaded a file of that name used
-            // to upload over that file, as the API's same-name refusal turned the upload into a new revision of it.
-            // `appear` puts the cloud file there as the pass starts uploading (its listing is older).
-            const appearsAsItUploads = (sdk: ProtonDriveClient, name: string, appear: () => void) => {
-                const getFileUploader = (sdk as any).getFileUploader.bind(sdk);
-                let appeared = false;
-                (sdk as any).getFileUploader = async (parent: unknown, uploading: string, ...rest: unknown[]) => {
-                    if (!appeared && uploading === name) {
-                        appeared = true;
-                        appear();
-                    }
-                    return getFileUploader(parent, uploading, ...rest);
+                    return iterate(parent);
                 };
-            };
-            const pinnedDocs = async (d: ReturnType<typeof setup>) => {
-                d.add('Docs/keep.txt', 'k');
+                d.failListing.add('vol~A');
+
                 await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs', 'pin');
                 await d.engine.reconcileNow();
-            };
+                expect(listingsOfA).toBe(1);
+                expect(await readFile(d.local('B/good.txt'), 'utf8')).toBe('good');
+                expect(d.engine.getStatus().lastError).toContain('A');
 
-            for (const strategy of ['keep-both', 'prompt'] as const) {
-                test(`found by a pass's upload, after its listing, it meets the conflict handling (${strategy}), never a new revision`, async () => {
-                    stateDb.updateSettings({ conflictStrategy: strategy });
-                    const d = setup();
-                    await pinnedDocs(d);
-                    await d.files.writeLocal('Docs/late.txt', 'mine');
-                    appearsAsItUploads(d.sdk, 'late.txt', () => d.add('Docs/late.txt', 'theirs'));
-
+                for (let pass = 0; pass < 3; pass++) {
+                    later(2 * 60 * 60_000);
                     await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-
-                    expect(d.nodes.get('vol~Docs/late.txt')?.content).toBe('theirs');
-                    expect(d.calls.uploads).not.toContain('Docs/late.txt');
-                    const copies = conflictNames(d.nodes, d.nameOf, 'vol~Docs');
-                    if (strategy === 'keep-both') {
-                        // Both kept: theirs at the name, mine as a conflict copy, here and in Proton Drive
-                        expect(copies.length).toBe(1);
-                        expect(d.named('vol~Docs', copies[0]!)[0]?.content).toBe('mine');
-                        expect(await readFile(d.local('Docs/late.txt'), 'utf8')).toBe('theirs');
-                        expect(await readFile(d.local(`Docs/${copies[0]}`), 'utf8')).toBe('mine');
-                    } else {
-                        expect(copies).toEqual([]);
-                        expect(stateDb.listConflicts().map((c) => c.localRelPath)).toContain('Docs/late.txt');
-                        expect(await readFile(d.local('Docs/late.txt'), 'utf8')).toBe('mine');
-                    }
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-
-            test("found by a pass's upload in the plain layout too", async () => {
-                const drive = makeMockDrive();
-                const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
-                const files = localFiles(stateDb);
-                drive.add('Docs/keep.txt', 'k');
-                await engine.reconcileNow();
-                await files.writeLocal('Docs/late.txt', 'mine');
-                appearsAsItUploads(drive.sdk, 'late.txt', () => drive.add('Docs/late.txt', 'theirs'));
-
-                await engine.reconcileNow();
-
-                expect(drive.nodes.get('vol~Docs/late.txt')?.content).toBe('theirs');
-                expect(drive.calls.uploads).not.toContain('Docs/late.txt');
-                expect(conflictNames(drive.nodes, drive.nameOf, 'vol~Docs').length).toBe(1);
-            });
-
-            // Recorded meanwhile (uploaded from here by the watcher while the pass waited, or the other way round), the
-            // file the refusal names is the recorded file: a later change to it is an edit, not a conflict
-            for (const via of ['a pass', 'the watcher'] as const) {
-                test(`found by ${via}'s upload, a file recorded meanwhile at that name takes the change as an edit of it`, async () => {
-                    stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                    const d = setup();
-                    await pinnedDocs(d);
-                    await d.files.writeLocal('Docs/late.txt', 'v2');
-                    appearsAsItUploads(d.sdk, 'late.txt', () => {
-                        const sha1 = d.add('Docs/late.txt', 'v1').activeRevision!.claimedDigests!.sha1!;
-                        stateDb.upsertItem({
-                            localRelPath: 'Docs/late.txt',
-                            nodeUid: 'vol~Docs/late.txt',
-                            parentNodeUid: 'vol~Docs',
-                            type: 'file',
-                            localSha1: sha1,
-                            remoteSha1: sha1,
-                            localMtimeMs: 0,
-                            remoteMtimeMs: 0,
-                            size: 2,
-                            syncStatus: 'synced',
-                            lastError: null,
-                        });
-                    });
-
-                    if (via === 'a pass') {
-                        await d.engine.reconcileNow();
-                    } else {
-                        await (d.engine as any).handleLocalFileChange('Docs/late.txt');
-                    }
-
-                    expect(d.nodes.get('vol~Docs/late.txt')?.content).toBe('v2');
-                    expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs')).toEqual([]);
-                    expect(await readFile(d.local('Docs/late.txt'), 'utf8')).toBe('v2');
-                });
-            }
-
-            // A file whose name the upload was refused for, but that is trashed or gone by the time it is read, holds
-            // nothing at that name: never a conflict with it, or a download of it
-            for (const via of ['a pass', 'the watcher'] as const) {
-                for (const how of ['trashed', 'deleted'] as const) {
-                    test(`found by ${via}'s upload but ${how} when read, a cloud file is no conflict: the local file uploads as new`, async () => {
-                        stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                        const d = setup();
-                        await pinnedDocs(d);
-                        await d.files.writeLocal('Docs/late.txt', 'mine');
-                        appearsAsItUploads(d.sdk, 'late.txt', () => d.add('Docs/late.txt', 'theirs'));
-                        const getNode = d.sdk.getNode.bind(d.sdk);
-                        let gone: NodeEntity | null = null;
-                        (d.sdk as any).getNode = async (uid: string) => {
-                            if (uid !== 'vol~Docs/late.txt') {
-                                return getNode(uid);
-                            }
-                            if (!gone) {
-                                // Read once as it refused the name, then out of the folder
-                                gone = d.nodes.get(uid)!;
-                                d.nodes.delete(uid);
-                                return gone;
-                            }
-                            if (how === 'deleted') {
-                                throw new ValidationError('Item not found');
-                            }
-                            return { ...gone, trashTime: new Date() };
-                        };
-
-                        if (via === 'a pass') {
-                            await d.engine.reconcileNow();
-                        } else {
-                            await (d.engine as any).handleLocalFileChange('Docs/late.txt');
-                        }
-
-                        const record = stateDb.getItemByPath('Docs/late.txt');
-                        expect(record?.nodeUid).toStartWith('vol~uploaded');
-                        expect(d.nodes.get(record!.nodeUid)?.content).toBe('mine');
-                        expect(await readFile(d.local('Docs/late.txt'), 'utf8')).toBe('mine');
-                        expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs')).toEqual([]);
-                        expect(d.calls.downloads).toEqual(['Docs/keep.txt']);
-                    });
                 }
-            }
-
-            // A conflict copy is a new file too: never uploaded over a cloud file that already has its name
-            for (const when of ['by a pass (keep-both)', 'by hand (keep both)'] as const) {
-                test(`a conflict copy whose name Proton Drive already has takes the next free name, made ${when}`, async () => {
-                    stateDb.updateSettings({ conflictStrategy: when === 'by hand (keep both)' ? 'prompt' : 'keep-both' });
-                    const d = setup();
-                    d.add('Docs/doc.txt', 'old');
-                    await d.engine.reconcileNow();
-                    await d.files.writeLocal('Docs/doc.txt', 'mine');
-                    let taken = '';
-                    const getFileUploader = (d.sdk as any).getFileUploader.bind(d.sdk);
-                    (d.sdk as any).getFileUploader = async (parent: unknown, name: string, ...rest: unknown[]) => {
-                        if (!taken && name.startsWith('doc (conflict ')) {
-                            taken = name;
-                            d.add(`Docs/${name}`, 'another device'); // made by another device with the same name
-                        }
-                        return getFileUploader(parent, name, ...rest);
-                    };
-
-                    await d.engine.reconcileNow();
-                    if (when === 'by hand (keep both)') {
-                        await d.engine.resolveConflictManually(stateDb.listConflicts()[0]!.id, 'keep-both');
-                    }
-
-                    expect(taken).not.toBe('');
-                    const next = taken.replace(/\.txt$/, '-1.txt');
-                    expect(d.named('vol~Docs', taken).map((n) => n.content)).toEqual(['another device']);
-                    expect(d.named('vol~Docs', next).map((n) => n.content)).toEqual(['mine']);
-                    expect(await readFile(d.local(`Docs/${next}`), 'utf8')).toBe('mine');
-                    expect(await d.files.exists(`Docs/${taken}`)).toBe(false);
-                    expect(stateDb.getItemByPath(`Docs/${next}`)?.nodeUid).toBe(d.named('vol~Docs', next)[0]!.uid);
-                    expect(stateDb.listConflicts(true).map((c) => c.conflictCopyPath)).toEqual([`Docs/${next}`]);
-                    expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('old');
-                });
-            }
-
-            test('a 250-byte conflict copy whose name Proton Drive already has takes a free name within 255 bytes', async () => {
-                const when = new Date(2026, 10, 16, 9, 5, 7);
-                const host = 'host';
-                const longName = `${'a'.repeat(246)}.txt`;
-                const d = setup();
-                await pinnedDocs(d);
-                await writeFile(d.local(`Docs/${longName}`), 'mine');
-                const copyFullPath = await createLocalConflictCopy(d.local(`Docs/${longName}`), when, host);
-                const copyRel = path.relative(d.local(''), copyFullPath).split(path.sep).join('/');
-                d.add(copyRel, 'another device');
-
-                const uploadedRel = await (d.engine as any).uploadConflictCopy(
-                    copyRel,
-                    longName,
-                    when,
-                    host,
-                    new Map([['Docs', d.nodes.get('vol~Docs')!]]),
-                    0,
-                );
-
-                const uploadedName = path.posix.basename(uploadedRel!);
-                expect(Buffer.byteLength(uploadedName)).toBeLessThanOrEqual(255);
-                expect(uploadedName).toBe(formatConflictFileName(longName, when, host, 1));
-                expect(d.named('vol~Docs', uploadedName).map((n) => n.content)).toEqual(['mine']);
-                expect(await readFile(d.local(`Docs/${uploadedName}`), 'utf8')).toBe('mine');
-                expect(await d.files.exists(copyRel)).toBe(false);
+                expect(listingsOfA).toBe(4);
+                expect(errorsFor('A')).toHaveLength(1);
             });
 
-            test('a pass still uploads an edit of a recorded file as a new revision of it', async () => {
-                const d = setup();
-                await pinnedDocs(d);
-                await writeFile(d.local('Docs/keep.txt'), 'edited');
+            test('offline, the pass still stops at the first failure rather than fail every item', async () => {
+                const d = await withFailingDownload(() => new ConnectionError('Network unreachable'));
 
                 await d.engine.reconcileNow();
 
-                expect(d.nodes.get('vol~Docs/keep.txt')?.content).toBe('edited');
-                expect(d.calls.uploads).toEqual(['Docs/keep.txt']);
-                expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs')).toEqual([]);
-            });
-
-            // A file with an edit baseline (made from an online-only file through the drive) whose cloud file the pass
-            // didn't list: the file found by the upload is judged by the baseline, as when listed
-            for (const found of ['the one the drive showed, moved back', 'a new one from another device'] as const) {
-                test(`with an edit baseline, the file a pass's upload finds after its listing is judged by it (${found})`, async () => {
-                    stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                    const d = setup();
-                    d.add('Docs/doc.txt', 'old');
-                    d.add('Docs/other.txt', 'o');
-                    await d.engine.reconcileNow();
-                    await d.engine.truncateItem('Docs/doc.txt');
-                    await writeFile(d.local('Docs/doc.txt'), 'mine');
-                    const shown = d.nodes.get('vol~Docs/doc.txt')!;
-                    if (found === 'a new one from another device') {
-                        d.nodes.delete(shown.uid);
-                        appearsAsItUploads(d.sdk, 'doc.txt', () =>
-                            d.nodes.set(
-                                'vol~theirs',
-                                makeMockNode({ uid: 'vol~theirs', parentUid: 'vol~Docs', nameStr: 'doc.txt', type: NodeType.File, content: 'theirs' }),
-                            ),
-                        );
-                    } else {
-                        d.nodes.set(shown.uid, { ...shown, parentUid: d.root.uid }); // moved out, and back once listed
-                        appearsAsItUploads(d.sdk, 'doc.txt', () => d.nodes.set(shown.uid, shown));
-                    }
-
-                    await d.engine.reconcileNow();
-
-                    if (found === 'a new one from another device') {
-                        expect(d.nodes.get('vol~theirs')?.content).toBe('theirs');
-                        expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                        const copies = conflictNames(d.nodes, d.nameOf, 'vol~Docs');
-                        expect(copies.length).toBe(1);
-                        expect(d.named('vol~Docs', copies[0]!)[0]?.content).toBe('mine');
-                    } else {
-                        expect(d.nodes.get(shown.uid)?.content).toBe('mine'); // a new revision of it
-                        expect(d.calls.uploads).toEqual(['Docs/doc.txt']);
-                        expect(conflictNames(d.nodes, d.nameOf, 'vol~Docs')).toEqual([]);
-                    }
-                    expect(d.calls.trashed).toEqual([]);
-                });
-            }
-        });
-
-        // #29: a local file and another device's different cloud file at one path, not resolved yet. The drive shows the
-        // local file (what the user has), and a delete through it removes that, never the other device's file.
-        describe('a path in an unresolved collision (#29)', () => {
-            const docEntry = (d: ReturnType<typeof setup>) => d.engine.vfsChildren('Docs').find((e) => e.name === 'doc.txt');
-            // Another device's 'theirs' (6 bytes) in the cloud, and 'mine' (4 bytes) made here, never uploaded
-            const collided = async (strategy: 'keep-both' | 'prompt') => {
-                stateDb.updateSettings({ conflictStrategy: strategy });
-                const d = setup();
-                d.add('Docs/doc.txt', 'theirs');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/doc.txt', 'mine');
-                return d;
-            };
-            const expectCloudFileKept = async (d: ReturnType<typeof setup>) => {
-                await d.engine.replayRemoteOps();
+                expect(d.engine.getStatus().state).toBe('error');
+                expect(await d.exists('B/good.txt')).toBe(false);
+                expect(d.calls.downloads).not.toContain('B/good.txt');
                 expect(d.calls.trashed).toEqual([]);
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                expect(await d.files.exists('Docs/doc.txt')).toBe(false);
-                await d.engine.reconcileNow();
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.uploads).not.toContain('Docs/doc.txt');
-                // Back to what the cloud has, online-only
-                expect(docEntry(d)?.size).toBe(6);
-            };
-
-            test('waiting for the conflict handling, the drive lists the local file, and a delete trashes nothing', async () => {
-                const d = await collided('keep-both');
-                const st = await stat(d.local('Docs/doc.txt'));
-
-                expect(docEntry(d)).toEqual({ name: 'doc.txt', type: 'file', size: 4, mtimeMs: st.mtimeMs });
-                await d.engine.deleteItem('Docs/doc.txt');
-
-                await expectCloudFileKept(d);
-            });
-
-            test('queued for the user (prompt), the same, and the conflict is over once its local file is deleted', async () => {
-                const d = await collided('prompt');
-                await (d.engine as any).handleLocalFileChange('Docs/doc.txt');
-                expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['Docs/doc.txt']);
-
-                expect(docEntry(d)?.size).toBe(4);
-                await d.engine.deleteItem('Docs/doc.txt');
-
-                await expectCloudFileKept(d);
-                expect(stateDb.listConflicts()).toEqual([]);
-            });
-
-            test('a recorded file changed on both sides and queued for the user: a delete leaves the cloud revision', async () => {
-                stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/doc.txt', 'pin');
-                expect(stateDb.getItemByPath('Docs/doc.txt')).not.toBeNull();
-                // Another device's revision (later, 6 bytes), and this computer's edit (4 bytes)
-                const node = d.nodes.get('vol~Docs/doc.txt')!;
-                const later = new Date(node.modificationTime.getTime() + 60_000);
-                const changed = makeMockNode({ uid: node.uid, parentUid: node.parentUid, nameStr: 'doc.txt', type: NodeType.File, content: 'theirs', modificationTime: later });
-                d.nodes.set(node.uid, { ...changed, activeRevision: { ...changed.activeRevision!, claimedModificationTime: later } });
-                await d.files.writeLocal('Docs/doc.txt', 'mine');
-                await d.engine.reconcileNow();
-                expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['Docs/doc.txt']);
-
-                expect(docEntry(d)?.size).toBe(4);
-                await d.engine.deleteItem('Docs/doc.txt');
-                expect(stateDb.getItemByPath('Docs/doc.txt')).toBeNull();
-                expect(stateDb.listConflicts()).toEqual([]);
-
-                await expectCloudFileKept(d);
-                // Still pinned: the other device's version comes down in its place
-                expect(await readFile(d.local('Docs/doc.txt'), 'utf8')).toBe('theirs');
-            });
-
-            test('a local file with the very content of the cloud file, not recorded yet, is that file: a delete trashes it', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'theirs');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/doc.txt', 'theirs');
-
-                await d.engine.deleteItem('Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.trashed).toEqual([['vol~Docs/doc.txt']]);
-            });
-
-            test('one whose cloud file claims no SHA1 can not be told apart: a delete keeps the cloud file', async () => {
-                const d = setup();
-                const node = d.add('Docs/doc.txt', 'theirs');
-                d.nodes.set(node.uid, { ...node, activeRevision: { ...node.activeRevision!, claimedDigests: undefined } } as any);
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/doc.txt', 'theirs');
-
-                await d.engine.deleteItem('Docs/doc.txt');
-
-                await expectCloudFileKept(d);
-            });
-
-            // Docs holds the collision, another file and a folder, all in Proton Drive
-            const collidedInFolder = async () => {
-                stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                const d = setup();
-                d.add('Docs/doc.txt', 'theirs');
-                d.add('Docs/other.txt', 'o');
-                d.add('Docs/Sub/x.txt', 'x');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/doc.txt', 'mine');
-                return d;
-            };
-            test("an editor's save over a colliding file is no new revision of the cloud file: the conflict handling decides", async () => {
-                const d = await collided('keep-both');
-                await d.files.writeLocal('Docs/doc.txt.new', 'mine, saved again');
-
-                await d.engine.renameItem('Docs/doc.txt.new', 'Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-                await (d.engine as any).handleLocalFileChange('Docs/doc.txt');
-                await d.engine.reconcileNow();
-
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                const copies = [...d.nodes.values()].filter((n) => n.parentUid === 'vol~Docs' && d.nameOf(n).includes(' (conflict '));
-                expect(copies.map((n) => n.content)).toEqual(['mine, saved again']);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('renaming a colliding file moves only the local file: the cloud file keeps its name', async () => {
-                const d = await collided('keep-both');
-
-                await d.engine.renameItem('Docs/doc.txt', 'Docs/mine.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.nameOf(d.nodes.get('vol~Docs/doc.txt')!)).toBe('doc.txt');
-                expect(await readFile(d.local('Docs/mine.txt'), 'utf8')).toBe('mine');
-                expect(docEntry(d)?.size).toBe(6);
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual(['Docs/mine.txt']);
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('renaming a file in a conflict queued for the user moves only the local file, and ends that conflict', async () => {
-                stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                const d = await collided('prompt');
-                await (d.engine as any).handleLocalFileChange('Docs/doc.txt');
-                expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['Docs/doc.txt']);
-
-                await d.engine.renameItem('Docs/doc.txt', 'Docs/mine.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.renamed).toEqual([]);
-                expect(stateDb.listConflicts()).toEqual([]);
-                await d.engine.reconcileNow();
-                expect(d.calls.uploads).toEqual(['Docs/mine.txt']);
-                expect(d.nodes.get('vol~Docs/doc.txt')?.content).toBe('theirs');
-            });
-
-            // #66: queued again by every pass, it used to fill the Conflicts tab with copies of itself
-            test('queued for the user (prompt), it is queued once however many passes look at it, and refreshed', async () => {
-                const d = await collided('prompt');
-                const notified = spyOn(notifications, 'sendDesktopNotification');
-                try {
-                    await d.engine.reconcileNow();
-                    const [first] = stateDb.listConflicts();
-                    await d.engine.reconcileNow();
-                    await d.engine.reconcileNow();
-                    expect(stateDb.listConflicts().map((c) => c.id)).toEqual([first!.id]);
-                    expect(notified.mock.calls.filter(([n]) => n.title === 'Proton Drive Sync Conflict').length).toBe(1);
-
-                    // Another device changes it again: the same conflict, as it now stands
-                    const node = d.nodes.get('vol~Docs/doc.txt')!;
-                    const changed = makeMockNode({ uid: node.uid, parentUid: node.parentUid, nameStr: 'doc.txt', type: NodeType.File, content: 'theirs again' });
-                    d.nodes.set(node.uid, changed);
-                    await d.engine.reconcileNow();
-                    expect(stateDb.listConflicts().map((c) => [c.id, c.remoteSha1])).toEqual([[first!.id, changed.activeRevision!.claimedDigests!.sha1!]]);
-                } finally {
-                    notified.mockRestore();
-                }
-            });
-
-            test('a file synced as usual still goes to the Proton Drive trash when deleted through the drive', async () => {
-                const d = setup();
-                d.add('Docs/doc.txt', 'old');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/doc.txt', 'pin');
-
-                await d.engine.deleteItem('Docs/doc.txt');
-                await d.engine.replayRemoteOps();
-
-                expect(d.calls.trashed).toEqual([['vol~Docs/doc.txt']]);
-            });
-        });
-
-        // S22: Move to Trash through the drive keeps what exists only on this computer, as a cloud delete does (#16)
-        describe('a delete through the drive that is a Move to Trash', () => {
-            const withDesktopTrash = () => {
-                stateDb.setMeta('driveLayout', 'virtual');
-                const drive = makeMockDrive();
-                const backingDir = path.join(tempDir, 'files');
-                const desktopTrash = path.join(tempDir, 'desktop-trash');
-                const handed: string[] = [];
-                // Stands in for gio trash: never the real one in tests
-                const moveToDesktopTrash = async (fullPath: string) => {
-                    handed.push(path.relative(backingDir, fullPath));
-                    await mkdir(desktopTrash, { recursive: true });
-                    await rename(fullPath, path.join(desktopTrash, path.basename(fullPath)));
-                    return true;
-                };
-                const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
-                    ...uploadAtOnce,
-                    backingDir,
-                    moveToDesktopTrash,
-                });
-                return { ...drive, engine, handed, desktopTrash, local: (rel: string) => path.join(backingDir, rel), files: localFiles(stateDb, () => backingDir) };
-            };
-
-            test('content only on this computer goes to the desktop Trash, synced content goes, and the cloud copy goes to its trash', async () => {
-                const d = withDesktopTrash();
-                d.add('Folder/a.txt', 'a');
-                d.add('Folder/edited.txt', 'e');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Folder', 'pin');
-                await d.engine.reconcileNow();
-                await writeFile(d.local('Folder/new.txt'), 'never uploaded');
-                await writeFile(d.local('Folder/edited.txt'), 'changed since');
-
-                await d.engine.deleteItem('Folder', { trash: true });
-
-                expect(d.handed.sort()).toEqual(['Folder/edited.txt', 'Folder/new.txt']);
-                expect(await readFile(path.join(d.desktopTrash, 'new.txt'), 'utf8')).toBe('never uploaded');
-                expect(await readFile(path.join(d.desktopTrash, 'edited.txt'), 'utf8')).toBe('changed since');
-                expect(await d.files.exists('Folder')).toBe(false);
-                expect(d.files.recordCount('Folder')).toBe(0);
-                expect(stateDb.listActivity(5).map((a) => a.details).join('\n')).toContain('moved to your Trash');
-                await d.engine.replayRemoteOps();
-                expect(d.calls.trashed).toEqual([['vol~Folder']]);
-            });
-
-            test('a plain delete (unlink) of a folder is refused (#432): nothing is removed or handed to the Trash', async () => {
-                const d = withDesktopTrash();
-                d.add('Folder/a.txt', 'a');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Folder', 'pin');
-                await d.engine.reconcileNow();
-                await writeFile(d.local('Folder/new.txt'), 'never uploaded');
-
-                await expect(d.engine.deleteItem('Folder')).rejects.toMatchObject({ code: 'EISDIR' });
-
-                expect(d.handed).toEqual([]);
-                expect(await d.files.exists('Folder/new.txt')).toBe(true);
-            });
-        });
-
-        describe('drive operation errors', () => {
-            test('renameItem with noReplace refuses an existing target (EEXIST), here or only in Proton Drive, and changes nothing', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/online.txt', 'o');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/a.txt', 'pin');
-                await d.files.writeLocal('Docs/local.txt', 'l');
-
-                for (const [from, to] of [
-                    ['Docs/a.txt', 'Docs/local.txt'],
-                    ['Docs/a.txt', 'Docs/online.txt'],
-                    ['Docs/online.txt', 'Docs/local.txt'],
-                ] as const) {
-                    expect(await failure(d.engine.renameItem(from, to, { noReplace: true }))).toEqual({
-                        code: 'EEXIST',
-                        message: `Already exists: ${to}`,
-                        driveOpError: true,
-                    });
-                }
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a');
-                expect(await readFile(d.local('Docs/local.txt'), 'utf8')).toBe('l');
-                expect(stateDb.getItemByPath('Docs/a.txt')?.nodeUid).toBe('vol~Docs/a.txt');
-                expect(d.engine.remoteIndex.getByPath('Docs/online.txt')?.uid).toBe('vol~Docs/online.txt');
-                expect(d.journal()).toEqual([]);
-
-                // Nothing in the way: renamed as usual
-                await d.engine.renameItem('Docs/a.txt', 'Docs/c.txt', { noReplace: true });
-                expect(await readFile(d.local('Docs/c.txt'), 'utf8')).toBe('a');
-                // Without noReplace a file still replaces another
-                await d.engine.renameItem('Docs/c.txt', 'Docs/local.txt');
-                expect(await readFile(d.local('Docs/local.txt'), 'utf8')).toBe('a');
-            });
-
-            test('an online-only file renamed over an existing file is refused with EXDEV (mv then copies it), and nothing changes', async () => {
-                const d = setup();
-                d.add('Docs/online.txt', 'o');
-                d.add('Docs/other.txt', 'x');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/local.txt', 'l');
-
-                expect(await failure(d.engine.renameItem('Docs/online.txt', 'Docs/local.txt'))).toMatchObject({
-                    code: 'EXDEV',
-                    driveOpError: true,
-                });
-                expect(await failure(d.engine.renameItem('Docs/online.txt', 'Docs/other.txt'))).toMatchObject({
-                    code: 'EXDEV',
-                    driveOpError: true,
-                });
-
-                expect(await readFile(d.local('Docs/local.txt'), 'utf8')).toBe('l');
-                expect(d.engine.remoteIndex.getByPath('Docs/online.txt')?.uid).toBe('vol~Docs/online.txt');
-                expect(d.engine.remoteIndex.getByPath('Docs/other.txt')?.uid).toBe('vol~Docs/other.txt');
-                expect(stateDb.getItemByPath('Docs/other.txt')).toBeNull();
-                expect(d.journal()).toEqual([]);
-                await d.engine.replayRemoteOps();
-                await d.engine.reconcileNow();
-                expect(d.calls.renamed).toEqual([]);
-                expect(d.calls.moved).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-                expect(d.calls.downloads).toEqual([]);
-            });
-
-            test('drive operations fail with errno codes: ENOENT for an unknown path, EACCES for a hidden one, EEXIST for a folder in the way', async () => {
-                const d = setup();
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/Sub/b.txt', 'b');
-                d.add('Private/s.txt', 's');
-                await d.engine.reconcileNow();
-                await d.engine.setAvailability('Docs/a.txt', 'pin');
-                await d.engine.setAvailability('Private', 'hide');
-                const expectCode = async (p: Promise<unknown>, code: string, message: string) =>
-                    expect(await failure(p)).toEqual({ code, message, driveOpError: true });
-
-                await expectCode(d.engine.renameItem('Docs/nope.txt', 'Docs/x.txt'), 'ENOENT', 'Not found: Docs/nope.txt');
-                await expectCode(d.engine.renameItem('Docs/a.txt', 'Nowhere/a.txt'), 'ENOENT', 'Not found: Nowhere');
-                await expectCode(d.engine.deleteItem('Docs/nope.txt'), 'ENOENT', 'Not found: Docs/nope.txt');
-                await expectCode(d.engine.renameItem('Private/s.txt', 'Docs/s.txt'), 'EACCES', 'Hidden: Private/s.txt');
-                await expectCode(d.engine.renameItem('Docs/a.txt', 'Private/a.txt'), 'EACCES', 'Hidden: Private/a.txt');
-                await expectCode(d.engine.deleteItem('Private'), 'EACCES', 'Hidden: Private');
-                await expectCode(d.engine.renameItem('Docs/a.txt', 'Docs/Sub'), 'EEXIST', 'Already exists: Docs/Sub');
-                expect(await readFile(d.local('Docs/a.txt'), 'utf8')).toBe('a');
-                expect(d.journal()).toEqual([]);
-            });
-        });
-
-        // #22: the pending rename of a.txt, taken along to Work/a2.txt by the rename of its folder, used to be shown first,
-        // in a folder made up for the name Work, which then kept the folder itself (and all else in it) at Docs
-        describe('a folder renamed right after a rename in it', () => {
-            // Docs holds a.txt, b.txt and c.txt on this computer with no records (as the issue found them) and online-only
-            // d.txt and e.txt. a.txt is renamed, then Docs, while the first rename is on its way to Proton Drive (held as
-            // the cloud renames it, or as the replay reads it back after), or offline.
-            type When = 'as the cloud renames it' | 'as it is read back' | 'offline';
-            const renamedTwice = async (when: When) => {
-                const d = setup({ slashFreeUids: true });
-                for (const name of ['a', 'b', 'c', 'd', 'e']) {
-                    d.add(`Docs/${name}.txt`, name);
-                }
-                await d.engine.reconcileNow();
-                for (const name of ['a', 'b', 'c']) {
-                    await d.files.writeLocal(`Docs/${name}.txt`, name);
-                }
-                let release = () => {};
-                let inFlight = Promise.resolve();
-                if (when === 'offline') {
-                    d.down.add('renameNode');
-                } else {
-                    const sdk = d.sdk as any;
-                    const method = when === 'as the cloud renames it' ? 'renameNode' : 'getNode';
-                    const real = sdk[method].bind(sdk);
-                    const answer = new Promise<void>((resolve) => (release = resolve));
-                    let entered!: () => void;
-                    inFlight = new Promise<void>((resolve) => (entered = resolve));
-                    let calls = 0;
-                    sdk[method] = async (uid: string, ...rest: unknown[]) => {
-                        // The replay reads the item before renaming it, and again after
-                        if (uid === d.uid('Docs/a.txt') && ++calls === (method === 'getNode' ? 2 : 1)) {
-                            entered();
-                            await answer;
-                        }
-                        return real(uid, ...rest);
-                    };
-                }
-                await d.engine.renameItem('Docs/a.txt', 'Docs/a2.txt');
-                await inFlight;
-                await d.engine.renameItem('Docs', 'Work');
-                return {
-                    ...d,
-                    backOnline: async () => {
-                        release();
-                        d.down.clear();
-                        await d.engine.replayRemoteOps();
-                    },
-                };
-            };
-            const cloudNamesInDocs = (d: ReturnType<typeof setup>) =>
-                [...d.nodes.values()].filter((n) => n.parentUid === d.uid('Docs')).map((n) => d.nameOf(n)).sort();
-
-            for (const when of ['as the cloud renames it', 'as it is read back', 'offline'] as const) {
-                test(`all of the folder is at the new path at once (first rename held ${when}), and a delete there trashes the item in Proton Drive`, async () => {
-                    const d = await renamedTwice(when);
-
-                    const index = d.engine.remoteIndex;
-                    expect(index.getByPath('Work')?.uid).toBe(d.uid('Docs'));
-                    expect(index.listChildren('Work').map((e) => [e.name, e.uid])).toEqual([
-                        ['a2.txt', d.uid('Docs/a.txt')],
-                        ['b.txt', d.uid('Docs/b.txt')],
-                        ['c.txt', d.uid('Docs/c.txt')],
-                        ['d.txt', d.uid('Docs/d.txt')],
-                        ['e.txt', d.uid('Docs/e.txt')],
-                    ]);
-                    expect(index.getByPath('Docs')).toBeNull();
-                    expect(index.uidsWithPrefix('provisional:')).toEqual([]);
-                    // Listings show the new paths only
-                    expect(d.engine.vfsChildren('').map((e) => e.name)).toEqual(['Work']);
-                    expect(d.engine.vfsChildren('Work').map((e) => e.name)).toEqual(['a2.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt']);
-                    expect(d.engine.vfsChildren('Docs')).toEqual([]);
-
-                    await d.engine.deleteItem('Work/c.txt');
-
-                    expect(await d.files.exists('Work/c.txt')).toBe(false);
-                    expect(d.journal().filter((op) => op.kind === 'trash')).toMatchObject([{ nodeUid: d.uid('Docs/c.txt') }]);
-                    await d.backOnline();
-                    expect(d.journal()).toEqual([]);
-                    expect(d.calls.trashed).toEqual([[d.uid('Docs/c.txt')]]);
-                    expect(d.nameOf(d.nodes.get(d.uid('Docs'))!)).toBe('Work');
-                    expect(cloudNamesInDocs(d)).toEqual(['a2.txt', 'b.txt', 'd.txt', 'e.txt']);
-                    // Then this computer and Proton Drive agree: nothing uploads, and c.txt doesn't come back
-                    await d.engine.reconcileNow();
-                    expect(d.calls.uploads).toEqual([]);
-                    expect(d.calls.trashed).toEqual([[d.uid('Docs/c.txt')]]);
-                    expect(index.getByPath('Work/c.txt')).toBeNull();
-                    expect(await d.files.exists('Work/c.txt')).toBe(false);
-                    expect(await readFile(d.local('Work/a2.txt'), 'utf8')).toBe('a');
-                    expect(stateDb.getItemByPath('Work/b.txt')?.nodeUid).toBe(d.uid('Docs/b.txt'));
-                });
-            }
-
-            test('a rename meanwhile finds an online-only source, and an online-only target in the way, at the new path', async () => {
-                const d = await renamedTwice('as the cloud renames it');
-
-                expect(await failure(d.engine.renameItem('Work/a2.txt', 'Work/e.txt', { noReplace: true }))).toEqual({
-                    code: 'EEXIST',
-                    message: 'Already exists: Work/e.txt',
-                    driveOpError: true,
-                });
-                await d.engine.renameItem('Work/d.txt', 'Work/d2.txt');
-
-                expect(d.engine.vfsChildren('Work').map((e) => e.name)).toEqual(['a2.txt', 'b.txt', 'c.txt', 'd2.txt', 'e.txt']);
-                await d.backOnline();
-                expect(d.journal()).toEqual([]);
-                expect(cloudNamesInDocs(d)).toEqual(['a2.txt', 'b.txt', 'c.txt', 'd2.txt', 'e.txt']);
-                expect(d.nameOf(d.nodes.get(d.uid('Docs/d.txt'))!)).toBe('d2.txt');
-                expect(await readFile(d.local('Work/a2.txt'), 'utf8')).toBe('a');
-                expect(d.calls.downloads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('a truncate meanwhile finds the online-only file at the new path, and its new content is an edit of that file', async () => {
-                const d = await renamedTwice('as the cloud renames it');
-
-                await d.engine.truncateItem('Work/d.txt');
-
-                expect(await readFile(d.local('Work/d.txt'), 'utf8')).toBe('');
-                expect(stateDb.getEditBaseline('Work/d.txt')?.nodeUid).toBe(d.uid('Docs/d.txt'));
-                await writeFile(d.local('Work/d.txt'), 'mine');
-                await d.backOnline();
-                await d.engine.reconcileNow();
-                expect(d.nodes.get(d.uid('Docs/d.txt'))?.content).toBe('mine');
-                expect(d.calls.uploads).toEqual(['Work/d.txt']);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            test('opening an online-only file meanwhile downloads it to the new path', async () => {
-                const d = await renamedTwice('as the cloud renames it');
-
-                await d.engine.hydrate('Work/e.txt');
-
-                expect(await readFile(d.local('Work/e.txt'), 'utf8')).toBe('e');
-                expect(stateDb.getItemByPath('Work/e.txt')?.nodeUid).toBe(d.uid('Docs/e.txt'));
-                expect(d.calls.downloads).toEqual(['Docs/e.txt']);
-                await d.backOnline();
-                await d.engine.reconcileNow();
-                expect(await readFile(d.local('Work/e.txt'), 'utf8')).toBe('e');
-                expect(d.calls.downloads).toEqual(['Docs/e.txt']);
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            // Deletes are shown first: here the name Work, freed by one, is what the renamed folder takes
-            test('a folder deleted before another is renamed to its name is not where that one goes, even once a listing puts it back', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/b.txt', 'b');
-                d.add('Work/x.txt', 'x');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/a.txt', 'a');
-                d.down.add('renameNode');
-                d.down.add('trashNodes');
-
-                await d.engine.renameItem('Docs/a.txt', 'Docs/a2.txt');
-                await d.engine.deleteItem('Work', { trash: true });
-                await d.engine.renameItem('Docs', 'Work');
-                await d.engine.reconcileNow(); // lists the old Work, which Proton Drive still has, at its name
-
-                const index = d.engine.remoteIndex;
-                expect(index.getByPath('Work')?.uid).toBe(d.uid('Docs'));
-                expect(index.listChildren('Work').map((e) => e.uid)).toEqual([d.uid('Docs/a.txt'), d.uid('Docs/b.txt')]);
-                expect(index.getByUid(d.uid('Work'))).toBeNull();
-                expect(d.engine.vfsChildren('Work').map((e) => e.name)).toEqual(['a2.txt', 'b.txt']);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([[d.uid('Work')]]);
-                expect(d.nameOf(d.nodes.get(d.uid('Docs'))!)).toBe('Work');
-                expect(cloudNamesInDocs(d)).toEqual(['a2.txt', 'b.txt']);
-            });
-        });
-
-        // S25: every pending move is shown at once, none in another's way, so a name one frees is free for another
-        // whatever the order or depth (#26: a swap through a temporary name used to leave both files out of listings).
-        // Here and for #22, uids hold no '/', as Proton's don't: the index takes nodes aside by uid while it places them.
-        describe('pending moves that free names and take them', () => {
-            // Offline, with a sync pass after: its listing puts every item back where Proton Drive still has it
-            const offlineThenListed = async (d: ReturnType<typeof setup>, moves: Array<[string, string]>) => {
-                await d.engine.reconcileNow();
-                d.down.add('moveNodes');
-                d.down.add('renameNode');
-                for (const [from, to] of moves) {
-                    await d.engine.renameItem(from, to);
-                }
-                await d.engine.reconcileNow();
-            };
-            const names = (d: ReturnType<typeof setup>, rel: string) => d.engine.vfsChildren(rel).map((e) => e.name);
-
-            for (const variant of ['from another folder', 'in the same folder'] as const) {
-                test(`a name freed by a move into a folder, then taken by a move up (${variant}), is the new item's after a listing`, async () => {
-                    const d = setup({ slashFreeUids: true });
-                    d.add('b.txt', 'B');
-                    d.add('X/keep.txt', 'k');
-                    const from = variant === 'from another folder' ? 'Y/a.txt' : 'a.txt';
-                    const aUid = d.add(from, 'A').uid;
-
-                    await offlineThenListed(d, [
-                        ['b.txt', 'X/b.txt'],
-                        [from, 'b.txt'],
-                    ]);
-
-                    const index = d.engine.remoteIndex;
-                    expect(index.getByPath('b.txt')?.uid).toBe(aUid);
-                    expect(index.getByPath('X/b.txt')?.uid).toBe(d.uid('b.txt'));
-                    expect(names(d, '')).toEqual(variant === 'from another folder' ? ['X', 'Y', 'b.txt'] : ['X', 'b.txt']);
-                    expect(names(d, 'X')).toEqual(['b.txt', 'keep.txt']);
-                    await d.engine.deleteItem('b.txt');
-                    expect(d.journal().filter((op) => op.kind === 'trash')).toMatchObject([{ nodeUid: aUid }]);
-                    d.down.clear();
-                    await d.engine.replayRemoteOps();
-                    expect(d.journal()).toEqual([]);
-                    expect(d.calls.trashed).toEqual([[aUid]]);
-                    expect(d.nodes.get(d.uid('b.txt'))?.parentUid).toBe(d.uid('X'));
-                });
-            }
-
-            test('two files swapped through a temporary name keep their swapped names after a listing, and each deletes as itself', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('a.txt', 'A');
-                d.add('b.txt', 'B');
-                d.add('X/k.txt', 'k');
-
-                await offlineThenListed(d, [
-                    ['a.txt', 'tmp.txt'],
-                    ['b.txt', 'a.txt'],
-                    ['tmp.txt', 'b.txt'],
-                ]);
-
-                const index = d.engine.remoteIndex;
-                expect(index.getByPath('a.txt')?.uid).toBe(d.uid('b.txt'));
-                expect(index.getByPath('b.txt')?.uid).toBe(d.uid('a.txt'));
-                expect(index.getByPath('tmp.txt')).toBeNull();
-                expect(names(d, '')).toEqual(['X', 'a.txt', 'b.txt']);
-                await d.engine.deleteItem('a.txt');
-                await d.engine.deleteItem('b.txt');
-                expect(d.journal().filter((op) => op.kind === 'trash').map((op) => op.nodeUid)).toEqual([d.uid('b.txt'), d.uid('a.txt')]);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([[d.uid('b.txt')], [d.uid('a.txt')]]);
-                expect(d.calls.renamed).toEqual([]);
-            });
-
-            test('three files rotated through a temporary name each show, and open, as the file now at that name', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('a.txt', 'A');
-                d.add('b.txt', 'B');
-                d.add('c.txt', 'C');
-
-                await offlineThenListed(d, [
-                    ['a.txt', 'tmp.txt'],
-                    ['b.txt', 'a.txt'],
-                    ['c.txt', 'b.txt'],
-                    ['tmp.txt', 'c.txt'],
-                ]);
-
-                const index = d.engine.remoteIndex;
-                expect(['a.txt', 'b.txt', 'c.txt'].map((p) => index.getByPath(p)?.uid)).toEqual([d.uid('b.txt'), d.uid('c.txt'), d.uid('a.txt')]);
-                expect(names(d, '')).toEqual(['a.txt', 'b.txt', 'c.txt']);
-                await d.engine.hydrate('c.txt');
-                expect(await readFile(d.local('c.txt'), 'utf8')).toBe('A');
-                expect(stateDb.getItemByPath('c.txt')?.nodeUid).toBe(d.uid('a.txt'));
-            });
-
-            test('an item whose new name another device took meanwhile does not keep a file renamed to its old name out of listings', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('a.txt', 'A');
-                d.add('b.txt', 'B');
-                await d.engine.reconcileNow();
-                d.down.add('renameNode');
-                await d.engine.renameItem('a.txt', 'x.txt');
-                await d.engine.renameItem('b.txt', 'a.txt');
-                d.add('x.txt', 'X'); // another device, before the renames reach Proton Drive
-                await d.engine.reconcileNow();
-
-                const index = d.engine.remoteIndex;
-                expect(index.getByPath('a.txt')?.uid).toBe(d.uid('b.txt'));
-                expect(index.getByPath('x.txt')?.uid).toBe(d.uid('x.txt'));
-                expect(names(d, '')).toEqual(['a.txt', 'x.txt']);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.nameOf(d.nodes.get(d.uid('b.txt'))!)).toBe('a.txt');
-                expect(d.nameOf(d.nodes.get(d.uid('a.txt'))!)).toStartWith('x (conflict ');
-                expect(d.nodes.get(d.uid('x.txt'))?.content).toBe('X');
-                expect(names(d, '').length).toBe(3);
-                expect(d.calls.trashed).toEqual([]);
-            });
-
-            // #28: the delete used to trash the hidden item too, as its pending rename goes to that name
-            test('deleting a file another device put where a pending rename goes trashes that file only', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('a.txt', 'A');
-                await d.engine.reconcileNow();
-                d.down.add('renameNode');
-                await d.engine.renameItem('a.txt', 'x.txt');
-                d.add('x.txt', 'X'); // another device, before the rename reaches Proton Drive
-                await d.engine.reconcileNow();
-                expect(d.engine.remoteIndex.getByPath('x.txt')?.uid).toBe(d.uid('x.txt'));
-
-                await d.engine.deleteItem('x.txt');
-
-                expect(d.journal().filter((op) => op.kind === 'trash').map((op) => op.nodeUid)).toEqual([d.uid('x.txt')]);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([[d.uid('x.txt')]]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('A'); // its rename lands as it can (#27)
-            });
-
-            // What was moved into a deleted folder is deleted with it, though Proton Drive doesn't have it in there yet
-            test('deleting a folder made here that an online-only file was moved into trashes that file', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('Docs/a.txt', 'a');
-                await d.engine.reconcileNow();
-                await mkdir(d.local('New'));
-                d.down.add('getNode'); // the move waits
-                await d.engine.renameItem('Docs/a.txt', 'New/a.txt');
-
-                await d.engine.deleteItem('New', { trash: true });
-
-                expect(d.journal().filter((op) => op.kind === 'trash').map((op) => op.nodeUid)).toEqual([d.uid('Docs/a.txt')]);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([[d.uid('Docs/a.txt')]]);
-                expect(d.calls.moved).toEqual([]);
-                expect(d.named(d.root.uid, 'New')).toEqual([]);
-            });
-
-            // Its folder's new name taken in the cloud too, a renamed file goes back into the folder where it was, both
-            // where Proton Drive still has them (deep enough that the path of what was in a folder is no deeper)
-            test('a renamed folder and a renamed file in it, both with their names taken in the cloud, stay where they were', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('a/b/c/keep.txt', 'k');
-                d.add('a/b/c/P/c.txt', 'C');
-                d.add('a/b/c/P/d.txt', 'D');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('a/b/c/P/c.txt', 'C');
-                d.down.add('renameNode');
-                await d.engine.renameItem('a/b/c/P', 'a/b/c/Q');
-                await d.engine.renameItem('a/b/c/Q/c.txt', 'a/b/c/Q/c2.txt');
-                d.add('a/b/c/Q', 'a file from another device');
-
-                await d.engine.reconcileNow();
-
-                const index = d.engine.remoteIndex;
-                expect(index.getByUid(d.uid('a/b/c/P'))?.relPath).toBe('a/b/c/P');
-                expect(index.getByUid(d.uid('a/b/c/P/c.txt'))?.parentUid).toBe(d.uid('a/b/c/P'));
-                expect(index.getByUid(d.uid('a/b/c/P/c.txt'))?.relPath).toStartWith('a/b/c/P/');
-                expect(index.getByUid(d.uid('a/b/c/P/d.txt'))?.relPath).toBe('a/b/c/P/d.txt');
-                expect(index.getByPath('a/b/c/Q')?.uid).toBe(d.uid('a/b/c/Q'));
-                expect(names(d, 'a/b/c')).toEqual(['Q', 'keep.txt']);
-            });
-
-            // An older version showed the first rename of #22 in a provisional folder made up for Work, which then kept
-            // the renamed folder at Docs: the next change through the drive puts the folder in that stand-in's place
-            test('a provisional folder left where a renamed folder goes gives way to it', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('Docs/a.txt', 'a');
-                d.add('Docs/b.txt', 'b');
-                d.add('other.txt', 'o');
-                await d.engine.reconcileNow();
-                await d.files.writeLocal('Docs/a.txt', 'a');
-                d.down.add('renameNode');
-                await d.engine.renameItem('Docs/a.txt', 'Docs/a2.txt');
-                await d.engine.renameItem('Docs', 'Work');
-                const index = d.engine.remoteIndex;
-                const stale = 'provisional:left-by-an-older-version';
-                index.upsert({ ...index.getByPath('Work')!, relPath: 'Docs', name: 'Docs' });
-                index.upsert({ uid: stale, parentUid: d.root.uid, relPath: 'Work', name: 'Work', type: 'folder', size: 0, mtimeMs: 0, sha1: null });
-                index.upsert({ ...index.getByUid(d.uid('Docs/a.txt'))!, parentUid: stale, relPath: 'Work/a2.txt' });
-
-                await d.engine.deleteItem('other.txt');
-
-                expect(index.getByPath('Work')?.uid).toBe(d.uid('Docs'));
-                expect(index.listChildren('Work').map((e) => e.uid)).toEqual([d.uid('Docs/a.txt'), d.uid('Docs/b.txt')]);
-                expect(index.getByUid(stale)).toBeNull();
-                expect(index.getByPath('Docs')).toBeNull();
-            });
-
-            test('a folder deleted after a file was moved out of it trashes only the folder, and the file stays where it went', async () => {
-                const d = setup({ slashFreeUids: true });
-                d.add('F/c.txt', 'C');
-                d.add('F/d.txt', 'D');
-                d.add('G/g.txt', 'g');
-                await d.engine.reconcileNow();
-                d.down.add('moveNodes');
-                d.down.add('trashNodes');
-
-                await d.engine.renameItem('F/c.txt', 'G/c.txt');
-                await d.engine.deleteItem('F', { trash: true });
-                await d.engine.reconcileNow();
-
-                const index = d.engine.remoteIndex;
-                expect(index.getByPath('G/c.txt')?.uid).toBe(d.uid('F/c.txt'));
-                expect(index.getByPath('F')).toBeNull();
-                expect(names(d, '')).toEqual(['G']);
-                expect(names(d, 'G')).toEqual(['c.txt', 'g.txt']);
-                d.down.clear();
-                await d.engine.replayRemoteOps();
-                expect(d.journal()).toEqual([]);
-                expect(d.calls.trashed).toEqual([[d.uid('F')]]);
-                expect(d.nodes.get(d.uid('F/c.txt'))?.parentUid).toBe(d.uid('G'));
             });
         });
     });
+
     describe('state events', () => {
         // Changes go out when the test says (flush), not on a timer
-        const setup = (opts: { virtual?: boolean } = {}) => {
-            if (opts.virtual) stateDb.setMeta('driveLayout', 'virtual');
+        const setup = () => {
             const drive = makeMockDrive();
             let due: (() => void) | null = null;
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
                 ...uploadAtOnce,
-                ...(opts.virtual ? { backingDir: path.join(tempDir, 'files'), moveToDesktopTrash: async () => false } : {}),
                 stateEventSchedule: (run) => {
                     due = run;
                     return () => {
@@ -15377,34 +5393,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             };
             return { ...drive, engine, flush };
         };
-
-        test('a document added, renamed, moved or trashed on the web touches its folder, and an unchanged listing touches nothing (#430)', async () => {
-            const d = setup({ virtual: true });
-            d.add('Docs/a.txt', 'a');
-            d.add('Other/b.txt', 'b');
-            await d.engine.reconcileNow();
-            d.flush();
-            const doc = (name: string) => {
-                const node = makeMockNode({ uid: 'vol~plan', parentUid: 'vol~Docs', nameStr: name, type: NodeType.File });
-                // Fixed times: a re-listing of the same document must read as unchanged
-                Object.assign(node, { mediaType: 'application/vnd.proton.doc', modificationTime: new Date(1_700_000_000_000), activeRevision: undefined });
-                return node;
-            };
-            const list = (uid: string, rel: string, children: NodeEntity[]) =>
-                (d.engine as any).recordListing(d.nodes.get(uid)!, rel, children);
-            const paths = () => (d.flush() as Array<{ paths: string[] }>).flatMap((c) => c.paths ?? []);
-
-            list('vol~Docs', 'Docs', [doc('Plan')]); // added
-            expect(paths()).toContain('Docs');
-            list('vol~Docs', 'Docs', [doc('Plan')]); // the same again
-            expect(d.flush()).toEqual([]);
-            list('vol~Docs', 'Docs', [doc('Plan v2')]); // renamed
-            expect(paths()).toContain('Docs');
-            list('vol~Other', 'Other', [{ ...doc('Plan v2'), parentUid: 'vol~Other' } as NodeEntity]); // moved: both folders
-            expect(paths()).toEqual(expect.arrayContaining(['Docs', 'Other']));
-            await (d.engine as any).handleRemoteDriveEventNow({ type: DriveEventType.NodeDeleted, nodeUid: 'vol~plan' }); // trashed
-            expect(paths()).toContain('Other');
-        });
 
         test('Free up space on a folder sends its subtree, and a download sends the file and its folders', async () => {
             const d = setup();
@@ -15444,17 +5432,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.flush()).toEqual([]);
         });
 
-        test('a rename through the drive sends both subtrees', async () => {
-            const d = setup({ virtual: true });
-            d.add('Projects/a.txt', 'a');
-            await d.engine.reconcileNow();
-            d.flush();
-            await d.engine.renameItem('Projects', 'Work');
-            const [change] = d.flush() as Array<{ paths: string[]; subtrees: string[] }>;
-            expect(change.subtrees).toEqual(expect.arrayContaining(['Projects', 'Work']));
-        });
-
-        test('moving the sync folder, changing the ignore patterns or the layout sends a reset', () => {
+        test('moving the sync folder or changing the ignore patterns sends a reset', () => {
             const d = setup();
             stateDb.updateSettings({ syncDir: path.join(tempDir, 'Elsewhere') });
             expect(d.flush()).toEqual(['reset']);
@@ -15462,15 +5440,11 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.flush()).toEqual(['reset']);
             stateDb.updateSettings({ ignorePatterns: ['*.bak'], notificationsEnabled: false });
             expect(d.flush()).toEqual([]);
-            stateDb.setMeta('driveLayout', 'virtual');
-            expect(d.flush()).toEqual(['reset']);
-            stateDb.setMeta('driveLayout', 'virtual');
-            expect(d.flush()).toEqual([]);
         });
 
         // #408: hide and unhide emit a final state event after local removal / remote re-indexing finishes
         test('hide and unhide emit a subtree change after their disk/index work completes', async () => {
-            const d = setup({ virtual: true });
+            const d = setup();
             d.add('Secret/a.txt', 'secret');
             await d.engine.reconcileNow();
             await d.engine.setAvailability('Secret', 'pin');
@@ -15676,7 +5650,7 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(engine.itemStates('')!.children.xyz).toEqual({ availability: 'partial', transfer: null });
         });
 
-        // #53: files waiting to upload (while paused, queued, or written via VFS) show syncing on ancestor folders
+        // #53: files waiting to upload (while paused, or queued) show syncing on ancestor folders
         test('pending local uploads show syncing on ancestor folders while paused and clear on upload or delete', async () => {
             const d = setup();
             d.add('xyz/Other/other.jpg', 'remote');
@@ -15768,26 +5742,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.engine.itemStates('')!.children.xyz?.transfer).toBeNull();
         });
 
-        test('driveWriting marks ancestor folders syncing, and drive rename/delete follow or clear it', async () => {
-            const d = setup();
-            d.add('xyz/frannxoxo/Videos');
-            await d.engine.reconcileNow();
-
-            await d.files.writeLocal('xyz/frannxoxo/Videos/clip.mp4', 'part');
-            d.engine.driveWriting('xyz/frannxoxo/Videos/clip.mp4', true);
-            expect(d.engine.itemStates('xyz/frannxoxo')!.children.Videos?.transfer).toBe('syncing');
-            expect(d.engine.itemStates('xyz')!.children.frannxoxo?.transfer).toBe('syncing');
-            expect(d.engine.itemStates('')!.children.xyz?.transfer).toBe('syncing');
-
-            await d.engine.renameItem('xyz/frannxoxo/Videos', 'xyz/frannxoxo/Clips');
-            expect(d.engine.itemStates('xyz/frannxoxo')!.children.Clips?.transfer).toBe('syncing');
-            expect(d.engine.itemStates('xyz')!.children.frannxoxo?.transfer).toBe('syncing');
-
-            await d.engine.deleteItem('xyz/frannxoxo/Clips', { trash: true });
-            expect(d.engine.itemStates('xyz')!.children.frannxoxo?.transfer).toBeNull();
-            expect(d.engine.itemStates('')!.children.xyz?.transfer).toBeNull();
-        });
-
         test('active downloads roll up syncing to ancestor folders and clear once done', async () => {
             const drive = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, uploadAtOnce);
@@ -15830,86 +5784,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(engine.itemStates('')!.children.xyz?.transfer).toBeNull();
         });
 
-        test('cloud delete, cloud move, free, hide/unhide, rename-to-ignored, and unchanged driveClosed never stick on syncing', async () => {
-            const d = setup();
-            const docs = d.add('Docs');
-            const gone = d.add('Docs/gone.txt', 'bye');
-            const moved = d.add('Docs/Sub/stay.txt', 'stay');
-            const clean = d.add('Docs/clean.txt', 'same');
-            d.add('Dest');
-            d.engine.availability.setPin(docs.uid, 'pinned', false);
-            await d.engine.reconcileNow();
-
-            // 1. Cloud delete discovered in a reconcile pass clears cleanly (never sticks Docs on syncing)
-            d.nodes.delete(gone.uid);
-            await d.engine.reconcileNow();
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBeNull();
-            expect(d.engine.itemStates('')!.children.Docs?.transfer).toBeNull();
-
-            // 2. Cloud move of a folder holding a pending local file moves the pending state to the new parent
-            await d.files.writeLocal('Docs/Sub/waiting.txt', 'not uploaded');
-            stateDb.updateSettings({ paused: true });
-            await (d.engine as any).handleLocalFileChange('Docs/Sub/waiting.txt');
-            expect(d.engine.itemStates('')!.children.Docs?.transfer).toBe('syncing');
-            const subNode = d.nodes.get(moved.parentUid!)!;
-            const destNode = [...d.nodes.values()].find((n) => n.name.ok && n.name.value === 'Dest')!;
-            d.nodes.set(subNode.uid, { ...subNode, parentUid: destNode.uid });
-            stateDb.updateSettings({ paused: false });
-            await d.engine.reconcileNow();
-            // Docs/Sub moved to Dest/Sub: Docs cleared, Dest inherited the pending upload until the next pass uploads it
-            expect(d.engine.itemStates('')!.children.Docs?.transfer).toBeNull();
-            expect(d.engine.itemStates('')!.children.Dest?.transfer).toBe('syncing');
-            await d.engine.reconcileNow();
-            expect(d.engine.itemStates('')!.children.Dest?.transfer).toBeNull();
-
-            // 3. Unchanged driveWriting -> driveClosed clears syncing immediately without waiting to settle
-            d.engine.driveWriting('Docs/clean.txt', false);
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBe('syncing');
-            await d.engine.driveClosed('Docs/clean.txt', { refused: false, replaced: false });
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBeNull();
-
-            // 4. clearDriveWriting clears unchanged files marked by driveWriting
-            d.engine.driveWriting('Docs/clean.txt', false);
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBe('syncing');
-            d.engine.clearDriveWriting();
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBeNull();
-
-            // 5. Free (including whole-drive free on '') and Hide+Unhide clear stale pending entries on unchanged files
-            d.engine.driveWriting('Docs/clean.txt', false);
-            await d.engine.setAvailability('', 'free');
-            expect(d.engine.itemStates('Docs')!.children['clean.txt']?.transfer).toBeNull();
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBeNull();
-
-            await d.engine.setAvailability('Docs/clean.txt', 'pin');
-            d.engine.driveWriting('Docs/clean.txt', false);
-            await d.engine.setAvailability('Docs/clean.txt', 'hide');
-            await d.engine.setAvailability('Docs/clean.txt', 'unhide');
-            expect(d.engine.itemStates('Docs')!.children['clean.txt']?.transfer).toBeNull();
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBeNull();
-
-            // 6. Renaming a pending file to an ignored name clears it (and error/conflict still win over syncing)
-            await d.files.writeLocal('Docs/temp.txt', 'tmp');
-            d.engine.driveWriting('Docs/temp.txt', true);
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBe('syncing');
-            await d.engine.renameItem('Docs/temp.txt', 'Docs/.DS_Store');
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBeNull();
-
-            // 7. Error and conflict still win over pending syncing on the same folder
-            await d.files.writeLocal('Docs/pending.txt', 'p');
-            d.engine.driveWriting('Docs/pending.txt', true);
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBe('syncing');
-            record('Docs/clean.txt', 'error');
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBe('error');
-            stateDb.recordConflict({
-                localRelPath: 'Docs/clean.txt',
-                nodeUid: clean.uid,
-                localSha1: null,
-                remoteSha1: null,
-                localMtimeMs: 0,
-                remoteMtimeMs: 0,
-            });
-            expect(d.engine.itemStates('Docs')!.self?.transfer).toBe('conflict');
-        });
     });
     describe('waiting prompt conflicts after the strategy changes or the sides agree (#68)', () => {
         // As an older version stored it, past the checks a save makes now
@@ -15919,11 +5793,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
                 [key, value],
             );
         // Docs/a.txt downloaded and pinned, then edited here and in the cloud while the strategy is prompt: one waits
-        const queued = async (layout: 'plain' | 'virtual' = 'plain') => {
-            if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
+        const queued = async () => {
             const d = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
                 moveToDesktopTrash: async () => false,
                 settle: { quietMs: 0 }, // edits count at once: these tests are about what happens after
             });
@@ -15995,16 +5867,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(stateDb.getItemByPath('Docs/a.txt')?.syncStatus).toBe('synced');
         });
 
-        test('virtual drive: once the sides agree, a delete through the drive trashes the cloud file, not kept as a collision', async () => {
-            const d = await queued('virtual');
-            await writeFile(d.local('Docs/a.txt'), 'remote edit');
-            await d.engine.reconcileNow();
-            expect(d.waiting()).toEqual([]);
-            await d.engine.deleteItem('Docs/a.txt');
-            await d.engine.replayRemoteOps();
-            expect(d.calls.trashed).toEqual([['vol~Docs/a.txt']]);
-        });
-    
         test('saved again while it waits: the conflict keeps waiting, never closed as if the sides agreed', async () => {
             const d = await queued();
             await writeFile(d.local('Docs/a.txt'), 'local edit 2');
@@ -16159,132 +6021,128 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         });
     });
     describe('the watcher never uploads over a cloud version it has not seen (#72)', () => {
-        for (const layout of ['plain', 'virtual'] as const) {
-            const setup = async () => {
-                if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
-                const d = makeMockDrive();
-                const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                    ...(layout === 'virtual' ? { backingDir: path.join(tempDir, 'files'), moveToDesktopTrash: async () => false } : {}),
-                    settle: { quietMs: 0 },
-                });
-                d.add('Kept.txt', 'kept');
-                d.add('a.txt', 'original');
-                engine.availability.setPin(d.root.uid, 'pinned', false);
-                await engine.reconcileNow();
-                d.calls.uploads.length = 0;
-                const local = (rel: string) => path.join(engine.localRoot(), rel);
-                // Another device's edit, which no event has told this one about yet
-                const cloudEdit = (content: string) =>
-                    d.nodes.set(
-                        d.uid('a.txt'),
-                        makeMockNode({ uid: d.uid('a.txt'), parentUid: d.root.uid, nameStr: 'a.txt', type: NodeType.File, content }),
-                    );
-                const watcherSees = (rel: string) => (engine as any).handleLocalFileChange(rel) as Promise<void>;
-                return { ...d, engine, local, cloudEdit, watcherSees };
-            };
-
-            test(`${layout}, keep-both: both versions are kept, and the cloud's stays at the file's name`, async () => {
-                stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                const d = await setup();
-                d.cloudEdit('cloud edit');
-                await writeFile(d.local('a.txt'), 'local edit');
-                await d.watcherSees('a.txt');
-
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('cloud edit');
-                const copies = (await readdir(d.engine.localRoot())).filter((n) => n.startsWith('a') && n !== 'a.txt');
-                expect(copies.length).toBe(1);
-                expect(await readFile(d.local(copies[0]), 'utf8')).toBe('local edit');
-                expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-both']);
-                expect(d.calls.trashed).toEqual([]);
+        const setup = async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                settle: { quietMs: 0 },
             });
-
-            test(`${layout}, prompt: the conflict waits for the user, and neither side is touched`, async () => {
-                stateDb.updateSettings({ conflictStrategy: 'prompt' });
-                const d = await setup();
-                d.cloudEdit('cloud edit');
-                await writeFile(d.local('a.txt'), 'local edit');
-                await d.watcherSees('a.txt');
-
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-                expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['a.txt']);
-                // Saved again while it waits: still nothing goes up
-                await writeFile(d.local('a.txt'), 'local edit 2');
-                await d.watcherSees('a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
-                expect(stateDb.listConflicts().length).toBe(1);
-            });
-
-            test(`${layout}: a file another device moved and edited is left to the sync pass, not uploaded over`, async () => {
-                stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-                const d = await setup();
-                const folder = d.add('Elsewhere');
+            d.add('Kept.txt', 'kept');
+            d.add('a.txt', 'original');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            d.calls.uploads.length = 0;
+            const local = (rel: string) => path.join(engine.localRoot(), rel);
+            // Another device's edit, which no event has told this one about yet
+            const cloudEdit = (content: string) =>
                 d.nodes.set(
                     d.uid('a.txt'),
-                    makeMockNode({ uid: d.uid('a.txt'), parentUid: folder.uid, nameStr: 'moved.txt', type: NodeType.File, content: 'cloud edit' }),
+                    makeMockNode({ uid: d.uid('a.txt'), parentUid: d.root.uid, nameStr: 'a.txt', type: NodeType.File, content }),
                 );
-                await writeFile(d.local('a.txt'), 'local edit');
-                await d.watcherSees('a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.calls.downloads.filter((p) => p !== 'Kept.txt' && p !== 'a.txt')).toEqual([]);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-            });
+            const watcherSees = (rel: string) => (engine as any).handleLocalFileChange(rel) as Promise<void>;
+            return { ...d, engine, local, cloudEdit, watcherSees };
+        };
 
-            test(`${layout}: after a move the sync followed, an edit here still uploads at once`, async () => {
-                const d = await setup();
-                const folder = d.add('Folder');
-                const node = d.nodes.get(d.uid('a.txt'))!;
-                d.nodes.set(d.uid('a.txt'), { ...node, parentUid: folder.uid }); // moved by another device
-                await d.engine.reconcileNow(); // followed here
-                expect(await readFile(d.local('Folder/a.txt'), 'utf8')).toBe('original');
-                d.calls.uploads.length = 0;
+        test(`keep-both: both versions are kept, and the cloud's stays at the file's name`, async () => {
+            stateDb.updateSettings({ conflictStrategy: 'keep-both' });
+            const d = await setup();
+            d.cloudEdit('cloud edit');
+            await writeFile(d.local('a.txt'), 'local edit');
+            await d.watcherSees('a.txt');
 
-                await writeFile(d.local('Folder/a.txt'), 'local edit');
-                await d.watcherSees('Folder/a.txt');
-                expect(d.calls.uploads).toEqual(['Folder/a.txt']);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('local edit');
-            });
+            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('cloud edit');
+            const copies = (await readdir(d.engine.localRoot())).filter((n) => n.startsWith('a') && n !== 'a.txt');
+            expect(copies.length).toBe(1);
+            expect(await readFile(d.local(copies[0]), 'utf8')).toBe('local edit');
+            expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-both']);
+            expect(d.calls.trashed).toEqual([]);
+        });
 
-            test(`${layout}: an edit inside a folder another device trashed is never uploaded into the trash`, async () => {
-                const d = await setup();
-                d.add('Folder/b.txt', 'b');
-                await d.engine.reconcileNow();
-                d.calls.uploads.length = 0;
-                const folder = d.nodes.get(d.uid('Folder'))!;
-                d.nodes.set(d.uid('Folder'), { ...folder, trashTime: new Date() }); // only the folder is marked trashed
-                await writeFile(d.local('Folder/b.txt'), 'local edit');
-                await d.watcherSees('Folder/b.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(await readFile(d.local('Folder/b.txt'), 'utf8')).toBe('local edit');
-            });
+        test(`prompt: the conflict waits for the user, and neither side is touched`, async () => {
+            stateDb.updateSettings({ conflictStrategy: 'prompt' });
+            const d = await setup();
+            d.cloudEdit('cloud edit');
+            await writeFile(d.local('a.txt'), 'local edit');
+            await d.watcherSees('a.txt');
 
-            test(`${layout}: a file deleted in Proton Drive and made anew there is never uploaded over by the watcher`, async () => {
-                const d = await setup();
-                d.nodes.delete(d.uid('a.txt'));
-                d.nodes.set(
-                    'vol~other-a',
-                    makeMockNode({ uid: 'vol~other-a', parentUid: d.root.uid, nameStr: 'a.txt', type: NodeType.File, content: 'new from another device' }),
-                );
-                await writeFile(d.local('a.txt'), 'local edit');
-                await d.watcherSees('a.txt');
-                expect(d.calls.uploads).toEqual([]);
-                expect(d.nodes.get('vol~other-a')?.content).toBe('new from another device');
-                expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-            });
+            expect(d.calls.uploads).toEqual([]);
+            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
+            expect(stateDb.listConflicts().map((c) => c.localRelPath)).toEqual(['a.txt']);
+            // Saved again while it waits: still nothing goes up
+            await writeFile(d.local('a.txt'), 'local edit 2');
+            await d.watcherSees('a.txt');
+            expect(d.calls.uploads).toEqual([]);
+            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
+            expect(stateDb.listConflicts().length).toBe(1);
+        });
 
-            test(`${layout}: an edit here with the cloud unchanged still uploads as a new revision, at once`, async () => {
-                const d = await setup();
-                await writeFile(d.local('a.txt'), 'local edit');
-                await d.watcherSees('a.txt');
-                expect(d.calls.uploads).toEqual(['a.txt']);
-                expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('local edit');
-                expect(stateDb.listConflicts(true)).toEqual([]);
-            });
-        }
+        test(`a file another device moved and edited is left to the sync pass, not uploaded over`, async () => {
+            stateDb.updateSettings({ conflictStrategy: 'keep-both' });
+            const d = await setup();
+            const folder = d.add('Elsewhere');
+            d.nodes.set(
+                d.uid('a.txt'),
+                makeMockNode({ uid: d.uid('a.txt'), parentUid: folder.uid, nameStr: 'moved.txt', type: NodeType.File, content: 'cloud edit' }),
+            );
+            await writeFile(d.local('a.txt'), 'local edit');
+            await d.watcherSees('a.txt');
+            expect(d.calls.uploads).toEqual([]);
+            expect(d.calls.downloads.filter((p) => p !== 'Kept.txt' && p !== 'a.txt')).toEqual([]);
+            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
+        });
+
+        test(`after a move the sync followed, an edit here still uploads at once`, async () => {
+            const d = await setup();
+            const folder = d.add('Folder');
+            const node = d.nodes.get(d.uid('a.txt'))!;
+            d.nodes.set(d.uid('a.txt'), { ...node, parentUid: folder.uid }); // moved by another device
+            await d.engine.reconcileNow(); // followed here
+            expect(await readFile(d.local('Folder/a.txt'), 'utf8')).toBe('original');
+            d.calls.uploads.length = 0;
+
+            await writeFile(d.local('Folder/a.txt'), 'local edit');
+            await d.watcherSees('Folder/a.txt');
+            expect(d.calls.uploads).toEqual(['Folder/a.txt']);
+            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('local edit');
+        });
+
+        test(`an edit inside a folder another device trashed is never uploaded into the trash`, async () => {
+            const d = await setup();
+            d.add('Folder/b.txt', 'b');
+            await d.engine.reconcileNow();
+            d.calls.uploads.length = 0;
+            const folder = d.nodes.get(d.uid('Folder'))!;
+            d.nodes.set(d.uid('Folder'), { ...folder, trashTime: new Date() }); // only the folder is marked trashed
+            await writeFile(d.local('Folder/b.txt'), 'local edit');
+            await d.watcherSees('Folder/b.txt');
+            expect(d.calls.uploads).toEqual([]);
+            expect(await readFile(d.local('Folder/b.txt'), 'utf8')).toBe('local edit');
+        });
+
+        test(`a file deleted in Proton Drive and made anew there is never uploaded over by the watcher`, async () => {
+            const d = await setup();
+            d.nodes.delete(d.uid('a.txt'));
+            d.nodes.set(
+                'vol~other-a',
+                makeMockNode({ uid: 'vol~other-a', parentUid: d.root.uid, nameStr: 'a.txt', type: NodeType.File, content: 'new from another device' }),
+            );
+            await writeFile(d.local('a.txt'), 'local edit');
+            await d.watcherSees('a.txt');
+            expect(d.calls.uploads).toEqual([]);
+            expect(d.nodes.get('vol~other-a')?.content).toBe('new from another device');
+            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
+        });
+
+        test(`an edit here with the cloud unchanged still uploads as a new revision, at once`, async () => {
+            const d = await setup();
+            await writeFile(d.local('a.txt'), 'local edit');
+            await d.watcherSees('a.txt');
+            expect(d.calls.uploads).toEqual(['a.txt']);
+            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('local edit');
+            expect(stateDb.listConflicts(true)).toEqual([]);
+        });
     });
 
     describe('a manual resolution and a strategy pass never both act on one conflict (#77)', () => {
@@ -16405,40 +6263,29 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     describe("a record's parent follows a move (#80)", () => {
-        for (const layout of ['plain', 'virtual'] as const) {
-            const setup = async () => {
-                if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
-                const d = makeMockDrive();
-                const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                    ...(layout === 'virtual' ? { backingDir: path.join(tempDir, 'files'), moveToDesktopTrash: async () => false } : { moveToDesktopTrash: async () => false }),
-                    settle: { quietMs: 0 },
-                });
-                d.add('Kept.txt', 'kept');
-                d.add('a.txt', 'a');
-                const folder = d.add('Folder');
-                engine.availability.setPin(d.root.uid, 'pinned', false);
-                await engine.reconcileNow();
-                expect(stateDb.getItemByPath('a.txt')?.parentNodeUid).toBe(d.root.uid);
-                return { ...d, engine, folder };
-            };
-
-            test(`${layout}: a move in Proton Drive the sync follows`, async () => {
-                const d = await setup();
-                const node = d.nodes.get(d.uid('a.txt'))!;
-                d.nodes.set(d.uid('a.txt'), { ...node, parentUid: d.folder.uid });
-                await d.engine.reconcileNow();
-                expect(stateDb.getItemByPath('Folder/a.txt')?.parentNodeUid).toBe(d.folder.uid);
+        const setup = async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                ...{ moveToDesktopTrash: async () => false },
+                settle: { quietMs: 0 },
             });
+            d.add('Kept.txt', 'kept');
+            d.add('a.txt', 'a');
+            const folder = d.add('Folder');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            expect(stateDb.getItemByPath('a.txt')?.parentNodeUid).toBe(d.root.uid);
+            return { ...d, engine, folder };
+        };
 
-            if (layout === 'virtual') {
-                test('virtual: a move through the drive', async () => {
-                    const d = await setup();
-                    await d.engine.renameItem('a.txt', 'Folder/a.txt');
-                    await d.engine.replayRemoteOps();
-                    expect(stateDb.getItemByPath('Folder/a.txt')?.parentNodeUid).toBe(d.folder.uid);
-                });
-            }
-        }
+        test(`a move in Proton Drive the sync follows`, async () => {
+            const d = await setup();
+            const node = d.nodes.get(d.uid('a.txt'))!;
+            d.nodes.set(d.uid('a.txt'), { ...node, parentUid: d.folder.uid });
+            await d.engine.reconcileNow();
+            expect(stateDb.getItemByPath('Folder/a.txt')?.parentNodeUid).toBe(d.folder.uid);
+        });
+
     });
 
     describe('the watcher does nothing for a recorded file that has not changed (#89)', () => {
@@ -16466,34 +6313,30 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.nodes.get(d.uid('vault.bin'))?.content).toBe('BBBBBBBB');
         });
 
-        for (const layout of ['plain', 'virtual'] as const) {
-            test(`${layout}: no hash, no look-up, no upload; an edit still goes up`, async () => {
-                if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
-                const d = makeMockDrive();
-                const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                    ...(layout === 'virtual' ? { backingDir: path.join(tempDir, 'files') } : {}),
-                    moveToDesktopTrash: async () => false,
-                    settle: { quietMs: 0 },
-                });
-                d.add('Kept.txt', 'kept');
-                d.add('a.txt', 'a');
-                engine.availability.setPin(d.root.uid, 'pinned', false);
-                await engine.reconcileNow();
-                d.calls.uploads.length = 0;
-                const getNode = spyOn(d.sdk, 'getNode');
-                try {
-                    await (engine as any).handleLocalFileChange('a.txt'); // a spurious report: nothing changed
-                    expect(getNode).not.toHaveBeenCalled();
-                    expect(d.calls.uploads).toEqual([]);
-
-                    await writeFile(path.join(engine.localRoot(), 'a.txt'), 'edited');
-                    await (engine as any).handleLocalFileChange('a.txt');
-                    expect(d.calls.uploads).toEqual(['a.txt']);
-                } finally {
-                    getNode.mockRestore();
-                }
+        test(`no hash, no look-up, no upload; an edit still goes up`, async () => {
+            const d = makeMockDrive();
+            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
+                moveToDesktopTrash: async () => false,
+                settle: { quietMs: 0 },
             });
-        }
+            d.add('Kept.txt', 'kept');
+            d.add('a.txt', 'a');
+            engine.availability.setPin(d.root.uid, 'pinned', false);
+            await engine.reconcileNow();
+            d.calls.uploads.length = 0;
+            const getNode = spyOn(d.sdk, 'getNode');
+            try {
+                await (engine as any).handleLocalFileChange('a.txt'); // a spurious report: nothing changed
+                expect(getNode).not.toHaveBeenCalled();
+                expect(d.calls.uploads).toEqual([]);
+
+                await writeFile(path.join(engine.localRoot(), 'a.txt'), 'edited');
+                await (engine as any).handleLocalFileChange('a.txt');
+                expect(d.calls.uploads).toEqual(['a.txt']);
+            } finally {
+                getNode.mockRestore();
+            }
+        });
     });
 
     describe('local changes are handled a few at a time (#90)', () => {
@@ -16943,161 +6786,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             return { ...d, engine, local, conflict, holdResolution };
         };
 
-        test('a rename through the drive waits for the resolution, then moves what it left', async () => {
-            const d = await queued();
-            const held = d.holdResolution();
-            const manual = d.engine.resolveConflictManually(d.conflict.id, 'keep-local');
-            await held.inside;
-            let renamed = false;
-            const rename = d.engine.renameItem('a.txt', 'b.txt').then(() => (renamed = true));
-            await Bun.sleep(20);
-            expect(renamed).toBe(false);
-            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-            held.release();
-            await manual;
-            await rename;
-            expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-local']);
-            expect(await readFile(d.local('b.txt'), 'utf8')).toBe('local edit');
-            expect(stateDb.getItemByPath('b.txt')?.nodeUid).toBe(d.uid('a.txt'));
-            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('local edit');
-        });
-
-        test('a delete through the drive waits no longer than its deadline, and then changes nothing', async () => {
-            const d = await queued();
-            const held = d.holdResolution();
-            const manual = d.engine.resolveConflictManually(d.conflict.id, 'keep-local');
-            await held.inside;
-            await expect(d.engine.deleteItem('a.txt', { deadlineMs: Date.now() + 30 })).rejects.toMatchObject({ code: 'EIO' });
-            held.release();
-            await manual;
-            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-            expect(stateDb.getItemByPath('a.txt')?.nodeUid).toBe(d.uid('a.txt'));
-            expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-local']);
-        });
-
-        test('a delete of the folder holding the file waits for a keep-remote, then deletes what it left', async () => {
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('F/a.txt', 'original');
-            engine.availability.setPin(d.root.uid, 'pinned', false);
-            await engine.reconcileNow();
-            stateDb.updateSettings({ conflictStrategy: 'prompt' });
-            const file = path.join(engine.localRoot(), 'F/a.txt');
-            await writeFile(file, 'local edit');
-            const node = d.nodes.get(d.uid('F/a.txt'))!;
-            d.nodes.set(d.uid('F/a.txt'), makeMockNode({ uid: d.uid('F/a.txt'), parentUid: node.parentUid, nameStr: 'a.txt', type: NodeType.File, content: 'cloud edit' }));
-            await engine.reconcileNow();
-            const [conflict] = stateDb.listConflicts();
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            const getNode = d.sdk.getNode.bind(d.sdk);
-            (d.sdk as any).getNode = async (u: string) => {
-                if (u === d.uid('F/a.txt')) {
-                    (d.sdk as any).getNode = getNode;
-                    entered();
-                    await gate;
-                }
-                return getNode(u);
-            };
-            const manual = engine.resolveConflictManually(conflict.id, 'keep-remote');
-            await inside;
-            let deleted = false;
-            const del = engine.deleteItem('F', { trash: true }).then(() => (deleted = true));
-            await Bun.sleep(20);
-            expect(deleted).toBe(false);
-            release();
-            await manual;
-            await del;
-            expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-remote']);
-            expect(await stat(path.join(engine.localRoot(), 'F')).catch(() => null)).toBeNull();
-            expect(stateDb.getItemByPath('F/a.txt')).toBeNull();
-        });
-
-        test('a resolution asked for while a drive rename of the file runs is refused, and changes nothing', async () => {
-            const d = await queued();
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            const renameLocally = (d.engine as any).renameLocally.bind(d.engine);
-            (d.engine as any).renameLocally = async (...args: unknown[]) => {
-                entered();
-                await gate;
-                return renameLocally(...args);
-            };
-            const rename = d.engine.renameItem('a.txt', 'b.txt');
-            await inside;
-            await expect(d.engine.resolveConflictManually(d.conflict.id, 'keep-local')).rejects.toMatchObject({ status: 409 });
-            release();
-            await rename;
-            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit'); // nothing uploaded by a resolution
-            expect(await readFile(d.local('b.txt'), 'utf8')).toBe('local edit');
-        });
     });
 
     describe("a record's parent once its folder is in Proton Drive, and after an adopted stray node (#103)", () => {
-        test('virtual: a move through the drive into a folder made here gets that folder as its parent once it is created', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'a');
-            engine.availability.setPin(d.root.uid, 'pinned', false);
-            await engine.reconcileNow();
-            await mkdir(path.join(engine.localRoot(), 'N'));
-            await engine.renameItem('a.txt', 'N/a.txt');
-            await engine.replayRemoteOps();
-            await engine.reconcileNow();
-            await engine.replayRemoteOps();
-            await engine.reconcileNow();
-            const folder = [...d.nodes.values()].find((n) => n.parentUid === d.root.uid && d.nameOf(n) === 'N')!;
-            expect(folder).toBeDefined();
-            expect(d.nodes.get(d.uid('a.txt'))?.parentUid).toBe(folder.uid);
-            expect(stateDb.getItemByPath('N/a.txt')?.parentNodeUid).toBe(folder.uid);
-        });
-
-        test('virtual: a new file moved through the drive into another folder while it uploads names that folder', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            const folder = d.add('Folder');
-            engine.availability.setPin(d.root.uid, 'pinned', false);
-            await engine.reconcileNow();
-            await writeFile(path.join(engine.localRoot(), 'new.txt'), 'new');
-            const getFileUploader = d.sdk.getFileUploader.bind(d.sdk);
-            (d.sdk as any).getFileUploader = async (parent: NodeEntity, name: string, metadata: any) => {
-                const uploader = await getFileUploader(parent, name, metadata);
-                if (name !== 'new.txt') return uploader;
-                return {
-                    uploadFromStream: async (...args: Parameters<typeof uploader.uploadFromStream>) => {
-                        const result = await uploader.uploadFromStream(...args);
-                        await engine.renameItem('new.txt', 'Folder/new.txt'); // the user moves it as it uploads
-                        return result;
-                    },
-                };
-            };
-            await (engine as any).handleLocalFileChange('new.txt');
-            await engine.replayRemoteOps();
-            const record = stateDb.getItemByPath('Folder/new.txt');
-            expect(record).not.toBeNull();
-            expect(d.nodes.get(record!.nodeUid)?.parentUid).toBe(folder.uid);
-            expect(record!.parentNodeUid).toBe(folder.uid);
-        });
     });
 
     describe('keep-both by hand when the user deletes or moves its conflict copy meanwhile (#122)', () => {
@@ -17196,121 +6887,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             return { ...d, engine, local, copies };
         };
 
-        test('a delete through the drive waits for a keep-both by the setting, then deletes what it left', async () => {
-            const d = await conflicted();
-            // Holds the keep-both's download of the cloud's a.txt until released: its conflict copy is made already
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            (d.sdk as any).getFileRevisionDownloader = ((orig) => async (...args: unknown[]) => {
-                entered();
-                await gate;
-                return orig(...args);
-            })((d.sdk as any).getFileRevisionDownloader.bind(d.sdk));
-            const pass = d.engine.reconcileNow();
-            await inside;
-            let deleted = false;
-            const del = d.engine.deleteItem('a.txt').then(() => (deleted = true));
-            await Bun.sleep(20);
-            expect(deleted).toBe(false);
-            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-            release();
-            await pass;
-            await del;
-            await d.engine.replayRemoteOps();
-            // The keep-both landed first, then the user's delete took the file: what the delete said is what happened,
-            // and the local edit stays, in its conflict copy
-            expect(stateDb.listConflicts(true).map((c) => c.resolution)).toEqual(['keep-both']);
-            expect(await stat(d.local('a.txt')).catch(() => null)).toBeNull();
-            expect(d.calls.trashed.flat()).toContain(d.uid('a.txt'));
-            const [copy] = await d.copies();
-            expect(await readFile(d.local(copy), 'utf8')).toBe('local edit');
-        });
-
-        test('a delete queued behind another drive change is refused if a resolution by the setting starts meanwhile', async () => {
-            const d = await conflicted();
-            // Another drive change holds the turn
-            let releaseRename!: () => void;
-            const renameGate = new Promise<void>((resolve) => (releaseRename = resolve));
-            let renaming!: () => void;
-            const renameInside = new Promise<void>((resolve) => (renaming = resolve));
-            const renameLocally = (d.engine as any).renameLocally.bind(d.engine);
-            (d.engine as any).renameLocally = async (...args: unknown[]) => {
-                renaming();
-                await renameGate;
-                return renameLocally(...args);
-            };
-            const rename = d.engine.renameItem('Kept.txt', 'Kept2.txt');
-            await renameInside;
-            const del = d.engine.deleteItem('a.txt').then(
-                () => null,
-                (error: unknown) => error,
-            );
-            await Bun.sleep(10); // past its wait for resolutions: queued for its turn
-            // A resolution by the setting starts on a.txt, its download held
-            let releaseDownload!: () => void;
-            const downloadGate = new Promise<void>((resolve) => (releaseDownload = resolve));
-            let downloading!: () => void;
-            const downloadInside = new Promise<void>((resolve) => (downloading = resolve));
-            (d.sdk as any).getFileRevisionDownloader = ((orig) => async (...args: unknown[]) => {
-                downloading();
-                await downloadGate;
-                return orig(...args);
-            })((d.sdk as any).getFileRevisionDownloader.bind(d.sdk));
-            const record = stateDb.getItemByPath('a.txt')!;
-            const resolving = (d.engine as any).handleFileConflict(
-                'a.txt', d.local('a.txt'), d.nodes.get(d.uid('a.txt')), 'local-sha1', null, 0, 0, new Map(),
-                stateDb.getSettings(), 0, record,
-            );
-            await downloadInside;
-            releaseRename();
-            await rename;
-            expect(await del).toMatchObject({ code: 'EIO' });
-            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('local edit');
-            releaseDownload();
-            await resolving;
-            // Both kept: the cloud's version in place, the local edit in its conflict copy, here and in the cloud
-            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit');
-            expect(await readFile(d.local('a.txt'), 'utf8')).toBe('cloud edit');
-            const [copy] = await d.copies();
-            expect(await readFile(d.local(copy), 'utf8')).toBe('local edit');
-            expect([...d.nodes.values()].some((n) => n.content === 'local edit')).toBe(true);
-        });
-
-        test('a pass reaching the conflict while a drive rename of the file runs leaves it to the next pass', async () => {
-            const d = await conflicted();
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            const renameLocally = (d.engine as any).renameLocally.bind(d.engine);
-            (d.engine as any).renameLocally = async (...args: unknown[]) => {
-                entered();
-                await gate;
-                return renameLocally(...args);
-            };
-            const rename = d.engine.renameItem('a.txt', 'b.txt');
-            await inside;
-            await (d.engine as any).handleFileConflict(
-                'a.txt',
-                d.local('a.txt'),
-                d.nodes.get(d.uid('a.txt')),
-                'local-sha1',
-                null,
-                0,
-                0,
-                new Map(),
-                stateDb.getSettings(),
-                0,
-                stateDb.getItemByPath('a.txt') ?? undefined,
-            );
-            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('cloud edit'); // nothing done under the rename
-            expect(await d.copies()).toEqual([]);
-            release();
-            await rename;
-            expect(await readFile(d.local('b.txt'), 'utf8')).toBe('local edit');
-        });
     });
 
     describe('keep-both again after an unfinished one, when the earlier copy goes as it uploads (#137)', () => {
@@ -17458,59 +7034,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     describe('the conflict setting never acts on a file a drive change took since the pass read it (#139)', () => {
-        test('virtual: keep-both after a drive rename of a file with no record does not bring the cloud version back', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'cloud');
-            await engine.reconcileNow(); // online-only: a.txt has no record
-            const local = (rel: string) => path.join(engine.localRoot(), rel);
-            await writeFile(local('a.txt'), 'mine'); // made local through the drive, say
-            expect(stateDb.getItemByPath('a.txt')).toBeNull();
-            stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-            // The pass read the file (since = the removals finished then); the user renames it through the drive meanwhile
-            await (engine as any).observingLocal(async (since: number) => {
-                await engine.renameItem('a.txt', 'b.txt');
-                await (engine as any).handleFileConflict(
-                    'a.txt', local('a.txt'), d.nodes.get(d.uid('a.txt')), 'mine-sha1', null, 0, 0, new Map(),
-                    stateDb.getSettings(), since, undefined,
-                );
-            });
-            expect(await stat(local('a.txt')).catch(() => null)).toBeNull(); // not brought back
-            expect(await readFile(local('b.txt'), 'utf8')).toBe('mine');
-            expect((await readdir(engine.localRoot())).filter((n) => n.includes('(conflict'))).toEqual([]);
-        });
-
-        test('virtual: keep-both after a drive rename onto the file never replaces what the rename put there', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'cloud');
-            await engine.reconcileNow();
-            const local = (rel: string) => path.join(engine.localRoot(), rel);
-            await writeFile(local('a.txt'), 'mine');
-            await writeFile(local('x.txt'), 'precious'); // only on this computer
-            stateDb.updateSettings({ conflictStrategy: 'keep-both' });
-            await (engine as any).observingLocal(async (since: number) => {
-                await engine.renameItem('x.txt', 'a.txt'); // the user saves x.txt over a.txt, as an editor does
-                await (engine as any).handleFileConflict(
-                    'a.txt', local('a.txt'), d.nodes.get(d.uid('a.txt')), 'mine-sha1', null, 0, 0, new Map(),
-                    stateDb.getSettings(), since, undefined,
-                );
-            });
-            expect(await readFile(local('a.txt'), 'utf8')).toBe('precious');
-            expect((await readdir(engine.localRoot())).filter((n) => n.includes('(conflict'))).toEqual([]);
-        });
     });
 
     describe('a local folder delete holds off while a file in it is being resolved (#143)', () => {
@@ -17548,68 +7071,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     describe('a drive rename stays visible to work under way even if a step after the move fails (#145)', () => {
-        test('virtual: the rename is seen once its edit-baseline step threw after the move', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'cloud');
-            await engine.reconcileNow();
-            await writeFile(path.join(engine.localRoot(), 'a.txt'), 'mine');
-            // Whichever way its baselines go, that step fails, after the move
-            const moveEditBaselines = stateDb.moveEditBaselines.bind(stateDb);
-            const dropEditBaselines = stateDb.dropEditBaselines.bind(stateDb);
-            let failing = true;
-            (stateDb as any).moveEditBaselines = (...args: [string, string]) => {
-                if (failing) throw new Error('database is locked');
-                return moveEditBaselines(...args);
-            };
-            (stateDb as any).dropEditBaselines = (rel: string) => {
-                if (failing) throw new Error('database is locked');
-                return dropEditBaselines(rel);
-            };
-            await (engine as any).observingLocal(async (since: number) => {
-                await expect(engine.renameItem('a.txt', 'b.txt')).rejects.toThrow('database is locked');
-                expect(await readFile(path.join(engine.localRoot(), 'b.txt'), 'utf8')).toBe('mine'); // moved, all the same
-                expect((engine as any).driveTouched('a.txt', since)).toBe(true);
-                expect((engine as any).driveDestination('a.txt', since)).toBe('b.txt');
-            });
-            failing = false;
-        });
-
-        test('virtual: the rename is seen once clearing its in-progress marker threw after the move', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'cloud');
-            await engine.reconcileNow();
-            await writeFile(path.join(engine.localRoot(), 'a.txt'), 'mine');
-            const deleteMeta = stateDb.deleteMeta.bind(stateDb);
-            let failing = true;
-            (stateDb as any).deleteMeta = (key: string) => {
-                if (failing && key === 'localMoveInProgress') throw new Error('database is locked');
-                return deleteMeta(key);
-            };
-            try {
-                await (engine as any).observingLocal(async (since: number) => {
-                    await expect(engine.renameItem('a.txt', 'b.txt')).rejects.toThrow('database is locked');
-                    expect(await readFile(path.join(engine.localRoot(), 'b.txt'), 'utf8')).toBe('mine');
-                    expect((engine as any).driveTouched('a.txt', since)).toBe(true);
-                    expect((engine as any).driveDestination('a.txt', since)).toBe('b.txt');
-                });
-            } finally {
-                failing = false;
-            }
-        });
     });
 
     describe('a cloud delete of a folder holds off while a file in it is being resolved (#150)', () => {
@@ -17730,134 +7191,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     describe('a drive delete that rolls back is never seen as having happened (#154)', () => {
-        test('virtual: a delete whose transaction throws leaves records, files and no drive change behind', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'a');
-            engine.availability.setPin(d.root.uid, 'pinned', false);
-            await engine.reconcileNow();
-            const enqueue = (engine as any).journal.enqueue.bind((engine as any).journal);
-            (engine as any).journal.enqueue = () => {
-                throw new Error('database is locked');
-            };
-            try {
-                await (engine as any).observingLocal(async (since: number) => {
-                    await expect(engine.deleteItem('a.txt')).rejects.toThrow('database is locked');
-                    expect((engine as any).driveTouched('a.txt', since)).toBe(false);
-                    expect((engine as any).driveDestination('a.txt', since)).toBeUndefined();
-                });
-            } finally {
-                (engine as any).journal.enqueue = enqueue;
-            }
-            expect(stateDb.getItemByPath('a.txt')?.nodeUid).toBe(d.uid('a.txt'));
-            expect(await readFile(path.join(engine.localRoot(), 'a.txt'), 'utf8')).toBe('a');
-        });
-
-        test('virtual: a delete that happened is seen, and work under way records nothing in it', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('Docs/a.txt', 'a');
-            engine.availability.setPin(d.root.uid, 'pinned', false);
-            await engine.reconcileNow();
-            const record = stateDb.getItemByPath('Docs/a.txt')!;
-            await (engine as any).observingLocal(async (since: number) => {
-                await engine.deleteItem('Docs', { trash: true });
-                expect((engine as any).driveTouched('Docs/a.txt', since)).toBe(true);
-                expect((engine as any).driveDestination('Docs/a.txt', since)).toBeNull();
-                // An upload begun before the delete, finishing after it, records nothing
-                expect((engine as any).recordSynced({ ...record, updatedAt: undefined }, since)).toBe(false);
-            });
-            expect(stateDb.getItemByPath('Docs/a.txt')).toBeNull();
-        });
     });
 
     describe('a stale move marker never moves a new file over another on the next start (#153)', () => {
-        test('virtual: a replacing rename whose marker outlived it leaves a new file at its source alone', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'old');
-            engine.availability.setPin(d.root.uid, 'pinned', false);
-            await engine.reconcileNow();
-            const local = (rel: string) => path.join(engine.localRoot(), rel);
-            await writeFile(local('x.txt'), 'saved'); // an editor's temp file, saved over a.txt
-            // Clearing the marker fails after the move: it outlives it
-            const deleteMeta = stateDb.deleteMeta.bind(stateDb);
-            let failing = true;
-            (stateDb as any).deleteMeta = (key: string) => {
-                if (failing && key === 'localMoveInProgress') throw new Error('database is locked');
-                return deleteMeta(key);
-            };
-            try {
-                await expect(engine.renameItem('x.txt', 'a.txt')).rejects.toThrow('database is locked');
-            } finally {
-                failing = false;
-            }
-            expect(stateDb.getMeta('localMoveInProgress')).not.toBeNull();
-            expect(await readFile(local('a.txt'), 'utf8')).toBe('saved');
-            // The editor's next temp file, before the daemon starts again
-            await writeFile(local('x.txt'), 'next draft');
-            engine.recoverLocalMove();
-            expect(await readFile(local('a.txt'), 'utf8')).toBe('saved');
-            expect(await readFile(local('x.txt'), 'utf8')).toBe('next draft');
-            expect(stateDb.getMeta('localMoveInProgress')).toBeNull();
-        });
-
-        test('virtual: an identity that matches nothing (renumbered by a remount, say) leaves recovery as it was', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            await engine.reconcileNow();
-            const local = (rel: string) => path.join(engine.localRoot(), rel);
-            await writeFile(local('x.txt'), 'saved');
-            await writeFile(local('a.txt'), 'old');
-            stateDb.setMeta('localMoveInProgress', JSON.stringify({ from: 'x.txt', to: 'a.txt', replace: true, ino: '1', born: '1' }));
-            engine.recoverLocalMove();
-            expect(await readFile(local('a.txt'), 'utf8')).toBe('saved'); // finished, as a move not done must be
-            expect(await stat(local('x.txt')).catch(() => null)).toBeNull();
-        });
-
-        test('virtual: a move interrupted before it happened is still finished, its item being the one at the source', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            await engine.reconcileNow();
-            const local = (rel: string) => path.join(engine.localRoot(), rel);
-            await writeFile(local('x.txt'), 'saved');
-            await writeFile(local('a.txt'), 'old');
-            // The marker as written just before the move, then a crash
-            stateDb.setMeta('localMoveInProgress', (engine as any).moveIntent('x.txt', 'a.txt', true));
-            engine.recoverLocalMove();
-            expect(await readFile(local('a.txt'), 'utf8')).toBe('saved');
-            expect(await stat(local('x.txt')).catch(() => null)).toBeNull();
-        });
     });
 
     describe('a new local file is never uploaded into a folder in the Proton Drive trash (#160)', () => {
@@ -18115,31 +7451,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             stateDb.updateSettings({ paused: false, pausedUntil: null });
         });
 
-        test('a new file deleted in Proton Drive while its folder downloads is neither here nor recorded', async () => {
-            const d = await syncing(game);
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            const counting = (d.sdk as any).getFileRevisionDownloader;
-            (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
-                if (revision.startsWith(d.uid('Game/f7.dat'))) {
-                    entered();
-                    await gate;
-                }
-                return counting(revision, ...rest);
-            };
-            const pass = d.engine.reconcileNow();
-            await inside;
-            await d.engine.deleteItem('Game/f7.dat');
-            await d.engine.replayRemoteOps(); // trashed in Proton Drive
-            release();
-            await pass;
-            await d.engine.reconcileNow();
-            expect(await stat(d.local('Game/f7.dat')).catch(() => null)).toBeNull();
-            expect(stateDb.getItemByPath('Game/f7.dat')).toBeFalsy();
-            expect(await readFile(d.local('Game/f8.dat'), 'utf8')).toBe('content 8');
-        });
     });
 
     describe('subfolder listings are fetched ahead, and acted on in the pass\'s own order', () => {
@@ -18728,11 +8039,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     describe('the crawl of online-only folders fetches listings ahead in the plain layout only', () => {
         // A library of 12 games, online-only here, each a folder with a subfolder and a file
         const library = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`Lib/G${String(i).padStart(2, '0')}/data/f.dat`, `g${i}`]));
-        const crawling = (layout: 'plain' | 'virtual', now?: () => { wall: number; monotonic: number }) => {
-            if (layout === 'virtual') stateDb.setMeta('driveLayout', 'virtual');
+        const crawling = (now?: () => { wall: number; monotonic: number }) => {
             const d = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                ...(layout === 'virtual' ? { backingDir: path.join(tempDir, 'files') } : {}),
                 moveToDesktopTrash: async () => false,
                 settle: { quietMs: 0 },
                 listingsAhead: { count: 4, now },
@@ -18758,8 +8067,8 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             return { ...d, engine, seen };
         };
 
-        test('plain: several listings at once, and the whole library recorded in the index', async () => {
-            const d = crawling('plain');
+        test('several listings at once, and the whole library recorded in the index', async () => {
+            const d = crawling();
             await d.engine.reconcileNow(); // the first pass crawls what is online-only
             expect(d.seen.most).toBeGreaterThan(1);
             expect(d.seen.most).toBeLessThanOrEqual(5);
@@ -18767,9 +8076,9 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(await stat(path.join(d.engine.localRoot(), 'Lib/G00/data/f.dat')).catch(() => null)).toBeNull(); // still online-only
         });
 
-        test('plain: a listing fetched ahead that has grown old by the time the crawl gets to it is not recorded: the folder is listed again', async () => {
+        test('a listing fetched ahead that has grown old by the time the crawl gets to it is not recorded: the folder is listed again', async () => {
             const clocks = { wall: 1_700_000_000_000, monotonic: 1_000_000 };
-            const d = crawling('plain', () => ({ ...clocks }));
+            const d = crawling(() => ({ ...clocks }));
             const list = (d.sdk as any).iterateFolderChildren;
             const listed: string[] = [];
             let listedBeforeChange: string[] = [];
@@ -18795,12 +8104,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.engine.remoteIndex.getByPath('Lib/G02/data/f.dat')?.uid).toBe(d.uid('Lib/G02/data/f.dat'));
         });
 
-        test('virtual: one listing at a time, drive changes being sent between two (#235)', async () => {
-            const d = crawling('virtual');
-            await d.engine.reconcileNow();
-            expect(d.seen.most).toBe(1);
-            for (const rel of Object.keys(library)) expect(d.engine.remoteIndex.getByPath(rel)?.uid).toBe(d.uid(rel));
-        });
     });
 
     describe('after a clean stop, a start catches up without walking everything', () => {
@@ -19099,10 +8402,8 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
 
     describe('a file deleted while its folder downloads is never downloaded (#179)', () => {
         const pinning = async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
             const d = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                backingDir: path.join(tempDir, 'files'),
                 moveToDesktopTrash: async () => false,
                 settle: { quietMs: 0 },
                 newDownloadConcurrency: 1, // one at a time: b.bin is never even asked for once deleted
@@ -19114,96 +8415,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             const local = (rel: string) => path.join(engine.localRoot(), rel);
             return { ...d, engine, local };
         };
-
-        test('deleted through the drive while the pin downloads its folder', async () => {
-            const d = await pinning();
-            // The pin's download of a.bin is held: b.bin is still to come when the user deletes it
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            const download = (d.sdk as any).getFileRevisionDownloader.bind(d.sdk);
-            (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
-                (d.sdk as any).getFileRevisionDownloader = download;
-                entered();
-                await gate;
-                return download(...args);
-            };
-            const pin = d.engine.setAvailability('Big', 'pin');
-            await inside;
-            await d.engine.deleteItem('Big/b.bin');
-            await d.engine.replayRemoteOps(); // trashed in Proton Drive
-            release();
-            await pin;
-            await d.engine.reconcileNow();
-            expect(await stat(d.local('Big/b.bin')).catch(() => null)).toBeNull();
-            expect(await readFile(d.local('Big/a.bin'), 'utf8')).toBe('a');
-            expect(d.calls.downloads).toEqual(['Big/a.bin']); // b.bin was never even asked for
-        });
-
-        test('deleted through the drive while its own download runs, it is never put in place nor recorded', async () => {
-            const d = await pinning();
-            let release!: () => void;
-            const gate = new Promise<void>((resolve) => (release = resolve));
-            let entered!: () => void;
-            const inside = new Promise<void>((resolve) => (entered = resolve));
-            const download = (d.sdk as any).getFileRevisionDownloader.bind(d.sdk);
-            (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
-                const downloader = await download(...args);
-                if (!String(args[0]).includes('b.bin')) return downloader;
-                return {
-                    ...downloader,
-                    downloadToStream: (...dl: unknown[]) => {
-                        const running = downloader.downloadToStream(...dl);
-                        return {
-                            ...running,
-                            completion: async () => {
-                                await running.completion();
-                                entered();
-                                await gate; // the bytes are in; placing them waits
-                            },
-                        };
-                    },
-                };
-            };
-            const pin = d.engine.setAvailability('Big', 'pin');
-            await inside;
-            await d.engine.deleteItem('Big/b.bin');
-            await d.engine.replayRemoteOps();
-            release();
-            await pin;
-            expect(await stat(d.local('Big/b.bin')).catch(() => null)).toBeNull();
-            expect(stateDb.getItemByPath('Big/b.bin')).toBeNull();
-        });
-
-        test('nor when what Proton Drive says of it still looks live (a cache behind), after a drive delete since', async () => {
-            const d = await pinning();
-            d.engine.availability.setPin(d.uid('Big'), 'pinned', false);
-            const node = d.nodes.get(d.uid('Big/b.bin'))!;
-            await (d.engine as any).observingLocal(async (since: number) => {
-                await d.engine.deleteItem('Big/b.bin');
-                await d.engine.replayRemoteOps();
-                const getNode = d.sdk.getNode.bind(d.sdk);
-                (d.sdk as any).getNode = async (uid: string) => (uid === node.uid ? node : getNode(uid)); // as it was
-                await (d.engine as any).reconcileSinglePath('Big/b.bin', node, undefined, undefined, new Map(), stateDb.getSettings(), since);
-            });
-            expect(await stat(d.local('Big/b.bin')).catch(() => null)).toBeNull();
-        });
-
-        test('a trash refused for a node already in the trash is done, not a failure', async () => {
-            const d = await pinning();
-            const node = d.nodes.get(d.uid('Big/b.bin'))!;
-            // Trashed already (by a trash sent before a restart, say): Proton Drive refuses another
-            d.nodes.set(node.uid, { ...node, trashTime: new Date() });
-            (d.sdk as any).trashNodes = async function* (uids: string[]) {
-                for (const uid of uids) yield { uid, ok: false, error: new ValidationError('Active file/folder not found') };
-            };
-            await d.engine.deleteItem('Big/b.bin');
-            await d.engine.replayRemoteOps();
-            const details = stateDb.listActivity().map((a) => a.details);
-            expect(details).toContain('Already in Proton Drive Trash');
-            expect(details.filter((t) => t.startsWith('Not moved to Proton Drive Trash'))).toEqual([]);
-        });
 
         test('a pass whose listing still has a file trashed meanwhile never downloads it', async () => {
             const d = await pinning();
@@ -19257,7 +8468,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(status.accountMismatch?.message).toMatch(/different Proton account/);
             expect(status.state).toBe('error');
             await expect(d.engine.setAvailability('Docs', 'free')).rejects.toThrow(/different Proton account/);
-            await expect(d.engine.deleteItem('Docs/a.txt')).rejects.toThrow(/different Proton account/);
             await expect(d.engine.resolveConflictManually(1, 'keep-both')).rejects.toThrow(/different Proton account/);
             await d.engine.replayRemoteOps();
             expect(d.calls.trashed).toEqual([]);
@@ -19438,7 +8648,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await engine.start();
             expect(engine.getStatus().accountMismatch?.message).toMatch(/different Proton account/);
             await expect(engine.setAvailability('Kept.txt', 'free')).rejects.toThrow(/different Proton account/);
-            await expect(engine.deleteItem('Kept.txt')).rejects.toThrow(/different Proton account/);
             expect(await readFile(d.local('Kept.txt'), 'utf8')).toBe('kept');
             expect(stateDb.getItemByPath('Kept.txt')).not.toBeNull();
             await engine.stop();
@@ -19704,39 +8913,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('mine now');
         });
 
-        test('a file opened on demand: written just after it is placed, the next pass uploads the write', async () => {
-            stateDb.setMeta('driveLayout', 'virtual');
-            const d = makeMockDrive();
-            const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
-                ...roomyDisk,
-                backingDir: path.join(tempDir, 'files'),
-                moveToDesktopTrash: async () => false,
-                settle: { quietMs: 0 },
-            });
-            d.add('Kept.txt', 'kept');
-            d.add('a.txt', 'original');
-            await engine.reconcileNow(); // online-only
-            const move = localMoveModule.moveWithoutReplacing;
-            let target = '';
-            const spy = spyOn(localMoveModule, 'moveWithoutReplacing').mockImplementation((from: any, to: any, ...rest: any[]) => {
-                const placed = move(from, to, ...rest);
-                if (placed && String(to).endsWith('a.txt')) {
-                    target = String(to);
-                    writeFileSync(target, 'mine now'); // the app that opened it writes at once
-                }
-                return placed;
-            });
-            try {
-                await engine.hydrate('a.txt');
-            } finally {
-                spy.mockRestore();
-            }
-            expect(await readFile(target, 'utf8')).toBe('mine now');
-            d.calls.uploads.length = 0;
-            await engine.reconcileNow();
-            expect(d.calls.uploads).toEqual(['a.txt']);
-            expect(d.nodes.get(d.uid('a.txt'))?.content).toBe('mine now');
-        });
     });
 
     describe('freeing up space and hiding are logged as such, never as a removal (#94)', () => {
@@ -19764,7 +8940,6 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         const drive = makeMockDrive();
         const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, drive.logger, {
             ...uploadAtOnce,
-            ...roomyDisk,
         });
         // Something that stays at the top: with every top-level item gone, the files-missing hold is what holds
         drive.add('keep.txt', 'kept');
