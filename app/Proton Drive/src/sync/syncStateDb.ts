@@ -108,8 +108,6 @@ export interface SyncSettings {
     syncDir: string;
     conflictStrategy: ConflictStrategy;
     notificationsEnabled: boolean;
-    // Proton Drive starts at login (see linux/autostart.ts), on unless turned off (#92)
-    startAtLogin: boolean;
     reconcileIntervalSec: number;
     paused: boolean;
     // When a timed pause ends (epoch ms), the engine resuming by itself then; null when it lasts until resumed (#205)
@@ -351,7 +349,6 @@ export class SyncStateDatabase {
             syncDir: map.get('syncDir') || defaultSyncDir,
             conflictStrategy,
             notificationsEnabled: map.has('notificationsEnabled') ? map.get('notificationsEnabled') === 'true' : true,
-            startAtLogin: map.has('startAtLogin') ? map.get('startAtLogin') === 'true' : true,
             reconcileIntervalSec: Number(map.get('reconcileIntervalSec') || 1800),
             paused: map.get('paused') === 'true',
             pausedUntil: storedTime(map.get('pausedUntil')),
@@ -373,7 +370,6 @@ export class SyncStateDatabase {
         store('syncDir', next.syncDir);
         store('conflictStrategy', next.conflictStrategy);
         store('notificationsEnabled', String(next.notificationsEnabled));
-        store('startAtLogin', String(next.startAtLogin));
         store('reconcileIntervalSec', String(next.reconcileIntervalSec));
         store('paused', String(next.paused));
         if (partial.pausedUntil === null) {
