@@ -59,6 +59,14 @@ class ArchIsoSetupTests(unittest.TestCase):
             self.assertNotIn("$repo_root/../", script, name)
         self.assertIn("subvol=/@storage", (iso_setup / "output_dir.sh").read_text())
 
+    def test_secrets_stay_off_the_usb(self) -> None:
+        flash_script = (Path(__file__).parents[1] / "arch_iso_setup/flash_iso.sh").read_text()
+        code = "\n".join(
+            line for line in flash_script.splitlines() if not line.lstrip().startswith("#")
+        )
+        self.assertNotIn("secrets", code)
+        self.assertNotIn("rsync", code)
+
     def test_launcher_has_no_pre_rename_fallbacks(self) -> None:
         install_script = (Path(__file__).parents[1] / "install").read_text()
         self.assertNotIn("arch_setup", install_script)

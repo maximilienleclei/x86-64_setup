@@ -65,7 +65,7 @@ done
 
 for command_name in \
     awk blockdev chown dd df find git id lsblk mkdir mkfs.ext4 mount mountpoint \
-    mv partprobe rmdir rsync sed sha256sum sort sfdisk stat sync tail umount \
+    mv partprobe rmdir sed sha256sum sort sfdisk stat sync tail umount \
     udevadm mktemp; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "Required command not found: $command_name" >&2
@@ -220,17 +220,17 @@ trap cleanup_data_mount EXIT
 
 mount "$data_partition" "$data_mount"
 usb_repo="$data_mount/x86-64_setup"
-# A clone has none of the git-ignored files (private/, the Digital Play
-# Interface's personal data): the USB only installs.
+# A clone has none of the git-ignored files: no private/, no personal data of
+# the Digital Play Interface, and no secrets/. A fresh install asks for its
+# passwords and skips what needs a secret; Proton Drive then brings secrets/
+# into the installed checkout and the first `build.py update` adds the rest.
+# A lost USB gives away nothing.
 git -c safe.directory='*' clone --quiet --no-hardlinks "$repo_root" "$usb_repo"
 git -C "$usb_repo" fetch --quiet "$repo_root" refs/remotes/origin/main
 git -C "$usb_repo" checkout --quiet -B main FETCH_HEAD
 git -C "$usb_repo" remote set-url origin "$origin_url"
 git -C "$usb_repo" update-ref refs/remotes/origin/main "$commit"
 git -C "$usb_repo" branch --quiet --set-upstream-to=origin/main main
-if [[ -d "$repo_root/secrets" ]]; then
-    rsync -a "$repo_root/secrets/" "$usb_repo/secrets/"
-fi
 
 # ext4 keeps normal Unix ownership, unlike a FAT volume. Give the copied
 # checkout to the user who owns the source checkout so the GUI can edit it.
