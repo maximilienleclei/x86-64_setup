@@ -75,7 +75,7 @@ class SyncthingConfigureTests(unittest.TestCase):
         self.assertEqual(
             set(configure.FOLDERS),
             {
-                "consume#play#digital#RetroArch",
+                "consume#play#digital#app#RetroArch",
                 "consume#play#digital#content",
             },
         )
@@ -138,7 +138,7 @@ class SyncthingConfigureTests(unittest.TestCase):
 
     def test_retroarchs_ignore_file_is_installed(self) -> None:
         self.assertEqual(
-            set(configure.IGNORES), {"consume#play#digital#RetroArch"}
+            set(configure.IGNORES), {"consume#play#digital#app#RetroArch"}
         )
         self.assertTrue((_SCRIPT.parent / "RetroArch.stignore").is_file())
 

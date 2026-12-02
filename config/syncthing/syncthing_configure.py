@@ -36,7 +36,7 @@ FOLDERS = {
     # BIOS files (system); IGNORES leaves out what each device has of its
     # own. The desktop only passes them on: its own RetroArch keeps its
     # settings in its app home.
-    "consume#play#digital#RetroArch": (
+    "consume#play#digital#app#RetroArch": (
         CLOUD / "consume/play/digital/app/RetroArch",
         "sendreceive",
     ),
@@ -50,18 +50,19 @@ FOLDERS = {
 # Folder ID -> the ignore file (.stignore) written at its top before it is
 # added, so that its first scan already leaves those files out.
 IGNORES = {
-    "consume#play#digital#RetroArch": Path(
+    "consume#play#digital#app#RetroArch": Path(
         "/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"
     ),
 }
 # Folder IDs no longer used: taken out of Syncthing's configuration (their
 # files stay): RetroArch's five folders (in consume/play/digital/self, then
-# in RetroArch), replaced by the whole RetroArch folder, on the devices too.
+# in RetroArch), replaced by the whole RetroArch folder, and that folder's ID
+# before it moved to consume/play/digital/app; on the devices too.
 RETIRED_FOLDERS = {
     f"consume#play#digital#{place}RetroArch#{name}"
     for place in ("self#", "")
     for name in ("saves", "states", "config", "shaders", "system")
-}
+} | {"consume#play#digital#RetroArch"}
 
 
 # The devices are on Proton VPN (with its lockdown) or away: they dial the
