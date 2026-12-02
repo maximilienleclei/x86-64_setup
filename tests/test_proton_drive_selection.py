@@ -41,7 +41,7 @@ def run(includes, hidden=(), flags=None, listed=LISTED):
 
 class SelectionTests(unittest.TestCase):
     def test_only_what_is_included_and_the_folders_above_it(self) -> None:
-        calls, _ = run(["produce/x86-64_setup", "produce/neo_together"])
+        calls, _ = run(["produce/x86-64_setup", "produce/neo_together"], listed=[])
         self.assertEqual(sorted(p for what, p in calls if what == "hide"),
                          ["Travels", "consume", "exist", "produce/[Archived]", "produce/company"])
         self.assertFalse([c for c in calls if c[0] != "hide"])  # Kept already: the drive is
@@ -61,6 +61,17 @@ class SelectionTests(unittest.TestCase):
         # The platform folders stay listed: Digital Play Interface reads the games from them
         self.assertFalse([p for p in hidden if p.endswith(("PlayStation", "Game Boy"))])
 
+    def test_a_catalogue_is_listed_on_a_machine_that_includes_nothing_around_it(self) -> None:
+        # The Deck: RetroArch included, the library listed for Digital Play Interface, no game kept
+        calls, _ = run(["produce/x86-64_setup", "consume/play/digital/RetroArch"])
+        hidden = {p for what, p in calls if what == "hide"}
+        for shown in ("consume", "consume/play", "consume/play/digital", LIBRARY, f"{LIBRARY}/19941203 PlayStation",
+                      "consume/play/digital/RetroArch"):
+            self.assertNotIn(shown, hidden)
+        self.assertLessEqual({"consume/watch", "consume/listen", "consume/play/digital/games.tsv",
+                              f"{LIBRARY}/19941203 PlayStation/Game A", f"{LIBRARY}/19890421 Game Boy/Game C.gb"},
+                             hidden)
+
     def test_a_kept_game_comes_back_and_is_kept(self) -> None:
         game = f"{LIBRARY}/19941203 PlayStation/Game A"
         calls, _ = run(["consume/play", game], hidden=[game, f"{LIBRARY}/19941203 PlayStation/Game B"],
@@ -69,7 +80,7 @@ class SelectionTests(unittest.TestCase):
         self.assertIn(("pin", game), calls)
 
     def test_a_hidden_folder_is_shown_without_downloading_the_rest(self) -> None:
-        calls, _ = run(["consume/listen"], hidden=["consume", "exist", "produce", "Travels"])
+        calls, _ = run(["consume/listen"], hidden=["consume", "exist", "produce", "Travels"], listed=[])
         unhide = calls.index(("unhide", "consume"))
         ignore = calls[unhide - 1]
         self.assertEqual(ignore[0], "ignore")

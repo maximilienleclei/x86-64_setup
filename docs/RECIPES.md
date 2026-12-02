@@ -190,8 +190,7 @@ rules and checks). `package/proton_drive/PKGBUILD` builds it from that folder
 installs the sync daemon (`proton_drive`), its tray icon and the Choose files
 window (no Dolphin right-click menu); `~/cloud/Proton Drive` is a plain folder synced both
 ways. A machine has of it what it includes, nothing else: `proton_drive_include`
-in `config/base.toml` (every machine), plus `proton_drive_include_full` on the
-hosts with `proton_drive_full = true`, plus a host's own `proton_drive_include`.
+in `config/base.toml` (every machine), plus the one in its `config/host/<host>.toml`.
 Each path comes with everything in it; the folders above it are shown, the rest
 of them hidden. In the game library (`proton_drive_listed`), each platform folder
 lists its games and a game is kept only when Digital Play Interface keeps it on

@@ -51,11 +51,9 @@ class Config:
     default_session: str
     main_partition_name: str | None = None
     dolphin_show_nextcloud: bool = True
-    # What this machine has of Proton Drive (config/base.toml, step/nb_setup_app_services.py):
-    # proton_drive_selection() puts them together
+    # What this machine has of Proton Drive (config/base.toml and the host's file, which the
+    # loader concatenates; step/nb_setup_app_services.py)
     proton_drive_include: list[str] = field(default_factory=list)
-    proton_drive_include_full: list[str] = field(default_factory=list)
-    proton_drive_full: bool = False
     proton_drive_listed: list[str] = field(default_factory=list)
     volume_storage: list[VolumeStorageConfig] = field(default_factory=list)
     # RetroArch cores to download (config/emulator.toml's ``cores``, the first
@@ -71,9 +69,8 @@ class Config:
 
     @property
     def proton_drive_selection(self) -> tuple[list[str], list[str]]:
-        """(included, listed) Proton Drive paths of this machine."""
-        full = self.proton_drive_include_full if self.proton_drive_full else []
-        return [*self.proton_drive_include, *full], list(self.proton_drive_listed)
+        """(included, listed) Proton Drive paths of this machine (base list and host list together)."""
+        return list(self.proton_drive_include), list(self.proton_drive_listed)
 
     @property
     def main_disk_name(self) -> str:

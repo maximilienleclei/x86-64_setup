@@ -15,30 +15,11 @@ proton_drive_include = [
     "consume/play/digital/Ludusavi",
     "consume/play/digital/games.tsv",
 ]
-# What the machines with proton_drive_full = true include besides.
-proton_drive_include_full = [
-    "consume/Nicotine+",
-    "consume/listen",
-    "consume/play",
-    "consume/qBittorrent",
-    "consume/read",
-    "consume/watch/Jellyfin",
-    "consume/watch/One Pace Metadata",
-    "consume/watch/mpv-android config",
-    "consume#play#digital#content", # The ROMs Syncthing shares with the phones
-    "exist",
-    "produce/AArch64_setup",
-    "produce/cneuromod_gpu_envs",
-    "produce/company",
-    "produce/maximilien.leclei.net",
-    "produce/media_ranking",
-    "produce/neo_together",
-    "produce/pro.maximilien.leclei.net",
-]
-# Catalogues ("*": any name at that level): below an included folder, shown with
-# their entries listed, an entry kept only when included. The game library: each
+# Catalogues ("*": any name at that level): shown on every machine with their
+# entries listed, an entry kept only when included. The game library: each
 # platform folder lists its games, and Digital Play Interface includes those it
-# keeps on a machine (its own list there).
+# keeps on a machine (its own list there). A host's own: proton_drive_include
+# in config/host/<host>.toml.
 proton_drive_listed = ["consume/play/digital/content/*"]
 
 persisting_dirs = [

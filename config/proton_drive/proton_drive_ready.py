@@ -16,9 +16,9 @@ by hand is undone and a folder made on another machine is left out.
   Proton Drive path a line, kept here with everything in it.
 - /etc/x86-64-setup/proton-drive-listed (proton_drive_listed): catalogues, where
   "*" is any name at that level ("consume/play/digital/content/*": each platform
-  folder of the game library). Below an included folder, a catalogue is shown with
-  its entries listed (Digital Play Interface reads them from the client's index),
-  but an entry is kept only if a line includes it.
+  folder of the game library). A catalogue is shown with its entries listed
+  (Digital Play Interface reads them from the client's index), but an entry is
+  kept only if a line includes it.
 - KEPT_GAMES: Digital Play Interface's lines (the games it keeps on this machine),
   in its folder here: each machine keeps its own games.
 
@@ -273,8 +273,17 @@ class Selection:
         return self.changes
 
     def _entries(self, folder: str, includes: list[str]) -> list[tuple[str, bool, str]]:
-        return [(join(folder, name), is_folder, decide(join(folder, name), is_folder, includes))
-                for name, is_folder in self._children(folder) if not ignored(name)]
+        entries = []
+        for name, is_folder in self._children(folder):
+            if ignored(name):
+                continue
+            path = join(folder, name)
+            decision = decide(path, is_folder, includes)
+            if decision == HIDE and is_folder and (listed_below(path, self.listed)
+                                                   or any(matches(path, pattern) for pattern in self.listed)):
+                decision = SHOW  # A catalogue, or a folder above one: listed on every machine
+            entries.append((path, is_folder, decision))
+        return entries
 
     def _visit(self, folder: str, includes: list[str]) -> None:
         for path, is_folder, decision in self._entries(folder, includes):
