@@ -8,12 +8,14 @@ main_partition_name = "NVMe_SSD_{size_gb}GB"
 # say so, every hour; a choice made by hand is undone). Proton Drive paths, each kept
 # with everything in it; the folders above one are shown, the rest of them hidden.
 # Every machine: this repository (with its secrets/), and RetroArch, the PC games'
-# saves (Ludusavi) and Digital Play Interface's game list, to play anywhere.
+# saves (Ludusavi), Digital Play Interface's game list and the ROMs Syncthing
+# shares with the phones, to play anywhere.
 proton_drive_include = [
     "produce/x86-64_setup",
     "consume/play/digital/RetroArch",
     "consume/play/digital/Ludusavi",
     "consume/play/digital/games.tsv",
+    "consume#play#digital#content",
 ]
 # Catalogues ("*": any name at that level): shown on every machine with their
 # entries listed, an entry kept only when included. The game library: each

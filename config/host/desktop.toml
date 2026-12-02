@@ -19,7 +19,6 @@ proton_drive_include = [
     "produce/pro.maximilien.leclei.net",
     "produce/neo_together",
     "produce/media_ranking",
-    "consume#play#digital#content", # The ROMs its Syncthing shares with the phones
     "consume/watch/Jellyfin",
     "consume/watch/One Pace Metadata",
     "consume/qBittorrent/desktop",

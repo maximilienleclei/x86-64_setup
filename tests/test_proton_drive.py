@@ -59,14 +59,13 @@ class ProtonDriveTests(unittest.TestCase):
                 # The shows are more than a machine needs
                 self.assertFalse([p for p in included if p.startswith("consume/watch/content") or p == "consume/watch"])
         every = ["produce/x86-64_setup", "consume/play/digital/RetroArch", "consume/play/digital/Ludusavi",
-                 "consume/play/digital/games.tsv"]
+                 "consume/play/digital/games.tsv", "consume#play#digital#content"]
         with fake_build():
             selection = {host: load_config(host).proton_drive_selection[0] for host in HOSTS}
         self.assertEqual(selection["deck"], every)
         self.assertEqual(selection["macbook"], [*every, "exist"])
         self.assertEqual(selection["legion"], [*every, "exist"])
-        self.assertEqual(selection["desktop"][:5], [*every, "exist"])
-        self.assertIn("consume#play#digital#content", selection["desktop"])  # The ROMs its Syncthing shares
+        self.assertEqual(selection["desktop"][:6], [*every, "exist"])
         self.assertIn("consume/watch/Jellyfin", selection["desktop"])
 
     def test_package_is_built_from_this_repositorys_code(self) -> None:
