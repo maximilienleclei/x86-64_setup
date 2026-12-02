@@ -46,6 +46,32 @@ class SelectionTests(unittest.TestCase):
                          ["Travels", "consume", "exist", "produce/[Archived]", "produce/company"])
         self.assertFalse([c for c in calls if c[0] != "hide"])  # Kept already: the drive is
 
+    def test_a_folder_holding_what_exists_only_here_stays_and_the_rest_goes_on(self) -> None:
+        def hide(path):
+            if path == "produce/company":
+                raise RuntimeError(f"proton_drive hide /my-files/{path}: Can't hide {path}: "
+                                   f"{path}/.git {ready.LOCAL_ONLY}")
+            hidden.append(path)
+
+        hidden = []
+        selection = ready.Selection(
+            ["produce/x86-64_setup"], [], children=lambda folder: DRIVE.get(folder, []), hidden_paths=set(),
+            flags={}, ignore_now=[], hide=hide, unhide=None, pin=None, ignore=lambda patterns: None)
+        selection.apply()
+        self.assertEqual(selection.refused, ["produce/company"])
+        self.assertIn("produce/[Archived]", hidden)
+        self.assertIn("Travels", hidden)
+
+    def test_any_other_failure_stops(self) -> None:
+        def hide(path):
+            raise RuntimeError("proton_drive hide: daemon not running")
+
+        selection = ready.Selection(
+            ["produce/x86-64_setup"], [], children=lambda folder: DRIVE.get(folder, []), hidden_paths=set(),
+            flags={}, ignore_now=[], hide=hide, ignore=lambda patterns: None)
+        with self.assertRaises(RuntimeError):
+            selection.apply()
+
     def test_ignored_folders_are_never_touched(self) -> None:
         calls, _ = run(["produce/x86-64_setup"])
         self.assertFalse([p for _, p in calls if "x86-64_setup backups" in p or ".git" in p])

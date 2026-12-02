@@ -116,6 +116,10 @@ def _control_once(method: str, route: str, body: dict | None) -> dict:
     return answer
 
 
+# How the client refuses to hide a folder holding what it never uploaded
+LOCAL_ONLY = "exists only on this computer"
+
+
 def protondrive(*args: str) -> str:
     result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=300)
     if result.returncode != 0:
@@ -255,6 +259,7 @@ class Selection:
         self._pin = pin or (lambda path: protondrive("pin", f"/my-files/{path}"))
         self._ignore = ignore or set_ignored
         self.changes: list[tuple[str, str]] = []
+        self.refused: list[str] = []  # Not hidden: they hold what exists only on this computer
 
     def _remote_children(self, folder: str) -> list[tuple[str, bool]]:
         """(name, is a folder) of what a folder holds: from the client's index while it lists the
@@ -341,7 +346,16 @@ class Selection:
                 self._ignore(self.ignore_now)
 
     def _do(self, what: str, path: str) -> None:
-        {"hide": self._hide, "unhide": self._unhide, "pin": self._pin}[what](path)
+        try:
+            {"hide": self._hide, "unhide": self._unhide, "pin": self._pin}[what](path)
+        except RuntimeError as error:
+            if what != "hide" or LOCAL_ONLY not in str(error):
+                raise
+            # The client refuses: hiding would delete what was never uploaded (a .git, say). The
+            # folder stays until that is removed by hand; the rest of the selection goes on.
+            self.refused.append(path)
+            log(f"Not hidden: {str(error).partition(': ')[2]}")
+            return
         if what == "hide":
             self.hidden = {p for p in self.hidden if not under(p, path)} | {path}
         elif what == "unhide":
@@ -399,6 +413,8 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
                           indexed=bool(now.get("lastSyncAt")))
     changes = selection.apply()
     log(f"Selection applied ({len(changes)} changes)")
+    if selection.refused:
+        log(f"Still here, holding what exists only on this computer: {', '.join(selection.refused)}")
 
 
 def main() -> None:
