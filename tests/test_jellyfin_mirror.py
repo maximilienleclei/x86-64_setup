@@ -244,3 +244,54 @@ class JellyfinMirrorSetupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrepareTests(unittest.TestCase):
+    """A fresh Jellyfin gets its settings from the mirror; its login comes back only with its database."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.mirror_dir = root / "mirror"
+        (self.mirror_dir / "config").mkdir(parents=True)
+        (self.mirror_dir / "config/system.xml").write_text(
+            "<S><IsStartupWizardCompleted>true</IsStartupWizardCompleted></S>")
+        self.config = root / "config"
+        self.data = root / "data"
+        self.database = self.data / "data/jellyfin.db"
+        for patch in (mock.patch.object(mirror, "CONFIG_DIR", self.config),
+                      mock.patch.object(mirror, "DATA_DIR", self.data),
+                      mock.patch.object(mirror, "DATABASE", self.database),
+                      mock.patch.object(mirror, "LOCAL_DIR", root / "local"),
+                      mock.patch.object(mirror, "mirror_dir", lambda: self.mirror_dir)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def database_with(self, users: int) -> None:
+        import sqlite3
+        self.database.parent.mkdir(parents=True)
+        db = sqlite3.connect(self.database)
+        db.execute("create table Users (Id text)")
+        db.execute("create table ApiKeys (DateCreated, DateLastActivity, Name, AccessToken)")
+        db.executemany("insert into Users values (?)", [(str(n),) for n in range(users)])
+        db.commit()
+        db.close()
+
+    def wizard_done(self) -> bool:
+        return "<IsStartupWizardCompleted>true<" in (self.config / "system.xml").read_text()
+
+    def test_without_a_database_the_wizard_runs_to_create_the_login(self):
+        mirror.prepare()
+        self.assertFalse(self.wizard_done())
+
+    def test_a_database_that_came_back_with_a_login_skips_the_wizard(self):
+        self.database_with(users=1)
+        mirror.prepare()
+        self.assertTrue(self.wizard_done())
+
+    def test_a_database_without_a_user_still_runs_the_wizard(self):
+        self.database_with(users=0)
+        mirror.prepare()
+        self.assertFalse(self.wizard_done())
+

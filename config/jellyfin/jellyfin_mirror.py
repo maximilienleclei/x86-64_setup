@@ -312,13 +312,15 @@ def prepare() -> None:
     mirror = mirror_dir()
     if not (CONFIG_DIR / "system.xml").exists() and (mirror / "config").is_dir():
         # A fresh Jellyfin: its settings and plugins from the mirror. The startup
-        # wizard still runs, to create the login (its password is nowhere else).
+        # wizard still runs to create the login (its password is nowhere else),
+        # unless the database came back with it (the desktop's machine state).
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        login = has_login()
         for name in CONFIG_FILES:
             source = mirror / "config" / name
             if source.is_file():
                 text = source.read_text(encoding="utf-8")
-                if name == "system.xml":
+                if name == "system.xml" and not login:
                     text = re.sub(r"<IsStartupWizardCompleted>true<", "<IsStartupWizardCompleted>false<", text)
                 (CONFIG_DIR / name).write_text(text, encoding="utf-8")
         log.info("Restored Jellyfin's settings from %s", mirror / "config")
@@ -338,6 +340,20 @@ def api_key() -> str:
         path.write_text(key + "\n")
         path.chmod(0o600)
         return key
+
+
+def has_login() -> bool:
+    """Jellyfin's database is there with a user in it (Jellyfin is stopped)."""
+    if not DATABASE.exists():
+        return False
+    try:
+        db = sqlite3.connect(f"{DATABASE.as_uri()}?mode=ro", uri=True, timeout=30)
+        try:
+            return db.execute("select 1 from Users limit 1").fetchone() is not None
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return False
 
 
 def install_api_key() -> None:

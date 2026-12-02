@@ -27,7 +27,8 @@ proton_drive_include = [
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
 # key, which every device knows), who may use Clipboard Sync and Pi Remote, and
-# Syncthing's identity (the device ID the phones and the TV know)
+# Syncthing's identity (the device ID the phones and the TV know), and
+# Jellyfin's database (config/jellyfin/jellyfin_mirror.py keeps the rest)
 machine_state = [
     "/var/lib/private/headscale/db.sqlite",
     "/var/lib/private/headscale/noise_private.key",
@@ -35,6 +36,7 @@ machine_state = [
     "~/app/Pi/remote-devices",
     "~/app/Syncthing/cert.pem",
     "~/app/Syncthing/key.pem",
+    "~/app/Jellyfin/.local/share/jellyfin/data/jellyfin.db", # Its login and each device's sign-in
 ]
 
 # The cable to the legion, for the local LLM split across both (app/Local AI)
