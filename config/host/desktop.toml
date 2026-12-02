@@ -26,12 +26,15 @@ proton_drive_include = [
 ]
 
 # Besides config/base.toml's machine_state: the tailnet itself (its devices, its
-# key, which every device knows) and who may use Clipboard Sync and Pi Remote
+# key, which every device knows), who may use Clipboard Sync and Pi Remote, and
+# Syncthing's identity (the device ID the phones and the TV know)
 machine_state = [
     "/var/lib/private/headscale/db.sqlite",
     "/var/lib/private/headscale/noise_private.key",
     "~/app/Clipboard Sync/devices",
     "~/app/Pi/remote-devices",
+    "~/app/Syncthing/cert.pem",
+    "~/app/Syncthing/key.pem",
 ]
 
 # The cable to the legion, for the local LLM split across both (app/Local AI)

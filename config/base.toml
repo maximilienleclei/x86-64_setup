@@ -31,6 +31,8 @@ machine_state = [
     "~/.ssh/id_ed25519", # Its SSH key: every other machine and Codeberg know it
     "~/.ssh/id_ed25519.pub",
     "/var/lib/tailscale/tailscaled.state", # Its Tailscale node (address, keys)
+    "~/app/Android Debug Bridge/.android/adbkey", # The key the Android devices allowed
+    "~/app/Android Debug Bridge/.android/adbkey.pub",
 ]
 
 persisting_dirs = [
