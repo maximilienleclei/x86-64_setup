@@ -31,6 +31,7 @@ mapfile -t plugin_sos < <(
        /usr/lib/qt6/qml/Qt/labs/platform \
        /usr/lib/qt6/qml/QtQuick/Controls \
        /usr/lib/qt6/qml/QtQuick/Dialogs \
+       /usr/lib/qt6/qml/QtQuick/Effects \
        /usr/lib/qt6/qml/QtQuick/Layouts \
        /usr/lib/qt6/qml/QtQuick/Templates \
        /usr/lib/qt6/qml/QtQuick/Window \

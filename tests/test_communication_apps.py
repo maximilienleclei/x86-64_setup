@@ -192,6 +192,12 @@ class CommunicationAppTests(unittest.TestCase):
             wrapper.splitlines(),
         )
 
+    def test_nextcloud_account_window_gets_the_qt_effects_library(self) -> None:
+        # Its buttons use QtQuick.Effects: without libQt6QuickEffects the
+        # "Add account" window fails to load and nothing opens.
+        wrapper = (self.project_root / "app/Nextcloud.sh").read_text()
+        self.assertIn("       /usr/lib/qt6/qml/QtQuick/Effects \\\n", wrapper)
+
     def test_signal_keeps_keyring_integration_without_plaintext_storage(self) -> None:
         wrapper = (self.project_root / "app/Signal.sh").read_text()
 
