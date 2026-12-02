@@ -48,6 +48,7 @@ persisting_dirs = [
     # When each timer last ran: without it Persistent=true never catches up a missed run
     # (the backup of a machine off or asleep at 02:30 never happened)
     "/var/lib/systemd/timers",
+    "/var/lib/x86-64-setup-machine-state", # What the restore did with each saved item: once only
     "/var/log/boot",
     "/var/log/journal",
     "~/.cache/containers/",

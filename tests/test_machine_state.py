@@ -147,3 +147,16 @@ class LlmDirectLinkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarksPersistTests(unittest.TestCase):
+    def test_the_restore_marks_are_kept_across_boots(self) -> None:
+        # Without them every boot restores each item again, over the live file
+        from config.loader import load_config
+        from config.hosts import HOSTS
+        from util.testing import fake_build
+        for host in HOSTS:
+            with fake_build():
+                config = load_config(host)
+            self.assertIn(str(machine_state.MARKS), config.persisting_dirs, host)
+
