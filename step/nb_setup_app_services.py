@@ -1,7 +1,9 @@
+import json
 import logging
 import re
 
 from config.hosts import FORTICLIENT_HOSTS, HOSTS, TAILSCALE_HOSTS
+from util.login_password import MAIN_CHECKOUT
 from util.shell import (
     PROJECT_ROOT,
     HostName,
@@ -393,6 +395,30 @@ def setup_proton_drive(included: list[str], listed: list[str]) -> None:
     remove_path(wants)
     wants.symlink_to(f"/usr/lib/systemd/user/{_PROTON_DRIVE_SERVICE}")
 
+
+
+GIT_REMOTES = MAIN_CHECKOUT / "secrets/git_remotes"
+
+
+def setup_git_checkouts() -> None:
+    """Git checkouts in Proton Drive get their .git back (Proton Drive never syncs
+    it): every machine records its checkouts' remotes in secrets/git_remotes/ and
+    restores those some machine recorded (config/git_checkouts/git_checkouts.py)."""
+    copy_project_file(
+        "config/git_checkouts/git_checkouts.py",
+        build_path("/usr/local/bin/x86-64-setup-git-checkouts"),
+        mode=0o755,
+    )
+    write_file(
+        build_path("/etc/x86-64-setup/git-checkouts"),
+        json.dumps({"records": str(GIT_REMOTES)}, indent=1) + "\n",
+    )
+    for unit, target in (
+        ("x86-64-setup-git-checkouts.service", _PROTON_DRIVE_READY),
+        ("x86-64-setup-git-checkouts.timer", "timers.target"),
+    ):
+        copy_project_file(f"config/git_checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+        enable_unit(build_path("/etc/systemd/user"), target, unit)
 
 
 def setup_backup(username: str) -> None:

@@ -587,6 +587,34 @@ To add one: a line in `machine_state`, a whole file (a database ending in
 `sudo rm /var/lib/x86-64-setup-machine-state/<path with # for />.mark` and
 reboot.
 
+## Get a git checkout's .git back
+
+Proton Drive never syncs `.git` folders, executable bits or symbolic links: a
+git checkout in `~/cloud/Proton Drive` arrives without `.git` after a
+reinstall, or when its folder is ticked in the selection on another machine.
+Every 10 minutes, and once Proton Drive is ready,
+`x86-64-setup-git-checkouts` (a user service and timer):
+
+1. Gives `.git` back to each folder some machine recorded that is here without
+   one: a clone of its remote with no files, moved in, the index set to the
+   recorded branch. Then it undoes what Proton Drive did: a file whose only
+   difference is the executable bit is checked out again; a symbolic link that
+   is missing, or is a regular file with the content of its target in the
+   checkout (what an older client uploaded), becomes the link again. Any other
+   difference is a change made here and stays (`local changes kept` in the
+   log). A folder that has a `.git` is never touched; a remote that can't be
+   reached is tried again next time.
+2. Records this machine's checkouts (a `.git` directory and a remote) in
+   `secrets/git_remotes/<host>.json`: `{path: {"url", "remote", "branch"}}`.
+   An entry stays when the folder leaves this machine (unticked), so ticking it
+   again anywhere brings `.git` back; it goes when the path is no longer in
+   Proton Drive (the client's `remote_nodes` table). Two machines recording
+   different remotes for one path: it is skipped.
+
+A checkout inside another is restored after it, and only if the outer one
+tracks no file in it. Submodules (a `.git` file) are not recorded. What it did:
+`journalctl --user -u x86-64-setup-git-checkouts`.
+
 ## Back up and restore /persist
 
 Every night each machine sends what `/persist` holds that cannot be downloaded

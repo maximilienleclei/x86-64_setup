@@ -220,6 +220,12 @@ hand over a change that depends on those.
   ranking (`μ rating`, `# ratings`, `f(...)`, `misc`, `revenue`, `popular`)
   are published; any other name stays private. Brave sync brings every
   machine's bookmarks to the desktop.
+- `config/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
+  Proton Drive never syncs `.git`, so every 10 minutes and once Proton Drive
+  is ready each machine records its checkouts' remotes in
+  `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
+  without `.git` its `.git` back from the remote (docs/RECIPES.md, "Get a git
+  checkout's .git back").
 - `config/clipboard_sync/`: Clipboard Sync, one clipboard (text, images, files) for
   every computer and Android device (whose app is AArch64_setup's
   `Clipboard Sync/`). The desktop runs the hub (`setup_clipboard_sync()` in step n),

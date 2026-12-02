@@ -50,6 +50,7 @@ def n_setup_apps(
     cleanup.remove_sandboxed_apps_dot_desktop_files()
 
     services.setup_proton_drive(*proton_drive_selection)
+    services.setup_git_checkouts()
     services.setup_backup(username)
     services.setup_forwarded_port()
     services.setup_adb_server()
