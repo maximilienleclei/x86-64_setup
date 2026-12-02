@@ -82,7 +82,7 @@ from util.build_logging import (
     promote_build_log,
 )
 from util.misc import get_partition
-from util.shell import BUILD_ROOT, CommandError, chroot, run_cmd
+from util.shell import BUILD_ROOT, CommandError, acquire_build_lock, chroot, run_cmd
 from util.live_network import connect_live_wifi
 
 logger = logging.getLogger(__name__)
@@ -157,6 +157,12 @@ if __name__ == "__main__":
 
     if os.geteuid() != 0:
         logger.error("This script must be run with sudo")
+        sys.exit(1)
+
+    build_lock = acquire_build_lock()
+    if build_lock is None:
+        print("Another build is running (build.py holds /run/x86-64-setup-build.lock): "
+              "wait for it to finish.")
         sys.exit(1)
 
     hostname = detect_hostname()

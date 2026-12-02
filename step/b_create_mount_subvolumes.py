@@ -3,7 +3,7 @@ import re
 import uuid
 from pathlib import Path
 from typing import Literal
-from util.shell import run_cmd, BUILD_ROOT
+from util.shell import mounts_under, run_cmd, BUILD_ROOT
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +13,15 @@ SubvolumeMode = Literal["install", "update"]
 def b_create_mount_subvolumes(main_disk: str, mode: SubvolumeMode = "install") -> None:
     """Create and mount btrfs subvolumes for the immutable system."""
     btrfs_root = "/mnt/btrfs_root"
+
+    # Mounts left by an earlier build would be under the new one, and its
+    # cleanup would reach them (step/z_cleanup.py).
+    remaining = mounts_under(BUILD_ROOT)
+    if remaining:
+        raise RuntimeError(
+            f"Still mounted under {BUILD_ROOT} from an earlier build "
+            f"(reboot first): {', '.join(remaining)}"
+        )
 
     # Mount btrfs root to create/recreate subvolumes
     run_cmd(f"mkdir -p {btrfs_root}")
@@ -27,7 +36,7 @@ def b_create_mount_subvolumes(main_disk: str, mode: SubvolumeMode = "install") -
     _preserve_machine_identity(Path(btrfs_root), mode)
 
     run_cmd(f"umount {btrfs_root}")
-    run_cmd(f"rm -r {btrfs_root}")
+    run_cmd(f"rmdir {btrfs_root}")
 
     _mount_build_environment(main_disk)
 

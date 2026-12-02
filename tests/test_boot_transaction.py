@@ -170,9 +170,48 @@ class BootMountGuardTests(unittest.TestCase):
             root = Path(temporary)
             build, top = root / "build", root / "top"
             build.mkdir()
-            with patch.object(cleanup, "Path", side_effect=lambda p: build if p == "/mnt/build" else top), patch.object(cleanup, "run_cmd"), patch.object(cleanup, "boot_transaction") as publish:
+            with patch.object(cleanup, "Path", side_effect=lambda p: build if p == "/mnt/build" else top), patch.object(cleanup, "run_cmd"), patch.object(cleanup, "mounts_under", return_value=[]), patch.object(cleanup, "boot_transaction") as publish:
                 cleanup.z_cleanup(success=False, boot_disk="/dev/test")
             publish.assert_not_called()
+
+    def test_cleanup_never_deletes_through_a_remaining_mount(self):
+        # 2026-12-01: `umount -R /mnt/build` failed, `rm -r /mnt/build` then
+        # went through the persisted directories' bind mounts.
+        with patch.object(cleanup, "run_cmd") as run, patch.object(
+            cleanup, "mounts_under", return_value=["/mnt/build/home/max/cloud"]
+        ):
+            with self.assertRaisesRegex(RuntimeError, "nothing deleted"):
+                cleanup.z_cleanup(success=False, boot_disk="/dev/test")
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertFalse([c for c in commands if c.startswith(("rm", "btrfs"))], commands)
+
+    def test_cleanup_never_deletes_recursively(self):
+        source = Path(cleanup.__file__).read_text() + Path(mounts.__file__).read_text()
+        self.assertNotIn("rm -r", source)
+
+    def test_build_refuses_to_start_over_a_remaining_mount(self):
+        with patch.object(mounts, "run_cmd") as run, patch.object(
+            mounts, "mounts_under", return_value=["/mnt/build/persist"]
+        ):
+            with self.assertRaisesRegex(RuntimeError, "reboot first"):
+                mounts.b_create_mount_subvolumes("/dev/test", mode="update")
+        run.assert_not_called()
+
+    def test_mounts_under_reads_the_kernel_mount_table(self):
+        from util.shell import mounts_under
+        with tempfile.TemporaryDirectory() as temporary:
+            table = Path(temporary) / "mountinfo"
+            table.write_text(
+                "22 1 0:21 / / rw - btrfs /dev/mapper/root rw\n"
+                "30 22 0:21 /@build /mnt/build rw - btrfs /dev/mapper/root rw\n"
+                "31 30 0:21 /@persist/x /mnt/build/home/max/a\\040b rw - btrfs /dev/mapper/root rw\n"
+                "32 22 0:21 / /mnt/buildx rw - btrfs /dev/mapper/root rw\n"
+            )
+            self.assertEqual(
+                mounts_under(Path("/mnt/build"), table),
+                ["/mnt/build", "/mnt/build/home/max/a b"],
+            )
+            self.assertEqual(mounts_under(Path("/mnt/elsewhere"), table), [])
 
     def test_failed_unmount_never_deletes_mountpoint_contents(self):
         from contextlib import nullcontext

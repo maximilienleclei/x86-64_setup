@@ -20,7 +20,7 @@ from pathlib import Path
 
 import util.shell
 from util.boot_transaction import PREVIOUS_IMAGE, boot_transaction
-from util.shell import run_cmd
+from util.shell import mounts_under, run_cmd
 
 # The initramfs hook of an image must understand this kernel parameter for
 # the image to be usable as the previous build
@@ -48,8 +48,18 @@ def z_cleanup(main_disk: str | None = None, success: bool = False,
         run_cmd(f"fuser -km {build_root}", check=False)
         run_cmd("sync")
         run_cmd(f"umount -R {build_root}", check=False)
+        # Never delete through a mount that is still there: /mnt/build holds
+        # bind mounts of every persisted directory, and a recursive delete
+        # over them erased /persist on 2026-12-01. Stop instead; a reboot
+        # unmounts it.
+        remaining = mounts_under(build_root)
+        if remaining:
+            raise RuntimeError(
+                f"Still mounted under {build_root}, nothing deleted "
+                f"(reboot before the next build): {', '.join(remaining)}"
+            )
         if build_root.exists():
-            run_cmd(f"rm -r {build_root}")
+            run_cmd(f"rmdir {build_root}")
 
         # Handle subvolume finalization
         btrfs_root.mkdir(parents=True, exist_ok=True)
@@ -80,7 +90,7 @@ def z_cleanup(main_disk: str | None = None, success: bool = False,
             run_cmd(f"btrfs subvolume delete -R {build_subvol}")
 
         run_cmd(f"umount -R {btrfs_root}")
-        run_cmd(f"rm -r {btrfs_root}")
+        run_cmd(f"rmdir {btrfs_root}")
 
         if main_disk:
             run_cmd("cryptsetup close root", check=False)

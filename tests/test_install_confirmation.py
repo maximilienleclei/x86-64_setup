@@ -37,6 +37,7 @@ class InstallConfirmationTests(unittest.TestCase):
                 finish = stack.enter_context(patch("util.build_logging.finish_build_logging"))
                 network = stack.enter_context(patch("util.live_network.connect_live_wifi"))
                 shell = stack.enter_context(patch("util.shell.run_cmd"))
+                stack.enter_context(patch("util.shell.acquire_build_lock", return_value=object()))
                 steps = [
                     stack.enter_context(patch.object(step, name))
                     for name in vars(step)
@@ -73,6 +74,19 @@ class SecretsTests(unittest.TestCase):
             self.assertTrue(build.link_secrets(worktree, main))
             self.assertEqual((worktree / "secrets" / "krdp_password").read_text(), "x")
             self.assertTrue(build.link_secrets(main, main))
+
+    def test_a_second_build_does_not_get_the_lock(self):
+        import tempfile
+        from util.shell import acquire_build_lock
+        with tempfile.TemporaryDirectory() as folder:
+            lock = Path(folder) / "build.lock"
+            first = acquire_build_lock(lock)
+            self.assertIsNotNone(first)
+            self.assertIsNone(acquire_build_lock(lock))
+            first.close()
+            second = acquire_build_lock(lock)
+            self.assertIsNotNone(second)
+            second.close()
 
     def test_the_link_is_ignored_so_the_worktree_can_be_removed(self):
         import subprocess

@@ -1,5 +1,7 @@
+import fcntl
 import inspect
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +18,42 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # ``chroot_user()`` all read it at call time, so tests redirect a whole build
 # by replacing this one value (see ``util/testing.py``).
 BUILD_ROOT = Path("/mnt/build")
+
+
+BUILD_LOCK = Path("/run/x86-64-setup-build.lock")
+
+
+def acquire_build_lock(path: Path = BUILD_LOCK):
+    """Hold the build lock until this process ends, or return None if another
+    build holds it. Two builds share /mnt/build: the cleanup of one kills the
+    other's commands and unmounts its tree (2026-12-01)."""
+    handle = open(path, "w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def mounts_under(path: Path, mountinfo: Path = Path("/proc/self/mountinfo")) -> list[str]:
+    """Mount points at ``path`` or below it, from the kernel's mount table.
+
+    A directory that still has a mount below it must never be deleted
+    recursively: ``rm -r`` goes through a bind mount and deletes the files it
+    shows, which for /mnt/build are the persisted directories (2026-12-01).
+    """
+    root = str(path).rstrip("/")
+    found = []
+    for line in mountinfo.read_text().splitlines():
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        # Field 5 is the mount point; the kernel writes a space as \040.
+        point = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[4])
+        if point == root or point.startswith(root + "/"):
+            found.append(point)
+    return found
 
 
 def get_call_stack() -> str:
