@@ -166,13 +166,9 @@ full prefill batch before checking the reserves.
 Each machine alone (`desktop-…`, `legion-…`, `deck-…`, `macbook-…` presets) needs
 nothing more than its host configuration. For legtop, once per machine:
 
-1. Direct link (replace `INTERFACE` with the cable's, from `nmcli device status`;
-   use `10.42.0.2/24` on Legion). Internet stays on another interface.
-
-   ```sh
-   sudo nmcli connection add type ethernet ifname INTERFACE con-name llm-direct ipv4.method manual ipv4.addresses 10.42.0.1/24 ipv4.never-default yes ipv6.method disabled
-   sudo nmcli connection up llm-direct
-   ```
+1. Direct link: the build writes it (`llm_direct_link` in
+   `config/host/desktop.toml` and `legion.toml`, the cable's interface and
+   address); check it with `nmcli connection show llm-direct`.
 
 2. SSH: `sudo systemctl enable --now sshd`. If `/home/max/.ssh/id_ed25519` is missing,
    create it (`ssh-keygen -t ed25519 -f /home/max/.ssh/id_ed25519`; never replace an

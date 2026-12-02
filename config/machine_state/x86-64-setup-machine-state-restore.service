@@ -1,0 +1,15 @@
+[Unit]
+Description=Put back this machine's state kept in secrets/ (SSH key, Tailscale node, ...)
+# The persisted folders (~/cloud with secrets/, /var/lib/...) are mounted;
+# the services and the session that read these files are not started yet.
+After=local-fs.target
+Before=tailscaled.service x86-64-setup-headscale.service sshd.service display-manager.service systemd-user-sessions.service
+DefaultDependencies=no
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-machine-state restore
+
+[Install]
+WantedBy=multi-user.target

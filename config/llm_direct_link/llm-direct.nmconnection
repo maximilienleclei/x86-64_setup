@@ -1,0 +1,18 @@
+# The Ethernet cable between the desktop and the legion (app/Local AI): written
+# by step/j_configure_system.py with the host's llm_direct_link.
+[connection]
+id=llm-direct
+uuid={uuid}
+type=ethernet
+interface-name={interface}
+autoconnect=true
+
+[ethernet]
+
+[ipv4]
+method=manual
+address1={address}
+never-default=true
+
+[ipv6]
+method=disabled

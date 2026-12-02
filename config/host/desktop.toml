@@ -25,6 +25,18 @@ proton_drive_include = [
     "consume/Nicotine+/desktop",
 ]
 
+# Besides config/base.toml's machine_state: the tailnet itself (its devices, its
+# key, which every device knows) and who may use Clipboard Sync and Pi Remote
+machine_state = [
+    "/var/lib/private/headscale/db.sqlite",
+    "/var/lib/private/headscale/noise_private.key",
+    "~/app/Clipboard Sync/devices",
+    "~/app/Pi/remote-devices",
+]
+
+# The cable to the legion, for the local LLM split across both (app/Local AI)
+llm_direct_link = { interface = "enp16s0", address = "10.42.0.1/24" }
+
 persisting_dirs = [
     "/var/lib/private/headscale",
     "/var/lib/x86-64-setup-headscale-cert", # Let's Encrypt account and certificate

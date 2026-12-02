@@ -508,6 +508,26 @@ sudo umount /run/snapshots
 A file deleted from `/persist` keeps its disk space until the last snapshot
 holding it is deleted, at most 48 hours later.
 
+## Keep a machine's state through a reinstall
+
+Small files that are a machine's identity or memory, which no build makes
+again, are listed in `machine_state` (`config/base.toml`, and a host's own in
+`config/host/<host>.toml`): the SSH key, the Tailscale node, the desktop's
+Headscale database and key, the device lists of Clipboard Sync and Pi Remote.
+Every hour `x86-64-setup-machine-state-save.timer` copies each one that
+changed into `secrets/state/<host>/` (synced by Proton Drive, never in git).
+
+After a reinstall, the machine makes new ones before Proton Drive has brought
+`secrets/`; those are never saved over the kept ones. At the next boot
+(after the first `build.py update`, say), `x86-64-setup-machine-state-restore`
+puts the kept ones back before the services start, and the new ones are left
+beside them as `<file>.before-restore`.
+
+To add one: a line in `machine_state`, a whole file (a database ending in
+`.sqlite` or `.db` is copied through SQLite). To put one back again on purpose:
+`sudo rm /var/lib/x86-64-setup-machine-state/<path with # for />.mark` and
+reboot.
+
 ## Back up and restore /persist
 
 Every night each machine sends what `/persist` holds that cannot be downloaded

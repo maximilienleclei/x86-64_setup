@@ -83,7 +83,7 @@ def _run_configuration_steps(config) -> None:
         ssh_key_comment="smoke",
     )
     step.i_enable_services(config.username, host)
-    step.j_configure_system(host)
+    step.j_configure_system(host, config.username, config.machine_state, config.llm_direct_link)
     step.k_configure_gpu(config.gpu_env_vars)
     step.l_configure_hardware(host, config.kernel)
     step.m_copy_home_files(config.username, host)

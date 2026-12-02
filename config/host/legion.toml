@@ -14,6 +14,9 @@ proton_drive_include = [
     "exist",
 ]
 
+# The cable to the desktop, for the local LLM split across both (app/Local AI)
+llm_direct_link = { interface = "enp6s0", address = "10.42.0.2/24" }
+
 [packages]
 core = [
     "amd-ucode",

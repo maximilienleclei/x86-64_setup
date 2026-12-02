@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep this machine's state in secrets/ (SSH key, Tailscale node, ...)
+After=x86-64-setup-machine-state-restore.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-machine-state save

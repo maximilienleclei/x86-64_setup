@@ -24,6 +24,15 @@ proton_drive_include = [
 # in config/host/<host>.toml.
 proton_drive_listed = ["consume/play/digital/content/*"]
 
+# A machine's state that nothing in the build makes again, kept in secrets/state/<host>/
+# and put back after a wipe or a reinstall (config/machine_state/machine_state.py).
+# Small files only, each a whole file. A host's own: machine_state in config/host/<host>.toml.
+machine_state = [
+    "~/.ssh/id_ed25519", # Its SSH key: every other machine and Codeberg know it
+    "~/.ssh/id_ed25519.pub",
+    "/var/lib/tailscale/tailscaled.state", # Its Tailscale node (address, keys)
+]
+
 persisting_dirs = [
     "/etc/NetworkManager/system-connections",
     "/var/cache/pacman/pkg",
