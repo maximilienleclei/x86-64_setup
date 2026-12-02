@@ -312,7 +312,8 @@ class ProtonDriveReadyTests(unittest.TestCase):
         (self.home / "cloud/Proton Drive/produce/x86-64_setup").mkdir(parents=True)
         self.state = self.home / ".local/share/proton-drive-ubuntu"
         self.state.mkdir(parents=True)
-        self.kept = self.home / "app/Digital Play Interface/proton-drive-kept"
+        self.kept = self.state / "x86-64-setup-chosen"
+        self.old_kept = self.home / "app/Digital Play Interface/proton-drive-kept"
         self.daemon = _FakeDaemon(dict(_DRIVE), self.state / "ubuntu-sync-state.sqlite")
 
     def tearDown(self) -> None:
@@ -331,7 +332,8 @@ class ProtonDriveReadyTests(unittest.TestCase):
             patch.object(ready, "INDEX", self.daemon.index),
             patch.object(ready, "INCLUDE_LIST", include_list),
             patch.object(ready, "LISTED_LIST", listed_list),
-            patch.object(ready, "KEPT_GAMES", self.kept),
+            patch.object(ready, "CHOSEN", self.kept),
+            patch.object(ready, "OLD_KEPT_GAMES", self.old_kept),
             patch.object(ready, "control", self.daemon.control),
             patch.object(ready, "protondrive", self.daemon.protondrive),
             patch.object(ready, "status", self.daemon.status),
@@ -341,13 +343,16 @@ class ProtonDriveReadyTests(unittest.TestCase):
         ):
             ready.main()
 
-    def test_first_sync_downloads_what_is_included_and_the_kept_games_only(self) -> None:
-        self.kept.parent.mkdir(parents=True)
-        self.kept.write_text(f"{_GAME_A}\n")
+    def test_first_sync_downloads_the_configurations_selection_and_the_kept_games_only(self) -> None:
+        self.old_kept.parent.mkdir(parents=True)
+        self.old_kept.write_text(f"{_GAME_A}\n")  # Digital Play Interface's list of a day
         self._run()
         d = self.daemon
         self.assertEqual(d.downloaded, {"produce/x86-64_setup/a.txt", "consume/play/digital/games.tsv",
                                         f"{_GAME_A}/a.exe"})
+        # The machine's selection, made from the configuration once
+        self.assertEqual(self.kept.read_text(), "".join(f"{p}\n" for p in [*_INCLUDED, _GAME_A]))
+        self.assertFalse(self.old_kept.exists())
         # Everything else hidden while the client was still paused
         self.assertLess(d.events.index(f"hide {_LIBRARY}/Windows/Game B"), d.events.index("resume"))
         self.assertLess(d.events.index("hide consume/watch"), d.events.index("resume"))
@@ -360,16 +365,20 @@ class ProtonDriveReadyTests(unittest.TestCase):
         self.assertIn(".git", d.ignored)
         self.assertIn(".git/**", d.ignored)
 
-    def test_each_hour_what_isnt_included_is_hidden_again(self) -> None:
+    def test_each_hour_the_machine_keeps_to_its_selection_not_its_configuration(self) -> None:
         self._run()
         d = self.daemon
-        d.hidden.discard("produce/[Archived]")  # unhidden by hand
-        d.drive[f"{_LIBRARY}/Windows/Game C"] = "folder"  # from another machine
+        # Chosen here since: consume/watch added, consume/play removed (Choose files)
+        self.kept.write_text("produce/x86-64_setup\nconsume/watch\n")
+        d.drive["produce/new"] = "folder"  # from another machine
         d._sync_pass()
         d.events.clear()
-        self._run("--apply")
-        self.assertEqual(sorted(e for e in d.events if e.startswith("hide")),
-                         [f"hide {_LIBRARY}/Windows/Game C", "hide produce/[Archived]"])
+        self._run("--apply", included=["produce"])  # The configuration changed: not read any more
+        self.assertIn("unhide consume/watch", d.events)
+        self.assertIn("hide consume/play/digital/games.tsv", d.events)
+        self.assertIn("hide produce/new", d.events)
+        self.assertIn("consume/watch/show.mkv", d.downloaded)
+        self.assertEqual(self.kept.read_text(), "produce/x86-64_setup\nconsume/watch\n")
         self.assertNotIn("resume", d.events)
 
     def test_a_machine_set_up_with_exclusions_keeps_its_games(self) -> None:
@@ -380,7 +389,7 @@ class ProtonDriveReadyTests(unittest.TestCase):
         d._sync_pass()
         d.events.clear()
         self._run("--apply")
-        self.assertEqual(self.kept.read_text(), f"{_GAME_A}\n")
+        self.assertEqual(self.kept.read_text(), "".join(f"{p}\n" for p in [*_INCLUDED, _GAME_A]))
         self.assertNotIn(f"hide {_GAME_A}", d.events)
         self.assertNotIn("resume", d.events)  # no new first sync
         self.assertIn(f"{_GAME_A}/a.exe", d.downloaded)

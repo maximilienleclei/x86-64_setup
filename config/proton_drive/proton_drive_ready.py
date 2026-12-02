@@ -9,18 +9,19 @@ x86-64-setup-proton-drive-apply.timer).
 Proton Drive is a plain folder (the package has no FUSE helper), synced both
 ways. What this machine has of it is said by inclusion, and nothing else is
 downloaded: every run makes the client's selective sync say exactly that
-(apply()), by hiding what isn't included and showing what is, so a choice made
-by hand is undone and a folder made on another machine is left out.
+(apply()), by hiding what isn't included and showing what is, so a folder made
+on another machine is left out.
 
-- /etc/x86-64-setup/proton-drive-include (config's proton_drive_include): a
-  Proton Drive path a line, kept here with everything in it.
+- CHOSEN: this machine's selection, a Proton Drive path a line, kept here with
+  everything in it. Made from the configuration the first time (INCLUDE_LIST,
+  config's proton_drive_include: what a new machine starts with), never again:
+  from then on it is Choose files' and Digital Play Interface's, which add and
+  remove what they choose in it.
 - /etc/x86-64-setup/proton-drive-listed (proton_drive_listed): catalogues, where
   "*" is any name at that level ("consume/play/digital/content/*": each platform
   folder of the game library). A catalogue is shown with its entries listed
   (Digital Play Interface reads them from the client's index), but an entry is
   kept only if a line includes it.
-- KEPT_GAMES: Digital Play Interface's lines (the games it keeps on this machine),
-  in its folder here: each machine keeps its own games.
 
 A folder above an included path is shown, and what else it holds is hidden.
 
@@ -56,8 +57,11 @@ STATE = HOME / ".local/share/proton-drive-ubuntu"
 INDEX = STATE / "ubuntu-sync-state.sqlite"
 INCLUDE_LIST = Path("/etc/x86-64-setup/proton-drive-include")
 LISTED_LIST = Path("/etc/x86-64-setup/proton-drive-listed")
-# Digital Play Interface's games kept on this machine (its paths.PROTON_DRIVE_KEPT)
-KEPT_GAMES = HOME / "app/Digital Play Interface/proton-drive-kept"
+# This machine's selection: Choose files' (its CHOSEN_LIST) and Digital Play Interface's (its
+# paths.PROTON_DRIVE_CHOSEN), in Proton Drive's app folder (persisted, not synced)
+CHOSEN = HOME / "app/Proton Drive/selection"
+# Where Digital Play Interface kept its games for a day: merged into CHOSEN once
+OLD_KEPT_GAMES = HOME / "app/Digital Play Interface/proton-drive-kept"
 APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
 # Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up
 SEEN = STATE / "x86-64-setup-excluded.v2"
@@ -355,7 +359,7 @@ def ignored(name: str) -> bool:
 
 def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) -> list[str]:
     """A machine set up under the exclusions: the games kept on it then (catalogue entries not
-    hidden), which become Digital Play Interface's lines, so applying hides none of them."""
+    hidden), which become its choices, so applying hides none of them."""
     found = []
 
     def walk(folder: str) -> None:
@@ -372,15 +376,25 @@ def kept_games_from_before(listed: list[str], hidden_paths: set[str], children) 
     return found
 
 
+def write_lines(path: Path, lines: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = path.with_name(path.name + ".new")
+    staged.write_text("".join(f"{line}\n" for line in lines))
+    staged.replace(path)
+
+
 def apply(includes_from_config: list[str], listed: list[str]) -> None:
-    if not KEPT_GAMES.exists() and (SEEN.exists() or OLD_MARKER.exists()):
-        selection = Selection([], listed, indexed=bool((status() or {}).get("lastSyncAt")))
-        games = kept_games_from_before(listed, selection.hidden, selection._children)
-        KEPT_GAMES.parent.mkdir(parents=True, exist_ok=True)
-        KEPT_GAMES.write_text("".join(f"{game}\n" for game in games))
-        log(f"Digital Play Interface keeps the {len(games)} games kept here before")
+    if not CHOSEN.exists():
+        # The first time: the configuration's selection, and the games this machine kept before
+        selection = [*includes_from_config, *read_lines(OLD_KEPT_GAMES)]
+        if SEEN.exists() or OLD_MARKER.exists():
+            probe = Selection([], listed, indexed=bool((status() or {}).get("lastSyncAt")))
+            selection += kept_games_from_before(listed, probe.hidden, probe._children)
+        write_lines(CHOSEN, list(dict.fromkeys(selection)))
+        log(f"This machine's selection made from its configuration ({len(selection)} paths)")
+    OLD_KEPT_GAMES.unlink(missing_ok=True)
     now = status() or {}
-    selection = Selection([*includes_from_config, *read_lines(KEPT_GAMES)], listed,
+    selection = Selection(read_lines(CHOSEN), listed,
                           ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,
                           indexed=bool(now.get("lastSyncAt")))
     changes = selection.apply()

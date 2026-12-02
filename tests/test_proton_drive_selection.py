@@ -109,11 +109,16 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(sorted(found), [f"{LIBRARY}/19890421 Game Boy/Game C.gb",
                                          f"{LIBRARY}/19941203 PlayStation/Game A"])
 
-    def test_the_kept_games_are_where_digital_play_interface_writes_them(self) -> None:
+    def test_the_choices_are_where_choose_files_and_digital_play_interface_write_them(self) -> None:
         spec = importlib.util.spec_from_file_location("dpi_paths", _ROOT / "app/Digital Play Interface/paths.py")
         dpi_paths = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(dpi_paths)
-        self.assertEqual(ready.KEPT_GAMES, dpi_paths.PROTON_DRIVE_KEPT)
+        self.assertEqual(ready.CHOSEN, dpi_paths.PROTON_DRIVE_CHOSEN)
+        spec = importlib.util.spec_from_file_location(
+            "choose_files", _ROOT / "app/Proton Drive/linux/chooser/choose_files.py")
+        chooser = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(chooser)
+        self.assertEqual(Path(chooser.CHOSEN_LIST), ready.CHOSEN)
 
     def test_patterns_match_level_by_level(self) -> None:
         self.assertTrue(ready.matches(f"{LIBRARY}/19941203 PlayStation", f"{LIBRARY}/*"))

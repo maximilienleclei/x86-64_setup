@@ -1,7 +1,8 @@
 """Games in Proton Drive's content folder (paths.CLOUD_CONTENT). Proton Drive is a plain folder
 synced both ways, and each game of the library is left out of every machine (hidden, as a
 selective sync excludes a folder) unless this machine keeps it: x86-64_setup's selection includes
-the games in paths.PROTON_DRIVE_KEPT, which keeping and releasing one here update first. A
+this machine's choices (paths.PROTON_DRIVE_CHOSEN, Choose files' too), which keeping and releasing
+a game here update first. A
 game is on this machine when it isn't hidden and is kept (pinned), by itself or through its platform
 folder; the others are "cloud-only": not on disk, listed from the daemon's index (save/proton_drive.py,
 which knows the games without what is in them), not counted as installed (local_games(), play.scan).

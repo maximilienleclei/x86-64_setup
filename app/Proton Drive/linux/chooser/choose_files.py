@@ -6,6 +6,10 @@ Folders are listed as they are opened (GET /remote/children on the daemon's cont
 and unticking change the tree alone; Apply sends the difference as unhides, hides and pins (POST /availability), one
 after the other, stopping at the first that fails. Cancel sends nothing.
 
+What is ticked here is also recorded, once all of it was sent, in CHOSEN_LIST: this computer's selection, which
+x86-64_setup keeps it to (made from the machine's configuration once; Digital Play Interface adds and removes the
+games it keeps in it too).
+
 The tick and plan logic (Choice) is a port of upstream's native-gui/src/choose_files.rs (not carried here), for the plain folder layout.
 Only the standard library and PyQt6 are used; the logic and the client work without PyQt6.
 """
@@ -28,6 +32,10 @@ STATES = (HIDDEN, PARTLY, ONLINE, SOME, HERE)
 
 # How far a folder's children are known
 NOT_ASKED, LOADING, FAILED, LISTED = "not-asked", "loading", "failed", "listed"
+
+# This computer's selection, one Proton Drive path a line (x86-64_setup's config/proton_drive/proton_drive_ready.py
+# keeps the computer to it)
+CHOSEN_LIST = os.path.expanduser("~/app/Proton Drive/selection")
 
 TITLE = "Choose files — Proton Drive"
 # The window's desktop entry (proton_drive-choose-files.desktop, hidden, installed beside it): KDE shows the window with
@@ -233,6 +241,56 @@ class Choice:
                     if hidden != path and within(hidden, path):
                         unhides.append(Step("unhide", hidden))
                         pins.append(Step("pin", hidden))
+
+
+def read_list(path) -> list:
+    """A list of Proton Drive paths, one a line (none if the file isn't there)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return [line.strip().strip("/") for line in f if line.strip()]
+    except OSError:
+        return []
+
+
+def write_list(path, paths) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    staged = path + ".new"
+    with open(staged, "w", encoding="utf-8") as f:
+        f.write("".join(f"{p}\n" for p in paths))
+    os.replace(staged, path)
+
+
+def chosen_after(choice, previous) -> list:
+    """This computer's selection once Apply sent `choice`: the earlier one (`previous`) with what was ticked added,
+    and what was unticked taken out. A selection only says what is included, so unticking something inside a chosen
+    folder replaces that folder by what else it holds, as listed here. In a folder never opened here, the earlier
+    selection stays as it was."""
+    chosen = list(previous)
+    for path, ticked in sorted(choice.explicit.items(), key=lambda entry: entry[0].count("/")):
+        if ticked:
+            if not any(within(path, p) for p in chosen):
+                chosen = [p for p in chosen if not within(p, path)] + [path]
+            continue
+        around = [p for p in chosen if within(path, p) and p != path]
+        chosen = [p for p in chosen if not within(p, path) and p not in around]
+        for folder in around:
+            chosen += _rest_of(choice, folder, path)
+    return chosen
+
+
+def _rest_of(choice, folder, out) -> list:
+    """What the folder holds besides `out` (inside it), as the paths of what is left at each level down to it."""
+    rest, at = [], folder
+    while at != out:
+        item = choice.items.get(at)
+        if item is None or not item.children:
+            return rest
+        step = next((child for child in item.children if within(out, child)), None)
+        rest += [child for child in item.children if child != step]
+        if step is None:
+            return rest
+        at = step
+    return rest
 
 
 def _kept_leaves(kept):
@@ -646,7 +704,9 @@ else:
             if self.choice is None or self.applying:
                 return
             steps = self.choice.steps()
+            self.after = chosen_after(self.choice, read_list(CHOSEN_LIST))
             if not steps:
+                write_list(CHOSEN_LIST, self.after)
                 self.close()
                 return
             self.applying = True
@@ -672,6 +732,9 @@ else:
 
         def _applied(self, notices, failure):
             self.applying = False
+            if failure is None:
+                # All of it sent: it is this computer's choice now, which the hourly selection keeps
+                write_list(CHOSEN_LIST, self.after)
             if failure is None and not notices:
                 self.close()
                 return

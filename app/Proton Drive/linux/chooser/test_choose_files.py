@@ -47,6 +47,42 @@ def sent(c):
     return [f"{s.action} {s.path}" for s in c.steps()]
 
 
+class SelectionTest(unittest.TestCase):
+    """What Apply records as this computer's selection (chosen_after)."""
+
+    def opened(self):
+        c = drive()
+        assert c.ask("Work")
+        c.listed("Work", [folder("Secret", "hidden"), folder("Notes", "here"), file("plan.txt", "here")])
+        return c
+
+    def test_a_ticked_folder_joins_the_selection(self):
+        c = self.opened()
+        c.toggle("Archive")
+        self.assertEqual(cf.chosen_after(c, ["Music"]), ["Music", "Archive"])
+
+    def test_an_unticked_folder_leaves_it_with_what_was_chosen_in_it(self):
+        c = self.opened()
+        c.toggle("Work")  # partly: ticked whole
+        c.toggle("Work")  # then unticked
+        self.assertEqual(cf.chosen_after(c, ["Music", "Work/Notes", "Work/plan.txt"]), ["Music"])
+
+    def test_unticking_inside_a_chosen_folder_keeps_the_rest_of_it(self):
+        c = self.opened()
+        c.toggle("Work/Notes")
+        self.assertEqual(sorted(cf.chosen_after(c, ["Music", "Work"])), ["Music", "Work/Secret", "Work/plan.txt"])
+
+    def test_ticking_inside_a_chosen_folder_changes_nothing(self):
+        c = self.opened()
+        c.toggle("Work/Secret")
+        self.assertEqual(cf.chosen_after(c, ["Work"]), ["Work"])
+
+    def test_a_folder_never_opened_keeps_what_was_chosen_in_it(self):
+        c = drive()
+        c.toggle("Music")
+        self.assertEqual(cf.chosen_after(c, ["Archive/old", "Music"]), ["Archive/old"])
+
+
 class PlanTest(unittest.TestCase):
     def test_the_boxes_show_each_items_state_and_nothing_is_sent_unchanged(self):
         c = drive()

@@ -189,15 +189,16 @@ rules and checks). `package/proton_drive/PKGBUILD` builds it from that folder
 (`step/hc_proton_drive.py`), again whenever the code or the recipe changes. It
 installs the sync daemon (`proton_drive`), its tray icon and the Choose files
 window (no Dolphin right-click menu); `~/cloud/Proton Drive` is a plain folder synced both
-ways. A machine has of it what it includes, nothing else: `proton_drive_include`
-in `config/base.toml` (every machine), plus the one in its `config/host/<host>.toml`.
-Each path comes with everything in it; the folders above it are shown, the rest
-of them hidden. In the game library (`proton_drive_listed`), each platform folder
-lists its games and a game is kept only when Digital Play Interface keeps it on
-that machine (`~/app/Digital Play Interface/proton-drive-kept`). Every hour
-(`x86-64-setup-proton-drive-apply.timer`) the client's selective sync is made to
-say exactly that: a folder created on another machine, or a choice made with
-Choose files, is undone; to change what a machine has, change its list here.
+ways. A machine has of it what it includes, nothing else: its selection,
+`~/app/Proton Drive/selection` (one Proton Drive path a line, each with
+everything in it). A new machine's selection is made from its configuration:
+`proton_drive_include` in `config/base.toml` (every machine) plus the one in its
+`config/host/<host>.toml`. From then on the configuration is no longer read: Choose
+files and Digital Play Interface (the games it keeps) add and remove what they
+choose in it. In the game library (`proton_drive_listed`), each platform folder
+lists its games, and a game is downloaded only when it is in the selection. Every
+hour (`x86-64-setup-proton-drive-apply.timer`) the client is made to hold exactly
+the selection: a folder created on another machine is left out.
 `proton_drive status` says what it is doing.
 
 ## Add a sandboxed app

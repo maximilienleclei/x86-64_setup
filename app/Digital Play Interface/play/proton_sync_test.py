@@ -40,7 +40,7 @@ def drive(tmp_path, monkeypatch):
     monkeypatch.setattr(proton_drive, "STATE_DB", db_path)
     monkeypatch.setattr(proton_drive, "_index", lambda: sqlite3.connect(db_path))
     monkeypatch.setattr(proton_sync, "POLL_S", 0.01)
-    monkeypatch.setattr(paths, "PROTON_DRIVE_KEPT", tmp_path / "app/Digital Play Interface/proton-drive-kept")
+    monkeypatch.setattr(paths, "PROTON_DRIVE_CHOSEN", tmp_path / "app/Proton Drive/selection")
     state = {"asked": 0, "refuse": False, "commands": [], "hidden": {f"{NDS}/Rom.nds", f"{WINDOWS}/Game"}}
 
     def protondrive(*args, timeout=60):
@@ -117,6 +117,16 @@ def test_download_brings_the_game_back_keeps_it_and_waits_for_every_file(drive):
     assert drive["commands"][:2] == [("unhide", f"/my-files/{WINDOWS}/Game"), ("pin", f"/my-files/{WINDOWS}/Game")]
     assert (game / "sub/b").stat().st_size == 4
     assert 0 in seen
+
+
+def test_what_choose_files_chose_stays_when_a_game_is_kept_or_released(drive):
+    paths.PROTON_DRIVE_CHOSEN.parent.mkdir(parents=True, exist_ok=True)
+    paths.PROTON_DRIVE_CHOSEN.write_text("exist\n")
+    game = drive["content"] / "19851120 Windows/Game"
+    proton_sync.download(game, lambda *a: None, threading.Event())
+    assert proton_drive.kept_list() == ["exist", f"{WINDOWS}/Game"]
+    proton_sync.unsync(game, lambda *a: None, threading.Event())
+    assert proton_drive.kept_list() == ["exist"]
 
 
 def test_a_kept_game_is_in_the_machines_list_and_a_released_one_is_not(drive):
