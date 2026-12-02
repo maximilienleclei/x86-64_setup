@@ -1,5 +1,8 @@
+import base64
+import hashlib
 import importlib
 import importlib.util
+import re
 import socket
 import struct
 import threading
@@ -106,9 +109,15 @@ class ForwardedPortTests(unittest.TestCase):
     def test_qbittorrent_gets_the_port_unless_nicotine_has_it(self) -> None:
         text, mode, password, secret_mode = self._qbittorrent(nicotine=False)
         self.assertIn("Session\\Port=4000\n", text)
-        self.assertIn("WebUI\\Address=127.0.0.1\n", text)
-        self.assertIn("WebUI\\LocalHostAuth=true\n", text)
-        self.assertNotIn("WebUI\\Enabled=false", text)
+        webui = text.split("[WebUI]\n", 1)[1].split("\n[", 1)[0]
+        for line in ("Address=127.0.0.1", "LocalHostAuth=true", "Enabled=true", "Username=admin"):
+            self.assertIn(line + "\n", webui)
+        salt, digest = re.search(r"Password_PBKDF2=\"@ByteArray\((.+):(.+)\)\"", webui).groups()
+        self.assertEqual(  # The password the service logs in with is the one qBittorrent checks
+            hashlib.pbkdf2_hmac("sha512", password.encode(), base64.b64decode(salt), 100000, 64),
+            base64.b64decode(digest),
+        )
+        self.assertNotIn("WebUI\\", text)  # qBittorrent < 5.3's keys, which it would migrate
         self.assertNotIn(password, text)
         self.assertEqual((mode, secret_mode), (0o600, 0o600))
         self.assertIn(f"Session\\Port={ports.DEFAULT_PORT}\n", self._qbittorrent(nicotine=True)[0])

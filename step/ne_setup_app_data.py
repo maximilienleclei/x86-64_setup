@@ -417,10 +417,12 @@ General\\NoSplashScreen=true
 General\\StartMinimized=true
 General\\SystrayEnabled=true
 Search\\SearchEnabled=true
-WebUI\\Enabled=false
 
 [Toolbar]
 textPosition=0
+
+[WebUI]
+Enabled=false
 
 [RSS]
 AutoDownloader\\DownloadRepacks=true

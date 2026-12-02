@@ -217,7 +217,8 @@ class AppSetupWrapperTests(unittest.TestCase):
             self.assertNotIn(setting, source)
         self.assertIn("General\\\\SystrayEnabled=true", source)
         self.assertIn("General\\\\StartMinimized=true", source)
-        self.assertIn("WebUI\\\\Enabled=false", source)
+        self.assertIn("[WebUI]\nEnabled=false", source)
+        self.assertNotIn("WebUI\\\\Enabled", source)  # qBittorrent < 5.3's key
         self.assertNotIn("_setup_qbittorrent_service", source)
         self.assertEqual(
             registered_wrappers()["x86-64-setup-qbittorrent"], "app/qBittorrent.sh"

@@ -135,6 +135,19 @@ def set_key(text: str, section: str, key: str, value: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def drop_key(text: str, section: str, key: str) -> str:
+    """``text`` (ini) without ``key`` in ``section``; everything else kept."""
+    out, inside = [], False
+    for old in text.splitlines():
+        header = re.match(r"^\[(.*)\]\s*$", old)
+        if header:
+            inside = header[1] == section
+        elif inside and re.match(re.escape(key) + r"\s*=", old):
+            continue
+        out.append(old)
+    return "\n".join(out) + "\n"
+
+
 def write(path: Path, text: str) -> None:
     temporary = path.with_name(path.name + ".new")
     temporary.write_text(text)
@@ -193,7 +206,10 @@ def prepare_qbittorrent(conf: Path) -> None:
         "LocalHostAuth": "true", "UseUPnP": "false", "Username": "admin",
         "Password_PBKDF2": password_hash(password, secrets.token_bytes(16)),
     }.items():
-        text = set_key(text, "Preferences", f"WebUI\\{key}", value)
+        # qBittorrent 5.3 reads [WebUI]; a [Preferences] WebUI\ key is an older
+        # one, which its settings migration would copy over the new ones.
+        text = drop_key(text, "Preferences", f"WebUI\\{key}")
+        text = set_key(text, "WebUI", key, value)
     write(conf, text)
     conf.chmod(0o600)
     PASSWORD_FILE.unlink(missing_ok=True)

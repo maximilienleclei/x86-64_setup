@@ -338,6 +338,12 @@ running app.
   password in `/run/user/1000/x86-64-setup-qbittorrent`. Read the password
   from that file; never print it. If qBittorrent is not running, start it
   first: the file belongs to its current run.
+- The web interface's settings are in the `[WebUI]` section of
+  `qBittorrent.conf` since qBittorrent 5.3; `WebUI\...` keys under
+  `[Preferences]` are the older ones, which it no longer reads. A login
+  refused with the right file means the two disagree: the log
+  (`~/app/qBittorrent/.local/share/qBittorrent/logs/qbittorrent.log`) says
+  `invalid credentials` or that the IP is banned.
 - Every request needs a `Referer: http://127.0.0.1:8085` header and the login
   cookie. qBittorrent 5 answers a good login with an empty `204`, not the
   `Ok.` that older versions sent; a bad one is `401`/`Fails.`. Repeated bad
