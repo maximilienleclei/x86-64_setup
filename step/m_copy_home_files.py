@@ -1,7 +1,8 @@
 import logging
+import os
 import shlex
 from pathlib import Path
-from util.shell import PROJECT_ROOT, run_cmd, chroot, user_home, HostName
+from util.shell import PROJECT_ROOT, build_path, run_cmd, chroot, user_home, HostName
 from util.dot_desktop import install_hidden_menu, remove_uninstalled_desktop_files
 
 import step.ma_rename_app_homes as app_homes
@@ -122,6 +123,9 @@ def _own_home_files(username: str, sources: list[Path]) -> None:
         for source in sources
         for path in source.rglob("*")
     })
+    # Those still there: the menu entries of apps this machine doesn't have are removed before
+    # (the Deck's FortiClient entry, 2026-12-02)
+    targets = [target for target in targets if os.path.lexists(build_path(target))]
     if targets:
         chroot(f"chown -h {username}:{username} " + " ".join(shlex.quote(target) for target in targets))
 

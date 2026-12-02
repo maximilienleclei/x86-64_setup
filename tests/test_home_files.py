@@ -16,7 +16,9 @@ class HomeFileTests(unittest.TestCase):
 
         from util.shell import PROJECT_ROOT
 
-        with patch.object(home_files, "chroot") as chroot:
+        with patch.object(home_files, "chroot") as chroot, patch.object(
+            home_files.os.path, "lexists", side_effect=lambda path: not str(path).endswith("forticlient.desktop")
+        ):
             home_files._own_home_files(
                 "max", [PROJECT_ROOT / "home_file/all", PROJECT_ROOT / "home_file/desktop"]
             )
@@ -26,6 +28,8 @@ class HomeFileTests(unittest.TestCase):
         self.assertIn("/home/max/app/Claude Code/.claude", words)
         self.assertIn("/home/max/app/Codex CLI/config.toml", words)
         self.assertNotIn("-R", words)  # Only these entries: not what else the persisted directories hold
+        # An entry removed since (an app this machine doesn't have) isn't asked for
+        self.assertFalse([w for w in words if w.endswith("forticlient.desktop")])
 
     def test_a_fresh_install_gives_the_user_its_persisted_files_too(self) -> None:
         from unittest.mock import patch
