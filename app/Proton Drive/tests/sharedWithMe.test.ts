@@ -461,6 +461,40 @@ describe('shared with me: download', () => {
         }
     });
 
+    test("a size that isn't a finite, non-negative number is refused, and the reserve still holds for the next download (#494)", async () => {
+        for (const activeRevision of [
+            { claimedSize: Number.NaN },
+            { storageSize: Number.NaN },
+            { claimedSize: Number.POSITIVE_INFINITY },
+            { storageSize: Number.NEGATIVE_INFINITY },
+            { claimedSize: -1 },
+            { storageSize: -5 },
+        ]) {
+            const dir = tmp();
+            const { service, fetched, logs } = make({
+                downloads: dir,
+                free: LOCAL_RESERVE_BYTES + 100,
+                nodes: [file('bad', 'bad.bin', { activeRevision }), file('big', 'big.bin', { activeRevision: { claimedSize: 101, storageSize: 101 } })],
+            });
+            const err = await service.download('bad').catch((e) => e);
+            expect(err).toBeInstanceOf(ShareError);
+            expect([activeRevision, err.message]).toEqual([activeRevision, "Proton Drive didn't give a valid size for this file"]);
+            expect(fetched).toEqual([]);
+            expect(await readdir(dir)).toEqual([]);
+            expect(logs).toEqual([]);
+            const next = await service.download('big').catch((e) => e);
+            expect(next.message).toBe("There isn't enough free space on this computer to download this file");
+        }
+    });
+
+    test("free space that isn't a finite number counts as too little", async () => {
+        const dir = tmp();
+        const { service, fetched } = make({ downloads: dir, free: Number.NaN, nodes: [file('n1', 'a.bin', { activeRevision: { claimedSize: 1 } })] });
+        const err = await service.download('n1').catch((e) => e);
+        expect(err.message).toBe("There isn't enough free space on this computer to download this file");
+        expect(fetched).toEqual([]);
+    });
+
     test('downloads at once count against the reserve together, and a download gives its bytes back when it ends', async () => {
         const dir = tmp();
         let release!: () => void;
