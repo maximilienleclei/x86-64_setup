@@ -256,6 +256,6 @@ hand over a change that depends on those.
   device. A daily user timer (`jellyfin_update.sh`) pulls the image and
   restarts Jellyfin when it changed. Jellyfin's users (its own settings, not
   this repository): `max`, which the devices log in with, is not an
-  administrator and is locked after 5 failed logins; `admin` is the
+  administrator and is locked after 3 failed logins; `admin` is the
   administrator, refused from the internet (Jellyfin's *remote access* off), its
   password in `secrets/jellyfin_admin_password`.
