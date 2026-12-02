@@ -37,7 +37,7 @@ class ArchIsoSetupTests(unittest.TestCase):
             "partprobe",
             "mkfs.ext4 -F -L X86_64_SETUP",
             "git -c safe.directory='*' clone",
-            "checkout --quiet -B main FETCH_HEAD",
+            'checkout --quiet -B main "$commit"',
             "chown -R",
         ):
             self.assertIn(expected, flash_script)
@@ -45,11 +45,16 @@ class ArchIsoSetupTests(unittest.TestCase):
         self.assertIn("X86_64_SETUP", readme)
         self.assertIn("writable copy", readme)
 
-    def test_flash_saves_the_old_usb_before_writing_the_new_one(self) -> None:
-        flash_script = (Path(__file__).parents[1] / "arch_iso_setup/flash_iso.sh").read_text()
-        backup = flash_script.index('dd if="$usb_device" of="$backup_path.partial"')
-        write = flash_script.index('dd if="$iso_path" of="$usb_device"')
-        self.assertLess(backup, write)
+    def test_the_previous_usb_can_be_flashed_again(self) -> None:
+        iso_setup = Path(__file__).parents[1] / "arch_iso_setup"
+        flash_script = (iso_setup / "flash_iso.sh").read_text()
+        build_script = (iso_setup / "build_iso.sh").read_text()
+        # No slow image of the old USB: the previous ISO and its commit give it back
+        self.assertNotIn('dd if="$usb_device"', flash_script)
+        self.assertIn("--commit)", flash_script)
+        self.assertIn('>> "$iso_path.flashed"', flash_script)
+        self.assertIn("tail -n +3", build_script)  # The two newest ISOs stay
+        self.assertIn("%y%m%d-%H%M", build_script)
 
     def test_isos_never_go_beside_the_synced_checkout(self) -> None:
         iso_setup = Path(__file__).parents[1] / "arch_iso_setup"

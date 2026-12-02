@@ -81,7 +81,8 @@ if [[ -z "$base_iso" ]]; then
     exit 1
 fi
 
-date_tag="$(date +%y%m%d)"
+# To the minute: a second build the same day doesn't replace the first
+date_tag="$(date +%y%m%d-%H%M)"
 iso_name="archlinux-mt7927-setup-${date_tag}.iso"
 final_iso="$output_dir/$iso_name"
 
@@ -98,6 +99,14 @@ fi
     cd "$output_dir"
     sha256sum "$iso_name" > "$iso_name.sha256"
 )
+
+# The two newest ISOs stay, with their files: the previous one, flashed with
+# the commit its .flashed file notes, gives the previous USB back
+find "$output_dir" -maxdepth 1 -type f -name 'archlinux-mt7927-setup-*.iso' -printf '%T@ %p\n' |
+    sort -nr | tail -n +3 | sed 's/^[^ ]* //' |
+    while IFS= read -r old_iso; do
+        rm -f -- "$old_iso" "$old_iso.sha256" "$old_iso.flashed" "${old_iso%.iso}.pkgs.txt"
+    done
 
 echo "Built: $final_iso"
 echo "Checksum: $final_iso.sha256"

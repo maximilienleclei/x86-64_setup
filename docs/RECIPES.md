@@ -97,8 +97,8 @@ so the repository must receive the same change.
 
 One password is both the login password and the disk (LUKS) password of every
 machine. Nothing of it is in git (the repository is public): it lives in the
-git-ignored `secrets/` of the checkout, synced by Proton Drive and copied onto the
-live USB by `flash_iso.sh`:
+git-ignored `secrets/` of the checkout, synced by Proton Drive (never on the live
+USB):
 
 | File | What it is |
 | --- | --- |

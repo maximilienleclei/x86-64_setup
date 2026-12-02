@@ -18,12 +18,15 @@ expected_model="Cruzer"
 expected_serial="SanDisk_Cruzer_4C530001260517123301-0:0"
 
 usage() {
-    echo "Usage: $0 [--yes] [ISO_PATH]" >&2
+    echo "Usage: $0 [--yes] [--commit REV] [ISO_PATH]" >&2
+    echo "  --commit REV  the repository's commit to put on the USB (default:" >&2
+    echo "                origin/main); with an older ISO, brings a previous USB back" >&2
     echo "       $0 --help" >&2
 }
 
 iso_path=""
 assume_yes=false
+wanted_commit="origin/main"
 while (($#)); do
     case "$1" in
         --help|-h)
@@ -32,6 +35,15 @@ while (($#)); do
             ;;
         --yes)
             assume_yes=true
+            ;;
+        --commit)
+            if (($# < 2)); then
+                echo "--commit needs a revision" >&2
+                usage
+                exit 2
+            fi
+            wanted_commit="$2"
+            shift
             ;;
         --)
             shift
@@ -64,8 +76,8 @@ while (($#)); do
 done
 
 for command_name in \
-    awk blockdev chown dd df find git id lsblk mkdir mkfs.ext4 mount mountpoint \
-    mv partprobe rmdir sed sha256sum sort sfdisk stat sync tail umount \
+    awk blockdev chown date dd find git id lsblk mkfs.ext4 mount mountpoint \
+    partprobe rmdir sed sha256sum sort sfdisk stat sync umount \
     udevadm mktemp; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "Required command not found: $command_name" >&2
@@ -149,19 +161,19 @@ if ! run_as_owner git -C "$repo_root" fetch --quiet origin; then
     exit 1
 fi
 repo_git=(git -c safe.directory='*' -C "$repo_root")
-commit="$("${repo_git[@]}" rev-parse origin/main)"
-origin_url="$("${repo_git[@]}" remote get-url origin)"
-
-backup_dir="$output_dir"
-mkdir -p "$backup_dir"
-backup_available="$(df --output=avail -B1 "$backup_dir" | tail -n 1)"
-if (( backup_available < device_size + 1024 * 1024 * 1024 )); then
-    echo "Not enough room in $backup_dir to back up the USB first" >&2
+if ! commit="$("${repo_git[@]}" rev-parse --verify --quiet "$wanted_commit^{commit}")"; then
+    echo "Not a commit of the repository: $wanted_commit" >&2
     exit 1
 fi
+# Only what origin/main holds: the USB's clone gets nothing else
+if ! "${repo_git[@]}" merge-base --is-ancestor "$commit" origin/main; then
+    echo "$wanted_commit is not part of origin/main" >&2
+    exit 1
+fi
+origin_url="$("${repo_git[@]}" remote get-url origin)"
 
 echo "ISO:    $iso_path"
-echo "Repo:   origin/main $("${repo_git[@]}" log -1 --format='%h %s' "$commit")"
+echo "Repo:   $("${repo_git[@]}" log -1 --format='%h %s' "$commit")"
 echo "Target: $usb_device ($device_model, $device_serial)"
 echo "This will overwrite the entire USB device."
 if ! "$assume_yes"; then
@@ -172,18 +184,11 @@ if ! "$assume_yes"; then
     fi
 fi
 
-# The USB being replaced is the only rescue medium: keep an image of it until
-# the new one has booted. Write it back with
-#   sudo dd if=<backup> of=<the USB's /dev/disk/by-id path> bs=4M conv=fsync
-backup_path="$backup_dir/usb-backup-$(date +%Y%m%d-%H%M%S).img"
-echo "Saving the current USB to $backup_path"
-dd if="$usb_device" of="$backup_path.partial" bs=4M status=progress conv=fsync
-mv "$backup_path.partial" "$backup_path"
-# The two newest backups stay: the newest may be of a USB that never booted.
-find "$backup_dir" -maxdepth 1 -type f -name 'usb-backup-*.img' -printf '%T@ %p\n' |
-    sort -nr | tail -n +3 | sed 's/^[^ ]* //' |
-    while IFS= read -r old_backup; do rm -f -- "$old_backup"; done
-
+# No image of the USB being replaced is kept: all of it is the ISO and a clone
+# of a commit, both kept. The ISO's .flashed file notes the commits it was
+# flashed with; the previous ISO (build_iso.sh keeps two) and its commit give
+# the previous USB back:
+#   sudo bash arch_iso_setup/flash_iso.sh --commit <commit> <previous ISO>
 dd if="$iso_path" of="$usb_device" bs=4M status=progress conv=fsync
 sync
 
@@ -227,7 +232,7 @@ usb_repo="$data_mount/x86-64_setup"
 # A lost USB gives away nothing.
 git -c safe.directory='*' clone --quiet --no-hardlinks "$repo_root" "$usb_repo"
 git -C "$usb_repo" fetch --quiet "$repo_root" refs/remotes/origin/main
-git -C "$usb_repo" checkout --quiet -B main FETCH_HEAD
+git -C "$usb_repo" checkout --quiet -B main "$commit"
 git -C "$usb_repo" remote set-url origin "$origin_url"
 git -C "$usb_repo" update-ref refs/remotes/origin/main "$commit"
 git -C "$usb_repo" branch --quiet --set-upstream-to=origin/main main
@@ -241,9 +246,11 @@ if [[ -n "${SUDO_USER:-}" ]] && id -u "$SUDO_USER" >/dev/null 2>&1; then
     data_owner_gid="$(id -g "$SUDO_USER")"
 fi
 chown -R "$data_owner_uid:$data_owner_gid" "$usb_repo"
-chown "$data_owner_uid:$data_owner_gid" "$backup_path"
 chown "$data_owner_uid:$data_owner_gid" "$data_mount"
 sync
 
+echo "$(date '+%Y-%m-%d %H:%M') $commit" >> "$iso_path.flashed"
+chown "$data_owner_uid:$data_owner_gid" "$iso_path.flashed"
+
 echo "USB flash completed: $usb_device (repository at ${commit:0:7})"
-echo "Previous USB saved as $backup_path"
+echo "Noted in $iso_path.flashed"
