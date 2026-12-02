@@ -27,6 +27,10 @@ export interface SyncedItemRecord {
     // or before a download was placed): a file whose ctime is older was not written since (see notWrittenSince). Null
     // when not known, which counts as written. Unlike updatedAt, which says when the record was written (#109)
     contentReadAt?: number | null;
+    // The local item the record was last seen with (see localIdentityOf): how a move of it within the sync folder is
+    // told from a delete and a new item. Null when not known yet (a sync pass fills it in) or when the file system keeps
+    // no birth time. Left out of an upsert, the one already recorded at the path is kept
+    localIdentity?: string | null;
 }
 
 // What the virtual drive showed of an online-only file when it turned it into a local one (POST /vfs/truncate): the
@@ -201,6 +205,12 @@ export class SyncStateDatabase {
         if (!columns.some((c) => c.name === 'contentReadAt')) {
             this.db.run('ALTER TABLE synced_items ADD COLUMN contentReadAt REAL');
         }
+        // Records from before local moves were followed have no identity: the next pass gives each the one of the item it
+        // finds at its path. Until then a move of it is taken for a delete and a new item, as it was
+        if (!columns.some((c) => c.name === 'localIdentity')) {
+            this.db.run('ALTER TABLE synced_items ADD COLUMN localIdentity TEXT');
+        }
+        this.db.run('CREATE INDEX IF NOT EXISTS idx_synced_items_local_identity ON synced_items(localIdentity) WHERE localIdentity IS NOT NULL');
 
         this.db.run(`
             CREATE TABLE IF NOT EXISTS conflicts (
@@ -429,11 +439,13 @@ export class SyncStateDatabase {
                 INSERT OR REPLACE INTO synced_items (
                     localRelPath, nodeUid, parentNodeUid, type,
                     localSha1, remoteSha1, localMtimeMs, remoteMtimeMs,
-                    size, syncStatus, lastError, updatedAt, contentReadAt
+                    size, syncStatus, lastError, updatedAt, contentReadAt, localIdentity
                 ) VALUES (
                     $localRelPath, $nodeUid, $parentNodeUid, $type,
                     $localSha1, $remoteSha1, $localMtimeMs, $remoteMtimeMs,
-                    $size, $syncStatus, $lastError, $updatedAt, $contentReadAt
+                    $size, $syncStatus, $lastError, $updatedAt, $contentReadAt,
+                    CASE WHEN $keepIdentity THEN (SELECT localIdentity FROM synced_items WHERE localRelPath = $localRelPath)
+                         ELSE $localIdentity END
                 )
             `)
             .run({
@@ -450,6 +462,8 @@ export class SyncStateDatabase {
                 $lastError: item.lastError,
                 $updatedAt: updatedAt,
                 $contentReadAt: item.contentReadAt ?? null,
+                $keepIdentity: item.localIdentity === undefined ? 1 : 0,
+                $localIdentity: item.localIdentity ?? null,
             });
         this.onChange?.(item.localRelPath, false);
     }
@@ -519,6 +533,20 @@ export class SyncStateDatabase {
                  AND instr(substr(localRelPath, length($lo) + 1), '/') = 0 ORDER BY localRelPath ASC`,
             )
             .all({ $lo, $hi }) as SyncedItemRecord[];
+    }
+
+    // The paths of the records of a folder itself, as getChildItems has them, without the rest of each record
+    getChildPaths(folderRelPath: string): string[] {
+        const rows =
+            folderRelPath === ''
+                ? this.db.query("SELECT localRelPath FROM synced_items WHERE instr(localRelPath, '/') = 0").all()
+                : this.db
+                      .query(
+                          `SELECT localRelPath FROM synced_items WHERE localRelPath >= $lo AND localRelPath < $hi
+                           AND instr(substr(localRelPath, length($lo) + 1), '/') = 0`,
+                      )
+                      .all((({ $lo, $hi }) => ({ $lo, $hi }))(selfOrDescendant(folderRelPath)));
+        return (rows as Array<{ localRelPath: string }>).map((row) => row.localRelPath);
     }
 
     // The record at a path and every record under it.
@@ -843,6 +871,36 @@ export class SyncStateDatabase {
                 $localRelPath: localRelPath,
             }) !== null
         );
+    }
+
+    // Notes which local item a record's path holds now (see SyncedItemRecord.localIdentity)
+    setItemIdentity(localRelPath: string, localIdentity: string | null): void {
+        this.db
+            .query('UPDATE synced_items SET localIdentity = $localIdentity WHERE localRelPath = $localRelPath')
+            .run({ $localIdentity: localIdentity, $localRelPath: localRelPath });
+    }
+
+    // The path of every folder recorded
+    getFolderPaths(): string[] {
+        return (this.db.query("SELECT localRelPath FROM synced_items WHERE type = 'folder' ORDER BY localRelPath ASC").all() as Array<{
+            localRelPath: string;
+        }>).map((row) => row.localRelPath);
+    }
+
+    // Whether a record at a path or under it knows its local item
+    hasIdentityUnder(localRelPath: string): boolean {
+        return (
+            this.db
+                .query(`SELECT 1 FROM synced_items WHERE (${selfOrDescendantWhere('localRelPath')}) AND localIdentity IS NOT NULL LIMIT 1`)
+                .get(selfOrDescendant(localRelPath)) !== null
+        );
+    }
+
+    // The records last seen with this local item, by path
+    getItemsByIdentity(localIdentity: string): SyncedItemRecord[] {
+        return this.db
+            .query('SELECT * FROM synced_items WHERE localIdentity = $localIdentity ORDER BY localRelPath ASC')
+            .all({ $localIdentity: localIdentity }) as SyncedItemRecord[];
     }
 
     // Marks a record as current as of `at` (when its file was last read whole), without changing what it says

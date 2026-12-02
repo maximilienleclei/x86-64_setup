@@ -41,3 +41,10 @@ function renameIfFree(from: PathLike, to: PathLike): boolean {
     renameSync(from, to);
     return true;
 }
+
+// Which local item a file or folder is, across a rename within its file system: its inode and its birth time, both of
+// which a rename keeps and a new item never has both of. Null where the file system keeps no birth time: an inode alone
+// is reused by the next item made, so there is nothing to go by.
+export function localIdentityOf(st: { ino: number; birthtimeMs: number }): string | null {
+    return st.birthtimeMs > 0 && st.ino > 0 ? `${st.ino}:${st.birthtimeMs}` : null;
+}

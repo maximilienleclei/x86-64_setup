@@ -298,6 +298,43 @@ describe('SyncStateDatabase content read time (#109)', () => {
     });
 });
 
+// The local item a record was last seen with, by which a move of it in the sync folder is told from a delete
+describe('SyncStateDatabase local identity', () => {
+    test('records from before it was kept have none; an upsert without one keeps the one at its path; a move keeps it', async () => {
+        const tempDir = await mkdtemp(path.join(tmpdir(), 'proton-drive-statedb-test-'));
+        try {
+            const dbPath = path.join(tempDir, 'state.sqlite');
+            const old = new Database(dbPath);
+            old.run(`CREATE TABLE synced_items (
+                localRelPath TEXT PRIMARY KEY, nodeUid TEXT NOT NULL, parentNodeUid TEXT, type TEXT NOT NULL,
+                localSha1 TEXT, remoteSha1 TEXT, localMtimeMs INTEGER NOT NULL DEFAULT 0, remoteMtimeMs INTEGER NOT NULL DEFAULT 0,
+                size INTEGER NOT NULL DEFAULT 0, syncStatus TEXT NOT NULL DEFAULT 'synced', lastError TEXT, updatedAt INTEGER NOT NULL,
+                contentReadAt REAL)`);
+            old.run("INSERT INTO synced_items (localRelPath, nodeUid, type, updatedAt) VALUES ('A', 'n0', 'folder', 1)");
+            old.run("INSERT INTO synced_items (localRelPath, nodeUid, type, updatedAt) VALUES ('A/a.txt', 'n1', 'file', 1234)");
+            old.close();
+            const stateDb = new SyncStateDatabase(dbPath);
+            expect(stateDb.getItemByPath('A/a.txt')).toMatchObject({ nodeUid: 'n1', updatedAt: 1234, localIdentity: null });
+
+            stateDb.setItemIdentity('A/a.txt', '42:1700000000000.123');
+            stateDb.upsertItem({ ...stateDb.getItemByPath('A/a.txt')!, localIdentity: undefined, size: 9 });
+            expect(stateDb.getItemByPath('A/a.txt')).toMatchObject({ size: 9, localIdentity: '42:1700000000000.123' });
+            expect(stateDb.getItemsByIdentity('42:1700000000000.123').map((r) => r.localRelPath)).toEqual(['A/a.txt']);
+
+            stateDb.renameItemPath('A', 'B');
+            expect(stateDb.getItemsByIdentity('42:1700000000000.123').map((r) => r.localRelPath)).toEqual(['B/a.txt']);
+            expect(stateDb.getFolderPaths()).toEqual(['B']);
+
+            stateDb.upsertItem({ ...stateDb.getItemByPath('B/a.txt')!, localIdentity: null });
+            expect(stateDb.getItemByPath('B/a.txt')?.localIdentity).toBeNull(); // said to be unknown: unknown
+            expect(stateDb.getItemsByIdentity('42:1700000000000.123')).toEqual([]);
+            stateDb.close();
+        } finally {
+            await rm(tempDir, { recursive: true, force: true });
+        }
+    });
+});
+
 // #300: files the drive's disk guard cut short, held from uploading until the user decides
 describe('SyncStateDatabase cut-short files (#300)', () => {
     const held = (relPath: string, nodeUid: string | null = `uid-${relPath}`, detectedAt = 1000) => ({
