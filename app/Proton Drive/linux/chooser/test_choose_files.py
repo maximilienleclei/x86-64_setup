@@ -366,6 +366,17 @@ class WindowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def setUp(self):
+        # Apply writes the machine's selection: never the real one (a run on a machine, as its user, once
+        # replaced its list with this file's, and the machine then hid everything else)
+        self.chosen = tempfile.TemporaryDirectory()
+        self.real_list = cf.CHOSEN_LIST
+        cf.CHOSEN_LIST = os.path.join(self.chosen.name, "selection")
+
+    def tearDown(self):
+        cf.CHOSEN_LIST = self.real_list
+        self.chosen.cleanup()
+
     def wait(self, condition, timeout=5.0):
         end = time.monotonic() + timeout
         while time.monotonic() < end:
