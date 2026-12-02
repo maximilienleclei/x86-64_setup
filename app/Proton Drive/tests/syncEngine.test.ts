@@ -18681,6 +18681,38 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(stateDb.getMeta('fastStarts')).toBe('1');
         });
 
+        test('a folder that failed loses its failed mark once it syncs, though nothing in it changed', async () => {
+            const d = await syncedThenStopped();
+            await d.engine.start();
+            d.failListing.add(d.uid('Docs'));
+            await d.engine.reconcileNow();
+            expect(stateDb.getItemByPath('Docs')?.syncStatus).toBe('error');
+            expect(stateDb.getSummaryStats().errorItems).toBe(1);
+
+            d.failListing.delete(d.uid('Docs'));
+            setSystemTime(Date.now() + 10 * 60_000); // Past its wait before the next try
+            try {
+                await d.engine.reconcileNow();
+            } finally {
+                setSystemTime();
+            }
+
+            expect(stateDb.getItemByPath('Docs')?.syncStatus).toBe('synced');
+            expect(stateDb.getSummaryStats().errorItems).toBe(0);
+        });
+
+        test('a failed mark left from before the stop walks everything at start, and goes once the item syncs', async () => {
+            const d = await syncedThenStopped();
+            expect(d.recorded).toBe(true);
+            stateDb.setItemStatus('Docs', 'error', 'Request timed out');
+
+            await d.engine.start();
+
+            expect(d.listed.length).toBeGreaterThan(0); // Not caught up from the events: they would never visit it
+            expect(stateDb.getItemByPath('Docs')?.syncStatus).toBe('synced');
+            expect(stateDb.getSummaryStats().errorItems).toBe(0);
+        });
+
         test('a pass that failed on an item does not start the count again', async () => {
             const d = await syncedThenStopped();
             stateDb.setMeta('fastStarts', '5');

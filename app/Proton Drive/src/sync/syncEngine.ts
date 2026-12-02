@@ -899,7 +899,7 @@ export class ProtonDriveSyncEngine {
     // changes since the stop come from its events, resumed from where they were (each scope's latest event id, kept on
     // disk), and this computer's from a look at the records, one stat each. Only when nothing is in doubt: the account
     // checked online, the plain layout (the virtual one sends drive changes between listings, #235), nothing missing,
-    // held or waiting, and an event id kept for the drive. A file missing or a folder new here sends it to the pass
+    // held, waiting or failed, and an event id kept for the drive. A file missing or a folder new here sends it to the pass
     // (their handling is the pass's), as does anything else it can't tell; edited and new files go as the watcher's do.
     // Events that report changes missed (TreeRefresh, FastForward) start a pass as ever, and the pass on the timer comes
     // as ever. Whether it caught up (false: the caller walks everything).
@@ -915,6 +915,7 @@ export class ProtonDriveSyncEngine {
             readDriveLayout(this.stateDb) !== 'plain' ||
             this.filesGone(true) ||
             this.journal.hasPending() ||
+            this.stateDb.hasFailedItems() || // Failed before the stop: a walk tries them again
             this.stateDb.getMeta(PIN_ROOT_ON_FIRST_SYNC) === '1' ||
             !(await this.eventsManager.hasCursor?.(scope))
         ) {
@@ -9570,6 +9571,11 @@ export class ProtonDriveSyncEngine {
     private forgetFailure(relPath: string): void {
         this.loggedFailures.delete(relPath);
         this.failingItems.delete(relPath);
+        // Its failed mark goes too: a folder that synced unchanged has no record rewritten to clear it, and would show
+        // as failed for ever (and a file's mark would outlive a pass that found nothing to do)
+        if (this.stateDb.getItemByPath(relPath)?.syncStatus === 'error') {
+            this.stateDb.setItemStatus(relPath, 'synced');
+        }
         if (!this.passFailedPaths.delete(relPath) || this.passFailedPaths.size > 0) {
             return;
         }

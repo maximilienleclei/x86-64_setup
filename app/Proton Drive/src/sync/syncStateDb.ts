@@ -964,6 +964,11 @@ export class SyncStateDatabase {
             .all({ $limit: limit }) as ActivityRecord[];
     }
 
+    // Whether any item is marked failed (a pass couldn't sync it): a start then walks everything, which tries it again
+    hasFailedItems(): boolean {
+        return this.db.query("SELECT 1 FROM synced_items WHERE syncStatus = 'error' LIMIT 1").get() !== null;
+    }
+
     getSummaryStats(): {
         totalFiles: number;
         totalFolders: number;
