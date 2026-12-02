@@ -482,6 +482,25 @@ the home directory). Without this, the directory is empty again after every
 reboot. Application state under `~/app/<Name>` is already covered by the
 `~/app` entry.
 
+## Restore files from a snapshot of /persist
+
+Every hour `x86-64-setup-persist-snapshot.timer` takes a read-only snapshot of
+`@persist` (everything in `persisting_dirs`) and keeps 48 hours of them. They
+are at the Btrfs top level, which is mounted nowhere. To get files back:
+
+```bash
+sudo mkdir -p /run/snapshots
+sudo mount -o ro,subvolid=5 /dev/mapper/root /run/snapshots
+ls /run/snapshots/@persist.snapshots/          # one per hour: 2026-12-01_1400, ...
+# /persist/home/max/Downloads/report.pdf of 14:00 is
+#   /run/snapshots/@persist.snapshots/2026-12-01_1400/home/max/Downloads/report.pdf
+sudo cp -a /run/snapshots/@persist.snapshots/2026-12-01_1400/home/max/Downloads/report.pdf ~/Downloads/
+sudo umount /run/snapshots
+```
+
+A file deleted from `/persist` keeps its disk space until the last snapshot
+holding it is deleted, at most 48 hours later.
+
 ## Add a configuration option
 
 1. Add the key to `config/base.toml` (default for all hosts) and/or

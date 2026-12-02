@@ -1,0 +1,7 @@
+[Unit]
+Description=Snapshot the persisted directories (@persist)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/x86-64-setup-persist-snapshot

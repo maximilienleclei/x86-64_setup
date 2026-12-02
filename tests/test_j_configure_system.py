@@ -36,6 +36,21 @@ class SystemConfigurationTests(unittest.TestCase):
         self.assertIn("impermanence_source=@clean.previous", text)
         self.assertIn("subvol=@failed", text)
 
+    def test_persist_is_snapshotted_every_hour(self) -> None:
+        from util.testing import fake_build
+
+        with fake_build() as build:
+            j_configure_system._install_persist_snapshots()
+            command = build.path("/usr/local/bin/x86-64-setup-persist-snapshot")
+            self.assertTrue(command.stat().st_mode & 0o111)
+            timer = build.read("/etc/systemd/system/x86-64-setup-persist-snapshot.timer")
+            service = build.read("/etc/systemd/system/x86-64-setup-persist-snapshot.service")
+            self.assertIn("OnCalendar=hourly", timer)
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-persist-snapshot", service)
+            self.assertIn(
+                "systemctl enable x86-64-setup-persist-snapshot.timer", build.chroot_commands
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

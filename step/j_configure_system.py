@@ -15,6 +15,7 @@ def j_configure_system(hostname: HostName) -> None:
     _set_timezone()
     _configure_persistent_journal()
     _install_failed_boot_command()
+    _install_persist_snapshots()
 
 
 def _set_hostname(hostname: HostName) -> None:
@@ -85,3 +86,18 @@ Conflicts=umount.target
         ),
         flush_dropin,
     )
+
+
+def _install_persist_snapshots() -> None:
+    """Snapshot @persist every hour, kept 48 hours, out of reach of /persist.
+
+    /persist has no other copy (on 2026-12-01 a build's cleanup erased it).
+    """
+    copy_project_file(
+        "config/persist_snapshot/x86-64-setup-persist-snapshot",
+        build_path("/usr/local/bin/x86-64-setup-persist-snapshot"),
+        mode=0o755,
+    )
+    for unit in ("x86-64-setup-persist-snapshot.service", "x86-64-setup-persist-snapshot.timer"):
+        copy_project_file(f"config/persist_snapshot/{unit}", build_path(f"/etc/systemd/system/{unit}"))
+    chroot("systemctl enable x86-64-setup-persist-snapshot.timer")
