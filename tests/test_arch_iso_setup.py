@@ -67,6 +67,11 @@ class ArchIsoSetupTests(unittest.TestCase):
         self.assertNotIn("secrets", code)
         self.assertNotIn("rsync", code)
 
+    def test_kernel_messages_stay_off_the_installer_console(self) -> None:
+        sysctl = Path(__file__).parents[1] / "arch_iso_setup/profile/airootfs/etc/sysctl.d"
+        settings = "".join(path.read_text() for path in sysctl.glob("*.conf"))
+        self.assertIn("kernel.printk = 1 ", settings)
+
     def test_launcher_has_no_pre_rename_fallbacks(self) -> None:
         install_script = (Path(__file__).parents[1] / "install").read_text()
         self.assertNotIn("arch_setup", install_script)
