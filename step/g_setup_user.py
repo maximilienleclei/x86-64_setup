@@ -1,6 +1,10 @@
 import logging
 
-from util.shell import run_cmd, chroot, chroot_user, build_path
+import shlex
+from pathlib import Path
+
+import util.shell
+from util.shell import build_path, chroot, chroot_user, mounts_under, run_cmd
 
 
 logger = logging.getLogger(__name__)
@@ -41,6 +45,19 @@ def _prepare_user_home(username: str) -> None:
         f"chown {username}:{username} {home} {home}/.cache {home}/.config "
         f"{home}/.local {home}/.local/share {home}/.local/state"
     )
+    # The persisted directories in the home too, as mount-persisting-dirs.sh
+    # does at each boot: on a fresh install they were just made by root, and
+    # the build runs things as the user in them (KWallet's setup in step i).
+    # And the folders between the home and them (~/.cache/paru above
+    # ~/.cache/paru/clone), made by root with them.
+    owned: list[str] = []
+    for point in mounts_under(build_path(home)):
+        target = Path("/") / Path(point).relative_to(util.shell.BUILD_ROOT)
+        for folder in [*reversed(target.parents), target]:
+            if folder.is_relative_to(home) and str(folder) != home and str(folder) not in owned:
+                owned.append(str(folder))
+    for folder in owned:
+        chroot(f"chown {username}:{username} {shlex.quote(folder)}")
 
 
 def _generate_ssh_key(username: str, comment: str) -> None:

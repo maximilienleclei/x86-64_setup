@@ -11,7 +11,7 @@ class SetupUserTests(unittest.TestCase):
     def test_setup_user_prepares_writable_xdg_home_directories(self) -> None:
         with patch.object(setup_user, "chroot") as chroot, patch.object(
             setup_user, "run_cmd"
-        ):
+        ), patch.object(setup_user, "mounts_under", return_value=[]):
             setup_user.g_setup_user("max", "password-hash")
 
         chroot.assert_has_calls(
@@ -28,6 +28,29 @@ class SetupUserTests(unittest.TestCase):
                 ),
             ]
         )
+
+    def test_persisted_home_directories_belong_to_the_user(self) -> None:
+        # A fresh install: /persist's directories were made by root before the
+        # user existed, and KWallet's setup writes in one as the user.
+        from util.testing import fake_build
+
+        with fake_build() as build:
+            mounts = [
+                str(build.path("/home/max/.local/share/kwalletd")),
+                str(build.path("/home/max/consume#play#digital#content#19851120 Windows")),
+                str(build.path("/home/max/.cache/paru/clone")),
+            ]
+            with patch.object(setup_user, "mounts_under", return_value=mounts):
+                setup_user.g_setup_user("max", "password-hash")
+            self.assertIn("chown max:max /home/max/.local/share/kwalletd", build.chroot_commands)
+            self.assertIn(
+                "chown max:max '/home/max/consume#play#digital#content#19851120 Windows'",
+                build.chroot_commands,
+            )
+            # The folders above a persisted one were made by root with it.
+            self.assertIn("chown max:max /home/max/.cache/paru", build.chroot_commands)
+            self.assertIn("chown max:max /home/max/.cache/paru/clone", build.chroot_commands)
+            self.assertNotIn("chown max:max /home", build.chroot_commands)
 
     def test_generate_ssh_key_runs_as_target_user(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
