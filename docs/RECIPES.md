@@ -17,6 +17,7 @@ Contents:
 [Check a rebuild](#check-a-rebuild-without-rebooting) ·
 [Package](#add-or-remove-a-package) ·
 [Sandboxed app](#add-a-sandboxed-app) ·
+[Script qBittorrent](#script-the-running-qbittorrent) ·
 [Remove an app](#remove-an-app) ·
 [Brave web app](#add-a-brave-web-app) ·
 [Patched package](#patch-a-repository-package) ·
@@ -323,6 +324,58 @@ Not filtered, on purpose: FortiClient (its pkexec bridge starts transient
 systemd units) and VSCodium (it has the real home directory and a terminal).
 The **system** bus is passed
 through unchanged where a launcher binds it; polkit guards it.
+
+## Script the running qBittorrent
+
+To act on many torrents at once (rename, recategorize, list files), use
+qBittorrent's Web API, not its files. Nothing to build: this works on the
+running app.
+
+- The sandbox (`app/qBittorrent.sh`) shares the host network, so the API is
+  at `http://127.0.0.1:8085` from outside it.
+- `config/forwarded_port/forwarded_port.py` (`prepare_qbittorrent`) turns the
+  web interface on before each start, with user `admin` and a new random
+  password in `/run/user/1000/x86-64-setup-qbittorrent`. Read the password
+  from that file; never print it. If qBittorrent is not running, start it
+  first: the file belongs to its current run.
+- Every request needs a `Referer: http://127.0.0.1:8085` header and the login
+  cookie. qBittorrent 5 answers a good login with an empty `204`, not the
+  `Ok.` that older versions sent; a bad one is `401`/`Fails.`. Repeated bad
+  logins ban 127.0.0.1 for a while, so do not retry in a loop.
+
+```python
+import json, urllib.parse, urllib.request
+from pathlib import Path
+
+WEBUI = "http://127.0.0.1:8085"
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+
+def call(path, **fields):
+    data = urllib.parse.urlencode(fields).encode() if fields else None
+    request = urllib.request.Request(f"{WEBUI}/api/v2/{path}", data, {"Referer": WEBUI})
+    with opener.open(request, timeout=10) as response:
+        return response.read().decode()
+
+call("auth/login", username="admin",
+     password=Path("/run/user/1000/x86-64-setup-qbittorrent").read_text())
+torrents = json.loads(call("torrents/info"))  # hash, name, category, save_path, content_path, ...
+```
+
+Useful calls (all `POST` with form fields except the two reads):
+
+| Call | Does |
+| --- | --- |
+| `torrents/info` | Every torrent. |
+| `torrents/files?hash=H` | Its files, to tell what an unclear name holds. |
+| `torrents/rename` `hash`, `name` | Changes the name shown in the list only: files on disk and seeding stay as they are. |
+| `torrents/renameFolder` / `renameFile` `hash`, `oldPath`, `newPath` | Renames on disk: breaks anything else that points at those paths. Ask first. |
+| `torrents/setCategory` `hashes`, `category` | Moves torrents to a category. |
+
+For a bulk change: dump `torrents/info` to a JSON file, write a
+`{hash: new value}` map, show the user the old → new list and wait for their
+approval, save the old values as an undo map, apply, then read
+`torrents/info` again and compare. Key everything by `hash`: names are not
+unique.
 
 ## Remove an app
 
