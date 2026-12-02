@@ -19,10 +19,7 @@ if [ "${1:-}" = --at-login ]; then
     shift
     at_login=(--at-login)
     hidden=(--hidden)
-    for ((second = 0; second < 90; second++)); do
-        systemctl --user --quiet is-active x86-64-setup-proton-drive-ready.service && break
-        sleep 1
-    done
+    sandbox_wait_for_proton_drive
 fi
 sandbox_require_proton_drive "Nicotine+"
 

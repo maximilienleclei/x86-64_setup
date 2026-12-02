@@ -33,6 +33,24 @@ sandbox_require_session() {
     fi
 }
 
+# sandbox_wait_for_proton_drive
+# For an app started with the session: wait for Proton Drive to be ready, as
+# long as it is getting ready (it applies this machine's selection first, which
+# can take minutes after a reboot), and 90 s for it to start doing so.
+sandbox_wait_for_proton_drive() {
+    local state second=0
+    while :; do
+        state=$(systemctl --user is-active x86-64-setup-proton-drive-ready.service || true)
+        case "$state" in
+            active) return 0 ;;
+            activating | reloading) ;;
+            *) ((second < 90)) || return 0 ;;
+        esac
+        sleep 1
+        second=$((second + 1))
+    done
+}
+
 # sandbox_require_proton_drive "<App name>"
 # Stop unless Proton Drive is ready (signed in, set up on this machine, its
 # folder there): before, the app's synced folder may not be there yet, and

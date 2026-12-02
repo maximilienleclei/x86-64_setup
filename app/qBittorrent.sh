@@ -58,10 +58,7 @@ if [ -e "$qbit_lockfile" ] && ! fuser -s "$qbit_lockfile" 2>/dev/null; then
 fi
 
 # Started with the session, before Proton Drive is ready.
-for ((second = 0; second < 90; second++)); do
-    systemctl --user --quiet is-active x86-64-setup-proton-drive-ready.service && break
-    sleep 1
-done
+sandbox_wait_for_proton_drive
 sandbox_require_proton_drive "qBittorrent"
 # The build cannot make this folder (Proton Drive is not synced then).
 mkdir -p "$qbit_synced_state"
