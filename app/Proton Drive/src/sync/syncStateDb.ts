@@ -194,6 +194,8 @@ export class SyncStateDatabase {
             )
         `);
         this.db.run('CREATE INDEX IF NOT EXISTS idx_synced_items_node_uid ON synced_items(nodeUid)');
+        // The recorded folders, which every look for where a moved item went reads (see getFolderPaths)
+        this.db.run("CREATE INDEX IF NOT EXISTS idx_synced_items_folders ON synced_items(localRelPath) WHERE type = 'folder'");
         // Records from before #109 have no read time: their updatedAt may hide a write made while they synced, so each
         // file is hashed once (the next pass, or the watcher, which then finds it identical and uploads nothing), and is
         // given one then. Only when missing, as an open that writes needs the write lock, which the daemon may hold
@@ -286,7 +288,7 @@ export class SyncStateDatabase {
     // while it is read; what is stored is never rewritten by that (updateSettings writes only what it is given).
     // Checked once per stored value.
     private checkedIgnorePatterns: { raw: string | undefined; value: string[] } | null = null;
-    // recordedTopLevelNames, until the records change
+    // recordedTopLevelNames, until a change of the records can change it
     private topLevelNames: string[] | null = null;
     private readonly warnedBadSettings = new Set<string>();
 
@@ -408,7 +410,9 @@ export class SyncStateDatabase {
     // that could lead outside the folder, or names no item in it, is refused (#536)
     upsertItem(item: Omit<SyncedItemRecord, 'updatedAt'> & { updatedAt?: number }): void {
         refuseUnsafePath(item.localRelPath);
-        this.topLevelNames = null;
+        if (!this.topLevelNames?.includes(topLevelNameOf(item.localRelPath))) {
+            this.topLevelNames = null;
+        }
         const updatedAt = item.updatedAt ?? Date.now();
         this.db.query('DELETE FROM drive_edit_baselines WHERE relPath = $relPath').run({ $relPath: item.localRelPath });
         this.db
@@ -534,8 +538,11 @@ export class SyncStateDatabase {
     }
 
     removeItemByPath(localRelPath: string): void {
-        this.topLevelNames = null;
         this.db.query(`DELETE FROM synced_items WHERE ${selfOrDescendantWhere('localRelPath')}`).run(selfOrDescendant(localRelPath));
+        // The top-level names change only when nothing is left at or under the removed item's top-level name
+        if (this.topLevelNames !== null && (localRelPath === '' || !this.hasItemsUnder(topLevelNameOf(localRelPath)))) {
+            this.topLevelNames = null;
+        }
         this.onChange?.(localRelPath, true);
     }
 
@@ -986,10 +993,10 @@ export class SyncStateDatabase {
                 $bytesTransferred: entry.bytesTransferred ?? 0,
             });
 
-        // Keep last 500 activity log entries
+        // Keep last 500 activity log entries: everything up to the 501st newest, found by walking the ids from the top
         this.db.run(`
             DELETE FROM activity_log
-            WHERE id NOT IN (SELECT id FROM activity_log ORDER BY id DESC LIMIT 500)
+            WHERE id <= (SELECT id FROM activity_log ORDER BY id DESC LIMIT 1 OFFSET 500)
         `);
 
         // Best effort: a log handler failing never fails what logged the entry
@@ -1055,4 +1062,10 @@ function refuseUnsafePath(localRelPath: string): void {
     if (problem !== null) {
         throw new UnsafeLocalPathError('the sync folder', localRelPath, problem);
     }
+}
+
+// The first component of a relative path: the top-level item it is in, or is
+function topLevelNameOf(localRelPath: string): string {
+    const slash = localRelPath.indexOf('/');
+    return slash === -1 ? localRelPath : localRelPath.slice(0, slash);
 }

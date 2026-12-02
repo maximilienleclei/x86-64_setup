@@ -359,6 +359,12 @@ export class ProtonDriveSyncEngine {
     // A look at the sync folder for where recorded items went (see unrecordedByIdentity) that hasn't started yet: a look
     // asked for meanwhile joins it, as it is still taken after what asked for it was seen
     private identityScan: { since: number; started: boolean; result: Promise<Map<string, string[]>> } | null = null;
+    // The last such look that started: when (as the count of local changes reported by then), from what cutoff, and what
+    // it found. A deletion reported before it started is answered by it (see unrecordedByIdentity)
+    private lastIdentityScan: { startedAt: number; since: number; result: Promise<Map<string, string[]>> } | null = null;
+    // Local changes reported so far (see handleLocalFileChange), and the count when each path was last reported
+    private localReports = 0;
+    private readonly reportedAt = new Map<string, number>();
     // Changes in Proton Drive that came while a pass (or a pin's download) was running, by node: each synced on its own
     // once it is over (see syncOneRemoteChange), instead of another pass over everything
     private readonly quickAfterPass = new Map<string, string>();
@@ -3577,6 +3583,18 @@ export class ProtonDriveSyncEngine {
     }
 
     private async handleLocalFileChange(relPath: string): Promise<void> {
+        const reported = ++this.localReports;
+        this.reportedAt.set(relPath, reported);
+        try {
+            await this.handleLocalFileChangeReported(relPath);
+        } finally {
+            if (this.reportedAt.get(relPath) === reported) {
+                this.reportedAt.delete(relPath);
+            }
+        }
+    }
+
+    private async handleLocalFileChangeReported(relPath: string): Promise<void> {
         this.noteLocalChangePending(relPath);
         this.stateEvents.touch(relPath); // a new file shows as waiting to upload; a removed one goes
         this.failingItems.delete(relPath); // Changed here: the next pass looks at it again at once
@@ -3701,7 +3719,7 @@ export class ProtonDriveSyncEngine {
                 if (this.filesGone() || this.heldBack(relPath)) {
                     return;
                 }
-                if (dbRecord && (await this.followLocalMoveFrom(relPath))) {
+                if (dbRecord && (await this.followLocalMoveFrom(relPath, undefined, this.reportedAt.get(relPath)))) {
                     return; // Moved elsewhere in the sync folder, not deleted: its node moved with it
                 }
                 // Local item was deleted: an edit baseline there stands for nothing any more, nor a hold of what was cut
@@ -5503,8 +5521,9 @@ export class ProtonDriveSyncEngine {
     // the sync folder, that is followed as a move (see adoptLocalMove), and it says so. Where they went is looked for
     // after it was seen gone: a rename is done at once, so it is there by then. Items moved out of it before it went are
     // followed too, so that its trash doesn't take them along; it is still gone (false). `found` is a look already taken
-    // after it was seen gone (see unrecordedByIdentity).
-    private async followLocalMoveFrom(relPath: string, found?: Map<string, string[]>): Promise<boolean> {
+    // after it was seen gone (see unrecordedByIdentity). `reported`: when its going was reported (see
+    // handleLocalFileChange), so that a look started since answers it.
+    private async followLocalMoveFrom(relPath: string, found?: Map<string, string[]>, reported?: number): Promise<boolean> {
         // It and every recorded folder above it that is gone too, topmost first
         const chain: string[] = [];
         for (let p = relPath; p !== '' && this.stateDb.getItemByPath(p) !== null && this.nothingAt(p); p = parentOf(p)) {
@@ -5517,7 +5536,7 @@ export class ProtonDriveSyncEngine {
         if (!this.stateDb.hasIdentityUnder(top)) {
             return false; // Recorded before items were known by their identity: nothing to look for
         }
-        const places = found ?? (await this.unrecordedByIdentity(this.movedSince(top)));
+        const places = found ?? (await this.unrecordedByIdentity(this.movedSince(top), reported));
         for (const from of chain) {
             const identity = this.stateDb.getItemByPath(from)?.localIdentity;
             const at = identity ? (places.get(identity) ?? []) : [];
@@ -5565,8 +5584,15 @@ export class ProtonDriveSyncEngine {
     // moved item is in one of those, unless in an unrecorded folder held by a recorded one unchanged since (one never
     // synced, as while paused), which the next pass, reading everything, finds. Ignored and hidden items, symbolic links
     // and the engine's own temporary files are never synced, so never where anything was moved to. Taken anew for each who
-    // asks, after it was asked for; askers before it starts share it.
-    private unrecordedByIdentity(since: number): Promise<Map<string, string[]>> {
+    // asks, after it was asked for; askers before it starts share it. A deletion the watcher reported (`reported`, see
+    // handleLocalFileChange) is answered by the last look that started after that report, from a cutoff no later than
+    // its own: the move came before the report, so that look saw where it went (whoever takes a move from it checks the
+    // item is still there, see adoptLocalMove). So a burst of deletions reported at once, as `rm -r` makes, takes one look.
+    private unrecordedByIdentity(since: number, reported?: number): Promise<Map<string, string[]>> {
+        const last = this.lastIdentityScan;
+        if (reported !== undefined && last !== null && last.startedAt >= reported && last.since <= since) {
+            return last.result;
+        }
         const waiting = this.identityScan;
         if (waiting && !waiting.started) {
             waiting.since = Math.min(waiting.since, since);
@@ -5583,7 +5609,9 @@ export class ProtonDriveSyncEngine {
             if (this.identityScan === scan) {
                 this.identityScan = null;
             }
-            return this.readUnrecordedItems(scan.since);
+            const reading = this.readUnrecordedItems(scan.since);
+            this.lastIdentityScan = { startedAt: this.localReports, since: scan.since, result: reading };
+            return reading;
         })();
         this.identityScan = scan;
         return scan.result;

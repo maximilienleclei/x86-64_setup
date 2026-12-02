@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { cp, link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -400,5 +400,24 @@ describe('a move or rename in the plain sync folder', () => {
         expect(s.d.nodes.has(s.d.uid('Old/drop-me.txt'))).toBe(false); // trashed with its folder
         expect(s.d.calls.uploads).toEqual([]);
         expect(s.d.calls.downloads).toEqual([]);
+    });
+
+    test('deletions reported at once share one look for where they went; one reported after it started gets its own', async () => {
+        const s = await synced({ 'A/one.txt': '1', 'A/two.txt': '2', 'A/three.txt': '3', 'B/moved.txt': 'm', 'C/keep.txt': 'k' });
+        const looks = spyOn(s.engine as any, 'readUnrecordedItems');
+        for (const name of ['one', 'two', 'three']) await rm(s.at(`A/${name}.txt`));
+        await s.reported('A/one.txt', 'A/two.txt', 'A/three.txt');
+        expect(looks).toHaveBeenCalledTimes(1);
+
+        // Moved after that look: its report comes after the look started, so a look of its own finds where it went
+        const uid = s.d.uid('B/moved.txt');
+        await rename(s.at('B/moved.txt'), s.at('C/moved.txt'));
+        await s.reported('B/moved.txt');
+        expect(looks).toHaveBeenCalledTimes(2);
+        await s.settled();
+
+        expect(s.cloudPathOf(uid)).toBe('C/moved.txt');
+        expect(s.d.calls.trashed.flat().sort()).toEqual(['A/one.txt', 'A/three.txt', 'A/two.txt'].map((rel) => s.d.uid(rel)).sort());
+        expect(s.d.calls.uploads).toEqual([]);
     });
 });

@@ -7587,7 +7587,8 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             };
             const pass = engine.reconcileNow();
             await inside;
-            await Bun.sleep(50); // time for any listing asked for to come in
+            // Every listing asked for so far has come in: the pass's own and those fetched ahead, all asked for together
+            while (seen.done < 7 || seen.inFlight > 0) await Bun.sleep(1);
             const whileInFirst = { asked: seen.asked, done: seen.done };
             release();
             await pass;
@@ -8949,11 +8950,13 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
         await engine.reconcileNow();
         const syncRoot = stateDb.getSettings().syncDir;
         drive.calls.trashed.length = 0;
-        for (const rel of files) {
-            await rm(path.join(syncRoot, rel), { force: true });
-            await (engine as any).handleLocalFileChange(rel);
-        }
-        expect(drive.calls.trashed.flat()).toEqual(files.map((f) => drive.uid(f)));
+        // Deleted together and reported at once, as the watcher reports an `rm -r`: one look for where they went serves
+        // them all
+        const looks = spyOn(engine as any, 'readUnrecordedItems');
+        for (const rel of files) await rm(path.join(syncRoot, rel), { force: true });
+        await Promise.all(files.map((rel) => (engine as any).handleLocalFileChange(rel)));
+        expect(looks).toHaveBeenCalledTimes(1);
+        expect(drive.calls.trashed.flat().sort()).toEqual(files.map((f) => drive.uid(f)).sort());
         for (const rel of files) expect(stateDb.getItemByPath(rel)).toBeNull();
         expect(drive.warnings.filter((w) => w.includes('waiting'))).toEqual([]);
     });
