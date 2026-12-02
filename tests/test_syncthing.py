@@ -75,11 +75,7 @@ class SyncthingConfigureTests(unittest.TestCase):
         self.assertEqual(
             set(configure.FOLDERS),
             {
-                "consume#play#digital#RetroArch#saves",
-                "consume#play#digital#RetroArch#states",
-                "consume#play#digital#RetroArch#config",
-                "consume#play#digital#RetroArch#shaders",
-                "consume#play#digital#RetroArch#system",
+                "consume#play#digital#RetroArch",
                 "consume#play#digital#content",
             },
         )
@@ -121,6 +117,30 @@ class SyncthingConfigureTests(unittest.TestCase):
                 "type": "sendreceive", "devices": [{"deviceID": "ID1"}],
             }),
         ])
+
+    def test_the_ignore_file_is_written_before_its_folder_is_added(self) -> None:
+        with TemporaryDirectory() as directory:
+            folder, source = Path(directory) / "RetroArch", Path(directory) / "RetroArch.stignore"
+            folder.mkdir()
+            source.write_text("/logs\n")
+            api = FakeApi()
+            configure.apply_folders(
+                api, {"phone": "ID1"}, {"a": (folder, "sendreceive")}, retired=set(), ignores={"a": source}
+            )
+            self.assertEqual((folder / ".stignore").read_text(), "/logs\n")
+            self.assertEqual([write[0] for write in api.writes], ["POST"])
+            # A change in the repository's file wins over the folder's copy
+            source.write_text("/temp\n")
+            configure.apply_folders(
+                api, {"phone": "ID1"}, {"a": (folder, "sendreceive")}, retired=set(), ignores={"a": source}
+            )
+            self.assertEqual((folder / ".stignore").read_text(), "/temp\n")
+
+    def test_retroarchs_ignore_file_is_installed(self) -> None:
+        self.assertEqual(
+            set(configure.IGNORES), {"consume#play#digital#RetroArch"}
+        )
+        self.assertTrue((_SCRIPT.parent / "RetroArch.stignore").is_file())
 
     def test_retired_folders_are_not_configured_ones(self) -> None:
         self.assertFalse(configure.RETIRED_FOLDERS & set(configure.FOLDERS))

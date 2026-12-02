@@ -221,6 +221,10 @@ def setup_syncthing(username: str) -> None:
         build_path("/usr/local/bin/x86-64-setup-syncthing-configure"),
         mode=0o755,
     )
+    copy_project_file(
+        "config/syncthing/RetroArch.stignore",
+        build_path("/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"),
+    )
     # Their keys, device ID, folder list and, in its .config, the tray's
     # settings: ~/app is kept across reboots.
     (user_home(username) / "app/Syncthing").mkdir(parents=True, exist_ok=True)

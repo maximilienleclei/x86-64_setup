@@ -1,5 +1,5 @@
-# Syncthing between this desktop and the Android devices: RetroArch saves,
-# states, settings (config), shaders and BIOS files (system) both ways, the
+# Syncthing between this desktop and the Android devices: RetroArch's folder
+# (saves, states, settings, shaders, BIOS files) both ways, the
 # console ROMs (Proton Drive's consume#play#digital#content) to the devices. Proton Drive carries the changes on to the other hosts, so only
 # one host runs Syncthing: two sync tools writing the same files make
 # conflict copies.
@@ -25,11 +25,7 @@ RestartForceExitStatus=3 4
 
 TemporaryFileSystem=%h:ro
 BindPaths=%h/app/Syncthing
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/saves"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/states"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/config"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/shaders"
-BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch/system"
+BindPaths="-%h/cloud/Proton Drive/consume/play/digital/RetroArch"
 BindPaths="-%h/cloud/Proton Drive/consume#play#digital#content"
 ProtectSystem=strict
 PrivateTmp=yes

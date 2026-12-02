@@ -4,8 +4,8 @@
 Run at login by x86-64-setup-syncthing-configure.service. Only adds what is
 missing and corrects the devices' names and the folders' paths: nothing is removed but the
 folders of RETIRED_FOLDERS, so a device or folder added by hand stays. On a fresh install this restores the desktop's
-side; its device ID is new then (the private key is in no backup), so each
-device still has to be told the new ID.
+side; its device ID comes back with its key (machine_state in
+config/host/desktop.toml), so the devices know it still.
 
 The devices (name -> device ID) are in secrets/syncthing_devices.json of the
 checkout: git-ignored (the repository is public), synced by Proton Drive.
@@ -31,42 +31,35 @@ CLOUD = HOME / "cloud/Proton Drive"
 # Folder ID (also its label) -> path, type. The same paths are bound into
 # x86-64-setup-syncthing.service.
 FOLDERS = {
-    "consume#play#digital#RetroArch#saves": (
-        CLOUD / "consume/play/digital/RetroArch/saves",
-        "sendreceive",
-    ),
-    "consume#play#digital#RetroArch#states": (
-        CLOUD / "consume/play/digital/RetroArch/states",
+    # RetroArch's folder on each Android device: saves, states, its settings
+    # (config: core options, overrides, remaps, shader presets), shaders and
+    # BIOS files (system); IGNORES leaves out what each device has of its
+    # own. The desktop only passes them on: its own RetroArch keeps its
+    # settings in its app home.
+    "consume#play#digital#RetroArch": (
+        CLOUD / "consume/play/digital/RetroArch",
         "sendreceive",
     ),
     "consume#play#digital#content": (
         CLOUD / "consume#play#digital#content",
         "sendonly",
     ),
-    # The Android devices' RetroArch settings: core options, overrides,
-    # remaps and shader presets (each one's config directory), the shaders
-    # those presets load, and the BIOS files. The desktop only passes them
-    # on: its own RetroArch keeps its settings in its app home.
-    "consume#play#digital#RetroArch#config": (
-        CLOUD / "consume/play/digital/RetroArch/config",
-        "sendreceive",
-    ),
-    "consume#play#digital#RetroArch#shaders": (
-        CLOUD / "consume/play/digital/RetroArch/shaders",
-        "sendreceive",
-    ),
-    "consume#play#digital#RetroArch#system": (
-        CLOUD / "consume/play/digital/RetroArch/system",
-        "sendreceive",
-    ),
     # Files dropped for every device go through Clipboard Sync now (Share -> Copy
     # everywhere), not a shared folder.
 }
+# Folder ID -> the ignore file (.stignore) written at its top before it is
+# added, so that its first scan already leaves those files out.
+IGNORES = {
+    "consume#play#digital#RetroArch": Path(
+        "/usr/local/share/x86-64-setup/syncthing/RetroArch.stignore"
+    ),
+}
 # Folder IDs no longer used: taken out of Syncthing's configuration (their
-# files stay). The RetroArch folders were in consume/play/digital/self until
-# 2026-11-30; the folders above replace them, on the devices too.
+# files stay): RetroArch's five folders (in consume/play/digital/self, then
+# in RetroArch), replaced by the whole RetroArch folder, on the devices too.
 RETIRED_FOLDERS = {
-    f"consume#play#digital#self#RetroArch#{name}"
+    f"consume#play#digital#{place}RetroArch#{name}"
+    for place in ("self#", "")
     for name in ("saves", "states", "config", "shaders", "system")
 }
 
@@ -131,9 +124,23 @@ def apply_devices(api, devices: dict[str, str]) -> None:
             api("PATCH", f"config/devices/{device_id}", changes)
 
 
-def apply_folders(api, devices: dict[str, str], folders=None, retired=None) -> None:
+def write_ignores(folder: Path, source: Path) -> None:
+    """The folder's .stignore is the repository's (a change made there wins)."""
+    if not source.is_file() or not folder.is_dir():
+        return
+    target = folder / ".stignore"
+    if not target.is_file() or target.read_text() != source.read_text():
+        print(f"Writing {target}")
+        target.write_text(source.read_text())
+
+
+def apply_folders(api, devices: dict[str, str], folders=None, retired=None, ignores=None) -> None:
     folders = FOLDERS if folders is None else folders
     retired = RETIRED_FOLDERS if retired is None else retired
+    ignores = IGNORES if ignores is None else ignores
+    for folder_id, source in ignores.items():
+        if folder_id in folders:
+            write_ignores(folders[folder_id][0], source)
     known = {folder["id"]: folder for folder in api("GET", "config/folders")}
     # First, so that a folder replacing one at the same path is added alone.
     for folder_id in sorted(retired & known.keys()):
