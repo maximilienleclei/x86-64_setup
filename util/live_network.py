@@ -138,6 +138,20 @@ def _wifi_driver(device: str) -> str:
         return ""
 
 
+def _disable_rtw89_power_saving(devices: Sequence[str]) -> None:
+    """Keep the desktop's RTL8852CE out of its power-saving state.
+
+    In the live session it fails to wake from it ("failed to leave lps
+    state"), and each time the connection stalls: DNS lookups time out and the
+    install's downloads fail (2026-12-02). Applied even when the network is
+    already up, since it is the stalls that break the install, not the
+    connection.
+    """
+    for device in devices:
+        if _wifi_driver(device).startswith("rtw89"):
+            _run_quiet(("iw", "dev", device, "set", "power_save", "off"))
+
+
 def _apply_rtw89_live_firmware_fix(devices: Sequence[str]) -> None:
     """Reload RTL8852CE with the stable firmware before connecting.
 
@@ -361,6 +375,7 @@ def connect_live_wifi() -> None:
     Credentials are passed directly to NetworkManager or iwctl and are never written to the
     repository, ISO, target filesystem, or build log.
     """
+    _disable_rtw89_power_saving(_wifi_devices())
     if _network_is_reachable():
         logger.info("Live environment already has working network access")
         return
@@ -385,6 +400,7 @@ def connect_live_wifi() -> None:
     _run_quiet(("rfkill", "unblock", "wifi"))
     _apply_rtw89_live_firmware_fix(devices)
     _start_network_services()
+    _disable_rtw89_power_saving(devices)  # The driver reload above resets it
 
     connected_devices: list[str] = []
     for attempt in range(_NETWORK_CONNECT_ATTEMPTS):

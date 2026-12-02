@@ -18,13 +18,26 @@ class LiveNetworkTests(unittest.TestCase):
     def test_skips_prompt_when_network_is_already_available(self) -> None:
         with (
             patch.object(live_network, "_network_is_reachable", return_value=True),
-            patch.object(live_network, "_wifi_devices") as wifi_devices,
+            patch.object(live_network, "_wifi_devices", return_value=[]),
             patch("builtins.input") as input_prompt,
         ):
             live_network.connect_live_wifi()
 
-        wifi_devices.assert_not_called()
         input_prompt.assert_not_called()
+
+    def test_rtw89_power_saving_is_off_even_when_already_online(self) -> None:
+        with (
+            patch.object(live_network, "_network_is_reachable", return_value=True),
+            patch.object(live_network, "_wifi_devices", return_value=["wlan0", "wlan1"]),
+            patch.object(
+                live_network, "_wifi_driver",
+                side_effect=lambda device: "rtw89_8852ce" if device == "wlan0" else "iwlwifi",
+            ),
+            patch.object(live_network, "_run_quiet") as run,
+        ):
+            live_network.connect_live_wifi()
+
+        run.assert_called_once_with(("iw", "dev", "wlan0", "set", "power_save", "off"))
 
     def test_connects_using_prompted_credentials_without_shell_interpolation(self) -> None:
         completed = live_network.subprocess.CompletedProcess([], 0, "", "")
