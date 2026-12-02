@@ -35,7 +35,7 @@ class HomeFileTests(unittest.TestCase):
         install = chroot.call_args.args[0]
         self.assertNotIn("-xdev", install)
         self.assertIn("-path /home/max/mnt -prune", install)
-        self.assertIn("chown --from=root:root max:max", install)
+        self.assertIn("chown -h --from=root:root max:max", install)
 
         with patch.object(home_files, "chroot") as chroot:
             home_files.fix_home_ownership("max", "update")

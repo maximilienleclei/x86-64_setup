@@ -134,13 +134,17 @@ def fix_home_ownership(username: str, mode: str) -> None:
     system's, bind-mounted, and its apps may be writing in them. A fresh
     install includes them, as root made every file the steps wrote there
     (Brave's preferences, say), except ~/mnt: the storage drives.
+
+    -h: a link is changed, not what it points to. Links into Proton Drive
+    point to nothing yet on a fresh install (RetroArch's saves), and chown
+    would fail on them (2026-12-02).
     """
     home = f"/home/{username}"
     owner = f"{username}:{username}"
     if mode == "install":
         chroot(
             f"find {home} -path {home}/mnt -prune -o "
-            f"-exec chown --from=root:root {owner} {{}} +"
+            f"-exec chown -h --from=root:root {owner} {{}} +"
         )
     else:
-        chroot(f"find {home} -xdev -exec chown --from=root:root {owner} {{}} +")
+        chroot(f"find {home} -xdev -exec chown -h --from=root:root {owner} {{}} +")
