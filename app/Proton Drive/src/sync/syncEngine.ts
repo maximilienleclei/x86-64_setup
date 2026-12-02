@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync, readdirSync, renameSync, type Stats, statSync, utimesSync } from 'node:fs';
-import { lstat, mkdir, readdir, rm, rmdir, stat, statfs, unlink, writeFile } from 'node:fs/promises';
+import { type Dirent, lstatSync, readdirSync, renameSync, type Stats, statSync, utimesSync } from 'node:fs';
+import { lstat, mkdir, readdir, rm, rmdir, statfs, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -48,7 +48,7 @@ import { DriveOpError, type VfsEntry } from './driveOps';
 import { isDisposable } from './disposable';
 import { HYDRATE_STAGING_PREFIX, isEngineTempName, removeScannedEntries, type ScanEntry, scanLocalCopies } from './localCopies';
 import { moveWithoutReplacing } from './localMove';
-import { isSafeRelPath, localPathIn, relPathProblem } from './localPath';
+import { ensureNoSymlinkDir, findSymlinkInPath, isSafeRelPath, localPathIn, relPathProblem, SymlinkPathError } from './localPath';
 import { LocalFolderWatcher, matchesIgnorePatterns } from './localWatcher';
 import { pathsOverlap } from './mountPoint';
 import { DocNodes, docRecordOf, placeholderContent, placeholderName, type DocRecord } from './docNodes';
@@ -134,6 +134,8 @@ const FAST_STARTS_BETWEEN_WALKS = 30;
 // How stale the status's counts over all the records (files, folders, bytes, conflicts, errors, cut-short files) may be:
 // they are counted at most this often, as the tray asks for the status every 2 s and each count reads every record
 export const STATUS_STATS_MAX_AGE_MS = 5000;
+// How many symbolic links skipped are said each by name, and how many links' dropped records (see noteSkippedSymlink)
+const MAX_SYMLINKS_TOLD = 2048;
 // How many folders a size of an item in Proton Drive lists at once (see remoteSize)
 const SIZE_LISTING_CONCURRENCY = 16;
 // How many listings of the subfolders a walk goes into next are fetched ahead of it, while it is busy with the one before
@@ -252,6 +254,20 @@ function isFolderAt(dir: string): boolean {
     } catch {
         return false;
     }
+}
+
+// Whether an entry of a folder's listing is a symbolic link, by the type the listing gives; one it gives no type for (as
+// some disks do) is looked at on its own
+function isSymlinkEntry(folder: string, entry: Dirent): boolean {
+    const typeKnown =
+        entry.isFile() ||
+        entry.isDirectory() ||
+        entry.isSymbolicLink() ||
+        entry.isFIFO() ||
+        entry.isSocket() ||
+        entry.isBlockDevice() ||
+        entry.isCharacterDevice();
+    return typeKnown ? entry.isSymbolicLink() : lstatSync(path.join(folder, entry.name), { throwIfNoEntry: false })?.isSymbolicLink() === true;
 }
 
 // Whether an item (a path relative to a folder that is there) is in it; a link counts as there. Any failure to look
@@ -706,6 +722,132 @@ export class ProtonDriveSyncEngine {
         return true;
     }
 
+    // Notes a symbolic link skipped inside the local root once per path, in the log and in Activity (#540), at most
+    // MAX_SYMLINKS_TOLD of them, then once for all the others. What a sync before links were skipped recorded through the
+    // link is no longer acted on, first (see dropRecordsAtLink, #578).
+    private noteSkippedSymlink(relPath: string): void {
+        const dropped = this.dropRecordsAtLink(relPath);
+        if (this.skippedSymlinksTold.has(relPath)) {
+            return;
+        }
+        if (this.skippedSymlinksTold.size >= MAX_SYMLINKS_TOLD) {
+            if (!this.skippedSymlinksOverflowTold) {
+                this.skippedSymlinksOverflowTold = true;
+                this.logger.warn("Skipping more symbolic links: symbolic links aren't synced and stay on this computer");
+                this.stateDb.logActivity({
+                    action: 'error',
+                    localRelPath: '/',
+                    details: "Not synced: more symbolic links in the sync folder were skipped. Symbolic links aren't synced and stay on this computer",
+                });
+            }
+            return;
+        }
+        this.skippedSymlinksTold.add(relPath);
+        this.logger.warn(`Skipping symbolic link ${quotedName(relPath)}: symbolic links aren't synced and stay on this computer`);
+        const before = dropped > 0 ? '. What was synced through it before stays in Proton Drive as it is, no longer synced from here' : '';
+        this.stateDb.logActivity({
+            action: 'error',
+            localRelPath: relPath,
+            details: `Not synced: ${quotedName(relPath)} is a symbolic link. Symbolic links aren't synced and stay on this computer${before}`,
+        });
+    }
+
+    // A symbolic link inside the local root at a recorded path, or above one (#578). A sync before #540 followed links,
+    // and recorded what it synced through one as for any other item. Nothing syncs through a link any more, so those
+    // records only mislead: the items read as synced, and once the link is removed or replaced, as the user deleting
+    // what was synced, which trashes the cloud copies. So they are dropped, the first time the link is seen, before
+    // anything acts on them. Only the records go: nothing on disk is touched (the link and what it leads to included),
+    // and nothing in Proton Drive. What Proton Drive has there is new to this computer from then on, as anything never
+    // synced here is: online only, or downloaded where it is kept here once the link is gone; never trashed for it.
+    // Said once per link (its records are gone after), in the log. Answers how many records went.
+    private dropRecordsAtLink(linkRel: string): number {
+        let count = 0;
+        try {
+            count = this.stateDb.countItemsUnder(linkRel);
+            if (count === 0 || !lstatSync(this.localPath(linkRel), { throwIfNoEntry: false })?.isSymbolicLink()) {
+                return 0;
+            }
+            this.stateDb.removeItemByPath(linkRel);
+        } catch (error: unknown) {
+            this.logger.warn(`Could not drop the records under symbolic link ${quotedName(linkRel)}: ${error}`);
+            return 0;
+        }
+        if (this.linkRecordsDropsTold < MAX_SYMLINKS_TOLD) {
+            this.linkRecordsDropsTold += 1;
+            this.logger.warn(
+                `Dropped the records of ${count} ${count === 1 ? 'item' : 'items'} at or under symbolic link ${quotedName(linkRel)}, synced through it before symbolic links were skipped: nothing on this computer or in Proton Drive was changed, and what Proton Drive has there stays as it is`,
+            );
+        } else if (this.linkRecordsDropsTold === MAX_SYMLINKS_TOLD) {
+            this.linkRecordsDropsTold += 1;
+            this.logger.warn(
+                'Dropped the records under more symbolic links, synced through them before symbolic links were skipped: nothing on this computer or in Proton Drive was changed',
+            );
+        }
+        return count;
+    }
+
+    // Each symbolic link inside the local root at a recorded path or above one, found from the records, has its records
+    // dropped (see dropRecordsAtLink, #578), and is noted as skipped. At each start, before anything reads the records:
+    // a link removed or replaced while the daemon was stopped is found no more, and the watcher's first report of it, or
+    // the first pass, would take what was behind it for deleted. Also before the first pass of an engine that wasn't
+    // started (the CLI's). Each folder on the records' paths is listed once, by the types its listing gives (no look at
+    // each file: a start with many records stays quick); one that can't be listed (missing, not a folder) holds no link.
+    private dropRecordsAtLinks(): void {
+        this.linksLookedAt = true;
+        const root = this.localRoot();
+        const linksIn = new Map<string, Set<string> | null>(); // the names of the links in each folder listed
+        const linkNamesIn = (folderRel: string): Set<string> | null => {
+            let names = linksIn.get(folderRel);
+            if (names === undefined) {
+                names = null;
+                try {
+                    const folder = localPathIn(root, folderRel);
+                    names = new Set();
+                    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+                        if (isSymlinkEntry(folder, entry)) {
+                            names.add(entry.name);
+                        }
+                    }
+                } catch {
+                    names = null; // Missing, not a folder, or can't be read: nothing below it is looked at
+                }
+                linksIn.set(folderRel, names);
+            }
+            return names;
+        };
+        const links = new Set<string>();
+        let paths: string[];
+        try {
+            paths = this.stateDb.getAllItemPaths();
+        } catch (error: unknown) {
+            this.logger.warn(`Could not look for symbolic links at the records' paths: ${error}`);
+            return;
+        }
+        for (const relPath of paths) {
+            let folder = '';
+            for (const name of relPath.split('/')) {
+                const names = linkNamesIn(folder);
+                if (names === null) {
+                    break;
+                }
+                const rel = folder ? `${folder}/${name}` : name;
+                if (names.has(name)) {
+                    links.add(rel);
+                    break;
+                }
+                folder = rel;
+            }
+        }
+        for (const link of links) {
+            this.noteSkippedSymlink(link);
+        }
+    }
+
+    // The first symbolic link inside the local root at relPath or above it, or null (see findSymlinkInPath)
+    private symlinkIn(relPath: string): string | null {
+        return findSymlinkInPath(this.localRoot(), relPath);
+    }
+
     // Records, remote index entries and Docs records whose path or name can't be one on this computer, as a sync before
     // #536 could leave them (a folder in Proton Drive named `..`, say): dropped, so nothing ever acts on them. Only rows go:
     // nothing on disk is looked at or touched for them, and nothing in Proton Drive. Whatever they stood for that is still
@@ -869,6 +1011,7 @@ export class ProtonDriveSyncEngine {
         this.catchUpPending = false;
         this.resumeIfPauseEnded();
         this.dropUnsafePaths(); // Before anything reads the records: whether the files are there, say (#536)
+        this.dropRecordsAtLinks(); // Before the watcher starts, and before any pass (#578)
         const settings = this.stateDb.getSettings();
         // Made only on a fresh install (no records): a missing folder with records is the files missing (see filesGone)
         if (!this.filesGone(true)) {
@@ -1733,6 +1876,9 @@ export class ProtonDriveSyncEngine {
             return;
         }
         this.dropUnsafePaths(); // Before the pass reads the records (#536)
+        if (!this.linksLookedAt) {
+            this.dropRecordsAtLinks(); // An engine that wasn't started (the CLI's) looks before its first pass (#578)
+        }
         if (this.filesGone(true)) {
             return; // Looked at again at the next pass
         }
@@ -1939,6 +2085,13 @@ export class ProtonDriveSyncEngine {
             return; // A rename, move or delete through the drive is on its way to Proton Drive: looked at once it is there
         }
         const localFullPath = this.localPath(relPath);
+        const symlinkRel = this.symlinkIn(relPath);
+        if (symlinkRel !== null) {
+            // Symbolic links are never uploaded, followed, overwritten, or taken for a deleted item (#540)
+            this.clearPendingUpload(relPath);
+            this.noteSkippedSymlink(symlinkRel);
+            return;
+        }
         const hiddenBy = this.policy.hiddenBy(relPath);
         if (hiddenBy?.hide === 'hidden') {
             return; // Hidden: never downloaded, uploaded or trashed from here
@@ -1965,7 +2118,7 @@ export class ProtonDriveSyncEngine {
         // A file still being written is left alone (not uploaded, nor downloaded over) until it stays as it is; one being
         // replaced through the drive until it is closed, even as its record says (#64)
         if (localInfo && !localInfo.isDirectory && (changedSinceRecord(localInfo, dbRecord) || this.beingReplaced(relPath))) {
-            const st = await stat(localFullPath).catch(() => null);
+            const st = await lstat(localFullPath).catch(() => null);
             if (st?.isFile() && this.stillBeingWritten(relPath, st)) {
                 return;
             }
@@ -1979,7 +2132,7 @@ export class ProtonDriveSyncEngine {
                 // can predate the record being dropped (e.g. by Free up space or Hide) or the item coming back; either
                 // way the next pass, with a fresh listing, deals with it.
                 const stillTracked = this.stateDb.getItemByPath(relPath) !== null;
-                const backLocally = await stat(localFullPath).then(
+                const backLocally = await lstat(localFullPath).then(
                     () => true,
                     () => false,
                 );
@@ -2021,8 +2174,8 @@ export class ProtonDriveSyncEngine {
                     return;
                 }
                 this.watcher.suppressPath(relPath);
-                await mkdir(localFullPath, { recursive: true });
-                const st = await stat(localFullPath);
+                await ensureNoSymlinkDir(this.localRoot(), relPath);
+                const st = await lstat(localFullPath);
                 this.recordSynced({
                     localRelPath: relPath,
                     nodeUid: remoteNode.uid,
@@ -2421,14 +2574,19 @@ export class ProtonDriveSyncEngine {
         remoteMap: Map<string, NodeEntity>,
         since: number,
     ): Promise<{ copyPath: string | null } | null> {
+        const symlinkRel = this.symlinkIn(relPath);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            return null;
+        }
         // The local file as it was when copied: checked again just before the cloud's version replaces it
         const snapshot = async (sha1: string) => {
-            const st = await stat(localFullPath).catch(() => null);
-            return st ? { size: st.size, mtimeMs: st.mtimeMs, sha1 } : null;
+            const st = await lstat(localFullPath).catch(() => null);
+            return st?.isFile() ? { size: st.size, mtimeMs: st.mtimeMs, sha1 } : null;
         };
         const unchangedSince = (copied: { size: number; mtimeMs: number; sha1: string } | null) => async () => {
             const asCopied = async () => {
-                const st = await stat(localFullPath).catch(() => null);
+                const st = await lstat(localFullPath).catch(() => null);
                 return Boolean(copied && st?.isFile() && st.size === copied.size && st.mtimeMs === copied.mtimeMs);
             };
             if (!(await asCopied())) {
@@ -2688,6 +2846,11 @@ export class ProtonDriveSyncEngine {
         choice: 'keep-both' | 'keep-local' | 'keep-remote',
     ): Promise<void> {
         const conflictId = conflict.id;
+        const symlinkRel = this.symlinkIn(conflict.localRelPath);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            throw new ConflictRefusedError(409, `${conflict.localRelPath} crosses symbolic link ${symlinkRel}, which isn't synced`);
+        }
         const localFullPath = this.localPath(conflict.localRelPath);
         const remoteMap = new Map<string, NodeEntity>();
 
@@ -2727,10 +2890,10 @@ export class ProtonDriveSyncEngine {
             } else if (choice === 'keep-remote') {
                 // The local file as the user chose to replace it: a save made while the cloud's version downloads is
                 // newer than what they chose about, so it is never replaced (#104), as keep-both never does (#67)
-                const chosenOver = await stat(localFullPath).catch(() => null);
-                const chosenSha1 = chosenOver ? await computeLocalFileSha1(localFullPath).catch(() => null) : null;
+                const chosenOver = await lstat(localFullPath).catch(() => null);
+                const chosenSha1 = chosenOver?.isFile() ? await computeLocalFileSha1(localFullPath).catch(() => null) : null;
                 const asChosen = async () => {
-                    const st = await stat(localFullPath).catch(() => null);
+                    const st = await lstat(localFullPath).catch(() => null);
                     if (!chosenOver || !st?.isFile() || st.size !== chosenOver.size || st.mtimeMs !== chosenOver.mtimeMs) {
                         return !chosenOver && !st; // gone then and now: nothing to keep
                     }
@@ -2769,6 +2932,12 @@ export class ProtonDriveSyncEngine {
         since: number,
         beforePlacing?: () => Promise<boolean>,
     ): Promise<boolean> {
+        const root = this.localRoot();
+        const symlinkRel = findSymlinkInPath(root, relPath);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            return false;
+        }
         const transferId = `dl:${relPath}`;
         this.watcher.suppressPath(relPath, 10000);
         this.activeTransfers.set(transferId, {
@@ -2789,6 +2958,7 @@ export class ProtonDriveSyncEngine {
                 logger: this.logger,
                 remoteNode,
                 localPath: localFullPath,
+                rootDir: root,
                 onProgress: (downloadedBytes, totalBytes) => {
                     const current = this.activeTransfers.get(transferId);
                     if (current) {
@@ -2835,6 +3005,10 @@ export class ProtonDriveSyncEngine {
             }
             return true;
         } catch (error: unknown) {
+            if (error instanceof SymlinkPathError) {
+                this.noteSkippedSymlink(error.symlinkRelPath);
+                return false;
+            }
             const msg = error instanceof Error ? error.message : String(error);
             this.stateDb.setItemStatus(relPath, 'error', msg);
             this.logFailureOnce(relPath, msg, `Download failed: ${msg}`);
@@ -2861,11 +3035,19 @@ export class ProtonDriveSyncEngine {
         if (this.stateDb.getCutShort(relPath)) {
             throw new Error(`Not uploading ${relPath}: it wasn't fully written, and waits for you to choose what to do with it`);
         }
+        const symlinkRel = this.symlinkIn(relPath);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            throw new SymlinkPathError(this.localRoot(), relPath, symlinkRel);
+        }
         const transferId = `ul:${relPath}`;
         // Before the upload reads the file: a write from then on (as it uploads, which can take minutes) is newer than
         // what the record says it holds, so the next look hashes the file (#109)
         const readFrom = Date.now();
-        const st = await stat(localFullPath);
+        const st = await lstat(localFullPath);
+        if (!st.isFile()) {
+            throw new Error(`Not a regular file: ${relPath}`);
+        }
         this.activeTransfers.set(transferId, {
             id: transferId,
             direction: 'upload',
@@ -2882,6 +3064,7 @@ export class ProtonDriveSyncEngine {
                 logger: this.logger,
                 parentNode,
                 localPath: localFullPath,
+                rootDir: this.localRoot(),
                 remoteName: path.basename(relPath),
                 existingNodeUid,
                 collisionMode,
@@ -3177,6 +3360,12 @@ export class ProtonDriveSyncEngine {
     // that replaced the one synced here. Those stay in the cloud: only the items that had local copies are trashed, and
     // the folder is left online-only.
     private async trashForDeletedLocal(relPath: string, remoteNode: NodeEntity): Promise<void> {
+        const symlinkRel = this.symlinkIn(relPath);
+        if (symlinkRel !== null) {
+            // Nothing at or under a link is synced, so nothing there is ever taken for deleted: its records go (#578)
+            this.noteSkippedSymlink(symlinkRel);
+            return;
+        }
         if (this.isResolvingWithin(relPath)) {
             // A conflict of it, or of something in it, is being resolved (by hand or by the setting, #140, #143): that
             // decides, and the next look after it sees the delete
@@ -3642,7 +3831,14 @@ export class ProtonDriveSyncEngine {
 
         const task = this.observingLocal(async (since) => {
             const fullPath = this.localPath(relPath);
-            const st = await stat(fullPath).catch(() => null);
+            const symlinkRel = this.symlinkIn(relPath);
+            if (symlinkRel !== null) {
+                this.forgetSettling(relPath);
+                this.clearPendingUpload(relPath);
+                this.noteSkippedSymlink(symlinkRel);
+                return;
+            }
+            const st = await lstat(fullPath).catch(() => null);
             const dbRecord = this.stateDb.getItemByPath(relPath);
 
             if (!st?.isFile()) {
@@ -3731,7 +3927,7 @@ export class ProtonDriveSyncEngine {
                 // or is no longer where this file is) is left to the sync pass, never uploaded over: a node gone from
                 // Proton Drive would make the upload land on whatever now has that name.
                 const node = await this.sdk.getNode(dbRecord.nodeUid).catch(() => null);
-                if (!(await stat(fullPath).catch(() => null))?.isFile()) {
+                if (!(await lstat(fullPath).catch(() => null))?.isFile()) {
                     this.clearPendingUpload(relPath);
                     return; // Gone while Proton Drive was asked (freed, deleted): the next look at it decides
                 }
@@ -4462,13 +4658,17 @@ export class ProtonDriveSyncEngine {
                 for (let slash = toRel.indexOf('/'); slash !== -1; slash = toRel.indexOf('/', slash + 1)) {
                     this.watcher.suppressPath(toRel.slice(0, slash));
                 }
-                const parentPath = localPathIn(root, parentRel);
                 try {
-                    await mkdir(parentPath, { recursive: true });
+                    await ensureNoSymlinkDir(root, parentRel);
                 } catch (error: unknown) {
                     this.logger.warn(`Could not make ${parentRel} to move ${fromRel} into: ${error}`);
                     return false;
                 }
+            }
+            const symlinkRel = findSymlinkInPath(root, fromRel) ?? findSymlinkInPath(root, toRel);
+            if (symlinkRel !== null) {
+                this.noteSkippedSymlink(symlinkRel); // A record at or under a link goes (#578): nothing follows it
+                return false;
             }
             const fromPath = localPathIn(root, fromRel);
             const toPath = localPathIn(root, toRel);
@@ -4652,17 +4852,19 @@ export class ProtonDriveSyncEngine {
             this.state = 'syncing';
             this.currentAction = `Syncing ${itemRel}`;
             const localFullPath = this.localPath(itemRel);
-            const st = await stat(localFullPath).catch(() => null);
-            const localInfo = st
-                ? { isDirectory: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }
-                : undefined;
+            // A symbolic link here is neither: reconcileSinglePath skips it (#540)
+            const st = await lstat(localFullPath).catch(() => null);
+            const localInfo =
+                st && (st.isDirectory() || st.isFile())
+                    ? { isDirectory: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }
+                    : undefined;
             const remoteMap = new Map<string, NodeEntity>([[itemRel, node]]);
             const onlineOnly: OnlineOnlyFolder[] = [];
             const failed: SyncFailure[] = [];
             await this.observingLocal(async (since) => {
                 await this.reconcileSinglePath(itemRel, node, localInfo, atPath ?? undefined, remoteMap, settings, since);
                 // A folder new here: all of what is in it, as a pass goes into a folder it has just made
-                const isLocalFolder = await stat(localFullPath).then(
+                const isLocalFolder = await lstat(localFullPath).then(
                     (s) => s.isDirectory(),
                     () => false,
                 );
@@ -4931,7 +5133,7 @@ export class ProtonDriveSyncEngine {
         const fullPath = this.localPath(rel);
         let st: Stats | undefined;
         try {
-            st = statSync(fullPath, { throwIfNoEntry: false });
+            st = lstatSync(fullPath, { throwIfNoEntry: false });
         } catch {
             st = undefined; // Can't be looked at: nothing to hold (a look at it can't upload it either)
         }
@@ -4987,7 +5189,7 @@ export class ProtonDriveSyncEngine {
             }
             let st: Stats | undefined;
             try {
-                st = statSync(fullPath, { throwIfNoEntry: false });
+                st = lstatSync(fullPath, { throwIfNoEntry: false });
             } catch {
                 st = undefined;
             }
@@ -5098,6 +5300,9 @@ export class ProtonDriveSyncEngine {
     private async putBackNow(rel: string, why: 'asked' | 'changed in Proton Drive'): Promise<string | null> {
         const hold = this.stateDb.getCutShort(rel);
         const root = this.localRoot();
+        if (findSymlinkInPath(root, rel) !== null) {
+            return null; // Nothing is put back through a link (#540)
+        }
         const fullPath = localPathIn(root, rel);
         if (!hold || !lstatSync(fullPath, { throwIfNoEntry: false })?.isFile()) {
             return null;
@@ -5234,7 +5439,12 @@ export class ProtonDriveSyncEngine {
     // between two sessions, never while one replaces it. The time a replacing session held it isn't part of a run: a
     // copy that took 10 minutes starts its run at its close.
     private async settleClosed(rel: string): Promise<void> {
-        const st = await stat(this.localPath(rel)).catch(() => null);
+        if (this.symlinkIn(rel) !== null) {
+            this.forgetSettling(rel);
+            this.clearPendingUpload(rel);
+            return;
+        }
+        const st = await lstat(this.localPath(rel)).catch(() => null);
         const earlier = this.settlingFiles.get(rel);
         this.forgetSettling(rel); // its wait, and one that a report began meanwhile
         if (!st?.isFile()) {
@@ -5423,6 +5633,11 @@ export class ProtonDriveSyncEngine {
         if (rel !== '' && this.policy.hiddenBy(rel) !== null) {
             throw new DriveOpError('EACCES', `Hidden: ${rel}`);
         }
+        const symlinkRel = this.symlinkIn(rel);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${symlinkRel}`);
+        }
         const fullPath = this.localPath(rel);
         if (rel !== '' && lstatSync(fullPath, { throwIfNoEntry: false })) {
             throw new DriveOpError('EEXIST', `Already exists: ${rel}`);
@@ -5432,7 +5647,7 @@ export class ProtonDriveSyncEngine {
         if (!entry || entry.type !== 'file' || isProvisional(entry.uid)) {
             throw new DriveOpError('ENOENT', `Not found: ${rel}`);
         }
-        await mkdir(path.dirname(fullPath), { recursive: true });
+        await ensureNoSymlinkDir(this.localRoot(), parentOf(rel));
         // First, so that whoever sees the file (the watcher, a pass) finds what it is an edit of
         this.stateDb.recordEditBaseline({
             relPath: rel,
@@ -5544,6 +5759,13 @@ export class ProtonDriveSyncEngine {
     private readonly loggedPlaceholderClashes = new Set<string>();
     // Nodes skipped for a name that can't be one on this computer, already said (see skipsName)
     private readonly unsafeNamesTold = new Set<string>();
+    // Symbolic links skipped, already said, and whether those past MAX_SYMLINKS_TOLD were (see noteSkippedSymlink)
+    private readonly skippedSymlinksTold = new Set<string>();
+    private skippedSymlinksOverflowTold = false;
+    // How many links' records were dropped and said in the log (see dropRecordsAtLink)
+    private linkRecordsDropsTold = 0;
+    // Whether the records' paths were looked at for links since this engine was made (see dropRecordsAtLinks)
+    private linksLookedAt = false;
 
     private refusePlaceholder(rel: string): void {
         if (this.placeholderAt(rel)) {
@@ -5618,8 +5840,9 @@ export class ProtonDriveSyncEngine {
     // What the file manager shows on a folder and each of its children, in a fixed number of queries (see
     // AvailabilityPolicy.childStates): the availability, and a transfer under way, an error or a conflict at the item or
     // anywhere below it, as recorded. A child that is a local item matching an ignore pattern gets null (no emblem); one not in Proton
-    // Drive yet is waiting to upload (syncing). Hidden items are left out, as the drive leaves them out. Null when the
-    // path isn't a folder of the drive, or while the files are moving.
+    // Drive yet is waiting to upload (syncing). Hidden items are left out, as the drive leaves them out. A symbolic link
+    // gets null too, whatever Proton Drive has at its name: it isn't synced (#540, #586). Null when the path isn't a
+    // folder of the drive, or is a link or under one, or while the files are moving.
     itemStates(relPath: string): FolderStates | null {
         let rel: string;
         try {
@@ -5634,7 +5857,16 @@ export class ProtonDriveSyncEngine {
         if (rel !== '' && (matchesIgnorePatterns(rel, ignorePatterns) || this.policy.hiddenBy(rel) !== null)) {
             return null;
         }
-        const localNames = this.localChildNames(rel);
+        try {
+            if (this.symlinkIn(rel) !== null) {
+                return null;
+            }
+        } catch {
+            return null;
+        }
+        const local = this.localChildren(rel);
+        const localNames = local?.names ?? null;
+        const links = local?.links ?? new Set<string>();
         const folder = this.liveIndexEntry(rel);
         if (!folder || folder.type !== 'folder') {
             // A folder made here and not uploaded yet: everything in it waits to upload, but what was cut short (#300)
@@ -5667,7 +5899,8 @@ export class ProtonDriveSyncEngine {
             ) {
                 continue;
             }
-            children[child.name] = { availability: state, transfer: transfers.get(child.name) ?? null };
+            // A link here at its name isn't that item, however Proton Drive's is kept: no state (#586)
+            children[child.name] = links.has(child.name) ? null : { availability: state, transfer: transfers.get(child.name) ?? null };
         }
         for (const name of localNames ?? []) {
             if (!(name in children) && !availability.has(name)) {
@@ -5786,7 +6019,11 @@ export class ProtonDriveSyncEngine {
         }
         let st: Stats | undefined;
         try {
-            st = statSync(this.localPath(relPath), { throwIfNoEntry: false });
+            if (this.symlinkIn(relPath) !== null) {
+                this.clearPendingUpload(relPath); // Never uploaded (#540)
+                return;
+            }
+            st = lstatSync(this.localPath(relPath), { throwIfNoEntry: false });
         } catch {
             this.clearPendingUploadsWithin(relPath);
             return;
@@ -5819,18 +6056,50 @@ export class ProtonDriveSyncEngine {
         }
     }
 
-    // The names in a folder of the local root (engine temp files left out), or null when it isn't a folder here
+    // The names in a folder of the local root (engine temp files left out), or null when it isn't a folder here, or is a
+    // symbolic link or under one
     private localChildNames(rel: string): string[] | null {
+        return this.localChildren(rel)?.names ?? null;
+    }
+
+    // The same, with which of them are symbolic links
+    private localChildren(rel: string): { names: string[]; links: Set<string> } | null {
         try {
-            return readdirSync(this.localPath(rel)).filter((name) => !isEngineTempName(name));
+            if (this.symlinkIn(rel) !== null) {
+                return null;
+            }
+            const folder = this.localPath(rel);
+            const names: string[] = [];
+            const links = new Set<string>();
+            for (const entry of readdirSync(folder, { withFileTypes: true })) {
+                if (isEngineTempName(entry.name)) {
+                    continue;
+                }
+                names.push(entry.name);
+                if (isSymlinkEntry(folder, entry)) {
+                    links.add(entry.name);
+                }
+            }
+            return { names, links };
         } catch {
             return null;
         }
     }
 
-    // An item here only, as it waits to upload (syncing), or worse as recorded at or below it (below: see transfersBelow)
+    // An item here only, as it waits to upload (syncing), or worse as recorded at or below it (below: see transfersBelow).
+    // A symbolic link isn't synced and gets no state (#540).
     private localOnlyState(rel: string, ignorePatterns: string[], below: Transfer = null): ItemState | null {
-        return matchesIgnorePatterns(rel, ignorePatterns) ? null : { availability: 'downloaded', transfer: worseTransfer('syncing', below) };
+        if (matchesIgnorePatterns(rel, ignorePatterns)) {
+            return null;
+        }
+        try {
+            if (this.symlinkIn(rel) !== null) {
+                return null;
+            }
+        } catch {
+            return null;
+        }
+        return { availability: 'downloaded', transfer: worseTransfer('syncing', below) };
     }
 
     // The worst transfer at or below each child of a folder, by the child's name: uploads and downloads under way,
@@ -6017,6 +6286,11 @@ export class ProtonDriveSyncEngine {
     // Drive says it is bigger (see roomToDownload). Returns whether it placed the file (false when a local copy is there
     // instead, which is what opens).
     private async hydrateFile(rel: string, since: number, downloadStarted: () => void): Promise<boolean> {
+        const symlinkRel = this.symlinkIn(rel);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${symlinkRel}`);
+        }
         if (await this.existsLocally(rel)) {
             return false;
         }
@@ -6190,6 +6464,11 @@ export class ProtonDriveSyncEngine {
         }
         stillThere();
         const root = this.localRoot();
+        const symlinkRel = findSymlinkInPath(root, rel);
+        if (symlinkRel !== null) {
+            this.noteSkippedSymlink(symlinkRel);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${symlinkRel}`);
+        }
         const target = localPathIn(root, rel);
         const madeFrom = await this.firstMissingAncestor(rel);
         for (let slash = rel.indexOf('/'); slash !== -1; slash = rel.indexOf('/', slash + 1)) {
@@ -6200,7 +6479,7 @@ export class ProtonDriveSyncEngine {
         let size = 0;
         try {
             if (madeFrom !== null) {
-                await mkdir(path.dirname(target), { recursive: true });
+                await ensureNoSymlinkDir(root, parentOf(rel));
             }
             const readFrom = Date.now(); // before it is placed (see placedReadAt)
             // Its time set, and looked at, before it is placed: set after, a write between the placing and the setting
@@ -6211,13 +6490,16 @@ export class ProtonDriveSyncEngine {
             } catch {
                 // Keeps the time it was written at
             }
-            const placing = statSync(staging);
+            const placing = lstatSync(staging);
             if (!this.localItemExists(rel)) {
                 stillThere();
+                if (findSymlinkInPath(root, rel) !== null) {
+                    throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${rel}`);
+                }
                 placed = moveWithoutReplacing(staging, target);
             }
             if (placed) {
-                const st = statSync(target);
+                const st = lstatSync(target);
                 size = placing.size;
                 this.recordSynced(
                     {
@@ -6399,6 +6681,16 @@ export class ProtonDriveSyncEngine {
             }
         }
         const root = this.localRoot();
+        const fromAncestorLink = findSymlinkInPath(root, parentOf(fromRel));
+        if (fromAncestorLink !== null) {
+            this.noteSkippedSymlink(fromAncestorLink);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${fromAncestorLink}`);
+        }
+        const toLink = findSymlinkInPath(root, toRel);
+        if (toLink !== null) {
+            this.noteSkippedSymlink(toLink);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${toLink}`);
+        }
         const ignorePatterns = this.stateDb.getSettings().ignorePatterns;
         const ignoredFrom = matchesIgnorePatterns(fromRel, ignorePatterns);
         const ignoredTo = matchesIgnorePatterns(toRel, ignorePatterns);
@@ -6406,6 +6698,10 @@ export class ProtonDriveSyncEngine {
         // An ignored item is never in Proton Drive, whatever the cloud holds at its path; and an entry that a pending
         // operation takes elsewhere isn't what is at its path here
         const sourceEntry = ignoredFrom ? null : this.liveIndexEntry(fromRel);
+        if (source?.isSymbolicLink() && !sourceEntry) {
+            this.noteSkippedSymlink(fromRel);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${fromRel}`);
+        }
         if (!source && !sourceEntry) {
             throw new DriveOpError('ENOENT', `Not found: ${fromRel}`);
         }
@@ -6485,7 +6781,7 @@ export class ProtonDriveSyncEngine {
             for (let slash = toRel.indexOf('/'); slash !== -1; slash = toRel.indexOf('/', slash + 1)) {
                 this.watcher.suppressPath(toRel.slice(0, slash));
             }
-            await mkdir(localPathIn(root, parentRel), { recursive: true });
+            await ensureNoSymlinkDir(root, parentRel);
         }
         // The user's replace of a file with an identity in Proton Drive keeps that identity: the replacing file's own node
         // goes to the trash. Otherwise the item itself moves to toRel.
@@ -6784,6 +7080,11 @@ export class ProtonDriveSyncEngine {
             throw new DriveOpError('EACCES', `Hidden: ${relPath}`);
         }
         const root = this.localRoot();
+        const ancestorLink = findSymlinkInPath(root, parentOf(relPath));
+        if (ancestorLink !== null) {
+            this.noteSkippedSymlink(ancestorLink);
+            throw new DriveOpError('EPERM', `Symbolic links aren't synced: ${ancestorLink}`);
+        }
         const fullPath = localPathIn(root, relPath);
         const ignored = matchesIgnorePatterns(relPath, this.stateDb.getSettings().ignorePatterns);
         const local = lstatSync(fullPath, { throwIfNoEntry: false });
@@ -7695,7 +7996,16 @@ export class ProtonDriveSyncEngine {
         let moved = false;
         let failure: unknown = null;
         try {
-            // Made inside the try: a path that could lead outside the root (#536) fails the step, which puts the records back
+            // Made inside the try: a path that could lead outside the root (#536) or crosses a symbolic link (#540) fails
+            // the step, which puts the records back
+            const fromAncestorLink = findSymlinkInPath(root, parentOf(fromRel));
+            if (fromAncestorLink !== null) {
+                throw new SymlinkPathError(root, fromRel, fromAncestorLink);
+            }
+            const toLink = findSymlinkInPath(root, toRel);
+            if (toLink !== null) {
+                throw new SymlinkPathError(root, toRel, toLink);
+            }
             const from = localPathIn(root, fromRel);
             const to = localPathIn(root, toRel);
             if (replace) {
@@ -7751,6 +8061,14 @@ export class ProtonDriveSyncEngine {
             try {
                 from = localPathIn(root, intent.from);
                 to = localPathIn(root, intent.to);
+                const fromAncestorLink = findSymlinkInPath(root, parentOf(intent.from));
+                if (fromAncestorLink !== null) {
+                    throw new SymlinkPathError(root, intent.from, fromAncestorLink);
+                }
+                const toLink = findSymlinkInPath(root, intent.to);
+                if (toLink !== null) {
+                    throw new SymlinkPathError(root, intent.to, toLink);
+                }
             } catch (error: unknown) {
                 // Never a move made through the drive, whose paths are checked (#536): nothing is moved or dropped for it
                 this.logger.warn(`Not finishing a move after an interruption: ${error}`);
@@ -8552,7 +8870,19 @@ export class ProtonDriveSyncEngine {
     // The availability of an item of My files by its path, for `status <path>`. A path the remote index doesn't hold
     // resolves through its nearest indexed folder only while it exists on this computer (new local items aren't indexed
     // until they are uploaded, ruling R3); otherwise this rejects with `Not in Proton Drive: <path>`.
-    async availabilityOf(relPath: string): Promise<ItemAvailability> {
+    // A symbolic link (or anything inside one) isn't synced, whatever Proton Drive has at its name (#540, #590).
+    async availabilityOf(relPath: string): Promise<ItemAvailability | 'not synced'> {
+        if (relPath !== '') {
+            let link: string | null = null;
+            try {
+                link = this.symlinkIn(relPath);
+            } catch {
+                // An unsafe path: Not in Proton Drive below
+            }
+            if (link !== null) {
+                return 'not synced';
+            }
+        }
         if (!this.index.getByPath(relPath) && !(await this.existsInSyncFolder(relPath))) {
             throw new Error(`Not in Proton Drive: ${relPath}`);
         }
@@ -8808,11 +9138,17 @@ export class ProtonDriveSyncEngine {
                 this.watcher.suppressPath(relPath.slice(0, slash));
             }
             const localFullPath = this.localPath(relPath);
-            await mkdir(path.dirname(localFullPath), { recursive: true });
-            const st = await stat(localFullPath).catch(() => null);
-            const localInfo = st
-                ? { isDirectory: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }
-                : undefined;
+            const symlinkRel = this.symlinkIn(relPath);
+            if (symlinkRel !== null) {
+                this.noteSkippedSymlink(symlinkRel);
+                return;
+            }
+            await ensureNoSymlinkDir(this.localRoot(), parentOf(relPath));
+            const st = await lstat(localFullPath).catch(() => null);
+            const localInfo =
+                st && (st.isDirectory() || st.isFile())
+                    ? { isDirectory: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs }
+                    : undefined;
             const remoteMap = new Map<string, NodeEntity>([[relPath, node]]);
             const onlineOnly: OnlineOnlyFolder[] = [];
             this.currentAction = `Syncing ${relPath}`;
@@ -8826,7 +9162,7 @@ export class ProtonDriveSyncEngine {
                     settings,
                     since,
                 );
-                const isLocalFolder = await stat(localFullPath).then(
+                const isLocalFolder = await lstat(localFullPath).then(
                     (s) => s.isDirectory(),
                     () => false,
                 );
@@ -9478,8 +9814,13 @@ export class ProtonDriveSyncEngine {
         }
 
         const localDirFullPath = this.localPath(prefix);
+        const symlinkPrefix = this.symlinkIn(prefix);
+        if (symlinkPrefix !== null) {
+            this.noteSkippedSymlink(symlinkPrefix);
+            return;
+        }
         this.watcher.suppressPath(prefix || '.');
-        await mkdir(localDirFullPath, { recursive: true });
+        await ensureNoSymlinkDir(this.localRoot(), prefix);
 
         this.currentAction = `Listing /my-files/${prefix || ''}`;
         // Listed here unless one fetched ahead is fresh: nothing comes in between that look and the record below
@@ -9511,7 +9852,13 @@ export class ProtonDriveSyncEngine {
                 continue;
             }
             const fullPath = localPathIn(localDirFullPath, entry.name);
-            const st = await stat(fullPath).catch(() => null);
+            const st = await lstat(fullPath).catch(() => null);
+            if (st?.isSymbolicLink()) {
+                // Never synced, and what was recorded through it goes before the records are read below (#540, #578)
+                this.clearPendingUpload(relPath);
+                this.noteSkippedSymlink(relPath);
+                continue;
+            }
             if (st && (st.isDirectory() || st.isFile())) {
                 localChildByName.set(entry.name, {
                     isDirectory: st.isDirectory(),
@@ -9637,7 +9984,7 @@ export class ProtonDriveSyncEngine {
             }
 
             const resolvedFolderNode = remoteMap.get(relPath) ?? remoteChild;
-            const localStillExists = await stat(this.localPath(relPath))
+            const localStillExists = await lstat(this.localPath(relPath))
                 .then((s) => s.isDirectory())
                 .catch(() => false);
             if (resolvedFolderNode && resolvedFolderNode.type === NodeType.Folder && localStillExists) {
