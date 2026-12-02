@@ -183,13 +183,13 @@ class AppIdTest(unittest.TestCase):
     def test_the_notification_carries_the_apps_icon(self):
         with mock.patch.object(tray, "spawn_detached") as spawn:
             tray.notify("t", "b")
-        self.assertIn("--icon=io.github.kosidhar.ProtonDrive", spawn.call_args.args[0])
+        self.assertIn("--icon=net.leclei.ProtonDrive", spawn.call_args.args[0])
 
     def test_the_indicator_is_named_for_the_app(self):
         tray.AppIndicator.Indicator.new.reset_mock()
         with mock.patch.object(tray.ProtonDriveTrayIndicator, "poll_status"):
             tray.ProtonDriveTrayIndicator()
-        self.assertEqual(tray.AppIndicator.Indicator.new.call_args.args[0], "io.github.kosidhar.ProtonDrive.tray")
+        self.assertEqual(tray.AppIndicator.Indicator.new.call_args.args[0], "net.leclei.ProtonDrive.tray")
 
 
 def status(**over):

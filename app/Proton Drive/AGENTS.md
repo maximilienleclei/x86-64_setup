@@ -18,9 +18,11 @@ These rules apply to every person and every AI agent working on this project.
   - records go before files: never leave a record without its file, or a file whose record says it's synced when it isn't;
   - a missing local file is never proof of a delete when the folder holding it may be gone;
   - when unsure, keep both copies.
-- **Keep the old names that must not change**: the state folder, the keyring identifiers, the identity sent to Proton
-  (`DEFAULT_APP_VERSION`, `DEFAULT_CLIENT_UID_PREFIX`), the control socket path, the HTTP port and the env var names.
-  Renaming them forces a full re-sync or a new sign-in on machines already set up; each is marked with a comment.
+- **Names machines already set up depend on** (the state folder, the keyring identifiers, the client UID, the control
+  socket path, the HTTP port, the env var names) change only together with code that carries the old one over, as
+  `APP_ID` does for the keyring (`LEGACY_APP_ID`) and `DEFAULT_CLIENT_UID_PREFIX` for the client UID: otherwise a
+  rename forces a full re-sync or a new sign-in. The identity sent to Proton (`DEFAULT_APP_VERSION`) is
+  `external-drive-` and a name without hyphens, which Proton refuses.
 - **No AI attribution in commits or files.**
 - **Never commit** `__pycache__/`, build output (`release/`, `dist/`), `node_modules`, local state, or local paths and
   usernames (`tests/noLocalPaths.test.ts` checks).
