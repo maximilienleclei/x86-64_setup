@@ -36,13 +36,33 @@ class ArchIsoSetupTests(unittest.TestCase):
             "sfdisk --append",
             "partprobe",
             "mkfs.ext4 -F -L X86_64_SETUP",
-            "rsync -a --delete",
+            "git -c safe.directory='*' clone",
+            "checkout --quiet -B main FETCH_HEAD",
             "chown -R",
         ):
             self.assertIn(expected, flash_script)
 
         self.assertIn("X86_64_SETUP", readme)
         self.assertIn("writable copy", readme)
+
+    def test_flash_saves_the_old_usb_before_writing_the_new_one(self) -> None:
+        flash_script = (Path(__file__).parents[1] / "arch_iso_setup/flash_iso.sh").read_text()
+        backup = flash_script.index('dd if="$usb_device" of="$backup_path.partial"')
+        write = flash_script.index('dd if="$iso_path" of="$usb_device"')
+        self.assertLess(backup, write)
+
+    def test_isos_never_go_beside_the_synced_checkout(self) -> None:
+        iso_setup = Path(__file__).parents[1] / "arch_iso_setup"
+        for name in ("build_iso.sh", "build_iso_container.sh", "flash_iso.sh"):
+            script = (iso_setup / name).read_text()
+            self.assertIn('output_dir="$(iso_output_dir)"', script, name)
+            self.assertNotIn("$repo_root/../", script, name)
+        self.assertIn("subvol=/@storage", (iso_setup / "output_dir.sh").read_text())
+
+    def test_launcher_has_no_pre_rename_fallbacks(self) -> None:
+        install_script = (Path(__file__).parents[1] / "install").read_text()
+        self.assertNotIn("arch_setup", install_script)
+        self.assertNotIn("ARCH_SETUP_DATA", install_script)
 
     def test_new_iso_keeps_repository_payload_out_of_boot_image(self) -> None:
         build_script = (Path(__file__).parents[1] / "arch_iso_setup/build_iso.sh").read_text()

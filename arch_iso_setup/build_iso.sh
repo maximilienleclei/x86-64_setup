@@ -5,7 +5,9 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 profile_source="$script_dir/profile"
 
-output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
+# shellcheck source=arch_iso_setup/output_dir.sh
+source "$script_dir/output_dir.sh"
+output_dir="$(iso_output_dir)"
 mkdir -p "$output_dir"
 
 require_command() {

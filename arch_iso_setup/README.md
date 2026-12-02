@@ -9,8 +9,9 @@ used by `x86-64_setup`.
 - `profile/localrepo/` contains the MT7927 DKMS package used by the live image.
 - `../install` is the source for the executable live launcher.
 - `live_install.sh` performs the Wi-Fi, Codex, and installer sequence.
-- `flash_iso.sh` writes the latest verified build to the dedicated setup USB
-  and initializes its writable `X86_64_SETUP` partition.
+- `flash_iso.sh` saves an image of the dedicated setup USB, writes the latest
+  verified build to it and initializes its writable `X86_64_SETUP` partition.
+- `output_dir.sh` chooses where the ISOs and the USB backups go.
 - `../util/live_network.py` implements the prompted Wi-Fi connection.
 - `logs/` stores live-install transcripts on the writable USB copy and is
   ignored by Git.
@@ -32,7 +33,9 @@ Build from an Arch or CachyOS environment with `archiso`, `xorriso`, and
 bash arch_iso_setup/build_iso.sh
 ```
 
-By default, output goes to `../x86-64_setup_iso_output`. Set
+By default, output goes to `x86-64_setup_iso_output/` on this machine's
+storage subvolume (`~/mnt/<main disk name>`), never beside the checkout: Proton
+Drive would upload every ISO to all the machines. Set
 `X86_64_SETUP_ISO_OUTPUT_DIR` to choose another output directory.
 
 If the host does not have Archiso installed, use Docker or Podman instead:
@@ -82,7 +85,7 @@ sudo bash arch_iso_setup/flash_iso.sh --yes
 ```
 
 The flash helper selects the newest
-`archlinux-mt7927-setup-*.iso` from `../x86-64_setup_iso_output`, verifies its
+`archlinux-mt7927-setup-*.iso` from the output directory, verifies its
 adjacent `.sha256` file, confirms the USB model and serial, and refuses to
 continue if any partition is mounted. It writes to the dedicated whole-device
 path:
@@ -91,8 +94,22 @@ path:
 
 The `--yes` option skips the final confirmation after those checks. Omit it to
 review the target and type `FLASH` interactively. This operation overwrites the
-USB, recreates the writable data partition, and initializes it from the current
-checkout; do not substitute a partition path such as `-part1`.
+USB and recreates the writable data partition; do not substitute a partition
+path such as `-part1`.
+
+Before writing, it saves the whole USB as `usb-backup-<date>.img` in the
+output directory (the two newest are kept): the USB is the only rescue medium,
+so the previous one stays restorable until the new one has booted. To write a
+backup back:
+
+```bash
+sudo dd if=<backup>.img of=/dev/disk/by-id/usb-SanDisk_Cruzer_4C530001260517123301-0:0 bs=4M conv=fsync
+```
+
+The writable copy is a git clone at the repository's `origin/main`, fetched
+just before (the files of the checkout may lag behind it while Proton Drive
+syncs), with `secrets/` copied beside it. Git-ignored files such as `private/`
+are not on the USB. The flash prints the commit it used.
 
 ## Refreshing the Arch base
 

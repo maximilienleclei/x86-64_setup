@@ -7,7 +7,9 @@ fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
-output_dir="${X86_64_SETUP_ISO_OUTPUT_DIR:-$repo_root/../x86-64_setup_iso_output}"
+# shellcheck source=arch_iso_setup/output_dir.sh
+source "$script_dir/output_dir.sh"
+output_dir="$(iso_output_dir)"
 
 # This is the dedicated x86-64_setup USB. Keep this as a stable by-id path;
 # /dev/sdX assignments are not persistent across boots or USB reconnects.
@@ -62,9 +64,9 @@ while (($#)); do
 done
 
 for command_name in \
-    awk blockdev chown dd find id lsblk mkdir mkfs.ext4 mount mountpoint \
-    partprobe rmdir rsync sed sha256sum sort sfdisk stat sync umount udevadm \
-    mktemp; do
+    awk blockdev chown dd df find git id lsblk mkdir mkfs.ext4 mount mountpoint \
+    mv partprobe rmdir rsync sed sha256sum sort sfdisk stat sync tail umount \
+    udevadm mktemp; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "Required command not found: $command_name" >&2
         exit 1
@@ -133,7 +135,33 @@ if (( device_size - iso_size < minimum_data_bytes )); then
     exit 1
 fi
 
+# The USB is written from the repository's origin/main, not from the files
+# of this checkout: Proton Drive may not have brought them all yet.
+run_as_owner() {
+    if [[ -n "${SUDO_USER:-}" ]] && id -u "$SUDO_USER" >/dev/null 2>&1; then
+        sudo -H -u "$SUDO_USER" "$@"
+    else
+        "$@"
+    fi
+}
+if ! run_as_owner git -C "$repo_root" fetch --quiet origin; then
+    echo "Could not fetch origin: the USB would get an old repository" >&2
+    exit 1
+fi
+repo_git=(git -c safe.directory='*' -C "$repo_root")
+commit="$("${repo_git[@]}" rev-parse origin/main)"
+origin_url="$("${repo_git[@]}" remote get-url origin)"
+
+backup_dir="$output_dir"
+mkdir -p "$backup_dir"
+backup_available="$(df --output=avail -B1 "$backup_dir" | tail -n 1)"
+if (( backup_available < device_size + 1024 * 1024 * 1024 )); then
+    echo "Not enough room in $backup_dir to back up the USB first" >&2
+    exit 1
+fi
+
 echo "ISO:    $iso_path"
+echo "Repo:   origin/main $("${repo_git[@]}" log -1 --format='%h %s' "$commit")"
 echo "Target: $usb_device ($device_model, $device_serial)"
 echo "This will overwrite the entire USB device."
 if ! "$assume_yes"; then
@@ -143,6 +171,18 @@ if ! "$assume_yes"; then
         exit 1
     fi
 fi
+
+# The USB being replaced is the only rescue medium: keep an image of it until
+# the new one has booted. Write it back with
+#   sudo dd if=<backup> of=<the USB's /dev/disk/by-id path> bs=4M conv=fsync
+backup_path="$backup_dir/usb-backup-$(date +%Y%m%d-%H%M%S).img"
+echo "Saving the current USB to $backup_path"
+dd if="$usb_device" of="$backup_path.partial" bs=4M status=progress conv=fsync
+mv "$backup_path.partial" "$backup_path"
+# The two newest backups stay: the newest may be of a USB that never booted.
+find "$backup_dir" -maxdepth 1 -type f -name 'usb-backup-*.img' -printf '%T@ %p\n' |
+    sort -nr | tail -n +3 | sed 's/^[^ ]* //' |
+    while IFS= read -r old_backup; do rm -f -- "$old_backup"; done
 
 dd if="$iso_path" of="$usb_device" bs=4M status=progress conv=fsync
 sync
@@ -179,9 +219,18 @@ cleanup_data_mount() {
 trap cleanup_data_mount EXIT
 
 mount "$data_partition" "$data_mount"
-mkdir -p "$data_mount/x86-64_setup"
-# Without the interface's personal data (game art, keys) or private/: the USB only installs
-rsync -a --delete --exclude '/app/Digital Play Interface/data/' --exclude /private/ "$repo_root/" "$data_mount/x86-64_setup/"
+usb_repo="$data_mount/x86-64_setup"
+# A clone has none of the git-ignored files (private/, the Digital Play
+# Interface's personal data): the USB only installs.
+git -c safe.directory='*' clone --quiet --no-hardlinks "$repo_root" "$usb_repo"
+git -C "$usb_repo" fetch --quiet "$repo_root" refs/remotes/origin/main
+git -C "$usb_repo" checkout --quiet -B main FETCH_HEAD
+git -C "$usb_repo" remote set-url origin "$origin_url"
+git -C "$usb_repo" update-ref refs/remotes/origin/main "$commit"
+git -C "$usb_repo" branch --quiet --set-upstream-to=origin/main main
+if [[ -d "$repo_root/secrets" ]]; then
+    rsync -a "$repo_root/secrets/" "$usb_repo/secrets/"
+fi
 
 # ext4 keeps normal Unix ownership, unlike a FAT volume. Give the copied
 # checkout to the user who owns the source checkout so the GUI can edit it.
@@ -191,8 +240,10 @@ if [[ -n "${SUDO_USER:-}" ]] && id -u "$SUDO_USER" >/dev/null 2>&1; then
     data_owner_uid="$(id -u "$SUDO_USER")"
     data_owner_gid="$(id -g "$SUDO_USER")"
 fi
-chown -R "$data_owner_uid:$data_owner_gid" "$data_mount/x86-64_setup"
+chown -R "$data_owner_uid:$data_owner_gid" "$usb_repo"
+chown "$data_owner_uid:$data_owner_gid" "$backup_path"
 chown "$data_owner_uid:$data_owner_gid" "$data_mount"
 sync
 
-echo "USB flash completed: $usb_device"
+echo "USB flash completed: $usb_device (repository at ${commit:0:7})"
+echo "Previous USB saved as $backup_path"

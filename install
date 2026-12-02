@@ -41,12 +41,8 @@ mount_writable_data_partition() {
     # arbitrary devices. The Archiso boot mount identifies the live session.
     [[ -d "/run/archiso/bootmnt" ]] || return 0
     [[ -f "$writable_data_mount/x86-64_setup/build.py" ]] && return 0
-    [[ -f "$writable_data_mount/arch_setup/build.py" ]] && return 0  # Pre-rename USB
 
     data_device="$(findfs LABEL=X86_64_SETUP 2>/dev/null || true)"
-    # USBs flashed before the rename to x86-64_setup: label ARCH_SETUP_DATA,
-    # folder arch_setup/ (remove these fallbacks once no such USB is left)
-    [[ -n "$data_device" ]] || data_device="$(findfs LABEL=ARCH_SETUP_DATA 2>/dev/null || true)"
     [[ -n "$data_device" ]] || return 0
 
     mkdir -p "$writable_data_mount"
@@ -77,7 +73,7 @@ find_writable_payload() {
             fi
         done < <(
             find "$search_root" -maxdepth 5 -type f \
-                \( -path '*/x86-64_setup/build.py' -o -path '*/arch_setup/build.py' \) \
+                -path '*/x86-64_setup/build.py' \
                 -print0 2>/dev/null
         )
     done
@@ -98,8 +94,7 @@ fi
 
 if [[ -z "$payload" ]]; then
     for fallback in "$writable_data_mount/x86-64_setup" \
-        /run/archiso/bootmnt/x86-64_setup /usr/local/share/x86-64_setup \
-        "$writable_data_mount/arch_setup" /run/archiso/bootmnt/arch_setup; do
+        /run/archiso/bootmnt/x86-64_setup /usr/local/share/x86-64_setup; do
         if has_payload "$fallback"; then
             payload="$fallback"
             break
