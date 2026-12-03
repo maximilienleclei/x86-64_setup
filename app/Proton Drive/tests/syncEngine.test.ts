@@ -2642,6 +2642,122 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(lineOf('Pin Nope')).toMatch(new RegExp(`^Pin Nope: failed after ${seconds} \\(.*\\): Not in Proton Drive: Nope$`));
             expect(drive.calls.downloads).toEqual(['Docs/a.txt']);
         });
+
+        // Listings of the folders given wait until let through, the first `skip` of each going through at once
+        const gatedListings = (drive: ReturnType<typeof makeMockDrive>) => {
+            const gates = new Map<string, { open: Promise<void>; let: () => void; skip: number }>();
+            const asked: string[] = [];
+            const iterate = drive.sdk.iterateFolderChildren;
+            drive.sdk.iterateFolderChildren = async function* (parent: NodeEntity | string) {
+                const uid = typeof parent === 'string' ? parent : parent.uid;
+                asked.push(uid);
+                const gate = gates.get(uid);
+                if (gate && gate.skip-- <= 0) {
+                    await gate.open;
+                }
+                yield* iterate(parent);
+            } as typeof drive.sdk.iterateFolderChildren;
+            const until = async (seen: () => boolean) => {
+                for (let i = 0; i < 2000 && !seen(); i++) {
+                    await new Promise((resolve) => setTimeout(resolve, 1));
+                }
+                expect(seen()).toBe(true);
+            };
+            return {
+                asked,
+                until,
+                gate: (uid: string, skip = 0) => {
+                    let open!: () => void;
+                    const gate = { open: new Promise<void>((resolve) => (open = resolve)), let: () => open(), skip };
+                    gates.set(uid, gate);
+                    return gate;
+                },
+            };
+        };
+
+        test("a change asked while an unhide reads what it unhid from Proton Drive doesn't wait for that read", async () => {
+            const drive = setup();
+            const { engine, add } = drive;
+            add('Big/f1/a.txt', 'a');
+            add('Big/f2/b.txt', 'b');
+            add('Other/c.txt', 'c');
+            engine.availability.setHide('vol~Big', 'hidden');
+            await engine.reconcileNow();
+            const listings = gatedListings(drive);
+            const slow = listings.gate('vol~Big/f1');
+
+            let unhidden = false;
+            const unhide = engine.setAvailability('Big', 'unhide').then((result) => {
+                unhidden = true;
+                return result;
+            });
+            await listings.until(() => listings.asked.includes('vol~Big/f1'));
+            expect((await engine.setAvailability('Other', 'hide')).state).toBe('hidden');
+            expect(await engine.availabilityOf('Big')).toBe('online-only'); // Unhidden already, still being read
+            expect(unhidden).toBe(false);
+
+            slow.let();
+            expect((await unhide).state).toBe('online-only');
+            expect(engine.remoteIndex.getByPath('Big/f1/a.txt')).not.toBeNull();
+            expect(engine.remoteIndex.getByPath('Big/f2/b.txt')).not.toBeNull();
+        });
+
+        test('an unhide and a pin asked during a long sync pass are done well before it ends, and the pass syncs as ever', async () => {
+            const drive = setup();
+            const { engine, add, calls, files } = drive;
+            for (let i = 0; i < 6; i++) {
+                add(`Here/f${i}/a${i}.txt`, `a${i}`);
+            }
+            add('Small/s1/x.txt', 'x');
+            add('Small/s2/y.txt', 'y');
+            engine.availability.setPin('vol~Here', 'pinned', false);
+            engine.availability.setHide('vol~Small', 'hidden');
+            await engine.reconcileNow();
+            add('Here/f5/new.txt', 'new');
+            const listings = gatedListings(drive);
+            const slow = listings.gate('vol~Here/f5'); // The pass stops there until let through
+
+            let passDone = false;
+            const pass = engine.reconcileNow().then(() => (passDone = true));
+            await listings.until(() => listings.asked.includes('vol~Here/f5'));
+            expect((await engine.setAvailability('Small', 'unhide')).state).toBe('online-only');
+            expect((await engine.setAvailability('Small', 'pin')).state).toBe('pinned');
+            expect(passDone).toBe(false);
+            expect(await files.exists('Small/s1/x.txt')).toBe(true);
+            expect(await files.exists('Small/s2/y.txt')).toBe(true);
+
+            slow.let();
+            await pass;
+            expect(calls.downloads.filter((rel) => rel.startsWith('Small/')).sort()).toEqual(['Small/s1/x.txt', 'Small/s2/y.txt']);
+            expect(await readFile(local('Here/f5/new.txt'), 'utf8')).toBe('new');
+            expect(calls.downloads.filter((rel) => rel === 'Here/f5/new.txt')).toHaveLength(1);
+            for (const rel of ['Small/s1/x.txt', 'Small/s2/y.txt', 'Here/f5/new.txt']) {
+                expect(stateDb.getItemByPath(rel)?.syncStatus).toBe('synced');
+            }
+            expect(engine.availability.stateOf('Small')).toBe('pinned');
+        });
+
+        test('changes take their turns in the order asked, even when the first is found in Proton Drive after the second', async () => {
+            const drive = setup();
+            const { engine, add } = drive;
+            add('Docs/a.txt', 'a');
+            stateDb.updateSettings({ paused: true });
+            await engine.reconcileNow(); // Paused: nothing listed, so both look for Docs in Proton Drive
+            stateDb.updateSettings({ paused: false });
+            const listings = gatedListings(drive);
+            const slow = listings.gate('vol~root'); // The hide's listing; the unhide's goes through
+
+            const hide = engine.setAvailability('Docs', 'hide');
+            await listings.until(() => listings.asked.includes('vol~root'));
+            listings.gate('vol~root', 1);
+            const unhide = engine.setAvailability('Docs', 'unhide');
+            await listings.until(() => listings.asked.filter((uid) => uid === 'vol~root').length === 2);
+            slow.let();
+            await hide;
+            await unhide;
+
+            expect(await engine.availabilityOf('Docs')).toBe('online-only'); // The unhide, asked last, decides
+        });
     });
 
     // Issue #30: moving the plain sync folder to a new place must never replace anything already there

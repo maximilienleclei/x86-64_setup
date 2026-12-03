@@ -381,6 +381,9 @@ export class ProtonDriveSyncEngine {
     // time on this chain, and local change handling waits for them: a deletion seen while the records still exist would
     // read as the user deleting synced files.
     private availabilityRun: Promise<void> = Promise.resolve();
+    // An availability change asked for is put on availabilityRun once this has settled, that of the change asked for
+    // just before it: so they take their turns in the order asked, each once it is found in Proton Drive
+    private availabilityEntry: Promise<void> = Promise.resolve();
     // What is on availabilityRun, in order, the first one taking its turn: for the log, what a change waited behind
     private readonly availabilityTurns: Array<{ what: string }> = [];
     // How many availability changes were asked for per node uid: a later one supersedes an earlier one on the same item
@@ -414,6 +417,8 @@ export class ProtonDriveSyncEngine {
     // many on their way at once (at any depth), and the clocks their age is told by
     private readonly listingsAhead: number;
     private readonly listingAheadSlots: Slots;
+    // The same for an unhide's read of what it unhid, so that it never waits for a sync pass's listings
+    private readonly availabilityListingSlots: Slots;
     private readonly listingAheadNow: () => ListingAheadClocks;
     // Changes to Proton Drive seen so far: each event come in from it, and the start and the end of each change this
     // engine makes to it (see watchCloudChanges), with how many of those are under way. A listing fetched ahead is not
@@ -572,6 +577,7 @@ export class ProtonDriveSyncEngine {
         this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
         this.listingsAhead = options.listingsAhead?.count ?? LISTINGS_AHEAD;
         this.listingAheadSlots = new Slots(Math.max(1, this.listingsAhead));
+        this.availabilityListingSlots = new Slots(Math.max(1, this.listingsAhead));
         this.listingAheadNow = options.listingsAhead?.now ?? (() => ({ wall: Date.now(), monotonic: performance.now() }));
         this.quickRemoteChanges = options.quickRemoteChanges ?? true;
         this.onCloudChanged = options.onCloudChanged ?? (() => {});
@@ -6912,8 +6918,11 @@ export class ProtonDriveSyncEngine {
 
     // Pin, free, hide or unhide an item of My files by its path ('' is the whole drive, for pin and free only). The
     // changes run one at a time on availabilityRun, in the order asked; asking again about the same item supersedes
-    // what is still waiting or running for it. A pin's download runs after its turn, so other changes and local change
-    // handling don't wait for it. Rejects with `Not in Proton Drive: <path>` for a path the remote index doesn't hold.
+    // what is still waiting or running for it. Nothing in a turn reads from Proton Drive, so other changes and local
+    // change handling don't wait for that: the item is looked for there before its turn, and a pin's download and an
+    // unhide's read of what it unhid run after it. A sync pass never holds the queue, only steps of it do (a removal
+    // after a delete in Proton Drive, say), so a change doesn't wait for a pass either. Rejects with
+    // `Not in Proton Drive: <path>` for a path the remote index doesn't hold.
     // keepPinned (a free only): what is marked Always keep below the item keeps its mark and its files (#296).
     async setAvailability(
         relPath: string,
@@ -6947,15 +6956,26 @@ export class ProtonDriveSyncEngine {
             throw new Error(`Can't ${action} the whole of Proton Drive: only pin and free apply to it`);
         }
         const what = `${action} ${relPath || '/my-files'}`;
-        const timing: AvailabilityTiming = { askedAt: performance.now(), turnAt: null, readMs: 0, downloadMs: null };
+        const timing: AvailabilityTiming = { askedAt: performance.now(), queuedAt: null, turnAt: null, readMs: 0, downloadMs: null };
         const asked = this.askAvailability(this.index.getByPath(relPath)?.uid);
         const pinned: { stillAsked: (() => boolean) | null } = { stillAsked: null };
-        const ahead = this.turnsAhead();
-        if (ahead) {
-            this.logger.info(`${capitalize(what)}: waits for its turn behind ${ahead}`);
-        }
+        const unhid: { uid: string | null } = { uid: null };
+        let ahead = '';
+        const earlier = this.availabilityEntry;
+        let entered!: () => void;
+        this.availabilityEntry = new Promise<void>((resolve) => (entered = resolve));
         try {
-            const result = await this.inAvailabilityRun(async () => {
+            // Found in Proton Drive before its turn, so that no other change waits while it is looked for there (a
+            // failure is met again in its turn, which looks again, finding it at once unless it moved meanwhile). Then it
+            // takes its turn after the changes asked for before it.
+            await this.readingFromCloud(timing, () => this.indexPathFromCloud(relPath)).catch(() => {});
+            await earlier;
+            ahead = this.turnsAhead();
+            if (ahead) {
+                this.logger.info(`${capitalize(what)}: waits for its turn behind ${ahead}`);
+            }
+            timing.queuedAt = performance.now();
+            const turn = this.inAvailabilityRun(async () => {
                 timing.turnAt = performance.now();
                 await this.readingFromCloud(timing, () => this.indexPathFromCloud(relPath));
                 const entry = this.index.getByPath(relPath);
@@ -6983,9 +7003,21 @@ export class ProtonDriveSyncEngine {
                     case 'hide':
                         return this.hide(relPath, entry.uid, current, false);
                     case 'unhide':
-                        return this.unhide(relPath, entry.uid, timing);
+                        if (await this.unhide(relPath, entry.uid)) {
+                            unhid.uid = entry.uid;
+                        }
+                        return this.availabilityResult(relPath);
                 }
             }, what);
+            entered();
+            const result = await turn;
+            if (unhid.uid !== null) {
+                // Read after its turn, so that other changes don't wait for it; nothing below is acted on meanwhile
+                // without a listing of its own (a pin's download lists what it goes into, a hide looks at the files)
+                await this.readingFromCloud(timing, () => this.readUnhidden(relPath, unhid.uid!));
+                this.logAvailabilityTiming(what, timing, ahead, null);
+                return this.availabilityResult(relPath);
+            }
             if (pinned.stillAsked?.()) {
                 const downloadFrom = performance.now();
                 await this.downloadPinned(relPath);
@@ -6997,6 +7029,8 @@ export class ProtonDriveSyncEngine {
         } catch (error: unknown) {
             this.logAvailabilityTiming(what, timing, ahead, error);
             throw error;
+        } finally {
+            entered();
         }
     }
 
@@ -7014,7 +7048,7 @@ export class ProtonDriveSyncEngine {
     // turn on availabilityRun and behind what, how long it read from Proton Drive, and a pin's downloads
     private logAvailabilityTiming(what: string, timing: AvailabilityTiming, ahead: string, error: unknown): void {
         const now = performance.now();
-        const waited = (timing.turnAt ?? now) - timing.askedAt;
+        const waited = timing.queuedAt === null ? 0 : (timing.turnAt ?? now) - timing.queuedAt;
         const parts = [
             `waited ${formatSeconds(waited)} for its turn${ahead ? ` behind ${ahead}` : ''}`,
             `read from Proton Drive ${formatSeconds(timing.readMs)}`,
@@ -7651,11 +7685,12 @@ export class ProtonDriveSyncEngine {
     }
 
     // Unhide: the item comes back online-only. Records whose local copies are gone are dropped first: once the flag is
-    // cleared they would read as the user deleting those files, and trash them in the cloud. Nothing listed it while it
-    // was hidden, so its part of the remote index is read again.
-    private async unhide(relPath: string, uid: string, timing: AvailabilityTiming): Promise<AvailabilityResult> {
+    // cleared they would read as the user deleting those files, and trash them in the cloud. Whether it was unhidden:
+    // not when it isn't hidden, or is hidden by a folder above, which is what to unhide. What it holds is read again
+    // afterwards (readUnhidden).
+    private async unhide(relPath: string, uid: string): Promise<boolean> {
         if (!this.hasOwnHide(relPath)) {
-            return this.availabilityResult(relPath); // Not hidden, or hidden by a folder above, which is what to unhide
+            return false;
         }
         await this.dropRecordsWithoutFiles(relPath);
         this.stateDb.connection.transaction(() => {
@@ -7664,14 +7699,20 @@ export class ProtonDriveSyncEngine {
                 this.policy.setPin(uid, 'unpinned', true); // Online-only, even inside a pinned folder
             }
         })();
+        return true;
+    }
+
+    // Nothing listed an item while it was hidden, so its part of the remote index is read again once it is unhidden,
+    // out of the queue of availability changes and with listing turns of its own, not a sync pass's. It stops at a
+    // folder hidden again meanwhile, and a listing is recorded only for a folder still where the index has it.
+    private async readUnhidden(relPath: string, uid: string): Promise<void> {
         try {
-            await this.readingFromCloud(timing, async () => this.indexRemoteSubtree(await this.sdk.getNode(uid), relPath));
+            await this.indexRemoteSubtree(await this.sdk.getNode(uid), relPath, { slots: this.availabilityListingSlots });
         } catch (error: unknown) {
             this.logger.warn(`Could not read ${relPath} again for the remote index: ${error}`);
         }
         // Emit after re-indexing completes so the file manager sees the unhidden entry even if getNode/index took >250ms (#408)
         this.stateEvents.touchSubtree(relPath);
-        return this.availabilityResult(relPath);
     }
 
     // Tries again every hide that was waiting for uploads, once a sync has run.
@@ -7848,10 +7889,10 @@ export class ProtonDriveSyncEngine {
     private async indexRemoteSubtree(
         node: NodeEntity,
         relPath: string,
-        opts: { unsupportedIn?: Set<string>; replayFirst?: boolean } = {},
+        opts: { unsupportedIn?: Set<string>; replayFirst?: boolean; slots?: Slots } = {},
         fetched?: ListingAhead,
     ): Promise<boolean> {
-        const { unsupportedIn, replayFirst = false } = opts;
+        const { unsupportedIn, replayFirst = false, slots = this.listingAheadSlots } = opts;
         if (replayFirst) {
             await this.replayAskedDuringPass();
             relPath = this.index.getByUid(node.uid)?.relPath ?? relPath;
@@ -7894,20 +7935,27 @@ export class ProtonDriveSyncEngine {
             }
         }
         let complete = true;
-        await this.intoSubfolders(subfolders, true, async (sub, subFetched) => {
-            complete = (await this.indexRemoteSubtree(sub.node, sub.relPath, opts, subFetched)) && complete;
-        });
+        await this.intoSubfolders(
+            subfolders,
+            true,
+            async (sub, subFetched) => {
+                complete = (await this.indexRemoteSubtree(sub.node, sub.relPath, opts, subFetched)) && complete;
+            },
+            slots,
+        );
         return complete;
     }
 
     // Goes into each of `subfolders` in turn, through `goInto`, which answers 'stop' to go no further. With fetchAhead, the
     // listings of the next LISTINGS_AHEAD are fetched while it is in the one before them (by position), each handed to
     // goInto with its folder, and those not used yet are held to that many: none is left running once this is over,
-    // however that ends, as the folder above waits for none.
+    // however that ends, as the folder above waits for none. They take their turns on `slots`: a sync pass's own, unless
+    // given others.
     private async intoSubfolders<T extends { node: NodeEntity; relPath: string }>(
         subfolders: readonly T[],
         fetchAhead: boolean,
         goInto: (sub: T, fetched: ListingAhead | undefined) => Promise<'stop' | void>,
+        slots: Slots = this.listingAheadSlots,
     ): Promise<void> {
         const ahead = new Map<number, ListingAhead>();
         const onTheirWay = new Set<Promise<unknown>>();
@@ -7922,7 +7970,7 @@ export class ProtonDriveSyncEngine {
                         if (!next) {
                             break;
                         }
-                        const listing = this.fetchListingAhead(next.node, next.relPath);
+                        const listing = this.fetchListingAhead(next.node, next.relPath, slots);
                         ahead.set(aheadUpTo, listing);
                         onTheirWay.add(listing.children);
                         void listing.children.then(() => onTheirWay.delete(listing.children));
@@ -7951,7 +7999,7 @@ export class ProtonDriveSyncEngine {
     // if the engine is stopping or held, the folder is now ignored or hidden, or a change of this engine's to Proton Drive
     // is under way: then, as when it fails (a rate limit, say, which may well be over when the walk gets there), there is
     // none, and the walk lists the folder itself.
-    private fetchListingAhead(node: NodeEntity, relPath: string): ListingAhead {
+    private fetchListingAhead(node: NodeEntity, relPath: string, slots: Slots): ListingAhead {
         const listing: ListingAhead = {
             node,
             started: false,
@@ -7960,7 +8008,7 @@ export class ProtonDriveSyncEngine {
             changesAt: 0,
             children: Promise.resolve(null),
         };
-        listing.children = this.listingAheadSlots.run(async () => {
+        listing.children = slots.run(async () => {
             try {
                 const settings = this.stateDb.getSettings();
                 if (
@@ -8559,7 +8607,8 @@ function isTakenAway(takenAway: TakenAway, relPath: string): boolean {
 // How long an availability change took, in milliseconds (performance.now), for the log (see logAvailabilityTiming)
 interface AvailabilityTiming {
     askedAt: number;
-    turnAt: number | null; // When its turn on availabilityRun came, if it did
+    queuedAt: number | null; // When it was put on availabilityRun, once found in Proton Drive
+    turnAt: number | null; // When its turn came
     readMs: number; // Spent reading from Proton Drive: finding the item, and an unhide's subtree
     downloadMs: number | null; // A pin's downloads, when they ran
 }
