@@ -150,6 +150,16 @@ class InstallTests(unittest.TestCase):
             self.assertEqual([p.name for p in cache.iterdir() if p.is_dir()], [newer[0][1]])
             self.assertEqual(json.loads((cache / "upstream.json").read_text())["version"], "2.7")
 
+    def test_the_cache_belongs_to_the_user_before_makepkg_builds_into_it(self) -> None:
+        def release(spec):
+            return upstream.Release("2.6", {"cemu.zip": upstream.Source("https://example.org/c", None)}, {})
+
+        with fake_build() as build:
+            calls = []
+            with patch.object(upstream, "chroot", side_effect=lambda command: calls.append(command)):
+                self._install(build, release, [])
+        self.assertEqual(calls[0], "chown max:max /home/max/.cache/paru/clone/x86-64-setup-cemu")
+
     def test_no_release_and_nothing_built_before_stops_the_build(self) -> None:
         with fake_build() as build, self.assertRaises(RuntimeError):
             self._install(build, OSError("no network"), [])

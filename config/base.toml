@@ -109,7 +109,6 @@ extra = [
     "iptables-nft", # Without: no firewall (fine on home network)
     "android-tools", # adb, used by scrcpy
     "kdeplasma-addons", # Weather Report widget
-    "libappindicator", # FortiClient tray integration under KDE Plasma
     "kate",
     "patchelf", # Moves the library path of llama.cpp's binaries with its folder (step/ma_rename_app_homes.py)
     "krdc", # Remote desktop client: views the other machines' screens (their KRDP)

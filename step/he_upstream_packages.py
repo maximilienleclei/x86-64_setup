@@ -198,8 +198,11 @@ def install_upstream_package(name: str, username: str) -> None:
     """Install ``name`` from its project's newest release (or the one last built)."""
     template = RECIPES / name
     spec = tomllib.loads((template / "upstream.toml").read_text())
-    cache = build_path(f"/home/{username}/.cache/paru/clone/x86-64-setup-{name}")
+    cache_path = f"/home/{username}/.cache/paru/clone/x86-64-setup-{name}"
+    cache = build_path(cache_path)
     cache.mkdir(parents=True, exist_ok=True)
+    # Made by root here; makepkg, as the user, builds into it.
+    chroot(f"chown {username}:{username} {cache_path}")
     state_file = cache / "upstream.json"
     try:
         state = json.loads(state_file.read_text())
@@ -254,4 +257,4 @@ def install_upstream_package(name: str, username: str) -> None:
         )
     finally:
         shutil.rmtree(work, ignore_errors=True)
-        chroot(f"chown -R {username}:{username} /home/{username}/.cache/paru/clone/x86-64-setup-{name}")
+        chroot(f"chown -R {username}:{username} {cache_path}")
