@@ -1,0 +1,30 @@
+# Built by step/he_upstream_packages.py from RPCS3's newest build.
+pkgname=rpcs3
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Sony PlayStation 3 emulator (the project's AppImage, unpacked)"
+arch=('x86_64')
+url="https://rpcs3.net"
+license=('GPL-2.0-only')
+depends=('glibc' 'libgcc' 'zlib' 'bash' 'libx11' 'libxcb' 'vulkan-icd-loader' 'libglvnd'
+         'alsa-lib' 'fontconfig' 'freetype2' 'e2fsprogs' 'libstdc++' 'gmp' 'libdrm'
+         'libgpg-error' 'libsm' 'libice')
+optdepends=('wayland')
+options=('!debug' '!strip')
+@SOURCES@
+
+build() {
+  cd "$srcdir"
+  chmod +x rpcs3.AppImage
+  ./rpcs3.AppImage --appimage-extract >/dev/null
+  sed -i 's|this_dir="$(readlink -f "$(dirname "$0")")"|this_dir="/opt/rpcs3"|' squashfs-root/AppRun
+}
+
+package() {
+  install -dm755 "$pkgdir/opt/rpcs3" "$pkgdir/usr/bin"
+  cp -rp "$srcdir"/squashfs-root/* "$pkgdir/opt/rpcs3/"
+  ln -sf /opt/rpcs3/AppRun "$pkgdir/usr/bin/rpcs3"
+  install -Dm644 "$srcdir/squashfs-root/rpcs3.svg" "$pkgdir/usr/share/pixmaps/rpcs3.svg"
+  install -Dm644 "$srcdir/squashfs-root/rpcs3.desktop" "$pkgdir/usr/share/applications/rpcs3.desktop"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/rpcs3"
+}

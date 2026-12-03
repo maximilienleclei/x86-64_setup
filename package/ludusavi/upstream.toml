@@ -1,0 +1,12 @@
+# Ludusavi's newest release (step/he_upstream_packages.py): the same files as
+# the AUR's ludusavi-bin.
+github = "mtkennerly/ludusavi"
+
+[files]
+"ludusavi.tar.gz" = { asset = '^ludusavi-v.*-linux\.tar\.gz$' }
+"legal.zip" = { asset = '^ludusavi-v.*-legal\.zip$' }
+"com.mtkennerly.ludusavi.desktop" = { path = "assets/linux/com.mtkennerly.ludusavi.desktop" }
+"com.mtkennerly.ludusavi.metainfo.xml" = { path = "assets/linux/com.mtkennerly.ludusavi.metainfo.xml" }
+"icon.png" = { path = "assets/icon.png" }
+"icon.svg" = { path = "assets/icon.svg" }
+"LICENSE" = { path = "LICENSE" }

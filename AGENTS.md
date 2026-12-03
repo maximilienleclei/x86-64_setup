@@ -38,7 +38,7 @@ Read these two files before changing anything non-trivial:
 | `app/*.sh` | Sandbox launcher scripts, copied to `/usr/local/bin`. `app/lib/sandbox.sh` holds the blocks several of them share. |
 | `config/<topic>/` | Scripts and configuration files that steps install (`config/plasma/`, `config/battery/`, ...). |
 | `home_file/all/`, `home_file/<host>/` | Files copied verbatim into the user's home (host directory wins). |
-| `package/` | Locally patched packages, and package recipes kept here instead of taken from the AUR. |
+| `package/` | Locally patched packages, and the recipes of the packages the repositories lack (nothing comes from the AUR; `upstream.toml` ones follow their project's newest release). |
 | `arch_iso_setup/`, `install` | The live USB used for a fresh installation. |
 | `docs/llm-trials/` | Measurement reports of the local LLM setup (records, not code). |
 | `tests/` | Unit tests. `python run_tests.py` runs them. |

@@ -39,8 +39,8 @@ cores = [
 # Each host sets emulator_level = N to install a prefix of this list.
 
 packages = [
-    "cemu-bin", # 1 - Wii U
+    "cemu", # 1 - Wii U (package/cemu: the project's newest release)
     "ryujinx", # 2 - Nintendo Switch (CachyOS repository)
-    "rpcs3-bin", # 3 - PlayStation 3
-    "shadps4-qtlauncher-pre-release-bin", # 4 - PlayStation 4
+    "rpcs3", # 3 - PlayStation 3 (package/rpcs3: the project's newest build)
+    "shadps4-qtlauncher", # 4 - PlayStation 4 (package/shadps4-qtlauncher: the newest pre-release)
 ]

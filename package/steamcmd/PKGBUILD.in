@@ -1,0 +1,20 @@
+# Built by step/he_upstream_packages.py from Valve's SteamCMD download.
+pkgname=steamcmd
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Steam command-line client (Valve's bootstrap)"
+arch=('x86_64')
+url="https://developer.valvesoftware.com/wiki/SteamCMD"
+license=('LicenseRef-Steam-Subscriber-Agreement')
+depends=('bash' 'glibc' 'lib32-glibc' 'lib32-gcc-libs')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  install -Dm755 steamcmd "$pkgdir/usr/bin/steamcmd"
+  install -Dm755 steamcmd.sh "$pkgdir/usr/lib/steamcmd/steamcmd.sh"
+  for file in crashhandler.so libstdc++.so.6 steamcmd steamerrorreporter; do
+    install -Dm755 "linux32/$file" "$pkgdir/usr/lib/steamcmd/linux32/$file"
+  done
+}

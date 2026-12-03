@@ -24,7 +24,7 @@ class CommunicationAppTests(unittest.TestCase):
         for package in (
             "bubblewrap",
             "signal-desktop",
-            "wechat-bin",
+            "wechat",
         ):
             self.assertIn(package, packages)
 

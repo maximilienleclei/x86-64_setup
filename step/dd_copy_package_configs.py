@@ -24,7 +24,7 @@ def copy_package_configs(hostname: HostName) -> None:
         f"{build_root}/usr/share/pacman/keyrings/"
     )
     run_cmd(f"cp -a /etc/pacman.d/gnupg {build_root}/etc/pacman.d/")
-    # AUR builds run pacman as the unprivileged user for dependency and
+    # makepkg builds run pacman as the unprivileged user for dependency and
     # repository checks before sudo performs the package installation. Keep
     # the keyring root-owned and non-writable, but expose its public data so
     # those checks can verify repository signatures without trying to import

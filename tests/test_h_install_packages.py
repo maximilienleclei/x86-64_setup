@@ -3,10 +3,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import call, patch
 
-from util.shell import CommandError
 from util.testing import fake_build
 
 
@@ -53,33 +51,15 @@ class PackageInstallTests(unittest.TestCase):
                 h_install_packages.h_install_packages([], "max")
         retry.assert_called_once_with()
 
-    def test_azahar_is_excluded_from_normal_paru_install(self) -> None:
+    def test_a_package_with_its_own_recipe_is_built_from_it(self) -> None:
         with (
             patch.object(h_install_packages, "_install_makepkg_download_retry"),
             patch.object(h_install_packages, "_mount_cache_dirs"),
             patch.object(h_install_packages, "chroot"),
-            patch.object(h_install_packages, "_install_azahar_build_toolchain"),
-            patch.object(h_install_packages, "_paru_install") as paru,
-            patch.object(h_install_packages, "install_azahar") as azahar,
-            patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
-            patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
-            patch.object(h_install_packages, "_install_patched_packages"),
-        ):
-            packages = ["retroarch", "libretro-azahar-git", "azahar-git"]
-            h_install_packages.h_install_packages(packages, "max")
-            paru.assert_called_once_with(["retroarch"], "max")
-            azahar.assert_called_once_with("max", paru)
-            self.assertEqual(packages, ["retroarch", "libretro-azahar-git", "azahar-git"])
-
-    def test_a_package_with_its_own_recipe_is_built_from_it_not_the_aur(self) -> None:
-        with (
-            patch.object(h_install_packages, "_install_makepkg_download_retry"),
-            patch.object(h_install_packages, "_mount_cache_dirs"),
-            patch.object(h_install_packages, "chroot"),
-            patch.object(h_install_packages, "_paru_install") as paru,
+            patch.object(h_install_packages, "_repository_install") as repository,
             patch.object(h_install_packages, "install_local_package") as local,
             patch.object(h_install_packages, "install_proton_drive"),
-            patch.object(h_install_packages, "_install_azahar_build_toolchain"),
+            patch.object(h_install_packages, "_install_rust_build_toolchain"),
             patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
             patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
             patch.object(h_install_packages, "_install_patched_packages"),
@@ -87,7 +67,7 @@ class PackageInstallTests(unittest.TestCase):
             h_install_packages.h_install_packages(
                 ["retroarch", "applesmc-next-dkms", "proton_drive"], "max",
             )
-        paru.assert_called_once_with(["retroarch"], "max")
+        repository.assert_called_once_with(["retroarch"])
         recipe = h_install_packages.RECIPES / "applesmc-next-dkms"
         local.assert_called_once_with(
             "applesmc-next-dkms", "max", recipe,
@@ -95,13 +75,14 @@ class PackageInstallTests(unittest.TestCase):
         )
 
     def test_no_recipe_skips_a_checksum(self) -> None:
-        for recipe in sorted(h_install_packages.RECIPES.glob("*/PKGBUILD")):
+        recipes = [*h_install_packages.RECIPES.glob("*/PKGBUILD"), *h_install_packages.RECIPES.glob("*/PKGBUILD.in")]
+        for recipe in sorted(recipes):
             with self.subTest(recipe=recipe.parent.name):
                 self.assertNotIn("SKIP", recipe.read_text())
 
-    def test_azahar_uses_matching_arch_rust_and_llvm_packages(self) -> None:
+    def test_proton_drive_uses_matching_arch_rust_and_llvm_packages(self) -> None:
         with patch.object(h_install_packages, "chroot") as chroot:
-            h_install_packages._install_azahar_build_toolchain()
+            h_install_packages._install_rust_build_toolchain()
 
         self.assertEqual(
             chroot.call_args_list,
@@ -113,73 +94,32 @@ class PackageInstallTests(unittest.TestCase):
             ],
         )
 
-    def test_paru_does_not_retry_package_build_failures(self) -> None:
-        failed_build = SimpleNamespace(
-            returncode=1,
-            output="==> ERROR: A failure occurred in check()",
-        )
-        with tempfile.TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with (
-                patch.object(h_install_packages, "configure_gpg_keyserver"),
-                patch.object(
-                    h_install_packages,
-                    "build_path",
-                    side_effect=lambda path: build_root / path.lstrip("/"),
-                ),
-                patch.object(h_install_packages, "chroot"),
-                patch.object(
-                    h_install_packages,
-                    "chroot_user",
-                    side_effect=[SimpleNamespace(returncode=0), failed_build],
-                ) as chroot_user,
-            ):
-                with self.assertRaises(CommandError) as error:
-                    h_install_packages._paru_install(["example-package"], "max")
+    def test_packages_come_from_the_repositories_never_the_aur(self) -> None:
+        with patch.object(h_install_packages, "chroot") as chroot:
+            h_install_packages._repository_install(["retroarch", "kate"])
+        chroot.assert_called_once_with("pacman -S --needed --noconfirm --ask 4 retroarch kate")
 
-        self.assertEqual(error.exception.returncode, 1)
-        self.assertEqual(chroot_user.call_count, 2)
-
-    def test_paru_retries_keyserver_failures(self) -> None:
-        keyserver_failure = SimpleNamespace(
-            returncode=1,
-            output="gpg: keyserver receive failed: No data",
-        )
-        with tempfile.TemporaryDirectory() as temporary:
-            build_root = Path(temporary)
-            with (
-                patch.object(
-                    h_install_packages,
-                    "configure_gpg_keyserver",
-                ) as configure_keyserver,
-                patch.object(
-                    h_install_packages,
-                    "build_path",
-                    side_effect=lambda path: build_root / path.lstrip("/"),
-                ),
-                patch.object(h_install_packages, "chroot"),
-                patch.object(
-                    h_install_packages,
-                    "chroot_user",
-                    side_effect=[
-                        SimpleNamespace(returncode=0),
-                        keyserver_failure,
-                        SimpleNamespace(returncode=0),
-                        SimpleNamespace(returncode=0),
-                    ],
-                ) as chroot_user,
-            ):
-                h_install_packages._paru_install(["example-package"], "max")
-
-        self.assertEqual(configure_keyserver.call_count, 2)
-        self.assertEqual(chroot_user.call_count, 4)
+    def test_a_package_built_from_its_release_is_not_looked_up_in_the_repositories(self) -> None:
+        with (
+            patch.object(h_install_packages, "_install_makepkg_download_retry"),
+            patch.object(h_install_packages, "_mount_cache_dirs"),
+            patch.object(h_install_packages, "chroot"),
+            patch.object(h_install_packages, "_repository_install") as repository,
+            patch.object(h_install_packages, "install_upstream_package") as upstream,
+            patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
+            patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
+            patch.object(h_install_packages, "_install_patched_packages"),
+        ):
+            h_install_packages.h_install_packages(["retroarch", "steamcmd", "cemu"], "max")
+        repository.assert_called_once_with(["retroarch"])
+        self.assertEqual(upstream.call_args_list, [call("steamcmd", "max"), call("cemu", "max")])
 
     def test_package_install_prepares_paru_state_directory(self) -> None:
         with (
             patch.object(h_install_packages, "_install_makepkg_download_retry"),
             patch.object(h_install_packages, "_mount_cache_dirs"),
             patch.object(h_install_packages, "chroot") as chroot,
-            patch.object(h_install_packages, "_paru_install"),
+            patch.object(h_install_packages, "_repository_install"),
             patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
             patch.object(
                 h_install_packages,

@@ -128,7 +128,7 @@ class RetroArchCoresTests(unittest.TestCase):
         order = []
         with (
             fake_build(),
-            patch.object(install_packages, "_paru_install", side_effect=lambda *a: order.append("packages")),
+            patch.object(install_packages, "_repository_install", side_effect=lambda *a: order.append("packages")),
             patch.object(install_packages, "install_retroarch_cores",
                          side_effect=lambda names, user: order.append(("cores", names, user))),
             patch.object(install_packages, "install_proton_drive"),

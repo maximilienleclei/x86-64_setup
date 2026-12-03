@@ -67,7 +67,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | e | `e_enable_persistence_service` | boot-time persistence services |
 | f | `f_setup_bootloader` | systemd-boot entry, mkinitcpio hooks |
 | g | `g_setup_user` | user account (password hash from the git-ignored `secrets/`, see `util/login_password.py`; `build.py update` also syncs the disk password, `util/disk_password.py`), sudo, SSH key |
-| h | `h_install_packages` (+ `ha`, `hb`) | `packages.extra` via paru (repos + AUR), locally patched packages |
+| h | `h_install_packages` (+ `hc`, `hd`, `he`) | `packages.extra` from the repositories, the recipes in `package/` (`he`: from each project's newest release), locally patched packages; never the AUR |
 | i | `i_enable_services` | system services, KWallet |
 | j | `j_configure_system` | hostname, locale, timezone |
 | k | `k_configure_gpu` | GPU environment variables |
@@ -77,7 +77,7 @@ logs of the failed boot ([BOOT_SAFETY.md](../BOOT_SAFETY.md)).
 | o | `o_configure_session` (+ `oa`-`of`) | SDDM, Plasma panel/tray/settings, Dolphin |
 | p | `p_setup_storage` | extra disks in fstab, USB mount rules |
 | q | `q_setup_drivers` | out-of-tree drivers (currently disabled) |
-| r | `r_prune_caches` | prune the persistent pacman, patched package and AUR caches (best effort) |
+| r | `r_prune_caches` | prune the persistent pacman and patched package caches, remove old AUR checkouts (best effort) |
 | z | `z_cleanup` | unmount; on success publish boot files and promote `@build` |
 
 Naming: a module with a longer prefix is part of the step with the shorter
@@ -110,10 +110,13 @@ running home and into `@clean`, without a rebuild.
 - `config/util.py:detect_hostname`: identifies the machine from its hardware.
 
 Packages are split in two lists: `packages.core` is installed by `pacstrap`
-(step d) and must contain what is needed to boot and to run paru;
-`packages.extra` is installed by paru (step h) and may contain AUR packages.
-A name in `packages.extra` that has a recipe, `package/<name>/PKGBUILD`, is
-built from it instead (`util/local_package.py`), never taken from the AUR.
+(step d) and must contain what is needed to boot and to build packages;
+`packages.extra` is installed by pacman (step h), from the repositories only.
+A name in `packages.extra` that has a recipe is built from it instead
+(`util/local_package.py`): `package/<name>/PKGBUILD` as it is, or
+`package/<name>/PKGBUILD.in` with `upstream.toml`, filled in from the
+project's newest release (`step/he_upstream_packages.py`). Nothing comes from
+the AUR.
 
 ## 4. Writing step code
 

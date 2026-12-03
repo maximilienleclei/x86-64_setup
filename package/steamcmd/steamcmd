@@ -1,0 +1,17 @@
+#!/bin/sh
+# /usr/bin/steamcmd (package/steamcmd): SteamCMD keeps itself up to date in
+# ~/.steam, so its first run there starts from the copy this package holds.
+
+# A Steam installation in ~/.steam, so that SteamCMD does not make ~/Steam.
+if [ ! -e ~/.steam ]; then
+    mkdir -p ~/.steam/appcache ~/.steam/config ~/.steam/logs ~/.steam/SteamApps/common
+    ln -s ~/.steam ~/.steam/root
+    ln -s ~/.steam ~/.steam/steam
+fi
+
+if [ ! -e ~/.steam/steamcmd ]; then
+    mkdir -p ~/.steam/steamcmd/linux32
+    cp /usr/lib/steamcmd/steamcmd.sh ~/.steam/steamcmd/steamcmd.sh
+    cp /usr/lib/steamcmd/linux32/steamcmd ~/.steam/steamcmd/linux32/steamcmd
+fi
+exec ~/.steam/steamcmd/steamcmd.sh "$@"

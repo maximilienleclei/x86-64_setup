@@ -167,10 +167,10 @@ class ProtonDriveTests(unittest.TestCase):
         self.assertIn("makepkg", self._install(cached=False))
         self.assertNotIn("makepkg", self._install(cached=True))
 
-    def test_never_installed_from_the_aur(self) -> None:
+    def test_never_installed_from_the_repositories(self) -> None:
         with (
             fake_build(),
-            patch.object(install_packages, "_paru_install") as paru,
+            patch.object(install_packages, "_repository_install") as repository,
             patch.object(install_packages, "install_proton_drive") as install,
             patch.object(install_packages, "_install_supported_protonvpn_stack"),
             patch.object(
@@ -181,7 +181,7 @@ class ProtonDriveTests(unittest.TestCase):
             install_packages.h_install_packages(
                 ["foo", proton_drive.PROTON_DRIVE_PACKAGE], "max"
             )
-        paru.assert_called_once_with(["foo"], "max")
+        repository.assert_called_once_with(["foo"])
         install.assert_called_once_with("max")
 
     def test_secret_service_requests_start_kwallet(self) -> None:

@@ -1,0 +1,23 @@
+# Built by step/he_upstream_packages.py from Ludusavi's newest release.
+pkgname=ludusavi
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Backup tool for PC game saves (the project's Linux build)"
+arch=('x86_64')
+url="https://github.com/mtkennerly/ludusavi"
+license=('MIT')
+depends=('bzip2' 'gtk3' 'hicolor-icon-theme' 'libgcc')
+optdepends=('rclone: upload backups to the cloud')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  install -Dm755 ludusavi -t "$pkgdir/usr/bin/"
+  install -Dm644 com.mtkennerly.ludusavi.metainfo.xml -t "$pkgdir/usr/share/metainfo/"
+  install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/com.mtkennerly.ludusavi.png"
+  install -Dm644 icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.mtkennerly.ludusavi.svg"
+  install -Dm644 com.mtkennerly.ludusavi.desktop -t "$pkgdir/usr/share/applications/"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/ludusavi/LICENSE"
+  install -Dm644 ludusavi-v*-legal.txt "$pkgdir/usr/share/licenses/ludusavi/legal.txt"
+}

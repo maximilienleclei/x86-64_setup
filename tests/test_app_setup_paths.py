@@ -42,10 +42,10 @@ class AppSetupPathTests(unittest.TestCase):
             self.assertEqual(registered[command], source)
             self.assertTrue((self.project_root / source).is_file())
 
-    def test_cemu_bin_uses_its_installed_binary_name(self) -> None:
+    def test_cemu_uses_its_installed_binary_name(self) -> None:
         wrapper = (self.project_root / "app/Emulator.sh").read_text()
 
-        self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP["Cemu"], "cemu-bin")
+        self.assertEqual(dot_desktop.DESKTOP_PACKAGE_MAP["Cemu"], "cemu")
         self.assertIn('emulator="/usr/bin/cemu"', wrapper)
         self.assertIn('-- "$emulator" "$@"', wrapper)
         self.assertNotIn("/usr/bin/Cemu", wrapper)

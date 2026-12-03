@@ -75,13 +75,12 @@ persisting_dirs = [
 core = [
     "arch-install-scripts", # Without: can't run genfstab, no /etc/fstab, boot fails
     "base", # Without: no core system, nothing works
-    "base-devel", # Without: can't build AUR packages (no fakeroot, make, gcc)
+    "base-devel", # Without: can't build the recipes in package/ (no fakeroot, make, gcc)
     "btrfs-progs", # Without: can't manage btrfs, no snapshots/subvolumes
     "openssh", # SSH client/server and ssh-keygen for the install key
     "cryptsetup", # Without: can't unlock LUKS, boot fails
     "mkinitcpio", # Without: can't create initramfs, boot fails
-    "paru", # AUR helper, needed to install extra packages
-    "sudo", # Without: paru can't elevate privileges, package installs fail
+    "sudo", # Without: makepkg can't install a recipe's build dependencies
 ]
 
 extra = [
@@ -118,7 +117,7 @@ extra = [
     "konsole",
     "kwalletmanager", # KWallet administration GUI
     "networkmanager", # Without: no network connectivity (no WiFi/Ethernet management)
-    "ludusavi-bin",
+    "ludusavi", # package/ludusavi: the project's newest release
     "nextcloud-client",
     "nicotine+", # Soulseek client
     "noto-fonts-cjk",
@@ -138,14 +137,14 @@ extra = [
     "sddm",
     "scrcpy", # Mirror and control an Android screen over adb (USB or Wi-Fi)
     "steam",
-    "steamcmd", # Steam command-line client (AUR): the game interface installs Steam games with it
+    "steamcmd", # Steam command-line client (package/steamcmd, from Valve): the game interface installs Steam games with it
     "umu-launcher", # Runs Proton without the Steam client (app/Proton.sh): the game interface plays Windows games with it
     "tailscale",
     "tmux",
     "tree",
     "unzip",
     "vscodium", # CachyOS repository
-    "wechat-bin", # Tencent WeChat official Linux binary (AUR)
+    "wechat", # Tencent WeChat official Linux build (package/wechat, from Tencent)
     "xdg-utils", # xdg-open: links and files opened in their default app
     "wl-clipboard", # Pi clipboard access on Wayland (wl-copy / wl-paste)
     "xclip", # Pi clipboard access on X11

@@ -43,7 +43,7 @@ Contents:
 | Anything else | `sudo python build.py update` | After the next reboot |
 
 `build.py update` needs network access and takes about ten minutes when the
-package caches are warm (much longer when AUR packages must be recompiled).
+package caches are warm (longer when a recipe in `package/` must be rebuilt).
 The currently running system is not modified by it. Never run
 `build.py install`.
 
@@ -149,17 +149,26 @@ next update replaces both with the synced password. Without `secrets/`,
 1. Decide where it belongs:
    - every host: `packages.extra` in `config/base.toml`;
    - one host: `packages.extra` in `config/host/<host>.toml`;
-   - needed to boot or by paru itself (kernel, firmware, microcode):
+   - needed to boot or to build packages (kernel, firmware, microcode):
      `packages.core` instead of `extra`.
 2. Add the line, with a short comment saying why:
    `"ripgrep", # Pi repository searches`
-3. AUR packages go in the same list; paru installs both kinds. An AUR
-   package that runs with high privileges (a kernel module, firmware) is
-   better kept as a recipe here: copy its files into `package/<name>/`
-   after reading them and its sources (no `SKIP` checksums), and leave
-   its name in the list. Step h then builds it from that recipe, never
-   from the AUR, so only a change made here reaches the machines
-   (example: `package/applesmc-next-dkms/`).
+3. Nothing is installed from the AUR: a name in the list is taken from the
+   repositories, unless `package/<name>/` holds its recipe. For software
+   the repositories don't have:
+   - **Its project publishes releases** (GitHub releases, or a fixed URL
+     that always serves the newest file): write `package/<name>/upstream.toml`
+     (where the files come from) and `package/<name>/PKGBUILD.in` (how they
+     are installed; `@PKGVER@` and `@SOURCES@` are filled in). Step h builds
+     it from the newest release at every update, checked against the
+     checksums GitHub publishes; nobody changes a version by hand. The
+     format is in `step/he_upstream_packages.py`'s docstring (examples:
+     `package/cemu/`, `package/steamcmd/`).
+   - **Otherwise** (a kernel module, say): copy an AUR recipe's files into
+     `package/<name>/` after reading them and its sources (no `SKIP`
+     checksums). Step h builds it from that recipe, so only a change made
+     here reaches the machines; its version is updated here by hand
+     (example: `package/applesmc-next-dkms/`).
 
 To remove: delete the line, then search for the package name in the whole
 repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that

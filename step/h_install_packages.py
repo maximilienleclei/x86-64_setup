@@ -3,14 +3,12 @@ import shutil
 from dataclasses import dataclass
 
 from util.shell import (
-    CommandError, run_cmd, chroot, chroot_user, copy_project_file, write_file,
+    run_cmd, chroot, chroot_user, copy_project_file, write_file,
     build_path, BUILD_ROOT, PROJECT_ROOT,
 )
-from util.keyserver import KEYSERVER_CANDIDATES, configure_gpg_keyserver
-from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
-from step.hb_aur_cache import install_with_cache
 from step.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
 from step.hd_retroarch_cores import install_retroarch_cores
+from step.he_upstream_packages import install_upstream_package, upstream_packages
 from util.local_package import RECIPES, fingerprint, install_local_package
 
 
@@ -28,17 +26,6 @@ _PROTON_VPN_PACKAGES = (
     "python-proton-vpn-api-core",
 )
 
-_AUR_GPG_HOME = "/var/tmp/x86-64-setup-aur-gnupg"
-_KEYSERVER_FAILURE_MARKERS = (
-    "gpg: keyserver",
-    "keyserver receive failed",
-    "keyserver refresh failed",
-    "dirmngr",
-    "unknown public key",
-    "no public key",
-    "pgp signature",
-    "unknown trust",
-)
 _QCA_PACKAGE_SOURCE = PROJECT_ROOT / "package/qca-qt6"
 _QCA_PACKAGE_TARGET = "/var/tmp/x86-64-setup-qca-qt6"
 _QCA_COMPATIBILITY_VERSION = "2.3.10-8.1"
@@ -122,7 +109,12 @@ _PATCHED_PACKAGES = (
 def h_install_packages(
     extra_packages: list[str], username: str, retroarch_cores: list[str] | None = None,
 ) -> None:
-    """Install extra packages via paru (AUR helper), then RetroArch's cores."""
+    """Install the extra packages, then RetroArch's cores.
+
+    Nothing comes from the AUR: a package is taken from the repositories,
+    built from its recipe in ``package/`` or built from its project's newest
+    release (``step/he_upstream_packages.py``).
+    """
     _install_makepkg_download_retry()
     _mount_cache_dirs(username)
     chroot(f"mkdir -p /home/{username}/.local/state")
@@ -132,24 +124,24 @@ def h_install_packages(
         f"/home/{username}/.cache/pip "
         f"/home/{username}/.local/state"
     )
-    azahar_requested = any(p in AZAHAR_PACKAGES for p in extra_packages)
     proton_drive_requested = PROTON_DRIVE_PACKAGE in extra_packages
-    if azahar_requested or proton_drive_requested:
-        _install_azahar_build_toolchain()
+    if proton_drive_requested:
+        _install_rust_build_toolchain()
     recipe_packages = _recipe_packages(extra_packages)
+    released_packages = upstream_packages(extra_packages)
     other_packages = [
         p for p in extra_packages
-        if p not in AZAHAR_PACKAGES and p != PROTON_DRIVE_PACKAGE
-        and p not in recipe_packages
+        if p != PROTON_DRIVE_PACKAGE
+        and p not in recipe_packages and p not in released_packages
     ]
     if other_packages:
-        _paru_install(other_packages, username)
+        _repository_install(other_packages)
     for name in recipe_packages:
         recipe = RECIPES / name
         install_local_package(name, username, recipe, fingerprint({"recipe": recipe}))
+    for name in released_packages:
+        install_upstream_package(name, username)
     install_retroarch_cores(retroarch_cores or [], username)
-    if azahar_requested:
-        install_azahar(username, _paru_install)
     if proton_drive_requested:
         install_proton_drive(username)
     _install_supported_protonvpn_stack()
@@ -160,10 +152,9 @@ def h_install_packages(
 def _recipe_packages(packages: list[str]) -> list[str]:
     """Return the packages built from their own recipe, ``package/<name>/PKGBUILD``.
 
-    Such a package (an AUR recipe kept here after review, or one of our own)
-    is never taken from the AUR: only a change made in this repository
-    reaches the machines. Proton Drive has its own step, which also builds
-    its code.
+    Such a package (a recipe kept here after review, or one of our own):
+    only a change made in this repository reaches the machines. Proton Drive
+    has its own step, which also builds its code.
     """
     return [
         p for p in packages
@@ -172,27 +163,30 @@ def _recipe_packages(packages: list[str]) -> list[str]:
 
 
 def _install_makepkg_download_retry() -> None:
-    """Make every makepkg build (AUR, patched packages) retry failed downloads."""
+    """Make every makepkg build (recipes, patched packages) retry failed downloads."""
     copy_project_file(
         "config/makepkg/x86-64-setup-download-retry.conf",
         build_path("/etc/makepkg.conf.d/x86-64-setup-download-retry.conf"),
     )
 
 
-def _install_azahar_build_toolchain() -> None:
+def _install_rust_build_toolchain() -> None:
     """Keep Arch's Rust compiler paired with its matching LLVM runtime.
 
     Optimized CachyOS repositories take precedence globally, but Arch's Rust
     package can fail at startup when it loads a same-version CachyOS LLVM build
     with different symbol versioning. Force the matching repository pair before
-    Cubeb compiles its Rust PulseAudio backend, then fail early if it is broken.
+    Proton Drive's Rust code compiles, then fail early if it is broken.
     """
     chroot("pacman -S --noconfirm extra/llvm-libs extra/rust")
     chroot("rustc --version")
 
 
 def _mount_cache_dirs(username: str) -> None:
-    """Bind mount paru and pip cache directories for persistence across rebuilds."""
+    """Bind mount the package build and pip cache directories for persistence across rebuilds.
+
+    The build cache keeps its old name, ``~/.cache/paru/clone``.
+    """
     persist_paru = BUILD_ROOT / "persist/home" / username / ".cache/paru/clone"
     persist_pip = BUILD_ROOT / "persist/home" / username / ".cache/pip"
     build_paru = BUILD_ROOT / "home" / username / ".cache/paru/clone"
@@ -207,65 +201,10 @@ def _mount_cache_dirs(username: str) -> None:
     run_cmd(f"mount --bind {persist_pip} {build_pip}")
 
 
-def _paru_install(packages: list[str], username: str) -> None:
-    install_with_cache(packages, username, _paru_install_uncached)
-
-
-def _paru_install_uncached(packages: list[str], username: str) -> None:
-    """Install packages via paru with resilient, verified key retrieval."""
+def _repository_install(packages: list[str]) -> None:
+    """Install ``packages`` from the repositories (never the AUR)."""
     # --ask 4 auto-accepts removing conflicting packages (e.g. iptables -> iptables-nft)
-    packages_str = " ".join(packages)
-    gpg_home = build_path(_AUR_GPG_HOME)
-    gpg_home.mkdir(parents=True, exist_ok=True)
-    gpg_home.chmod(0o700)
-
-    last_returncode = 1
-    for attempt, keyserver in enumerate(KEYSERVER_CANDIDATES, start=1):
-        configure_gpg_keyserver(gpg_home, keyserver)
-        chroot(f"chown -R {username}:{username} {_AUR_GPG_HOME}")
-        # Force a fresh dirmngr so a failed connection is not reused on the
-        # next attempt. Signature checks remain enabled in the config above.
-        chroot_user(
-            f"GNUPGHOME={_AUR_GPG_HOME} gpgconf --kill dirmngr >/dev/null 2>&1 || true",
-            username,
-        )
-        result = chroot_user(
-            f"GNUPGHOME={_AUR_GPG_HOME} paru -S --noconfirm --ask 4 {packages_str}",
-            username,
-            check=False,
-        )
-        last_returncode = result.returncode
-        if last_returncode == 0:
-            return
-
-        if (
-            attempt >= len(KEYSERVER_CANDIDATES)
-            or not _is_keyserver_failure(result)
-        ):
-            break
-
-        if attempt < len(KEYSERVER_CANDIDATES):
-            logger.warning(
-                "paru failed while using %s; retrying AUR installation with "
-                "another OpenPGP keyserver",
-                keyserver,
-            )
-
-    raise CommandError(f"paru -S {packages_str}", last_returncode or 1)
-
-
-def _is_keyserver_failure(result: object) -> bool:
-    """Return whether failed paru output indicates key/signature retrieval.
-
-    A package build or test failure is final.  Only retry when the captured
-    output points to GnuPG/keyserver work, which is the failure mode the
-    candidate-keyserver loop can actually repair.
-    """
-    output = getattr(result, "output", "")
-    if not isinstance(output, str):
-        return False
-    normalized_output = output.lower()
-    return any(marker in normalized_output for marker in _KEYSERVER_FAILURE_MARKERS)
+    chroot("pacman -S --needed --noconfirm --ask 4 " + " ".join(packages))
 
 
 def _install_supported_protonvpn_stack() -> None:

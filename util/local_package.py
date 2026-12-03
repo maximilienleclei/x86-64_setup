@@ -45,6 +45,19 @@ def fingerprint(roots: dict[str, Path], ignored: frozenset[str] = frozenset()) -
     return digest.hexdigest()[:16]
 
 
+def _archive(name: str, username: str, recipe: Path, key: str) -> str:
+    """Where the package built from ``recipe`` under ``key`` is kept (a path of the new system)."""
+    # Inside the persisted Paru cache, so a rebuild does not build it again.
+    cache = f"/home/{username}/.cache/paru/clone/x86-64-setup-{name}/{key}"
+    return f"{cache}/{name}-{version(recipe)}-x86_64.pkg.tar.zst"
+
+
+def archive_path(name: str, username: str, recipe: Path, key: str) -> Path | None:
+    """The package built from ``recipe`` under ``key``, on disk; None when not built yet."""
+    path = build_path(_archive(name, username, recipe, key))
+    return path if path.is_file() else None
+
+
 def install_local_package(
     name: str,
     username: str,
@@ -59,10 +72,9 @@ def install_local_package(
     the directories named in ``ignored``), for a recipe that builds this
     repository's own code instead of downloading its source.
     """
-    # Inside the persisted Paru cache, so a rebuild does not build it again.
-    cache = f"/home/{username}/.cache/paru/clone/x86-64-setup-{name}/{key}"
-    archive = f"{cache}/{name}-{version(recipe)}-x86_64.pkg.tar.zst"
-    if not build_path(archive).is_file():
+    archive = _archive(name, username, recipe, key)
+    cache = str(Path(archive).parent)
+    if archive_path(name, username, recipe, key) is None:
         target_path = f"/var/tmp/x86-64-setup-{name}"
         target = build_path(target_path)
         if target.exists():

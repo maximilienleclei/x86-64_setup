@@ -31,7 +31,7 @@ class App:
     #: Directory name under ``~/app`` and the name used in documentation.
     name: str
 
-    #: pacman/AUR package that provides the application. The package must
+    #: pacman package that provides the application (repositories or package/). The package must
     #: also be listed in ``config/base.toml``, a host TOML or
     #: ``config/emulator.toml``; this field does not install anything.
     package: str | None = None
@@ -72,7 +72,7 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "Cemu",
-        package="cemu-bin",
+        package="cemu",
         wrappers={"x86-64-setup-cemu": "app/Emulator.sh"},
         launcher="Cemu",
         vendor_desktop_files=("Cemu.desktop", "info.cemu.Cemu.desktop"),
@@ -102,7 +102,7 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "Ludusavi",
-        package="ludusavi-bin",
+        package="ludusavi",
         wrappers={"x86-64-setup-ludusavi": "app/Ludusavi.sh"},
         launcher="Ludusavi",
         vendor_desktop_files=("com.mtkennerly.ludusavi.desktop",),
@@ -183,7 +183,7 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "RPCS3",
-        package="rpcs3-bin",
+        package="rpcs3",
         wrappers={"x86-64-setup-rpcs3": "app/Emulator.sh"},
         launcher="RPCS3",
         vendor_desktop_files=("rpcs3.desktop",),
@@ -207,7 +207,7 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "ShadPS4",
-        package="shadps4-qtlauncher-pre-release-bin",
+        package="shadps4-qtlauncher",
         wrappers={"x86-64-setup-shadps4": "app/Emulator.sh"},
         launcher="ShadPS4",
         vendor_desktop_files=("shadps4-qtlauncher.desktop",),
@@ -244,7 +244,7 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "WeChat",
-        package="wechat-bin",
+        package="wechat",
         wrappers={
             "x86-64-setup-wechat": "app/WeChat.sh",
             "wechat": "app/WeChat.sh",

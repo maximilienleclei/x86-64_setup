@@ -1,0 +1,4 @@
+# Valve's SteamCMD bootstrap (step/he_upstream_packages.py), from its fixed
+# download URL. SteamCMD updates itself on its first run.
+[files]
+"steamcmd_linux.tar.gz" = { url = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz" }

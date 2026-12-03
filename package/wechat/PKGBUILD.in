@@ -1,0 +1,23 @@
+# Built by step/he_upstream_packages.py from Tencent's WeChat package.
+pkgname=wechat
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="WeChat (Tencent's Linux build)"
+arch=('x86_64')
+url="https://weixin.qq.com/"
+license=('LicenseRef-proprietary')
+depends=('nss' 'xcb-util-renderutil' 'xcb-util-keysyms' 'xcb-util-image' 'xcb-util-wm'
+         'libxkbcommon-x11' 'libxkbcommon' 'libxcb' 'gcc-libs' 'nspr' 'glibc' 'zlib'
+         'libxcomposite' 'glib2' 'libxrender' 'libxext' 'alsa-lib' 'dbus' 'libxrandr'
+         'fontconfig' 'pango' 'freetype2' 'libxfixes' 'cairo' 'libx11' 'expat' 'libvlc'
+         'libxdamage' 'libdrm' 'mesa' 'libglvnd' 'libpulse' 'hicolor-icon-theme')
+options=('!debug' '!strip')
+@SOURCES@
+
+package() {
+  cd "$srcdir"
+  bsdtar -xf data.tar.* -C "$pkgdir" ./opt ./usr
+  sed -i 's|/usr/bin/wechat|/opt/wechat/wechat|g' "$pkgdir"/usr/share/applications/*.desktop
+  install -d "$pkgdir/usr/bin"
+  ln -sf /opt/wechat/wechat "$pkgdir/usr/bin/wechat"
+}
