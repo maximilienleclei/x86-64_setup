@@ -153,7 +153,14 @@ next update replaces both with the synced password. Without `secrets/`,
      `packages.core` instead of `extra`.
 2. Add the line, with a short comment saying why:
    `"ripgrep", # Pi repository searches`
-3. AUR packages go in the same list; paru installs both kinds.
+3. AUR packages go in the same list; paru installs both kinds. An AUR
+   package that runs with high privileges (a kernel module, firmware) is
+   better kept as a recipe here: copy its files into `package/<name>/`
+   after reading them and its sources (no `SKIP` checksums), and leave
+   its name in the list. Step h then builds it from that recipe, never
+   from the AUR, so only a change made here reaches the machines
+   (examples: `package/applesmc-next-dkms/`,
+   `package/mediatek-mt7927-bt-firmware/`).
 
 To remove: delete the line, then search for the package name in the whole
 repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that
