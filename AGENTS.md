@@ -51,7 +51,12 @@ Read these two files before changing anything non-trivial:
    without touching the running system. Do not reboot and do not ask the user
    to; inspect the new image instead ("Check a rebuild without rebooting" in
    `docs/RECIPES.md`). Run it from a committed, clean worktree and never run
-   two builds at once.
+   two builds at once on the same machine (`build.py` takes
+   `/run/x86-64-setup-build.lock` and refuses a second one). Builds on
+   different machines may run in parallel: each one uses only its own disk.
+   The lock can't protect a build's checkout: never remove, reset or
+   recreate a worktree while a build runs from it (check
+   `pgrep -f "[b]uild.py update"` first), or the build fails halfway.
 2. **Run `python run_tests.py` before every commit.** It needs no root and
    changes nothing on the machine. All tests must pass. The run includes
    `ruff` and `shellcheck` (`tests/test_lint.py`).
