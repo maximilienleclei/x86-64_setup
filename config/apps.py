@@ -146,7 +146,7 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "Proton Pass",
-        package="proton-pass-bin",
+        package="proton-pass",
         wrappers={"x86-64-setup-proton-pass": "app/Proton Pass.sh"},
         launcher="ProtonPass",
         vendor_desktop_files=("proton-pass.desktop",),
@@ -190,10 +190,10 @@ APPS: tuple[App, ...] = (
     ),
     App(
         "Ryujinx",
-        package="ryujinx-bin",
+        package="ryujinx",
         wrappers={"x86-64-setup-ryujinx": "app/Emulator.sh"},
         launcher="Ryujinx",
-        vendor_desktop_files=("Ryujinx.desktop",),
+        vendor_desktop_files=("ryujinx.desktop",),
     ),
     App(
         "SCRCPY",
@@ -234,10 +234,12 @@ APPS: tuple[App, ...] = (
     # ~/app/VSCodium is created by the wrapper on first launch.
     App(
         "VSCodium",
-        package="vscodium-bin",
+        package="vscodium",
         wrappers={"code": "app/VSCodium.sh"},
         launcher="VSCodium",
-        vendor_desktop_files=("codium.desktop", "codium-url-handler.desktop"),
+        vendor_desktop_files=(
+            "vscodium.desktop", "vscodium-uri-handler.desktop", "vscodium-wayland.desktop",
+        ),
         app_home=False,
     ),
     App(

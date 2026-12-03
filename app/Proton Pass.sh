@@ -46,13 +46,15 @@ fi
 # to enumerate the graphics device rather than the host's complete sysfs tree.
 sandbox_gpu_binds
 
-# /usr/lib without unrelated application runtimes; Proton Pass uses its
-# bundled Electron resources and the system graphics, font and network
-# libraries. It can open login URLs and import/export files through the
+# /usr/lib without unrelated application runtimes; Proton Pass runs on the
+# system Electron (/usr/bin/electron, a link to the versioned electronNN
+# script, which starts /usr/lib/electronNN/electron) and the system graphics,
+# font and network libraries. It can open login URLs and import/export files through the
 # desktop, so the helper commands are listed explicitly.
+electron_script=$(readlink -f /usr/bin/electron)
 sandbox_usr_binds \
     basename bash cut dbus-send dirname env gio gdbus grep head readlink \
-    realpath sed tail tr
+    realpath sed tail tr electron "$(basename "$electron_script")"
 
 # Links and files open in the user's default application, outside the
 # sandbox, through the desktop portal.
@@ -82,7 +84,7 @@ exec bwrap \
     "${environment_args[@]}" \
     "${usr_binds[@]}" \
     "${url_opener_binds[@]}" \
-    --ro-bind /opt/proton-pass /opt/proton-pass \
+    --ro-bind /usr/share/proton-pass /usr/share/proton-pass \
     "${share_binds[@]}" \
     "${etc_binds[@]}" \
     "${home_binds[@]}" \
@@ -96,7 +98,7 @@ exec bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     "${namespace_args[@]}" \
-    -- "/opt/proton-pass/Proton Pass" \
+    -- /usr/bin/electron /usr/share/proton-pass/app.asar \
     --no-sandbox \
     --password-store=basic \
     "${electron_display_args[@]}" \

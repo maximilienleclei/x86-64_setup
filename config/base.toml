@@ -127,7 +127,7 @@ extra = [
     "plasma-meta", # Without: no desktop environment (no GUI)
     "podman",
     "podman-compose",
-    "proton-pass-bin", # Proton Pass desktop client (AUR, official Proton binary)
+    "proton-pass", # Proton Pass desktop client (CachyOS repository, on the system Electron)
     "proton-vpn-gtk-app",
     "qbittorrent",
     "python",
@@ -144,7 +144,7 @@ extra = [
     "tmux",
     "tree",
     "unzip",
-    "vscodium-bin",
+    "vscodium", # CachyOS repository
     "wechat-bin", # Tencent WeChat official Linux binary (AUR)
     "xdg-utils", # xdg-open: links and files opened in their default app
     "wl-clipboard", # Pi clipboard access on Wayland (wl-copy / wl-paste)

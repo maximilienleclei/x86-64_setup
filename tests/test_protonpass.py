@@ -14,14 +14,14 @@ class ProtonPassTests(unittest.TestCase):
         with (self.project_root / "config/base.toml").open("rb") as stream:
             packages = tomllib.load(stream)["packages"]["extra"]
 
-        self.assertIn("proton-pass-bin", packages)
+        self.assertIn("proton-pass", packages)
         self.assertIn("bubblewrap", packages)
 
     def test_wrapper_isolates_the_official_package_home(self) -> None:
         wrapper = (self.project_root / "app/Proton Pass.sh").read_text()
 
         self.assertIn('proton_pass_home="/home/max/app/Proton Pass"', wrapper)
-        self.assertIn('--ro-bind /opt/proton-pass /opt/proton-pass', wrapper)
+        self.assertIn('--ro-bind /usr/share/proton-pass /usr/share/proton-pass', wrapper)
         self.assertIn('    "${environment_args[@]}" \\\n', wrapper)
         self.assertIn('--bind "$proton_pass_home" "$sandbox_home"', wrapper)
         self.assertIn('--no-sandbox', wrapper)
