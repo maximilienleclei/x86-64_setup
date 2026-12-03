@@ -34,7 +34,8 @@ def run(includes, hidden=(), flags=None, listed=LISTED):
         includes, listed, children=lambda folder: DRIVE.get(folder, []), hidden_paths=set(hidden),
         flags=dict(flags or {}), ignore_now=["pattern of a first sync"],
         hide=lambda p: calls.append(("hide", p)), unhide=lambda p: calls.append(("unhide", p)),
-        pin=lambda p: calls.append(("pin", p)), ignore=lambda patterns: calls.append(("ignore", tuple(patterns))))
+        pin=lambda p: calls.append(("pin", p)), keep=lambda p: calls.append(("keep", p)),
+        ignore=lambda patterns: calls.append(("ignore", tuple(patterns))))
     selection.apply()
     return calls, selection
 
@@ -115,10 +116,13 @@ class SelectionTests(unittest.TestCase):
 
     def test_a_kept_game_comes_back_and_is_kept(self) -> None:
         game = f"{LIBRARY}/19941203 PlayStation/Game A"
-        calls, _ = run(["consume/play", game], hidden=[game, f"{LIBRARY}/19941203 PlayStation/Game B"],
-                       flags={game: False})
-        self.assertIn(("unhide", game), calls)
-        self.assertIn(("pin", game), calls)
+        calls, selection = run(["consume/play", game], hidden=[game, f"{LIBRARY}/19941203 PlayStation/Game B"],
+                               flags={game: False})
+        # Unhidden and kept at once, in one call
+        self.assertIn(("keep", game), calls)
+        self.assertFalse([c for c in calls if c[1] == game and c[0] != "keep"])
+        self.assertNotIn(game, selection.hidden)
+        self.assertTrue(selection.flags[game])
 
     def test_a_hidden_folder_is_shown_without_downloading_the_rest(self) -> None:
         calls, _ = run(["consume/listen"], hidden=["consume", "exist", "produce", "Travels"], listed=[])
@@ -135,7 +139,9 @@ class SelectionTests(unittest.TestCase):
     def test_what_is_hidden_inside_an_included_folder_comes_back(self) -> None:
         calls, _ = run(["produce"], hidden=["produce/[Archived]/old", "consume", "exist", "Travels"],
                        flags={"produce/company": False})
-        self.assertIn(("unhide", "produce/[Archived]/old"), calls)
+        # Kept, not only unhidden: inside a kept folder, the client leaves what it unhides online-only
+        self.assertIn(("keep", "produce/[Archived]/old"), calls)
+        self.assertNotIn(("unhide", "produce/[Archived]/old"), calls)
         self.assertIn(("pin", "produce/company"), calls)
 
     def test_applied_twice_nothing_changes(self) -> None:

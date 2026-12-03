@@ -201,7 +201,7 @@ class ProtonDriveTests(unittest.TestCase):
 
 
 class _FakeDaemon:
-    """The client as the readiness script sees it: settings, pause, sync passes, pin / hide / unhide, listing
+    """The client as the readiness script sees it: settings, pause, sync passes, pin / hide / unhide / keep, listing
     Proton Drive, and its index (the daemon's own tables, in a real database, as the script reads them)."""
 
     def __init__(self, drive: dict[str, str], index: Path):
@@ -270,6 +270,9 @@ class _FakeDaemon:
         elif action == "unhide":
             self.hidden.discard(path)
         elif action == "pin":
+            self._flag(path, "pinned")
+        elif action == "keep":
+            self.hidden.discard(path)
             self._flag(path, "pinned")
         else:
             raise AssertionError(args)
@@ -372,7 +375,7 @@ class ProtonDriveReadyTests(unittest.TestCase):
         d._sync_pass()
         d.events.clear()
         self._run("--apply", included=["produce"])  # The configuration changed: not read any more
-        self.assertIn("unhide consume/watch", d.events)
+        self.assertIn("keep consume/watch", d.events)
         self.assertIn("hide consume/play/digital/games.tsv", d.events)
         self.assertIn("hide produce/new", d.events)
         self.assertIn("consume/watch/show.mkv", d.downloaded)

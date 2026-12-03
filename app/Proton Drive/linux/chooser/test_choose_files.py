@@ -99,7 +99,7 @@ class PlanTest(unittest.TestCase):
         c.toggle("Archive")
         self.assertEqual(c.tick("Music"), OFF)
         self.assertEqual(c.tick("Archive"), ON)
-        self.assertEqual(sent(c), ["unhide Archive", "hide Music", "pin Archive"])
+        self.assertEqual(sent(c), ["hide Music", "keep Archive"])
         # Back as it was: nothing to send
         c.toggle("Music")
         c.toggle("Archive")
@@ -130,7 +130,7 @@ class PlanTest(unittest.TestCase):
         c = drive()
         c.toggle("Work")
         self.assertEqual(c.tick("Work"), ON)
-        self.assertEqual(sent(c), ["unhide Work/Secret", "pin Work/Secret"])
+        self.assertEqual(sent(c), ["keep Work/Secret"])
         c.toggle("Work")
         self.assertEqual(c.tick("Work"), OFF)
         self.assertEqual(sent(c), ["hide Work"])
@@ -143,7 +143,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(c.tick("Work/Secret"), OFF)
         c.toggle("Work")
         self.assertEqual(c.tick("Work/Secret"), ON, "everything below follows")
-        self.assertEqual(sent(c), ["unhide Work/Secret", "pin Work/Secret"])
+        self.assertEqual(sent(c), ["keep Work/Secret"])
 
     def test_ticking_inside_a_hidden_folder_unhides_it_and_hides_the_rest_on_the_way_down(self):
         c = drive()
@@ -221,6 +221,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(cf.Step("unhide", "A").going(1, 1), "Unhiding A (1 of 1)…")
         self.assertEqual(cf.Step("pin", "A").going(3, 4), "Downloading A (3 of 4)…")
         self.assertEqual(cf.Step("pin", "A").failed("boom"), "Couldn't keep A on this computer: boom")
+        self.assertEqual(cf.Step("keep", "A").going(4, 4), "Downloading A (4 of 4)…")
+        self.assertEqual(cf.Step("keep", "A").failed("boom"), "Couldn't keep A on this computer: boom")
         self.assertEqual(cf.Step("hide", "A").failed("boom"), "Couldn't hide A: boom")
 
     def test_a_result_with_something_to_say(self):

@@ -255,7 +255,7 @@ class Selection:
     marks, what Proton Drive holds) is read once; each change is made through the client."""
 
     def __init__(self, includes: list[str], listed: list[str], children=None, hide=None, unhide=None, pin=None,
-                 hidden_paths=None, flags=None, ignore=None, ignore_now=None, indexed=False):
+                 keep=None, hidden_paths=None, flags=None, ignore=None, ignore_now=None, indexed=False):
         self.includes, self.listed = includes, listed
         # The client's index lists a folder once a sync pass has: before that (a fresh client), Proton Drive is asked
         self.indexed = indexed
@@ -268,6 +268,8 @@ class Selection:
         self._hide = hide or (lambda path: protondrive("hide", f"/my-files/{path}"))
         self._unhide = unhide or (lambda path: protondrive("unhide", f"/my-files/{path}"))
         self._pin = pin or (lambda path: protondrive("pin", f"/my-files/{path}"))
+        # An unhide and a pin at once: the client lists what it shows once, for the download
+        self._keep = keep or (lambda path: protondrive("keep", f"/my-files/{path}"))
         self._ignore = ignore or set_ignored
         self.changes: list[tuple[str, str]] = []
         self.refused: list[str] = []  # Not hidden: they hold what exists only on this computer
@@ -313,9 +315,10 @@ class Selection:
                 continue
             catalogue = is_folder and any(matches(path, pattern) for pattern in self.listed)
             inner = [include for include in includes if include.startswith(path + "/")] if catalogue else includes
+            keep = decision == KEEP and not catalogue
             if path in self.hidden:
-                self._reveal(path, inner if is_folder else includes, is_folder)
-            if decision == KEEP and not catalogue:
+                self._reveal(path, inner if is_folder else includes, is_folder, keep)
+            if keep:
                 if not kept(path, self.flags):
                     self._do("pin", path)
                 self._whole(path)
@@ -327,7 +330,7 @@ class Selection:
         hand, say) comes back, except in a catalogue (decided entry by entry, _visit)."""
         for inside in sorted(h for h in self.hidden if h.startswith(path + "/") and not self._in_catalogue(h)):
             if inside in self.hidden:  # Not already shown with a folder above it
-                self._reveal(inside, self.includes, self._is_folder(inside))
+                self._reveal(inside, self.includes, self._is_folder(inside), True)
         for inside, here in sorted(self.flags.items()):
             if inside.startswith(path + "/") and not here and not self._in_catalogue(inside):
                 self._do("pin", inside)
@@ -342,10 +345,15 @@ class Selection:
         return any(matches("/".join(names[:depth]), pattern)
                    for depth in range(1, len(names)) for pattern in self.listed)
 
-    def _reveal(self, path: str, includes: list[str], is_folder: bool) -> None:
+    def _reveal(self, path: str, includes: list[str], is_folder: bool, keep: bool = False) -> None:
         """Shows a hidden path. What it holds that stays out is ignored first (never downloaded
-        meanwhile), then hidden in turn."""
+        meanwhile), then hidden in turn. One to keep with all it holds is kept at once (an unhide
+        and a pin in one): unhidden alone, what the client unhides inside a kept folder stays
+        online-only."""
         out = [entry for entry, _, decision in self._entries(path, includes) if decision == HIDE] if is_folder else []
+        if keep and not out:
+            self._do("keep", path)
+            return
         if out:
             self._ignore([*self.ignore_now, *(p for entry in out for p in (glob_escape(entry), f"{glob_escape(entry)}/**"))])
         try:
@@ -358,7 +366,7 @@ class Selection:
 
     def _do(self, what: str, path: str) -> None:
         try:
-            {"hide": self._hide, "unhide": self._unhide, "pin": self._pin}[what](path)
+            {"hide": self._hide, "unhide": self._unhide, "pin": self._pin, "keep": self._keep}[what](path)
         except RuntimeError as error:
             if what == "hide" and NOT_SYNCED in str(error):
                 log(f"Nothing here to hide: {path} (the client doesn't sync it)")
@@ -374,6 +382,9 @@ class Selection:
             self.hidden = {p for p in self.hidden if not under(p, path)} | {path}
         elif what == "unhide":
             self.hidden.discard(path)
+        elif what == "keep":
+            self.hidden.discard(path)
+            self.flags[path] = True
         else:
             self.flags[path] = True
         self.changes.append((what, path))

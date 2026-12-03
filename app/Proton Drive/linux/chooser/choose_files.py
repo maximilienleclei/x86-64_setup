@@ -3,8 +3,8 @@
 this computer, unticked hidden from it, mixed something hidden (or online only) below it.
 
 Folders are listed as they are opened (GET /remote/children on the daemon's control socket, which only reads). Ticking
-and unticking change the tree alone; Apply sends the difference as unhides, hides and pins (POST /availability), one
-after the other, stopping at the first that fails. Cancel sends nothing.
+and unticking change the tree alone; Apply sends the difference as unhides, hides, pins and keeps (a keep is an unhide
+and a pin at once; POST /availability), one after the other, stopping at the first that fails. Cancel sends nothing.
 
 What is ticked here is also recorded, once all of it was sent, in CHOSEN_LIST: this computer's selection, which
 x86-64_setup keeps it to (made from the machine's configuration once; Digital Play Interface adds and removes the
@@ -102,8 +102,8 @@ class Step:
     """One action Apply sends."""
 
     __slots__ = ("action", "path")
-    _GOING = {"hide": "Hiding", "unhide": "Unhiding", "pin": "Downloading"}
-    _VERB = {"hide": "hide {}", "unhide": "unhide {}", "pin": "keep {} on this computer"}
+    _GOING = {"hide": "Hiding", "unhide": "Unhiding", "pin": "Downloading", "keep": "Downloading"}
+    _VERB = {"hide": "hide {}", "unhide": "unhide {}", "pin": "keep {} on this computer", "keep": "keep {} on this computer"}
 
     def __init__(self, action, path):
         self.action, self.path = action, path
@@ -196,13 +196,14 @@ class Choice:
         self.explicit[path] = ticked
 
     def steps(self):
-        """What Apply sends, in order: the unhides, then the hides, then the pins (a pin last, as an unhide below a
-        pinned folder leaves what it unhid online-only, and a pin marks all of its folder).
+        """What Apply sends, in order: the unhides, then the hides, then the pins and keeps (a pin last, as an unhide
+        below a pinned folder leaves what it unhid online-only, and a pin marks all of its folder).
 
         An unticked item is hidden, unless it is hidden by its own hide already, or online only (not here either). A
         ticked or mixed item hidden by its own hide is unhidden; inside it, what is unticked is hidden again, so only
         what was ticked comes (an unhide is only ever of an item's own hide). Online-only is not on this computer, so a
-        ticked item not all here is also kept here (a pin, of the topmost such item)."""
+        ticked item not all here is also kept here (a pin, of the topmost such item). An item both unhidden and pinned
+        is kept instead, one step: all of it is ticked, so nothing in it is hidden, and the daemon lists it once."""
         unhides, hides, pins = [], [], []
         self._plan("", False, unhides, hides, pins)
         return unhides + hides + pins
@@ -225,11 +226,13 @@ class Choice:
                 if not own_hide and item.state != ONLINE:
                     hides.append(Step("hide", path))
                 continue
-            if own_hide:
-                unhides.append(Step("unhide", path))
             # Ticked and not all here yet (hidden, online only, or partly here): kept here, by a pin of the topmost one
             pin = tick == ON and item.state in (HIDDEN, ONLINE, SOME) and not pinned_above
-            if pin:
+            if own_hide and pin:
+                pins.append(Step("keep", path))
+            elif own_hide:
+                unhides.append(Step("unhide", path))
+            elif pin:
                 pins.append(Step("pin", path))
             if not item.folder:
                 continue
@@ -239,8 +242,7 @@ class Choice:
                 # Ticked whole without being opened: what is hidden in it, as listed when the window opened, comes back
                 for hidden in self.hidden_list:
                     if hidden != path and within(hidden, path):
-                        unhides.append(Step("unhide", hidden))
-                        pins.append(Step("pin", hidden))
+                        pins.append(Step("keep", hidden))
 
 
 def read_list(path) -> list:
