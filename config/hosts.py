@@ -20,9 +20,6 @@ HostName = Literal["desktop", "macbook", "deck", "legion"]
 #: Every supported hostname; each has a ``config/host/<name>.toml``.
 HOSTS: tuple[str, ...] = get_args(HostName)
 
-#: Hosts with the ``forticlient-vpn`` package in their host TOML.
-#: (``tests/test_registry.py`` checks that the two stay in sync.)
-FORTICLIENT_HOSTS = frozenset({"desktop", "macbook", "legion"})
 
 #: Hosts that run the Tailscale daemon and tray.
 TAILSCALE_HOSTS = frozenset(HOSTS)

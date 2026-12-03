@@ -285,7 +285,6 @@ class SessionBusRuleTests(unittest.TestCase):
     )
     # Launchers that deliberately keep the real bus, with the reason.
     UNFILTERED = {
-        "FortiClient.sh": "its pkexec bridge starts transient systemd units",
         "VSCodium.sh": "an editor with the real home directory and a terminal",
     }
 

@@ -68,7 +68,7 @@ class AppSetupPathTests(unittest.TestCase):
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
             "Cemu.desktop": "/usr/local/bin/x86-64-setup-cemu",
-            "forticlient.desktop": "/usr/local/bin/x86-64-setup-forticlient %U",
+            "fortivpn.desktop": "konsole --separate -e /usr/local/bin/x86-64-setup-fortivpn",
             "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
             "RPCS3.desktop": "/usr/local/bin/x86-64-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",
@@ -320,6 +320,7 @@ class AppSetupPathTests(unittest.TestCase):
                 app_data.setup_sandboxed_qt_dark_theme("max")
 
             for app in (
+                "FortiGate VPN",
                 "Nextcloud",
                 "qBittorrent",
                 "Signal",
@@ -332,6 +333,7 @@ class AppSetupPathTests(unittest.TestCase):
 
             chroot.assert_called_once_with(
                 "chown max:max "
+                "'/home/max/app/FortiGate VPN/.config/kdeglobals' "
                 "/home/max/app/Nextcloud/.config/kdeglobals "
                 "/home/max/app/qBittorrent/.config/kdeglobals "
                 "/home/max/app/Signal/.config/kdeglobals "

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=FortiGate VPN
+GenericName=VPN Client
+Comment=Connect to the FortiGate VPN (openfortivpn, SAML login)
+Exec=konsole --separate -e /usr/local/bin/x86-64-setup-fortivpn
+Icon=network-vpn
+Type=Application
+Terminal=false
+Categories=Network;

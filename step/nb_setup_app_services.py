@@ -2,7 +2,7 @@ import json
 import logging
 import re
 
-from config.hosts import FORTICLIENT_HOSTS, HOSTS, TAILSCALE_HOSTS
+from config.hosts import HOSTS, TAILSCALE_HOSTS
 from util.login_password import MAIN_CHECKOUT
 from util.shell import (
     PROJECT_ROOT,
@@ -17,36 +17,6 @@ from util.shell import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def disable_forticlient_autostart(hostname: HostName) -> None:
-    """Keep FortiClient installed but require an explicit user launch.
-
-    The AUR package's post-install hook creates a system-wide autostart
-    symlink for its tray launcher. FortiClient should be entirely manual on
-    these hosts, so remove both possible vendor entries after package setup.
-    """
-    if hostname not in FORTICLIENT_HOSTS:
-        return
-
-    for filename in ("Fortitray.desktop", "Fortivpn.desktop"):
-        remove_path(build_path(f"/etc/xdg/autostart/{filename}"))
-
-
-def install_forticlient_wrapper(hostname: HostName) -> None:
-    """Install the manual launcher and its sandbox pkexec bridge."""
-    wrapper_path = build_path("/usr/local/bin/x86-64-setup-forticlient")
-    pkexec_bridge_path = build_path(
-        "/usr/local/bin/x86-64-setup-forticlient-pkexec"
-    )
-    if hostname not in FORTICLIENT_HOSTS:
-        remove_path(wrapper_path, pkexec_bridge_path)
-        return
-
-    wrapper_src = PROJECT_ROOT / "app/FortiClient.sh"
-    write_file(wrapper_path, wrapper_src.read_text(), mode=0o755)
-    pkexec_bridge_src = PROJECT_ROOT / "app/FortiClientPkexec.sh"
-    write_file(pkexec_bridge_path, pkexec_bridge_src.read_text(), mode=0o755)
 
 
 def install_tailscaled_wrapper(hostname: HostName) -> None:

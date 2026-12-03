@@ -27,8 +27,8 @@ core = [
 ]
 
 extra = [
-    "forticlient-vpn", # FortiClient VPN-only client (AUR)
-    "gtk2", # FortiClient's legacy GTK2 tray component
+    "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)
+    "python-pyqt6-webengine", # FortiGate VPN's SAML login window
     "mediatek-mt7927-dkms", # MT7927 Wi-Fi/Bluetooth driver for this Legion model (package/: the AUR recipe, reviewed)
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
     "lib32-vulkan-radeon", # 32-bit Vulkan for the AMD iGPU

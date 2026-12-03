@@ -55,13 +55,13 @@ core = [
     "linux-firmware-realtek",
 ]
 extra = [
-    "forticlient-vpn", # FortiClient VPN-only client (AUR)
+    "openfortivpn", # FortiGate VPN (app/FortiGate VPN.sh)
+    "python-pyqt6-webengine", # FortiGate VPN's SAML login window
     "headscale", # The tailnet's own coordination server (config/headscale)
     "lego", # Headscale's certificate, through Porkbun's DNS
     "jq", # Reads Porkbun's API key for lego (config/headscale/headscale_cert.sh)
     "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
     "caddy", # Jellyfin from the internet, under its secret path (config/jellyfin)
-    "gtk2", # FortiClient's legacy GTK2 tray component
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "syncthing", # RetroArch saves, states and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced

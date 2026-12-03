@@ -106,7 +106,7 @@ running home and into `@clean`, without a rebuild.
 - `config/apps.py`: the **app registry** (see its module docstring). The steps
   `na`, `ne`, `nf` and `util/dot_desktop.py` derive everything per-app from it.
 - `config/hosts.py`: `HostName`, `HOSTS`, and host groups used by more than
-  one step (`FORTICLIENT_HOSTS`, `TAILSCALE_HOSTS`, `PLASMA_PANEL_OUTPUT`).
+  one step (`TAILSCALE_HOSTS`, `PLASMA_PANEL_OUTPUT`).
 - `config/util.py:detect_hostname`: identifies the machine from its hardware.
 
 Packages are split in two lists: `packages.core` is installed by `pacstrap`

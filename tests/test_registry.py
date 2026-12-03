@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from config.apps import APPS, app_wrappers
-from config.hosts import FORTICLIENT_HOSTS, HOSTS, TAILSCALE_HOSTS
+from config.hosts import HOSTS, TAILSCALE_HOSTS
 from config.loader import load_config
 from util.testing import fake_build
 
@@ -111,19 +111,6 @@ class HostRegistryTests(unittest.TestCase):
             path.stem for path in (PROJECT_ROOT / "config/host").glob("*.toml")
         }
         self.assertEqual(configured, set(HOSTS))
-
-    def test_forticlient_hosts_match_the_package_lists(self) -> None:
-        hosts = {
-            host
-            for host, packages in self.host_packages.items()
-            if "forticlient-vpn" in packages
-        }
-        self.assertEqual(
-            hosts,
-            set(FORTICLIENT_HOSTS),
-            "FORTICLIENT_HOSTS in config/hosts.py must list exactly the hosts "
-            "whose package list contains forticlient-vpn",
-        )
 
     def test_tailscale_hosts_install_tailscale(self) -> None:
         for host in TAILSCALE_HOSTS:

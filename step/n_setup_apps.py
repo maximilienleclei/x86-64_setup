@@ -34,8 +34,6 @@ def n_setup_apps(
     wrappers.install_pi_wrapper()
     services.install_tailscaled_wrapper(hostname)
     services.install_tailscale_systray(username, hostname)
-    services.install_forticlient_wrapper(hostname)
-    services.disable_forticlient_autostart(hostname)
     brave.install_brave_policies()
     brave.install_brave_web_apps(username, hostname)
     brave.rebuild_kde_service_cache(username)

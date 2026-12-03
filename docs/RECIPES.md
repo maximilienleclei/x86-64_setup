@@ -340,8 +340,8 @@ Links and files that an app opens go through the desktop portal:
 `sandbox_url_opener_binds` puts `app/OpenURL.sh` in place of `xdg-open` and
 `kde-open` inside the sandbox.
 
-Not filtered, on purpose: FortiClient (its pkexec bridge starts transient
-systemd units) and VSCodium (it has the real home directory and a terminal).
+Not filtered, on purpose: VSCodium (it has the real home directory and a
+terminal). The FortiGate VPN's login window gets no session bus at all.
 The **system** bus is passed
 through unchanged where a launcher binds it; polkit guards it.
 

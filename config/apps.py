@@ -16,7 +16,7 @@ The steps in ``step/n*`` read this table; they contain no per-app lists.
 How to add or remove an app: docs/RECIPES.md, "Add a sandboxed app".
 
 Not listed here (handled by dedicated code, because they are host-specific or
-installed together with a service): FortiClient and Tailscale launchers and
+installed together with a service): Tailscale's launchers and
 services (``step/nb_setup_app_services.py``), the battery charge switch
 (``step/lab_install_battery_launcher.py``), Pi and the local LLM controller
 (``step/na_setup_app_wrappers.py``), and Brave web apps
@@ -90,9 +90,20 @@ APPS: tuple[App, ...] = (
         app_home=False,
     ),
     App("Codex CLI", wrappers={"codex": "app/Codex CLI.sh"}, app_home=False),
-    # Only on FORTICLIENT_HOSTS; its launchers are installed by
-    # step/nb_setup_app_services.py.
-    App("FortiClient VPN", package="forticlient-vpn", launcher="forticlient"),
+    # FortiGate SSL VPN with SAML login, on the hosts whose TOML lists
+    # openfortivpn. The launcher runs in a terminal; the login window is
+    # sandboxed, the connection runs as root through pkexec.
+    App(
+        "FortiGate VPN",
+        package="openfortivpn",
+        wrappers={
+            "x86-64-setup-fortivpn": "app/FortiGate VPN.sh",
+            "x86-64-setup-fortivpn-login": "app/FortiGate VPN login.py",
+            "x86-64-setup-fortivpn-connect": "app/FortiGate VPN connect.sh",
+        },
+        launcher="fortivpn",
+        qt_dark_theme=True,
+    ),
     # Runs in a podman container; the service exists on the desktop only
     # (step/nb_setup_app_services.py).
     App(

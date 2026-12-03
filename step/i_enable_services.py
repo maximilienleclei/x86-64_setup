@@ -1,4 +1,4 @@
-from config.hosts import FORTICLIENT_HOSTS, HOSTS, TAILSCALE_HOSTS
+from config.hosts import HOSTS, TAILSCALE_HOSTS
 from config.loader import load_config
 from util.shell import PROJECT_ROOT, chroot, remove_path, user_home, write_file, build_path, HostName
 
@@ -106,11 +106,6 @@ def i_enable_services(username: str, hostname: HostName) -> None:
     # identity available at boot so the tray can manage the local client.
     if hostname in TAILSCALE_HOSTS:
         chroot("systemctl enable tailscaled.service")
-
-    # FortiClient's scheduler is the headless VPN backend.  Keep the GUI and
-    # tray manual, but start this service so the sandboxed clients can use it.
-    if hostname in FORTICLIENT_HOSTS:
-        chroot("systemctl enable forticlient.service")
 
     # Mask user services that aren't needed
     home = user_home(username)
