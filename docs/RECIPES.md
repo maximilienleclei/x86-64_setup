@@ -159,8 +159,7 @@ next update replaces both with the synced password. Without `secrets/`,
    after reading them and its sources (no `SKIP` checksums), and leave
    its name in the list. Step h then builds it from that recipe, never
    from the AUR, so only a change made here reaches the machines
-   (examples: `package/applesmc-next-dkms/`,
-   `package/mediatek-mt7927-bt-firmware/`).
+   (example: `package/applesmc-next-dkms/`).
 
 To remove: delete the line, then search for the package name in the whole
 repository (`rg -n '<package>'`). If `config/apps.py` has an `App` with that
