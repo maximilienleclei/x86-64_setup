@@ -2737,6 +2737,54 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(engine.availability.stateOf('Small')).toBe('pinned');
         });
 
+        test('keep unhides and downloads a hidden folder in one turn, listing each of its folders once', async () => {
+            const drive = await downloaded({ 'Docs/a.txt': 'a', 'Docs/b.txt': 'b' }, 'vol~root');
+            const { engine, add, calls, nodes } = drive;
+            // Hidden by a run that stopped before removing anything: local copies and records are still here
+            engine.availability.setHide('vol~Docs', 'hidden');
+            await rm(local('Docs/a.txt')); // deleted while hidden, so never taken to the cloud
+            add('Docs/sub/c.txt', 'c'); // arrives in the cloud while hidden; nothing lists hidden folders
+            await engine.reconcileNow();
+            const listings = gatedListings(drive);
+
+            const result = await engine.setAvailability('Docs', 'keep');
+
+            expect(result).toEqual({ state: 'pinned', kept: [], refused: null });
+            expect(listings.asked.filter((uid) => uid === 'vol~Docs')).toHaveLength(1);
+            expect(listings.asked.filter((uid) => uid === 'vol~Docs/sub')).toHaveLength(1);
+            expect(calls.trashed).toEqual([]);
+            expect(nodes.has('vol~Docs/a.txt')).toBe(true);
+            for (const [rel, content] of [['Docs/a.txt', 'a'], ['Docs/b.txt', 'b'], ['Docs/sub/c.txt', 'c']]) {
+                expect(await readFile(local(rel), 'utf8')).toBe(content);
+                expect(stateDb.getItemByPath(rel)?.syncStatus).toBe('synced');
+            }
+            expect(engine.remoteIndex.getByPath('Docs/sub/c.txt')).not.toBeNull();
+            expect(engine.hiddenItems()).toEqual([]);
+            // The next pass finds it all as it is
+            await engine.reconcileNow();
+            expect(calls.trashed).toEqual([]);
+            expect(engine.availability.stateOf('Docs')).toBe('pinned');
+        });
+
+        test('keep of an item not hidden is a pin, and while paused it unhides, the next sync bringing it down', async () => {
+            const { engine, add, calls } = setup();
+            add('Docs/a.txt', 'a');
+            add('Music/sub/song.mp3', 'la');
+            engine.availability.setHide('vol~Music', 'hidden');
+            await engine.reconcileNow();
+
+            expect((await engine.setAvailability('Docs', 'keep')).state).toBe('pinned');
+            expect(calls.downloads).toEqual(['Docs/a.txt']);
+
+            stateDb.updateSettings({ paused: true });
+            expect((await engine.setAvailability('Music', 'keep')).state).toBe('pinned');
+            expect(engine.hiddenItems()).toEqual([]);
+            expect(calls.downloads).toEqual(['Docs/a.txt']); // The next sync brings it down
+            await engine.setPaused(false);
+            await engine.reconcileNow();
+            expect(calls.downloads.sort()).toEqual(['Docs/a.txt', 'Music/sub/song.mp3']);
+        });
+
         test('changes take their turns in the order asked, even when the first is found in Proton Drive after the second', async () => {
             const drive = setup();
             const { engine, add } = drive;

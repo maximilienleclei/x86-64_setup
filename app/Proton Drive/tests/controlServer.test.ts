@@ -105,6 +105,16 @@ describe('control socket', () => {
         expect(await res.json()).toEqual({ state: 'online-only', kept: ['a.txt'], refused: null });
     });
 
+    test('POST /availability forwards a keep (unhide and pin at once)', async () => {
+        const { socketPath, engine } = await start();
+        const res = await call(socketPath, '/availability', {
+            method: 'POST',
+            body: JSON.stringify({ path: 'Music', action: 'keep' }),
+        });
+        expect(res.status).toBe(200);
+        expect(engine.calls).toEqual([['Music', 'keep']]);
+    });
+
     test('GET /availability returns the state of a path', async () => {
         const { socketPath } = await start();
         const res = await call(socketPath, '/availability?path=Docs');

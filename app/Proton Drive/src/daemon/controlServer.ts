@@ -20,10 +20,10 @@ import type { SharedWithMeService } from './sharedWithMe';
 import type { ShareService } from './shareService';
 import type { FolderMoveAction } from './syncFolder';
 
-// Pin, free, hide and unhide change what is on disk, so they are reachable only through this user-only Unix socket and
+// Pin, free, hide, unhide and keep change what is on disk, so they are reachable only through this user-only Unix socket and
 // never through the unauthenticated TCP API.
 
-const ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide'] satisfies AvailabilityAction[];
+const ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide', 'keep'] satisfies AvailabilityAction[];
 type ConflictChoice = Parameters<NonNullable<ControlServerOptions['resolveConflict']>>[1];
 const CONFLICT_CHOICES: readonly string[] = ['keep-both', 'keep-local', 'keep-remote'] satisfies ConflictChoice[];
 const MOVE_ACTIONS: readonly string[] = ['move-back', 'retry'] satisfies FolderMoveAction[];

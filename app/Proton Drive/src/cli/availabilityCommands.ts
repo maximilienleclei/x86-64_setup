@@ -80,7 +80,7 @@ export async function runAvailabilityCommand(
         console.error(unsafe);
         return 1;
     }
-    const verbs = { pin: 'Pinning', free: 'Freeing', hide: 'Hiding', unhide: 'Unhiding', status: 'Checking' };
+    const verbs = { pin: 'Pinning', free: 'Freeing', hide: 'Hiding', unhide: 'Unhiding', keep: 'Keeping', status: 'Checking' };
     console.log(`${verbs[action]} ${relPath || '/my-files'}…`);
 
     let res: Response;

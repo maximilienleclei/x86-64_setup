@@ -123,6 +123,14 @@ describe('runAvailabilityCommand', () => {
         expect(out.join('\n')).toContain('Docs/a.txt');
     });
 
+    test('keep sends a keep and prints the new state', async () => {
+        const { socketPath, calls } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
+        const { out } = capture();
+        expect(await runAvailabilityCommand('keep', '/my-files/Music', SYNC, socketPath)).toBe(0);
+        expect(calls).toEqual([['Music', 'keep']]);
+        expect(out).toEqual(['Keeping Music…', 'Music: pinned']);
+    });
+
     test('status reads the state', async () => {
         const { socketPath } = await fakeDaemon({ state: 'pinned', kept: [], refused: null });
         const { out } = capture();

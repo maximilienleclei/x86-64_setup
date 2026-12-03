@@ -97,7 +97,7 @@ async function resolveConflictOnDaemon(id: number, choice: string): Promise<{ lo
     return { localRelPath: body.conflict?.localRelPath ?? '?' };
 }
 
-async function runAvailabilityCli(action: 'pin' | 'free' | 'hide' | 'unhide' | 'status', target: string | undefined): Promise<void> {
+async function runAvailabilityCli(action: 'pin' | 'free' | 'hide' | 'unhide' | 'keep' | 'status', target: string | undefined): Promise<void> {
     if (!target) {
         console.error(`Usage: proton_drive ${action} <path>`);
         process.exit(1);
@@ -151,6 +151,7 @@ Daemon & Desktop GUI Commands:
   free <path>                    Free up space: make downloaded files online only
   hide <path>                    Hide a file or folder from this computer
   unhide <path>                  Unhide it (it becomes online only)
+  keep <path>                    Unhide it if it is hidden, and always keep it on this device
   sync                           Trigger an immediate two-way synchronization pass
   pause                          Pause background synchronization
   resume                         Resume background synchronization
@@ -251,7 +252,7 @@ export async function runCli(argv = process.argv.slice(2)): Promise<void> {
         return;
     }
 
-    if (cmd === 'pin' || cmd === 'free' || cmd === 'hide' || cmd === 'unhide' || (cmd === 'status' && args[1])) {
+    if (cmd === 'pin' || cmd === 'free' || cmd === 'hide' || cmd === 'unhide' || cmd === 'keep' || (cmd === 'status' && args[1])) {
         await runAvailabilityCli(cmd, args[1]);
         return;
     }

@@ -286,8 +286,10 @@ const RELOCATE_HOLD_TIMEOUT_MS = 60_000;
 
 export type EngineState = 'idle' | 'syncing' | 'paused' | 'unauthenticated' | 'error';
 
-export type AvailabilityAction = 'pin' | 'free' | 'hide' | 'unhide';
-const AVAILABILITY_ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide'] satisfies AvailabilityAction[];
+// keep: a pin that unhides the item first if it is hidden by its own hide (an unhide and a pin in one turn, its folders
+// listed once, by the download)
+export type AvailabilityAction = 'pin' | 'free' | 'hide' | 'unhide' | 'keep';
+const AVAILABILITY_ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide', 'keep'] satisfies AvailabilityAction[];
 // How often a sync pass also crawls the folders that are online-only here (see reconcilePasses)
 const ONLINE_ONLY_CRAWL_EVERY = 10;
 // The listing of a subfolder a walk goes into next, fetched ahead of it (see LISTINGS_AHEAD). `children` is null if it was
@@ -6990,14 +6992,25 @@ export class ProtonDriveSyncEngine {
                 }
                 switch (action) {
                     case 'pin':
+                    case 'keep': {
+                        // A keep of a hidden item unhides it first, as an unhide does, in the same turn
+                        const unhiding = action === 'keep' && this.hasOwnHide(relPath);
+                        if (unhiding) {
+                            await this.dropRecordsWithoutFiles(relPath);
+                            unhid.uid = entry.uid;
+                        }
                         this.stateDb.connection.transaction(() => {
                             if (relPath === '') {
                                 this.stateDb.deleteMeta(PIN_ROOT_ON_FIRST_SYNC); // An explicit choice wins over the default
+                            }
+                            if (unhiding) {
+                                this.policy.setHide(entry.uid, null);
                             }
                             this.policy.setPin(entry.uid, 'pinned', true);
                         })();
                         pinned.stillAsked = current;
                         return this.availabilityResult(relPath);
+                    }
                     case 'free':
                         return this.freeUpSpace(relPath, entry.uid, current, keepPinned);
                     case 'hide':
@@ -7011,21 +7024,23 @@ export class ProtonDriveSyncEngine {
             }, what);
             entered();
             const result = await turn;
-            if (unhid.uid !== null) {
-                // Read after its turn, so that other changes don't wait for it; nothing below is acted on meanwhile
-                // without a listing of its own (a pin's download lists what it goes into, a hide looks at the files)
-                await this.readingFromCloud(timing, () => this.readUnhidden(relPath, unhid.uid!));
-                this.logAvailabilityTiming(what, timing, ahead, null);
-                return this.availabilityResult(relPath);
-            }
+            // Not a pin, or asked again since (a free, say): no download
+            let listedAll = false;
             if (pinned.stillAsked?.()) {
                 const downloadFrom = performance.now();
-                await this.downloadPinned(relPath);
+                listedAll = await this.downloadPinned(relPath);
                 timing.downloadMs = performance.now() - downloadFrom;
             }
+            if (unhid.uid !== null && !listedAll) {
+                // Read after its turn, so that other changes don't wait for it; nothing below is acted on meanwhile
+                // without a listing of its own (a pin's download lists what it goes into, a hide looks at the files).
+                // A keep's download that went through all of it listed it already.
+                await this.readingFromCloud(timing, () => this.readUnhidden(relPath, unhid.uid!));
+            } else if (unhid.uid !== null) {
+                this.stateEvents.touchSubtree(relPath); // As readUnhidden says it (#408)
+            }
             this.logAvailabilityTiming(what, timing, ahead, null);
-            // Not a pin, or asked again since (a free, say): no download
-            return timing.downloadMs === null ? result : this.availabilityResult(relPath);
+            return unhid.uid === null && timing.downloadMs === null ? result : this.availabilityResult(relPath);
         } catch (error: unknown) {
             this.logAvailabilityTiming(what, timing, ahead, error);
             throw error;
@@ -7399,15 +7414,16 @@ export class ProtonDriveSyncEngine {
 
     // Brings a just pinned item down now: its folders as plain local folders (online-only in the app) and then the
     // item, or its whole subtree. It is marked as syncing meanwhile, so the full sync leaves it alone. A failure is
-    // logged; the pin stands and the next sync tries again.
-    private async downloadPinned(relPath: string): Promise<void> {
+    // logged; the pin stands and the next sync tries again. Whether it went through all of the item, each folder of it
+    // listed and recorded in the remote index (a folder it doesn't sync, an ignored one, as a sync pass leaves it).
+    private async downloadPinned(relPath: string): Promise<boolean> {
         const settings = this.stateDb.getSettings();
         if (settings.paused || !this.auth.isLoggedIn()) {
-            return; // The next sync brings it down
+            return false; // The next sync brings it down
         }
         if (relPath === '') {
             await this.reconcileNow();
-            return;
+            return false;
         }
         // The exact path (names can end in a space), so the full sync skips it and the finally below clears it
         this.syncingFolders.add(relPath);
@@ -7415,7 +7431,7 @@ export class ProtonDriveSyncEngine {
         try {
             const entry = this.index.getByPath(relPath);
             if (!entry) {
-                return;
+                return false;
             }
             const node = await this.sdk.getNode(entry.uid);
             for (let slash = relPath.indexOf('/'); slash !== -1; slash = relPath.indexOf('/', slash + 1)) {
@@ -7425,7 +7441,7 @@ export class ProtonDriveSyncEngine {
             const symlinkRel = this.symlinkIn(relPath);
             if (symlinkRel !== null) {
                 this.noteSkippedSymlink(symlinkRel);
-                return;
+                return false;
             }
             await ensureNoSymlinkDir(this.localRoot(), parentOf(relPath));
             const st = await lstat(localFullPath).catch(() => null);
@@ -7435,6 +7451,8 @@ export class ProtonDriveSyncEngine {
                     : undefined;
             const remoteMap = new Map<string, NodeEntity>([[relPath, node]]);
             const onlineOnly: OnlineOnlyFolder[] = [];
+            const failed: SyncFailure[] = [];
+            let walked = node.type !== NodeType.Folder;
             this.currentAction = `Syncing ${relPath}`;
             await this.observingLocal(async (since) => {
                 await this.reconcileSinglePath(
@@ -7451,13 +7469,16 @@ export class ProtonDriveSyncEngine {
                     () => false,
                 );
                 if (node.type === NodeType.Folder && isLocalFolder) {
-                    await this.reconcileDirectoryIncremental(node, relPath, remoteMap, settings, since, onlineOnly);
+                    await this.reconcileDirectoryIncremental(node, relPath, remoteMap, settings, since, onlineOnly, failed);
+                    walked = true;
                 }
             });
             // A pin always reads its own subtree in full
             await this.crawlOnlineOnly(onlineOnly);
+            return walked && failed.length === 0 && !this.stateDb.getSettings().paused;
         } catch (error: unknown) {
             this.logger.warn(`Could not download ${relPath} now; the next sync tries again: ${error}`);
+            return false;
         } finally {
             this.syncingFolders.delete(relPath);
             if (!this.reconcileRunning && this.syncingFolders.size === 0) {
