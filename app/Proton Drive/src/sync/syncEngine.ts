@@ -287,9 +287,10 @@ const RELOCATE_HOLD_TIMEOUT_MS = 60_000;
 export type EngineState = 'idle' | 'syncing' | 'paused' | 'unauthenticated' | 'error';
 
 // keep: a pin that unhides the item first if it is hidden by its own hide (an unhide and a pin in one turn, its folders
-// listed once, by the download)
-export type AvailabilityAction = 'pin' | 'free' | 'hide' | 'unhide' | 'keep';
-const AVAILABILITY_ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide', 'keep'] satisfies AvailabilityAction[];
+// listed once, by the download). unpin: the item stops being kept, and that is all: what is here stays, and so do the
+// marks below it, but what Proton Drive gets in it from elsewhere stays online-only (a free without the removal)
+export type AvailabilityAction = 'pin' | 'free' | 'hide' | 'unhide' | 'keep' | 'unpin';
+const AVAILABILITY_ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide', 'keep', 'unpin'] satisfies AvailabilityAction[];
 // How often a sync pass also crawls the folders that are online-only here (see reconcilePasses)
 const ONLINE_ONLY_CRAWL_EVERY = 10;
 // The listing of a subfolder a walk goes into next, fetched ahead of it (see LISTINGS_AHEAD). `children` is null if it was
@@ -6955,7 +6956,7 @@ export class ProtonDriveSyncEngine {
             throw new Error(`keepPinned goes only with free, not ${action}`);
         }
         if (relPath === '' && (action === 'hide' || action === 'unhide')) {
-            throw new Error(`Can't ${action} the whole of Proton Drive: only pin and free apply to it`);
+            throw new Error(`Can't ${action} the whole of Proton Drive: only pin, keep, unpin and free apply to it`);
         }
         const what = `${action} ${relPath || '/my-files'}`;
         const timing: AvailabilityTiming = { askedAt: performance.now(), queuedAt: null, turnAt: null, readMs: 0, downloadMs: null };
@@ -7013,6 +7014,15 @@ export class ProtonDriveSyncEngine {
                     }
                     case 'free':
                         return this.freeUpSpace(relPath, entry.uid, current, keepPinned);
+                    case 'unpin':
+                        // Only the mark: nothing is downloaded, removed or uploaded for it
+                        this.stateDb.connection.transaction(() => {
+                            if (relPath === '') {
+                                this.stateDb.deleteMeta(PIN_ROOT_ON_FIRST_SYNC); // An explicit choice wins over the default
+                            }
+                            this.policy.setPin(entry.uid, 'unpinned', false);
+                        })();
+                        return this.availabilityResult(relPath);
                     case 'hide':
                         return this.hide(relPath, entry.uid, current, false);
                     case 'unhide':

@@ -1853,6 +1853,46 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await files.expectNoRecordWithoutFile('Work');
         });
 
+        test('unpin only stops keeping: nothing here is removed, the marks below stay, and only kept places get new items', async () => {
+            const { engine, add, calls, files } = await downloaded({ 'Work/a.txt': 'a', 'Notes/c.txt': 'c' }, 'vol~root');
+            engine.availability.setPin('vol~Work', 'pinned', false);
+
+            const result = await engine.setAvailability('', 'unpin');
+
+            expect(result.kept).toEqual([]);
+            expect(await readFile(local('Work/a.txt'), 'utf8')).toBe('a');
+            expect(await readFile(local('Notes/c.txt'), 'utf8')).toBe('c');
+            expect(engine.availability.isPinned('')).toBe(false);
+            expect(engine.availability.isPinned('Work')).toBe(true);
+            expect(engine.availability.isPinned('Notes')).toBe(false);
+            // Made elsewhere: comes here only where kept
+            add('New/x.txt', 'x');
+            add('Notes/d.txt', 'd');
+            add('Work/b.txt', 'b');
+            calls.downloads.length = 0;
+            await engine.reconcileNow();
+            expect(calls.downloads).toEqual(['Work/b.txt']);
+            expect(await files.exists('New')).toBe(false);
+            expect(await files.exists('Notes/d.txt')).toBe(false);
+            // Made here, where nothing is kept: sent to Proton Drive and left here
+            await files.writeLocal('Mine.txt', 'm');
+            await engine.reconcileNow();
+            expect(calls.uploads).toContain('Mine.txt');
+            expect(await readFile(local('Mine.txt'), 'utf8')).toBe('m');
+            expect(await readFile(local('Notes/c.txt'), 'utf8')).toBe('c');
+        });
+
+        test('unpin of a folder leaves its files and the marks inside it', async () => {
+            const { engine } = await downloaded({ 'Work/a.txt': 'a', 'Work/Keep/b.txt': 'b' }, 'vol~Work');
+            engine.availability.setPin('vol~Work/Keep', 'pinned', false);
+
+            await engine.setAvailability('Work', 'unpin');
+
+            expect(await readFile(local('Work/a.txt'), 'utf8')).toBe('a');
+            expect(engine.availability.isPinned('Work')).toBe(false);
+            expect(engine.availability.isPinned('Work/Keep')).toBe(true);
+        });
+
         // Without keepPinned (or with it false) a free clears every mark below it and frees what they kept, as before
         const freesTheMarkedFilesToo = async (opts?: { keepPinned?: boolean }) => {
             const { engine, files } = await downloaded({ 'Work/a.txt': 'a', 'Notes/c.txt': 'c' }, 'vol~root');
