@@ -486,11 +486,17 @@ def setup_clipboard_sync(username: str) -> None:
     else:
         logger.warning("%s missing: Clipboard Sync's devices will be refused", CLIPBOARD_PUSH_KEY)
     # Its HTTPS certificate, which the app pins (its SHA-256 is the app's
-    # "pin"): `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1
-    # -days 36500 -nodes -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
+    # "pin"): `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
+    # -subj /CN=clipboard_sync -keyout secrets/clipboard_sync_tls.key
     # -out secrets/clipboard_sync_tls.crt`.
     # The authority of the devices' certificates (config/clipboard_sync/
-    # clipboard_sync_device_cert.sh); its key stays in secrets/.
+    # clipboard_sync_device_cert.sh); its key stays in secrets/:
+    # `openssl req -x509 -newkey rsa:3072 -days 36500 -nodes
+    # -subj "/CN=Clip Send devices" -addext basicConstraints=critical,CA:TRUE
+    # -keyout secrets/clipboard_sync_ca.key -out secrets/clipboard_sync_ca.crt`.
+    # RSA-3072, not P-256 (likely weakened: 256-bit curves, the NSA's
+    # post-quantum advisory of December 2026); Android's TLS takes no ML-DSA
+    # certificate yet.
     authority = CLIPBOARD_SYNC_CA.with_suffix(".crt")
     if authority.is_file():
         write_file(build_path("/etc/x86-64-setup/clipboard_sync_ca.crt"), authority.read_text(), mode=0o644)

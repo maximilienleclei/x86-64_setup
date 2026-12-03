@@ -15,7 +15,9 @@ name=${1:?device name (phone-<profile ID>, s9, legion...)}
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+# RSA-3072: P-256 is likely weakened (256-bit curves, the NSA's post-quantum
+# advisory of December 2026), and Android's TLS takes no ML-DSA certificate yet.
+openssl req -new -newkey rsa:3072 -nodes \
     -subj "/CN=$name" -keyout "$work/key" -out "$work/csr" 2>/dev/null
 openssl x509 -req -in "$work/csr" -CA secrets/clipboard_sync_ca.crt -CAkey secrets/clipboard_sync_ca.key \
     -CAcreateserial -CAserial "$work/serial" -days 36500 -out "$work/crt" 2>/dev/null
