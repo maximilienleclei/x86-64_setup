@@ -961,7 +961,7 @@ def main() -> None:
     Handler.hub = hub
     server = Server((tailnet_address(), PORT), Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.minimum_version = ssl.TLSVersion.TLSv1_3
     tls.load_cert_chain(TLS_CERT, TLS_KEY)
     tls.load_verify_locations(CA_CERT)
     tls.verify_mode = ssl.CERT_REQUIRED

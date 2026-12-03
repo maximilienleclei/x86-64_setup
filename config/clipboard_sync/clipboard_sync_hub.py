@@ -41,6 +41,10 @@ of a profile can reach it too. Hence:
   revokes it, from the next request on. No list, no one.
 - A device waits, posts and notifies only under its own name.
 - The token, derived from a key shared with the app, is checked too.
+- TLS 1.3 only. Its key exchange is logged once per device and run
+  ("s9: key exchange X25519MLKEM768"): X25519MLKEM768 resists a future
+  quantum computer decrypting a recording of today's traffic, a plain X25519
+  does not. Which one is used is up to the device's TLS library.
 """
 
 import hashlib
@@ -148,6 +152,37 @@ def current_devices(path: Path = DEVICES) -> set[str]:
     except OSError:
         return set()
     return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+# TLS key exchange groups by their IANA number (the ones a device may pick).
+GROUPS = {0x001D: "X25519", 0x0017: "secp256r1", 0x0018: "secp384r1",
+          0x11EC: "X25519MLKEM768", 0x11EB: "SecP256r1MLKEM768", 0x0201: "MLKEM768"}
+
+
+def server_hello_group(message: bytes) -> str | None:
+    """The key exchange group a TLS 1.3 ServerHello (with its 4-byte
+    handshake header) names in its key_share extension."""
+    try:
+        at = 4 + 2 + 32  # header, legacy version, random
+        at += 1 + message[at]  # session ID
+        at += 2 + 1  # cipher suite, compression
+        end = at + 2 + int.from_bytes(message[at:at + 2])
+        at += 2
+        while at + 4 <= end:
+            kind, length = int.from_bytes(message[at:at + 2]), int.from_bytes(message[at + 2:at + 4])
+            if kind == 0x0033 and length >= 2:  # key_share
+                number = int.from_bytes(message[at + 4:at + 6])
+                return GROUPS.get(number, f"0x{number:04x}")
+            at += 4 + length
+    except IndexError:
+        pass
+    return None
+
+
+def record_group(conn, direction, version, content_type, message_type, data) -> None:
+    """SSLContext message callback: keep the group on the connection."""
+    if direction == "write" and message_type == ssl._TLSMessageType.SERVER_HELLO:
+        conn.key_exchange = server_hello_group(data)
 
 
 def certificate_name(certificate: dict | None) -> str | None:
@@ -452,6 +487,14 @@ class Server(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     hub: Hub
     token = ""
+    logged_groups: set[tuple[str, str | None]] = set()
+
+    def log_group(self, device: str) -> None:
+        """Say once per device and group which key exchange it uses."""
+        group = getattr(self.connection, "key_exchange", None)
+        if (device, group) not in self.logged_groups:
+            self.logged_groups.add((device, group))
+            print(f"{device}: key exchange {group or 'unknown'}", flush=True)
 
     def authorized(self, name: str | None = None) -> bool:
         """A current device, with the token, acting under its own name."""
@@ -462,6 +505,7 @@ class Handler(BaseHTTPRequestHandler):
             and (name is None or name == device)
             and hmac.compare_digest(self.headers.get("X-Clip-Token", ""), self.token)
         ):
+            self.log_group(device)
             return True
         self.send_error(403)
         return False
@@ -689,10 +733,11 @@ def main() -> None:
     Handler.token = token(key)
     server = Server(ADDRESS, Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.minimum_version = ssl.TLSVersion.TLSv1_3
     tls.load_cert_chain(TLS_CERT, TLS_KEY)
     tls.load_verify_locations(CA_CERT)
     tls.verify_mode = ssl.CERT_REQUIRED
+    tls._msg_callback = record_group  # no public API names the group yet
     # Handshakes in each request's thread, not in the accepting one.
     server.socket = tls.wrap_socket(
         server.socket, server_side=True, do_handshake_on_connect=False

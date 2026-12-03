@@ -215,6 +215,47 @@ class AccessTests(unittest.TestCase):
         self.assertIsNone(hub_module.certificate_name(None))
 
 
+class KeyExchangeTests(unittest.TestCase):
+    def test_the_group_of_a_real_handshake(self) -> None:
+        import socket
+        import ssl
+        import subprocess
+        import threading
+
+        with tempfile.TemporaryDirectory() as directory:
+            key, cert = Path(directory) / "key", Path(directory) / "cert"
+            subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=t",
+                 "-keyout", key, "-out", cert, "-days", "1"],
+                check=True, capture_output=True,
+            )
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server.minimum_version = ssl.TLSVersion.TLSv1_3
+            server.load_cert_chain(cert, key)
+            server._msg_callback = hub_module.record_group
+            listener = socket.create_server(("127.0.0.1", 0))
+            groups = []
+
+            def serve() -> None:
+                connection, _ = listener.accept()
+                with server.wrap_socket(connection, server_side=True) as tls:
+                    groups.append(getattr(tls, "key_exchange", None))
+
+            thread = threading.Thread(target=serve)
+            thread.start()
+            client = ssl.create_default_context(cafile=cert)
+            client.check_hostname = False
+            with client.wrap_socket(socket.create_connection(listener.getsockname())):
+                pass
+            thread.join()
+            listener.close()
+        # OpenSSL 3.5 and later prefer the post-quantum hybrid.
+        self.assertEqual(groups, ["X25519MLKEM768"])
+
+    def test_a_server_hello_without_key_share(self) -> None:
+        self.assertIsNone(hub_module.server_hello_group(b"\x02\x00\x00\x10" + bytes(6)))
+
+
 class FileListTests(unittest.TestCase):
     def test_the_same_files_however_written(self) -> None:
         a = hub_module.file_list("file:///home/max/a%20b.txt\r\n")
