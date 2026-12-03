@@ -3,10 +3,10 @@ legacy_username = "maximilienleclei"
 default_session = "/usr/share/wayland-sessions/plasma.desktop"
 # All hosts name their main GPT partition using its actual disk capacity.
 main_partition_name = "NVMe_SSD_{size_gb}GB"
-# Proton Drive is a plain folder, and a machine has of it what it includes, nothing
-# else (config/proton_drive/proton_drive_ready.py makes the client's selective sync
-# say so, every hour; a choice made by hand is undone). Proton Drive paths, each kept
-# with everything in it; the folders above one are shown, the rest of them hidden.
+# Proton Drive is a plain folder, and a machine downloads of it what it includes,
+# nothing else (config/proton_drive/proton_drive_ready.py makes the client keep
+# that and nothing else, when it starts). Proton Drive paths, each kept with
+# everything in it; the rest stays online-only, and what a machine makes stays on it.
 # Every machine: this repository (with its secrets/), and RetroArch, the PC games'
 # saves (Ludusavi), Digital Play Interface's game list and the ROMs Syncthing
 # shares with the phones, to play anywhere.

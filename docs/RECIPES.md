@@ -204,11 +204,13 @@ everything in it). A new machine's selection is made from its configuration:
 `config/host/<host>.toml`. From then on the configuration is no longer read: Choose
 files and Digital Play Interface (the games it keeps) add and remove what they
 choose in it. In the game library (`proton_drive_listed`), each platform folder
-lists its games, and a game is downloaded only when it is in the selection. Every
-hour (`x86-64-setup-proton-drive-apply.timer`) the client is made to hold exactly
-the selection: a folder created on another machine is left out, and what was
-made on this one (first uploaded from it, by the client's activity log) joins its
-selection first, so it stays here as if ticked in Choose files.
+lists its games, and a game is downloaded only when it is in the selection. When
+the client starts (`x86-64-setup-proton-drive-ready.service`), it is made to keep
+the selection and nothing else, the drive itself included: what another machine
+makes outside it stays online-only, as it comes, and what this machine makes stays
+here. Nothing is hidden or removed then; Choose files and Digital Play Interface
+hide what they leave out. `x86-64-setup-proton-drive-ready --apply` does it again
+by hand.
 `proton_drive status` says what it is doing.
 
 ## Add a sandboxed app

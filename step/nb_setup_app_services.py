@@ -380,10 +380,6 @@ def setup_proton_drive(included: list[str], listed: list[str]) -> None:
         f"config/proton_drive/{_PROTON_DRIVE_READY}",
         build_path(f"/etc/systemd/user/{_PROTON_DRIVE_READY}"),
     )
-    # What this machine includes, applied again every hour
-    for unit in ("x86-64-setup-proton-drive-apply.service", "x86-64-setup-proton-drive-apply.timer"):
-        copy_project_file(f"config/proton_drive/{unit}", build_path(f"/etc/systemd/user/{unit}"))
-    enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-proton-drive-apply.timer")
     # The unit is the package's own, hence no enable_unit (its link would
     # point into /etc). The session starts it rather than default.target, as
     # its [Install] says: the first keyring call needs the display.

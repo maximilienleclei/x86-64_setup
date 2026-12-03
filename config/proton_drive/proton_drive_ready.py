@@ -2,22 +2,23 @@
 """Proton Drive is ready: signed in, set up on this machine, its folder there.
 
 Run by x86-64-setup-proton-drive-ready.service, which the client's service
-upholds; the services that use the folder start after it. It never gives up (a
-first sign-in can take any time). Run again hourly (--apply, by
-x86-64-setup-proton-drive-apply.timer).
+upholds, at every login; the services that use the folder start after it. It
+never gives up (a first sign-in can take any time). Nothing runs it on a
+schedule: --apply runs it again by hand.
 
 Proton Drive is a plain folder (the package has no FUSE helper), synced both
 ways. What this machine has of it is said by inclusion, and nothing else is
-downloaded: every run makes the client's selective sync say exactly that
-(apply()), by hiding what isn't included and showing what is, so a folder made
-on another machine is left out.
+downloaded: each run makes the client keep (pin) what is included and nothing
+else (apply()). The drive itself isn't kept, so what another machine makes
+outside what is kept here stays online-only, by the client's own rule, as it
+comes; what this machine makes stays here. Nothing is hidden or removed by a
+run: Choose files and Digital Play Interface hide what they leave out.
 
 - CHOSEN: this machine's selection, a Proton Drive path a line, kept here with
   everything in it. Made from the configuration the first time (INCLUDE_LIST,
   config's proton_drive_include: what a new machine starts with), never again:
   from then on it is Choose files' and Digital Play Interface's, which add and
-  remove what they choose in it. What this computer makes is added to it too
-  (choose_made_here()): a file made here stays here, as if ticked in Choose files.
+  remove what they choose in it.
 - /etc/x86-64-setup/proton-drive-listed (proton_drive_listed): catalogues, where
   "*" is any name at that level ("consume/play/digital/content/*": each platform
   folder of the game library). A catalogue is shown with its entries listed
@@ -72,11 +73,6 @@ MOVED = {
     "consume/play/digital/Ludusavi": "consume/play/digital/app/Ludusavi",
     "consume/play/digital/RetroArch": "consume/play/digital/app/RetroArch",
 }
-# The client's activity log (its last 500 events) says where a file came from: one made on this computer is
-# "Uploaded to Proton Drive" the first time, one made elsewhere "Downloaded from Proton Drive"
-MADE_HERE = "Uploaded to Proton Drive ("
-# The last of the log's events read (choose_made_here()): what was unticked since is never chosen again
-MADE_HERE_SEEN = STATE / "x86-64-setup-made-here-seen"
 APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
 # Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up
 SEEN = STATE / "x86-64-setup-excluded.v2"
@@ -262,7 +258,7 @@ class Selection:
     marks, what Proton Drive holds) is read once; each change is made through the client."""
 
     def __init__(self, includes: list[str], listed: list[str], children=None, hide=None, unhide=None, pin=None,
-                 keep=None, hidden_paths=None, flags=None, ignore=None, ignore_now=None, indexed=False):
+                 keep=None, hidden_paths=None, flags=None, ignore=None, ignore_now=None, indexed=False, unpin=None):
         self.includes, self.listed = includes, listed
         # The client's index lists a folder once a sync pass has: before that (a fresh client), Proton Drive is asked
         self.indexed = indexed
@@ -277,6 +273,8 @@ class Selection:
         self._pin = pin or (lambda path: protondrive("pin", f"/my-files/{path}"))
         # An unhide and a pin at once: the client lists what it shows once, for the download
         self._keep = keep or (lambda path: protondrive("keep", f"/my-files/{path}"))
+        # Only the mark: what is here stays (a free would remove it)
+        self._unpin = unpin or (lambda path: protondrive("unpin", f"/my-files/{path}"))
         self._ignore = ignore or set_ignored
         self.changes: list[tuple[str, str]] = []
         self.refused: list[str] = []  # Not hidden: they hold what exists only on this computer
@@ -297,7 +295,10 @@ class Selection:
         return [(item["name"], item["type"] == "folder") for item in listing]
 
     def apply(self) -> list[tuple[str, str]]:
-        """What it changed, (what, path), in order."""
+        """What it changed, (what, path), in order. The drive stops being kept first, so nothing shown
+        meanwhile inherits a keep."""
+        if kept("", self.flags):
+            self._do("unpin", "")
         self._visit("", self.includes)
         return self.changes
 
@@ -317,20 +318,32 @@ class Selection:
     def _visit(self, folder: str, includes: list[str]) -> None:
         for path, is_folder, decision in self._entries(folder, includes):
             if decision == HIDE:
-                if not is_hidden(path, self.hidden):
-                    self._do("hide", path)
+                self._leave_out(path)
                 continue
             catalogue = is_folder and any(matches(path, pattern) for pattern in self.listed)
             inner = [include for include in includes if include.startswith(path + "/")] if catalogue else includes
             keep = decision == KEEP and not catalogue
             if path in self.hidden:
                 self._reveal(path, inner if is_folder else includes, is_folder, keep)
+            if not keep and not is_hidden(path, self.hidden) and kept(path, self.flags):
+                self._do("unpin", path)  # Shown for what is included in it: the rest of it isn't kept
             if keep:
                 if not kept(path, self.flags):
                     self._do("pin", path)
                 self._whole(path)
             if is_folder and (decision == SHOW or catalogue or listed_below(path, self.listed)):
                 self._visit(path, inner)
+
+    def _leave_out(self, path: str) -> None:
+        """Not included: not kept, nor anything in it, so what comes there from elsewhere stays online-only.
+        What is here stays, and what is hidden stays hidden."""
+        if is_hidden(path, self.hidden):
+            return
+        if kept(path, self.flags):
+            self._do("unpin", path)
+        for inside, here in sorted(self.flags.items()):
+            if here and inside.startswith(path + "/") and not is_hidden(inside, self.hidden):
+                self._do("unpin", inside)
 
     def _whole(self, path: str) -> None:
         """An included path has all it holds: what was hidden or made online-only inside it (by
@@ -347,10 +360,11 @@ class Selection:
         return any(entry == name and is_folder for entry, is_folder in self._children(folder))
 
     def _in_catalogue(self, path: str) -> bool:
-        """Inside a catalogue folder (below one of its entries' level or at it)."""
+        """A catalogue folder, or inside one (below one of its entries' level or at it): decided entry by entry,
+        never kept as a whole."""
         names = path.split("/")
         return any(matches("/".join(names[:depth]), pattern)
-                   for depth in range(1, len(names)) for pattern in self.listed)
+                   for depth in range(1, len(names) + 1) for pattern in self.listed)
 
     def _reveal(self, path: str, includes: list[str], is_folder: bool, keep: bool = False) -> None:
         """Shows a hidden path. What it holds that stays out is ignored first (never downloaded
@@ -373,7 +387,8 @@ class Selection:
 
     def _do(self, what: str, path: str) -> None:
         try:
-            {"hide": self._hide, "unhide": self._unhide, "pin": self._pin, "keep": self._keep}[what](path)
+            {"hide": self._hide, "unhide": self._unhide, "pin": self._pin, "keep": self._keep,
+             "unpin": self._unpin}[what](path)
         except RuntimeError as error:
             if what == "hide" and NOT_SYNCED in str(error):
                 log(f"Nothing here to hide: {path} (the client doesn't sync it)")
@@ -392,6 +407,8 @@ class Selection:
         elif what == "keep":
             self.hidden.discard(path)
             self.flags[path] = True
+        elif what == "unpin":
+            self.flags[path] = False
         else:
             self.flags[path] = True
         self.changes.append((what, path))
@@ -439,59 +456,6 @@ def restore_git_checkouts() -> None:
                    capture_output=True)
 
 
-def made_here(after: int) -> tuple[list[str], int]:
-    """The files this computer made and sent to Proton Drive since the log's event `after`, oldest first, and the
-    last event in the log. A log whose last event is before `after` is a new one (the client's state made again):
-    read from its start."""
-    try:
-        with _index() as db:
-            last = db.execute("SELECT max(id) FROM activity_log").fetchone()[0] or 0
-            if last < after:
-                after = 0
-            rows = db.execute("SELECT localRelPath FROM activity_log WHERE id > ? AND action = 'upload'"
-                              " AND details LIKE ? ORDER BY id", (after, MADE_HERE + "%")).fetchall()
-    except sqlite3.OperationalError:  # No index yet, or one from before the log
-        return [], after
-    return [path for (path,) in rows], max(after, last)
-
-
-def to_choose(path: str, includes: list[str], listed: list[str]) -> str | None:
-    """What to add to the selection so that path, made here, stays: the highest folder on its way, or the file,
-    that the selection would hide. None: it stays already, or is never synced."""
-    names = path.split("/")
-    for depth in range(1, len(names) + 1):
-        part, is_folder = "/".join(names[:depth]), depth < len(names)
-        if ignored(names[depth - 1]):
-            return None
-        decision = decide(part, is_folder, includes)
-        if decision == KEEP:
-            return None
-        if decision == HIDE and not (is_folder and (listed_below(part, listed)
-                                                    or any(matches(part, pattern) for pattern in listed))):
-            return part
-    return None
-
-
-def choose_made_here(listed: list[str]) -> None:
-    """What this computer made since the last run, and still holds, joins its selection, so applying it keeps
-    what it made instead of hiding it. Each event is read once: unticked in Choose files later, a file stays out."""
-    seen = int(MADE_HERE_SEEN.read_text()) if MADE_HERE_SEEN.is_file() else 0
-    made, last = made_here(seen)
-    chosen = read_lines(CHOSEN)
-    added: list[str] = []
-    for path in made:
-        if not (FOLDER / path).exists():  # Deleted or moved since (an editor's swap file, say)
-            continue
-        choice = to_choose(path, [*chosen, *added], listed)
-        if choice is not None:
-            added.append(choice)
-    if added:
-        write_lines(CHOSEN, [*chosen, *added])
-        log(f"Made on this computer, now in its selection: {', '.join(added)}")
-    if last != seen:
-        write_lines(MADE_HERE_SEEN, [str(last)])
-
-
 def write_lines(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = path.with_name(path.name + ".new")
@@ -513,14 +477,13 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
     if moved(chosen) != chosen:
         write_lines(CHOSEN, moved(chosen))
         log("This machine's selection names the folders moved in Proton Drive where they are now")
-    choose_made_here(listed)
     now = status() or {}
     selection = Selection(read_lines(CHOSEN), listed,
                           ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,
                           indexed=bool(now.get("lastSyncAt")))
     changes = selection.apply()
     log(f"Selection applied ({len(changes)} changes)")
-    if any(what != "hide" for what, _ in changes):
+    if any(what in ("keep", "pin", "unhide") for what, _ in changes):
         restore_git_checkouts()
     if selection.refused:
         log(f"Still here, holding what exists only on this computer: {', '.join(selection.refused)}")

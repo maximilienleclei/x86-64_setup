@@ -1,9 +1,0 @@
-[Unit]
-Description=Proton Drive: keep what this machine includes, every hour
-
-[Timer]
-OnUnitActiveSec=1h
-OnStartupSec=15min
-
-[Install]
-WantedBy=timers.target

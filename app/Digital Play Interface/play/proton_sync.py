@@ -122,7 +122,7 @@ def _keep(path: Path, keep: bool):
     """Bring a game back and keep it (unhide, pin), or leave it out again (free, hide). What counts is
     the client's state afterwards (it says some refusals by its text only)."""
     relative = proton_drive.rel(path)
-    # The machine's list first: the hourly selection never undoes what is under way
+    # The machine's list first: applying the selection never undoes what is under way
     proton_drive.set_kept(relative, keep)
     try:
         if keep:

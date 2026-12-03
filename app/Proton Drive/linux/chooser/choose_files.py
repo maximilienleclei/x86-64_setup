@@ -739,7 +739,7 @@ else:
         def _applied(self, notices, failure):
             self.applying = False
             if failure is None:
-                # All of it sent: it is this computer's choice now, which the hourly selection keeps
+                # All of it sent: it is this computer's choice now, which the client keeps from then on
                 write_list(CHOSEN_LIST, self.after)
             if failure is None and not notices:
                 self.close()

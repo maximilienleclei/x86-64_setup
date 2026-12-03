@@ -146,12 +146,9 @@ class ProtonDriveTests(unittest.TestCase):
             self.assertEqual(hook.stat().st_mode & 0o777, 0o755)
             # No FUSE mount any more, for root to read.
             self.assertFalse(build.path("/etc/fuse.conf").exists())
-            # The selection applied again hourly, only while Proton Drive is ready
-            timer = "x86-64-setup-proton-drive-apply.timer"
-            self.assertTrue(build.path(f"/etc/systemd/user/timers.target.wants/{timer}").is_symlink())
-            apply = build.read("/etc/systemd/user/x86-64-setup-proton-drive-apply.service")
-            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-proton-drive-ready --apply\n", apply)
-            self.assertIn(f"Requisite={_READY}\n", apply)
+            # The selection is applied when the client starts (the ready unit), never on a schedule
+            self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-proton-drive-apply.timer").exists())
+            self.assertFalse(build.path("/etc/systemd/user/timers.target.wants/x86-64-setup-proton-drive-apply.timer").exists())
 
     def _install(self, cached: bool) -> str:
         with fake_build() as build:
@@ -201,8 +198,9 @@ class ProtonDriveTests(unittest.TestCase):
 
 
 class _FakeDaemon:
-    """The client as the readiness script sees it: settings, pause, sync passes, pin / hide / unhide / keep, listing
-    Proton Drive, and its index (the daemon's own tables, in a real database, as the script reads them)."""
+    """The client as the readiness script sees it: settings, pause, sync passes, pin / unpin / hide / unhide / keep,
+    listing Proton Drive, and its index (the daemon's own tables, in a real database, as the script reads them). As
+    the client, a pass downloads a file only where it is kept: by its nearest mark, the drive's own at the top."""
 
     def __init__(self, drive: dict[str, str], index: Path):
         self.drive = drive  # What Proton Drive has: path -> 'folder' or 'file'
@@ -223,9 +221,18 @@ class _FakeDaemon:
     def _ignored(self, path: str) -> bool:
         return any(fnmatch.fnmatchcase(path, p.replace("\\[", "[[]").replace("\\]", "[]]")) for p in self.ignored)
 
+    def _kept(self, db, path: str) -> bool:
+        flags = dict(db.execute("SELECT nodeUid, pin FROM availability WHERE pin IS NOT NULL"))
+        while True:
+            if (path or "root") in flags:
+                return flags[path or "root"] == "pinned"
+            if not path:
+                return False
+            path = path.rpartition("/")[0]
+
     def _sync_pass(self) -> None:
-        # What a pass lists (records in the index) and downloads: below nothing ignored or hidden; a hidden or
-        # ignored item itself is listed, never what it holds
+        # What a pass lists (records in the index) and downloads: below nothing ignored or hidden, and only what is
+        # kept is downloaded; a hidden or ignored item itself is listed, never what it holds
         with sqlite3.connect(self.index) as db:
             for path, kind in sorted(self.drive.items()):
                 parents = [path.rsplit("/", n)[0] for n in range(1, path.count("/") + 1)]
@@ -234,14 +241,14 @@ class _FakeDaemon:
                 parent = path.rpartition("/")[0]
                 db.execute("INSERT OR IGNORE INTO remote_nodes VALUES (?, ?, ?, ?, ?, 0, 0, NULL)",
                            (path, parent or "root", path, path.rpartition("/")[2], kind))
-                if not self._ignored(path) and path not in self.hidden and kind == "file":
+                if not self._ignored(path) and path not in self.hidden and kind == "file" and self._kept(db, path):
                     self.downloaded.add(path)
         self.synced = True
 
     def _flag(self, path: str, pin: str) -> None:
         with sqlite3.connect(self.index) as db:
             db.execute("INSERT INTO availability VALUES (?, ?, NULL) ON CONFLICT(nodeUid) DO UPDATE SET pin = ?",
-                       (path, pin, pin))
+                       (path or "root", pin, pin))
 
     def control(self, method, route, body=None):
         if route == "/drive/settings":
@@ -274,6 +281,8 @@ class _FakeDaemon:
         elif action == "keep":
             self.hidden.discard(path)
             self._flag(path, "pinned")
+        elif action == "unpin":
+            self._flag(path, "unpinned")  # Only the mark: nothing here is removed
         else:
             raise AssertionError(args)
         self.events.append(f"{action} {path}")
@@ -354,31 +363,33 @@ class ProtonDriveReadyTests(unittest.TestCase):
         # The machine's selection, made from the configuration once
         self.assertEqual(self.kept.read_text(), "".join(f"{p}\n" for p in [*_INCLUDED, _GAME_A]))
         self.assertFalse(self.old_kept.exists())
-        # Everything else hidden while the client was still paused
-        self.assertLess(d.events.index(f"hide {_LIBRARY}/Windows/Game B"), d.events.index("resume"))
-        self.assertLess(d.events.index("hide consume/watch"), d.events.index("resume"))
-        # The games are listed (Digital Play Interface reads them from the index), never what is in them
+        # The drive stopped being kept while the client was still paused: the rest stays online-only, nothing hidden
+        self.assertLess(d.events.index("unpin "), d.events.index("resume"))
+        self.assertFalse([e for e in d.events if e.startswith("hide")])
+        # The games are listed (Digital Play Interface reads them from the index)
         with sqlite3.connect(d.index) as db:
             indexed = {rel for (rel,) in db.execute("SELECT relPath FROM remote_nodes")}
         self.assertIn(f"{_LIBRARY}/Windows/Game B", indexed)
-        self.assertNotIn(f"{_LIBRARY}/Windows/Game B/b.exe", indexed)
         # A repository's files sync, its .git doesn't: commits go through its git remote
         self.assertIn(".git", d.ignored)
         self.assertIn(".git/**", d.ignored)
 
-    def test_each_hour_the_machine_keeps_to_its_selection_not_its_configuration(self) -> None:
+    def test_applied_again_the_machine_keeps_to_its_selection_not_its_configuration(self) -> None:
         self._run()
         d = self.daemon
         # Chosen here since: consume/watch added, consume/play removed (Choose files)
         self.kept.write_text("produce/x86-64_setup\nconsume/watch\n")
         d.drive["produce/new"] = "folder"  # from another machine
+        d.drive["produce/new/n.txt"] = "file"
         d._sync_pass()
+        self.assertNotIn("produce/new/n.txt", d.downloaded)  # The client's own rule: not kept here
         d.events.clear()
         self._run("--apply", included=["produce"])  # The configuration changed: not read any more
-        self.assertIn("keep consume/watch", d.events)
-        self.assertIn("hide consume/play/digital/games.tsv", d.events)
-        self.assertIn("hide produce/new", d.events)
+        self.assertIn("pin consume/watch", d.events)
+        self.assertIn("unpin consume/play", d.events)  # Not kept any more; what is here of it stays
+        self.assertFalse([e for e in d.events if e.startswith("hide")])
         self.assertIn("consume/watch/show.mkv", d.downloaded)
+        self.assertNotIn("produce/new/n.txt", d.downloaded)
         self.assertEqual(self.kept.read_text(), "produce/x86-64_setup\nconsume/watch\n")
         self.assertNotIn("resume", d.events)
 
@@ -403,10 +414,9 @@ class ProtonDriveReadyTests(unittest.TestCase):
         d._sync_pass()
         self._run("--apply")
         self.assertFalse([p for p in d.downloaded if p.startswith(_LIBRARY)])
-        self.assertIn(f"{_LIBRARY}/Windows/Game A", d.hidden)
-        # The games' patterns go once they are hidden; the client was syncing already: no resume
-        last_hide = max(i for i, e in enumerate(d.events) if e.startswith("hide"))
-        self.assertGreater(d.events.index("ignore []"), last_hide)
+        # The games' patterns go once the drive isn't kept, so they stay online-only; the client was syncing
+        # already: no resume
+        self.assertGreater(d.events.index("ignore []"), d.events.index("unpin "))
         self.assertNotIn("resume", d.events)
 
 
