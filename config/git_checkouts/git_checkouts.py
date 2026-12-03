@@ -5,7 +5,8 @@ Proton Drive never syncs a .git folder (its ignore list), never keeps an
 executable bit and does not sync symbolic links (an older client uploaded what
 a link pointed to instead). A checkout in ~/cloud/Proton Drive therefore
 arrives without .git after a reinstall, or when its folder is ticked in the
-selection on another machine. As soon as Choose files or the selection brings a folder here, every hour, as the user (their git, their
+selection on another machine. As soon as Choose files or the selection brings a folder here, and once Proton Drive
+is ready (at login), as the user (their git, their
 SSH keys), this script:
 
 1. restores: for each checkout some machine recorded (all of
@@ -19,7 +20,7 @@ SSH keys), this script:
      client uploaded), becomes the link again.
    Any other difference is a change made here (one not pushed, say): it stays,
    logged as "local changes kept". A folder that has a .git is never touched.
-   A remote that can't be reached is tried again next time.
+   A remote that can't be reached is tried again at the next run.
 2. records: this machine's checkouts (a folder with a .git directory and a
    remote) go into secrets/git_remotes/<host>.json: {path in Proton Drive:
    {"url", "remote", "branch"}}, the remote being the current branch's

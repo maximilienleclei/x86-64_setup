@@ -376,12 +376,10 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(config["records"],
                                  "/home/max/cloud/Proton Drive/produce/x86-64_setup/secrets/git_remotes")
                 self.assertTrue(build.path(f"{_READY_WANTS}/x86-64-setup-git-checkouts.service").is_symlink())
-                self.assertTrue(build.path(
-                    "/etc/systemd/user/timers.target.wants/x86-64-setup-git-checkouts.timer").is_symlink())
+                self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-git-checkouts.timer").exists())  # No schedule
                 service = build.read("/etc/systemd/user/x86-64-setup-git-checkouts.service")
                 self.assertIn("Requisite=x86-64-setup-proton-drive-ready.service\n", service)
                 self.assertIn("WantedBy=x86-64-setup-proton-drive-ready.service\n", service)
-                self.assertIn("OnCalendar=hourly\n", build.read("/etc/systemd/user/x86-64-setup-git-checkouts.timer"))
 
 
 if __name__ == "__main__":

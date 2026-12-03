@@ -229,8 +229,8 @@ hand over a change that depends on those.
   host should have is in `/etc/x86-64-setup/post-install-check`, written by the
   build.
 - `config/git_checkouts/` (every host, `setup_git_checkouts()` in step n):
-  Proton Drive never syncs `.git`, so as soon as Choose files or the selection brings a folder here, every hour and once Proton Drive
-  is ready each machine records its checkouts' remotes in
+  Proton Drive never syncs `.git`, so as soon as Choose files or the selection brings a folder here, and once Proton Drive
+  is ready (at login), each machine records its checkouts' remotes in
   `secrets/git_remotes/<host>.json` and gives a checkout folder that arrives
   without `.git` its `.git` back from the remote (docs/RECIPES.md, "Get a git
   checkout's .git back").

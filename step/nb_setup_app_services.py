@@ -408,12 +408,9 @@ def setup_git_checkouts() -> None:
         build_path("/etc/x86-64-setup/git-checkouts"),
         json.dumps({"records": str(GIT_REMOTES)}, indent=1) + "\n",
     )
-    for unit, target in (
-        ("x86-64-setup-git-checkouts.service", _PROTON_DRIVE_READY),
-        ("x86-64-setup-git-checkouts.timer", "timers.target"),
-    ):
-        copy_project_file(f"config/git_checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
-        enable_unit(build_path("/etc/systemd/user"), target, unit)
+    unit = "x86-64-setup-git-checkouts.service"
+    copy_project_file(f"config/git_checkouts/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
 def setup_backup(username: str) -> None:

@@ -758,7 +758,7 @@ else:
 
 def restore_git_checkouts():
     """What came to this computer gets its .git back now if it is a git checkout (x86-64_setup's
-    config/git_checkouts/), not at the hourly run. Nothing happens where that service isn't."""
+    config/git_checkouts/), not at the next login. Nothing happens where that service isn't."""
     subprocess.run(["systemctl", "--user", "start", "--no-block", GIT_CHECKOUTS_SERVICE], check=False,
                    capture_output=True)
 
