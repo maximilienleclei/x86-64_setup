@@ -35,6 +35,8 @@ class HeadscaleTests(unittest.TestCase):
                 "timers.target.wants/x86-64-setup-headscale-cert.timer",
             ):
                 self.assertTrue((root / "etc/systemd/system" / link).is_symlink(), link)
+            timer = (root / "etc/systemd/system/x86-64-setup-headscale-cert.timer").read_text()
+            self.assertIn("OnUnitActiveSec=7d\n", timer)  # Weekly: lego renews 30 days ahead
             secret = root / "etc/x86-64-setup/porkbun_api.json"
             self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
             sysctl = (root / "etc/sysctl.d/90-tailscale-exit-node.conf").read_text()

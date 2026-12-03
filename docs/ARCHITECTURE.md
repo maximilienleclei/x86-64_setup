@@ -203,7 +203,7 @@ hand over a change that depends on those.
   tailnet's own coordination server, at
   `https://headscale.maximilien.leclei.net:8443`. A 5-minute timer
   (`headscale_ddns.py`) keeps the router's port 8443 forwarded over UPnP and
-  the Porkbun DNS record on the home IP; a daily timer (`headscale_cert.sh`,
+  the Porkbun DNS record on the home IP; a timer after boot and weekly (`headscale_cert.sh`,
   lego) renews the Let's Encrypt certificate through Porkbun's DNS; the
   NetworkManager dispatcher `90-headscale-return-route` sends replies to
   internet clients back through the router instead of Proton VPN. The Porkbun

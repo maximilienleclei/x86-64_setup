@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Headscale's Let's Encrypt certificate through the DNS challenge: lego adds a
 # temporary TXT record with Porkbun's API key, so no port 80 or 443 has to be
-# reachable. Run daily by x86-64-setup-headscale-cert.timer; renews 30 days
+# reachable. Run after boot and weekly by x86-64-setup-headscale-cert.timer; renews 30 days
 # before expiry and then restarts Headscale and Jellyfin's proxy, which read the
 # certificate at start.
 

@@ -1,11 +1,12 @@
 [Unit]
-Description=Renew Headscale's certificate when it is close to expiry
+Description=Renew Headscale's certificate when it is close to expiry, every week
 
 [Timer]
 # Soon after every boot: a reinstalled desktop has no certificate, and Headscale
-# waits for one (lego only renews 30 days before expiry, so a run is cheap)
+# waits for one. Then weekly: lego renews 30 days before expiry, so a week
+# between runs leaves 3 more tries before it lapses
 OnBootSec=2min
-OnUnitActiveSec=1d
+OnUnitActiveSec=7d
 
 [Install]
 WantedBy=timers.target
