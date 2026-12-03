@@ -240,9 +240,65 @@ class DiskPasswordTests(unittest.TestCase):
     def test_secret_files_are_owner_only(self) -> None:
         self.set_up_machine()
         self.publish(NEW)
-        for path in (disk_password.machine_private_key(), disk_password.disk_key_file(),
+        for path in (disk_password.machine_private_key(), disk_password.machine_kem_private_key(),
+                     disk_password.disk_key_file(),
                      disk_password.encrypted_password_path("desktop")):
             self.assertEqual(path.stat().st_mode & 0o077, 0, path)
+
+    def test_the_copy_needs_both_ml_kem_and_rsa(self) -> None:
+        self.set_up_machine()
+        self.publish(NEW)
+        ciphertext = disk_password.encrypted_password_path("desktop").read_bytes()
+        self.assertTrue(ciphertext.startswith(disk_password.HYBRID_MAGIC))
+        for key in (disk_password.machine_kem_private_key(), disk_password.machine_private_key()):
+            with self.subTest(missing=key.name):
+                saved = key.read_bytes()
+                key.write_bytes(b"")
+                self.assertIsNone(disk_password.decrypt_password("desktop"))
+                key.write_bytes(saved)
+        self.assertEqual(disk_password.decrypt_password("desktop"), NEW)
+
+    def test_a_changed_copy_is_refused(self) -> None:
+        self.set_up_machine()
+        self.publish(NEW)
+        path = disk_password.encrypted_password_path("desktop")
+        data = bytearray(path.read_bytes())
+        data[-1] ^= 1
+        path.write_bytes(bytes(data))
+        self.assertIsNone(disk_password.decrypt_password("desktop"))
+
+    def make_rsa_only(self, host: str = "desktop") -> None:
+        """A machine set up before ML-KEM: RSA key, RSA-OAEP copy."""
+        disk_password.machine_kem_private_key().unlink()
+        disk_password.kem_public_key_path(host).unlink()
+
+    def test_a_machine_without_ml_kem_gets_an_rsa_copy_until_it_updates(self) -> None:
+        self.set_up_machine()
+        self.make_rsa_only()
+        with self.assertLogs(disk_password.logger, "WARNING"):
+            self.publish(NEW)
+        path = disk_password.encrypted_password_path("desktop")
+        self.assertFalse(path.read_bytes().startswith(disk_password.HYBRID_MAGIC))
+        self.assertEqual(disk_password.decrypt_password("desktop"), NEW)
+
+        # Its next update adds its ML-KEM key and rewrites its own copy.
+        self.set_shadow(login_password.read_synced_hash())
+        self.build()
+        self.assertTrue(disk_password.kem_public_key_path("desktop").is_file())
+        self.assertTrue(path.read_bytes().startswith(disk_password.HYBRID_MAGIC))
+        self.assertEqual(disk_password.decrypt_password("desktop"), NEW)
+        self.assertEqual(self.disk_passwords(), [NEW.encode()])
+
+    def test_upgrade_also_when_the_disk_already_has_the_password(self) -> None:
+        self.set_up_machine()
+        self.make_rsa_only()
+        with self.assertLogs(disk_password.logger, "WARNING"):
+            self.publish(OLD)
+        self.set_shadow(login_password.read_synced_hash())
+        self.build()
+        path = disk_password.encrypted_password_path("desktop")
+        self.assertTrue(path.read_bytes().startswith(disk_password.HYBRID_MAGIC))
+        self.assertEqual(self.disk_passwords(), [OLD.encode()])
 
 
 if __name__ == "__main__":

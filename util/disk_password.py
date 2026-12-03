@@ -1,9 +1,19 @@
 """Keep each machine's disk (LUKS) password equal to the synced login password.
 
 A hash cannot give back a password, so ``change_password.py`` also stores the
-password itself in ``secrets/disk_password/<host>.enc``, encrypted (RSA-OAEP)
-for each machine's own key. ``build.py update`` decrypts this machine's copy
-and, if the disk does not accept it yet, swaps it in.
+password itself in ``secrets/disk_password/<host>.enc``, encrypted for each
+machine's own keys. ``build.py update`` decrypts this machine's copy and, if
+the disk does not accept it yet, swaps it in.
+
+The encryption is a hybrid of ML-KEM-1024 and RSA-4096 (OAEP): reading the
+password takes breaking both. ``secrets/`` lies in Proton Drive, whose own
+encryption is X25519, so a copy recorded today must also hold against an
+attack that breaks 256-bit elliptic curves or comes with a quantum computer
+(the NSA's post-quantum advisory, December 2026). Each machine's two secrets
+are combined (SHA3-256) into a one-time key, which encrypts (SHAKE256) and
+authenticates (HMAC-SHA256) the password. A machine set up before this (an
+RSA key only, the older RSA-OAEP file) gets its ML-KEM key and rewrites its
+own copy at its next ``build.py update``.
 
 To change a disk password, cryptsetup needs a key that already works. Each
 machine gets one once (``sudo python change_password.py setup``): a random
@@ -21,6 +31,8 @@ password: back up the header, add the new password, check it, and only then
 remove the old password slots. The key-file slot is never removed.
 """
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -48,6 +60,10 @@ def machine_private_key() -> Path:
     return STATE_DIR / "machine_key.pem"
 
 
+def machine_kem_private_key() -> Path:
+    return STATE_DIR / "machine_key.ml-kem-1024.pem"
+
+
 def disk_key_file() -> Path:
     return STATE_DIR / "disk_key"
 
@@ -58,6 +74,10 @@ def disk_key_slot_file() -> Path:
 
 def public_key_path(host: str) -> Path:
     return SECRETS_DIR / "machine_keys" / f"{host}.pem"
+
+
+def kem_public_key_path(host: str) -> Path:
+    return SECRETS_DIR / "machine_keys" / f"{host}.ml-kem-1024.pub"
 
 
 def encrypted_password_path(host: str) -> Path:
@@ -106,29 +126,39 @@ def _check(args: list[str], stdin: bytes | None = None) -> bytes:
 
 # --- Encryption of the password for each machine ---------------------------
 
+HYBRID_MAGIC = b"x86-64-setup disk password: ML-KEM-1024 + RSA-4096\n"
+_RSA_OAEP = ["-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"]
+
+
 def create_machine_key(host: str) -> None:
-    """Create this machine's key pair (once) and publish its public key."""
-    private_key = machine_private_key()
-    if not private_key.is_file():
-        old_umask = os.umask(0o077)
-        try:
-            _check(["openssl", "genpkey", "-algorithm", "RSA",
-                    "-pkeyopt", "rsa_keygen_bits:4096", "-out", str(private_key)])
-        finally:
-            os.umask(old_umask)
-    public_pem = _check(["openssl", "pkey", "-in", str(private_key), "-pubout"])
-    _write_synced(public_key_path(host), public_pem)
+    """Create this machine's key pairs (once each) and publish the public keys."""
+    for private_key, public_key, generate in (
+        (machine_private_key(), public_key_path(host),
+         ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:4096"]),
+        (machine_kem_private_key(), kem_public_key_path(host), ["-algorithm", "ML-KEM-1024"]),
+    ):
+        if not private_key.is_file():
+            old_umask = os.umask(0o077)
+            try:
+                _check(["openssl", "genpkey", *generate, "-out", str(private_key)])
+            finally:
+                os.umask(old_umask)
+        _write_synced(public_key, _check(["openssl", "pkey", "-in", str(private_key), "-pubout"]))
 
 
 def encrypt_password(password: str, hosts: list[str]) -> None:
     """Store ``password`` encrypted for each machine in ``hosts``."""
     for host in hosts:
-        ciphertext = _check(
-            ["openssl", "pkeyutl", "-encrypt", "-pubin",
-             "-inkey", str(public_key_path(host)),
-             "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"],
-            password.encode(),
-        )
+        if kem_public_key_path(host).is_file():
+            ciphertext = _encrypt_hybrid(password.encode(), host)
+        else:
+            # Not updated since ML-KEM came: its next update upgrades it.
+            logger.warning("%s has no ML-KEM key yet: its copy is RSA only", host)
+            ciphertext = _check(
+                ["openssl", "pkeyutl", "-encrypt", "-pubin",
+                 "-inkey", str(public_key_path(host)), *_RSA_OAEP],
+                password.encode(),
+            )
         _write_synced(encrypted_password_path(host), ciphertext)
 
 
@@ -137,14 +167,93 @@ def decrypt_password(host: str) -> str | None:
     path = encrypted_password_path(host)
     if not path.is_file() or not machine_private_key().is_file():
         return None
-    result = _run(
-        ["openssl", "pkeyutl", "-decrypt", "-inkey", str(machine_private_key()),
-         "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256",
-         "-in", str(path)],
+    data = path.read_bytes()
+    if data.startswith(HYBRID_MAGIC):
+        plaintext = _decrypt_hybrid(data)
+    else:
+        plaintext = _rsa_decrypt(data)
+    return None if plaintext is None else plaintext.decode()
+
+
+def _is_hybrid(host: str) -> bool:
+    path = encrypted_password_path(host)
+    with path.open("rb") as file:
+        return file.read(len(HYBRID_MAGIC)) == HYBRID_MAGIC
+
+
+def _keys(kem_secret: bytes, rsa_secret: bytes, kem_ciphertext: bytes,
+          rsa_ciphertext: bytes) -> tuple[bytes, bytes]:
+    """The one-time encryption and MAC keys, from both machines' secrets."""
+    key = hashlib.sha3_256(
+        HYBRID_MAGIC + kem_secret + rsa_secret + kem_ciphertext + rsa_ciphertext
+    ).digest()
+    return (hashlib.sha3_256(b"encrypt" + key).digest(),
+            hashlib.sha3_256(b"authenticate" + key).digest())
+
+
+def _xor(data: bytes, key: bytes) -> bytes:
+    stream = hashlib.shake_256(key).digest(len(data))
+    return bytes(a ^ b for a, b in zip(data, stream))
+
+
+def _framed(*parts: bytes) -> bytes:
+    return b"".join(len(part).to_bytes(4) + part for part in parts)
+
+
+def _unframed(data: bytes, count: int) -> list[bytes] | None:
+    parts = []
+    for _ in range(count):
+        if len(data) < 4 or len(data) < 4 + int.from_bytes(data[:4]):
+            return None
+        length = int.from_bytes(data[:4])
+        parts.append(data[4:4 + length])
+        data = data[4 + length:]
+    return parts if not data else None
+
+
+def _encrypt_hybrid(plaintext: bytes, host: str) -> bytes:
+    with tempfile.TemporaryDirectory() as directory:
+        # The encapsulation (public) goes to a file, the secret to the pipe.
+        kem_ciphertext_path = Path(directory) / "kem"
+        kem_secret = _check(
+            ["openssl", "pkeyutl", "-encap", "-pubin", "-inkey", str(kem_public_key_path(host)),
+             "-out", str(kem_ciphertext_path), "-secret", "/dev/stdout"]
+        )
+        kem_ciphertext = kem_ciphertext_path.read_bytes()
+    rsa_secret = os.urandom(32)
+    rsa_ciphertext = _check(
+        ["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", str(public_key_path(host)),
+         *_RSA_OAEP],
+        rsa_secret,
     )
-    if result.returncode != 0:
+    if len(kem_secret) != 32:
+        raise DiskPasswordError("openssl pkeyutl -encap gave no 32-byte secret")
+    encryption, authentication = _keys(kem_secret, rsa_secret, kem_ciphertext, rsa_ciphertext)
+    body = _xor(plaintext, encryption)
+    tag = hmac.digest(authentication, body, "sha256")
+    return HYBRID_MAGIC + _framed(kem_ciphertext, rsa_ciphertext, tag, body)
+
+
+def _decrypt_hybrid(data: bytes) -> bytes | None:
+    parts = _unframed(data[len(HYBRID_MAGIC):], 4)
+    if parts is None or not machine_kem_private_key().is_file():
         return None
-    return result.stdout.decode()
+    kem_ciphertext, rsa_ciphertext, tag, body = parts
+    result = _run(["openssl", "pkeyutl", "-decap", "-inkey", str(machine_kem_private_key()),
+                   "-in", "-", "-secret", "/dev/stdout"], kem_ciphertext)
+    rsa_secret = _rsa_decrypt(rsa_ciphertext)
+    if result.returncode != 0 or len(result.stdout) != 32 or rsa_secret is None:
+        return None
+    encryption, authentication = _keys(result.stdout, rsa_secret, kem_ciphertext, rsa_ciphertext)
+    if not hmac.compare_digest(hmac.digest(authentication, body, "sha256"), tag):
+        return None
+    return _xor(body, encryption)
+
+
+def _rsa_decrypt(ciphertext: bytes) -> bytes | None:
+    result = _run(["openssl", "pkeyutl", "-decrypt", "-inkey", str(machine_private_key()),
+                   *_RSA_OAEP, "-in", "-"], ciphertext)
+    return result.stdout if result.returncode == 0 else None
 
 
 def _write_synced(path: Path, content: bytes) -> None:
@@ -324,6 +433,11 @@ def _pending_disk_password(device: str, host: str, synced_hash: str | None) -> s
     if not synced_hash or not login_password.verify_password(password, synced_hash):
         logger.warning("Encrypted password does not match the synced hash; disk password unchanged")
         return None
+    if not _is_hybrid(host):
+        # Set up before ML-KEM: add its key and rewrite this machine's copy.
+        create_machine_key(host)
+        encrypt_password(password, [host])
+        logger.info("Disk password copy re-encrypted with ML-KEM-1024 + RSA-4096")
     if disk_uses_only(device, password):
         return None
     return password
