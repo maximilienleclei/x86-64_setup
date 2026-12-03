@@ -14,8 +14,8 @@ CLOUD_ROOT = HOME / "cloud/Proton Drive"  # Proton Drive's folder, synced both w
 # --- The play/digital folder in Proton Drive (this repo is a subfolder of it) ---
 DIGITAL = CLOUD_ROOT / "consume/play/digital"
 GAMES_FILE = DIGITAL / "games.tsv"         # THE game list (library/registry.py)
-RETROARCH_SAVES = DIGITAL / "RetroArch"  # Live emulator saves and states, synced by Proton Drive
-SAVE_BACKUPS = DIGITAL / "Ludusavi"   # Save backups + their sessions (save/)
+RETROARCH_SAVES = DIGITAL / "app/RetroArch"  # Live emulator saves and states, synced by Proton Drive
+SAVE_BACKUPS = DIGITAL / "app/Ludusavi"     # Save backups + their sessions (save/)
 CLOUD_CONTENT = DIGITAL / "content"      # Platform folders of small games/ROMs (play/scan.py)
 
 # --- Games on local drives (play/scan.py lists the drives themselves) ---
