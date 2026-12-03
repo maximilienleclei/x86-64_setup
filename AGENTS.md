@@ -107,7 +107,8 @@ Check these whenever you run `build.py update`, then delete an item once it
 is done.
 
 - **legion: the kernel's own MT7927 driver.** Run `pacman -Si linux-cachyos`.
-  If its version is 7.4 or newer, run `git revert a86bdf3`. That brings back
+  If its version is 7.4 or newer, run `git revert a86bdf3` and delete
+  `package/mediatek-mt7927-dkms/` (the AUR recipe, kept here). That brings back
   `b07ee52`: legion drops `mediatek-mt7927-dkms` for the kernel's own driver
   plus `package/mediatek-mt7927-bt-firmware`. Commit the revert and tell the
   user. The DKMS package stays until then only because the kernel's 7.3
