@@ -3,6 +3,7 @@
 import importlib
 import importlib.util
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -124,9 +125,29 @@ class MachineStateTests(unittest.TestCase):
             for before in ("tailscaled.service", "x86-64-setup-headscale.service", "display-manager.service"):
                 self.assertIn(before, restore)
             self.assertIn(
-                "systemctl enable x86-64-setup-machine-state-restore.service x86-64-setup-machine-state-save.timer",
+                "systemctl enable x86-64-setup-machine-state-restore.service x86-64-setup-machine-state-save.path",
                 build.chroot_commands,
             )
+            # Saved when one of them changes, never on a schedule
+            self.assertFalse(build.path("/etc/systemd/system/x86-64-setup-machine-state-save.timer").exists())
+            watched = build.read("/etc/systemd/system/x86-64-setup-machine-state-save.path.d/items.conf")
+            self.assertEqual(watched, "[Path]\nPathChanged=/home/max/.ssh/id_ed25519\n"
+                                      "PathChanged=/var/lib/tailscale/tailscaled.state\n")
+            save = build.read("/etc/systemd/system/x86-64-setup-machine-state-save.service")
+            self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-machine-state save --after 300\n", save)
+
+    def test_a_stop_ends_the_wait_and_the_save_goes_on(self) -> None:
+        import signal
+        import threading
+        import time
+        previous = signal.getsignal(signal.SIGTERM)
+        try:
+            threading.Timer(0.1, os.kill, (os.getpid(), signal.SIGTERM)).start()
+            started = time.monotonic()
+            machine_state.settle(30)
+            self.assertLess(time.monotonic() - started, 5)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
 
 
 class LlmDirectLinkTests(unittest.TestCase):

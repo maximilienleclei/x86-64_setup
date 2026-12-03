@@ -597,7 +597,7 @@ It covers, on every machine: failed system and user units; the last build
 (stopped, or warnings that a `secrets/` file was missing) and whether this
 boot runs it; the persisted folders being mounted and the timers active; the
 checkout's `.git` and the `secrets/` files this machine's build reads; machine
-state (each item restored or this machine's own, the hourly save); Proton
+state (each item restored or this machine's own, the save on change); Proton
 Drive (signed in, syncing, conflicts, the ready unit, the selection list);
 Tailscale (running, this machine's address of `~/.ssh/config`, the other
 machines online); git checkouts in Proton Drive without `.git`; the last
@@ -620,8 +620,10 @@ Small files that are a machine's identity or memory, which no build makes
 again, are listed in `machine_state` (`config/base.toml`, and a host's own in
 `config/host/<host>.toml`): the SSH key, the Tailscale node, the desktop's
 Headscale database and key, the device lists of Clipboard Sync and Pi Remote.
-Every hour `x86-64-setup-machine-state-save.timer` copies each one that
+When one of them changes, `x86-64-setup-machine-state-save.path` starts a save
+that waits 5 minutes for the rest of the changes, then copies each one that
 changed into `secrets/state/<host>/` (synced by Proton Drive, never in git).
+Nothing runs while nothing changes; a shutdown during the wait saves at once.
 
 After a reinstall, the machine makes new ones before Proton Drive has brought
 `secrets/`; those are never saved over the kept ones. At the next boot

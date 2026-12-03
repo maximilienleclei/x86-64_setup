@@ -71,7 +71,6 @@ JELLYFIN_USERS = ("admin", "max")
 HEADSCALE_PORT = 8443
 CERT_DAYS_WARN = 20
 BACKUP_MAX_AGE_H = 48
-STATE_SAVE_MAX_AGE_H = 3
 SYNCTHING_SEEN_DAYS = 7
 DEFAULT_TIMEOUT_S = 20
 
@@ -433,14 +432,18 @@ def check_machine_state(config: dict) -> list[Result]:
             detail = "not restored yet: secrets/ has it, the next boot puts it back" if kept else "not marked"
             results.append(problem(item, detail, "reboot (x86-64-setup-machine-state-restore runs at boot)"))
     results.append(machine_state_persisted())
+    # Saved when a file changes (a path unit), never on a schedule: an old save only means nothing changed
+    watch = show("x86-64-setup-machine-state-save.path", "ActiveState")
+    if watch.get("ActiveState") != "active":
+        results.append(problem("save on change", "not watching", "sudo systemctl start x86-64-setup-machine-state-save.path"))
+    else:
+        results.append(ok("save on change", "watching"))
     save = show("x86-64-setup-machine-state-save.service", "Result", "ExecMainExitTimestamp")
     last = unix_time(save.get("ExecMainExitTimestamp", ""))
     if last is None:
-        results.append(unknown("last save", "not run since boot (hourly, 10 min after boot)"))
+        results.append(ok("last save", "none since boot: nothing changed"))
     elif save.get("Result") != "success":
         results.append(problem("last save", f"failed {age(time.time() - last)}", "journalctl -u x86-64-setup-machine-state-save"))
-    elif time.time() - last > STATE_SAVE_MAX_AGE_H * 3600:
-        results.append(problem("last save", age(time.time() - last), "systemctl status x86-64-setup-machine-state-save.timer"))
     else:
         results.append(ok("last save", age(time.time() - last)))
     return results

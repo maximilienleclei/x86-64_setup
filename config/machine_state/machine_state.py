@@ -16,9 +16,11 @@ Proton Drive. /etc/x86-64-setup/machine-state lists them.
   reinstall, whose services made new ones before Proton Drive brought
   secrets/: the restore happens at the next boot. A file with nothing in
   secrets/ becomes this machine's own.
-- save (every hour): each file restored or kept is copied into secrets/ when
-  it changed. Never one of a fresh install while secrets/ has another: that
-  one is put back at the next boot first.
+- save (when one of them changes: x86-64-setup-machine-state-save.path starts
+  it, and it waits --after seconds for more changes, so a burst is saved once;
+  a shutdown meanwhile ends the wait): each file restored or kept is copied into
+  secrets/ when it changed. Never one of a fresh install while secrets/ has
+  another: that one is put back at the next boot first.
 
 What this machine did with each file is in /var/lib/x86-64-setup-machine-state
 (persisted). Deleting a file's mark there and rebooting puts it back from
@@ -29,9 +31,11 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 LIST = Path("/etc/x86-64-setup/machine-state")
@@ -173,10 +177,20 @@ class State:
             os.chown(each, owner.st_uid, owner.st_gid)
 
 
+def settle(seconds: float) -> None:
+    """Waits for the rest of a burst of changes (the path unit starts a save at the first), so it is saved once. A
+    stop (a shutdown) ends the wait at once and the save goes on; a stop during the save is let finish it."""
+    stopped = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+    stopped.wait(seconds)
+
+
 def main() -> None:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode not in ("restore", "save"):
-        sys.exit("usage: x86-64-setup-machine-state restore|save")
+        sys.exit("usage: x86-64-setup-machine-state restore|save [--after SECONDS]")
+    if mode == "save" and sys.argv[2:3] == ["--after"]:
+        settle(float(sys.argv[3]))
     listing = json.loads(LIST.read_text())
     state = State(listing["host"], Path(listing["secrets"]), listing["items"])
     getattr(state, mode)()

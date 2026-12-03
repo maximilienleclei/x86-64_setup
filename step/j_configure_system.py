@@ -48,10 +48,15 @@ def _install_machine_state(hostname: HostName, username: str, paths: list[str]) 
     for unit in (
         "x86-64-setup-machine-state-restore.service",
         "x86-64-setup-machine-state-save.service",
-        "x86-64-setup-machine-state-save.timer",
+        "x86-64-setup-machine-state-save.path",
     ):
         copy_project_file(f"config/machine_state/{unit}", build_path(f"/etc/systemd/system/{unit}"))
-    chroot("systemctl enable x86-64-setup-machine-state-restore.service x86-64-setup-machine-state-save.timer")
+    # Saved when one of them changes: the path unit watches each (a missing one through its nearest folder)
+    write_file(
+        build_path("/etc/systemd/system/x86-64-setup-machine-state-save.path.d/items.conf"),
+        "[Path]\n" + "".join(f"PathChanged={item}\n" for item in items),
+    )
+    chroot("systemctl enable x86-64-setup-machine-state-restore.service x86-64-setup-machine-state-save.path")
 
 
 def _install_llm_direct_link(hostname: HostName, link: dict[str, str] | None) -> None:

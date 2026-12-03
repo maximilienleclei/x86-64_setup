@@ -289,7 +289,8 @@ class MachineStateCheckTests(unittest.TestCase):
             listing.write_text(json.dumps({"host": "desktop", "secrets": str(secrets), "items": [str(key), str(node), str(devices)]}))
             script = root / "mount-persisting-dirs.sh"
             script.write_text(f'CURRENT_DIRS=(\n    "{marks}"\n)\n')
-            props = {"Result": "success", "ExecMainExitTimestamp": f"@{time.time() - 600}"}
+            # A week since the last save: nothing changed, which is no problem (saved on change only)
+            props = {"Result": "success", "ExecMainExitTimestamp": f"@{time.time() - 7 * 86400}", "ActiveState": "active"}
             with (
                 patch.object(check, "MACHINE_STATE", listing),
                 patch.object(check, "MACHINE_STATE_MARKS", marks),
@@ -306,6 +307,7 @@ class MachineStateCheckTests(unittest.TestCase):
             str(node): PROBLEM,  # Not marked: not restored yet
             str(devices): PROBLEM,  # Its own, but gone
             "restore marks persisted": OK,
+            "save on change": OK,
             "last save": OK,
         })
         self.assertEqual(unpersisted["restore marks persisted"], PROBLEM)

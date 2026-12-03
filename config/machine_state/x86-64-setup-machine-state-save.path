@@ -1,0 +1,12 @@
+# Starts the save when one of the machine's state files changes, never on a
+# schedule. What it watches is written by the build next to it
+# (x86-64-setup-machine-state-save.path.d/items.conf, from machine_state in the
+# configuration); the save waits for the rest of a burst of changes.
+[Unit]
+Description=Keep this machine's state in secrets/ when it changes
+
+[Path]
+Unit=x86-64-setup-machine-state-save.service
+
+[Install]
+WantedBy=paths.target

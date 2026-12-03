@@ -1,7 +1,11 @@
+# Started by x86-64-setup-machine-state-save.path when a state file changes. It
+# waits 5 minutes for the rest of the changes (a database's writes come in
+# bursts) and saves them once; a shutdown during the wait saves at once.
 [Unit]
 Description=Keep this machine's state in secrets/ (SSH key, Tailscale node, ...)
 After=x86-64-setup-machine-state-restore.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/x86-64-setup-machine-state save
+ExecStart=/usr/local/bin/x86-64-setup-machine-state save --after 300
+TimeoutStartSec=15min
