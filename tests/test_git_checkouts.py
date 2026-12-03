@@ -381,7 +381,7 @@ class InstallTests(unittest.TestCase):
                 service = build.read("/etc/systemd/user/x86-64-setup-git-checkouts.service")
                 self.assertIn("Requisite=x86-64-setup-proton-drive-ready.service\n", service)
                 self.assertIn("WantedBy=x86-64-setup-proton-drive-ready.service\n", service)
-                self.assertIn("OnCalendar=*:0/10\n", build.read("/etc/systemd/user/x86-64-setup-git-checkouts.timer"))
+                self.assertIn("OnCalendar=hourly\n", build.read("/etc/systemd/user/x86-64-setup-git-checkouts.timer"))
 
 
 if __name__ == "__main__":

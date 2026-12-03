@@ -18,6 +18,7 @@ import json
 import os
 import socket
 import stat
+import subprocess
 import sys
 import threading
 from urllib.parse import quote
@@ -36,6 +37,7 @@ NOT_ASKED, LOADING, FAILED, LISTED = "not-asked", "loading", "failed", "listed"
 # This computer's selection, one Proton Drive path a line (x86-64_setup's config/proton_drive/proton_drive_ready.py
 # keeps the computer to it)
 CHOSEN_LIST = os.path.expanduser("~/app/Proton Drive/selection")
+GIT_CHECKOUTS_SERVICE = "x86-64-setup-git-checkouts.service"
 
 TITLE = "Choose files — Proton Drive"
 # The window's desktop entry (proton_drive-choose-files.desktop, hidden, installed beside it): KDE shows the window with
@@ -730,6 +732,8 @@ else:
                 notice = availability_notice(result)
                 if notice:
                     notices.append(notice)
+            if any(step.action != "hide" for step in steps):
+                restore_git_checkouts()
             self.bridge.finished.emit(notices, None)
 
         def _applied(self, notices, failure):
@@ -750,6 +754,13 @@ else:
             # Nothing more is sent once the window closes; a change already sent finishes in the daemon
             self.stop.set()
             super().closeEvent(event)
+
+
+def restore_git_checkouts():
+    """What came to this computer gets its .git back now if it is a git checkout (x86-64_setup's
+    config/git_checkouts/), not at the hourly run. Nothing happens where that service isn't."""
+    subprocess.run(["systemctl", "--user", "start", "--no-block", GIT_CHECKOUTS_SERVICE], check=False,
+                   capture_output=True)
 
 
 def _single_instance():

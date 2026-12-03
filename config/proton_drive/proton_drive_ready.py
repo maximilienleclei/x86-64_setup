@@ -82,6 +82,7 @@ SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "
 BACKUP_FOLDER = "x86-64_setup backups"
 IGNORED = [".git", ".git/**", "node_modules", "node_modules/**", "*~", BACKUP_FOLDER, f"{BACKUP_FOLDER}/**"]
 POLL_S = 2
+GIT_CHECKOUTS_SERVICE = "x86-64-setup-git-checkouts.service"
 
 
 def log(message: str) -> None:
@@ -425,6 +426,13 @@ def moved(lines: list[str]) -> list[str]:
     return list(dict.fromkeys(new(line) for line in lines))
 
 
+def restore_git_checkouts() -> None:
+    """Something came to this computer: a git checkout among it gets its .git back now
+    (config/git_checkouts/), not at the hourly run."""
+    subprocess.run(["systemctl", "--user", "start", "--no-block", GIT_CHECKOUTS_SERVICE], check=False,
+                   capture_output=True)
+
+
 def write_lines(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = path.with_name(path.name + ".new")
@@ -452,6 +460,8 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
                           indexed=bool(now.get("lastSyncAt")))
     changes = selection.apply()
     log(f"Selection applied ({len(changes)} changes)")
+    if any(what != "hide" for what, _ in changes):
+        restore_git_checkouts()
     if selection.refused:
         log(f"Still here, holding what exists only on this computer: {', '.join(selection.refused)}")
 

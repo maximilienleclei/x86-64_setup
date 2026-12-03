@@ -629,7 +629,7 @@ reboot.
 Proton Drive never syncs `.git` folders, executable bits or symbolic links: a
 git checkout in `~/cloud/Proton Drive` arrives without `.git` after a
 reinstall, or when its folder is ticked in the selection on another machine.
-Every 10 minutes, and once Proton Drive is ready,
+As soon as Choose files or the selection brings a folder here, every hour, and once Proton Drive is ready,
 `x86-64-setup-git-checkouts` (a user service and timer):
 
 1. Gives `.git` back to each folder some machine recorded that is here without

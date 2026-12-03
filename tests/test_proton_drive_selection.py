@@ -192,3 +192,41 @@ class MovedFolderTests(unittest.TestCase):
         self.assertEqual(
             ready.moved(["consume/watch/Jellyfin", "consume/app/Jellyfin"]), ["consume/app/Jellyfin"]
         )
+
+
+class GitCheckoutsAfterApplyTests(unittest.TestCase):
+    """What the selection brings here gets its .git back now (config/git_checkouts/)."""
+
+    def run_apply(self, changes):
+        import tempfile
+        from unittest import mock
+
+        class FakeSelection:
+            refused: list = []
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def apply(self):
+                return changes
+
+        with tempfile.TemporaryDirectory() as folder:
+            chosen = Path(folder) / "selection"
+            chosen.write_text("produce/x86-64_setup\n")
+            with mock.patch.object(ready, "CHOSEN", chosen), \
+                    mock.patch.object(ready, "OLD_KEPT_GAMES", Path(folder) / "kept"), \
+                    mock.patch.object(ready, "status", return_value={}), \
+                    mock.patch.object(ready, "Selection", FakeSelection), \
+                    mock.patch.object(ready, "log"), \
+                    mock.patch.object(ready.subprocess, "run") as run:
+                ready.apply([], [])
+        return [call.args[0] for call in run.call_args_list]
+
+    def test_a_folder_kept_or_shown_here_starts_the_restore(self):
+        self.assertEqual(self.run_apply([("keep", "produce/AArch64_setup")]),
+                         [["systemctl", "--user", "start", "--no-block", "x86-64-setup-git-checkouts.service"]])
+
+    def test_only_hiding_starts_nothing(self):
+        self.assertEqual(self.run_apply([("hide", "produce/old")]), [])
+        self.assertEqual(self.run_apply([]), [])
+

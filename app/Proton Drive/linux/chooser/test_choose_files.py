@@ -504,3 +504,14 @@ class DesktopEntryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitCheckoutsTest(unittest.TestCase):
+    def test_what_came_here_gets_its_git_back_now(self):
+        from unittest import mock
+        with mock.patch.object(cf.subprocess, "run") as run:
+            cf.restore_git_checkouts()
+        self.assertEqual(run.call_args.args[0],
+                         ["systemctl", "--user", "start", "--no-block", "x86-64-setup-git-checkouts.service"])
+        self.assertFalse(run.call_args.kwargs["check"], "a machine without the service still applies")
+

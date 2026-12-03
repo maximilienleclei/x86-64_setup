@@ -1,6 +1,6 @@
 # Brings back the .git of the git checkouts in Proton Drive and records this
 # machine's (config/git_checkouts/git_checkouts.py). Started once Proton Drive
-# is ready, then every 10 minutes by the timer; only while it is ready.
+# is ready, when Choose files or the selection brings something here, then every hour by the timer; only while it is ready.
 [Unit]
 Description=Git checkouts in Proton Drive: restore their .git, record their remotes
 Requisite=x86-64-setup-proton-drive-ready.service
