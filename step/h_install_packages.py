@@ -11,6 +11,7 @@ from step.ha_azahar_cache import install_azahar, AZAHAR_PACKAGES
 from step.hb_aur_cache import install_with_cache
 from step.hc_proton_drive import PROTON_DRIVE_PACKAGE, install_proton_drive
 from step.hd_retroarch_cores import install_retroarch_cores
+from util.local_package import RECIPES, fingerprint, install_local_package
 
 
 logger = logging.getLogger(__name__)
@@ -135,12 +136,17 @@ def h_install_packages(
     proton_drive_requested = PROTON_DRIVE_PACKAGE in extra_packages
     if azahar_requested or proton_drive_requested:
         _install_azahar_build_toolchain()
+    recipe_packages = _recipe_packages(extra_packages)
     other_packages = [
         p for p in extra_packages
         if p not in AZAHAR_PACKAGES and p != PROTON_DRIVE_PACKAGE
+        and p not in recipe_packages
     ]
     if other_packages:
         _paru_install(other_packages, username)
+    for name in recipe_packages:
+        recipe = RECIPES / name
+        install_local_package(name, username, recipe, fingerprint({"recipe": recipe}))
     install_retroarch_cores(retroarch_cores or [], username)
     if azahar_requested:
         install_azahar(username, _paru_install)
@@ -149,6 +155,20 @@ def h_install_packages(
     _install_supported_protonvpn_stack()
     _install_qca_openssl_compatibility_package(username)
     _install_patched_packages(username)
+
+
+def _recipe_packages(packages: list[str]) -> list[str]:
+    """Return the packages built from their own recipe, ``package/<name>/PKGBUILD``.
+
+    Such a package (an AUR recipe kept here after review, or one of our own)
+    is never taken from the AUR: only a change made in this repository
+    reaches the machines. Proton Drive has its own step, which also builds
+    its code.
+    """
+    return [
+        p for p in packages
+        if p != PROTON_DRIVE_PACKAGE and (RECIPES / p / "PKGBUILD").is_file()
+    ]
 
 
 def _install_makepkg_download_retry() -> None:

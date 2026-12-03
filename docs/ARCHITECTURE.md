@@ -112,6 +112,8 @@ running home and into `@clean`, without a rebuild.
 Packages are split in two lists: `packages.core` is installed by `pacstrap`
 (step d) and must contain what is needed to boot and to run paru;
 `packages.extra` is installed by paru (step h) and may contain AUR packages.
+A name in `packages.extra` that has a recipe, `package/<name>/PKGBUILD`, is
+built from it instead (`util/local_package.py`), never taken from the AUR.
 
 ## 4. Writing step code
 

@@ -71,6 +71,34 @@ class PackageInstallTests(unittest.TestCase):
             azahar.assert_called_once_with("max", paru)
             self.assertEqual(packages, ["retroarch", "libretro-azahar-git", "azahar-git"])
 
+    def test_a_package_with_its_own_recipe_is_built_from_it_not_the_aur(self) -> None:
+        with (
+            patch.object(h_install_packages, "_install_makepkg_download_retry"),
+            patch.object(h_install_packages, "_mount_cache_dirs"),
+            patch.object(h_install_packages, "chroot"),
+            patch.object(h_install_packages, "_paru_install") as paru,
+            patch.object(h_install_packages, "install_local_package") as local,
+            patch.object(h_install_packages, "install_proton_drive"),
+            patch.object(h_install_packages, "_install_azahar_build_toolchain"),
+            patch.object(h_install_packages, "_install_supported_protonvpn_stack"),
+            patch.object(h_install_packages, "_install_qca_openssl_compatibility_package"),
+            patch.object(h_install_packages, "_install_patched_packages"),
+        ):
+            h_install_packages.h_install_packages(
+                ["retroarch", "applesmc-next-dkms", "proton_drive"], "max",
+            )
+        paru.assert_called_once_with(["retroarch"], "max")
+        recipe = h_install_packages.RECIPES / "applesmc-next-dkms"
+        local.assert_called_once_with(
+            "applesmc-next-dkms", "max", recipe,
+            h_install_packages.fingerprint({"recipe": recipe}),
+        )
+
+    def test_no_recipe_skips_a_checksum(self) -> None:
+        for recipe in sorted(h_install_packages.RECIPES.glob("*/PKGBUILD")):
+            with self.subTest(recipe=recipe.parent.name):
+                self.assertNotIn("SKIP", recipe.read_text())
+
     def test_azahar_uses_matching_arch_rust_and_llvm_packages(self) -> None:
         with patch.object(h_install_packages, "chroot") as chroot:
             h_install_packages._install_azahar_build_toolchain()
