@@ -22,13 +22,18 @@ ready = _load("proton_drive_ready", ROOT / "config/proton_drive/proton_drive_rea
 
 
 class BackupSetupTests(unittest.TestCase):
-    def test_pack_timer_runs_as_root_and_upload_timer_in_the_session(self) -> None:
+    def test_one_nightly_timer_packs_as_root_and_the_session_sends(self) -> None:
         with fake_build() as build:
             services.setup_backup("max")
             self.assertIn("systemctl enable x86-64-setup-backup-pack.timer", build.chroot_commands)
-            self.assertTrue(
-                build.path("/etc/systemd/user/timers.target.wants/x86-64-setup-backup-upload.timer").is_symlink()
-            )
+            # The upload has no timer: the pack starts it in the session, else it runs once Proton Drive is ready
+            self.assertFalse(build.path("/etc/systemd/user/x86-64-setup-backup-upload.timer").exists())
+            self.assertTrue(build.path(
+                "/etc/systemd/user/x86-64-setup-proton-drive-ready.service.wants/x86-64-setup-backup-upload.service"
+            ).is_symlink())
+            pack = build.read("/usr/local/bin/x86-64-setup-backup-pack")
+            self.assertIn('systemctl --user --machine="$user@" start --no-block x86-64-setup-backup-upload.service',
+                          pack)
             self.assertEqual(build.read("/etc/x86-64-setup/backup-user"), "max\n")
             for command in ("x86-64-setup-backup-pack", "x86-64-setup-backup-upload"):
                 self.assertTrue(build.path(f"/usr/local/bin/{command}").stat().st_mode & 0o111)

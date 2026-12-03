@@ -417,9 +417,10 @@ def setup_backup(username: str) -> None:
     """Back up /persist to Proton Drive every night, a week kept (docs/RECIPES.md,
     "Back up and restore /persist").
 
-    Root packs the archive (x86-64-setup-backup-pack.timer); the session sends it
-    with the Proton Drive client and deletes what a week no longer needs
-    (x86-64-setup-backup-upload.timer).
+    Root packs the archive (x86-64-setup-backup-pack.timer, the only schedule); the
+    session sends it with the Proton Drive client and deletes what a week no longer
+    needs (x86-64-setup-backup-upload.service: started by the pack, and once
+    Proton Drive is ready).
     """
     copy_project_file(
         "config/backup/x86-64-setup-backup-pack",
@@ -443,9 +444,9 @@ def setup_backup(username: str) -> None:
     for unit in ("x86-64-setup-backup-pack.service", "x86-64-setup-backup-pack.timer"):
         copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/system/{unit}"))
     chroot("systemctl enable x86-64-setup-backup-pack.timer")
-    for unit in ("x86-64-setup-backup-upload.service", "x86-64-setup-backup-upload.timer"):
-        copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/user/{unit}"))
-    enable_unit(build_path("/etc/systemd/user"), "timers.target", "x86-64-setup-backup-upload.timer")
+    unit = "x86-64-setup-backup-upload.service"
+    copy_project_file(f"config/backup/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), _PROTON_DRIVE_READY, unit)
 
 
 CLIPBOARD_PUSH_KEY = PROJECT_ROOT / "secrets/clipboard_push_key"

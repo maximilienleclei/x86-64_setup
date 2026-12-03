@@ -672,9 +672,10 @@ again to Proton Drive, in `x86-64_setup backups/<host>/`: a full archive every
 kept. What is left out is listed in `config/backup/exclude` (`~/cloud`,
 models, caches, games, ...).
 
-- Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, files in
-  `/var/tmp/x86-64-setup-backup/`); the desktop session sends it at 03:00 or
-  30 minutes after login (`systemctl --user status
+- Root packs it at 02:30 (`x86-64-setup-backup-pack.timer`, the backup's only
+  schedule; files in `/var/tmp/x86-64-setup-backup/`), then starts the upload in
+  the desktop session if one is running; otherwise the session sends it at the
+  next login, once Proton Drive is ready (`systemctl --user status
   x86-64-setup-backup-upload`).
 - The folder is in the Proton Drive client's ignore list: it is never
   downloaded, and a deletion here never reaches it. Only the upload writes it.

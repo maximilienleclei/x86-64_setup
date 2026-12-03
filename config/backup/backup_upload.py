@@ -1,8 +1,8 @@
 #!/usr/bin/python
 """Send the archives of x86-64-setup-backup-pack to Proton Drive; keep a week.
 
-Run daily by x86-64-setup-backup-upload.timer in the desktop session, where
-Proton Drive is signed in. The archives go to "x86-64_setup backups/<host>/"
+Run in the desktop session, where Proton Drive is signed in: started by the
+nightly pack when the session runs, and once Proton Drive is ready (at login). The archives go to "x86-64_setup backups/<host>/"
 in Proton Drive with the client's own upload, one way: that folder is in the
 client's ignore list (config/proton_drive/proton_drive_ready.py), so the sync
 never downloads it and never mirrors a deletion into it.

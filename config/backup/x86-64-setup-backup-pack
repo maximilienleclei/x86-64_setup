@@ -1,7 +1,10 @@
 #!/bin/bash
 # Pack the persisted directories (@persist) into an archive that
 # x86-64-setup-backup-upload sends to Proton Drive (docs/RECIPES.md, "Back up
-# and restore /persist"). Run daily by x86-64-setup-backup-pack.timer.
+# and restore /persist"). Run nightly by x86-64-setup-backup-pack.timer, the
+# backup's only schedule: whatever happens, it then starts the upload in the
+# user's session if one is running, and otherwise the upload runs at the next
+# login, once Proton Drive is ready.
 #
 # A full archive every 7 days, and between them one archive a day with only
 # what changed since the last one sent (GNU tar's --listed-incremental). The
@@ -21,6 +24,14 @@ top=/run/x86-64-setup-backup
 
 user="$(cat /etc/x86-64-setup/backup-user)"
 host="$(cat /etc/hostname)"
+
+# What is packed, or still waiting, or a stop to warn of: the session's upload
+# sends or says it now. Without a session, the next login does.
+send() {
+    systemctl --user --machine="$user@" start --no-block x86-64-setup-backup-upload.service 2> /dev/null \
+        || echo "No session of $user: the upload runs at the next login"
+}
+trap send EXIT
 
 mkdir -p "$state"
 install -d -o "$user" -g "$user" -m 700 "$outgoing"
@@ -54,6 +65,7 @@ cleanup() {
     [[ -d "$tree" ]] && btrfs subvolume delete "$tree" > /dev/null
     umount "$top"
     rmdir "$top"
+    send
 }
 trap cleanup EXIT
 mkdir -p "$top/@persist.snapshots"
