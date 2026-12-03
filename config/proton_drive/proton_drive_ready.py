@@ -16,7 +16,8 @@ on another machine is left out.
   everything in it. Made from the configuration the first time (INCLUDE_LIST,
   config's proton_drive_include: what a new machine starts with), never again:
   from then on it is Choose files' and Digital Play Interface's, which add and
-  remove what they choose in it.
+  remove what they choose in it. What this computer makes is added to it too
+  (choose_made_here()): a file made here stays here, as if ticked in Choose files.
 - /etc/x86-64-setup/proton-drive-listed (proton_drive_listed): catalogues, where
   "*" is any name at that level ("consume/play/digital/content/*": each platform
   folder of the game library). A catalogue is shown with its entries listed
@@ -71,6 +72,11 @@ MOVED = {
     "consume/play/digital/Ludusavi": "consume/play/digital/app/Ludusavi",
     "consume/play/digital/RetroArch": "consume/play/digital/app/RetroArch",
 }
+# The client's activity log (its last 500 events) says where a file came from: one made on this computer is
+# "Uploaded to Proton Drive" the first time, one made elsewhere "Downloaded from Proton Drive"
+MADE_HERE = "Uploaded to Proton Drive ("
+# The last of the log's events read (choose_made_here()): what was unticked since is never chosen again
+MADE_HERE_SEEN = STATE / "x86-64-setup-made-here-seen"
 APPLIED = STATE / "x86-64-setup-included"  # The selection was applied once: the first sync may start
 # Under the exclusions before: a match hidden once (SEEN, OLD_MARKER), the client set up
 SEEN = STATE / "x86-64-setup-excluded.v2"
@@ -433,6 +439,59 @@ def restore_git_checkouts() -> None:
                    capture_output=True)
 
 
+def made_here(after: int) -> tuple[list[str], int]:
+    """The files this computer made and sent to Proton Drive since the log's event `after`, oldest first, and the
+    last event in the log. A log whose last event is before `after` is a new one (the client's state made again):
+    read from its start."""
+    try:
+        with _index() as db:
+            last = db.execute("SELECT max(id) FROM activity_log").fetchone()[0] or 0
+            if last < after:
+                after = 0
+            rows = db.execute("SELECT localRelPath FROM activity_log WHERE id > ? AND action = 'upload'"
+                              " AND details LIKE ? ORDER BY id", (after, MADE_HERE + "%")).fetchall()
+    except sqlite3.OperationalError:  # No index yet, or one from before the log
+        return [], after
+    return [path for (path,) in rows], max(after, last)
+
+
+def to_choose(path: str, includes: list[str], listed: list[str]) -> str | None:
+    """What to add to the selection so that path, made here, stays: the highest folder on its way, or the file,
+    that the selection would hide. None: it stays already, or is never synced."""
+    names = path.split("/")
+    for depth in range(1, len(names) + 1):
+        part, is_folder = "/".join(names[:depth]), depth < len(names)
+        if ignored(names[depth - 1]):
+            return None
+        decision = decide(part, is_folder, includes)
+        if decision == KEEP:
+            return None
+        if decision == HIDE and not (is_folder and (listed_below(part, listed)
+                                                    or any(matches(part, pattern) for pattern in listed))):
+            return part
+    return None
+
+
+def choose_made_here(listed: list[str]) -> None:
+    """What this computer made since the last run, and still holds, joins its selection, so applying it keeps
+    what it made instead of hiding it. Each event is read once: unticked in Choose files later, a file stays out."""
+    seen = int(MADE_HERE_SEEN.read_text()) if MADE_HERE_SEEN.is_file() else 0
+    made, last = made_here(seen)
+    chosen = read_lines(CHOSEN)
+    added: list[str] = []
+    for path in made:
+        if not (FOLDER / path).exists():  # Deleted or moved since (an editor's swap file, say)
+            continue
+        choice = to_choose(path, [*chosen, *added], listed)
+        if choice is not None:
+            added.append(choice)
+    if added:
+        write_lines(CHOSEN, [*chosen, *added])
+        log(f"Made on this computer, now in its selection: {', '.join(added)}")
+    if last != seen:
+        write_lines(MADE_HERE_SEEN, [str(last)])
+
+
 def write_lines(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     staged = path.with_name(path.name + ".new")
@@ -454,6 +513,7 @@ def apply(includes_from_config: list[str], listed: list[str]) -> None:
     if moved(chosen) != chosen:
         write_lines(CHOSEN, moved(chosen))
         log("This machine's selection names the folders moved in Proton Drive where they are now")
+    choose_made_here(listed)
     now = status() or {}
     selection = Selection(read_lines(CHOSEN), listed,
                           ignore_now=(now.get("settings") or {}).get("ignorePatterns") or IGNORED,

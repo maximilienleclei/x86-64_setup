@@ -217,6 +217,7 @@ class GitCheckoutsAfterApplyTests(unittest.TestCase):
                     mock.patch.object(ready, "OLD_KEPT_GAMES", Path(folder) / "kept"), \
                     mock.patch.object(ready, "status", return_value={}), \
                     mock.patch.object(ready, "Selection", FakeSelection), \
+                    mock.patch.object(ready, "choose_made_here"), \
                     mock.patch.object(ready, "log"), \
                     mock.patch.object(ready.subprocess, "run") as run:
                 ready.apply([], [])
@@ -230,3 +231,82 @@ class GitCheckoutsAfterApplyTests(unittest.TestCase):
         self.assertEqual(self.run_apply([("hide", "produce/old")]), [])
         self.assertEqual(self.run_apply([]), [])
 
+
+
+class MadeHereTests(unittest.TestCase):
+    """What this computer makes stays on it: chosen as if ticked in Choose files."""
+
+    def test_a_file_made_in_a_shown_folder_is_chosen_itself(self) -> None:
+        self.assertEqual(ready.to_choose("produce/post.txt", ["produce/x86-64_setup"], LISTED), "produce/post.txt")
+
+    def test_a_file_in_a_new_folder_chooses_the_folder(self) -> None:
+        self.assertEqual(ready.to_choose("produce/new/deep/a.txt", ["produce/x86-64_setup"], LISTED), "produce/new")
+        self.assertEqual(ready.to_choose("Notes/a.txt", ["produce/x86-64_setup"], LISTED), "Notes")
+
+    def test_what_stays_already_chooses_nothing(self) -> None:
+        self.assertIsNone(ready.to_choose("produce/x86-64_setup/build.py", ["produce/x86-64_setup"], LISTED))
+        self.assertIsNone(ready.to_choose("produce/x86-64_setup/.git/index", ["produce"], LISTED))
+        self.assertIsNone(ready.to_choose("x86-64_setup backups/desktop/a.tar.zst", [], LISTED))
+        self.assertIsNone(ready.to_choose("produce/notes.txt~", ["produce/x86-64_setup"], LISTED))
+
+    def test_a_game_made_in_a_catalogue_chooses_that_game(self) -> None:
+        self.assertEqual(ready.to_choose(f"{LIBRARY}/19890421 Game Boy/Game D.gb", [], LISTED),
+                         f"{LIBRARY}/19890421 Game Boy/Game D.gb")
+        self.assertEqual(ready.to_choose(f"{LIBRARY}/19941203 PlayStation/Game E/disc.chd", [], LISTED),
+                         f"{LIBRARY}/19941203 PlayStation/Game E")
+
+    def log_db(self, folder, events):
+        import sqlite3
+        path = Path(folder) / "sync-state.sqlite"
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE activity_log (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp INTEGER NOT NULL,"
+                       " action TEXT NOT NULL, localRelPath TEXT NOT NULL, details TEXT NOT NULL,"
+                       " bytesTransferred INTEGER NOT NULL DEFAULT 0)")
+            db.executemany("INSERT INTO activity_log (timestamp, action, localRelPath, details) VALUES (0, ?, ?, ?)",
+                           events)
+        return path
+
+    def test_only_first_uploads_after_the_last_event_read(self) -> None:
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            index = self.log_db(folder, [
+                ("upload", "produce/a.txt", "Uploaded to Proton Drive (1 KB)"),
+                ("download", "produce/b.txt", "Downloaded from Proton Drive (1 KB)"),
+                ("upload", "produce/c.txt", "Updated revision to Proton Drive (1 KB)"),
+                ("upload", "produce/d.txt", "Uploaded to Proton Drive (1 KB)"),
+            ])
+            with mock.patch.object(ready, "INDEX", index):
+                self.assertEqual(ready.made_here(0), (["produce/a.txt", "produce/d.txt"], 4))
+                self.assertEqual(ready.made_here(1), (["produce/d.txt"], 4))
+                self.assertEqual(ready.made_here(4), ([], 4))
+                # A new index (the client's state made again) counts from 1: read from its start
+                self.assertEqual(ready.made_here(99), (["produce/a.txt", "produce/d.txt"], 4))
+            with mock.patch.object(ready, "INDEX", Path(folder) / "none.sqlite"):
+                self.assertEqual(ready.made_here(7), ([], 7))
+
+    def test_made_here_and_still_here_is_added_to_the_selection_once(self) -> None:
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            drive = Path(folder) / "drive"
+            (drive / "produce/new").mkdir(parents=True)
+            (drive / "produce/new/a.txt").write_text("a")
+            (drive / "produce/post.txt").write_text("p")
+            chosen, seen = Path(folder) / "selection", Path(folder) / "seen"
+            chosen.write_text("produce/x86-64_setup\n")
+            made = ["produce/post.txt", "produce/new/a.txt", "produce/new/b.txt", "produce/gone.txt",
+                    "produce/x86-64_setup/build.py"]
+            with mock.patch.object(ready, "FOLDER", drive), mock.patch.object(ready, "CHOSEN", chosen), \
+                    mock.patch.object(ready, "MADE_HERE_SEEN", seen), mock.patch.object(ready, "log"), \
+                    mock.patch.object(ready, "made_here", return_value=(made, 12)) as read:
+                ready.choose_made_here(LISTED)
+                self.assertEqual(read.call_args.args, (0,))
+                self.assertEqual(chosen.read_text(), "produce/x86-64_setup\nproduce/post.txt\nproduce/new\n")
+                self.assertEqual(seen.read_text(), "12\n")
+                # Unticked since (Choose files took it out): not chosen again, the log is read from 12 on
+                chosen.write_text("produce/x86-64_setup\n")
+                read.return_value = ([], 12)
+                ready.choose_made_here(LISTED)
+                self.assertEqual(read.call_args.args, (12,))
+                self.assertEqual(chosen.read_text(), "produce/x86-64_setup\n")

@@ -206,7 +206,9 @@ files and Digital Play Interface (the games it keeps) add and remove what they
 choose in it. In the game library (`proton_drive_listed`), each platform folder
 lists its games, and a game is downloaded only when it is in the selection. Every
 hour (`x86-64-setup-proton-drive-apply.timer`) the client is made to hold exactly
-the selection: a folder created on another machine is left out.
+the selection: a folder created on another machine is left out, and what was
+made on this one (first uploaded from it, by the client's activity log) joins its
+selection first, so it stays here as if ticked in Choose files.
 `proton_drive status` says what it is doing.
 
 ## Add a sandboxed app
