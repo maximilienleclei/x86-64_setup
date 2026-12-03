@@ -35,11 +35,12 @@ class CommunicationServiceTests(unittest.TestCase):
                 )
                 self.assertTrue(enabled, hostname)
 
-    def test_ssh_host_key_is_made_once_and_persists(self) -> None:
-        key = enable_services._SSH_HOST_KEY
+    def test_ssh_host_keys_are_made_once_and_persist(self) -> None:
+        keys = enable_services._SSH_HOST_KEYS
         for hostname in HOSTS:
             with fake_build() as build:
-                self.assertIn(str(Path(key).parent), load_config(hostname).persisting_dirs)
+                for key in keys.values():
+                    self.assertIn(str(Path(key).parent), load_config(hostname).persisting_dirs)
                 enable_services.i_enable_services("max", hostname)
                 config = build.read("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf")
                 keepalive = build.read(
@@ -48,10 +49,17 @@ class CommunicationServiceTests(unittest.TestCase):
                 unit = build.read(
                     "/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"
                 )
-            self.assertEqual(config, f"HostKey {key}\n")
+                client = build.read("/etc/ssh/ssh_config.d/10-x86-64-setup-post-quantum.conf")
+            mldsa, ed25519 = keys["mldsa44-ed25519"], keys["ed25519"]
+            # The ML-DSA key is offered first; the Ed25519 one stays.
+            self.assertEqual(config, f"HostKey {mldsa}\nHostKey {ed25519}\n")
             self.assertEqual(keepalive, "ClientAliveInterval 30\nClientAliveCountMax 3\n")
-            self.assertIn(f"ConditionPathExists=\nConditionPathExists=!{key}\n", unit)
-            self.assertIn("ExecStart=\nExecStart=/usr/bin/ssh-keygen", unit)
+            # A machine that has only its old Ed25519 key gets the ML-DSA one too.
+            self.assertIn(f"ConditionPathExists=|!{mldsa}\n", unit)
+            self.assertIn(f"ConditionPathExists=|!{ed25519}\n", unit)
+            self.assertIn(f"ExecStart=-/usr/bin/ssh-keygen -q -t mldsa44-ed25519 -N '' -C '' -f {mldsa}\n", unit)
+            self.assertIn(f"ExecStart=-/usr/bin/ssh-keygen -q -t ed25519 -N '' -C '' -f {ed25519}\n", unit)
+            self.assertTrue(client.startswith("HostKeyAlgorithms ^ssh-mldsa44-ed25519"))
 
     def test_kwallet_setup_is_deterministic_and_noninteractive(self) -> None:
         with TemporaryDirectory() as temporary:

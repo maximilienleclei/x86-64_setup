@@ -23,6 +23,15 @@ export PORKBUN_API_KEY PORKBUN_SECRET_API_KEY
 # (--no-block: both are ordered after this job, so waiting would deadlock). The
 # proxy's unit exists even without its secret path, which it then skips.
 mkdir -p "$dir"
+# P-384, not lego's default P-256 (256-bit curves are likely weakened: the
+# NSA's post-quantum advisory, December 2026). Browsers and Tailscale do not
+# take ML-DSA certificates yet. A certificate with another key is replaced at
+# once, not when due.
+key=$dir/certificates/$domain.key
+renew=()
+if [[ -f $key ]] && ! openssl pkey -in "$key" -text_pub -noout | grep -q 'NIST CURVE: P-384'; then
+    renew=(--renew-force)
+fi
 lego run --accept-tos --dns porkbun --domains "$domain" --domains "$also" --path "$dir" \
-    --renew-days 30 --force-cert-domains \
+    --key-type EC384 --renew-days 30 --force-cert-domains "${renew[@]}" \
     --deploy-hook "systemctl restart --no-block x86-64-setup-headscale.service x86-64-setup-jellyfin-proxy.service"

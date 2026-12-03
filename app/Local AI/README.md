@@ -170,11 +170,12 @@ nothing more than its host configuration. For legtop, once per machine:
    `config/host/desktop.toml` and `legion.toml`, the cable's interface and
    address); check it with `nmcli connection show llm-direct`.
 
-2. SSH: `sudo systemctl enable --now sshd`. If `/home/max/.ssh/id_ed25519` is missing,
-   create it (`ssh-keygen -t ed25519 -f /home/max/.ssh/id_ed25519`; never replace an
-   existing key). Run `ssh-copy-id -i /home/max/.ssh/id_ed25519.pub max@10.42.0.2` from
+2. SSH: `sudo systemctl enable --now sshd`. If `/home/max/.ssh/id_mldsa44_ed25519` is
+   missing, create it (`ssh-keygen -t mldsa44-ed25519 -f /home/max/.ssh/id_mldsa44_ed25519`;
+   never replace an existing key; ML-DSA because Ed25519 alone is likely weakened).
+   Run `ssh-copy-id -i /home/max/.ssh/id_mldsa44_ed25519.pub max@10.42.0.2` from
    desktop and the reverse from Legion, checking the fingerprint against
-   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the other machine. After a
+   `ssh-keygen -lf /var/lib/x86-64-setup-ssh/ssh_host_mldsa44_ed25519_key.pub` on the other machine. After a
    wipe, remove only the peer's old known-hosts entry, once its new fingerprint is
    verified.
 3. Check: `ssh -o BatchMode=yes max@10.42.0.2 hostnamectl --static` from desktop, and

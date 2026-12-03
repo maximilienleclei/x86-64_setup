@@ -2,7 +2,13 @@ from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
 from util.shell import PROJECT_ROOT, chroot, remove_path, user_home, write_file, build_path, HostName
 
 
-_SSH_HOST_KEY = "/var/lib/x86-64-setup-ssh/ssh_host_ed25519_key"
+# ML-DSA-44 + Ed25519 first: Ed25519 alone is likely weakened (256-bit curves,
+# the NSA's post-quantum advisory of December 2026). Ed25519 stays for clients
+# without ML-DSA (OpenSSH before 10.6).
+_SSH_HOST_KEYS = {
+    "mldsa44-ed25519": "/var/lib/x86-64-setup-ssh/ssh_host_mldsa44_ed25519_key",
+    "ed25519": "/var/lib/x86-64-setup-ssh/ssh_host_ed25519_key",
+}
 _KWALLET_INITIALIZER_SOURCE = PROJECT_ROOT / "config/kwallet/initialize.py"
 _KWALLET_INITIALIZER_TARGET = "/usr/local/libexec/x86-64-setup-kwallet"
 _KWALLET_CONFIG = """[Wallet]
@@ -31,11 +37,17 @@ apiEnabled=true
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
     # OpenSSH server - accept remote connections on every installed host.
-    # sshd.service pulls in sshdgenkeys.service, which makes the host key once:
-    # it is in a persistent directory, as /etc/ssh is new at every boot.
+    # sshd.service pulls in sshdgenkeys.service, which makes each host key once:
+    # they are in a persistent directory, as /etc/ssh is new at every boot.
     write_file(
         build_path("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf"),
-        f"HostKey {_SSH_HOST_KEY}\n",
+        "".join(f"HostKey {key}\n" for key in _SSH_HOST_KEYS.values()),
+    )
+    # The client verifies a host by its ML-DSA key when it has one (it learns
+    # it on a connection through UpdateHostKeys); OpenSSH lists it after Ed25519.
+    write_file(
+        build_path("/etc/ssh/ssh_config.d/10-x86-64-setup-post-quantum.conf"),
+        "HostKeyAlgorithms ^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519\n",
     )
     # Drop a client that stopped answering after 90 s: a phone that loses its
     # network would otherwise keep holding its reverse-forwarded port.
@@ -47,12 +59,17 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         build_path("/etc/systemd/system/sshdgenkeys.service.d/10-x86-64-setup.conf"),
         "[Unit]\n"
         "# Empty first: without the package's own conditions and command.\n"
+        "# Runs when any key is missing.\n"
         "ConditionPathExists=\n"
-        f"ConditionPathExists=!{_SSH_HOST_KEY}\n"
-        "\n"
+        + "".join(f"ConditionPathExists=|!{key}\n" for key in _SSH_HOST_KEYS.values())
+        + "\n"
         "[Service]\n"
         "ExecStart=\n"
-        f"ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N '' -C '' -f {_SSH_HOST_KEY}\n",
+        "# ssh-keygen refuses to overwrite a key that exists (exit 1): '-' ignores it.\n"
+        + "".join(
+            f"ExecStart=-/usr/bin/ssh-keygen -q -t {kind} -N '' -C '' -f {key}\n"
+            for kind, key in _SSH_HOST_KEYS.items()
+        ),
     )
     chroot("systemctl enable sshd.service")
     # NTP time synchronization
