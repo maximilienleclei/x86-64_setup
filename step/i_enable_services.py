@@ -1,4 +1,5 @@
-from config.hosts import FORTICLIENT_HOSTS, TAILSCALE_HOSTS
+from config.hosts import FORTICLIENT_HOSTS, HOSTS, TAILSCALE_HOSTS
+from config.loader import load_config
 from util.shell import PROJECT_ROOT, chroot, remove_path, user_home, write_file, build_path, HostName
 
 
@@ -34,6 +35,22 @@ apiEnabled=true
 """
 
 
+#: Headscale's tailnet (100.64.0.0/10 in config/headscale/config.yaml): only
+#: this setup's own devices have addresses there.
+_TAILNET_PATTERN = "100.64.*"
+
+
+def _own_ssh_hosts() -> list[str]:
+    """ssh_config Host patterns for the four machines: names, the tailnet and
+    the direct links between them."""
+    links = []
+    for host in HOSTS:
+        link = load_config(host).llm_direct_link
+        if link:
+            links.append(link["address"].split("/")[0])
+    return [*HOSTS, _TAILNET_PATTERN, *sorted(links)]
+
+
 def i_enable_services(username: str, hostname: HostName) -> None:
     """Enable core systemd services."""
     # OpenSSH server - accept remote connections on every installed host.
@@ -43,11 +60,15 @@ def i_enable_services(username: str, hostname: HostName) -> None:
         build_path("/etc/ssh/sshd_config.d/10-x86-64-setup-host-key.conf"),
         "".join(f"HostKey {key}\n" for key in _SSH_HOST_KEYS.values()),
     )
-    # The client verifies a host by its ML-DSA key when it has one (it learns
-    # it on a connection through UpdateHostKeys); OpenSSH lists it after Ed25519.
+    # The client verifies these machines by their ML-DSA key (OpenSSH lists it
+    # after Ed25519). Only these: a HostKeyAlgorithms setting stops OpenSSH
+    # from preferring the key it already knows, so a server that adds an
+    # ML-DSA key would show "host key changed" to a client that knows only its
+    # Ed25519 key. Other servers keep OpenSSH's default.
     write_file(
         build_path("/etc/ssh/ssh_config.d/10-x86-64-setup-post-quantum.conf"),
-        "HostKeyAlgorithms ^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519\n",
+        f"Host {' '.join(_own_ssh_hosts())}\n"
+        "  HostKeyAlgorithms ^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519\n",
     )
     # Drop a client that stopped answering after 90 s: a phone that loses its
     # network would otherwise keep holding its reverse-forwarded port.

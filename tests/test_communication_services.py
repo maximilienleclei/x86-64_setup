@@ -59,7 +59,12 @@ class CommunicationServiceTests(unittest.TestCase):
             self.assertIn(f"ConditionPathExists=|!{ed25519}\n", unit)
             self.assertIn(f"ExecStart=-/usr/bin/ssh-keygen -q -t mldsa44-ed25519 -N '' -C '' -f {mldsa}\n", unit)
             self.assertIn(f"ExecStart=-/usr/bin/ssh-keygen -q -t ed25519 -N '' -C '' -f {ed25519}\n", unit)
-            self.assertTrue(client.startswith("HostKeyAlgorithms ^ssh-mldsa44-ed25519"))
+            # Only for this setup's own machines; other servers keep the default.
+            self.assertEqual(
+                client,
+                "Host desktop macbook deck legion 100.64.* 10.42.0.1 10.42.0.2\n"
+                "  HostKeyAlgorithms ^ssh-mldsa44-ed25519-cert,ssh-mldsa44-ed25519\n",
+            )
 
     def test_kwallet_setup_is_deterministic_and_noninteractive(self) -> None:
         with TemporaryDirectory() as temporary:
