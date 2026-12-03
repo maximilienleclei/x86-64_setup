@@ -2607,6 +2607,41 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             expect(await readFile(local('Music/demo.mp3'), 'utf8')).toBe('not uploaded yet');
             expect(engine.availability.stateOf('Music')).toBe('downloaded');
         });
+
+        test('each change says in the log how long it waited for its turn and behind what, read from Proton Drive and downloaded', async () => {
+            const drive = makeMockDrive();
+            const infos: string[] = [];
+            const logger = { ...drive.logger, info: (message: string) => infos.push(message) };
+            const engine = new ProtonDriveSyncEngine(drive.sdk, drive.eventsManager, { isLoggedIn: () => true }, stateDb, logger, uploadAtOnce);
+            drive.add('Docs/a.txt', 'a');
+            engine.availability.setHide('vol~Docs', 'hidden');
+            await engine.reconcileNow();
+            let release!: () => void;
+            const hold = new Promise<void>((resolve) => (release = resolve));
+            const held = (engine as any).inAvailabilityRun(() => hold, 'a removal after a delete in Proton Drive');
+
+            const unhide = engine.setAvailability('Docs', 'unhide');
+            while (!infos.some((line) => line.startsWith('Unhide Docs: waits'))) {
+                await new Promise((resolve) => setTimeout(resolve, 1));
+            }
+            release();
+            await held;
+            await unhide;
+            await engine.setAvailability('Docs', 'pin');
+            await engine.setAvailability('Nope', 'pin').catch(() => {});
+
+            const seconds = String.raw`\d+\.\d s`;
+            expect(infos).toContain('Unhide Docs: waits for its turn behind a removal after a delete in Proton Drive');
+            const lineOf = (start: string) => infos.find((line) => line.startsWith(start)) ?? '';
+            expect(lineOf('Unhide Docs: done')).toMatch(
+                new RegExp(`^Unhide Docs: done in ${seconds} \\(waited ${seconds} for its turn behind a removal after a delete in Proton Drive; read from Proton Drive ${seconds}\\)$`),
+            );
+            expect(lineOf('Pin Docs: done')).toMatch(
+                new RegExp(`^Pin Docs: done in ${seconds} \\(waited ${seconds} for its turn; read from Proton Drive ${seconds}; downloads ${seconds}\\)$`),
+            );
+            expect(lineOf('Pin Nope')).toMatch(new RegExp(`^Pin Nope: failed after ${seconds} \\(.*\\): Not in Proton Drive: Nope$`));
+            expect(drive.calls.downloads).toEqual(['Docs/a.txt']);
+        });
     });
 
     // Issue #30: moving the plain sync folder to a new place must never replace anything already there

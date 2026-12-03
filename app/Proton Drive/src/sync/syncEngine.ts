@@ -381,6 +381,8 @@ export class ProtonDriveSyncEngine {
     // time on this chain, and local change handling waits for them: a deletion seen while the records still exist would
     // read as the user deleting synced files.
     private availabilityRun: Promise<void> = Promise.resolve();
+    // What is on availabilityRun, in order, the first one taking its turn: for the log, what a change waited behind
+    private readonly availabilityTurns: Array<{ what: string }> = [];
     // How many availability changes were asked for per node uid: a later one supersedes an earlier one on the same item
     // that is still waiting or running (an unhide stops a hide's removal, a pin stops a free's).
     private availabilityAsks = new Map<string, number>();
@@ -1786,7 +1788,7 @@ export class ProtonDriveSyncEngine {
             await this.inAvailabilityRun(async () => {
                 this.dropStaleEditBaselines();
                 this.dropStaleCutShort();
-            });
+            }, 'the start of a sync pass');
             // Renames and moves made here reach Proton Drive before the pass looks at it
             await this.runReplay();
 
@@ -1952,7 +1954,7 @@ export class ProtonDriveSyncEngine {
                 remoteNode?.type === NodeType.File &&
                 this.cloudMovedOnFromHeld(relPath, remoteNode, dbRecord)
             ) {
-                await this.inAvailabilityRun(() => this.putBackNow(relPath, 'changed in Proton Drive'));
+                await this.inAvailabilityRun(() => this.putBackNow(relPath, 'changed in Proton Drive'), 'a put back');
             }
             return;
         }
@@ -4130,7 +4132,7 @@ export class ProtonDriveSyncEngine {
                 await this.removeLocalCopyAfterCloudDelete(relPath, reason);
             }
             // Otherwise dealt with meanwhile (by another removal, say): whatever is left syncs as usual
-        });
+        }, 'a removal after a delete in Proton Drive');
     }
 
     private async removeLocalCopyAfterCloudDelete(relPath: string, reason: 'deleted' | 'trashed'): Promise<void> {
@@ -4335,7 +4337,7 @@ export class ProtonDriveSyncEngine {
                 records.dropSubtree(relPath);
             });
             return true;
-        });
+        }, "a name that can't be one here");
         if (!kept) {
             return;
         }
@@ -4516,7 +4518,7 @@ export class ProtonDriveSyncEngine {
                 });
             }
             return moved;
-        });
+        }, 'a move made in Proton Drive');
     }
 
     // A change in Proton Drive to one item (new, or changed where it already was) is synced on its own, as a pass would
@@ -4780,7 +4782,7 @@ export class ProtonDriveSyncEngine {
                 await this.inAvailabilityRun(async () => {
                     this.refuseWhileHeld(); // again: a move of the files may have begun while it waited
                     await this.putBackNow(rel, 'asked');
-                });
+                }, 'a put back');
             }
         });
     }
@@ -5020,7 +5022,7 @@ export class ProtonDriveSyncEngine {
             this.keepBothCopies.clear(); // the index, journal and policy are read from their tables: nothing else to drop
             this.pendingUploads.clear();
             this.givenUpMoves.clear();
-        });
+        }, 'a fresh start');
         this.accountMismatch = null;
         this.accountVerified = true;
         this.lastError = null;
@@ -6542,7 +6544,7 @@ export class ProtonDriveSyncEngine {
                     return; // Renamed or deleted here meanwhile: the operation is looked at again
                 }
                 const { node, created } = await createRemoteFolder(this.sdk, parentUid, path.posix.basename(relPath));
-                await this.inAvailabilityRun(async () => this.recordFolderMadeFor(relPath, node, created, since));
+                await this.inAvailabilityRun(async () => this.recordFolderMadeFor(relPath, node, created, since), 'a folder made in Proton Drive');
             }
         });
     }
@@ -6812,7 +6814,7 @@ export class ProtonDriveSyncEngine {
             })();
             this.givenUpMoves.delete(op.nodeUid);
             return renamed;
-        });
+        }, 'a rename or move sent to Proton Drive');
         try {
             this.indexFromCloud(await this.sdk.getNode(op.nodeUid));
         } catch (error: unknown) {
@@ -6886,7 +6888,7 @@ export class ProtonDriveSyncEngine {
                     `${toPath} could not be renamed or moved in Proton Drive: it was deleted there`,
                 );
             }
-        });
+        }, 'a rename or move sent to Proton Drive');
         return 'next';
     }
 
@@ -6944,43 +6946,85 @@ export class ProtonDriveSyncEngine {
         if (relPath === '' && (action === 'hide' || action === 'unhide')) {
             throw new Error(`Can't ${action} the whole of Proton Drive: only pin and free apply to it`);
         }
+        const what = `${action} ${relPath || '/my-files'}`;
+        const timing: AvailabilityTiming = { askedAt: performance.now(), turnAt: null, readMs: 0, downloadMs: null };
         const asked = this.askAvailability(this.index.getByPath(relPath)?.uid);
         const pinned: { stillAsked: (() => boolean) | null } = { stillAsked: null };
-        const result = await this.inAvailabilityRun(async () => {
-            await this.indexPathFromCloud(relPath);
-            const entry = this.index.getByPath(relPath);
-            if (!entry || isProvisional(entry.uid)) {
-                throw new Error(`Not in Proton Drive: ${relPath}`);
-            }
-            // The path may lead to another node by now (a move in the cloud); then this ask is about that one
-            const ask = asked && asked.uid === entry.uid ? asked.n : this.askAvailability(entry.uid)!.n;
-            const current = () => this.availabilityAsks.get(entry.uid) === ask;
-            if (!current()) {
-                return this.availabilityResult(relPath); // Asked again since: the later ask decides
-            }
-            switch (action) {
-                case 'pin':
-                    this.stateDb.connection.transaction(() => {
-                        if (relPath === '') {
-                            this.stateDb.deleteMeta(PIN_ROOT_ON_FIRST_SYNC); // An explicit choice wins over the default
-                        }
-                        this.policy.setPin(entry.uid, 'pinned', true);
-                    })();
-                    pinned.stillAsked = current;
-                    return this.availabilityResult(relPath);
-                case 'free':
-                    return this.freeUpSpace(relPath, entry.uid, current, keepPinned);
-                case 'hide':
-                    return this.hide(relPath, entry.uid, current, false);
-                case 'unhide':
-                    return this.unhide(relPath, entry.uid);
-            }
-        });
-        if (!pinned.stillAsked?.()) {
-            return result; // Not a pin, or asked again since (a free, say): no download
+        const ahead = this.turnsAhead();
+        if (ahead) {
+            this.logger.info(`${capitalize(what)}: waits for its turn behind ${ahead}`);
         }
-        await this.downloadPinned(relPath);
-        return this.availabilityResult(relPath);
+        try {
+            const result = await this.inAvailabilityRun(async () => {
+                timing.turnAt = performance.now();
+                await this.readingFromCloud(timing, () => this.indexPathFromCloud(relPath));
+                const entry = this.index.getByPath(relPath);
+                if (!entry || isProvisional(entry.uid)) {
+                    throw new Error(`Not in Proton Drive: ${relPath}`);
+                }
+                // The path may lead to another node by now (a move in the cloud); then this ask is about that one
+                const ask = asked && asked.uid === entry.uid ? asked.n : this.askAvailability(entry.uid)!.n;
+                const current = () => this.availabilityAsks.get(entry.uid) === ask;
+                if (!current()) {
+                    return this.availabilityResult(relPath); // Asked again since: the later ask decides
+                }
+                switch (action) {
+                    case 'pin':
+                        this.stateDb.connection.transaction(() => {
+                            if (relPath === '') {
+                                this.stateDb.deleteMeta(PIN_ROOT_ON_FIRST_SYNC); // An explicit choice wins over the default
+                            }
+                            this.policy.setPin(entry.uid, 'pinned', true);
+                        })();
+                        pinned.stillAsked = current;
+                        return this.availabilityResult(relPath);
+                    case 'free':
+                        return this.freeUpSpace(relPath, entry.uid, current, keepPinned);
+                    case 'hide':
+                        return this.hide(relPath, entry.uid, current, false);
+                    case 'unhide':
+                        return this.unhide(relPath, entry.uid, timing);
+                }
+            }, what);
+            if (pinned.stillAsked?.()) {
+                const downloadFrom = performance.now();
+                await this.downloadPinned(relPath);
+                timing.downloadMs = performance.now() - downloadFrom;
+            }
+            this.logAvailabilityTiming(what, timing, ahead, null);
+            // Not a pin, or asked again since (a free, say): no download
+            return timing.downloadMs === null ? result : this.availabilityResult(relPath);
+        } catch (error: unknown) {
+            this.logAvailabilityTiming(what, timing, ahead, error);
+            throw error;
+        }
+    }
+
+    // Times a read from Proton Drive made for an availability change (see logAvailabilityTiming)
+    private async readingFromCloud<T>(timing: AvailabilityTiming, read: () => Promise<T>): Promise<T> {
+        const from = performance.now();
+        try {
+            return await read();
+        } finally {
+            timing.readMs += performance.now() - from;
+        }
+    }
+
+    // One line in the log for each availability change once it is over: how long it took, how long it waited for its
+    // turn on availabilityRun and behind what, how long it read from Proton Drive, and a pin's downloads
+    private logAvailabilityTiming(what: string, timing: AvailabilityTiming, ahead: string, error: unknown): void {
+        const now = performance.now();
+        const waited = (timing.turnAt ?? now) - timing.askedAt;
+        const parts = [
+            `waited ${formatSeconds(waited)} for its turn${ahead ? ` behind ${ahead}` : ''}`,
+            `read from Proton Drive ${formatSeconds(timing.readMs)}`,
+        ];
+        if (timing.downloadMs !== null) {
+            parts.push(`downloads ${formatSeconds(timing.downloadMs)}`);
+        }
+        const outcome = error === null ? 'done in' : 'failed after';
+        const why = error === null ? '' : `: ${error instanceof Error ? error.message : String(error)}`;
+        this.logger.info(`${capitalize(what)}: ${outcome} ${formatSeconds(now - timing.askedAt)} (${parts.join('; ')})${why}`);
     }
 
     // For the app's Free up space (#296): how many items below the top level are marked Always keep, and whether the
@@ -7249,13 +7293,27 @@ export class ProtonDriveSyncEngine {
         return { uid, n };
     }
 
-    private inAvailabilityRun<T>(step: () => Promise<T>): Promise<T> {
-        const run = this.availabilityRun.then(step);
+    // `what` names the step for the log of the changes that wait behind it (see turnsAhead)
+    private inAvailabilityRun<T>(step: () => Promise<T>, what = 'other sync work'): Promise<T> {
+        const turn = { what };
+        this.availabilityTurns.push(turn);
+        const run = this.availabilityRun.then(step).finally(() => {
+            this.availabilityTurns.splice(this.availabilityTurns.indexOf(turn), 1);
+        });
         this.availabilityRun = run.then(
             () => {},
             () => {},
         );
         return run;
+    }
+
+    // What a step put on availabilityRun now would wait behind, in order, each kind once with how many there are
+    private turnsAhead(): string {
+        const counts = new Map<string, number>();
+        for (const { what } of this.availabilityTurns) {
+            counts.set(what, (counts.get(what) ?? 0) + 1);
+        }
+        return [...counts].map(([what, n]) => (n > 1 ? `${what} (×${n})` : what)).join(', ');
     }
 
     private availabilityResult(relPath: string, kept: string[] = [], refused: string | null = null): AvailabilityResult {
@@ -7595,7 +7653,7 @@ export class ProtonDriveSyncEngine {
     // Unhide: the item comes back online-only. Records whose local copies are gone are dropped first: once the flag is
     // cleared they would read as the user deleting those files, and trash them in the cloud. Nothing listed it while it
     // was hidden, so its part of the remote index is read again.
-    private async unhide(relPath: string, uid: string): Promise<AvailabilityResult> {
+    private async unhide(relPath: string, uid: string, timing: AvailabilityTiming): Promise<AvailabilityResult> {
         if (!this.hasOwnHide(relPath)) {
             return this.availabilityResult(relPath); // Not hidden, or hidden by a folder above, which is what to unhide
         }
@@ -7607,7 +7665,7 @@ export class ProtonDriveSyncEngine {
             }
         })();
         try {
-            await this.indexRemoteSubtree(await this.sdk.getNode(uid), relPath);
+            await this.readingFromCloud(timing, async () => this.indexRemoteSubtree(await this.sdk.getNode(uid), relPath));
         } catch (error: unknown) {
             this.logger.warn(`Could not read ${relPath} again for the remote index: ${error}`);
         }
@@ -7642,7 +7700,7 @@ export class ProtonDriveSyncEngine {
                     this.logger.warn(`Could not finish hiding ${relPath}; trying again after the next sync: ${error}`);
                 }
             }
-        });
+        }, 'hides waiting for uploads');
     }
 
     private async getRootFolder(): Promise<NodeEntity> {
@@ -8496,6 +8554,23 @@ function isTakenAway(takenAway: TakenAway, relPath: string): boolean {
         }
     }
     return false;
+}
+
+// How long an availability change took, in milliseconds (performance.now), for the log (see logAvailabilityTiming)
+interface AvailabilityTiming {
+    askedAt: number;
+    turnAt: number | null; // When its turn on availabilityRun came, if it did
+    readMs: number; // Spent reading from Proton Drive: finding the item, and an unhide's subtree
+    downloadMs: number | null; // A pin's downloads, when they ran
+}
+
+function capitalize(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// A duration for the log: tenths of a second under ten seconds, whole seconds above
+export function formatSeconds(ms: number): string {
+    return ms < 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`;
 }
 
 export function formatBytes(bytes: number): string {
