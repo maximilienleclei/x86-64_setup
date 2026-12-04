@@ -130,6 +130,18 @@ class HubTests(unittest.TestCase):
         self.assertEqual(answer["kind"], "text")
         self.assertIsNone(self.hub.wait("phone-10", clip.id, 0))
 
+    def test_a_watcher_is_on_until_it_falls_silent(self) -> None:
+        start = self.hub.started
+        # Not heard from yet: on while it may still say so.
+        self.assertTrue(self.hub.watcher_on("phone-0", start + hub_module.WATCHER_EVERY_S))
+        self.assertFalse(self.hub.watcher_on("phone-0", start + hub_module.WATCHER_S))
+        self.hub.watcher_runs("phone-0", start + 1000)
+        self.assertTrue(self.hub.watcher_on("phone-0", start + 1000 + hub_module.WATCHER_EVERY_S))
+        self.assertFalse(self.hub.watcher_on("phone-0", start + 1000 + hub_module.WATCHER_S))
+        # Another device's watcher says nothing about this one.
+        self.hub.watcher_runs("s10", start + 5000)
+        self.assertFalse(self.hub.watcher_on("phone-0", start + 5000))
+
     def test_a_copy_notice_asks_that_profile_to_read(self) -> None:
         self.hub.copied("phone-0", 26)
         self.assertIsNone(self.hub.wait("phone-10", 0, 0))

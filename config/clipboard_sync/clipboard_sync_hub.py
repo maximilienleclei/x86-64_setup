@@ -17,6 +17,11 @@ desktop side, and the only place a copy is kept.
   name>, the body the profile's number; 0 is the device itself); the
   profile's /wait then answers "read". The phone can't pass it on itself:
   apps of different profiles can't reach each other.
+- That log watcher says it runs every 5 minutes (/watching/<its name>). A
+  Pixel profile asks after it with each wait (/wait/<device>?watcher=phone-0,
+  answered in the X-Watcher header, on or off) and shows a notification while
+  it is off: a restart of Android kills it, and only Owner on screen starts it
+  again.
 - A device writing a clip it received is a copy too for Android. Its notices
   are dropped from the moment the clip is handed to it until 1.5 s after it
   comes back waiting (it waits again only once the clip is written).
@@ -94,6 +99,12 @@ ECHO_S = 8.0
 REPEAT_S = 1.5
 NOTICE_S = 3.0
 WAIT_S = 50.0
+# A device's log watcher (the Pixel's is in Owner, and notices every profile's
+# copies) says it is running every WATCHER_EVERY_S; silent for WATCHER_S, it is
+# gone (a restart of Android kills it, and only Owner on screen starts it
+# again), and the profiles that ask about it show a notification.
+WATCHER_EVERY_S = 300
+WATCHER_S = 2.5 * WATCHER_EVERY_S
 KEEP_CLIPS = 3
 IMAGE_TYPES = ("image/gif", "image/png", "image/jpeg", "image/webp")
 DESKTOP = "desktop"
@@ -225,6 +236,8 @@ class Hub:
         self.clips: dict[int, Clip] = {}
         self.current: Clip | None = None
         self.devices: dict[str, Device] = {}
+        self.watchers: dict[str, float] = {}  # when each log watcher last said it runs
+        self.started = time.monotonic()
         self._last_id = 0
 
     # --- clips ---------------------------------------------------------
@@ -288,6 +301,19 @@ class Hub:
                 return
             device.notice = now
             self.lock.notify_all()
+
+    def watcher_runs(self, name: str, now: float | None = None) -> None:
+        """Device name's log watcher said it is running."""
+        with self.lock:
+            self.watchers[name] = time.monotonic() if now is None else now
+
+    def watcher_on(self, name: str, now: float | None = None) -> bool:
+        """Whether device name's log watcher ran lately. Not yet heard from
+        since the hub started counts from the start: it says so within
+        WATCHER_EVERY_S."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            return now - self.watchers.get(name, self.started) < WATCHER_S
 
     def wait(self, name: str, after: int, timeout: float, start: bool = False) -> dict | None:
         """The next thing for a device: {"read": true}, a clip, or None.
@@ -510,8 +536,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(403)
         return False
 
-    def reply(self, code: int, body: bytes = b"", content_type: str = "application/json") -> None:
+    def reply(self, code: int, body: bytes = b"", content_type: str = "application/json",
+              headers: dict[str, str] | None = None) -> None:
         self.send_response(code)
+        for header, value in (headers or {}).items():
+            self.send_header(header, value)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -527,10 +556,15 @@ class Handler(BaseHTTPRequestHandler):
             after = int(query.get("after", ["0"])[0])
             start = query.get("start", ["0"])[0] == "1"
             answer = self.hub.wait(match.group(1), after, WAIT_S, start)
+            # A Pixel profile asks after Owner's log watcher, which notices its copies.
+            watcher = query.get("watcher", [""])[0]
+            headers = {}
+            if re.fullmatch(r"[\w-]+", watcher):
+                headers["X-Watcher"] = "on" if self.hub.watcher_on(watcher) else "off"
             if answer is None:
-                self.reply(204)
+                self.reply(204, headers=headers)
             else:
-                self.reply(200, json.dumps(answer).encode())
+                self.reply(200, json.dumps(answer).encode(), headers=headers)
         elif match := re.fullmatch(r"/item/(\d+)/(\d+)", url.path):
             item = self.hub.item(int(match.group(1)), int(match.group(2)))
             if item is None:
@@ -547,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802 (http.server's naming)
         url = urllib.parse.urlparse(self.path)
-        match = re.fullmatch(r"/(?:copied|clip)/([\w-]+)", url.path)
+        match = re.fullmatch(r"/(?:copied|clip|watching)/([\w-]+)", url.path)
         if not self.authorized(match.group(1) if match else None):
             return
         length = int(self.headers.get("Content-Length") or 0)
@@ -558,6 +592,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(204)
         elif match := re.fullmatch(r"/clip/([\w-]+)", url.path):
             self.receive(match.group(1), length)
+        elif match := re.fullmatch(r"/watching/([\w-]+)", url.path):
+            self.hub.watcher_runs(match.group(1))
+            self.reply(204)
         else:
             self.send_error(404)
 
