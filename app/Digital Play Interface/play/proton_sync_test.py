@@ -41,7 +41,8 @@ def drive(tmp_path, monkeypatch):
     monkeypatch.setattr(proton_drive, "_index", lambda: sqlite3.connect(db_path))
     monkeypatch.setattr(proton_sync, "POLL_S", 0.01)
     monkeypatch.setattr(paths, "PROTON_DRIVE_CHOSEN", tmp_path / "app/Proton Drive/selection")
-    state = {"asked": 0, "refuse": False, "commands": [], "hidden": {f"{NDS}/Rom.nds", f"{WINDOWS}/Game"}}
+    state = {"asked": 0, "refuse": False, "commands": [], "hidden": {f"{NDS}/Rom.nds", f"{WINDOWS}/Game"},
+             "downloaded": threading.Event()}
 
     def protondrive(*args, timeout=60):
         state["commands"].append(args)
@@ -54,6 +55,9 @@ def drive(tmp_path, monkeypatch):
         with sqlite3.connect(db_path) as db:
             db.execute("INSERT INTO availability VALUES (?, ?, NULL) ON CONFLICT(nodeUid) DO UPDATE SET pin = ?",
                        (path, *(("pinned",) * 2 if action == "pin" else ("unpinned",) * 2)))
+        # As the client does, a pin answers once all of it is downloaded (the files arrive as they are followed)
+        if action == "pin" and state.get("pin_waits") and not state["downloaded"].wait(5):
+            raise ProtonDriveError("Proton Drive didn't answer")
         return ""
 
     original_files = proton_drive.files
@@ -65,6 +69,7 @@ def drive(tmp_path, monkeypatch):
             for relative, size in found:
                 (root / relative).parent.mkdir(parents=True, exist_ok=True)
                 (root / relative).write_bytes(b"x" * size)
+            state["downloaded"].set()
         return found
     monkeypatch.setattr(proton_drive, "protondrive", protondrive)
     # In Proton Drive, a game left out holds what it always did (the index has nothing below it)
@@ -117,6 +122,30 @@ def test_download_brings_the_game_back_keeps_it_and_waits_for_every_file(drive):
     assert drive["commands"][:2] == [("unhide", f"/my-files/{WINDOWS}/Game"), ("pin", f"/my-files/{WINDOWS}/Game")]
     assert (game / "sub/b").stat().st_size == 4
     assert 0 in seen
+
+
+def test_a_pin_answered_only_once_all_is_here_is_followed_meanwhile(drive):
+    # The client answers a pin once the whole game is downloaded, which takes as long as it takes: the download's
+    # progress is followed while it is under way, and the game ends kept, never given up on
+    drive["pin_waits"] = True
+    seen = []
+    game = drive["content"] / "19851120 Windows/Game"
+    proton_sync.download(game, lambda fraction, text: seen.append(fraction), threading.Event())
+    assert (game / "sub/b").stat().st_size == 4
+    assert 0 in seen
+    assert proton_drive.kept_list() == [f"{WINDOWS}/Game"]
+
+
+def test_a_change_has_no_time_limit(monkeypatch):
+    limits = {}
+
+    def protondrive(*args, timeout=60):
+        limits[args[0]] = timeout
+        return ""
+    monkeypatch.setattr(proton_drive, "protondrive", protondrive)
+    for change in (proton_drive.pin, proton_drive.unhide, proton_drive.hide, proton_drive.free):
+        change("a")
+    assert limits == dict.fromkeys(("pin", "unhide", "hide", "free"))
 
 
 def test_what_choose_files_chose_stays_when_a_game_is_kept_or_released(drive):

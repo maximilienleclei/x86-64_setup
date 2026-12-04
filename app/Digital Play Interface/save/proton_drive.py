@@ -194,24 +194,28 @@ def set_kept(path: str, keep: bool):
     staged.replace(paths.PROTON_DRIVE_CHOSEN)
 
 
+# A change (hide, unhide, pin, free) has no time limit: the client answers once it is done (a pin once all of it is
+# downloaded), which takes as long as that takes. Given up on, it went on all the same while it was called failed.
+
+
 def hide(path: str):
     """Leave out of this computer: its copy here goes, the client stops even listing it."""
-    protondrive("hide", f"/my-files/{path}", timeout=300)
+    protondrive("hide", f"/my-files/{path}", timeout=None)
 
 
 def unhide(path: str):
     """Bring back what was left out: the client lists it again (online-only until it is kept, pin())."""
-    protondrive("unhide", f"/my-files/{path}", timeout=300)
+    protondrive("unhide", f"/my-files/{path}", timeout=None)
 
 
 def pin(path: str):
     """Keep on this computer: it downloads (in a plain folder, the folders above it are made to hold it)."""
-    protondrive("pin", f"/my-files/{path}", timeout=300)
+    protondrive("pin", f"/my-files/{path}", timeout=None)
 
 
 def free(path: str):
     """Online-only: its copy here goes, it stays in Proton Drive."""
-    protondrive("free", f"/my-files/{path}", timeout=300)
+    protondrive("free", f"/my-files/{path}", timeout=None)
 
 
 # --- Status ---

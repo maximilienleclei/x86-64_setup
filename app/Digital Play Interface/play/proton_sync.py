@@ -118,43 +118,84 @@ def _progress(path: Path) -> tuple[int, int, bool]:
     return here, total, complete and total > 0
 
 
-def _keep(path: Path, keep: bool):
+def _keep(path: Path, keep: bool, pinning: "_Pinning | None" = None):
     """Bring a game back and keep it (unhide, pin), or leave it out again (free, hide). What counts is
-    the client's state afterwards (it says some refusals by its text only)."""
+    the client's state afterwards (it says some refusals by its text only). Kept: the pin is sent in the
+    background (pinning), as the client answers it only once all of it is here."""
     relative = proton_drive.rel(path)
     # The machine's list first: applying the selection never undoes what is under way
     proton_drive.set_kept(relative, keep)
     try:
         if keep:
             proton_drive.unhide(relative)
-            proton_drive.pin(relative)
-        else:
-            proton_drive.free(relative)
-            proton_drive.hide(relative)
+            pinning.start()
+            return
+        proton_drive.free(relative)
+        proton_drive.hide(relative)
         here = _kept_here(path, *_state())
     except ProtonDriveError as e:
         if keep:
             proton_drive.set_kept(relative, False)
         raise JobError(str(e))
-    if here != keep:
-        if keep:
+    if here:
+        raise JobError(f"Proton Drive didn't release {path.name}")
+
+
+class _Pinning:
+    """A game's pin, sent in a thread: the client answers it only once all of it is downloaded, which takes as long
+    as that takes, and the download is followed meanwhile. A pin that didn't keep it takes it out of the machine's
+    list again."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.error: JobError | None = None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self._thread.start()
+
+    def _run(self):
+        relative = proton_drive.rel(self.path)
+        try:
+            proton_drive.pin(relative)
+            here = _kept_here(self.path, *_state())
+        except ProtonDriveError as e:
+            self.error = JobError(str(e))
+        else:
+            if not here:
+                self.error = JobError(f"Proton Drive didn't keep {self.path.name}")
+        if self.error is not None:
             proton_drive.set_kept(relative, False)
-        raise JobError(f"Proton Drive didn't {'keep' if keep else 'release'} {path.name}")
+
+    def done(self) -> bool:
+        """Answered; raises what went wrong."""
+        if self._thread.is_alive():
+            return False
+        if self.error is not None:
+            raise self.error
+        return True
+
+    def wait(self):
+        self._thread.join()
 
 
 def download(path: Path, on_progress: Progress, cancel: threading.Event):
-    """Keep a cloud-only game (folder or ROM file) on this machine; back when it's all here.
+    """Keep a cloud-only game (folder or ROM file) on this machine; back when it's all here and the client said so.
     Cancelled: released again."""
     on_progress(None, "Asking Proton Drive...")
-    _keep(path, True)
+    pinning = _Pinning(path)
+    _keep(path, True, pinning)
     wait = POLL_S
     try:
         while True:
+            answered = pinning.done()
             try:
                 here, total, complete = _progress(path)
             except ProtonDriveError as e:
-                raise JobError(f"Can't follow the download: {e} (it goes on)")
-            if complete:
+                if answered:
+                    raise JobError(f"Can't follow the download: {e} (it goes on)")
+                here, total, complete = 0, 0, False  # Followed again at the next look
+            if answered and complete:
                 return
             on_progress(here / total if total else None,
                         f"Downloading from Proton Drive: {format_size(here)} / {format_size(total)}")
@@ -164,6 +205,16 @@ def download(path: Path, on_progress: Progress, cancel: threading.Event):
     except Cancelled:
         on_progress(None, "Removing what was downloaded...")
         _keep(path, False)
+        # The free supersedes a pin still under way, which then answers; one that reached the client after it kept
+        # the game again, which is released once more
+        pinning.wait()
+        try:
+            kept_again = _kept_here(path, *_state())
+        except ProtonDriveError as e:
+            log.info(f"{path.name}: not looked at again once released: {e}")
+            kept_again = False
+        if kept_again:
+            _keep(path, False)
         raise
 
 
