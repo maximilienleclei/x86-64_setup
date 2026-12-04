@@ -68,7 +68,7 @@ class AppSetupPathTests(unittest.TestCase):
     def test_desktop_entries_do_not_depend_on_checkout_paths(self) -> None:
         expected = {
             "Cemu.desktop": "/usr/local/bin/x86-64-setup-cemu",
-            "fortivpn.desktop": "konsole --separate -e /usr/local/bin/x86-64-setup-fortivpn",
+            "fortivpn.desktop": "/usr/local/bin/x86-64-setup-fortivpn --connect",
             "ProtonPass.desktop": "/usr/local/bin/x86-64-setup-proton-pass %U",
             "RPCS3.desktop": "/usr/local/bin/x86-64-setup-rpcs3",
             "RetroArch.desktop": "/usr/local/bin/x86-64-setup-retroarch",

@@ -91,13 +91,15 @@ APPS: tuple[App, ...] = (
     ),
     App("Codex CLI", wrappers={"codex": "app/Codex CLI.sh"}, app_home=False),
     # FortiGate SSL VPN with SAML login, on the hosts whose TOML lists
-    # openfortivpn. The launcher runs in a terminal; the login window is
-    # sandboxed, the connection runs as root through sudo.
+    # openfortivpn. A tray connects and disconnects (started at login,
+    # config/fortivpn/); the login window is sandboxed, the connection runs as
+    # root through sudo.
     App(
         "FortiGate VPN",
         package="openfortivpn",
         wrappers={
-            "x86-64-setup-fortivpn": "app/FortiGate VPN.sh",
+            "x86-64-setup-fortivpn": "app/FortiGate VPN tray.py",
+            "x86-64-setup-fortivpn-signin": "app/FortiGate VPN sign-in.sh",
             "x86-64-setup-fortivpn-login": "app/FortiGate VPN login.py",
             "x86-64-setup-fortivpn-connect": "app/FortiGate VPN connect.sh",
         },

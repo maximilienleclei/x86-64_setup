@@ -300,6 +300,13 @@ def setup_proton_pass_tray() -> None:
         build_path("/usr/local/lib/x86-64-setup/proton_pass_to_tray.js"),
     )
 
+def setup_fortivpn_tray() -> None:
+    """The FortiGate VPN's tray at login; its unit runs only where openfortivpn is installed."""
+    unit = "x86-64-setup-fortivpn.service"
+    copy_project_file(f"config/fortivpn/{unit}", build_path(f"/etc/systemd/user/{unit}"))
+    enable_unit(build_path("/etc/systemd/user"), "graphical-session.target", unit)
+
+
 def setup_forwarded_port() -> None:
     """Proton VPN's forwarded port for Nicotine+ and qBittorrent."""
     copy_project_file(

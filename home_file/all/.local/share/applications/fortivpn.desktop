@@ -2,8 +2,8 @@
 Version=1.0
 Name=FortiGate VPN
 GenericName=VPN Client
-Comment=Connect to the FortiGate VPN (openfortivpn, SAML login)
-Exec=konsole --separate -e /usr/local/bin/x86-64-setup-fortivpn
+Comment=Connect to the FortiGate VPN (openfortivpn, SAML login); its tray icon disconnects
+Exec=/usr/local/bin/x86-64-setup-fortivpn --connect
 Icon=network-vpn
 Type=Application
 Terminal=false

@@ -12,7 +12,7 @@ set -euo pipefail
 # removes the routes and restores /etc/resolv.conf before it exits.
 
 gateway="${1:-}"
-if [[ ! "$gateway" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+if [[ ! "$gateway" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
     echo "Usage: $0 <gateway host[:port]>, cookie on standard input" >&2
     exit 2
 fi

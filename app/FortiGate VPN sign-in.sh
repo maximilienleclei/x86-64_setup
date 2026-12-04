@@ -2,46 +2,27 @@
 
 set -euo pipefail
 
-# FortiGate SSL VPN with a SAML (single sign-on) login, through openfortivpn.
-# Runs in a terminal (fortivpn.desktop): the login opens in a window, then the
-# connection runs here until Ctrl+C or the window is closed.
-#
-#   1. x86-64-setup-fortivpn-login (app/FortiGate VPN login.py), sandboxed
-#      below, shows the gateway's login page and prints the session cookie
-#      the gateway sets once you are signed in;
-#   2. x86-64-setup-fortivpn-connect (app/FortiGate VPN connect.sh), started
-#      as root through sudo (no password: the wheel group's NOPASSWD, set in
-#      step/g_setup_user.py), connects with that cookie.
-#
-# The gateway's address is asked once and kept in the app's home.
+# x86-64-setup-fortivpn-signin <gateway host[:port]>: the FortiGate VPN's
+# SAML sign-in, for the tray (app/FortiGate VPN tray.py). Opens the gateway's
+# login page in x86-64-setup-fortivpn-login (app/FortiGate VPN login.py),
+# sandboxed here, and prints the session cookie it gets on standard output;
+# exits 1 when the window is closed first.
 
 # Shared sandbox building blocks (app/lib/sandbox.sh in the repository).
 # shellcheck source=app/lib/sandbox.sh
 source /usr/local/lib/x86-64-setup/sandbox.sh
 
 vpn_home="/home/max/app/FortiGate VPN"
-gateway_file="$vpn_home/gateway"
 sandbox_home="/home/max"
+
+gateway="${1:-}"
+if [[ ! "$gateway" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$ ]]; then
+    echo "Usage: $0 <gateway host[:port]>" >&2
+    exit 2
+fi
 
 sandbox_require_session "FortiGate VPN"
 mkdir -p "$vpn_home"
-
-valid_gateway() {
-    [[ "$1" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]
-}
-
-gateway=""
-[ -r "$gateway_file" ] && gateway=$(<"$gateway_file")
-if ! valid_gateway "$gateway"; then
-    read -r -p "VPN gateway (host or host:port, as in FortiClient): " gateway
-    if ! valid_gateway "$gateway"; then
-        echo "Not a host name: $gateway" >&2
-        read -r -p "Press Enter to close." _
-        exit 1
-    fi
-    printf '%s\n' "$gateway" > "$gateway_file"
-fi
-echo "Gateway: $gateway (to change it, delete $gateway_file)"
 
 # The login window: a Qt WebEngine browser that sees only its own home (it
 # keeps the identity provider's cookies, so a later login can be quicker),
@@ -74,8 +55,7 @@ sandbox_environment_args
 sandbox_etc_binds
 sandbox_namespace_args
 
-echo "Sign in in the login window..."
-if ! cookie=$(bwrap \
+exec bwrap \
     "${environment_args[@]}" \
     --unsetenv DBUS_SESSION_BUS_ADDRESS \
     --setenv QTWEBENGINE_DISABLE_SANDBOX 1 \
@@ -94,17 +74,4 @@ if ! cookie=$(bwrap \
     "${gpu_binds[@]}" \
     --proc /proc \
     "${namespace_args[@]}" \
-    -- /usr/bin/python3 /usr/local/bin/x86-64-setup-fortivpn-login "$gateway"); then
-    echo "No login." >&2
-    read -r -p "Press Enter to close." _
-    exit 1
-fi
-
-echo "Signed in. Connecting..."
-echo "Ctrl+C or closing this window disconnects."
-status=0
-printf '%s\n' "$cookie" | sudo -n /usr/local/bin/x86-64-setup-fortivpn-connect "$gateway" || status=$?
-unset cookie
-echo
-echo "Disconnected (status $status)."
-read -r -p "Press Enter to close." _ || true
+    -- /usr/bin/python3 /usr/local/bin/x86-64-setup-fortivpn-login "$gateway"
