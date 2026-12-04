@@ -42,6 +42,23 @@ def run_cli(*arguments, host='desktop'):
 
 
 class PresetTests(unittest.TestCase):
+    def test_a_machine_off_the_tailnet_offers_nothing(self):
+        def names(online):
+            with on_host('deck'), patch.object(llm, 'online_machines', return_value=online):
+                return [row['name'] for rows in llm.profile_groups() for row in rows]
+        self.assertEqual(names({'desktop'}), ['3.5_9b-128k', '4_35b-q4kxl-128k'])
+        self.assertEqual(names(set()), ['3.5_9b-128k'])
+        # Tailscale cannot tell: nothing is hidden.
+        self.assertEqual(names(None), ['3.5_9b-128k', '4_35b-q4kxl-320k', '4_35b-q4kxl-128k'])
+
+    def test_tailscales_view_of_the_machines(self):
+        status = {'Self': {'HostName': 'desktop', 'Online': True},
+                  'Peer': {'a': {'HostName': 'legion', 'Online': True}, 'b': {'HostName': 'deck', 'Online': False}}}
+        with patch.object(llm.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(status), '')):
+            self.assertEqual(llm.online_machines(), {'legion'})
+        with patch.object(llm.subprocess, 'run', side_effect=FileNotFoundError('tailscale')):
+            self.assertIsNone(llm.online_machines())
+
     def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
         # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
@@ -50,7 +67,7 @@ class PresetTests(unittest.TestCase):
                     'legion': [('4_35b-q4kxl-320k', 'legion', 8080), remote[1]],
                     'deck': [('3.5_9b-128k', 'deck', 8080), *remote], 'macbook': [('3.5_4b-64k', 'macbook', 8080), *remote]}
         for host in HOSTS:
-            with self.subTest(host=host), on_host(host):
+            with self.subTest(host=host), on_host(host), patch.object(llm, 'online_machines', return_value=set(HOSTS)):
                 self.assertEqual([(row['name'], row['host'], row['port']) for rows in llm.profile_groups() for row in rows],
                                  expected[host])
         with on_host('desktop'):

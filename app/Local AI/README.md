@@ -18,6 +18,8 @@ reaches it through a tunnel: Legion's model on `http://127.0.0.1:8081/v1`, the d
 `http://127.0.0.1:8082/v1`. Sessions on different models run at the same time, each at its
 machine's speed (measured side by side: 169 and 91 tok/s from the desktop, 151 and 91 from the
 Deck). Two sessions on the same model share its single slot: one waits while the other answers.
+Another machine's preset is listed only while Tailscale sees that machine online (Pi reads the
+list when a session starts).
 
 ## The controller
 

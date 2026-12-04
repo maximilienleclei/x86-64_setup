@@ -104,6 +104,16 @@ def offered_modes(host):
     return [host] + peers_of(host)
 
 
+def online_machines():
+    """The machines Tailscale sees online now; None when it cannot tell (then nothing is hidden)."""
+    try:
+        status = json.loads(subprocess.run(['tailscale', 'status', '--json'], capture_output=True, text=True,
+                                           timeout=3, check=True).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return {peer.get('HostName') for peer in (status.get('Peer') or {}).values() if peer.get('Online')}
+
+
 def port_of(mode, host):
     """Where host reaches mode's model: its own on 8080, a peer's through that peer's tunnel port."""
     return 8080 if mode == host else MANIFEST['hosts'][mode]['remote_port']
@@ -780,12 +790,14 @@ def run_status():
 
 
 def profile_groups():
-    """Presets this machine can start: its own, then its peer's; each fastest first, unmeasured last."""
+    """Presets this machine can start: its own, then those of its peers online now; each fastest first."""
     try:
         host = local_host()
     except RuntimeError:
         return [rows_for(mode) for mode in MANIFEST['profiles']]
-    return [rows_for(mode, port=port_of(mode, host)) for mode in offered_modes(host)]
+    online = online_machines()
+    modes = [mode for mode in offered_modes(host) if mode == host or online is None or mode in online]
+    return [rows_for(mode, port=port_of(mode, host)) for mode in modes]
 
 
 def rows_for(mode, port=8080):
