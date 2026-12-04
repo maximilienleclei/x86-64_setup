@@ -1,5 +1,5 @@
 main_disk = "/dev/nvme0n1"
-# The Deck does not use Nextcloud, so omit its Dolphin Places shortcut.
+# The Deck does not use Nextcloud: no client (packages.exclude) and no Dolphin Places shortcut.
 dolphin_show_nextcloud = false
 # Conservative full-speed tier at the Deck's native 1280x800 resolution:
 # arcade, DS, N64, PS1 HW, Dreamcast, PSP, and GameCube/Wii.
@@ -28,4 +28,8 @@ extra = [
     "spirv-headers", # llama.cpp v1.1+ Vulkan build needs its CMake package
     "qt6-virtualkeyboard", # Virtual keyboard for SDDM lock screen
     "plasma-keyboard", # Virtual keyboard for KDE Plasma desktop
+]
+
+exclude = [
+    "nextcloud-client", # Not used on the Deck: its menu entry and launcher go with it
 ]

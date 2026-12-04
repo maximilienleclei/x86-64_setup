@@ -96,3 +96,11 @@ class LoaderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostPackageTests(unittest.TestCase):
+    def test_nextcloud_is_on_every_host_but_the_deck(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host):
+                extra = loader.load_config(host).packages.extra
+                self.assertEqual("nextcloud-client" in extra, host != "deck")
