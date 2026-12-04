@@ -75,7 +75,7 @@ class PresetTests(unittest.TestCase):
 
     def test_desktop_and_legion_run_qwen4_on_strata(self):
         for host, backend, context, vram, engine_vram, ram in (('desktop', 'hip', 131072, 256, 1024, 1024),
-                                                               ('legion', 'cuda', 327680, 256, 256, 1536)):
+                                                               ('legion', 'cuda', 327680, 256, 256, 1024)):
             with self.subTest(host=host):
                 profile = llm.resolve_profile(host, f'4_35b-q4kxl-{context // 1024}k')
                 self.assertEqual((profile['engine'], profile['backend'], profile['context']), ('strata', backend, context))

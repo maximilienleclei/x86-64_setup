@@ -190,7 +190,7 @@
           "327680": {
             "settings": {
               "reserve_vram_mib": 256,
-              "reserve_ram_mib": 1536,
+              "reserve_ram_mib": 1024,
               "kv": "int8"
             },
             "validation": {
@@ -226,7 +226,7 @@
           }
         }
       },
-      "notes": "Strata, Qwen4 UD-Q4_K_XL. The context cache past 16K tokens lives in RAM; Legion runs little else."
+      "notes": "Strata, Qwen4 UD-Q4_K_XL. The context cache past 16K tokens lives in RAM; with Legion freshly booted (3.0 GB for its programs) about 1 GiB stays free with the model loaded at 320K, the minimum checked."
     },
     "deck": {
       "contexts": {

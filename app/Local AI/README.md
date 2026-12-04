@@ -77,7 +77,8 @@ and [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
 
 A start is refused, and the server stopped, unless after its first answer:
 
-- Legion keeps 256 MiB of VRAM and 1.5 GiB of RAM free;
+- Legion keeps 256 MiB of VRAM and 1 GiB of RAM free (freshly booted, its programs take 3.0 GB and
+  about 1 GiB stays free at 320K);
 - the desktop keeps 256 MiB of VRAM (its card also draws the desktop session) and 1 GiB
   of RAM free (its everyday use, mostly Brave, leaves 1.3-2 GB with the model loaded; swap
   is the cushion). Strata is told to leave 1 GiB of VRAM when it sizes its expert cache
