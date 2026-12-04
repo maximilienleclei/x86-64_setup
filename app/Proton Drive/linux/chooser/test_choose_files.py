@@ -471,12 +471,12 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.notified, [("Choose files — Proton Drive",
                                           "Couldn't hide Music: Not in Proton Drive: Music The rest wasn't changed.")])
         self.assertFalse(w.isVisible())
-        self.assertFalse(os.path.exists(cf.CHOSEN_LIST), "the selection is recorded only once all of it was sent")
+        # Recorded all the same: the next time the selection is applied, it is tried again
+        self.assertEqual(cf.read_list(cf.CHOSEN_LIST), [])
 
     def test_apply_hides_the_window_and_sends_the_rest_in_the_background(self):
         # A keep answers once all of it is downloaded (minutes): the window goes at once, and the changes are sent
-        # meanwhile. Choose files can be opened again (the one-window lock is let go of), and what that one records
-        # in the selection meanwhile stays.
+        # meanwhile. Choose files can be opened again (the one-window lock is let go of).
         daemon = FakeDaemon({"": TOP}, hidden=["Archive"])
         self.addCleanup(daemon.close)
         released = []
@@ -489,11 +489,12 @@ class WindowTest(unittest.TestCase):
         w.apply_button.click()
         self.assertFalse(w.isVisible(), "hidden before the daemon answers")
         self.assertEqual(released, [True])
-        cf.write_list(cf.CHOSEN_LIST, ["exist"])  # Another window's Apply, done meanwhile
+        # Recorded before anything is sent: applying the selection meanwhile (at login, say) never undoes what is
+        # under way (the hourly run hid a folder while its keep was still downloading)
+        self.assertEqual(cf.read_list(cf.CHOSEN_LIST), ["Archive"])
         self.assertEqual(self.finished, [])
         self.wait(lambda: self.finished)
         self.assertEqual(daemon.posts, [("keep", "Archive")])
-        self.assertEqual(cf.read_list(cf.CHOSEN_LIST), ["exist", "Archive"])
         self.assertEqual(self.notified, [])
 
     def test_cancel_sends_nothing_and_a_failed_listing_is_retried_on_reopening(self):

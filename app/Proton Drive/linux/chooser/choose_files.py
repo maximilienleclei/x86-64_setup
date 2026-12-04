@@ -8,7 +8,7 @@ and a pin at once; POST /availability), one after the other, stopping at the fir
 Apply hides the window at once: a keep is answered only once all of it is downloaded, so the rest is sent in the
 background, and what went wrong is said in a desktop notification. Choose files can be opened again meanwhile.
 
-What is ticked here is also recorded, once all of it was sent, in CHOSEN_LIST: this computer's selection, which
+What is ticked here is also recorded, at Apply and before anything is sent, in CHOSEN_LIST: this computer's selection, which
 x86-64_setup keeps it to (made from the machine's configuration once; Digital Play Interface adds and removes the
 games it keeps in it too).
 
@@ -719,8 +719,11 @@ else:
             if self.choice is None or self.applying:
                 return
             steps = self.choice.steps()
+            # This computer's choice from now on, before anything is sent: applying the selection meanwhile (at
+            # login) would otherwise undo a keep still downloading (the hourly run hid a folder that way). What
+            # fails is tried again the next time the selection is applied.
+            write_list(CHOSEN_LIST, chosen_after(self.choice, read_list(CHOSEN_LIST)))
             if not steps:
-                write_list(CHOSEN_LIST, chosen_after(self.choice, read_list(CHOSEN_LIST)))
                 self.close()
                 return
             self.applying = True
@@ -749,10 +752,6 @@ else:
 
         def _applied(self, notices, failure):
             self.applying = False
-            if failure is None:
-                # All of it sent: it is this computer's choice now, which the client keeps from then on. Read again
-                # now: another window's Apply may have recorded its own meanwhile
-                write_list(CHOSEN_LIST, chosen_after(self.choice, read_list(CHOSEN_LIST)))
             # Something to say (the window is gone): what failed (the rest was not sent) and what stayed
             lines = ([failure + " The rest wasn't changed."] if failure else []) + list(notices)
             if lines:
