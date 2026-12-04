@@ -683,6 +683,6 @@
   },
   "measured_at": "2026-11-07",
   "notes": "Fixed per-context placements measured on coding/Linux tasks with tool and cache checks. Best tested candidates, not a claim of a global optimum. Context budgets include input and output.",
-  "llama_revision": "3e23348afe000eb584a1536f2ee07edb01b01a26",
-  "llama_tag": "b12868"
+  "llama_revision": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+  "llama_tag": "b12973"
 }

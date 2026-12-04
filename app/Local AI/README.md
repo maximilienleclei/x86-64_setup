@@ -120,9 +120,9 @@ is 192K (a filled 256K fell below the RAM reserve).
   decode in its short legtop Q4 test, [report](../../docs/llm-trials/STAGE_RPC_LOSSLESS_TRANSPORT.md)).
   Shared Q4_K_M MTP, Q8 main KV, one slot, two recurrent context checkpoints. The
   AMD high-performance power policy is set while it runs and restored after.
-- 27B: upstream llama.cpp b12868 (`3e23348afe000eb584a1536f2ee07edb01b01a26`); the 27B presets
-  were re-measured on it (8K in context), and it is 10–30 % faster on the desktop than the
-  September pin.
+- 27B: upstream llama.cpp b12973 (`59b716523f1ba73be12a9f0f51eb4c072b7fa523`, 2026-12-03, the
+  first builds with Qwen4); the 27B presets were measured on b12868 (`3e23348`, 8K in context),
+  10–30 % faster on the desktop than the September pin.
 - Deck and MacBook: upstream llama.cpp v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on both.
   The Deck drafts with the MTP head of unsloth's Qwen3.5 MTP builds; on the MacBook
