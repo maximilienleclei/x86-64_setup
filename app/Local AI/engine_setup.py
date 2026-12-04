@@ -85,7 +85,7 @@ def ensure_engine(root, backend, update=False, host=None, progress=report):
     run(['git','-C',str(source),'checkout','--detach',revision])
     # A separate build tree avoids mutating a running installed engine on failure.
     staging=root/f'build-{backend}-{time.time_ns()}'
-    options=['-DGGML_RPC=ON','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TOOLS=ON',
+    options=['-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TOOLS=ON',
              '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_USE_PREBUILT_UI=OFF',
              '-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release',
              # Libraries found next to the binary: the folder can move.
@@ -96,7 +96,7 @@ def ensure_engine(root, backend, update=False, host=None, progress=report):
     log=root/f'build-{backend}.log';log.write_text('')
     progress('Building the llama.cpp engine: once per engine version, up to an hour on a slow machine...')
     logged(['cmake','-S',str(source),'-B',str(staging),'-G','Ninja',*options],log,progress)
-    targets=['llama-server']+(['ggml-rpc-server'] if backend=='cuda' else [])
+    targets=['llama-server']
     logged(['cmake','--build',str(staging),'--parallel',str(min(4,os.cpu_count() or 2)),'--target',*targets],log,progress)
     for target in targets:
         if not (staging/'bin'/target).exists():raise RuntimeError(f'Build did not produce {target}.')
@@ -105,8 +105,13 @@ def ensure_engine(root, backend, update=False, host=None, progress=report):
     link=root/f'.build-{backend}-next'
     link.unlink(missing_ok=True)
     link.symlink_to(staging.name, target_is_directory=True)
+    replaced=build.resolve() if build.is_symlink() else None
     if build.exists() and not build.is_symlink():
         build.rename(root/f'build-{backend}-previous-{time.time_ns()}')
     link.replace(build)
+    # Older builds take disk only: keep the new one and the one it replaced (a running server may use it).
+    for old in root.glob(f'build-{backend}-*'):
+        if old.is_dir() and not old.is_symlink() and old.resolve() not in (staging.resolve(),replaced):
+            shutil.rmtree(old)
     revision=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
     (root/f'installed-{backend}.json').write_text(json.dumps({'revision':revision,'installed_at':time.time(),'backend':backend},indent=2)+'\n')
