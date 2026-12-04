@@ -46,7 +46,7 @@ def main():
     elif current!=patch:
         raise SystemExit('Stage source differs from the recorded patch; preserve those changes before rebuilding.')
     options=['-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DGGML_RPC=ON','-DGGML_OPENMP=ON',
-        '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_BUILD_MTMD=OFF']
+        '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_USE_PREBUILT_UI=OFF','-DLLAMA_BUILD_MTMD=OFF']
     run('cmake','-S',source,'-B',ROOT/'stage-build-vulkan',*options,'-DGGML_VULKAN=ON')
     run('cmake','--build',ROOT/'stage-build-vulkan','--parallel','4','--target','llama-server','ggml-rpc-server')
     trial.remote(['mkdir','-p',str(source)])

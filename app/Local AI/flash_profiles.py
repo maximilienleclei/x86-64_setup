@@ -227,7 +227,7 @@ def prepare_single_engine(profile):
     build=f.ROOT/('single-build-'+backend)
     if build.exists():build.rename(build.with_name(build.name+'.previous-'+str(time.time_ns())))
     options=['-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DGGML_RPC=ON','-DGGML_OPENMP=ON',
-        '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_BUILD_MTMD=OFF']
+        '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_USE_PREBUILT_UI=OFF','-DLLAMA_BUILD_MTMD=OFF']
     if backend=='vulkan':options+=['-DGGML_VULKAN=ON','-DGGML_CUDA=OFF']
     else:
         prebuilt=f.ROOT/'build-cuda/bin/libggml-cuda.so.0'

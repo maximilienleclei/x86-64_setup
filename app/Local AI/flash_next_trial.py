@@ -114,7 +114,7 @@ def prepare(quant='IQ4_XS'):
         subprocess.run(['git','-C',str(source),'fetch','--depth','1','origin',SOURCE_REVISION],check=True)
         subprocess.run(['git','-C',str(source),'checkout','--detach',SOURCE_REVISION],check=True)
     options=['-G','Ninja','-DGGML_RPC=ON','-DLLAMA_BUILD_TESTS=OFF',
-        '-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release']
+        '-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_USE_PREBUILT_UI=OFF','-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release']
     subprocess.run(['cmake','-S',str(source),'-B',str(ROOT/'build-vulkan'),*options,'-DGGML_VULKAN=ON'],check=True)
     subprocess.run(['cmake','--build',str(ROOT/'build-vulkan'),'--parallel','4','--target','llama-server'],check=True)
     # Transfer this exact source over Ethernet; Legion need not fetch GitHub itself.

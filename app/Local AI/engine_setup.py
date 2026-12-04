@@ -86,7 +86,7 @@ def ensure_engine(root, backend, update=False, host=None, progress=report):
     # A separate build tree avoids mutating a running installed engine on failure.
     staging=root/f'build-{backend}-{time.time_ns()}'
     options=['-DGGML_RPC=ON','-DLLAMA_BUILD_SERVER=ON','-DLLAMA_BUILD_TOOLS=ON',
-             '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF',
+             '-DLLAMA_BUILD_TESTS=OFF','-DLLAMA_BUILD_EXAMPLES=OFF','-DLLAMA_BUILD_UI=OFF','-DLLAMA_USE_PREBUILT_UI=OFF',
              '-DLLAMA_BUILD_MTMD=OFF','-DCMAKE_BUILD_TYPE=Release',
              # Libraries found next to the binary: the folder can move.
              '-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON']
