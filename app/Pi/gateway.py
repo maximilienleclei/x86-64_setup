@@ -160,7 +160,7 @@ async def presets():
  # Not cached: the desktop's list changes when the cable to Legion is plugged or unplugged.
  code,out=await llm_run('profiles','--json')
  if code:raise web.HTTPServiceUnavailable(text='Cannot list local presets: '+out[-500:])
- return {x['name'] for x in json.loads(out)}
+ return {x['name']:x for x in json.loads(out)}
 async def current():
  code,out=await llm_run('current');return out.strip() if code==0 else ''
 class SwitchFailed(Exception):pass
@@ -199,12 +199,18 @@ async def model(req):
  if path!='/v1/chat/completions' or req.method!='POST':raise web.HTTPForbidden()
  d=await req.json()
  preset=d.get('model')
- if not isinstance(preset,str) or preset not in await presets():raise web.HTTPBadRequest(text='Choose a local preset from /model')
+ rows=await presets()
+ if not isinstance(preset,str) or preset not in rows:raise web.HTTPBadRequest(text='Choose a local preset from /model')
  for m in d.get('messages',[]):
   if isinstance(m.get('content'),list):
    if any(x.get('type')!='text' or not isinstance(x.get('text'),str) for x in m['content']):raise web.HTTPBadRequest(text='Text-only model gateway')
    m['content']='\n'.join(x['text'] for x in m['content'])
   if m.get('content') is not None and not isinstance(m['content'],str):raise web.HTTPBadRequest(text='Text-only model gateway')
+ # Pi's thinking levels in the names this model's template knows (Qwen4: medium -> high).
+ efforts=rows[preset].get('reasoning_efforts') or {}
+ if d.get('reasoning_effort') in efforts:d['reasoning_effort']=efforts[d['reasoning_effort']]
+ kwargs=d.get('chat_template_kwargs')
+ if isinstance(kwargs,dict) and kwargs.get('reasoning_effort') in efforts:kwargs['reasoning_effort']=efforts[kwargs['reasoning_effort']]
  d.setdefault('cache_prompt',True)
  if d.get('stream'):d.setdefault('stream_options',{}).setdefault('include_usage',True)
  d['model']='qwen-desktop-legion' # alias the llama.cpp server registers for every preset

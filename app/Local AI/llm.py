@@ -29,7 +29,7 @@ MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_t
 MODEL_NAMES = {
     'desktop': {'UD_Q3_K_XL':'3.8_27b-q3kxl', 'UD_IQ3_XXS':'3.8_27b-iq3xxs', 'FLASH_NEXT':'flash-q2'},
     'legion': {'UD_Q2_K_XL':'3.8_27b-q2kxl', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'FLASH_IQ1':'flash-iq1'},
-    'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'3.8_27b-q6'},
+    'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'3.8_27b-q6', 'QWEN4_Q4_K_XL':'4_35b-q4kxl'},
     'deck': {'QWEN35_9B_MTP':'3.5_9b', 'QWEN35_4B_MTP':'3.5_4b', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'UD_Q2_K_XL':'3.8_27b-q2kxl'},
     'macbook': {'QWEN35_4B':'3.5_4b'},
 }
@@ -250,6 +250,8 @@ def _resolve_profile(mode, model=None, cut=0, context=None):
         return profile
     if mode == 'legtop':
         profile.update(reserve_vram_mib=spec['reserve_vram_mib'], reserve_ram_mib=spec['reserve_ram_mib'])
+        if model in MANIFEST['models']:  # upstream llama.cpp across both GPUs (Qwen4)
+            return {**profile, **MANIFEST['models'][model]}
         if model != '27B':
             profile.update(engine='flash-next', repository='unsloth/Qwen3.8-Flash-Next-GGUF',
                 placement=(spec['small_context_placements'][model] if context<=spec.get('small_context_max',0) else spec['flash_placements'][model]), mtp_depth=3, allow_host_memory=True)
@@ -346,13 +348,33 @@ def model_metadata(spec):
 
 
 def model_url(spec):
-    return f'https://huggingface.co/{spec.get("repository", MANIFEST["repository"])}/resolve/{spec.get("revision", "main")}/{spec["file"]}'
+    folder = spec['remote_dir'] + '/' if spec.get('remote_dir') else ''
+    return f'https://huggingface.co/{spec.get("repository", MANIFEST["repository"])}/resolve/{spec.get("revision", "main")}/{folder}{spec["file"]}'
+
+
+def reasoning_effort(profile, effort):
+    """The model template's name for a reasoning effort (Qwen4 knows xhigh, high, low and off)."""
+    return profile.get('reasoning_efforts', {}).get(effort, effort)
+
+
+def model_files(spec):
+    """The model's files: its first GGUF, then the extra shards llama.cpp loads beside it
+    (Qwen4's second file holds only its n-gram embedding table)."""
+    extra = [{**spec, **shard} for shard in spec.get('shards', [])]
+    if any(set(shard) - {'file', 'bytes', 'sha256'} for shard in spec.get('shards', [])):
+        raise ValueError('A shard pins only its file, bytes and sha256.')
+    return [spec, *extra]
 
 
 def prepare_model(spec):
     if spec.get('engine') == 'flash-next':
         return flash_profiles().prepare_model(spec)
     spec = model_metadata(spec)
+    paths = [prepare_file(part) for part in model_files(spec)]
+    return paths[0]
+
+
+def prepare_file(spec):
     path = model_path(spec)
     if verified(path, spec):
         return str(path)
@@ -429,6 +451,10 @@ def server_command(profile):
         indices='|'.join(str(layer) for layer in sorted(set(layers)))
         cpu_rules.append(r'blk\.('+indices+r')\.ffn_(gate|up|down)\.weight=CPU')
     if profile.get('cpu_output'):cpu_rules.append('output.weight=CPU')
+    for name in profile.get('cpu_tensors', []):  # e.g. Qwen4's n-gram table: read from RAM, paged from disk
+        if not re.fullmatch(r'[a-z_]+', name):
+            raise ValueError('cpu_tensors names a tensor by its plain name.')
+        cpu_rules.append(f'{name}=CPU')
     if cpu_rules:command += ['--override-tensor', ','.join(cpu_rules)]
     return command
 
@@ -864,7 +890,8 @@ def agent(action, data):
             content=api('/detokenize',{'tokens':token_ids},timeout=15)['content']+'\nReply with exactly: READY'
         return api('/v1/chat/completions', {'model':'qwen-desktop-legion',
             'messages':[{'role':'user','content':content}], 'max_tokens':16,'cache_prompt':False,
-            'temperature':0, 'chat_template_kwargs':{'enable_thinking':False,'reasoning_effort':'none'}}, timeout=240 if flash else 60)
+            'temperature':0, 'chat_template_kwargs':{'enable_thinking':False,
+            'reasoning_effort':reasoning_effort(data.get('profile',{}),'none')}}, timeout=240 if flash else 60)
     if action == 'log':
         role=data.get('role','server')
         if role not in ('server','rpc'):raise ValueError('Unknown log role')
@@ -1182,7 +1209,9 @@ def profile_groups():
             rows.append({'name':name,'mode':mode,'model':MODEL_NAMES[mode][model],'context':variant['context'],
                          'mtp':variant.get('mtp_depth',MANIFEST['settings']['mtp_depth']),
                          'tps':speed if math.isfinite(speed) else None,
-                         'engine':variant.get('engine')})
+                         'engine':variant.get('engine'),
+                         # Pi's thinking levels in this model's template names (the gateway translates).
+                         'reasoning_efforts':variant.get('reasoning_efforts',{})})
         groups.append(sorted(rows,key=lambda row:-(row['tps'] if row['tps'] is not None else -math.inf)))
     return groups
 

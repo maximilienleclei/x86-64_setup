@@ -380,6 +380,21 @@ class ProfileTests(unittest.TestCase):
         unsloth=llm.server_command(llm.resolve_profile('legtop','3.8_27b-q6-128k'))
         self.assertIn('--chat-template-kwargs',unsloth)
 
+    def test_qwen4_runs_on_upstream_llama_cpp_across_both_gpus(self):
+        profile=llm.resolve_profile('legtop','4_35b-q4kxl-128k')
+        self.assertNotIn('engine',profile)
+        self.assertEqual((profile['server_host'],profile['context'],profile['mtp_depth'],profile['tensor_split']),('desktop',131072,2,'45,55'))
+        self.assertEqual([part['file'][-19:] for part in llm.model_files(profile)],['00001-of-00002.gguf','00002-of-00002.gguf'])
+        args=llm.server_command(profile)
+        self.assertEqual(args[args.index('--model')+1],str(llm.model_path(profile)))
+        self.assertIn('per_layer_token_embd=CPU',args[args.index('--override-tensor')+1])
+        self.assertEqual(args[args.index('--device')+1],'RPC0,Vulkan0')
+        self.assertEqual(args[args.index('--spec-type')+1],'draft-mtp,ngram-mod')
+        # Its template has its own effort names; the 27B's setting is not applied.
+        self.assertNotIn('--chat-template-kwargs',args)
+        with self.assertRaisesRegex(ValueError,'plain name'):
+            llm.server_command({**profile,'cpu_tensors':['blk.*=CUDA0']})
+
     def test_each_host_lists_only_its_own_presets(self):
         for mode,(host,cable) in TARGETS.items():
             with self.subTest(mode=mode), on_host(host,cable):
@@ -485,7 +500,7 @@ class ProfileTests(unittest.TestCase):
                             ('legtop','flash-iq4-64k'),('legtop','3.8_27b-q6-46k'),('desktop','27b-iq3xs-112k'),('deck','qwen-4b-64k')]:
             with self.subTest(target=target,name=name),on_host(*TARGETS[target]),self.assertRaises(llm.argparse.ArgumentTypeError):
                 llm.start_profile(name)
-        self.assertEqual(llm.resolve_profile('desktop','3.8_27b-q3kxl-64k')['mtp_depth'],4)
+        self.assertEqual(llm.resolve_profile('desktop','3.8_27b-q3kxl-64k')['mtp_depth'],2)
         self.assertEqual(llm.resolve_profile('legion','3.8_27b-iq2xs-128k')['mtp_depth'],0)
         for name in ['3.8_27b-iq3xs-112k','3.8_27b-iq4-42k','flash-q2-256k','3.8_27b-q3kxl-4096','flash-iq4-64k']:
             with self.subTest(name=name),self.assertRaises(ValueError):llm.resolve_profile('desktop',name)
@@ -494,7 +509,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_named_presets_work_in_cli_and_reject_context_override(self):
         code,out,err=run_cli('start','3.8_27b-q3kxl-64k','--dry-run')
-        p=json.loads(out)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('UD_Q3_K_XL',65536,4))
+        p=json.loads(out)['profile'];self.assertEqual((p['model'],p['context'],p['mtp_depth']),('UD_Q3_K_XL',65536,2))
         code,out,err=run_cli('start','3.8_27b-q3kxl-64k','--context','112k','--dry-run')
         self.assertEqual(code,2);self.assertIn('unrecognized arguments: --context',err)
         code,out,err=run_cli('start','3.8_27b-q3kxl-64k','--model','3.8_27b-q3kxl-64k','--dry-run')
@@ -542,8 +557,8 @@ class ProfileTests(unittest.TestCase):
                 self.assertNotIn('contexts:',line)
                 self.assertNotIn('Qwen3.8',line)
                 self.assertRegex(line,r'^  (?:~\d+|\?) +\S+-\d+(?:\.\d+)?k +[1-9]$')
-        self.assertRegex(listing,r'flash-iq4-192k +6')
-        self.assertRegex(listing,r'3.8_27b-q6-128k +4')
+        self.assertRegex(listing,r'flash-iq4-192k +5')
+        self.assertRegex(listing,r'3.8_27b-q6-128k +2')
 
     def test_flash_placement_releases_remote_ram_without_moving_attention(self):
         import re
@@ -688,6 +703,27 @@ class ModelFilesTests(unittest.TestCase):
         with patch.object(llm,'note_activity',side_effect=lambda message:(seen.append(message),done.set())):
             llm.follow_download(partial,1024,'fixture.gguf',done,interval=0.01)
         self.assertEqual(seen,['Downloading fixture.gguf: 50 % (0.0 of 0.0 GiB)'])
+
+    def test_every_shard_is_downloaded_from_its_folder_and_verified(self):
+        table = b'GGUF-ngram-table'
+        model = {**self.model, 'file':'fixture-00001-of-00002.gguf', 'remote_dir':'UD-Q4_K_XL',
+                 'shards':[{'file':'fixture-00002-of-00002.gguf','bytes':len(table),'sha256':hashlib.sha256(table).hexdigest()}]}
+        first = llm.model_path(model);second = first.with_name('fixture-00002-of-00002.gguf')
+        urls = []
+        def fetch(args, **kwargs):
+            urls.append(args[-1])
+            Path(args[args.index('--output')+1]).write_bytes(self.contents if args[-1].endswith('00001-of-00002.gguf') else table)
+        with patch.object(llm.subprocess,'run',side_effect=fetch):
+            self.assertEqual(llm.prepare_model(model),str(first))
+        self.assertEqual([url.split('/resolve/')[1] for url in urls],
+                         ['0'*40+'/UD-Q4_K_XL/fixture-00001-of-00002.gguf','0'*40+'/UD-Q4_K_XL/fixture-00002-of-00002.gguf'])
+        self.assertEqual(second.read_bytes(),table)
+        second.write_bytes(b'x'*len(table))
+        with patch.object(llm.subprocess,'run') as run, self.assertRaisesRegex(RuntimeError,'not deleted'):
+            llm.prepare_model(model)
+        run.assert_not_called()
+        with self.assertRaisesRegex(ValueError,'shard'):
+            llm.model_files({**model,'shards':[{**model['shards'][0],'revision':'1'*40}]})
 
     def test_disk_space_checked_before_network(self):
         with patch.object(llm.shutil,'disk_usage',return_value=type('Disk',(),{'free':0})()), patch.object(llm.subprocess,'run') as run:

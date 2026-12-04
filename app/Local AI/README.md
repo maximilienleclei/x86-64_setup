@@ -34,17 +34,31 @@ is optional. K is 1,024 tokens, shared by input and output.
 
 | Target | Model | Context | MTP | KV cache | Coding tok/s (empty; with 8K in context) | Same top token as Q8_0 |
 | --- | --- | --- | --- | --- | --- | --- |
-| desktop | `3.8_27b-iq3xxs` | 128K | 4 + n-gram | Q4 | –; 78.4 | 93.9 % |
-| desktop | `3.8_27b-q3kxl` | 64K | 4 + n-gram | Q4 | –; 73.1 | 96.0 % |
+| desktop | `3.8_27b-iq3xxs` | 128K | 2 + n-gram | Q4 | 77.1; 86.9 | 93.9 % |
+| desktop | `3.8_27b-q3kxl` | 64K | 2 + n-gram | Q4 | 77.3; 51.7 | 96.0 % |
 | legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 | 90.8 % |
-| legion | `3.8_27b-q2kxl` | 64K | 3 + n-gram | Q4 | –; 117.8 (max-power, Dynamic Boost; HDMI unplugged) | 93.5 % |
-| legtop | `3.8_27b-q6` | 128K | 4 + n-gram | Q4 | –; 51.0 | 99.0 % |
+| legion | `3.8_27b-q2kxl` | 64K | 2 + n-gram | Q4 | 85.5; 80.9 (max-power, Dynamic Boost; HDMI off) | 93.5 % |
+| legtop | `3.8_27b-q6` | 128K | 2 + n-gram | Q4 | 45.9; 34.0 | 99.0 % |
+| legtop | `4_35b-q4kxl` | 128K | 2 + n-gram | Q4 | 93.3; 85.2 (HDMI connected) | – |
 | legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 | 89.6 % (unsloth, against BF16) |
-| deck | `3.5_4b` | 128K | 2 | Q8 | –; 25.6 | – |
-| deck | `3.5_9b` | 128K | 2 | Q8 | –; 16.8 (8.6 with 64K) | – |
+| deck | `3.5_4b` | 128K | 6 | Q8 | 27.2; 22.7 | – |
+| deck | `3.5_9b` | 128K | 6 | Q8 | 17.2; 15.2 | – |
 | deck | `3.8_27b-q2kxl` | 64K | 2 | Q4 | –; 6.5 | 93.5 % |
 | deck | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 4.7 (edits 5.0) | 90.8 % |
 | macbook | `3.5_4b` | 64K | – | Q8 | –; 3.6 with 4K (GPU) | – |
+
+MTP depths are unsloth's: 2 for Qwen4-35B-A3B (measured by them) and for the 27B (their general
+starting point), 5 for Flash-Next and 6 for Qwen3.5 4B/9B (their commands). Every changed preset was
+re-measured on 2026-12-04 (b12973) and passed; at the 27B's previous depths the same runs were faster
+(legtop `q6` 48.8 with 8K at MTP4, desktop `iq3xxs` 107.3 and `q3kxl` 54.1 at MTP4, Legion `q2kxl`
+108.5 at MTP3, Deck 4B 25.6 and 9B 16.8 at MTP2): [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
+
+`4_35b` is Qwen4-35B-A3B (MoE, 3B active; `unsloth/Qwen4-35B-A3B-GGUF`, UD-Q4_K_XL): two files, the
+second only its 10.7 GiB n-gram embedding table, which stays in the desktop's RAM (read from disk on
+demand). It holds 128K with a Q4 cache on both GPUs with Legion's HDMI connected, and keeps 66–69 tok/s
+with 64K–120K in context. Pi's thinking levels are translated to its template's (medium → high,
+minimal → low). llama.cpp b12973 does not enforce a forced `tool_choice` for it; with `auto`, as Pi
+sends, it called the tools every time.
 
 The last column is how often a 27B file picks the same most likely next token as unsloth's
 Q8_0 (`llama-perplexity --kl-divergence`, 8 × 8,192 tokens of this repository's code and docs
@@ -104,7 +118,7 @@ A preset must leave this free after warm-up, so the desktop's apps keep running
   checked, with smaller reserves set by the user: 1 GiB on the Deck (its 27B Q2_K_XL at 64K
   leaves 1.06 GiB), 1 GiB on the
   MacBook (8 GB);
-- legtop `3.8_27b-q6` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
+- legtop `3.8_27b-q6`, `4_35b-q4kxl` and `flash-iq4`: 768 MiB VRAM on desktop, 256 MiB on Legion, 3 GiB
   RAM on both; Flash presets also budget prefill workspace at startup;
 
 Flash's routed experts and the lazily fetched token embeddings live in VRAM, RAM
@@ -120,15 +134,15 @@ is 192K (a filled 256K fell below the RAM reserve).
   decode in its short legtop Q4 test, [report](../../docs/llm-trials/STAGE_RPC_LOSSLESS_TRANSPORT.md)).
   Shared Q4_K_M MTP, Q8 main KV, one slot, two recurrent context checkpoints. The
   AMD high-performance power policy is set while it runs and restored after.
-- 27B: upstream llama.cpp b12973 (`59b716523f1ba73be12a9f0f51eb4c072b7fa523`, 2026-12-03, the
-  first builds with Qwen4); the 27B presets were measured on b12868 (`3e23348`, 8K in context),
-  10–30 % faster on the desktop than the September pin.
+- 27B and Qwen4: upstream llama.cpp b12973 (`59b716523f1ba73be12a9f0f51eb4c072b7fa523`, 2026-12-03, the
+  first builds with Qwen4); every preset on it was re-measured on 2026-12-04 (8K in context). On
+  the desktop it is faster again than b12868 (`iq3xxs` at MTP4: 107 against 78 tok/s).
 - Deck and MacBook: upstream llama.cpp v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   pinned per host in `profiles.json` (`hosts.<host>.llama_revision`); Vulkan on both.
   The Deck drafts with the MTP head of unsloth's Qwen3.5 MTP builds; on the MacBook
   drafting was slower, so it doesn't.
 - Files: Flash-Next GGUFs, download receipts and runtime under
-  `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp/qwen3.8-27b`.
+  `/home/max/app/Local AI/flash-next`; 27B files under `/home/max/app/Local AI/llama.cpp/qwen3.8-27b`, Qwen4 under `qwen4-35b-a3b` beside it.
   Every file is pinned in `profiles.json` (Hugging Face revision, size and SHA-256) to
   the one that was measured, so an upstream re-upload changes nothing until it is
   measured and pinned.

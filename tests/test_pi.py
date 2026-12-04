@@ -270,3 +270,48 @@ class BootstrapTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):pi.run_session(['bwrap'])
                 stop.assert_called_once()
                 self.assertEqual(list(other.iterdir()),[])
+
+
+class GatewayReasoningTests(unittest.TestCase):
+    def test_thinking_levels_use_the_names_of_the_preset_template(self):
+        import asyncio
+        import sys
+        import types
+        sys.modules.setdefault('bs4', types.SimpleNamespace(BeautifulSoup=None))
+        sys.path.insert(0, str(SOURCE))
+        self.addCleanup(sys.path.remove, str(SOURCE))
+        spec = importlib.util.spec_from_file_location('pi_gateway', SOURCE/'gateway.py')
+        gateway = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gateway)
+        rows = {'4_35b-q4kxl-128k': {'name': '4_35b-q4kxl-128k', 'reasoning_efforts': {'none': 'off', 'medium': 'high'}},
+                '3.8_27b-q6-128k': {'name': '3.8_27b-q6-128k', 'reasoning_efforts': {}}}
+
+        async def send(body):
+            sent = []
+
+            class Request:
+                path = '/v1/chat/completions'
+                method = 'POST'
+                async def json(self):
+                    return json.loads(json.dumps(body))
+
+            async def presets():
+                return rows
+
+            async def current():
+                return body['model']
+
+            async def forward(req, target, d, out=None):
+                sent.append(d)
+
+            with patch.object(gateway, 'authorise'), patch.object(gateway, 'presets', presets), \
+                 patch.object(gateway, 'current', current), patch.object(gateway, 'forward', forward):
+                await gateway.model(Request())
+            return sent[0]
+
+        qwen4 = asyncio.run(send({'model': '4_35b-q4kxl-128k', 'messages': [], 'reasoning_effort': 'medium',
+                                  'chat_template_kwargs': {'reasoning_effort': 'none'}}))
+        self.assertEqual((qwen4['reasoning_effort'], qwen4['chat_template_kwargs']['reasoning_effort']), ('high', 'off'))
+        self.assertEqual(qwen4['model'], 'qwen-desktop-legion')
+        dense = asyncio.run(send({'model': '3.8_27b-q6-128k', 'messages': [], 'reasoning_effort': 'medium'}))
+        self.assertEqual(dense['reasoning_effort'], 'medium')
