@@ -131,7 +131,9 @@ class HubTests(unittest.TestCase):
         self.assertIsNone(self.hub.wait("phone-10", clip.id, 0))
 
     def test_a_watcher_is_on_until_it_falls_silent(self) -> None:
-        start = self.hub.started
+        # A whole number: (start + WATCHER_S) - start must come back exactly
+        # WATCHER_S, which it does not for every value time.monotonic() gives.
+        start = self.hub.started = 1000.0
         # Not heard from yet: on while it may still say so.
         self.assertTrue(self.hub.watcher_on("phone-0", start + hub_module.WATCHER_EVERY_S))
         self.assertFalse(self.hub.watcher_on("phone-0", start + hub_module.WATCHER_S))
