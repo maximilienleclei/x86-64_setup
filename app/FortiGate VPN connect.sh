@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-# Runs as root (pkexec, from app/FortiGate VPN.sh): connects to the FortiGate
+# Runs as root (sudo, from app/FortiGate VPN.sh): connects to the FortiGate
 # gateway $1 with the session cookie read from standard input, until Ctrl+C
 # or the terminal closes.
 #

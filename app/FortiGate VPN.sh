@@ -10,7 +10,8 @@ set -euo pipefail
 #      below, shows the gateway's login page and prints the session cookie
 #      the gateway sets once you are signed in;
 #   2. x86-64-setup-fortivpn-connect (app/FortiGate VPN connect.sh), started
-#      as root through pkexec (your password), connects with that cookie.
+#      as root through sudo (no password: the wheel group's NOPASSWD, set in
+#      step/g_setup_user.py), connects with that cookie.
 #
 # The gateway's address is asked once and kept in the app's home.
 
@@ -99,10 +100,10 @@ if ! cookie=$(bwrap \
     exit 1
 fi
 
-echo "Signed in. Connecting (your password, for the network settings)..."
+echo "Signed in. Connecting..."
 echo "Ctrl+C or closing this window disconnects."
 status=0
-printf '%s\n' "$cookie" | pkexec /usr/local/bin/x86-64-setup-fortivpn-connect "$gateway" || status=$?
+printf '%s\n' "$cookie" | sudo -n /usr/local/bin/x86-64-setup-fortivpn-connect "$gateway" || status=$?
 unset cookie
 echo
 echo "Disconnected (status $status)."

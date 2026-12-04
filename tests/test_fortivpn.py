@@ -48,7 +48,7 @@ class FortiGateVpnTests(unittest.TestCase):
         self.assertNotIn("/bus", launcher)
         # The cookie goes to the root helper through a pipe, never as an argument.
         self.assertIn(
-            'printf \'%s\\n\' "$cookie" | pkexec /usr/local/bin/x86-64-setup-fortivpn-connect "$gateway"',
+            'printf \'%s\\n\' "$cookie" | sudo -n /usr/local/bin/x86-64-setup-fortivpn-connect "$gateway"',
             launcher,
         )
 
