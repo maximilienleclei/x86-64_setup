@@ -450,3 +450,24 @@ class ProtonDriveReadyControlTests(unittest.TestCase):
                 self.assertEqual(ready.control("GET", "/drive/settings"), {"ok": True})
             server.close()
             self.assertEqual(len(attempts), 2)
+
+
+class ProtonDriveReadyCommandTests(unittest.TestCase):
+    def test_a_change_is_waited_for_as_long_as_it_takes(self) -> None:
+        # The client answers a keep once all of it is downloaded: a folder of
+        # 10 minutes outlasted Choose files' 5, which then sent nothing more.
+        # Applying the selection waits for each change too; a read keeps its limit.
+        ready = _load_ready_script()
+        limits = {}
+
+        def run(args, **kwargs):
+            limits[args[1]] = kwargs.get("timeout")
+            return ready.subprocess.CompletedProcess(args, 0, "", "")
+
+        with patch.object(ready.subprocess, "run", run):
+            for action in ("hide", "unhide", "pin", "keep", "unpin"):
+                ready.protondrive(action, "/my-files/a")
+            ready.protondrive("ls", "/my-files/a", "--json")
+        self.assertEqual({a: limits[a] for a in ("hide", "unhide", "pin", "keep", "unpin")},
+                         dict.fromkeys(("hide", "unhide", "pin", "keep", "unpin")))
+        self.assertIsNotNone(limits["ls"])

@@ -244,10 +244,11 @@ class FakeDaemon:
     """GET /remote/children, GET /availability/hidden and POST /availability on a temporary Unix socket, as the daemon's
     controlServer answers them, from a dict of listings; records every POST."""
 
-    def __init__(self, listings, hidden=(), fail_post=None):
+    def __init__(self, listings, hidden=(), fail_post=None, delay=0.0):
         self.listings = listings
         self.hidden = list(hidden)
         self.fail_post = fail_post  # (action, path) answered with an error
+        self.delay = delay  # seconds before each answer (a change downloading, say)
         self.posts = []
         self.dir = tempfile.mkdtemp(prefix="pd-chooser-test-")
         os.chmod(self.dir, 0o700)
@@ -261,6 +262,7 @@ class FakeDaemon:
                 pass
 
             def reply(self, status, body):
+                time.sleep(daemon.delay)
                 data = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -326,6 +328,16 @@ class ClientTest(unittest.TestCase):
     def test_posts_an_availability_change(self):
         self.assertEqual(self.client.availability("Music", "hide")["state"], "x")
         self.assertEqual(self.daemon.posts, [("hide", "Music")])
+
+    def test_a_change_is_waited_for_as_long_as_the_daemon_works_on_it(self):
+        # A keep answers once all of it is downloaded, which takes any time: a change that outlasts the read limit
+        # is still the daemon's to finish, never a failure that stops the rest of Apply
+        self.daemon.delay = 0.5
+        for limit in ("READ_TIMEOUT", "CHANGE_TIMEOUT"):  # every limit the client has had, made short
+            setattr(self.client, limit, 0.1)
+        self.assertEqual(self.client.availability("Music", "keep")["state"], "x")
+        with self.assertRaises(cf.ControlError, msg="a read still has its limit"):
+            self.client.hidden()
 
     def test_an_error_reply_is_the_daemons_message(self):
         with self.assertRaises(cf.ControlError) as err:

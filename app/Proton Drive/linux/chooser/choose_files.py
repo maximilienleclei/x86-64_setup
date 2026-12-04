@@ -442,12 +442,15 @@ class ControlClient:
 
     CONNECT_TIMEOUT = 2.0
     READ_TIMEOUT = 60.0  # a listing reads from Proton Drive
-    CHANGE_TIMEOUT = 300.0  # a hide waits for its turn and removes files
+    # A change has no limit: the daemon answers a keep once all of it is downloaded and a hide once its files are gone,
+    # which takes as long as that takes (Proton Drive slows a large download down). Given up on, it went on in the
+    # daemon all the same, while Apply stopped there: nothing after it was sent, and the selection wasn't recorded.
 
     def __init__(self, socket_path=None):
         self.socket_path = socket_path or control_socket_path()
 
     def request(self, method, path, body=None, timeout=READ_TIMEOUT) -> dict:
+        """timeout: how long to wait for the answer, in seconds; None waits as long as the daemon takes."""
         unreachable = "Can't reach the Proton Drive background service"
         problem = socket_dir_problem(self.socket_path)
         if problem:
@@ -478,16 +481,17 @@ class ControlClient:
         return parse_response(b"".join(chunks))
 
     def children(self, rel_path):
-        return parse_children(self.request("GET", "/remote/children?path=" + quote(rel_path, safe="")))
+        return parse_children(
+            self.request("GET", "/remote/children?path=" + quote(rel_path, safe=""), timeout=self.READ_TIMEOUT))
 
     def hidden(self):
-        items = self.request("GET", "/availability/hidden").get("items")
+        items = self.request("GET", "/availability/hidden", timeout=self.READ_TIMEOUT).get("items")
         if not isinstance(items, list):
             raise ControlError("Unreadable reply from the Proton Drive background service")
         return [i["path"] for i in items if isinstance(i, dict) and isinstance(i.get("path"), str)]
 
     def availability(self, rel_path, action):
-        return self.request("POST", "/availability", {"path": rel_path, "action": action}, timeout=self.CHANGE_TIMEOUT)
+        return self.request("POST", "/availability", {"path": rel_path, "action": action}, timeout=None)
 
 
 # ---- The window ----

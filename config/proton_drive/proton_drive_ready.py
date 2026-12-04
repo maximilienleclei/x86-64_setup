@@ -134,8 +134,14 @@ LOCAL_ONLY = "exists only on this computer"
 NOT_SYNCED = "Not in Proton Drive"
 
 
+# What changes what is here: the client answers once it is done (a keep once all of it is downloaded), which takes as
+# long as that takes. Given up on, it went on all the same, and nothing after it was applied.
+CHANGES = ("hide", "unhide", "pin", "keep", "unpin")
+
+
 def protondrive(*args: str) -> str:
-    result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=300)
+    timeout = None if args[0] in CHANGES else 300
+    result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=timeout)
     if result.returncode != 0:
         raise RuntimeError(f"proton_drive {' '.join(args)}: {(result.stderr or result.stdout).strip()}")
     return result.stdout
