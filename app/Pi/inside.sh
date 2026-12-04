@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ "${PI_FREE:-0}" != 1 ]]; then
- socat TCP4-LISTEN:18080,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:"$PI_RUNTIME_DIR/run/gateway.sock" &
+ # Its messages (a client that hung up mid-request: "Connection reset by peer") go to a log, not over Pi's screen.
+ mkdir -p "$PI_RUNTIME_DIR/home"
+ socat TCP4-LISTEN:18080,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:"$PI_RUNTIME_DIR/run/gateway.sock" \
+  2>>"$PI_RUNTIME_DIR/home/gateway-bridge.log" &
  bridge_pid=$!
  trap 'kill "$bridge_pid" 2>/dev/null || true' EXIT
  export PATH="$PI_RUNTIME_DIR/node/bin:/usr/bin"

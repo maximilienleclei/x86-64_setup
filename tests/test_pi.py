@@ -322,3 +322,11 @@ class GatewayReasoningTests(unittest.TestCase):
         asyncio.run(send({'model': '4_35b-q4kxl-320k', 'messages': []}))
         self.assertEqual(targets, ['http://127.0.0.1:8080/v1/chat/completions', 'http://127.0.0.1:8080/v1/chat/completions',
                                    'http://127.0.0.1:8081/v1/chat/completions'])
+
+
+class BridgeTests(unittest.TestCase):
+    def test_the_bridge_never_writes_over_pis_screen(self):
+        # socat reports every client that hangs up mid-request; Pi's terminal is not the place for it.
+        script = (Path(__file__).resolve().parents[1] / 'app/Pi/inside.sh').read_text()
+        bridge = script[script.index('socat TCP4-LISTEN:18080'):script.index('bridge_pid=$!')]
+        self.assertIn('2>>"$PI_RUNTIME_DIR/home/gateway-bridge.log"', bridge)
