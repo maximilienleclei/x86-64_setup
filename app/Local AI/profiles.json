@@ -381,42 +381,41 @@
               "cache_v": "q4_0",
               "draft_cache": "q4_0",
               "ngram": "ngram-mod",
-              "cpu_moe_layers": 30
+              "cpu_moe_layers": 41,
+              "moe_cache_mib": 6000
             },
             "validation": {
-              "report": "q-legion-qwen4-q4kxl-128k",
-              "report_path": "/home/max/app/Local AI/qualify/q-legion-qwen4-q4kxl-128k.json",
+              "report": "q-legion-qwen4-cache6000",
+              "report_path": "/home/max/app/Local AI/qualify/q-legion-qwen4-cache6000.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
               "coding_tps": [
-                54.53501313819599,
-                61.63180191515206,
-                70.72159705355378,
-                108.21299224708953
+                71.91346529941436,
+                68.78793794212518,
+                60.83917502078671,
+                59.066606521091686
               ],
-              "mean_task_seconds": 13.397601422497246,
+              "mean_task_seconds": 13.911849747502856,
               "all_output_and_cache_checks_passed": true,
               "correction_count": 0,
               "min_sampled_free_vram_mib": {
-                "legion": 564.0
+                "legion": 716.0
               },
               "min_sampled_available_ram_mib": {
-                "legion": 26590.72265625
+                "legion": 26560.90234375
               },
               "long_context_tps": {
-                "65536": 57.755879491778124,
-                "120000": 51.549801397180126
+                "65536": 67.57396928158789,
+                "120000": 48.86062745494604
               },
               "long_context_failed_checks": {
-                "65536": [
-                  "tool"
-                ],
+                "65536": [],
                 "120000": []
               },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
               "llama_revision": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
               "measured_at": "2026-12-04",
-              "conditions": "HDMI connected. The experts of the first 30 of 41 layers and the n-gram table run from RAM (16 threads). Passed every check with 0, 8K and 120K in context; at 64K the forced tool call answered in text (llama.cpp b12973 does not enforce tool_choice for Qwen4, as on legtop). Prompt reading: 512 tok/s at 8K, 550 at 64K and 120K."
+              "conditions": "HDMI connected. Every expert in RAM (cpu_moe_layers 41) with a 6000 MiB GPU cache of the most used ones (--moe-cache-mib); 7000 MiB did not start. Passed every check with 0, 8K, 64K and 120K in context. Without the cache (30 layers in RAM): 64.9 / 58.1 tok/s empty / 8K. Prompt reading: 511 tok/s at 64K and 120K."
             }
           }
         }

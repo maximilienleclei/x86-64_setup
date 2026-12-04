@@ -181,7 +181,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
                'rpc_threads', 'draft_cache', 'ngram', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
                'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host', 'allow_gpu_paging',
-               'cache_k', 'cache_v', 'cpu_moe_layers'}
+               'cache_k', 'cache_v', 'cpu_moe_layers', 'moe_cache_mib'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
@@ -461,6 +461,11 @@ def server_command(profile):
         if type(layers) is not int or not 0<=layers<=profile.get('layers',0):
             raise ValueError('cpu_moe_layers counts layers of the model, from 0 to its layer count.')
         command += ['--n-cpu-moe', str(layers)]
+    if 'moe_cache_mib' in profile:  # a GPU cache of the most used experts among those in RAM
+        size=profile['moe_cache_mib']
+        if type(size) is not int or size<=0 or not profile.get('cpu_moe_layers'):
+            raise ValueError('moe_cache_mib is a positive MiB size for a model with experts in RAM.')
+        command += ['--moe-cache-mib', str(size)]
     return command
 
 

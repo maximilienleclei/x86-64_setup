@@ -396,7 +396,7 @@ class ProfileTests(unittest.TestCase):
             llm.server_command({**profile,'cpu_tensors':['blk.*=CUDA0']})
 
     def test_qwen4_on_one_gpu_keeps_the_first_layers_experts_in_ram(self):
-        for mode,device,layers in (('desktop','Vulkan0',23),('legion','CUDA0',30)):
+        for mode,device,layers in (('desktop','Vulkan0',23),('legion','CUDA0',41)):
             with self.subTest(mode=mode):
                 profile=llm.resolve_profile(mode,'4_35b-q4kxl-128k')
                 self.assertEqual((profile['server_host'],profile['context'],profile['mtp_depth']),(mode,131072,2))
@@ -406,6 +406,15 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(args[args.index('--n-cpu-moe')+1],str(layers))
                 self.assertIn('per_layer_token_embd=CPU',args[args.index('--override-tensor')+1])
         self.assertNotIn('--n-cpu-moe',llm.server_command(llm.resolve_profile('legtop','4_35b-q4kxl-128k')))
+        # Legion keeps every expert in RAM and its most used ones in a GPU cache; the desktop has none.
+        legion=llm.server_command(llm.resolve_profile('legion','4_35b-q4kxl-128k'))
+        self.assertEqual(legion[legion.index('--moe-cache-mib')+1],'6000')
+        self.assertNotIn('--moe-cache-mib',llm.server_command(llm.resolve_profile('desktop','4_35b-q4kxl-128k')))
+        for wrong in (0,-5,'6000',True):
+            with self.subTest(cache=wrong), self.assertRaisesRegex(ValueError,'moe_cache_mib'):
+                llm.server_command({**profile,'moe_cache_mib':wrong})
+        with self.assertRaisesRegex(ValueError,'moe_cache_mib'):
+            llm.server_command({**profile,'cpu_moe_layers':0,'moe_cache_mib':6000})
         for wrong in (-1,42,'23',True):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError,'cpu_moe_layers'):
                 llm.server_command({**profile,'cpu_moe_layers':wrong})

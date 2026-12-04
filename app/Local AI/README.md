@@ -39,7 +39,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | desktop | `4_35b-q4kxl` | 128K | 2 + n-gram | Q4 | 52.8; 38.7 (half its experts in RAM) | – |
 | legion | `3.8_27b-iq2xs` | 128K | n-gram | Q4 | –; 30.7 | 90.8 % |
 | legion | `3.8_27b-q2kxl` | 64K | 2 + n-gram | Q4 | 85.5; 80.9 (max-power, Dynamic Boost; HDMI off) | 93.5 % |
-| legion | `4_35b-q4kxl` | 128K | 2 + n-gram | Q4 | 64.9; 58.1 (3/4 of its experts in RAM; HDMI connected) | – |
+| legion | `4_35b-q4kxl` | 128K | 2 + n-gram | Q4 | 74.8; 70.4 (experts in RAM, 6 GiB GPU cache; HDMI connected) | – |
 | legtop | `3.8_27b-q6` | 128K | 2 + n-gram | Q4 | 45.9; 34.0 | 99.0 % |
 | legtop | `4_35b-q4kxl` | 128K | 2 + n-gram | Q4 | 93.3; 85.2 (HDMI connected) | – |
 | legtop | `flash-iq4` | 192K | 5 | Q8 | 24.9; 25.0 | 89.6 % (unsloth, against BF16) |
@@ -63,10 +63,14 @@ minimal → low). llama.cpp b12973 does not enforce a forced `tool_choice` for i
 sends, it called the tools every time.
 
 The same file also runs on one machine, as `4_35b-q4kxl-128k` on the desktop or on Legion: the
-experts of its first layers stay in RAM (`cpu_moe_layers`, llama.cpp's `--n-cpu-moe`: 23 of 41 layers on
-the desktop, 30 on Legion), as many as the GPU's VRAM reserve allows. With 64K and 120K in context the
-desktop keeps 46–49 tok/s and Legion 52–58, but reading a long prompt is slower than on legtop: 248
-tok/s on the desktop and 550 on Legion at 120K (about 8 and 4 minutes for a full context).
+experts of its first layers stay in RAM (`cpu_moe_layers`, llama.cpp's `--n-cpu-moe`), as many as the
+GPU's VRAM reserve allows: 23 of 41 layers on the desktop. Legion keeps all of them in RAM and gives its
+GPU to a 6 GiB cache of the most used ones (`moe_cache_mib`, `--moe-cache-mib`): 70.4 tok/s with 8K
+instead of 58.1 with 30 layers in RAM. On the desktop's Vulkan GPU the same cache was slower (24 tok/s).
+With 64K and 120K in context the desktop keeps 46–49 tok/s and Legion 49–68, but reading a long prompt
+is slower than on legtop: 248 tok/s on the desktop and 512 on Legion at 120K (about 8 and 4 minutes for
+a full context). A smaller file does not help the desktop much: UD-Q3_K_XL (16 layers in RAM) gave
+49.5; 50.8 tok/s, still far from the 27B IQ3_XXS.
 
 The last column is how often a 27B file picks the same most likely next token as unsloth's
 Q8_0 (`llama-perplexity --kl-divergence`, 8 × 8,192 tokens of this repository's code and docs
