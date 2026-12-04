@@ -139,12 +139,25 @@ NOT_SYNCED = "Not in Proton Drive"
 CHANGES = ("hide", "unhide", "pin", "keep", "unpin")
 
 
+# How the client refuses a change while it can't yet check the account (no network yet, at boot)
+OFFLINE = "try again once online"
+
+
 def protondrive(*args: str) -> str:
+    """A change waits for the network instead of failing: at boot the client can be up before it."""
     timeout = None if args[0] in CHANGES else 300
-    result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=timeout)
-    if result.returncode != 0:
-        raise RuntimeError(f"proton_drive {' '.join(args)}: {(result.stderr or result.stdout).strip()}")
-    return result.stdout
+    said = False
+    while True:
+        result = subprocess.run(["proton_drive", *args], capture_output=True, text=True, timeout=timeout)
+        if result.returncode == 0:
+            return result.stdout
+        error = (result.stderr or result.stdout).strip()
+        if args[0] not in CHANGES or OFFLINE not in error:
+            raise RuntimeError(f"proton_drive {' '.join(args)}: {error}")
+        if not said:
+            log(f"Waiting for Proton Drive to be online: {error}")
+            said = True
+        time.sleep(POLL_S)
 
 
 def status() -> dict | None:

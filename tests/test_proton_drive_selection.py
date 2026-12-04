@@ -220,3 +220,29 @@ class GitCheckoutsAfterApplyTests(unittest.TestCase):
         self.assertEqual(self.run_apply([]), [])
 
 
+class OfflineAtBootTest(unittest.TestCase):
+    """At boot the client can answer before the network is up: a change waits for it, a read doesn't."""
+
+    def answers(self, *results):
+        import subprocess
+        from unittest import mock
+        replies = [subprocess.CompletedProcess([], code, out, err) for code, out, err in results]
+        return mock.patch.object(ready.subprocess, "run", side_effect=replies), \
+            mock.patch.object(ready.time, "sleep"), mock.patch.object(ready, "log")
+
+    def test_a_change_waits_until_online(self):
+        offline = (1, "", f"Can't check which Proton account ...: {ready.OFFLINE}")
+        run, sleep, log = self.answers(offline, offline, (0, "done", ""))
+        with run as called, sleep, log:
+            self.assertEqual(ready.protondrive("unpin", "/my-files/"), "done")
+        self.assertEqual(called.call_count, 3)
+
+    def test_another_refusal_still_fails(self):
+        run, sleep, log = self.answers((1, "", "Not in Proton Drive"))
+        with run, sleep, log, self.assertRaises(RuntimeError):
+            ready.protondrive("unpin", "/my-files/x")
+
+    def test_a_read_does_not_wait(self):
+        run, sleep, log = self.answers((1, "", ready.OFFLINE))
+        with run, sleep, log, self.assertRaises(RuntimeError):
+            ready.protondrive("status", "--json")
