@@ -40,7 +40,7 @@ is optional. K is 1,024 tokens, shared by input and output.
 | legion | `3.8_27b-q2kxl` | 64K | 2 + n-gram | Q4 | 85.5; 80.9 (max-power, Dynamic Boost; HDMI off) | 93.5 % |
 | legtop | `3.8_27b-q6` | 128K | 2 + n-gram | Q4 | 45.9; 34.0 | 99.0 % |
 | legtop | `4_35b-q4kxl` | 128K | 2 + n-gram | Q4 | 93.3; 85.2 (HDMI connected) | – |
-| legtop | `flash-iq4` | 192K | 6 | Q8 | 25.3; 24.4 | 89.6 % (unsloth, against BF16) |
+| legtop | `flash-iq4` | 192K | 5 | Q8 | 24.9; 25.0 | 89.6 % (unsloth, against BF16) |
 | deck | `3.5_4b` | 128K | 6 | Q8 | 27.2; 22.7 | – |
 | deck | `3.5_9b` | 128K | 6 | Q8 | 17.2; 15.2 | – |
 | deck | `3.8_27b-q2kxl` | 64K | 2 | Q4 | –; 6.5 | 93.5 % |
@@ -51,7 +51,7 @@ MTP depths are unsloth's: 2 for Qwen4-35B-A3B (measured by them) and for the 27B
 starting point), 5 for Flash-Next and 6 for Qwen3.5 4B/9B (their commands). Every changed preset was
 re-measured on 2026-12-04 (b12973) and passed; at the 27B's previous depths the same runs were faster
 (legtop `q6` 48.8 with 8K at MTP4, desktop `iq3xxs` 107.3 and `q3kxl` 54.1 at MTP4, Legion `q2kxl`
-108.5 at MTP3, Deck 4B 25.6 and 9B 16.8 at MTP2): [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
+108.5 at MTP3, Deck 4B 25.6 and 9B 16.8 at MTP2); Flash is the same at MTP6 (25.1): [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
 
 `4_35b` is Qwen4-35B-A3B (MoE, 3B active; `unsloth/Qwen4-35B-A3B-GGUF`, UD-Q4_K_XL): two files, the
 second only its 10.7 GiB n-gram embedding table, which stays in the desktop's RAM (read from disk on

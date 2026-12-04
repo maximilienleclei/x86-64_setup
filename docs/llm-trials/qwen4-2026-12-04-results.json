@@ -1,0 +1,758 @@
+{
+ "q-deck-3.5_4b-128k-mtp6": {
+  "mode": "deck",
+  "preset": "3.5_4b-128k",
+  "mtp_depth": 6,
+  "startup_s": 18.4,
+  "runs": {
+   "0": {
+    "score_s": 33.686510920997534,
+    "speed": 27.177551315312872,
+    "coding_tps": [
+     25.48961616761372,
+     28.865486463012026,
+     30.037167619967054,
+     25.53803091641534,
+     28.80702891505527,
+     30.006510401301675
+    ],
+    "corrections": 2,
+    "failed": [],
+    "min": {
+     "deck_ram_mib": 7141.1640625
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 34.735345989500274,
+    "speed": 22.719791987289206,
+    "coding_tps": [
+     20.834553117845253,
+     24.60503085673316,
+     24.728554933501265,
+     29.40940368457286,
+     29.70550557687008
+    ],
+    "corrections": 1,
+    "failed": [],
+    "min": {
+     "deck_ram_mib": 7106.47265625
+    },
+    "error": null
+   }
+  }
+ },
+ "q-deck-3.5_9b-128k-mtp6": {
+  "mode": "deck",
+  "preset": "3.5_9b-128k",
+  "mtp_depth": 6,
+  "startup_s": 19.0,
+  "runs": {
+   "0": {
+    "score_s": 41.39450936400135,
+    "speed": 17.174616896537465,
+    "coding_tps": [
+     14.909411052885691,
+     19.439822740189236,
+     14.805641306353182,
+     19.360069906032244
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "deck_ram_mib": 4789.3984375
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 46.71845801549898,
+    "speed": 15.230743823648291,
+    "coding_tps": [
+     14.76250470352796,
+     15.698982943768623,
+     19.7429667482325,
+     19.310090368031172
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "deck_ram_mib": 4680.78515625
+    },
+    "error": null
+   }
+  }
+ },
+ "q-desktop-3.8_27b-iq3xxs-128k-mtp2": {
+  "mode": "desktop",
+  "preset": "3.8_27b-iq3xxs-128k",
+  "mtp_depth": 2,
+  "startup_s": 10.2,
+  "runs": {
+   "0": {
+    "score_s": 10.739805124498162,
+    "speed": 77.12770839174763,
+    "coding_tps": [
+     73.11858015836434,
+     81.13683662513091,
+     120.09828153293181,
+     118.25144443459772
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_free_vram_mib": 2570.83203125,
+     "desktop_ram_mib": 25614.70703125
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 10.88106028600032,
+    "speed": 86.88691681540924,
+    "coding_tps": [
+     111.96594255837847,
+     61.80789107244001,
+     111.64445497150906,
+     106.52574761762423
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_free_vram_mib": 2563.328125,
+     "desktop_ram_mib": 25456.0625
+    },
+    "error": null
+   }
+  }
+ },
+ "q-desktop-3.8_27b-iq3xxs-128k-mtp4": {
+  "mode": "desktop",
+  "preset": "3.8_27b-iq3xxs-128k",
+  "mtp_depth": 4,
+  "startup_s": 7.0,
+  "runs": {
+   "0": {
+    "score_s": 9.08892330100116,
+    "speed": 87.88552585356416,
+    "coding_tps": [
+     84.74762765169942,
+     91.02342405542889,
+     123.31161867959825,
+     191.0226355266258
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25553.25390625,
+     "desktop_free_vram_mib": 2564.15234375
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 8.575629866498275,
+    "speed": 107.26993939772314,
+    "coding_tps": [
+     112.88145825381739,
+     101.6584205416289,
+     111.68744299929531,
+     130.73002096765944
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25487.44921875,
+     "desktop_free_vram_mib": 2552.5546875
+    },
+    "error": null
+   }
+  }
+ },
+ "q-desktop-3.8_27b-q3kxl-64k-mtp2": {
+  "mode": "desktop",
+  "preset": "3.8_27b-q3kxl-64k",
+  "mtp_depth": 2,
+  "startup_s": 8.7,
+  "runs": {
+   "0": {
+    "score_s": 12.163670768002703,
+    "speed": 77.30500240992433,
+    "coding_tps": [
+     73.44613740270923,
+     81.16386741713944,
+     62.608642047450296,
+     81.21154394536705
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25609.03125,
+     "desktop_free_vram_mib": 1888.3515625
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 10.845781304999946,
+    "speed": 51.7218245124545,
+    "coding_tps": [
+     50.28024208218915,
+     53.16340694271985,
+     121.81217168404191,
+     126.29432141342103
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25604.99609375,
+     "desktop_free_vram_mib": 1880.74609375
+    },
+    "error": null
+   }
+  }
+ },
+ "q-desktop-3.8_27b-q3kxl-64k-mtp4": {
+  "mode": "desktop",
+  "preset": "3.8_27b-q3kxl-64k",
+  "mtp_depth": 4,
+  "startup_s": 5.8,
+  "runs": {
+   "0": {
+    "score_s": 10.909346001498307,
+    "speed": 86.61925383757693,
+    "coding_tps": [
+     79.90002344028312,
+     93.33848423487073,
+     67.32779104768258,
+     88.99297801108345
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25652.74609375,
+     "desktop_free_vram_mib": 1896.48828125
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 10.485519776500041,
+    "speed": 54.127314386331875,
+    "coding_tps": [
+     49.486675635742415,
+     58.767953136921335,
+     118.29328505595788,
+     122.79041833540568
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25590.21484375,
+     "desktop_free_vram_mib": 1873.96484375
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legion-q2kxl-64k-mtp2": {
+  "mode": "legion",
+  "preset": "3.8_27b-q2kxl-64k",
+  "mtp_depth": 2,
+  "startup_s": 7.2,
+  "runs": {
+   "0": {
+    "score_s": 8.400391334500455,
+    "speed": 85.47591739908069,
+    "coding_tps": [
+     72.2433004632555,
+     98.70853433490588,
+     85.84805896981214,
+     106.71529204793684
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 27295.7734375,
+     "legion_free_vram_mib": 396.0
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 5.244977536499391,
+    "speed": 80.8986903896752,
+    "coding_tps": [
+     73.13369878163977,
+     88.66368199771063,
+     281.1449674143914,
+     391.2358643429217
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 27210.46484375,
+     "legion_free_vram_mib": 388.0
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legion-q2kxl-64k-mtp3": {
+  "mode": "legion",
+  "preset": "3.8_27b-q2kxl-64k",
+  "mtp_depth": 3,
+  "startup_s": 6.7,
+  "runs": {
+   "0": {
+    "score_s": 7.38288321499931,
+    "speed": 97.22549725665108,
+    "coding_tps": [
+     82.1014919074729,
+     112.34950260582926,
+     95.23361844406581,
+     122.53846012591444
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 392.0,
+     "legion_ram_mib": 27221.45703125
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 5.092966502999843,
+    "speed": 108.54345962496637,
+    "coding_tps": [
+     95.9440068655623,
+     121.14291238437046,
+     310.89560263076083,
+     426.3898074759638
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 384.0,
+     "legion_ram_mib": 27203.26953125
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legtop-27b-q6-128k-mtp2": {
+  "mode": "legtop",
+  "preset": "3.8_27b-q6-128k",
+  "mtp_depth": 2,
+  "startup_s": 26.4,
+  "runs": {
+   "0": {
+    "score_s": 21.47142603499924,
+    "speed": 45.87321351858224,
+    "coding_tps": [
+     45.43569568827799,
+     46.31073134888649,
+     48.584732036719494,
+     62.55554470311636
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 1222.0,
+     "desktop_ram_mib": 25918.9375,
+     "desktop_free_vram_mib": 2102.26953125,
+     "legion_ram_mib": 27586.875
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 20.729515423498924,
+    "speed": 34.01182816777685,
+    "coding_tps": [
+     28.863346887281534,
+     39.16030944827216,
+     56.71826232988482,
+     81.2725913037923
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 1126.0,
+     "desktop_ram_mib": 25752.828125,
+     "desktop_free_vram_mib": 1904.2109375,
+     "legion_ram_mib": 26883.67578125
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legtop-27b-q6-128k-mtp4": {
+  "mode": "legtop",
+  "preset": "3.8_27b-q6-128k",
+  "mtp_depth": 4,
+  "startup_s": 24.2,
+  "runs": {
+   "0": {
+    "score_s": 20.353023994000978,
+    "speed": 52.53479901690106,
+    "coding_tps": [
+     50.842339590311866,
+     54.227258443490264,
+     49.72962220622226,
+     65.4267407118935
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 27534.31640625,
+     "desktop_free_vram_mib": 2071.98828125,
+     "desktop_ram_mib": 25738.25390625,
+     "legion_free_vram_mib": 1218.0
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 19.13382228899991,
+    "speed": 48.80620857354149,
+    "coding_tps": [
+     35.655792766168524,
+     61.956624380914455,
+     55.928912806824925,
+     80.42117772470185
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 26905.0,
+     "desktop_free_vram_mib": 1885.6015625,
+     "desktop_ram_mib": 25506.7421875,
+     "legion_free_vram_mib": 1120.0
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legtop-qwen4-q4kxl-128k": {
+  "mode": "legtop",
+  "preset": "4_35b-q4kxl-128k",
+  "mtp_depth": 2,
+  "startup_s": 24.0,
+  "runs": {
+   "0": {
+    "score_s": 11.095884888998626,
+    "speed": 93.32008228852706,
+    "coding_tps": [
+     105.57000260693272,
+     81.07016197012139,
+     51.9672957167361,
+     76.59798871358097
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 27014.52734375,
+     "desktop_ram_mib": 25953.76171875,
+     "legion_free_vram_mib": 496.0,
+     "desktop_free_vram_mib": 928.890625
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": null,
+    "speed": 85.18532889131106,
+    "coding_tps": [
+     87.61377363086392,
+     82.75688415175821,
+     86.05032662506957,
+     119.6178112881956
+    ],
+    "corrections": 0,
+    "failed": [
+     "tool",
+     "tool"
+    ],
+    "min": {
+     "legion_ram_mib": 26723.03515625,
+     "desktop_ram_mib": 25884.89453125,
+     "legion_free_vram_mib": 486.0,
+     "desktop_free_vram_mib": 896.8984375
+    },
+    "error": null
+   }
+  }
+ },
+ "manual-final-qwen4-q4-128k-0": {
+  "occupied": 0,
+  "score_s": 10.440115467998112,
+  "coding_tps": [
+   105.80103422335108,
+   81.85249302115008,
+   64.53237777612463,
+   89.81912673354033
+  ],
+  "min": {
+   "desktop_free_mib": 929,
+   "legion_free_mib": 496,
+   "desktop_ram_mib": 26042,
+   "legion_ram_mib": 27061
+  },
+  "failed": []
+ },
+ "manual-final-qwen4-q4-128k-8192": {
+  "occupied": 8192,
+  "score_s": 17.017388331498296,
+  "coding_tps": [
+   87.86582327939556,
+   73.94655595093151,
+   41.36819597865604,
+   56.90711519239676
+  ],
+  "min": {
+   "desktop_free_mib": 895,
+   "legion_free_mib": 484,
+   "desktop_ram_mib": 25927,
+   "legion_ram_mib": 26581
+  },
+  "failed": []
+ },
+ "manual-final-qwen4-q4-128k-65536": {
+  "occupied": 65536,
+  "score_s": null,
+  "coding_tps": [
+   68.68453346412225,
+   69.5548914806558,
+   68.97845664841957,
+   60.163624793797084
+  ],
+  "min": {
+   "desktop_free_mib": 838,
+   "legion_free_mib": 484,
+   "desktop_ram_mib": 25870,
+   "legion_ram_mib": 25576
+  },
+  "failed": [
+   "shell",
+   "tool",
+   "tool"
+  ]
+ },
+ "manual-final-qwen4-q4-128k-120000": {
+  "occupied": 120000,
+  "score_s": null,
+  "coding_tps": [
+   66.37054700352554,
+   91.7041496764563,
+   66.4442854508645,
+   76.93107002837635,
+   111.37356456301501
+  ],
+  "min": {
+   "desktop_free_mib": 784,
+   "legion_free_mib": 484,
+   "desktop_ram_mib": 25697,
+   "legion_ram_mib": 24244
+  },
+  "failed": [
+   "code",
+   "tool"
+  ]
+ },
+ "manual-q4kxl-128k-0": {
+  "occupied": 0,
+  "score_s": 11.243440789000033,
+  "coding_tps": [
+   101.84988110985032,
+   82.40131304323879,
+   72.05577116688316,
+   71.70499088707463
+  ],
+  "min": {
+   "desktop_free_mib": 899,
+   "legion_free_mib": 888,
+   "desktop_ram_mib": 25607,
+   "legion_ram_mib": 26774
+  },
+  "failed": []
+ },
+ "manual-q4kxl-128k-8k": {
+  "occupied": 8192,
+  "score_s": 13.34317679850028,
+  "coding_tps": [
+   60.45404916510603,
+   87.7129706486662,
+   90.61463791214459,
+   113.38784267808951
+  ],
+  "min": {
+   "desktop_free_mib": 867,
+   "legion_free_mib": 872,
+   "desktop_ram_mib": 25612,
+   "legion_ram_mib": 26431
+  },
+  "failed": []
+ },
+ "manual-hip-q4kxl-128k-0": {
+  "occupied": 0,
+  "score_s": null,
+  "coding_tps": [
+   96.67371065493519,
+   84.83840143997497,
+   74.4576020441436,
+   89.63971557318249
+  ],
+  "min": {
+   "desktop_free_mib": 50,
+   "legion_free_mib": 854,
+   "desktop_ram_mib": 25707,
+   "legion_ram_mib": 26400
+  },
+  "failed": [
+   "tool_followup",
+   "tool_followup"
+  ]
+ },
+ "manual-hip-q4kxl-128k-8192": {
+  "occupied": 8192,
+  "score_s": null,
+  "coding_tps": [
+   74.19289794467723,
+   83.78912211558632,
+   89.16684014650687,
+   145.96725361008296
+  ],
+  "min": {
+   "desktop_free_mib": 50,
+   "legion_free_mib": 854,
+   "desktop_ram_mib": 25677,
+   "legion_ram_mib": 26391
+  },
+  "failed": [
+   "tool",
+   "tool"
+  ]
+ },
+ "manual-q8-d4-g30-0": {
+  "occupied": 0,
+  "score_s": null,
+  "coding_tps": [
+   96.46723673259481,
+   69.87149080141825,
+   80.33250182966613,
+   73.55598942125083
+  ],
+  "min": {
+   "desktop_free_mib": 762,
+   "legion_free_mib": 692,
+   "desktop_ram_mib": 26015,
+   "legion_ram_mib": 26634
+  },
+  "failed": [
+   "tool"
+  ]
+ },
+ "manual-q8-d4-g30-8192": {
+  "occupied": 8192,
+  "score_s": null,
+  "coding_tps": [
+   78.74307357587398,
+   82.6578413033399,
+   73.87617139271764,
+   63.306622009743485
+  ],
+  "min": {
+   "desktop_free_mib": 724,
+   "legion_free_mib": 560,
+   "desktop_ram_mib": 26008,
+   "legion_ram_mib": 25971
+  },
+  "failed": [
+   "tool"
+  ]
+ },
+ "q-legtop-flash-iq4-192k-mtp5": {
+  "mode": "legtop",
+  "preset": "flash-iq4-192k",
+  "mtp_depth": 5,
+  "startup_s": 85.6,
+  "runs": {
+   "0": {
+    "score_s": 38.84873171399886,
+    "speed": 24.870520953739227,
+    "coding_tps": [
+     22.95712410405586,
+     26.783917803422593,
+     26.060167855465064,
+     27.797336128049906
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 1516.0,
+     "desktop_ram_mib": 26355.765625,
+     "desktop_free_vram_mib": 3360.828125,
+     "legion_ram_mib": 7695.36328125
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 31.94443224799852,
+    "speed": 25.036562983645304,
+    "coding_tps": [
+     23.40710060556633,
+     26.666025361724277,
+     26.42741969976365,
+     26.947848764669867
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 1516.0,
+     "desktop_ram_mib": 26300.1875,
+     "desktop_free_vram_mib": 3323.8203125,
+     "legion_ram_mib": 7671.62890625
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legtop-flash-iq4-192k-mtp6": {
+  "mode": "legtop",
+  "preset": "flash-iq4-192k",
+  "mtp_depth": 6,
+  "startup_s": 93.3,
+  "runs": {
+   "0": {
+    "score_s": 41.264015059000485,
+    "speed": 25.072400897749752,
+    "coding_tps": [
+     22.79349764232627,
+     27.35130415317324,
+     24.924073577203405,
+     28.033815864159337
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_free_vram_mib": 3301.21484375,
+     "desktop_ram_mib": 26392.46484375,
+     "legion_free_vram_mib": 1462.0,
+     "legion_ram_mib": 7671.2421875
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 32.7398920429996,
+    "speed": 25.14465039613146,
+    "coding_tps": [
+     22.957535704669397,
+     27.331765087593528,
+     25.35704737838357,
+     27.439209243295945
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_free_vram_mib": 3264.203125,
+     "desktop_ram_mib": 26208.46484375,
+     "legion_free_vram_mib": 1462.0,
+     "legion_ram_mib": 7630.06640625
+    },
+    "error": null
+   }
+  }
+ }
+}

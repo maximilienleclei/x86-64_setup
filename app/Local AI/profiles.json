@@ -423,85 +423,30 @@
               }
             },
             "validation": {
-              "report": "v5-legtop-flash-iq4-192k-confirm-42ac77049ea1",
-              "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/legtop-flash/results/v5-legtop-flash-iq4-192k-confirm-42ac77049ea1.json",
+              "report": "q-legtop-flash-iq4-192k-mtp5",
+              "report_path": "/home/max/app/Local AI/qualify/q-legtop-flash-iq4-192k-mtp5.json",
               "benchmark_version": 5,
-              "occupied_tokens": 0,
+              "occupied_tokens": 8192,
               "coding_tps": [
-                22.034359996486334,
-                26.832891948016325,
-                25.54570512403983,
-                27.476188448186093
+                23.40710060556633,
+                26.666025361724277,
+                26.42741969976365,
+                26.947848764669867
               ],
-              "mean_task_seconds": 42.887559502443764,
+              "mean_task_seconds": 31.94443224799852,
               "all_output_and_cache_checks_passed": true,
-              "min_sampled_available_ram_mib": {
-                "desktop": 28021.13671875,
-                "legion": 5619.45703125
-              },
-              "post_benchmark_free_vram_mib": {
-                "desktop": 3195.8515625,
-                "legion": 1581.0
-              },
-              "post_benchmark_available_ram_mib": {
-                "desktop": 28020.48046875,
-                "legion": 5617.16015625
-              },
               "correction_count": 0,
+              "min_sampled_free_vram_mib": {
+                "legion": 1516.0,
+                "desktop": 3323.8203125
+              },
+              "min_sampled_available_ram_mib": {
+                "desktop": 26300.1875,
+                "legion": 7671.62890625
+              },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "reserve_vram_mib": 896,
-              "reserve_vram_mib_by_host": {
-                "desktop": 768,
-                "legion": 256
-              },
-              "reserve_ram_mib": 3072,
-              "occupied_validation": {
-                "report": "v5-legtop-flash-iq4-192k-occupied-check-df133413b5b4",
-                "report_path": "/home/max/app/Local AI/preset-tuning/overnight-20261107/legtop-flash/results/v5-legtop-flash-iq4-192k-occupied-check-df133413b5b4.json",
-                "benchmark_version": 5,
-                "occupied_tokens": 8192,
-                "coding_tps": [
-                  22.44193002960563,
-                  26.636995267800014
-                ],
-                "mean_task_seconds": 33.51576828403631,
-                "all_output_and_cache_checks_passed": true,
-                "min_sampled_available_ram_mib": {
-                  "desktop": 27859.25,
-                  "legion": 5555.5546875
-                },
-                "post_benchmark_free_vram_mib": {
-                  "desktop": 3161.83203125,
-                  "legion": 1581.0
-                },
-                "post_benchmark_available_ram_mib": {
-                  "desktop": 27928.40234375,
-                  "legion": 5573.21484375
-                },
-                "correction_count": 0
-              },
-              "previous_placement_near_full_validation": {
-                "report": "xs192-append-occupied-mtp3",
-                "occupied_tokens": 192512,
-                "coding_tps": [
-                  15.014252227508292,
-                  16.984005654307353,
-                  16.6299495857535,
-                  16.826372960714917
-                ],
-                "all_output_and_cache_checks_passed": true,
-                "reserve_vram_mib": 1024,
-                "reserve_ram_mib": 3072,
-                "min_sampled_available_ram_mib": {
-                  "desktop": 26061.6953125,
-                  "legion": 5033.43359375
-                },
-                "post_benchmark_free_vram_mib": {
-                  "desktop": 1652.515625,
-                  "legion": 1260.0
-                }
-              },
-              "measured_mtp_depth": 6
+              "engine": "flash-next stage RPC (unchanged)",
+              "measured_at": "2026-12-04"
             }
           }
         },
