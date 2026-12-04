@@ -386,8 +386,13 @@ class WindowTest(unittest.TestCase):
         self.chosen = tempfile.TemporaryDirectory()
         self.real_list = cf.CHOSEN_LIST
         cf.CHOSEN_LIST = os.path.join(self.chosen.name, "selection")
+        # Nor a real desktop notification
+        self.notified = []
+        self.real_notify = cf.notify
+        cf.notify = lambda title, body: self.notified.append((title, body))
 
     def tearDown(self):
+        cf.notify = self.real_notify
         cf.CHOSEN_LIST = self.real_list
         self.chosen.cleanup()
 
@@ -400,8 +405,10 @@ class WindowTest(unittest.TestCase):
             time.sleep(0.01)
         self.fail("timed out")
 
-    def open(self, daemon):
-        window = cf.ChooseFilesWindow(cf.ControlClient(daemon.path))
+    def open(self, daemon, release=None):
+        window = cf.ChooseFilesWindow(cf.ControlClient(daemon.path), release=release)
+        self.finished = []
+        window.done.connect(lambda: self.finished.append(True))
         window.show()
         self.addCleanup(window.close)
         return window
@@ -441,7 +448,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(daemon.posts, [], "nothing is sent before Apply")
 
         w.apply_button.click()
-        self.wait(lambda: not w.isVisible())
+        self.wait(lambda: self.finished)
         self.assertEqual(
             daemon.posts,
             # In the order the daemon listed them, unhides first, then hides, then pins
@@ -458,10 +465,36 @@ class WindowTest(unittest.TestCase):
         music.setCheckState(0, Qt.CheckState.Unchecked)
         a_txt.setCheckState(0, Qt.CheckState.Unchecked)
         w.apply_button.click()
-        self.wait(lambda: "Couldn't" in w.message.text())
+        self.wait(lambda: self.finished)
         self.assertEqual(daemon.posts, [("hide", "Music")], "the rest is not sent")
-        self.assertIn("Couldn't hide Music: Not in Proton Drive: Music", w.message.text())
-        self.assertTrue(w.isVisible())
+        # The window is gone by then: it is said in a notification
+        self.assertEqual(self.notified, [("Choose files — Proton Drive",
+                                          "Couldn't hide Music: Not in Proton Drive: Music The rest wasn't changed.")])
+        self.assertFalse(w.isVisible())
+        self.assertFalse(os.path.exists(cf.CHOSEN_LIST), "the selection is recorded only once all of it was sent")
+
+    def test_apply_hides_the_window_and_sends_the_rest_in_the_background(self):
+        # A keep answers once all of it is downloaded (minutes): the window goes at once, and the changes are sent
+        # meanwhile. Choose files can be opened again (the one-window lock is let go of), and what that one records
+        # in the selection meanwhile stays.
+        daemon = FakeDaemon({"": TOP}, hidden=["Archive"])
+        self.addCleanup(daemon.close)
+        released = []
+        w = self.open(daemon, release=lambda: released.append(True))
+        root = w.tree.invisibleRootItem()
+        self.wait(lambda: root.childCount() == 4)
+        archive = root.child(0)
+        archive.setCheckState(0, Qt.CheckState.Checked)
+        daemon.delay = 0.3
+        w.apply_button.click()
+        self.assertFalse(w.isVisible(), "hidden before the daemon answers")
+        self.assertEqual(released, [True])
+        cf.write_list(cf.CHOSEN_LIST, ["exist"])  # Another window's Apply, done meanwhile
+        self.assertEqual(self.finished, [])
+        self.wait(lambda: self.finished)
+        self.assertEqual(daemon.posts, [("keep", "Archive")])
+        self.assertEqual(cf.read_list(cf.CHOSEN_LIST), ["exist", "Archive"])
+        self.assertEqual(self.notified, [])
 
     def test_cancel_sends_nothing_and_a_failed_listing_is_retried_on_reopening(self):
         daemon = FakeDaemon({"": TOP}, hidden=["Archive"])

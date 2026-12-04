@@ -5,6 +5,8 @@ this computer, unticked hidden from it, mixed something hidden (or online only) 
 Folders are listed as they are opened (GET /remote/children on the daemon's control socket, which only reads). Ticking
 and unticking change the tree alone; Apply sends the difference as unhides, hides, pins and keeps (a keep is an unhide
 and a pin at once; POST /availability), one after the other, stopping at the first that fails. Cancel sends nothing.
+Apply hides the window at once: a keep is answered only once all of it is downloaded, so the rest is sent in the
+background, and what went wrong is said in a desktop notification. Choose files can be opened again meanwhile.
 
 What is ticked here is also recorded, once all of it was sent, in CHOSEN_LIST: this computer's selection, which
 x86-64_setup keeps it to (made from the machine's configuration once; Digital Play Interface adds and removes the
@@ -527,9 +529,14 @@ else:
         finished = pyqtSignal(object, object)  # notices, failure
 
     class ChooseFilesWindow(QWidget):
-        def __init__(self, client: ControlClient):
+        # Over: closed, or hidden by Apply and all of it sent (or stopped at a failure)
+        done = pyqtSignal()
+
+        def __init__(self, client: ControlClient, release=None):
             super().__init__()
             self.client = client
+            # Lets another Choose files window open, once this one is hidden and only sends what was applied
+            self.release = release
             self.choice = None
             self.rows = {}  # path -> QTreeWidgetItem
             self.updating = False
@@ -712,14 +719,14 @@ else:
             if self.choice is None or self.applying:
                 return
             steps = self.choice.steps()
-            self.after = chosen_after(self.choice, read_list(CHOSEN_LIST))
             if not steps:
-                write_list(CHOSEN_LIST, self.after)
+                write_list(CHOSEN_LIST, chosen_after(self.choice, read_list(CHOSEN_LIST)))
                 self.close()
                 return
             self.applying = True
-            self.tree.setEnabled(False)
-            self.apply_button.setEnabled(False)
+            self.hide()
+            if self.release is not None:
+                self.release()
             self._run(self._apply_in_background, steps)
 
         def _apply_in_background(self, steps):
@@ -743,21 +750,30 @@ else:
         def _applied(self, notices, failure):
             self.applying = False
             if failure is None:
-                # All of it sent: it is this computer's choice now, which the client keeps from then on
-                write_list(CHOSEN_LIST, self.after)
-            if failure is None and not notices:
-                self.close()
-                return
-            # Something to say: what failed (the rest was not sent) and what stayed. The tree no longer shows what is
-            # true, so the window only closes from here
+                # All of it sent: it is this computer's choice now, which the client keeps from then on. Read again
+                # now: another window's Apply may have recorded its own meanwhile
+                write_list(CHOSEN_LIST, chosen_after(self.choice, read_list(CHOSEN_LIST)))
+            # Something to say (the window is gone): what failed (the rest was not sent) and what stayed
             lines = ([failure + " The rest wasn't changed."] if failure else []) + list(notices)
-            self._say("\n".join(lines))
-            self.cancel_button.setText("Close")
+            if lines:
+                notify(TITLE, "\n".join(lines))
+            self.close()
 
         def closeEvent(self, event):
             # Nothing more is sent once the window closes; a change already sent finishes in the daemon
             self.stop.set()
             super().closeEvent(event)
+            self.done.emit()
+
+
+def notify(title, body):
+    """A desktop notification, as the tray sends them; nothing happens without notify-send."""
+    try:
+        subprocess.Popen(["notify-send", "--app-name=Proton Drive", "--icon=net.leclei.ProtonDrive", title, body],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError:
+        pass
 
 
 def restore_git_checkouts():
@@ -793,7 +809,10 @@ def main(argv=None):
     app = QApplication(argv)
     app.setApplicationName("Choose files")
     app.setDesktopFileName(DESKTOP_FILE_NAME)
-    window = ChooseFilesWindow(ControlClient(os.environ.get("PROTONDRIVE_CONTROL_SOCKET") or None))
+    # Hidden by Apply, the window still sends what was applied: it ends the app itself once over (done)
+    app.setQuitOnLastWindowClosed(False)
+    window = ChooseFilesWindow(ControlClient(os.environ.get("PROTONDRIVE_CONTROL_SOCKET") or None), release=lock.close)
+    window.done.connect(app.quit)
     window.show()
     code = app.exec()
     lock.close()
