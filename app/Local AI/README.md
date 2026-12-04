@@ -11,12 +11,13 @@ You use them through Pi: selecting a preset in `/model` loads it, and closing th
 session releases it ([Pi's README](../Pi/README.md)). The OpenAI-compatible API is at
 `http://127.0.0.1:8080/v1` for the machine's own model.
 
-The desktop and Legion also offer each other's preset: Pi on the desktop can use Legion's
-`4_35b-q4kxl-320k`, and Legion's Pi the desktop's `4_35b-q4kxl-128k`. The controller starts it
-there over SSH (Tailscale) and reaches it through a tunnel on `http://127.0.0.1:8081/v1`, so a
-session on each model runs at the same time, each at its machine's speed (measured: 169 and 91
-tok/s side by side). Two sessions on the same model share its single slot: one waits while the
-other answers.
+Every machine also offers the desktop's and Legion's models: Pi on the desktop can use
+Legion's `4_35b-q4kxl-320k`, Legion's Pi the desktop's `4_35b-q4kxl-128k`, and the Deck and the
+MacBook both. The controller starts the model there over SSH (Tailscale, from anywhere) and
+reaches it through a tunnel: Legion's model on `http://127.0.0.1:8081/v1`, the desktop's on
+`http://127.0.0.1:8082/v1`. Sessions on different models run at the same time, each at its
+machine's speed (measured side by side: 169 and 91 tok/s from the desktop, 151 and 91 from the
+Deck). Two sessions on the same model share its single slot: one waits while the other answers.
 
 ## The controller
 
@@ -29,7 +30,7 @@ python3 $LLM profiles                          # this machine's presets
 python3 $LLM status                            # server, VRAM and RAM
 python3 $LLM start 4_35b-q4kxl-320k --dry-run  # resolved settings, starts nothing
 python3 $LLM start 4_35b-q4kxl-320k            # what Pi's /model does
-python3 $LLM current                           # the presets reachable now: own, then the other machine's
+python3 $LLM current                           # the presets reachable now: own, then the other machines'
 python3 $LLM release                           # what Pi runs when its last session closes
 python3 $LLM stop                              # stop this machine's model whoever uses it
 python3 $LLM update                            # download, build or prepare everything ahead of time
@@ -109,10 +110,12 @@ the Deck and the MacBook, the server log, `active.json` and the download receipt
 ## Service and leases
 
 `x86-64-setup-llm-server` runs the server under systemd (user), with its output in
-`server.log`; `x86-64-setup-llm-peer` is the SSH tunnel to the other machine's server. A model
-runs while someone holds a lease on it (`leases/`): `self` for this machine's Pi sessions, or the
-other machine's name. `release` drops this machine's lease, closes the tunnel and drops its
-lease on the other machine; a model stops when its last lease goes. `stop` stops it regardless. A switch waits for a running generation, stops the previous server, and
+`server.log`; `x86-64-setup-llm-peer-<machine>` is the SSH tunnel to another machine's server. A
+model runs while someone holds a lease on it (`leases/`): `self` for this machine's Pi sessions,
+or another machine's name. `release` drops this machine's lease, closes its tunnels and drops its
+leases on the other machines; a model stops when its last lease goes. `stop` stops it regardless.
+A machine that crashed while using another's model leaves its lease there: `stop` on the serving
+machine clears it. A switch waits for a running generation, stops the previous server, and
 refuses an unmanaged process on port 8080 (never killed). A failed start stops the server
 and leaves Pi's configuration unchanged. While Legion serves a model on mains power it
 switches to max-power and back: with `nvidia-powerd` (Dynamic Boost) its GPU may draw up

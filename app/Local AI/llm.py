@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Local model presets: Strata (Qwen4) on the desktop and Legion, llama.cpp on the Deck and the MacBook.
 
-Each machine serves its model on http://127.0.0.1:8080/ (Pi's /model switches presets). The desktop and
-Legion also offer each other's preset: started there over SSH and reached through a tunnel on port 8081.
-A model runs while someone holds a lease on it: this machine's Pi sessions, or the other machine's."""
+Each machine serves its model on http://127.0.0.1:8080/ (Pi's /model switches presets). Each also offers
+the presets of the machines it may use (its "peers": the desktop and Legion each other, the Deck and the
+MacBook both): started there over SSH and reached through a tunnel on that machine's port (Legion's model
+on 8081, the desktop's on 8082). A model runs while someone holds a lease on it: its own machine's Pi
+sessions ("self"), or another machine's."""
 import argparse
 import base64
 import contextlib
@@ -37,8 +39,6 @@ MODEL_NAMES = {
     'macbook': {'QWEN35_4B': '3.5_4b'},
 }
 UNIT = 'x86-64-setup-llm-server.service'
-PEER_UNIT = 'x86-64-setup-llm-peer.service'
-PEER_PORT = 8081
 SELF = Path(__file__).resolve()
 # The controller the other machine runs (its installed copy, as Pi uses it).
 PEER_SCRIPT = os.environ.get('LLM_PEER_SCRIPT', '/usr/local/lib/x86-64-setup-llm/llm.py')
@@ -94,13 +94,27 @@ def mtp_label(profile):
     return 'MTP' if profile['engine'] == 'strata' else f'MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
 
 
-def peer_of(host):
-    return MANIFEST['hosts'][host].get('peer')
+def peers_of(host):
+    """The machines whose models this one may use (served there)."""
+    return MANIFEST['hosts'][host].get('peers', [])
 
 
 def offered_modes(host):
-    """The machines whose presets this one offers: its own, then its peer's (served there)."""
-    return [host] + ([peer_of(host)] if peer_of(host) else [])
+    """The machines whose presets this one offers: its own, then its peers'."""
+    return [host] + peers_of(host)
+
+
+def port_of(mode, host):
+    """Where host reaches mode's model: its own on 8080, a peer's through that peer's tunnel port."""
+    return 8080 if mode == host else MANIFEST['hosts'][mode]['remote_port']
+
+
+def peer_unit(peer):
+    return f'x86-64-setup-llm-peer-{peer}.service'
+
+
+def peer_file(peer):
+    return ROOT / f'peer-{peer}.json'
 
 
 def start_profile(preset):
@@ -543,12 +557,13 @@ def state():
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def peer_state():
-    """The peer's preset this machine reaches through its tunnel, if the tunnel runs."""
-    path = ROOT / 'peer-active.json'
-    if not path.exists() or unit_state(PEER_UNIT).get('ActiveState') not in ('active', 'activating'):
-        return None
-    return json.loads(path.read_text())
+def peer_states():
+    """The peers' presets this machine reaches now: those whose tunnel runs."""
+    states = []
+    for peer in peers_of(local_host()):
+        if peer_file(peer).exists() and unit_state(peer_unit(peer)).get('ActiveState') in ('active', 'activating'):
+            states.append(json.loads(peer_file(peer).read_text()))
+    return states
 
 
 def leases():
@@ -683,49 +698,52 @@ def run_start_peer(profile):
         print(f'Starting {preset_label(profile)} on {peer}...', flush=True)
         if subprocess.run(ssh_command(peer, 'start', preset_label(profile), '--for', local_host())).returncode:
             raise RuntimeError(f'{peer} could not start {preset_label(profile)}; see its output above.')
-        if unit_state(PEER_UNIT).get('ActiveState') not in ('active', 'activating'):
-            subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + PEER_UNIT,
+        port = port_of(peer, local_host())
+        if unit_state(peer_unit(peer)).get('ActiveState') not in ('active', 'activating'):
+            subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + peer_unit(peer),
                             'ssh', '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15',
-                            '-o', 'ServerAliveCountMax=3', '-L', f'127.0.0.1:{PEER_PORT}:127.0.0.1:8080', MANIFEST['hosts'][peer]['ssh']],
+                            '-o', 'ServerAliveCountMax=3', '-L', f'127.0.0.1:{port}:127.0.0.1:8080', MANIFEST['hosts'][peer]['ssh']],
                            check=True)
         for _ in range(30):
             try:
-                if api('/health', timeout=2, port=PEER_PORT).get('status') == 'ok':
+                if api('/health', timeout=2, port=port).get('status') == 'ok':
                     break
             except OSError:
                 pass
             time.sleep(1)
         else:
-            raise RuntimeError(f'The tunnel to {peer} did not answer on port {PEER_PORT}.')
-        atomic_json(ROOT / 'peer-active.json', profile)
-    print(f'Ready: http://127.0.0.1:{PEER_PORT}/ — {preset_label(profile)} runs on {peer}.', flush=True)
+            raise RuntimeError(f'The tunnel to {peer} did not answer on port {port}.')
+        atomic_json(peer_file(peer), profile)
+    print(f'Ready: http://127.0.0.1:{port}/ — {preset_label(profile)} runs on {peer}.', flush=True)
 
 
-def stop_tunnel():
-    if unit_state(PEER_UNIT).get('ActiveState') not in ('inactive', None):
-        subprocess.run(['systemctl', '--user', 'stop', PEER_UNIT], check=True, stdout=sys.stderr, stderr=sys.stderr)
-    (ROOT / 'peer-active.json').unlink(missing_ok=True)
+def stop_tunnel(peer):
+    if unit_state(peer_unit(peer)).get('ActiveState') not in ('inactive', None):
+        subprocess.run(['systemctl', '--user', 'stop', peer_unit(peer)], check=True, stdout=sys.stderr, stderr=sys.stderr)
+    peer_file(peer).unlink(missing_ok=True)
 
 
-def release_peer():
-    """Give the peer's model back: close the tunnel and drop this machine's lease there."""
-    path = ROOT / 'peer-active.json'
-    peer = json.loads(path.read_text())['mode'] if path.exists() else None
-    stop_tunnel()
-    if peer:
+def release_peers():
+    """Give the peers' models back: close each tunnel and drop this machine's lease there."""
+    for peer in peers_of(local_host()):
+        used = peer_file(peer).exists()
+        stop_tunnel(peer)
+        if not used:
+            continue
         for attempt in range(3):  # its lock may be held by its own release or start for a moment
             if subprocess.run(ssh_command(peer, 'release', '--for', local_host())).returncode == 0:
-                return
+                break
             time.sleep(5)
-        print(f'Could not drop the lease on {peer}; its model keeps running until it is released there.', file=sys.stderr)
+        else:
+            print(f'Could not drop the lease on {peer}; its model keeps running until it is released there.', file=sys.stderr)
 
 
 def run_release(holder='self'):
-    """A user is done: this machine's Pi sessions ('self', which also gives the peer's model back) or the peer."""
+    """A user is done: this machine's Pi sessions ('self', which also gives the peers' models back) or a peer."""
     with control_lock():
         drop_lease(holder)
     if holder == 'self':
-        release_peer()
+        release_peers()
     with control_lock():
         if not leases() and idle():
             stop_server()
@@ -741,7 +759,7 @@ def run_stop():
         stop_server()
         for holder in leases():
             drop_lease(holder)
-    release_peer()
+    release_peers()
     print('Stopped managed LLM processes.')
 
 
@@ -752,9 +770,8 @@ def run_status():
               + (f' / used by: {", ".join(leases())}' if leases() else ''))
     else:
         print('No active managed profile.')
-    peer = peer_state()
-    if peer:
-        print(f'{preset_label(peer)} on {peer["mode"]}, through the tunnel on port {PEER_PORT}')
+    for peer in peer_states():
+        print(f'{preset_label(peer)} on {peer["mode"]}, through the tunnel on port {port_of(peer["mode"], local_host())}')
     print(f'{local_host()}: server={unit_state().get("ActiveState", "unknown")}')
     gpu = gpu_memory()
     if gpu:
@@ -768,7 +785,7 @@ def profile_groups():
         host = local_host()
     except RuntimeError:
         return [rows_for(mode) for mode in MANIFEST['profiles']]
-    return [rows_for(mode, port=8080 if mode == host else PEER_PORT) for mode in offered_modes(host)]
+    return [rows_for(mode, port=port_of(mode, host)) for mode in offered_modes(host)]
 
 
 def rows_for(mode, port=8080):
@@ -833,8 +850,7 @@ def main():
         active = state()
         if active and unit_state().get('ActiveState') == 'active':
             print(preset_label(active))
-        peer = peer_state()
-        if peer:
+        for peer in peer_states():
             print(preset_label(peer))
         return
     if args.action == 'profiles':

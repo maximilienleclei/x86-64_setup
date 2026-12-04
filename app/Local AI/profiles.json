@@ -5,24 +5,40 @@
     "desktop": {
       "engine": "strata",
       "backend": "hip",
-      "peer": "legion",
-      "ssh": "desktop"
+      "ssh": "desktop",
+      "peers": [
+        "legion"
+      ],
+      "remote_port": 8082
     },
     "legion": {
       "engine": "strata",
       "backend": "cuda",
-      "peer": "desktop",
-      "ssh": "legion"
+      "ssh": "legion",
+      "peers": [
+        "desktop"
+      ],
+      "remote_port": 8081
     },
     "deck": {
       "engine": "llama",
       "backend": "vulkan",
-      "unified_memory": true
+      "unified_memory": true,
+      "peers": [
+        "legion",
+        "desktop"
+      ],
+      "ssh": "deck"
     },
     "macbook": {
       "engine": "llama",
       "backend": "vulkan",
-      "unified_memory": true
+      "unified_memory": true,
+      "peers": [
+        "legion",
+        "desktop"
+      ],
+      "ssh": "macbook"
     }
   },
   "strata": {

@@ -5,10 +5,11 @@ starts on a local preset instead, and `/model` switches between local and Claude
 
 ## Local models: `/model` loads, closing Pi releases
 
-The local presets this machine offers are listed under the `local` provider in `/model`, with
-context size and measured speed: on the desktop and Legion both machines' Qwen4 on Strata
-(`4_35b-q4kxl-128k` runs on the desktop, `4_35b-q4kxl-320k` on Legion), so a session on each runs
-at the same time; `3.5_9b-128k` on the Deck, `3.5_4b-64k` on the MacBook.
+The local presets are listed under the `local` provider in `/model`, with context size and
+measured speed: the machine's own model, then the desktop's and Legion's Qwen4 on Strata
+(`4_35b-q4kxl-128k` runs on the desktop, `4_35b-q4kxl-320k` on Legion), offered on every machine;
+the Deck adds its `3.5_9b-128k`, the MacBook its `3.5_4b-64k`. Sessions on different models run
+at the same time.
 
 - **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent
   meanwhile waits for the same load. If another preset is running it is stopped first (never mid-generation).
@@ -17,8 +18,8 @@ at the same time; `3.5_9b-128k` on the Deck, `3.5_4b-64k` on the MacBook.
   whatever preset a request names). That avoids loading every model you cycle past.
 - **Closing Pi releases the models** once the last local Pi session ends (sessions are tracked with lock files
   under `run/local-sessions`, so a second tab keeps the model alive). A killed or crashed `pi` is covered by
-  the next session's exit. Release gives back this machine's model and the other machine's: each stops once
-  nobody uses it, so the desktop's model keeps running while Legion's Pi uses it, and the reverse.
+  the next session's exit. Release gives back this machine's model and the ones it used elsewhere: each
+  stops once nobody uses it, so the desktop's model keeps running while Legion's or the Deck's Pi uses it.
 - Presets are rediscovered at each `pi` launch. There is no `llm` shell command and no `/llm` command. The
   controller `/usr/local/lib/x86-64-setup-llm/llm.py` remains the engine; run `python3` on it directly for
   `status`, `update [--models]` or `start PRESET --dry-run`.

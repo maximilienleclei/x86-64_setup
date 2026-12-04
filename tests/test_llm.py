@@ -42,11 +42,13 @@ def run_cli(*arguments, host='desktop'):
 
 
 class PresetTests(unittest.TestCase):
-    def test_the_desktop_and_legion_offer_each_others_preset(self):
+    def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
-        expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), ('4_35b-q4kxl-320k', 'legion', 8081)],
-                    'legion': [('4_35b-q4kxl-320k', 'legion', 8080), ('4_35b-q4kxl-128k', 'desktop', 8081)],
-                    'deck': [('3.5_9b-128k', 'deck', 8080)], 'macbook': [('3.5_4b-64k', 'macbook', 8080)]}
+        # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
+        remote = [('4_35b-q4kxl-320k', 'legion', 8081), ('4_35b-q4kxl-128k', 'desktop', 8082)]
+        expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), remote[0]],
+                    'legion': [('4_35b-q4kxl-320k', 'legion', 8080), remote[1]],
+                    'deck': [('3.5_9b-128k', 'deck', 8080), *remote], 'macbook': [('3.5_4b-64k', 'macbook', 8080), *remote]}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host):
                 self.assertEqual([(row['name'], row['host'], row['port']) for rows in llm.profile_groups() for row in rows],
@@ -448,7 +450,7 @@ class PeerTests(unittest.TestCase):
         p = patch.object(llm, 'ROOT', Path(folder.name))
         p.start()
         self.addCleanup(p.stop)
-        self.units = {llm.UNIT: 'inactive', llm.PEER_UNIT: 'inactive'}
+        self.units = {unit: 'inactive' for unit in (llm.UNIT, llm.peer_unit('legion'), llm.peer_unit('desktop'))}
         p = patch.object(llm, 'unit_state', side_effect=lambda unit=llm.UNIT: {'ActiveState': self.units[unit]})
         p.start()
         self.addCleanup(p.stop)
@@ -462,7 +464,7 @@ class PeerTests(unittest.TestCase):
         def run(command, **kwargs):
             calls.append(command)
             if command[0] == 'systemd-run':
-                self.units[llm.PEER_UNIT] = 'active'
+                self.units[command[4].split('=', 1)[1]] = 'active'
             return subprocess.CompletedProcess(command, 0)
         with on_host('desktop'), patch.object(llm.subprocess, 'run', side_effect=run), \
              patch.object(llm, 'api', return_value={'status': 'ok'}) as api:
@@ -473,7 +475,7 @@ class PeerTests(unittest.TestCase):
         self.assertIn('127.0.0.1:8081:127.0.0.1:8080', calls[1])
         self.assertEqual(api.call_args.kwargs['port'], 8081)
         with on_host('desktop'):
-            self.assertEqual(llm.preset_label(llm.peer_state()), '4_35b-q4kxl-320k')
+            self.assertEqual([llm.preset_label(peer) for peer in llm.peer_states()], ['4_35b-q4kxl-320k'])
         code, out, _ = run_cli('current', host='desktop')
         self.assertEqual(out.split(), ['4_35b-q4kxl-320k'])
 
@@ -492,7 +494,7 @@ class PeerTests(unittest.TestCase):
         llm.take_lease('self')
         llm.take_lease('desktop')
         with on_host('legion'), patch.object(llm, 'idle', return_value=True), patch.object(llm, 'stop_server') as stop, \
-             patch.object(llm, 'release_peer'):
+             patch.object(llm, 'release_peers'):
             llm.run_release('self')
             stop.assert_not_called()
             self.assertEqual(llm.leases(), ['desktop'])
@@ -500,23 +502,40 @@ class PeerTests(unittest.TestCase):
             stop.assert_called_once()
         self.assertEqual(llm.leases(), [])
 
-    def test_releasing_this_machine_gives_the_peers_model_back(self):
-        llm.atomic_json(llm.ROOT / 'peer-active.json', llm.resolve_profile('legion', '4_35b-q4kxl-320k'))
-        self.units[llm.PEER_UNIT] = 'active'
+    def test_the_deck_uses_both_big_machines_and_gives_both_back(self):
         calls = []
-        with on_host('desktop'), patch.object(llm.subprocess, 'run', side_effect=lambda command, **kwargs:
-                                                (calls.append(command), subprocess.CompletedProcess(command, 0))[1]), \
+
+        def run(command, **kwargs):
+            calls.append(command)
+            if command[0] == 'systemd-run':
+                self.units[command[4].split('=', 1)[1]] = 'active'
+            return subprocess.CompletedProcess(command, 0)
+        with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=run), \
+             patch.object(llm, 'api', return_value={'status': 'ok'}):
+            llm.run_start(llm.start_profile('4_35b-q4kxl-320k'))
+            llm.run_start(llm.start_profile('4_35b-q4kxl-128k'))
+        tunnels = [command for command in calls if command[0] == 'systemd-run']
+        self.assertIn('127.0.0.1:8081:127.0.0.1:8080', tunnels[0])
+        self.assertEqual(tunnels[0][-1], 'legion')
+        self.assertIn('127.0.0.1:8082:127.0.0.1:8080', tunnels[1])
+        self.assertEqual(tunnels[1][-1], 'desktop')
+        code, out, _ = run_cli('current', host='deck')
+        self.assertEqual(out.split(), ['4_35b-q4kxl-320k', '4_35b-q4kxl-128k'])
+        calls.clear()
+        with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=lambda command, **kwargs:
+                                             (calls.append(command), subprocess.CompletedProcess(command, 0))[1]), \
              patch.object(llm, 'idle', return_value=True), patch.object(llm, 'stop_server'):
             llm.run_release('self')
-        self.assertEqual(calls[0], ['systemctl', '--user', 'stop', llm.PEER_UNIT])
-        self.assertTrue(calls[1][-1].endswith('llm.py release --for desktop'))
-        self.assertFalse((llm.ROOT / 'peer-active.json').exists())
+        releases = [command for command in calls if command[0] == 'ssh']
+        self.assertEqual([command[5] for command in releases], ['legion', 'desktop'])
+        self.assertTrue(all(command[-1].endswith('llm.py release --for deck') for command in releases))
+        self.assertFalse(any(llm.peer_file(peer).exists() for peer in ('legion', 'desktop')))
 
     def test_a_forced_stop_clears_every_lease(self):
         llm.take_lease('self')
         llm.take_lease('legion')
         with on_host('desktop'), patch.object(llm, 'idle', return_value=True), patch.object(llm, 'stop_server'), \
-             patch.object(llm, 'release_peer'):
+             patch.object(llm, 'release_peers'):
             llm.run_stop()
         self.assertEqual(llm.leases(), [])
 
