@@ -55,7 +55,6 @@ def n_setup_apps(
     services.setup_forwarded_port()
     services.setup_adb_server()
     services.setup_proton_pass_tray()
-    services.setup_fortivpn_tray()
     services.setup_krdp_server(username, hostname)
     if hostname == "desktop":
         services.setup_jellyfin(username)

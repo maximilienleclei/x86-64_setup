@@ -66,15 +66,17 @@ class FortiGateVpnTests(unittest.TestCase):
         self.assertIn('self.connection.start("sudo", ["-n", CONNECT, self.gateway])', tray)
         self.assertIn('self.connection.write((cookie + "\\n").encode())', tray)
 
-    def test_the_tray_starts_at_login_where_openfortivpn_is(self) -> None:
-        unit = (PROJECT_ROOT / "config/fortivpn/x86-64-setup-fortivpn.service").read_text()
-        self.assertIn("ExecStart=/usr/local/bin/x86-64-setup-fortivpn\n", unit)
-        self.assertIn("ConditionPathExists=/usr/bin/openfortivpn\n", unit)
+    def test_the_tray_is_there_only_once_the_app_is_opened(self) -> None:
+        # Shown from login, the icon sat in the tray of every host with the VPN
+        # though it is seldom used: nothing starts it but the menu entry
         with fake_build() as build:
-            services.setup_fortivpn_tray()
-            self.assertEqual(build.read("/etc/systemd/user/x86-64-setup-fortivpn.service"), unit)
-            wants = build.path("/etc/systemd/user/graphical-session.target.wants/x86-64-setup-fortivpn.service")
-            self.assertTrue(wants.is_symlink() or wants.exists())
+            for name in dir(services):
+                if name.startswith("setup_") and "fortivpn" in name:
+                    getattr(services, name)()
+            for folder in ("/etc/systemd/user", "/etc/xdg/autostart", "/home/max/.config/autostart"):
+                found = [p.name for p in build.path(folder).rglob("*") if "fortivpn" in p.name] if build.path(folder).exists() else []
+                self.assertEqual(found, [], folder)
+        self.assertFalse((PROJECT_ROOT / "config/fortivpn").exists())
 
     def test_the_root_helper_refuses_anything_but_a_host_name(self) -> None:
         helper = PROJECT_ROOT / "app/FortiGate VPN connect.sh"

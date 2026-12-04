@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The FortiGate VPN in the system tray: x86-64-setup-fortivpn.
 
-Started at login (config/fortivpn/x86-64-setup-fortivpn.service) on the hosts
-with openfortivpn. Its icon, in the panel's text colour like Plasma's own,
+Started by the app's menu entry only (x86-64-setup-fortivpn --connect), on the
+hosts with openfortivpn: nothing starts it at login, so the icon is in the tray
+from when the app is opened until Quit or logout, which disconnect first. Its
+icon, in the panel's text colour like Plasma's own,
 shows the connection: faded when disconnected, blinking while signing in or
 connecting, bright with a green dot once connected. A click
 connects or disconnects; its menu also changes the gateway.
@@ -272,7 +274,7 @@ def main() -> int:
 
     server.newConnection.connect(on_client)
 
-    # Logout or systemctl stop: disconnect first
+    # Logout: disconnect first
     signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, tray.quit))
     signal.signal(signal.SIGINT, lambda *_: QTimer.singleShot(0, tray.quit))
     wake = QTimer()
