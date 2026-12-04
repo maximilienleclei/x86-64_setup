@@ -36,7 +36,6 @@ settings together; it is the only way to choose them. Names are case insensitive
 | --- | --- | --- | --- | --- | --- |
 | Legion | `4_35b-q4kxl-320k` | Strata | 320K | int8 | 177; 161 |
 | desktop | `4_35b-q4kxl-128k` | Strata | 128K | int8 | 89; 96 |
-| deck | `3.5_4b-128k` | llama.cpp | 128K | Q8 | 27.2; 22.7 |
 | deck | `3.5_9b-128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
 | macbook | `3.5_4b-64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
 
@@ -53,8 +52,9 @@ for each new one, so a long context costs little speed. Legion's 320K and the de
 little of both, and 512K ran at half speed (61; 48 tok/s). Pi's thinking levels are
 translated to Qwen4's (medium → high, minimal → low, none → off), which Strata takes too.
 
-`3.5_4b` and `3.5_9b` are Qwen3.5 4B and 9B (dense, Q4_K_M); on the Deck, unsloth's MTP
-builds (`unsloth/Qwen3.5-*-MTP-GGUF`) at MTP depth 6, unsloth's. The MacBook runs on its
+`3.5_9b` (the Deck) and `3.5_4b` (the MacBook) are Qwen3.5 9B and 4B (dense, Q4_K_M); on the
+Deck, unsloth's MTP build (`unsloth/Qwen3.5-9B-MTP-GGUF`) at MTP depth 6, unsloth's. The Deck's 4B
+(27.2; 22.7 tok/s) was dropped: the 9B is the better coder at a usable speed. The MacBook runs on its
 Iris Plus 640 (Vulkan, Mesa's ANV): prefill about 15 tok/s, so a fresh Pi session's first
 message takes minutes; follow-ups reuse the cache. The Deck's GPU may borrow up to 12 GiB of
 RAM (`config/deck/ttm-gpu-memory.conf`). Measurements and rejected models (Qwen4 IQ2_XXS,

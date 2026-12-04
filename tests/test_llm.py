@@ -44,7 +44,7 @@ def run_cli(*arguments, host='desktop'):
 class PresetTests(unittest.TestCase):
     def test_each_machine_offers_only_its_own_presets(self):
         expected = {'desktop': {'4_35b-q4kxl-128k'}, 'legion': {'4_35b-q4kxl-320k'},
-                    'deck': {'3.5_9b-128k', '3.5_4b-128k'}, 'macbook': {'3.5_4b-64k'}}
+                    'deck': {'3.5_9b-128k'}, 'macbook': {'3.5_4b-64k'}}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host):
                 self.assertEqual({row['name'] for rows in llm.profile_groups() for row in rows}, expected[host])
@@ -111,7 +111,7 @@ class PresetTests(unittest.TestCase):
 
     def test_dry_run_has_no_side_effects(self):
         with patch.object(llm, 'run_start') as start, patch.object(llm, 'prepare_engine') as prepare:
-            code, out, _ = run_cli('start', '3.5_4b-128k', '--dry-run', host='deck')
+            code, out, _ = run_cli('start', '3.5_9b-128k', '--dry-run', host='deck')
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)['profile']['context'], 131072)
         start.assert_not_called()

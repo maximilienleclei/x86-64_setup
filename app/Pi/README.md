@@ -6,7 +6,7 @@ starts on a local preset instead, and `/model` switches between local and Claude
 ## Local models: `/model` loads, closing Pi stops
 
 The local presets this machine offers (`4_35b-q4kxl-…` on the desktop and Legion, Qwen4 on Strata;
-`3.5_9b-128k` and `3.5_4b-…` on the Deck and the MacBook) are listed under the `local` provider in
+`3.5_9b-128k` on the Deck, `3.5_4b-64k` on the MacBook) are listed under the `local` provider in
 `/model`, with context size and measured speed.
 
 - **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent

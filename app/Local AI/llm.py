@@ -31,7 +31,7 @@ MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_t
 MODEL_NAMES = {
     'desktop': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
     'legion': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
-    'deck': {'QWEN35_9B_MTP': '3.5_9b', 'QWEN35_4B_MTP': '3.5_4b'},
+    'deck': {'QWEN35_9B_MTP': '3.5_9b'},
     'macbook': {'QWEN35_4B': '3.5_4b'},
 }
 UNIT = 'x86-64-setup-llm-server.service'

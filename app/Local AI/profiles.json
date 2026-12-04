@@ -92,15 +92,6 @@
       "directory": "qwen3.5-9b-mtp",
       "mtp_depth": 6
     },
-    "QWEN35_4B_MTP": {
-      "file": "Qwen3.5-4B-Q4_K_M.gguf",
-      "repository": "unsloth/Qwen3.5-4B-MTP-GGUF",
-      "revision": "86835bf9949e4d14d6860f7910b1340ad4f271a9",
-      "bytes": 2834975040,
-      "sha256": "3874209241c9a397e2f62cd3f70f80fd2dfbf0dfccb6838416bdb48a714e8630",
-      "directory": "qwen3.5-4b-mtp",
-      "mtp_depth": 6
-    },
     "QWEN35_4B": {
       "file": "Qwen3.5-4B-Q4_K_M.gguf",
       "repository": "unsloth/Qwen3.5-4B-GGUF",
@@ -219,14 +210,10 @@
     },
     "deck": {
       "contexts": {
-        "QWEN35_9B_MTP": 131072,
-        "QWEN35_4B_MTP": 131072
+        "QWEN35_9B_MTP": 131072
       },
       "context_presets": {
         "QWEN35_9B_MTP": [
-          131072
-        ],
-        "QWEN35_4B_MTP": [
           131072
         ]
       },
@@ -251,34 +238,6 @@
               "min_sampled_free_vram_mib": {},
               "min_sampled_available_ram_mib": {
                 "deck": 4680.78515625
-              },
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
-              "llama_revision": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
-              "measured_at": "2026-12-04"
-            }
-          }
-        },
-        "QWEN35_4B_MTP": {
-          "131072": {
-            "settings": {},
-            "validation": {
-              "report": "q-deck-3.5_4b-128k-mtp6",
-              "report_path": "/home/max/app/Local AI/qualify/q-deck-3.5_4b-128k-mtp6.json",
-              "benchmark_version": 5,
-              "occupied_tokens": 8192,
-              "coding_tps": [
-                20.834553117845253,
-                24.60503085673316,
-                24.728554933501265,
-                29.40940368457286,
-                29.70550557687008
-              ],
-              "mean_task_seconds": 34.735345989500274,
-              "all_output_and_cache_checks_passed": true,
-              "correction_count": 1,
-              "min_sampled_free_vram_mib": {},
-              "min_sampled_available_ram_mib": {
-                "deck": 7106.47265625
               },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
               "llama_revision": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
