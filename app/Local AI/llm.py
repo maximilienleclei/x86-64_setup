@@ -27,8 +27,8 @@ ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/Local AI'))
 ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/Local AI/llama.cpp'))
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
-    'desktop': {'UD_Q3_K_XL':'3.8_27b-q3kxl', 'UD_IQ3_XXS':'3.8_27b-iq3xxs', 'FLASH_NEXT':'flash-q2'},
-    'legion': {'UD_Q2_K_XL':'3.8_27b-q2kxl', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'FLASH_IQ1':'flash-iq1'},
+    'desktop': {'UD_Q3_K_XL':'3.8_27b-q3kxl', 'UD_IQ3_XXS':'3.8_27b-iq3xxs', 'FLASH_NEXT':'flash-q2', 'QWEN4_Q4_K_XL':'4_35b-q4kxl'},
+    'legion': {'UD_Q2_K_XL':'3.8_27b-q2kxl', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'FLASH_IQ1':'flash-iq1', 'QWEN4_Q4_K_XL':'4_35b-q4kxl'},
     'legtop': {'Q4_K_XL':'flash-q4', 'IQ4_XS':'flash-iq4', '27B':'3.8_27b-q6', 'QWEN4_Q4_K_XL':'4_35b-q4kxl'},
     'deck': {'QWEN35_9B_MTP':'3.5_9b', 'QWEN35_4B_MTP':'3.5_4b', 'UD_IQ2_XS':'3.8_27b-iq2xs', 'UD_Q2_K_XL':'3.8_27b-q2kxl'},
     'macbook': {'QWEN35_4B':'3.5_4b'},
@@ -181,7 +181,7 @@ def resolve_profile(mode, model=None, cut=0, context=None):
     allowed = {'placement', 'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch',
                'rpc_threads', 'draft_cache', 'ngram', 'cuda_graphs', 'microbatch', 'batch', 'cpu_ffn_layers', 'cpu_output',
                'prefill_ram_mib', 'tensor_split', 'reserve_vram_mib_by_host', 'reserve_ram_mib_by_host', 'allow_gpu_paging',
-               'cache_k', 'cache_v'}
+               'cache_k', 'cache_v', 'cpu_moe_layers'}
     if set(settings) - allowed:
         raise ValueError('Unsupported context tuning settings: ' + ', '.join(sorted(set(settings) - allowed)))
     profile.update(settings)
@@ -456,6 +456,11 @@ def server_command(profile):
             raise ValueError('cpu_tensors names a tensor by its plain name.')
         cpu_rules.append(f'{name}=CPU')
     if cpu_rules:command += ['--override-tensor', ','.join(cpu_rules)]
+    if 'cpu_moe_layers' in profile:  # an MoE on one GPU: the experts of the first N layers stay in RAM
+        layers=profile['cpu_moe_layers']
+        if type(layers) is not int or not 0<=layers<=profile.get('layers',0):
+            raise ValueError('cpu_moe_layers counts layers of the model, from 0 to its layer count.')
+        command += ['--n-cpu-moe', str(layers)]
     return command
 
 

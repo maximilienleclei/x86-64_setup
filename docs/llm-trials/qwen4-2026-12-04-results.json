@@ -754,5 +754,233 @@
     "error": null
    }
   }
+ },
+ "q-desktop-qwen4-q4kxl-128k-long": {
+  "mode": "desktop",
+  "preset": "4_35b-q4kxl-128k",
+  "mtp_depth": 2,
+  "cpu_moe_layers": 23,
+  "threads": 8,
+  "startup_s": 6.6,
+  "runs": {
+   "65536": {
+    "score_s": null,
+    "speed": 48.51040895624511,
+    "coding_tps": [
+     52.866494097149456,
+     44.15432381534076,
+     42.46241459918083,
+     37.91112013130335
+    ],
+    "corrections": 1,
+    "failed": [
+     "tool"
+    ],
+    "min": {
+     "desktop_free_vram_mib": 1202.15234375,
+     "desktop_ram_mib": 25965.078125
+    },
+    "error": null
+   },
+   "120000": {
+    "score_s": null,
+    "speed": 46.39470789773138,
+    "coding_tps": [
+     49.68165523988596,
+     43.1077605555768,
+     35.51100219059908,
+     38.05910616870283
+    ],
+    "corrections": 1,
+    "failed": [
+     "tool"
+    ],
+    "min": {
+     "desktop_free_vram_mib": 1145.37890625,
+     "desktop_ram_mib": 25718.4453125
+    },
+    "error": null
+   }
+  }
+ },
+ "q-desktop-qwen4-q4kxl-128k-t16": {
+  "mode": "desktop",
+  "preset": "4_35b-q4kxl-128k",
+  "mtp_depth": 2,
+  "cpu_moe_layers": 23,
+  "threads": 16,
+  "startup_s": 7.3,
+  "runs": {
+   "0": {
+    "score_s": 17.73413243699906,
+    "speed": 49.66269140947311,
+    "coding_tps": [
+     57.001246951416064,
+     42.32413586753016,
+     50.124810778839304,
+     47.55258940973537
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 26276.79296875,
+     "desktop_free_vram_mib": 1297.0546875
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 17.364446597006463,
+    "speed": 36.894774888144994,
+    "coding_tps": [
+     37.3820130214012,
+     36.40753675488878,
+     41.87680415265618,
+     59.080062916707966
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 25971.26171875,
+     "desktop_free_vram_mib": 1230.203125
+    },
+    "error": null
+   }
+  }
+ },
+ "q-desktop-qwen4-q4kxl-128k": {
+  "mode": "desktop",
+  "preset": "4_35b-q4kxl-128k",
+  "mtp_depth": 2,
+  "cpu_moe_layers": 23,
+  "threads": 8,
+  "startup_s": 6.9,
+  "runs": {
+   "0": {
+    "score_s": 17.138470944501023,
+    "speed": 52.803073350097755,
+    "coding_tps": [
+     60.023711435800294,
+     45.582435264395215,
+     50.128519151687165,
+     48.70380423930864
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 26372.27734375,
+     "desktop_free_vram_mib": 1297.0546875
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 17.333070586999384,
+    "speed": 38.703328798700795,
+    "coding_tps": [
+     38.86022946965502,
+     38.54642812774658,
+     40.349376693833214,
+     54.59718133828874
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "desktop_ram_mib": 26325.36328125,
+     "desktop_free_vram_mib": 1257.1796875
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legion-qwen4-q4kxl-128k-long": {
+  "mode": "legion",
+  "preset": "4_35b-q4kxl-128k",
+  "mtp_depth": 2,
+  "cpu_moe_layers": 30,
+  "threads": 16,
+  "startup_s": 6.7,
+  "runs": {
+   "65536": {
+    "score_s": null,
+    "speed": 57.755879491778124,
+    "coding_tps": [
+     46.93119615886209,
+     68.58056282469416,
+     67.2920722356701,
+     60.409055024883685,
+     61.357250051092606,
+     94.17774603737185
+    ],
+    "corrections": 2,
+    "failed": [
+     "tool"
+    ],
+    "min": {
+     "legion_free_vram_mib": 592.0,
+     "legion_ram_mib": 26902.1875
+    },
+    "error": null
+   },
+   "120000": {
+    "score_s": 13.821886049005116,
+    "speed": 51.549801397180126,
+    "coding_tps": [
+     49.890845956311296,
+     53.208756838048956,
+     65.51368603492196,
+     111.3262649807371
+    ],
+    "corrections": 1,
+    "failed": [],
+    "min": {
+     "legion_free_vram_mib": 582.0,
+     "legion_ram_mib": 26590.72265625
+    },
+    "error": null
+   }
+  }
+ },
+ "q-legion-qwen4-q4kxl-128k": {
+  "mode": "legion",
+  "preset": "4_35b-q4kxl-128k",
+  "mtp_depth": 2,
+  "cpu_moe_layers": 30,
+  "threads": 16,
+  "startup_s": 8.1,
+  "runs": {
+   "0": {
+    "score_s": 11.120813000496128,
+    "speed": 64.89231111965773,
+    "coding_tps": [
+     68.51366918576466,
+     61.27095305355082,
+     91.80544589905074,
+     81.43913815674726
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 27031.39453125,
+     "legion_free_vram_mib": 600.0
+    },
+    "error": null
+   },
+   "8192": {
+    "score_s": 13.397601422497246,
+    "speed": 58.08340752667402,
+    "coding_tps": [
+     54.53501313819599,
+     61.63180191515206,
+     70.72159705355378,
+     108.21299224708953
+    ],
+    "corrections": 0,
+    "failed": [],
+    "min": {
+     "legion_ram_mib": 27040.88671875,
+     "legion_free_vram_mib": 564.0
+    },
+    "error": null
+   }
+  }
  }
 }

@@ -123,20 +123,25 @@
         "none": "off",
         "minimal": "low",
         "medium": "high"
-      }
+      },
+      "layers": 41
     }
   },
   "profiles": {
     "desktop": {
       "contexts": {
         "UD_Q3_K_XL": 65536,
-        "UD_IQ3_XXS": 131072
+        "UD_IQ3_XXS": 131072,
+        "QWEN4_Q4_K_XL": 131072
       },
       "context_presets": {
         "UD_Q3_K_XL": [
           65536
         ],
         "UD_IQ3_XXS": [
+          131072
+        ],
+        "QWEN4_Q4_K_XL": [
           131072
         ]
       },
@@ -219,6 +224,57 @@
               "measured_at": "2026-12-04"
             }
           }
+        },
+        "QWEN4_Q4_K_XL": {
+          "131072": {
+            "settings": {
+              "mtp_depth": 2,
+              "threads": 8,
+              "threads_batch": 8,
+              "cache_k": "q4_0",
+              "cache_v": "q4_0",
+              "draft_cache": "q4_0",
+              "ngram": "ngram-mod",
+              "cpu_moe_layers": 23
+            },
+            "validation": {
+              "report": "q-desktop-qwen4-q4kxl-128k",
+              "report_path": "/home/max/app/Local AI/qualify/q-desktop-qwen4-q4kxl-128k.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 8192,
+              "coding_tps": [
+                38.86022946965502,
+                38.54642812774658,
+                40.349376693833214,
+                54.59718133828874
+              ],
+              "mean_task_seconds": 17.333070586999384,
+              "all_output_and_cache_checks_passed": true,
+              "correction_count": 0,
+              "min_sampled_free_vram_mib": {
+                "desktop": 1145.37890625
+              },
+              "min_sampled_available_ram_mib": {
+                "desktop": 25718.4453125
+              },
+              "long_context_tps": {
+                "65536": 48.51040895624511,
+                "120000": 46.39470789773138
+              },
+              "long_context_failed_checks": {
+                "65536": [
+                  "tool"
+                ],
+                "120000": [
+                  "tool"
+                ]
+              },
+              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
+              "llama_revision": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+              "measured_at": "2026-12-04",
+              "conditions": "Legion not involved. The experts of the first 23 of 41 layers and the n-gram table run from RAM (8 threads; 16 were no faster). Passed every check with 0 and 8K in context; at 64K and 120K the forced tool call answered in text (llama.cpp b12973 does not enforce tool_choice for Qwen4, as on legtop). Prompt reading: 306 tok/s at 8K, 248 at 120K."
+            }
+          }
         }
       },
       "notes": "Best tested coding/Linux placements; 896 MiB standalone VRAM, 768 MiB Desktop and 256 MiB Legion VRAM for Desktop-driven legtop; 3 GiB available RAM per host. Context allocations do not guarantee filled-context throughput. See ROLLOUT.md."
@@ -226,13 +282,17 @@
     "legion": {
       "contexts": {
         "UD_Q2_K_XL": 65536,
-        "UD_IQ2_XS": 131072
+        "UD_IQ2_XS": 131072,
+        "QWEN4_Q4_K_XL": 131072
       },
       "context_presets": {
         "UD_Q2_K_XL": [
           65536
         ],
         "UD_IQ2_XS": [
+          131072
+        ],
+        "QWEN4_Q4_K_XL": [
           131072
         ]
       },
@@ -308,6 +368,55 @@
               },
               "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
               "llama_revision": "3e23348afe000eb584a1536f2ee07edb01b01a26"
+            }
+          }
+        },
+        "QWEN4_Q4_K_XL": {
+          "131072": {
+            "settings": {
+              "mtp_depth": 2,
+              "threads": 16,
+              "threads_batch": 16,
+              "cache_k": "q4_0",
+              "cache_v": "q4_0",
+              "draft_cache": "q4_0",
+              "ngram": "ngram-mod",
+              "cpu_moe_layers": 30
+            },
+            "validation": {
+              "report": "q-legion-qwen4-q4kxl-128k",
+              "report_path": "/home/max/app/Local AI/qualify/q-legion-qwen4-q4kxl-128k.json",
+              "benchmark_version": 5,
+              "occupied_tokens": 8192,
+              "coding_tps": [
+                54.53501313819599,
+                61.63180191515206,
+                70.72159705355378,
+                108.21299224708953
+              ],
+              "mean_task_seconds": 13.397601422497246,
+              "all_output_and_cache_checks_passed": true,
+              "correction_count": 0,
+              "min_sampled_free_vram_mib": {
+                "legion": 564.0
+              },
+              "min_sampled_available_ram_mib": {
+                "legion": 26590.72265625
+              },
+              "long_context_tps": {
+                "65536": 57.755879491778124,
+                "120000": 51.549801397180126
+              },
+              "long_context_failed_checks": {
+                "65536": [
+                  "tool"
+                ],
+                "120000": []
+              },
+              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
+              "llama_revision": "59b716523f1ba73be12a9f0f51eb4c072b7fa523",
+              "measured_at": "2026-12-04",
+              "conditions": "HDMI connected. The experts of the first 30 of 41 layers and the n-gram table run from RAM (16 threads). Passed every check with 0, 8K and 120K in context; at 64K the forced tool call answered in text (llama.cpp b12973 does not enforce tool_choice for Qwen4, as on legtop). Prompt reading: 512 tok/s at 8K, 550 at 64K and 120K."
             }
           }
         }

@@ -395,6 +395,21 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'plain name'):
             llm.server_command({**profile,'cpu_tensors':['blk.*=CUDA0']})
 
+    def test_qwen4_on_one_gpu_keeps_the_first_layers_experts_in_ram(self):
+        for mode,device,layers in (('desktop','Vulkan0',23),('legion','CUDA0',30)):
+            with self.subTest(mode=mode):
+                profile=llm.resolve_profile(mode,'4_35b-q4kxl-128k')
+                self.assertEqual((profile['server_host'],profile['context'],profile['mtp_depth']),(mode,131072,2))
+                args=llm.server_command(profile)
+                self.assertEqual(args[args.index('--device')+1],device)
+                self.assertNotIn('--rpc',args)
+                self.assertEqual(args[args.index('--n-cpu-moe')+1],str(layers))
+                self.assertIn('per_layer_token_embd=CPU',args[args.index('--override-tensor')+1])
+        self.assertNotIn('--n-cpu-moe',llm.server_command(llm.resolve_profile('legtop','4_35b-q4kxl-128k')))
+        for wrong in (-1,42,'23',True):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError,'cpu_moe_layers'):
+                llm.server_command({**profile,'cpu_moe_layers':wrong})
+
     def test_each_host_lists_only_its_own_presets(self):
         for mode,(host,cable) in TARGETS.items():
             with self.subTest(mode=mode), on_host(host,cable):
