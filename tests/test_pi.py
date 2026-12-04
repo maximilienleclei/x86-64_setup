@@ -283,8 +283,10 @@ class GatewayReasoningTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('pi_gateway', SOURCE/'gateway.py')
         gateway = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gateway)
-        rows = {'4_35b-q4kxl-128k': {'name': '4_35b-q4kxl-128k', 'reasoning_efforts': {'none': 'off', 'medium': 'high'}},
-                '3.8_27b-q6-128k': {'name': '3.8_27b-q6-128k', 'reasoning_efforts': {}}}
+        rows = {'4_35b-q4kxl-128k': {'name': '4_35b-q4kxl-128k', 'port': 8080, 'reasoning_efforts': {'none': 'off', 'medium': 'high'}},
+                '4_35b-q4kxl-320k': {'name': '4_35b-q4kxl-320k', 'port': 8081, 'reasoning_efforts': {'none': 'off', 'medium': 'high'}},
+                '3.5_9b-128k': {'name': '3.5_9b-128k', 'reasoning_efforts': {}}}
+        targets = []
 
         async def send(body):
             sent = []
@@ -299,10 +301,11 @@ class GatewayReasoningTests(unittest.TestCase):
                 return rows
 
             async def current():
-                return body['model']
+                return {body['model']}
 
             async def forward(req, target, d, out=None):
                 sent.append(d)
+                targets.append(target)
 
             with patch.object(gateway, 'authorise'), patch.object(gateway, 'presets', presets), \
                  patch.object(gateway, 'current', current), patch.object(gateway, 'forward', forward):
@@ -313,5 +316,9 @@ class GatewayReasoningTests(unittest.TestCase):
                                   'chat_template_kwargs': {'reasoning_effort': 'none'}}))
         self.assertEqual((qwen4['reasoning_effort'], qwen4['chat_template_kwargs']['reasoning_effort']), ('high', 'off'))
         self.assertEqual(qwen4['model'], 'local')
-        dense = asyncio.run(send({'model': '3.8_27b-q6-128k', 'messages': [], 'reasoning_effort': 'medium'}))
+        dense = asyncio.run(send({'model': '3.5_9b-128k', 'messages': [], 'reasoning_effort': 'medium'}))
         self.assertEqual(dense['reasoning_effort'], 'medium')
+        # The other machine's preset is reached through the controller's tunnel.
+        asyncio.run(send({'model': '4_35b-q4kxl-320k', 'messages': []}))
+        self.assertEqual(targets, ['http://127.0.0.1:8080/v1/chat/completions', 'http://127.0.0.1:8080/v1/chat/completions',
+                                   'http://127.0.0.1:8081/v1/chat/completions'])

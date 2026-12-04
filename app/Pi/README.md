@@ -3,20 +3,22 @@
 Pi starts on Claude Opus 5.5 (`claude-opus-5-5`, set by `DEFAULT_MODEL` in `pi.py`). `pi --model PRESET`
 starts on a local preset instead, and `/model` switches between local and Claude models at any time.
 
-## Local models: `/model` loads, closing Pi stops
+## Local models: `/model` loads, closing Pi releases
 
-The local presets this machine offers (`4_35b-q4kxl-…` on the desktop and Legion, Qwen4 on Strata;
-`3.5_9b-128k` on the Deck, `3.5_4b-64k` on the MacBook) are listed under the `local` provider in
-`/model`, with context size and measured speed.
+The local presets this machine offers are listed under the `local` provider in `/model`, with
+context size and measured speed: on the desktop and Legion both machines' Qwen4 on Strata
+(`4_35b-q4kxl-128k` runs on the desktop, `4_35b-q4kxl-320k` on Legion), so a session on each runs
+at the same time; `3.5_9b-128k` on the Deck, `3.5_4b-64k` on the MacBook.
 
 - **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent
   meanwhile waits for the same load. If another preset is running it is stopped first (never mid-generation).
   Downloads, hash checks and warm-up happen as before. A failed load stops the server and shows the error.
 - **Ctrl+P cycling and the startup model do not load anything**; the first message does (the gateway loads
   whatever preset a request names). That avoids loading every model you cycle past.
-- **Closing Pi stops the server** once the last local Pi session ends (sessions are tracked with lock files
+- **Closing Pi releases the models** once the last local Pi session ends (sessions are tracked with lock files
   under `run/local-sessions`, so a second tab keeps the model alive). A killed or crashed `pi` is covered by
-  the next session's exit. The server stops when the last Pi session closes, whichever model that session used.
+  the next session's exit. Release gives back this machine's model and the other machine's: each stops once
+  nobody uses it, so the desktop's model keeps running while Legion's Pi uses it, and the reverse.
 - Presets are rediscovered at each `pi` launch. There is no `llm` shell command and no `/llm` command. The
   controller `/usr/local/lib/x86-64-setup-llm/llm.py` remains the engine; run `python3` on it directly for
   `status`, `update [--models]` or `start PRESET --dry-run`.

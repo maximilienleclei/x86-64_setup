@@ -4,11 +4,15 @@
   "hosts": {
     "desktop": {
       "engine": "strata",
-      "backend": "hip"
+      "backend": "hip",
+      "peer": "legion",
+      "ssh": "desktop"
     },
     "legion": {
       "engine": "strata",
-      "backend": "cuda"
+      "backend": "cuda",
+      "peer": "desktop",
+      "ssh": "legion"
     },
     "deck": {
       "engine": "llama",
@@ -117,7 +121,7 @@
           "131072": {
             "settings": {
               "reserve_vram_mib": 256,
-              "reserve_ram_mib": 1536,
+              "reserve_ram_mib": 1024,
               "kv": "int8",
               "engine_vram_reserve_mib": 1024
             },

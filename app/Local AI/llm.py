@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Local model presets: Strata (Qwen4) on the desktop and Legion, llama.cpp on the Deck and the MacBook.
 
-Each machine serves only itself, on http://127.0.0.1:8080/ (Pi's /model switches presets)."""
+Each machine serves its model on http://127.0.0.1:8080/ (Pi's /model switches presets). The desktop and
+Legion also offer each other's preset: started there over SSH and reached through a tunnel on port 8081.
+A model runs while someone holds a lease on it: this machine's Pi sessions, or the other machine's."""
 import argparse
 import base64
 import contextlib
@@ -35,7 +37,11 @@ MODEL_NAMES = {
     'macbook': {'QWEN35_4B': '3.5_4b'},
 }
 UNIT = 'x86-64-setup-llm-server.service'
+PEER_UNIT = 'x86-64-setup-llm-peer.service'
+PEER_PORT = 8081
 SELF = Path(__file__).resolve()
+# The controller the other machine runs (its installed copy, as Pi uses it).
+PEER_SCRIPT = os.environ.get('LLM_PEER_SCRIPT', '/usr/local/lib/x86-64-setup-llm/llm.py')
 TUNING_SETTINGS = {'llama': {'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch', 'draft_cache', 'ngram',
                              'microbatch', 'batch', 'cache_k', 'cache_v'},
                    'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'}}
@@ -88,12 +94,21 @@ def mtp_label(profile):
     return 'MTP' if profile['engine'] == 'strata' else f'MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
 
 
+def peer_of(host):
+    return MANIFEST['hosts'][host].get('peer')
+
+
+def offered_modes(host):
+    """The machines whose presets this one offers: its own, then its peer's (served there)."""
+    return [host] + ([peer_of(host)] if peer_of(host) else [])
+
+
 def start_profile(preset):
-    """A preset of this machine."""
-    mode = local_host()
-    if named_preset_choice(mode, preset):
-        return resolve_profile(mode, preset)
-    example = next(iter(named_presets(mode)))
+    """A preset of this machine, or of its peer."""
+    for mode in offered_modes(local_host()):
+        if named_preset_choice(mode, preset):
+            return resolve_profile(mode, preset)
+    example = next(iter(named_presets(local_host())))
     raise argparse.ArgumentTypeError(f'Unknown preset on this machine. Run llm.py profiles for choices; e.g. {example}.')
 
 
@@ -342,16 +357,16 @@ def prepare_engine(profile):
             raise RuntimeError(f'Engine build did not provide {binary}.')
 
 
-def api(path, body=None, timeout=5):
-    request = urllib.request.Request('http://127.0.0.1:8080' + path,
+def api(path, body=None, timeout=5, port=8080):
+    request = urllib.request.Request(f'http://127.0.0.1:{port}' + path,
         data=json.dumps(body).encode() if body is not None else None,
         headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
 
 
-def unit_state():
-    result = subprocess.run(['systemctl', '--user', 'show', UNIT, '--property=ActiveState,SubState,MainPID'],
+def unit_state(unit=UNIT):
+    result = subprocess.run(['systemctl', '--user', 'show', unit, '--property=ActiveState,SubState,MainPID'],
                             capture_output=True, text=True, check=True)
     return dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
 
@@ -528,6 +543,34 @@ def state():
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def peer_state():
+    """The peer's preset this machine reaches through its tunnel, if the tunnel runs."""
+    path = ROOT / 'peer-active.json'
+    if not path.exists() or unit_state(PEER_UNIT).get('ActiveState') not in ('active', 'activating'):
+        return None
+    return json.loads(path.read_text())
+
+
+def leases():
+    """Who uses this machine's model: 'self' (its Pi sessions) or a peer's name."""
+    folder = ROOT / 'leases'
+    return sorted(path.name for path in folder.glob('*')) if folder.is_dir() else []
+
+
+def take_lease(holder):
+    (ROOT / 'leases').mkdir(parents=True, exist_ok=True)
+    (ROOT / 'leases' / holder).write_text(str(time.time()))
+
+
+def drop_lease(holder):
+    (ROOT / 'leases' / holder).unlink(missing_ok=True)
+
+
+def ssh_command(host, *arguments):
+    return ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', MANIFEST['hosts'][host]['ssh'],
+            shlex.join(['python3', PEER_SCRIPT, *arguments])]
+
+
 def idle():
     if unit_state().get('ActiveState') != 'active':
         return True
@@ -558,8 +601,19 @@ def warm(profile):
     return api('/v1/chat/completions', body, timeout=120)
 
 
-def run_start(profile):
+def running(profile):
+    active = state()
+    return bool(active and preset_label(active) == preset_label(profile) and unit_state().get('ActiveState') == 'active')
+
+
+def run_start(profile, holder='self'):
+    if profile['mode'] != local_host():
+        return run_start_peer(profile)
     with control_lock():
+        if running(profile):
+            take_lease(holder)
+            print(f'Ready: {preset_label(profile)} already runs at http://127.0.0.1:8080/.', flush=True)
+            return
         if profile['mode'] == 'legion':
             check_cuda_device()
         print('Checking model files...', flush=True)
@@ -612,6 +666,7 @@ def run_start(profile):
                 raise RuntimeError(f'Insufficient application RAM headroom ({available:.0f} MiB available; '
                                    f'{profile["reserve_ram_mib"]} MiB required).')
             atomic_json(ROOT / 'active.json', profile)
+            take_lease(holder)
             print('Ready: http://127.0.0.1:8080/ — Pi selects presets from /model and switches on its first message.', flush=True)
         except BaseException:
             try:
@@ -621,20 +676,85 @@ def run_start(profile):
             raise
 
 
+def run_start_peer(profile):
+    """Start the peer's preset there (holding a lease in this machine's name) and reach it on port 8081."""
+    peer = profile['mode']
+    with control_lock():
+        print(f'Starting {preset_label(profile)} on {peer}...', flush=True)
+        if subprocess.run(ssh_command(peer, 'start', preset_label(profile), '--for', local_host())).returncode:
+            raise RuntimeError(f'{peer} could not start {preset_label(profile)}; see its output above.')
+        if unit_state(PEER_UNIT).get('ActiveState') not in ('active', 'activating'):
+            subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + PEER_UNIT,
+                            'ssh', '-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15',
+                            '-o', 'ServerAliveCountMax=3', '-L', f'127.0.0.1:{PEER_PORT}:127.0.0.1:8080', MANIFEST['hosts'][peer]['ssh']],
+                           check=True)
+        for _ in range(30):
+            try:
+                if api('/health', timeout=2, port=PEER_PORT).get('status') == 'ok':
+                    break
+            except OSError:
+                pass
+            time.sleep(1)
+        else:
+            raise RuntimeError(f'The tunnel to {peer} did not answer on port {PEER_PORT}.')
+        atomic_json(ROOT / 'peer-active.json', profile)
+    print(f'Ready: http://127.0.0.1:{PEER_PORT}/ — {preset_label(profile)} runs on {peer}.', flush=True)
+
+
+def stop_tunnel():
+    if unit_state(PEER_UNIT).get('ActiveState') not in ('inactive', None):
+        subprocess.run(['systemctl', '--user', 'stop', PEER_UNIT], check=True, stdout=sys.stderr, stderr=sys.stderr)
+    (ROOT / 'peer-active.json').unlink(missing_ok=True)
+
+
+def release_peer():
+    """Give the peer's model back: close the tunnel and drop this machine's lease there."""
+    path = ROOT / 'peer-active.json'
+    peer = json.loads(path.read_text())['mode'] if path.exists() else None
+    stop_tunnel()
+    if peer:
+        for attempt in range(3):  # its lock may be held by its own release or start for a moment
+            if subprocess.run(ssh_command(peer, 'release', '--for', local_host())).returncode == 0:
+                return
+            time.sleep(5)
+        print(f'Could not drop the lease on {peer}; its model keeps running until it is released there.', file=sys.stderr)
+
+
+def run_release(holder='self'):
+    """A user is done: this machine's Pi sessions ('self', which also gives the peer's model back) or the peer."""
+    with control_lock():
+        drop_lease(holder)
+    if holder == 'self':
+        release_peer()
+    with control_lock():
+        if not leases() and idle():
+            stop_server()
+            print('Stopped the local model: nobody uses it.')
+        elif leases():
+            print('The local model keeps running for: ' + ', '.join(leases()) + '.')
+
+
 def run_stop():
     with control_lock():
         if not idle():
             raise RuntimeError('A generation is active; finish it before stopping.')
         stop_server()
+        for holder in leases():
+            drop_lease(holder)
+    release_peer()
     print('Stopped managed LLM processes.')
 
 
 def run_status():
     active = state()
     if active:
-        print(f'{preset_label(active)} / {active["engine"]} / {mtp_label(active)} / {cache_label(active)} cache')
+        print(f'{preset_label(active)} / {active["engine"]} / {mtp_label(active)} / {cache_label(active)} cache'
+              + (f' / used by: {", ".join(leases())}' if leases() else ''))
     else:
         print('No active managed profile.')
+    peer = peer_state()
+    if peer:
+        print(f'{preset_label(peer)} on {peer["mode"]}, through the tunnel on port {PEER_PORT}')
     print(f'{local_host()}: server={unit_state().get("ActiveState", "unknown")}')
     gpu = gpu_memory()
     if gpu:
@@ -643,22 +763,22 @@ def run_status():
 
 
 def profile_groups():
-    """Presets this machine can start, fastest first; unmeasured presets last."""
+    """Presets this machine can start: its own, then its peer's; each fastest first, unmeasured last."""
     try:
-        mode = local_host()
+        host = local_host()
     except RuntimeError:
         return [rows_for(mode) for mode in MANIFEST['profiles']]
-    return [rows_for(mode)]
+    return [rows_for(mode, port=8080 if mode == host else PEER_PORT) for mode in offered_modes(host)]
 
 
-def rows_for(mode):
+def rows_for(mode, port=8080):
     spec = MANIFEST['profiles'][mode]
     rows = []
     for name, (model, size) in named_presets(mode).items():
         variant = resolve_profile(mode, name)
         validation = spec.get('context_tuning', {}).get(model, {}).get(str(size), {}).get('validation', {})
         speed, _ = measured_speed_summary(validation)
-        rows.append({'name': name, 'mode': mode, 'model': MODEL_NAMES[mode][model], 'context': size,
+        rows.append({'name': name, 'mode': mode, 'host': mode, 'port': port, 'model': MODEL_NAMES[mode][model], 'context': size,
                      'mtp': mtp_label(variant), 'engine': variant['engine'],
                      'tps': speed if math.isfinite(speed) else None,
                      # Pi's thinking levels in this model's template names (the gateway translates).
@@ -682,9 +802,12 @@ def main():
     start = commands.add_parser('start', help='Prepare missing files and start a preset')
     start.add_argument('preset', type=start_profile, metavar='PRESET', help='Required preset. Run llm.py profiles for choices.')
     start.add_argument('--dry-run', action='store_true', help='Show resolved settings without downloading or starting')
+    start.add_argument('--for', dest='holder', default='self', metavar='HOST', help=argparse.SUPPRESS)  # the peer's lease
+    release = commands.add_parser('release', help='This machine\'s Pi no longer needs a model: stop what nobody else uses')
+    release.add_argument('--for', dest='holder', default='self', metavar='HOST', help=argparse.SUPPRESS)
     listing = commands.add_parser('profiles', help='List this machine\'s presets')
     listing.add_argument('--json', action='store_true', help='Machine-readable list used by Pi')
-    commands.add_parser('current', help='Print the running preset name, if any')
+    commands.add_parser('current', help='Print the presets this machine reaches now: its own, then its peer\'s')
     commands.add_parser('update', help='Build or prepare the pinned engine of this machine')
     commands.add_parser('stop', help='Stop the managed preset')
     commands.add_parser('status', help='Show the server, VRAM and RAM of this machine')
@@ -700,19 +823,26 @@ def main():
         return
     if args.action == 'stop':
         return run_stop()
+    if args.action == 'release':
+        if args.holder != 'self' and args.holder not in MANIFEST['hosts']:
+            raise ValueError('release --for names a machine.')
+        return run_release(args.holder)
     if args.action == 'status':
         return run_status()
     if args.action == 'current':
         active = state()
-        if active:
+        if active and unit_state().get('ActiveState') == 'active':
             print(preset_label(active))
+        peer = peer_state()
+        if peer:
+            print(preset_label(peer))
         return
     if args.action == 'profiles':
         groups = profile_groups()
         if args.json:
             print(json.dumps([row for rows in groups for row in rows]))
             return
-        header = f'  {"tok/s":5} {"name":26} engine'
+        header = f'  {"tok/s":5} {"name":26} {"runs on":8} engine'
         print(header)
         print('-'*len(header))
         for index, rows in enumerate(groups):
@@ -720,7 +850,7 @@ def main():
                 print('-'*len(header))
             for row in rows:
                 label = f'~{row["tps"]:.0f}' if row['tps'] is not None else '?'
-                print(f'  {label:5} {row["name"]:26} {row["engine"]}')
+                print(f'  {label:5} {row["name"]:26} {row["host"]:8} {row["engine"]}')
         return
     profile = args.preset
     if args.dry_run:
@@ -730,7 +860,9 @@ def main():
             command = 'written when Strata is first prepared (llm.py start or update)'
         print(json.dumps({'profile': profile, 'command': command}, indent=2))
         return
-    run_start(profile)
+    if args.holder != 'self' and args.holder not in MANIFEST['hosts']:
+        raise ValueError('start --for names a machine.')
+    run_start(profile, args.holder)
 
 
 if __name__ == '__main__':

@@ -42,16 +42,20 @@ def run_cli(*arguments, host='desktop'):
 
 
 class PresetTests(unittest.TestCase):
-    def test_each_machine_offers_only_its_own_presets(self):
-        expected = {'desktop': {'4_35b-q4kxl-128k'}, 'legion': {'4_35b-q4kxl-320k'},
-                    'deck': {'3.5_9b-128k'}, 'macbook': {'3.5_4b-64k'}}
+    def test_the_desktop_and_legion_offer_each_others_preset(self):
+        # (name, machine it runs on, port it is reached on from here)
+        expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), ('4_35b-q4kxl-320k', 'legion', 8081)],
+                    'legion': [('4_35b-q4kxl-320k', 'legion', 8080), ('4_35b-q4kxl-128k', 'desktop', 8081)],
+                    'deck': [('3.5_9b-128k', 'deck', 8080)], 'macbook': [('3.5_4b-64k', 'macbook', 8080)]}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host):
-                self.assertEqual({row['name'] for rows in llm.profile_groups() for row in rows}, expected[host])
-                self.assertEqual({row['mode'] for rows in llm.profile_groups() for row in rows}, {host})
+                self.assertEqual([(row['name'], row['host'], row['port']) for rows in llm.profile_groups() for row in rows],
+                                 expected[host])
+        with on_host('desktop'):
+            self.assertEqual(llm.start_profile('4_35b-q4kxl-320k')['mode'], 'legion')
 
     def test_desktop_and_legion_run_qwen4_on_strata(self):
-        for host, backend, context, vram, engine_vram, ram in (('desktop', 'hip', 131072, 256, 1024, 1536),
+        for host, backend, context, vram, engine_vram, ram in (('desktop', 'hip', 131072, 256, 1024, 1024),
                                                                ('legion', 'cuda', 327680, 256, 256, 1536)):
             with self.subTest(host=host):
                 profile = llm.resolve_profile(host, f'4_35b-q4kxl-{context // 1024}k')
@@ -410,7 +414,7 @@ class StartTests(unittest.TestCase):
 
     def test_too_little_vram_or_ram_stops_the_server(self):
         for gpu, ram, message in (({'free_mib': 200, 'used_mib': 16000}, 4000, 'free VRAM'),
-                                  ({'free_mib': 2000, 'used_mib': 14000}, 1400, 'RAM headroom')):
+                                  ({'free_mib': 2000, 'used_mib': 14000}, 900, 'RAM headroom')):
             with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, message):
                 self.start('desktop', '4_35b-q4kxl-128k', gpu, ram)
             self.assertFalse((llm.ROOT / 'active.json').exists())
@@ -418,6 +422,7 @@ class StartTests(unittest.TestCase):
 
     def test_unified_memory_machines_are_checked_against_ram_only(self):
         self.start('deck', '3.5_9b-128k', None, 1100)
+        (llm.ROOT / 'active.json').unlink()
         with self.assertRaisesRegex(RuntimeError, 'RAM headroom'):
             self.start('deck', '3.5_9b-128k', None, 900)
 
@@ -433,6 +438,92 @@ class StartTests(unittest.TestCase):
         with patch.object(llm, 'port_busy', return_value=True), patch.object(llm, 'stop_server'), on_host('deck'), \
              self.assertRaisesRegex(RuntimeError, 'unmanaged process'):
             llm.run_start(llm.resolve_profile('deck', '3.5_9b-128k'))
+
+
+class PeerTests(unittest.TestCase):
+    """The desktop and Legion use each other's model: a lease each, a tunnel on port 8081."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        p = patch.object(llm, 'ROOT', Path(folder.name))
+        p.start()
+        self.addCleanup(p.stop)
+        self.units = {llm.UNIT: 'inactive', llm.PEER_UNIT: 'inactive'}
+        p = patch.object(llm, 'unit_state', side_effect=lambda unit=llm.UNIT: {'ActiveState': self.units[unit]})
+        p.start()
+        self.addCleanup(p.stop)
+        p = patch.object(llm.time, 'sleep')
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_the_peers_preset_starts_there_in_this_machines_name_and_is_reached_by_a_tunnel(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            if command[0] == 'systemd-run':
+                self.units[llm.PEER_UNIT] = 'active'
+            return subprocess.CompletedProcess(command, 0)
+        with on_host('desktop'), patch.object(llm.subprocess, 'run', side_effect=run), \
+             patch.object(llm, 'api', return_value={'status': 'ok'}) as api:
+            llm.run_start(llm.start_profile('4_35b-q4kxl-320k'))
+        self.assertEqual(calls[0][:5], ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'])
+        self.assertEqual(calls[0][5], 'legion')
+        self.assertTrue(calls[0][6].endswith('llm.py start 4_35b-q4kxl-320k --for desktop'))
+        self.assertIn('127.0.0.1:8081:127.0.0.1:8080', calls[1])
+        self.assertEqual(api.call_args.kwargs['port'], 8081)
+        with on_host('desktop'):
+            self.assertEqual(llm.preset_label(llm.peer_state()), '4_35b-q4kxl-320k')
+        code, out, _ = run_cli('current', host='desktop')
+        self.assertEqual(out.split(), ['4_35b-q4kxl-320k'])
+
+    def test_a_running_preset_only_gains_a_lease(self):
+        profile = llm.resolve_profile('legion', '4_35b-q4kxl-320k')
+        llm.atomic_json(llm.ROOT / 'active.json', profile)
+        self.units[llm.UNIT] = 'active'
+        llm.take_lease('self')
+        with on_host('legion'), patch.object(llm, 'start_unit') as start, patch.object(llm, 'prepare_engine') as prepare:
+            llm.run_start(profile, 'desktop')
+        start.assert_not_called()
+        prepare.assert_not_called()
+        self.assertEqual(llm.leases(), ['desktop', 'self'])
+
+    def test_the_model_stops_only_when_nobody_holds_a_lease(self):
+        llm.take_lease('self')
+        llm.take_lease('desktop')
+        with on_host('legion'), patch.object(llm, 'idle', return_value=True), patch.object(llm, 'stop_server') as stop, \
+             patch.object(llm, 'release_peer'):
+            llm.run_release('self')
+            stop.assert_not_called()
+            self.assertEqual(llm.leases(), ['desktop'])
+            llm.run_release('desktop')
+            stop.assert_called_once()
+        self.assertEqual(llm.leases(), [])
+
+    def test_releasing_this_machine_gives_the_peers_model_back(self):
+        llm.atomic_json(llm.ROOT / 'peer-active.json', llm.resolve_profile('legion', '4_35b-q4kxl-320k'))
+        self.units[llm.PEER_UNIT] = 'active'
+        calls = []
+        with on_host('desktop'), patch.object(llm.subprocess, 'run', side_effect=lambda command, **kwargs:
+                                                (calls.append(command), subprocess.CompletedProcess(command, 0))[1]), \
+             patch.object(llm, 'idle', return_value=True), patch.object(llm, 'stop_server'):
+            llm.run_release('self')
+        self.assertEqual(calls[0], ['systemctl', '--user', 'stop', llm.PEER_UNIT])
+        self.assertTrue(calls[1][-1].endswith('llm.py release --for desktop'))
+        self.assertFalse((llm.ROOT / 'peer-active.json').exists())
+
+    def test_a_forced_stop_clears_every_lease(self):
+        llm.take_lease('self')
+        llm.take_lease('legion')
+        with on_host('desktop'), patch.object(llm, 'idle', return_value=True), patch.object(llm, 'stop_server'), \
+             patch.object(llm, 'release_peer'):
+            llm.run_stop()
+        self.assertEqual(llm.leases(), [])
+
+    def test_lease_holders_are_machines(self):
+        for command in (('start', '3.5_9b-128k', '--for', 'phone'), ('release', '--for', 'phone')):
+            with self.subTest(command=command[0]), self.assertRaisesRegex(ValueError, 'names a machine'):
+                run_cli(*command, host='deck')
 
 
 class ControllerTests(unittest.TestCase):

@@ -300,10 +300,11 @@ def other_local_sessions(sessions):
 
 
 def stop_local_model():
+    """The last session is gone: give back the models this machine used (the other machine may still use ours)."""
     script=llm_script()
     if script:
-        print('Stopping the local model...',flush=True)
-        subprocess.run([sys.executable,str(script),'stop'])
+        print('Releasing the local models...',flush=True)
+        subprocess.run([sys.executable,str(script),'release'])
 
 
 def run_session(command):

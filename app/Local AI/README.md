@@ -8,8 +8,15 @@ Each machine runs its own local model and serves only itself:
 - the Deck (APU) and the MacBook (Iris Plus) run Qwen3.5 on llama.cpp.
 
 You use them through Pi: selecting a preset in `/model` loads it, and closing the last Pi
-session stops it ([Pi's README](../Pi/README.md)). The OpenAI-compatible API is always at
-`http://127.0.0.1:8080/v1`.
+session releases it ([Pi's README](../Pi/README.md)). The OpenAI-compatible API is at
+`http://127.0.0.1:8080/v1` for the machine's own model.
+
+The desktop and Legion also offer each other's preset: Pi on the desktop can use Legion's
+`4_35b-q4kxl-320k`, and Legion's Pi the desktop's `4_35b-q4kxl-128k`. The controller starts it
+there over SSH (Tailscale) and reaches it through a tunnel on `http://127.0.0.1:8081/v1`, so a
+session on each model runs at the same time, each at its machine's speed (measured: 169 and 91
+tok/s side by side). Two sessions on the same model share its single slot: one waits while the
+other answers.
 
 ## The controller
 
@@ -22,7 +29,9 @@ python3 $LLM profiles                          # this machine's presets
 python3 $LLM status                            # server, VRAM and RAM
 python3 $LLM start 4_35b-q4kxl-320k --dry-run  # resolved settings, starts nothing
 python3 $LLM start 4_35b-q4kxl-320k            # what Pi's /model does
-python3 $LLM stop
+python3 $LLM current                           # the presets reachable now: own, then the other machine's
+python3 $LLM release                           # what Pi runs when its last session closes
+python3 $LLM stop                              # stop this machine's model whoever uses it
 python3 $LLM update                            # download, build or prepare everything ahead of time
 ```
 
@@ -66,8 +75,9 @@ and [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
 A start is refused, and the server stopped, unless after its first answer:
 
 - Legion keeps 256 MiB of VRAM and 1.5 GiB of RAM free;
-- the desktop keeps 256 MiB of VRAM (its card also draws the desktop session) and 1.5 GiB
-  of RAM free. Strata is told to leave 1 GiB of VRAM when it sizes its expert cache
+- the desktop keeps 256 MiB of VRAM (its card also draws the desktop session) and 1 GiB
+  of RAM free (its everyday use, mostly Brave, leaves 1.3-2 GB with the model loaded; swap
+  is the cushion). Strata is told to leave 1 GiB of VRAM when it sizes its expert cache
   (`engine_vram_reserve_mib`): on this AMD card its prompt buffers then take 0.7–1.1 GiB of it;
 - the Deck and the MacBook share one memory between CPU and GPU, so only RAM is checked:
   1 GiB free.
@@ -96,10 +106,13 @@ and what Strata derives from them, `data/`, `components/` with the engine), `lla
 the Deck and the MacBook, the server log, `active.json` and the download receipts in
 `verified/`.
 
-## Service
+## Service and leases
 
 `x86-64-setup-llm-server` runs the server under systemd (user), with its output in
-`server.log`. A switch waits for a running generation, stops the previous server, and
+`server.log`; `x86-64-setup-llm-peer` is the SSH tunnel to the other machine's server. A model
+runs while someone holds a lease on it (`leases/`): `self` for this machine's Pi sessions, or the
+other machine's name. `release` drops this machine's lease, closes the tunnel and drops its
+lease on the other machine; a model stops when its last lease goes. `stop` stops it regardless. A switch waits for a running generation, stops the previous server, and
 refuses an unmanaged process on port 8080 (never killed). A failed start stops the server
 and leaves Pi's configuration unchanged. While Legion serves a model on mains power it
 switches to max-power and back: with `nvidia-powerd` (Dynamic Boost) its GPU may draw up

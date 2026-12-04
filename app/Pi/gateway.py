@@ -157,18 +157,19 @@ async def llm_run(*arguments,sink=None):
   if sink:await sink(line)
  return await p.wait(),'\n'.join(lines)
 async def presets():
- # Not cached: the desktop's list changes when the cable to Legion is plugged or unplugged.
+ # Not cached: cheap, and always the installed controller's view (its own presets, then the other machine's).
  code,out=await llm_run('profiles','--json')
  if code:raise web.HTTPServiceUnavailable(text='Cannot list local presets: '+out[-500:])
  return {x['name']:x for x in json.loads(out)}
 async def current():
- code,out=await llm_run('current');return out.strip() if code==0 else ''
+ """The presets this machine reaches now: its own model, and the other machine's through the tunnel."""
+ code,out=await llm_run('current');return set(out.split()) if code==0 else set()
 class SwitchFailed(Exception):pass
 async def switch(preset,progress=None):
  """Make preset the running model. Concurrent requests for it share one load, and a client disconnect never abandons it."""
  async def work():
   async with switch_lock:
-   if await current()==preset:return
+   if preset in await current():return
    async def note(line):
     for f in list(listeners):await f(line)
    code,out=await llm_run('start',preset,sink=note)
@@ -215,7 +216,7 @@ async def model(req):
  if d.get('stream'):d.setdefault('stream_options',{}).setdefault('include_usage',True)
  d['model']='local' # the name every local server (llama.cpp's alias, Strata's any) answers to
  out=None
- if await current()!=preset:
+ if preset not in await current():
   # Loading takes minutes; keep the SSE connection alive meanwhile with comment lines.
   if d.get('stream'):
    out=web.StreamResponse(headers={'Content-Type':'text/event-stream','Cache-Control':'no-cache'});await out.prepare(req)
@@ -233,7 +234,8 @@ async def model(req):
    await out.write(('data: '+json.dumps({'error':{'message':'Loading '+preset+' failed: '+str(error),'type':'server_error'}})+'\n\ndata: [DONE]\n\n').encode());await out.write_eof();return out
   finally:
    if not task.done():task.cancel()
- return await forward(req,'http://127.0.0.1:8080/v1/chat/completions',d,out=out)
+ port=int(rows[preset].get('port',8080)) # 8081: the other machine's model, through the controller's tunnel
+ return await forward(req,f'http://127.0.0.1:{port}/v1/chat/completions',d,out=out)
 async def mirror(req):
  # Pi Remote: remote.ts in a desktop session reports to the hub through here.
  # The session is named by its capability, never by what it sends; the
