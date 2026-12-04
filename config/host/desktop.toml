@@ -65,10 +65,7 @@ extra = [
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
     "syncthing", # RetroArch saves, states and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced
-    "vulkan-headers", # llama.cpp Vulkan build
     "vulkan-icd-loader",
-    "shaderc", # glslc for llama.cpp shaders
-    "spirv-headers", # llama.cpp b12973+ Vulkan build needs its CMake package
     "vulkan-radeon", # RADV Vulkan driver for AMD GPU (RX 7700/7800 XT)
 ]
 

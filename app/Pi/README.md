@@ -5,10 +5,9 @@ starts on a local preset instead, and `/model` switches between local and Claude
 
 ## Local models: `/model` loads, closing Pi stops
 
-The local presets this machine offers (`3.8_27b-iq3xxs-128k`, ... on the desktop alone; `3.8_27b-q6-128k`,
-`flash-iq4-192k` on the desktop while the cable to Legion is plugged; Legion, the Deck and the MacBook
-their own) are listed under the `local` provider in `/model`, with context size, MTP depth and measured
-speed. The list is read when Pi starts: after plugging or unplugging the cable, restart Pi.
+The local presets this machine offers (`4_35b-q4kxl-…` on the desktop and Legion, Qwen4 on Strata;
+`3.5_9b-128k` and `3.5_4b-…` on the Deck and the MacBook) are listed under the `local` provider in
+`/model`, with context size and measured speed.
 
 - **Selecting a preset in `/model` loads it.** The footer shows progress; Pi stays usable and a message sent
   meanwhile waits for the same load. If another preset is running it is stopped first (never mid-generation).
@@ -29,7 +28,7 @@ The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
 pi                                      # opens on claude-opus-5-5; pick any local or Claude model in /model
-pi --model 3.8_27b-iq3xxs-128k           # start on a local preset instead
+pi --model 4_35b-q4kxl-320k              # start on a local preset instead (Legion's)
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --providers                          # choices and credential status
 pi --free                               # unrestricted host session, including internet
@@ -119,8 +118,7 @@ guarantee that its recurrent state remains available.
 
 The global slot RAM pool remains disabled to preserve application RAM. Live
 KV state is lost on model switches or server restarts; Pi's saved history is
-retained and can be reprocessed. RPC's on-disk weight cache is separate from
-conversation caching. The gateway permits long cold prefills (up to six
+retained and can be reprocessed. The gateway permits long cold prefills (up to six
 hours), rather than cutting off measured 100K requests after 15 minutes, and
 client cancellation closes the upstream request.
 

@@ -77,21 +77,6 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2357", ATTR{idProduct}=="0604"
     write_file(udev_path, udev_rule)
 
 
-def let_user_set_gpu_power() -> None:
-    """Let max set the AMD GPU's power level without sudo.
-
-    The local LLM's flash presets hold the GPU at "high" while they run and
-    put the previous level back after (app/Local AI/flash_next_trial.py).
-    They are started by Pi's gateway too, a service without privileges
-    (NoNewPrivileges), where sudo can't run: max owns the file instead.
-    """
-    udev_rule = """# Local LLM: the user sets the AMD GPU's power level (app/Local AI/flash_next_trial.py).
-ACTION=="add", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="amdgpu", TEST=="device/power_dpm_force_performance_level", RUN+="/usr/bin/chown max /sys%p/device/power_dpm_force_performance_level"
-"""
-    udev_path = build_path("/etc/udev/rules.d/61-gpu-power-level-user.rules")
-    write_file(udev_path, udev_rule)
-
-
 def setup_tailscale_proton_route() -> None:
     """Keep Tailscale's marked transport sockets inside Proton's tunnel.
 

@@ -16,12 +16,13 @@ class EnginePinTests(unittest.TestCase):
                 with self.subTest(commit=commit), patch.object(engine.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='',stderr=f'version: 0.4.1-dev (commit {commit})')):
                     self.assertEqual(engine.matches_revision(binary,engine.pinned_revision()),expected)
 
-    def test_hosts_with_their_own_pin_build_that_revision(self):
+    def test_the_llama_cpp_hosts_build_the_pinned_revision(self):
         import json
         manifest=json.loads((Path(engine.__file__).with_name('profiles.json')).read_text())
-        self.assertEqual(engine.pinned_revision('desktop'),manifest['llama_revision'])
-        self.assertEqual(engine.pinned_revision('deck'),manifest['hosts']['deck']['llama_revision'])
-        self.assertNotEqual(engine.pinned_revision('deck'),engine.pinned_revision())
+        # llama.cpp runs on the Deck and the MacBook only, both at v1.1.0 (074f1f3).
+        for host in ('deck','macbook'):
+            self.assertEqual(engine.pinned_revision(host),manifest['llama_revision'])
+        self.assertTrue(manifest['llama_revision'].startswith('074f1f3'))
         binary_output='version: 1 (074f1f3)'
         with tempfile.TemporaryDirectory() as d:
             binary=Path(d)/'llama-server';binary.touch()

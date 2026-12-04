@@ -312,6 +312,6 @@ class GatewayReasoningTests(unittest.TestCase):
         qwen4 = asyncio.run(send({'model': '4_35b-q4kxl-128k', 'messages': [], 'reasoning_effort': 'medium',
                                   'chat_template_kwargs': {'reasoning_effort': 'none'}}))
         self.assertEqual((qwen4['reasoning_effort'], qwen4['chat_template_kwargs']['reasoning_effort']), ('high', 'off'))
-        self.assertEqual(qwen4['model'], 'qwen-desktop-legion')
+        self.assertEqual(qwen4['model'], 'local')
         dense = asyncio.run(send({'model': '3.8_27b-q6-128k', 'messages': [], 'reasoning_effort': 'medium'}))
         self.assertEqual(dense['reasoning_effort'], 'medium')

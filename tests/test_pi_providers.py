@@ -218,7 +218,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(2):
             self.assertEqual((await self.client.post('/v1/chat/completions',json=body,headers=headers)).status,200)
         self.assertEqual(self.started(),['3.8_27b-iq3xxs-128k'])
-        self.assertEqual(self.calls[0]['body']['model'],'qwen-desktop-legion')
+        self.assertEqual(self.calls[0]['body']['model'],'local')
         body['model']='flash-iq1-128k'
         await self.client.post('/v1/chat/completions',json=body,headers=headers)
         self.assertEqual(self.started(),['3.8_27b-iq3xxs-128k','flash-iq1-128k'])
@@ -233,7 +233,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls,[])
 
     async def test_unknown_preset_never_reaches_the_controller(self):
-        response=await self.client.post('/v1/chat/completions',json={'model':'qwen-desktop-legion','messages':[]},headers={'Authorization':'Bearer '+self.local})
+        response=await self.client.post('/v1/chat/completions',json={'model':'local','messages':[]},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,400)
         response=await self.client.post('/llm/start',json={'preset':'--dry-run'},headers={'Authorization':'Bearer '+self.local})
         self.assertEqual(response.status,400)

@@ -213,7 +213,7 @@ async def model(req):
  if isinstance(kwargs,dict) and kwargs.get('reasoning_effort') in efforts:kwargs['reasoning_effort']=efforts[kwargs['reasoning_effort']]
  d.setdefault('cache_prompt',True)
  if d.get('stream'):d.setdefault('stream_options',{}).setdefault('include_usage',True)
- d['model']='qwen-desktop-legion' # alias the llama.cpp server registers for every preset
+ d['model']='local' # the name every local server (llama.cpp's alias, Strata's any) answers to
  out=None
  if await current()!=preset:
   # Loading takes minutes; keep the SSE connection alive meanwhile with comment lines.
