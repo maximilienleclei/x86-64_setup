@@ -928,7 +928,8 @@ export function* groupNodeUidsByVolumeAndIteratePerBatch(
     }
 }
 
-function transformRevisionResponse(
+// Local patch (not in upstream SDK): exported, for a revision the download module asked for (download/index.ts)
+export function transformRevisionResponse(
     volumeId: string,
     nodeId: string,
     revision: GetRevisionResponse['Revision'] | GetRevisionsResponse['Revisions'][0],

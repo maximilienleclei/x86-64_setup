@@ -6,7 +6,7 @@ import { Logger } from '../../interface';
 import { LoggerWithPrefix } from '../../telemetry';
 import { APIHTTPError, HTTPErrorCode } from '../apiService';
 import { DecryptedRevision } from '../nodes';
-import { DownloadAPIService } from './apiService';
+import { DownloadAPIService, RevisionPage } from './apiService';
 import { getBlockIndex } from './blockIndex';
 import { DownloadController } from './controller';
 import { DownloadCryptoService } from './cryptoService';
@@ -43,6 +43,8 @@ export class FileDownloader {
         private signal?: AbortSignal,
         private onFinish?: () => void,
         private ignoreManifestVerification = false,
+        // Local patch (not in upstream SDK): the revision's first page of blocks, already asked for (index.ts)
+        private firstBlocksPage?: RevisionPage,
     ) {
         this.telemetry = telemetry;
         this.logger = telemetry.getLoggerForRevision(revision.uid);
@@ -193,7 +195,12 @@ export class FileDownloader {
 
         try {
             this.logger.info(`Starting download`);
-            for await (const blockMetadata of this.apiService.iterateRevisionBlocks(this.revision.uid, this.signal)) {
+            for await (const blockMetadata of this.apiService.iterateRevisionBlocks(
+                this.revision.uid,
+                this.signal,
+                1,
+                this.firstBlocksPage,
+            )) {
                 if (blockMetadata.type === 'manifestSignature') {
                     armoredManifestSignature = blockMetadata.armoredManifestSignature;
                     continue;

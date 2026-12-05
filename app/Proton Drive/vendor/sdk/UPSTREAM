@@ -8,3 +8,12 @@ Local patches, each marked "Local patch (not in upstream SDK)" in the code:
   cleared when it fires; +-20% jitter on the poll interval.
 - client/js/src/internal/events/index.ts: OWN_VOLUME_POLLING_INTERVAL exported; DriveEventsService.pollNow().
 - client/js/src/protonDriveClient.ts: pollEventsNow().
+- client/js/src/internal/download/queue.ts: 16 downloads at once instead of 5; a waiting download is handed
+  the slot of one that ends, instead of looking again every 50 ms.
+- client/js/src/internal/download/apiService.ts: getRevisionPage(); iterateRevisionBlocks() takes the first page
+  already asked for, and stops at a page shorter than BLOCKS_PAGE_SIZE instead of asking for an empty one.
+- client/js/src/internal/download/index.ts, fileDownloader.ts, interface.ts: getFileRevisionDownloader() asks for the
+  revision and its first blocks in one request, and hands that page to the FileDownloader.
+- client/js/src/internal/nodes/nodesRevisions.ts: decryptRevision(), getRevision() of a revision already asked for;
+  nodes/apiService.ts: transformRevisionResponse exported.
+Tested in tests/sdkDownload.test.ts.

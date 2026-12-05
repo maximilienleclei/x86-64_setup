@@ -4,7 +4,8 @@ import { DriveCrypto } from '../../crypto';
 import { ValidationError } from '../../errors';
 import { NodeType, ProtonDriveAccount, ProtonDriveTelemetry, ThumbnailResult, ThumbnailType } from '../../interface';
 import { DriveAPIService } from '../apiService';
-import { makeNodeUidFromRevisionUid } from '../uids';
+import { transformRevisionResponse } from '../nodes/apiService';
+import { makeNodeUidFromRevisionUid, splitNodeUid } from '../uids';
 import { DownloadAPIService } from './apiService';
 import { DownloadCryptoService } from './cryptoService';
 import { FileDownloader } from './fileDownloader';
@@ -73,11 +74,18 @@ export function initDownloadModule(
 
         const nodeUid = makeNodeUidFromRevisionUid(nodeRevisionUid);
 
-        let node, nodeKey, revision;
+        let node, nodeKey, revision, firstPage;
         try {
             node = await nodesService.getNode(nodeUid);
             nodeKey = await nodesService.getNodeKeys(nodeUid);
-            revision = await revisionsService.getRevision(nodeRevisionUid);
+            // Local patch (not in upstream SDK): the revision and its first blocks in one request, where upstream asked
+            // for the revision (revisionsService.getRevision) and then for its blocks (FileDownloader)
+            firstPage = await api.getRevisionPage(nodeRevisionUid, signal);
+            const { volumeId, nodeId } = splitNodeUid(nodeUid);
+            revision = await revisionsService.decryptRevision(
+                nodeRevisionUid,
+                transformRevisionResponse(volumeId, nodeId, firstPage),
+            );
 
             if (node.type === NodeType.Folder) {
                 throw new ValidationError(c('Error').t`Cannot download a folder`);
@@ -105,6 +113,7 @@ export function initDownloadModule(
             signal,
             onFinish,
             ignoreManifestVerification,
+            firstPage,
         );
     }
 

@@ -2,6 +2,7 @@ import { PrivateKey, PublicKey, SessionKey } from '../../crypto';
 import { IntegrityError } from '../../errors';
 import { MetricVolumeType, MissingNode, NodeType } from '../../interface';
 import { DecryptedNode, DecryptedRevision } from '../nodes';
+import { EncryptedRevision } from '../nodes/interface';
 
 export type BlockMetadata = {
     index: number;
@@ -35,6 +36,8 @@ export interface NodesServiceNode {
 
 export interface RevisionsService {
     getRevision(nodeRevisionUid: string): Promise<DecryptedRevision>;
+    // Local patch (not in upstream SDK): see index.ts getFileRevisionDownloader
+    decryptRevision(nodeRevisionUid: string, encryptedRevision: EncryptedRevision): Promise<DecryptedRevision>;
 }
 
 /**

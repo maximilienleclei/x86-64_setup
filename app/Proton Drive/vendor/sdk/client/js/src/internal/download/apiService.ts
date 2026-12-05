@@ -9,6 +9,8 @@ const MAX_THUMBNAIL_IDS_PER_REQUEST = 30;
 
 type GetRevisionResponse =
     drivePaths['/drive/v2/volumes/{volumeID}/files/{linkID}/revisions/{revisionID}']['get']['responses']['200']['content']['application/json'];
+// Local patch (not in upstream SDK): a revision as the API gives it, with a page of its blocks (getRevisionPage)
+export type RevisionPage = GetRevisionResponse['Revision'];
 
 type PostGetThumbnailsRequest = Extract<
     drivePaths['/drive/volumes/{volumeID}/thumbnails']['post']['requestBody'],
@@ -22,35 +24,56 @@ export class DownloadAPIService {
         this.apiService = apiService;
     }
 
+    /**
+     * Local patch (not in upstream SDK): a revision with its first page of blocks, in one request. A download asks for
+     * this once (index.ts getFileRevisionDownloader), then decrypts the revision from it and lists the blocks from it
+     * (iterateRevisionBlocks firstPage), where upstream asked for the revision and then for its blocks.
+     */
+    async getRevisionPage(nodeRevisionUid: string, signal?: AbortSignal, fromBlockIndex = 1): Promise<RevisionPage> {
+        const { volumeId, nodeId, revisionId } = splitNodeRevisionUid(nodeRevisionUid);
+        const result = await this.apiService.get<GetRevisionResponse>(
+            `drive/v2/volumes/${volumeId}/files/${nodeId}/revisions/${revisionId}?PageSize=${BLOCKS_PAGE_SIZE}&FromBlockIndex=${fromBlockIndex}`,
+            signal,
+        );
+        return result.Revision;
+    }
+
+    /**
+     * Local patch (not in upstream SDK): `firstPage`, the page from block 1 already asked for (getRevisionPage), is used
+     * instead of asking again; and a page of fewer than BLOCKS_PAGE_SIZE blocks is the last one, where upstream asked
+     * for one more page to find it empty. That is two of the three requests a file of one block cost before it was
+     * downloaded. A list of blocks cut short could never pass for the whole file: the manifest signature checked after
+     * the download covers every block (fileDownloader.ts verifyManifest).
+     */
     async *iterateRevisionBlocks(
         nodeRevisionUid: string,
         signal?: AbortSignal,
         fromBlockIndex = 1,
+        firstPage?: RevisionPage,
     ): AsyncGenerator<
         | { type: 'manifestSignature'; armoredManifestSignature?: string }
         | { type: 'thumbnail'; base64sha256Hash: string }
         | ({ type: 'block' } & BlockMetadata)
     > {
-        const { volumeId, nodeId, revisionId } = splitNodeRevisionUid(nodeRevisionUid);
-
         while (true) {
             if (signal?.aborted) {
                 break;
             }
 
-            const result = await this.apiService.get<GetRevisionResponse>(
-                `drive/v2/volumes/${volumeId}/files/${nodeId}/revisions/${revisionId}?PageSize=${BLOCKS_PAGE_SIZE}&FromBlockIndex=${fromBlockIndex}`,
-                signal,
-            );
+            const revision =
+                firstPage && fromBlockIndex === 1
+                    ? firstPage
+                    : await this.getRevisionPage(nodeRevisionUid, signal, fromBlockIndex);
+            firstPage = undefined;
 
             if (fromBlockIndex === 1) {
                 yield {
                     type: 'manifestSignature',
-                    armoredManifestSignature: result.Revision.ManifestSignature || undefined,
+                    armoredManifestSignature: revision.ManifestSignature || undefined,
                 };
 
-                if (result.Revision.Thumbnails.length > 0) {
-                    for (const block of result.Revision.Thumbnails) {
+                if (revision.Thumbnails.length > 0) {
+                    for (const block of revision.Thumbnails) {
                         yield {
                             type: 'thumbnail',
                             base64sha256Hash: block.Hash,
@@ -59,16 +82,20 @@ export class DownloadAPIService {
                 }
             }
 
-            if (result.Revision.Blocks.length === 0) {
+            if (revision.Blocks.length === 0) {
                 break;
             }
 
-            for (const block of result.Revision.Blocks) {
+            for (const block of revision.Blocks) {
                 yield {
                     type: 'block',
                     ...transformBlock(block),
                 };
                 fromBlockIndex = block.Index + 1;
+            }
+
+            if (revision.Blocks.length < BLOCKS_PAGE_SIZE) {
+                break;
             }
         }
     }

@@ -3,7 +3,7 @@ import { makeNodeUidFromRevisionUid } from '../uids';
 import { NodeAPIServiceBase } from './apiService';
 import { NodesCryptoService } from './cryptoService';
 import { parseFileExtendedAttributes } from './extendedAttributes';
-import { DecryptedRevision } from './interface';
+import { DecryptedRevision, EncryptedRevision } from './interface';
 import { NodesAccess } from './nodesAccess';
 
 /**
@@ -23,10 +23,18 @@ export class NodesRevisons {
     }
 
     async getRevision(nodeRevisionUid: string): Promise<DecryptedRevision> {
+        const encryptedRevision = await this.apiService.getRevision(nodeRevisionUid);
+        return this.decryptRevision(nodeRevisionUid, encryptedRevision);
+    }
+
+    /**
+     * Local patch (not in upstream SDK): getRevision of a revision already asked for, so that a download asks the API
+     * for it once, with its first blocks (download/index.ts getFileRevisionDownloader).
+     */
+    async decryptRevision(nodeRevisionUid: string, encryptedRevision: EncryptedRevision): Promise<DecryptedRevision> {
         const nodeUid = makeNodeUidFromRevisionUid(nodeRevisionUid);
         const { key } = await this.nodesAccess.getNodeKeys(nodeUid);
 
-        const encryptedRevision = await this.apiService.getRevision(nodeRevisionUid);
         const { revision } = await this.cryptoService.decryptRevision(nodeUid, encryptedRevision, key);
         const extendedAttributes = parseFileExtendedAttributes(
             this.logger,
