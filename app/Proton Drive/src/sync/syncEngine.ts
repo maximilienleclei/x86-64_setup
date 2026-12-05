@@ -106,7 +106,13 @@ const LOCAL_CHANGE_CONCURRENCY = 6;
 // How many new files a sync pass downloads at once in one folder: a file Proton Drive has that this computer has neither
 // a copy nor a record of. Each costs a round trip or more before its first byte, so one at a time leaves the connection
 // idle on folders of many small files (a game, a first sync). Everything else in a folder stays one at a time.
-const NEW_DOWNLOAD_CONCURRENCY = 6;
+// Just under the SDK's own limit (16, vendor/sdk download/queue.ts), so that a download of something else never waits
+// behind a folder's
+const NEW_DOWNLOAD_CONCURRENCY = 15;
+// Of those, how many large files at once: the SDK holds up to 10 blocks of 4 MiB of each file it downloads, so 15 large
+// ones could hold over a gigabyte; one this large is bound by the bandwidth anyway, not by its round trips
+const LARGE_DOWNLOAD_BYTES = 8 * 1024 * 1024;
+const LARGE_DOWNLOAD_CONCURRENCY = 4;
 // Meta key, set at a stop that left nothing half done (recordCleanStop), and taken at the next start: that start then
 // catches up without walking everything (see fastStart). Never there after a crash, as each start takes it away.
 const CLEAN_STOP = 'cleanStop';
@@ -293,6 +299,41 @@ export type AvailabilityAction = 'pin' | 'free' | 'hide' | 'unhide' | 'keep' | '
 const AVAILABILITY_ACTIONS: readonly string[] = ['pin', 'free', 'hide', 'unhide', 'keep', 'unpin'] satisfies AvailabilityAction[];
 // How often a sync pass also crawls the folders that are online-only here (see reconcilePasses)
 const ONLINE_ONLY_CRAWL_EVERY = 10;
+// The new files a walk downloads, left going while it goes on into the next folders, instead of each folder waiting for
+// its own before its subfolders: only in a pin of a folder that had nothing here, neither a copy nor a record (see
+// downloadPinned), where each of them only adds a file where there was none, in a tree nothing else here touches. Only
+// new files and new folders go on so: anything else the walk meets (changed in Proton Drive or here while it went on)
+// waits for every one of them, so it is reached as it was when all went one by one. Its first failure that ends a pass
+// (offline, say: itemFailed throws it) ends the walk at its next step, as it would have at the folder's end. Whoever
+// started the walk waits for every one of them (settled) before it is over.
+class WalkDownloads {
+    private readonly pending = new Set<Promise<void>>();
+    private failure: { error: unknown } | null = null;
+
+    add(download: Promise<void>): void {
+        const tracked: Promise<void> = download
+            .catch((error: unknown) => {
+                this.failure ??= { error };
+            })
+            .finally(() => this.pending.delete(tracked));
+        this.pending.add(tracked);
+    }
+
+    throwIfFailed(): void {
+        if (this.failure) {
+            throw this.failure.error;
+        }
+    }
+
+    // Once every download is over (those added meanwhile too); its first failure is thrown then
+    async settled(): Promise<void> {
+        while (this.pending.size > 0) {
+            await Promise.allSettled([...this.pending]);
+        }
+        this.throwIfFailed();
+    }
+}
+
 // The listing of a subfolder a walk goes into next, fetched ahead of it (see LISTINGS_AHEAD). `children` is null if it was
 // never asked for (the walk got there first, moved on, or was paused or ended) or failed: the walk lists the folder itself
 // then. `askedAt` and `changesAt` are the clocks and the count of changes to Proton Drive (cloudChangesSeen) when it was
@@ -414,8 +455,14 @@ export class ProtonDriveSyncEngine {
     private replayAfterPass = false;
     // Local changes handled at once, and the look of each path waiting for its turn (see handleLocalFileChange)
     private readonly localChangeSlots: Slots;
-    // New files a sync pass downloads at once (see NEW_DOWNLOAD_CONCURRENCY)
+    // New files a sync pass downloads at once (see NEW_DOWNLOAD_CONCURRENCY), and the large ones among them (see
+    // LARGE_DOWNLOAD_BYTES): a large one takes one of each
     private readonly newDownloadSlots: Slots;
+    private readonly largeDownloadSlots: Slots;
+    private readonly largeDownloadBytes: number;
+    // The new files being downloaded, by node: the same file met at another path meanwhile (moved in Proton Drive while
+    // a walk went on, see WalkDownloads) waits for it, and is then looked at as anything else is
+    private readonly newDownloadsByUid = new Map<string, Promise<void>>();
     // Listings of the subfolders a walk goes into next, fetched ahead of it (see LISTINGS_AHEAD): how many, at most that
     // many on their way at once (at any depth), and the clocks their age is told by
     private readonly listingsAhead: number;
@@ -543,6 +590,8 @@ export class ProtonDriveSyncEngine {
             localChangeConcurrency?: number;
             // How many new files a sync pass downloads at once in one folder (NEW_DOWNLOAD_CONCURRENCY; for tests)
             newDownloadConcurrency?: number;
+            // From what size a new file is large, and how many of those at once (LARGE_DOWNLOAD_BYTES; for tests)
+            largeDownload?: { bytes: number; concurrency: number };
             // Listings a walk fetches ahead (see LISTINGS_AHEAD): how many (0: none), and the clocks their age is told by
             // (Date.now and the monotonic performance.now by default); for tests
             listingsAhead?: { count?: number; now?: () => ListingAheadClocks };
@@ -578,6 +627,8 @@ export class ProtonDriveSyncEngine {
         this.policy = new AvailabilityPolicy(this.stateDb.connection, this.index);
         this.localChangeSlots = new Slots(options.localChangeConcurrency ?? LOCAL_CHANGE_CONCURRENCY);
         this.newDownloadSlots = new Slots(options.newDownloadConcurrency ?? NEW_DOWNLOAD_CONCURRENCY);
+        this.largeDownloadSlots = new Slots(options.largeDownload?.concurrency ?? LARGE_DOWNLOAD_CONCURRENCY);
+        this.largeDownloadBytes = options.largeDownload?.bytes ?? LARGE_DOWNLOAD_BYTES;
         this.listingsAhead = options.listingsAhead?.count ?? LISTINGS_AHEAD;
         this.listingAheadSlots = new Slots(Math.max(1, this.listingsAhead));
         this.availabilityListingSlots = new Slots(Math.max(1, this.listingsAhead));
@@ -7463,6 +7514,7 @@ export class ProtonDriveSyncEngine {
             const onlineOnly: OnlineOnlyFolder[] = [];
             const failed: SyncFailure[] = [];
             let walked = node.type !== NodeType.Folder;
+            const noRecordsBefore = !this.stateDb.hasItemsUnder(relPath);
             this.currentAction = `Syncing ${relPath}`;
             await this.observingLocal(async (since) => {
                 await this.reconcileSinglePath(
@@ -7479,7 +7531,17 @@ export class ProtonDriveSyncEngine {
                     () => false,
                 );
                 if (node.type === NodeType.Folder && isLocalFolder) {
-                    await this.reconcileDirectoryIncremental(node, relPath, remoteMap, settings, since, onlineOnly, failed);
+                    // Nothing of it was here, neither a copy nor a record: its files come down while the walk goes on
+                    const downloads = !localInfo && noRecordsBefore ? new WalkDownloads() : undefined;
+                    try {
+                        await this.reconcileDirectoryIncremental(node, relPath, remoteMap, settings, since, onlineOnly, failed, {
+                            fetchAhead: false,
+                            downloads,
+                        });
+                    } finally {
+                        await downloads?.settled().catch(() => {}); // None is left going, however the walk ended
+                    }
+                    await downloads?.settled(); // Its first failure that ends a pass ends the pin
                     walked = true;
                 }
             });
@@ -8102,10 +8164,28 @@ export class ProtonDriveSyncEngine {
         return children;
     }
 
+    // A new file's download (see reconcileDirectoryIncremental), in its turn: one of NEW_DOWNLOAD_CONCURRENCY, and a large
+    // one also one of LARGE_DOWNLOAD_CONCURRENCY, taken first so that it holds no turn of the small ones while it waits.
+    // Known by its node meanwhile (newDownloadsByUid).
+    private downloadNew(node: NodeEntity, download: () => Promise<void>): Promise<void> {
+        const size = node.activeRevision?.claimedSize ?? 0;
+        const inTurn = () => this.newDownloadSlots.run(download);
+        const running = size > this.largeDownloadBytes ? this.largeDownloadSlots.run(inTurn) : inTurn();
+        const known = running.finally(() => {
+            if (this.newDownloadsByUid.get(node.uid) === known) {
+                this.newDownloadsByUid.delete(node.uid);
+            }
+        });
+        known.catch(() => {}); // Its failure is the caller's, through `running`
+        this.newDownloadsByUid.set(node.uid, known);
+        return running;
+    }
+
     // Syncs a folder that is on this computer and, depth first, its subfolders that are too. Remote folders that aren't
     // here are added to `onlineOnly`, for the caller to crawl (or not) once the whole local pass is done.
     // With fetchAhead (a sync pass's walk, not a pin's own sync), the listings of the next subfolders are fetched ahead
-    // of it (see LISTINGS_AHEAD); `fetched` is this folder's, fetched so by the folder above.
+    // of it (see LISTINGS_AHEAD); `fetched` is this folder's, fetched so by the folder above. With `downloads`, its new
+    // files go on downloading while the walk goes into its subfolders (see WalkDownloads).
     private async reconcileDirectoryIncremental(
         folderNode: NodeEntity,
         prefix: string,
@@ -8114,8 +8194,9 @@ export class ProtonDriveSyncEngine {
         since: number,
         onlineOnly: OnlineOnlyFolder[],
         failed: SyncFailure[] = [],
-        walk: { fetchAhead: boolean; fetched?: ListingAhead } = { fetchAhead: false },
+        walk: { fetchAhead: boolean; fetched?: ListingAhead; downloads?: WalkDownloads } = { fetchAhead: false },
     ): Promise<void> {
+        walk.downloads?.throwIfFailed();
         const liveSettings = this.stateDb.getSettings();
         if (liveSettings.paused) {
             return;
@@ -8263,6 +8344,7 @@ export class ProtonDriveSyncEngine {
         const newDownloads: Promise<void>[] = [];
 
         for (const name of childNames) {
+            walk.downloads?.throwIfFailed();
             const stepSettings = this.stateDb.getSettings();
             if (stepSettings.paused) {
                 await Promise.all(newDownloads); // Those already going finish: none is left running after the pass
@@ -8298,19 +8380,36 @@ export class ProtonDriveSyncEngine {
             // nothing about anything else (it only ever adds a file where there was none), so several go at once.
             // Anything else (an edit on either side, a move, a delete, a collision, a folder) waits until everything
             // before it in this folder is done, new files included: it is reached as it was when all went one by one.
+            // The same file already downloading at another path (moved in Proton Drive since that folder was listed)
+            // waits for that download, and is then looked at as anything else, as it would have been one by one.
             if (remoteChild && remoteChild.type !== NodeType.Folder && !localChild && !dbRecord) {
-                newDownloads.push(
-                    this.newDownloadSlots
-                        .run(() => this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since))
-                        .then(
-                            () => this.forgetFailure(relPath),
-                            (error: unknown) => this.itemFailed(relPath, error, failed),
-                        ),
-                );
-                continue;
+                const elsewhere = this.newDownloadsByUid.get(remoteChild.uid);
+                if (elsewhere === undefined) {
+                    const download = this.downloadNew(remoteChild, () =>
+                        this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since),
+                    ).then(
+                        () => this.forgetFailure(relPath),
+                        (error: unknown) => this.itemFailed(relPath, error, failed),
+                    );
+                    newDownloads.push(download);
+                    walk.downloads?.add(download);
+                    continue;
+                }
+                await elsewhere.catch(() => {});
             }
 
-            await Promise.all(newDownloads.splice(0));
+            // A new folder, in Proton Drive and nothing of it anywhere here: making it here only adds a folder where
+            // there was none, as a new file's download only adds a file, so the downloads before it go on
+            const newFolder =
+                remoteChild?.type === NodeType.Folder &&
+                !localChild &&
+                !dbRecord &&
+                this.stateDb.getItemByNodeUid(remoteChild.uid) === null;
+            if (!newFolder) {
+                await Promise.all(newDownloads.splice(0));
+                // And those of the walk in other folders: a move followed here, say, would take a folder from under one
+                await walk.downloads?.settled();
+            }
             try {
                 await this.reconcileSinglePath(relPath, remoteChild, localChild, dbRecord, remoteMap, stepSettings, since);
             } catch (error: unknown) {
@@ -8337,7 +8436,9 @@ export class ProtonDriveSyncEngine {
             }
         }
 
-        await Promise.all(newDownloads); // Each settles on its own (a failure is recorded as any other)
+        if (!walk.downloads) {
+            await Promise.all(newDownloads); // Each settles on its own (a failure is recorded as any other)
+        }
 
         await this.intoSubfolders(subFoldersToRecurse, walk.fetchAhead, async (sub, fetched) => {
             const nextSettings = this.stateDb.getSettings();
@@ -8357,6 +8458,7 @@ export class ProtonDriveSyncEngine {
                 await this.reconcileDirectoryIncremental(sub.node, sub.relPath, remoteMap, nextSettings, since, onlineOnly, failed, {
                     fetchAhead: walk.fetchAhead,
                     fetched,
+                    downloads: walk.downloads,
                 });
             } catch (error: unknown) {
                 this.itemFailed(sub.relPath, error, failed); // Its listing, say: nothing in it is looked at this pass

@@ -7613,30 +7613,55 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
     });
 
     describe('new files download several at once in a folder, everything else one at a time', () => {
-        const syncing = async (files: Record<string, string>, concurrency = 3) => {
+        // `concurrency` null: the engine's own limit
+        const syncing = async (
+            files: Record<string, string>,
+            concurrency: number | null = 3,
+            more: { largeDownload?: { bytes: number; concurrency: number } } = {},
+        ) => {
             const d = makeMockDrive();
             const engine = new ProtonDriveSyncEngine(d.sdk, d.eventsManager, { isLoggedIn: () => true }, stateDb, d.logger, {
                 moveToDesktopTrash: async () => false,
                 settle: { quietMs: 0 },
-                newDownloadConcurrency: concurrency,
+                ...(concurrency === null ? {} : { newDownloadConcurrency: concurrency }),
+                ...more,
             });
             for (const [rel, content] of Object.entries(files)) d.add(rel, content);
             engine.availability.setPin(d.root.uid, 'pinned', false); // as a fresh install's first sync
             const local = (rel: string) => path.join(engine.localRoot(), rel);
             // Every download takes a turn of the event loop, and the most at once is counted
             const download = (d.sdk as any).getFileRevisionDownloader.bind(d.sdk);
-            const seen = { inFlight: 0, most: 0 };
+            const seen = { inFlight: 0, most: 0, bigInFlight: 0, mostBig: 0 };
             (d.sdk as any).getFileRevisionDownloader = async (...args: unknown[]) => {
+                const big = String(args[0]).includes('/big');
                 seen.inFlight += 1;
                 seen.most = Math.max(seen.most, seen.inFlight);
+                if (big) {
+                    seen.bigInFlight += 1;
+                    seen.mostBig = Math.max(seen.mostBig, seen.bigInFlight);
+                }
                 try {
                     await Bun.sleep(5);
                     return await download(...args);
                 } finally {
                     seen.inFlight -= 1;
+                    if (big) seen.bigInFlight -= 1;
                 }
             };
-            return { ...d, engine, local, seen, download };
+            // Every download from now on waits for `release`; `started` has the paths of those asked for, in order
+            const gated = () => {
+                let release!: () => void;
+                const gate = new Promise<void>((resolve) => (release = resolve));
+                const started: string[] = [];
+                const counting = (d.sdk as any).getFileRevisionDownloader;
+                (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                    started.push(revision.replace(/^vol~/, '').replace(/~rev\d+$/, ''));
+                    await gate;
+                    return counting(revision, ...rest);
+                };
+                return { started, release };
+            };
+            return { ...d, engine, local, seen, download, gated };
         };
         const game = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`Game/f${i}.dat`, `content ${i}`]));
 
@@ -7688,6 +7713,168 @@ describe('Proton Drive Ubuntu Sync Suite', () => {
             await pass;
             expect(d.seen.inFlight).toBe(0);
             stateDb.updateSettings({ paused: false, pausedUntil: null });
+        });
+
+        test('15 at once by default', async () => {
+            const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`Game/f${String(i).padStart(2, '0')}.dat`, `content ${i}`]));
+            const d = await syncing(many, null);
+            await d.engine.reconcileNow();
+            expect(d.seen.most).toBe(15);
+            expect(d.calls.downloads.length).toBe(40);
+        });
+
+        test('large files: only a few of them at once, the small ones going alongside', async () => {
+            const files: Record<string, string> = Object.fromEntries([
+                ...Array.from({ length: 8 }, (_, i) => [`Game/big${i}.bin`, 'x'.repeat(100)]),
+                ...Array.from({ length: 8 }, (_, i) => [`Game/small${i}.txt`, `s${i}`]),
+            ]);
+            const d = await syncing(files, 6, { largeDownload: { bytes: 50, concurrency: 2 } });
+            await d.engine.reconcileNow();
+            expect(d.seen.mostBig).toBe(2);
+            expect(d.seen.most).toBe(6);
+            for (const [rel, content] of Object.entries(files)) {
+                expect(await readFile(d.local(rel), 'utf8')).toBe(content);
+            }
+        });
+
+        test('a new folder among new files holds none of them up', async () => {
+            const files = { 'Game/a.dat': 'a', 'Game/b.dat': 'b', 'Game/m/inner.dat': 'i', 'Game/x.dat': 'x', 'Game/y.dat': 'y' };
+            const d = await syncing(files, 10);
+            const { started, release } = d.gated();
+            const pass = d.engine.reconcileNow();
+            await Bun.sleep(30);
+            expect(started.sort()).toEqual(['Game/a.dat', 'Game/b.dat', 'Game/x.dat', 'Game/y.dat']);
+            release();
+            await pass;
+            for (const [rel, content] of Object.entries(files)) {
+                expect(await readFile(d.local(rel), 'utf8')).toBe(content);
+                expect(stateDb.getItemByPath(rel)).toBeTruthy();
+            }
+        });
+
+        describe('a pin of a folder with nothing of it here yet', () => {
+            // A game of 12 folders, each with a file of its own name
+            const game = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
+                const n = String(i).padStart(2, '0');
+                return [`Game/D${n}/f${n}.dat`, `content ${n}`];
+            }));
+            const pinning = async () => {
+                const d = await syncing(game, null);
+                d.engine.availability.setPin(d.root.uid, null, false);
+                await d.engine.reconcileNow(); // Game is online-only
+                return d;
+            };
+
+            test('its files download while the walk goes on into the next folders', async () => {
+                const d = await pinning();
+                const { started, release } = d.gated();
+                const pin = d.engine.setAvailability('Game', 'pin');
+                await Bun.sleep(50);
+                expect(started.length).toBe(12);
+                release();
+                await pin;
+                expect(d.seen.inFlight).toBe(0);
+                for (const [rel, content] of Object.entries(game)) {
+                    expect(await readFile(d.local(rel), 'utf8')).toBe(content);
+                    expect(stateDb.getItemByPath(rel)?.syncStatus).toBe('synced');
+                }
+            });
+
+            test('one with something of it here already goes folder by folder, as a sync pass does', async () => {
+                const d = await pinning();
+                await d.engine.setAvailability('Game/D00', 'pin');
+                const { started, release } = d.gated();
+                const pin = d.engine.setAvailability('Game', 'pin');
+                await Bun.sleep(50);
+                expect(started).toEqual(['Game/D01/f01.dat']);
+                release();
+                await pin;
+                for (const [rel, content] of Object.entries(game)) {
+                    expect(await readFile(d.local(rel), 'utf8')).toBe(content);
+                }
+            });
+
+            test('a file moved on the web into a folder the walk gets to while it downloads: here once, where it is now', async () => {
+                const d = await pinning();
+                let release!: () => void;
+                const gate = new Promise<void>((resolve) => (release = resolve));
+                const counting = (d.sdk as any).getFileRevisionDownloader;
+                (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                    if (revision.startsWith(d.uid('Game/D00/f00.dat'))) {
+                        const node = d.nodes.get(d.uid('Game/D00/f00.dat'))!;
+                        d.nodes.set(node.uid, { ...node, parentUid: d.uid('Game/D05') });
+                        await gate;
+                    }
+                    return counting(revision, ...rest);
+                };
+                const pin = d.engine.setAvailability('Game', 'pin');
+                await Bun.sleep(50);
+                release();
+                await pin;
+                await d.engine.reconcileNow();
+                expect(await readFile(d.local('Game/D05/f00.dat'), 'utf8')).toBe('content 00');
+                expect(await stat(d.local('Game/D00/f00.dat')).catch(() => null)).toBeNull();
+                expect(stateDb.getItemByNodeUid(d.uid('Game/D00/f00.dat'))?.localRelPath).toBe('Game/D05/f00.dat');
+                expect(stateDb.getItemByPath('Game/D00/f00.dat')).toBeFalsy();
+                expect(d.calls.downloads.filter((p) => p.endsWith('f00.dat')).length).toBe(1);
+            });
+
+            test('a folder moved on the web into one the walk gets to while its file downloads: nothing trashed, here once, where it is now', async () => {
+                const d = await pinning();
+                let release!: () => void;
+                const gate = new Promise<void>((resolve) => (release = resolve));
+                const counting = (d.sdk as any).getFileRevisionDownloader;
+                (d.sdk as any).getFileRevisionDownloader = async (revision: string, ...rest: unknown[]) => {
+                    if (revision.startsWith(d.uid('Game/D03/f03.dat'))) {
+                        const folder = d.nodes.get(d.uid('Game/D03'))!;
+                        d.nodes.set(folder.uid, { ...folder, parentUid: d.uid('Game/D07') });
+                        await gate;
+                    }
+                    return counting(revision, ...rest);
+                };
+                const pin = d.engine.setAvailability('Game', 'pin');
+                await Bun.sleep(50);
+                release();
+                await pin;
+                await d.engine.reconcileNow();
+                await d.engine.reconcileNow();
+                expect(d.calls.trashed).toEqual([]);
+                expect(await readFile(d.local('Game/D07/D03/f03.dat'), 'utf8')).toBe('content 03');
+                expect(await stat(d.local('Game/D03')).catch(() => null)).toBeNull();
+                expect(stateDb.getItemByPath('Game/D03/f03.dat')).toBeFalsy();
+                expect(stateDb.getItemByPath('Game/D07/D03/f03.dat')?.syncStatus).toBe('synced');
+                expect(stateDb.getItemByNodeUid(d.uid('Game/D03/f03.dat'))?.localRelPath).toBe('Game/D07/D03/f03.dat');
+                const strays = (await readdir(d.local('Game/D07/D03'))).filter((name) => name.startsWith('.proton-drive-tmp-'));
+                expect(strays).toEqual([]);
+            });
+
+            test('offline in the middle: the pin ends with nothing still downloading, and the next sync finishes it', async () => {
+                const d = await pinning();
+                d.failNext('getFileRevisionDownloader');
+                await d.engine.setAvailability('Game', 'pin');
+                expect(d.seen.inFlight).toBe(0);
+                await d.engine.reconcileNow();
+                for (const [rel, content] of Object.entries(game)) {
+                    expect(await readFile(d.local(rel), 'utf8')).toBe(content);
+                    expect(stateDb.getItemByPath(rel)?.syncStatus).toBe('synced');
+                }
+            });
+
+            test('paused in the middle: nothing is still downloading once the pin is over', async () => {
+                const d = await pinning();
+                const { release } = d.gated();
+                const pin = d.engine.setAvailability('Game', 'pin');
+                await Bun.sleep(30);
+                stateDb.updateSettings({ paused: true, pausedUntil: null });
+                release();
+                await pin;
+                expect(d.seen.inFlight).toBe(0);
+                stateDb.updateSettings({ paused: false, pausedUntil: null });
+                await d.engine.reconcileNow();
+                for (const rel of Object.keys(game)) {
+                    expect(stateDb.getItemByPath(rel)?.syncStatus).toBe('synced');
+                }
+            });
         });
 
     });
