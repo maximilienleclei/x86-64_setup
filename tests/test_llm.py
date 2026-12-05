@@ -551,6 +551,18 @@ class StartTests(unittest.TestCase):
             llm.run_start(profile)
         self.assertEqual(order[:2], ['stop', 'build'])
 
+    def test_a_preset_left_by_an_older_controller_is_no_state(self):
+        # Legion's Strata preset, as the controller before Basalt left it, with no server running.
+        llm.atomic_json(llm.ROOT / 'active.json', {'mode': 'legion', 'model': 'QWEN4_Q4_K_XL', 'context': 327680,
+                                                   'engine': 'strata'})
+        self.assertIsNone(llm.state())
+        with patch.object(llm, 'unit_state', return_value={'ActiveState': 'inactive'}):
+            code, out, _ = run_cli('status', host='legion')
+        self.assertEqual(code, 0)
+        self.assertIn('No active managed profile.', out)
+        profile = self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 400, 'used_mib': 11000}, 2400)
+        self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['model'], profile['model'])
+
     def test_an_unmanaged_listener_is_refused(self):
         with patch.object(llm, 'port_busy', return_value=True), patch.object(llm, 'stop_server'), on_host('deck'), \
              self.assertRaisesRegex(RuntimeError, 'unmanaged process'):

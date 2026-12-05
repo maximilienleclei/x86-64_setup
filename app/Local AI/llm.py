@@ -577,8 +577,13 @@ def start_unit(profile):
 
 
 def state():
+    """The preset this machine last started; None when there is none, or when it names a preset this
+    controller no longer has (left by an older version: Strata's on Legion before Basalt)."""
     path = ROOT / 'active.json'
-    return json.loads(path.read_text()) if path.exists() else None
+    if not path.exists():
+        return None
+    active = json.loads(path.read_text())
+    return active if active.get('model') in MODEL_NAMES.get(active.get('mode'), {}) else None
 
 
 def peer_states():
