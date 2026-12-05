@@ -63,6 +63,7 @@ extra = [
     "miniupnpc", # upnpc: opens port 8443 on the router for Headscale
     "caddy", # Jellyfin from the internet, under its secret path (config/jellyfin)
     "ntfs-3g", # NTFS filesystem driver for Windows volumes
+    "oversteer", # The G29 racing wheel's settings (package/oversteer)
     "syncthing", # RetroArch saves, states and content with the Android phones
     "syncthingtray", # Tray icon of Syncthing: the phones connected and synced
     "vulkan-icd-loader",

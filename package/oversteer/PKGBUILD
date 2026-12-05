@@ -1,0 +1,51 @@
+# Oversteer: settings of Logitech, Thrustmaster and Fanatec racing wheels (desktop's G29: rotation, force feedback
+# strength, auto-centering, rev lights, per-game profiles). The AUR's recipe 0.8.3-3 (maintainer Brody), kept here
+# so that only a change made in this repository reaches the machine; it is in no repository. Reviewed at 0.8.3:
+# a GTK app that writes the wheel's sysfs files and its input device. Its udev rules make those files writable by
+# the user (for the G29: range, combine_pedals and the rev lights; its other names exist only with new-lg4ff). It
+# runs pkexec only to offer to install those rules when they are missing, which this package installs.
+# arch is x86_64, not the AUR's any: util/local_package.py looks for an x86_64 package.
+# To update: read the new tag's diff, then change pkgver and the checksum.
+
+pkgname=oversteer
+pkgver=0.8.3
+pkgrel=1
+pkgdesc='Graphical application to configure Logitech Wheels'
+arch=('x86_64')
+url='https://github.com/berarma/oversteer'
+license=('GPL-3.0-or-later')
+depends=(
+  'appstream-glib'
+  'desktop-file-utils'
+  'gettext'
+  'gtk3'
+  'python'
+  'python-cairo'
+  'python-evdev'
+  'python-gobject'
+  'python-matplotlib'
+  'python-numpy'
+  'python-pyudev'
+  'python-pyxdg'
+  'python-scipy'
+)
+makedepends=('meson')
+
+source=(
+  "${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz"
+)
+
+sha256sums=(
+  'becf6ba62a3344037b448c49a543c17de5013829c4514d5fe8b9671c08e8e183'
+)
+
+build() {
+  cd "${pkgname}-${pkgver}"
+  meson setup build --prefix=/usr
+  meson compile -C build
+}
+
+package() {
+  cd "${pkgname}-${pkgver}"
+  DESTDIR="${pkgdir}" meson install -C build
+}
