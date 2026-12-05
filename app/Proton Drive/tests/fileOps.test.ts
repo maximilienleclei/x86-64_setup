@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,6 +67,63 @@ describe('downloadRevisionToFile', () => {
         expect(await Promise.race([done, Bun.sleep(2000).then(() => 'waited for a slot for ever')])).toBe('downloaded');
         expect(readFileSync(filePath, 'utf8')).toBe('content');
         expect(free()).toBe(5);
+    });
+});
+
+describe('downloadRevisionToFile hashes what it writes', () => {
+    // A downloader writing `chunks` in turn, as the SDK writes a file's blocks in their order
+    const chunkedSdk = (chunks: string[]) =>
+        ({
+            getFileRevisionDownloader: async () => ({
+                downloadToStream: (writable: WritableStream) => {
+                    const writer = writable.getWriter();
+                    const promise = (async () => {
+                        for (const chunk of chunks) await writer.write(Buffer.from(chunk));
+                    })();
+                    return { completion: () => promise };
+                },
+            }),
+        }) as unknown as ProtonDriveClient;
+    const sha1 = (text: string) => createHash('sha1').update(text).digest('hex');
+    const nodeWith = (content: string, claimedSha1: string, verified: boolean) => {
+        const node = makeMockNode({ uid: 'vol~a.bin', parentUid: 'vol~root', nameStr: 'a.bin', type: NodeType.File, content }) as NodeEntity;
+        return { ...node, activeRevision: { ...node.activeRevision!, claimedDigests: { sha1: claimedSha1, sha1Verified: verified } } } as NodeEntity;
+    };
+
+    test('as it comes, in its blocks: the SHA1 of the whole file, without opening the file again', async () => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'pd-fileops-'));
+        cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+        const chunks = ['first block, ', 'second block, ', 'last'];
+        const content = chunks.join('');
+        const filePath = path.join(dir, 'a.bin');
+        const opened = spyOn(Bun, 'file');
+        try {
+            const result = await downloadRevisionToFile({ sdk: chunkedSdk(chunks), logger, remoteNode: nodeWith(content, sha1(content), true), filePath });
+            expect(result.sha1).toBe(sha1(content));
+            expect(opened).toHaveBeenCalledTimes(1); // To write it
+        } finally {
+            opened.mockRestore();
+        }
+        expect(readFileSync(filePath, 'utf8')).toBe(content);
+    });
+
+    test('bytes other than the verified SHA1 says: refused, and the file gone', async () => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'pd-fileops-'));
+        cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+        const filePath = path.join(dir, 'a.bin');
+        await expect(
+            downloadRevisionToFile({ sdk: chunkedSdk(['not ', 'it']), logger, remoteNode: nodeWith('not it', sha1('something else'), true), filePath }),
+        ).rejects.toThrow(/SHA1 mismatch/);
+        expect(readdirSync(dir)).toEqual([]);
+    });
+
+    test('without a SHA1 claimed: the one of what came', async () => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'pd-fileops-'));
+        cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+        const node = makeMockNode({ uid: 'vol~a.bin', parentUid: 'vol~root', nameStr: 'a.bin', type: NodeType.File, content: 'abc' }) as NodeEntity;
+        const bare = { ...node, activeRevision: { ...node.activeRevision!, claimedDigests: undefined } } as NodeEntity;
+        const result = await downloadRevisionToFile({ sdk: chunkedSdk(['a', 'bc']), logger, remoteNode: bare, filePath: path.join(dir, 'a.bin') });
+        expect(result.sha1).toBe(sha1('abc'));
     });
 });
 

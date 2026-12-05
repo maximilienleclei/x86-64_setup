@@ -415,10 +415,18 @@ export async function downloadRevisionToFile(options: {
     // for only once there is a file to download into (a file that can't be opened would otherwise keep the slot for
     // ever, and enough of those stop every download). Failing after this, the file goes again (see the catch).
     const writer = Bun.file(filePath).writer();
+    // What is written is hashed as it goes, in the order the SDK writes a file's blocks: the file is not read again
+    const hasher = new Bun.CryptoHasher('sha1');
+    const hashingWriter = {
+        write: (chunk: Uint8Array) => {
+            hasher.update(chunk);
+            return writer.write(chunk);
+        },
+    };
 
     const writableStream: WritableStream = {
         // @ts-expect-error Bun FileSink writer compatibility with WritableStream
-        getWriter: () => writer,
+        getWriter: () => hashingWriter,
         close: async () => {
             await writer.end();
         },
@@ -438,7 +446,7 @@ export async function downloadRevisionToFile(options: {
         await controller.completion();
         await writer.end();
 
-        const actualSha1 = await computeLocalFileSha1(filePath);
+        const actualSha1 = hasher.digest('hex');
         if (expectedSha1 && actualSha1 !== expectedSha1 && sha1Verified) {
             throw new IntegrityError('Downloaded file SHA1 mismatch', {
                 computedSha1: actualSha1,
