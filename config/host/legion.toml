@@ -33,6 +33,7 @@ extra = [
     "lib32-nvidia-utils", # 32-bit NVIDIA libraries for Steam/Proton
     "lib32-vulkan-radeon", # 32-bit Vulkan for the AMD iGPU
     "nvidia-prime", # prime-run for explicit dGPU offload
+    "cuda", # Build Basalt, the local model's engine, for the RTX laptop GPU (app/Local AI)
     "nvidia-settings",
     "vulkan-radeon", # Radeon 610M iGPU Vulkan driver
 ]

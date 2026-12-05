@@ -6,8 +6,8 @@ starts on a local preset instead, and `/model` switches between local and Claude
 ## Local models: `/model` loads, closing Pi releases
 
 The local presets are listed under the `local` provider in `/model`, with context size and
-measured speed: the machine's own model, then the desktop's and Legion's Qwen4 on Strata
-(`4_35b-q4kxl-128k` runs on the desktop, `4_35b-q4kxl-320k` on Legion), offered on every machine;
+measured speed: the machine's own model, then the desktop's and Legion's Qwen4
+(`4_35b-q4kxl-128k` runs on the desktop on Strata, `4_35b-nvfp4-768k` on Legion on Basalt), offered on every machine;
 the Deck adds its `3.5_9b-128k`, the MacBook its `3.5_4b-64k`. Sessions on different models run
 at the same time.
 
@@ -31,7 +31,7 @@ The repository installs `pi` on both hosts. From a project directory:
 
 ```sh
 pi                                      # opens on claude-opus-5-5; pick any local or Claude model in /model
-pi --model 4_35b-q4kxl-320k              # start on a local preset instead (Legion's)
+pi --model 4_35b-nvfp4-768k              # start on a local preset instead (Legion's)
 pi --set-anthropic-key                   # hidden prompt; stored privately
 pi --providers                          # choices and credential status
 pi --free                               # unrestricted host session, including internet

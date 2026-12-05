@@ -12,7 +12,7 @@
       "remote_port": 8082
     },
     "legion": {
-      "engine": "strata",
+      "engine": "basalt",
       "backend": "cuda",
       "ssh": "legion",
       "peers": [
@@ -49,10 +49,6 @@
       "hip": {
         "component": "0.1.74-linux-x86_64-hip-rx7900",
         "sha256": "044c91c2621a050c77dd24aec3cdf79601591ce36611d56a332bc65c91369c10"
-      },
-      "cuda": {
-        "component": "0.1.74-linux-x86_64-cuda-cuda13",
-        "sha256": "c2ef3520a14a24bab99a9917b1a2a10e6f32d1b4e473930648512365fcfb3425"
       }
     },
     "python": [
@@ -82,6 +78,11 @@
       "zstandard==0.25.0"
     ]
   },
+  "basalt": {
+    "repository": "https://github.com/jesdga95/basalt.git",
+    "commit": "22d2323f7b0287b626368e2993d1779bacbe16aa",
+    "release": "main of 2026-12-04, before 0.7.0 (the first release that reads this model file)"
+  },
   "models": {
     "QWEN4_Q4_K_XL": {
       "file": "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
@@ -97,6 +98,18 @@
           "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
         }
       ],
+      "reasoning_efforts": {
+        "none": "off",
+        "minimal": "low",
+        "medium": "high"
+      }
+    },
+    "QWEN4_NVFP4_BASALT": {
+      "file": "Qwen4-35B-A3B-NVFP4.basalt",
+      "repository": "jesdga/Qwen4-35B-A3B-Basalt",
+      "revision": "5ce31031dfdbb3f7d3a1c04604162d2ec108caa8",
+      "bytes": 46176601478,
+      "sha256": "40f7b2c0449eef1bc0d4002776a88d307df57a3ed9e11b0bddf198e9a153dee9",
       "reasoning_efforts": {
         "none": "off",
         "minimal": "low",
@@ -178,55 +191,52 @@
     },
     "legion": {
       "contexts": {
-        "QWEN4_Q4_K_XL": 327680
+        "QWEN4_NVFP4_BASALT": 786432
       },
       "context_presets": {
-        "QWEN4_Q4_K_XL": [
-          327680
+        "QWEN4_NVFP4_BASALT": [
+          786432
         ]
       },
       "context_tuning": {
-        "QWEN4_Q4_K_XL": {
-          "327680": {
+        "QWEN4_NVFP4_BASALT": {
+          "786432": {
             "settings": {
               "reserve_vram_mib": 256,
               "reserve_ram_mib": 1024,
-              "kv": "int8"
+              "kv": "int8",
+              "kv_resident": 20480,
+              "engine_ram_reserve_mib": 1024
             },
             "validation": {
-              "report": "v-legion-strata-320k",
-              "report_path": "/home/max/app/Local AI/qualify/v-legion-strata-320k.json",
+              "report": "v-legion-basalt-768k",
+              "report_path": "/home/max/app/Local AI/qualify/v-legion-basalt-768k.json",
               "benchmark_version": 5,
               "occupied_tokens": 8192,
-              "engine": "Strata 0.2.26 (engine 0.1.74-linux-x86_64-cuda-cuda13)",
+              "engine": "Basalt 22d2323 (main before 0.7.0), built with CUDA 13.5 for sm_120",
               "coding_tps": [
-                152.5,
-                168.9,
-                184.2,
-                192.6
+                214.0,
+                274.4,
+                308.6,
+                369.8
               ],
-              "mean_task_seconds": 5.390186497512332,
-              "all_output_and_cache_checks_passed": true,
-              "failed_checks": {
-                "0": [
-                  "tool_followup",
-                  "tool_followup"
-                ]
-              },
+              "mean_task_seconds": 3.43,
+              "all_output_checks_passed": true,
+              "failed_checks": {},
               "min_sampled_free_vram_mib": {
-                "legion": 290.0
+                "legion": 399.0
               },
               "min_sampled_available_ram_mib": {
-                "legion": 1540.91015625
+                "legion": 2082
               },
-              "validation_scope": "Two short coding/Linux/tool conversations plus an append-only occupied-context conversation; allocation is not a full-context speed guarantee.",
+              "validation_scope": "The suite of benchmark 5 (code, edit, shell, tool, tool follow-up, twice) through the controller, empty and with 8K and 120K in context; this run does not check prompt-cache hits.",
               "measured_at": "2026-12-04",
-              "conditions": "HDMI connected, on mains (max-power). Long contexts were measured with the same engine at 128K (s-legion-strata-q4kxl-long, -120k): 115-168 tok/s with 64K, 113-129 with about 119K, prompt reading about 2,600 tok/s. The empty-context tool follow-up answered src/settings.py:42 with a full stop, which the exact-match check counts as a failure."
+              "conditions": "HDMI connected, on mains (max-power). Empty: 206 / 346 tok/s; with 120K: 207 / 263, prompts read at 4,500-5,400 tok/s. In the trial (docs/llm-trials/BASALT_2026_12_04.md) contexts up to 876K kept at least 1.9 GB of RAM free; 928K and above lose speed."
             }
           }
         }
       },
-      "notes": "Strata, Qwen4 UD-Q4_K_XL. The context cache past 16K tokens lives in RAM; with Legion freshly booted (3.0 GB for its programs) about 1 GiB stays free with the model loaded at 320K, the minimum checked."
+      "notes": "Basalt, Qwen4 NVFP4 (its own file). Every expert stays in VRAM or page-locked RAM; Basalt sizes its RAM copy of them to leave engine_ram_reserve_mib free, so the RAM left is about the same at any context. Only the newest 20K tokens of the context cache stay in VRAM (kv_resident), the rest in RAM. 896K was the largest context that kept its speed (928K: no room left to swap experts, 189 tok/s); 768K leaves margin."
     },
     "deck": {
       "contexts": {

@@ -2,9 +2,10 @@
 
 Each machine runs its own local model and serves only itself:
 
-- the desktop (AMD RX 7800 XT) and Legion (RTX 5070 Ti Laptop) run Qwen4-35B-A3B on
-  [Strata](https://github.com/Niko1221/Strata), an engine for mixture-of-experts models whose
-  experts do not all fit in VRAM;
+- the desktop (AMD RX 7800 XT) and Legion (RTX 5070 Ti Laptop) run Qwen4-35B-A3B on engines for
+  mixture-of-experts models whose experts do not all fit in VRAM: the desktop on
+  [Strata](https://github.com/Niko1221/Strata), Legion on [Basalt](https://github.com/jesdga95/basalt),
+  Strata's fork for NVIDIA Blackwell cards;
 - the Deck (APU) and the MacBook (Iris Plus) run Qwen3.5 on llama.cpp.
 
 You use them through Pi: selecting a preset in `/model` loads it, and closing the last Pi
@@ -12,12 +13,12 @@ session releases it ([Pi's README](../Pi/README.md)). The OpenAI-compatible API 
 `http://127.0.0.1:8080/v1` for the machine's own model.
 
 Every machine also offers the desktop's and Legion's models: Pi on the desktop can use
-Legion's `4_35b-q4kxl-320k`, Legion's Pi the desktop's `4_35b-q4kxl-128k`, and the Deck and the
+Legion's `4_35b-nvfp4-768k`, Legion's Pi the desktop's `4_35b-q4kxl-128k`, and the Deck and the
 MacBook both. The controller starts the model there over SSH (Tailscale, from anywhere) and
 reaches it through a tunnel: Legion's model on `http://127.0.0.1:8081/v1`, the desktop's on
 `http://127.0.0.1:8082/v1`. Sessions on different models run at the same time, each at its
-machine's speed (measured side by side: 169 and 91 tok/s from the desktop, 151 and 91 from the
-Deck). Two sessions on the same model share its single slot: one waits while the other answers.
+machine's speed (measured side by side with Strata on both: 169 and 91 tok/s from the desktop,
+151 and 91 from the Deck). Two sessions on the same model share its single slot: one waits while the other answers.
 Another machine's preset is listed only while Tailscale sees that machine online (Pi reads the
 list when a session starts).
 
@@ -30,8 +31,8 @@ directly (or `python3 "app/Local AI/llm.py"` from the checkout):
 LLM=/usr/local/lib/x86-64-setup-llm/llm.py
 python3 $LLM profiles                          # this machine's presets
 python3 $LLM status                            # server, VRAM and RAM
-python3 $LLM start 4_35b-q4kxl-320k --dry-run  # resolved settings, starts nothing
-python3 $LLM start 4_35b-q4kxl-320k            # what Pi's /model does
+python3 $LLM start 4_35b-nvfp4-768k --dry-run  # resolved settings, starts nothing
+python3 $LLM start 4_35b-nvfp4-768k            # what Pi's /model does
 python3 $LLM current                           # the presets reachable now: own, then the other machines'
 python3 $LLM release                           # what Pi runs when its last session closes
 python3 $LLM stop                              # stop this machine's model whoever uses it
@@ -46,23 +47,27 @@ settings together; it is the only way to choose them. Names are case insensitive
 
 | Machine | Preset | Engine | Context | Cache | Coding tok/s (empty; with 8K) |
 | --- | --- | --- | --- | --- | --- |
-| Legion | `4_35b-q4kxl-320k` | Strata | 320K | int8 | 177; 161 |
+| Legion | `4_35b-nvfp4-768k` | Basalt | 768K | int8 | 276; 245 |
 | desktop | `4_35b-q4kxl-128k` | Strata | 128K | int8 | 89; 96 |
 | deck | `3.5_9b-128k` | llama.cpp | 128K | Q8 | 17.2; 15.2 |
 | macbook | `3.5_4b-64k` | llama.cpp | 64K | Q8 | –; 3.6 with 4K (GPU) |
 
-Coding tok/s is the mean of the first code and edit answers of the suite. With the same
-engine at 128K, long contexts stay fast: 113–129 tok/s on Legion and 89 on the desktop with
-about 119K in context, prompts read at about 2,000–2,600 tok/s.
+Coding tok/s is the mean of the first code and edit answers of the suite. Long contexts stay
+fast: 235 tok/s on Legion with about 120K in context (prompts read at about 4,500 tok/s), and
+89 on the desktop (Strata at 128K, prompts at about 2,000 tok/s).
 
-`4_35b` is Qwen4-35B-A3B (MoE, 3B active, sparse attention), unsloth's UD-Q4_K_XL file: two
-files, the second only its 10.7 GiB n-gram table. Strata keeps the most used experts in VRAM,
-the others in RAM (computing some of them on the CPU there), and the context cache past the
-most recent 16K tokens in RAM too; Qwen4's sparse attention reads only 2,048 earlier tokens
-for each new one, so a long context costs little speed. Legion's 320K and the desktop's
-128K are the most each keeps with its RAM and VRAM: on the desktop, 256K and 512K left too
-little of both, and 512K ran at half speed (61; 48 tok/s). Pi's thinking levels are
-translated to Qwen4's (medium → high, minimal → low, none → off), which Strata takes too.
+`4_35b` is Qwen4-35B-A3B (MoE, 3B active, sparse attention). The desktop's `q4kxl` is
+unsloth's UD-Q4_K_XL file: two files, the second only its 10.7 GiB n-gram table. Legion's
+`nvfp4` is Basalt's own file (one 46 GB `.basalt`: NVFP4 experts, the n-gram table in Q8_0,
+read from the SSD), closer to Qwen's full model (mean KLD 0.023 against 0.038). Both engines
+keep the most used experts in VRAM, the others in RAM (computing some of them on the CPU
+there), and most of the context cache in RAM too: Strata past the newest 16K tokens, Basalt
+past the newest 20K (`kv_resident`). Qwen4's sparse attention reads only 2,048 earlier tokens
+for each new one, so a long context costs little speed. On the desktop, 256K and 512K left
+too little VRAM and RAM (512K ran at 61; 48 tok/s). On Legion, Basalt kept its speed up to
+896K (152 tok/s with 876K in context) and lost a third of it at 928K; 768K leaves margin
+([the Basalt report](../../docs/llm-trials/BASALT_2026_12_04.md)). Pi's thinking levels are
+translated to Qwen4's (medium → high, minimal → low, none → off), which both engines take.
 
 `3.5_9b` (the Deck) and `3.5_4b` (the MacBook) are Qwen3.5 9B and 4B (dense, Q4_K_M); on the
 Deck, unsloth's MTP build (`unsloth/Qwen3.5-9B-MTP-GGUF`) at MTP depth 6, unsloth's. The Deck's 4B
@@ -77,8 +82,9 @@ and [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md).
 
 A start is refused, and the server stopped, unless after its first answer:
 
-- Legion keeps 256 MiB of VRAM and 1 GiB of RAM free (freshly booted, its programs take 3.0 GB and
-  about 1 GiB stays free at 320K);
+- Legion keeps 256 MiB of VRAM and 1 GiB of RAM free. Basalt sizes its RAM copy of the
+  experts to leave 1 GiB free itself (`engine_ram_reserve_mib`), so about 2 GB stays free at any
+  context; while it serves, its guard parks or drops conversations before RAM runs short;
 - the desktop keeps 256 MiB of VRAM (its card also draws the desktop session) and 1 GiB
   of RAM free (its everyday use, mostly Brave, leaves 1.3-2 GB with the model loaded; swap
   is the cushion). Strata is told to leave 1 GiB of VRAM when it sizes its expert cache
@@ -94,20 +100,27 @@ Everything is pinned in `profiles.json`:
 
 - **Strata** (`"strata"`): a source checkout at the tested commit (its server and the scripts
   that derive its files from the GGUF), the Python packages of its server at fixed versions,
-  and its prebuilt engine for each GPU make (0.1.74: `hip-rx7900` on the desktop,
-  `cuda-cuda13` on Legion), checked by the SHA-256 of the engine's signed component file.
+  and its prebuilt engine for the desktop's GPU (0.1.74, `hip-rx7900`), checked by the SHA-256
+  of the engine's signed component file.
   The first start runs Strata's own setup once (`strata_engine.py`): it writes a 24 GB
   trunk view of the GGUF, an expert profile, the MTP drafter (built from Qwen's repository at
   a pinned revision) and the tokenizer, and installs the engine. The server runs with
   `--offline`; Strata's own update check never runs.
+- **Basalt** (`"basalt"`) on Legion: a commit of its `main` (the model file needs 0.7.0, not
+  yet released), built once per pinned commit with the `cuda` package (`basalt_engine.py`, about
+  15 minutes; for Qwen4 only, `BASALT_MODELS=qwen4exp`), with its server's Python packages from
+  that commit's `requirements.txt`. Each commit is built in its own folder; a receipt written
+  last marks it complete, and the builds of other commits are removed. A start that needs a
+  build stops the running model first: the build needs the RAM a loaded model holds.
 - **llama.cpp** on the Deck and the MacBook: v1.1.0 (`074f1f3f730c1d17f34645d62c1859c74bedbdd8`),
   built on first use (`engine_setup.py`); a rebuild keeps the new build and the one it replaced.
-- **Models**: every GGUF pinned to its Hugging Face revision, size and SHA-256, downloaded
+- **Models**: every file pinned to its Hugging Face revision, size and SHA-256, downloaded
   with resume and checked before use.
 
-Files live under `/home/max/app/Local AI`: `strata/` (checkout, `gguf/` with Qwen4's files
-and what Strata derives from them, `data/`, `components/` with the engine), `llama.cpp/` on
-the Deck and the MacBook, the server log, `active.json` and the download receipts in
+Files live under `/home/max/app/Local AI`: `strata/` on the desktop (checkout, `gguf/` with
+Qwen4's files and what Strata derives from them, `data/`, `components/` with the engine),
+`basalt/` on Legion (`models/`, one folder per built commit, the run config and `build.log`),
+`llama.cpp/` on the Deck and the MacBook, the server log, `active.json` and the download receipts in
 `verified/`.
 
 ## Service and leases
@@ -134,6 +147,7 @@ Machine setup installs the controller under `/usr/local/lib/x86-64-setup-llm`
 python3 -m unittest tests.test_llm tests.test_llm_engine tests.test_llm_idle
 ```
 
-Measurement reports are in [`docs/llm-trials/`](../../docs/llm-trials/); the newest is
-[the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md) (Qwen4, Strata, and the
-end of legtop, Flash-Next and the 27B presets).
+Measurement reports are in [`docs/llm-trials/`](../../docs/llm-trials/); the newest are
+[the Basalt report](../../docs/llm-trials/BASALT_2026_12_04.md) (Basalt against Strata on
+Legion, and how far its context goes) and [the December 4 report](../../docs/llm-trials/QWEN4_2026_12_04.md)
+(Qwen4, Strata, and the end of legtop, Flash-Next and the 27B presets).

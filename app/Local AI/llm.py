@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local model presets: Strata (Qwen4) on the desktop and Legion, llama.cpp on the Deck and the MacBook.
+"""Local model presets: Qwen4 on Strata (the desktop) and Basalt (Legion), llama.cpp on the Deck and the MacBook.
 
 Each machine serves its model on http://127.0.0.1:8080/ (Pi's /model switches presets). Each also offers
 the presets of the machines it may use (its "peers": the desktop and Legion each other, the Deck and the
@@ -27,6 +27,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import basalt_engine  # noqa: E402
 import strata_engine  # noqa: E402
 
 ROOT = Path(os.environ.get('LLM_HOME', '/home/max/app/Local AI'))
@@ -34,7 +35,7 @@ ENGINE = Path(os.environ.get('LLM_ENGINE_HOME', '/home/max/app/Local AI/llama.cp
 MANIFEST = json.loads(Path(__file__).resolve().with_name('profiles.json').read_text())
 MODEL_NAMES = {
     'desktop': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
-    'legion': {'QWEN4_Q4_K_XL': '4_35b-q4kxl'},
+    'legion': {'QWEN4_NVFP4_BASALT': '4_35b-nvfp4'},
     'deck': {'QWEN35_9B_MTP': '3.5_9b'},
     'macbook': {'QWEN35_4B': '3.5_4b'},
 }
@@ -44,7 +45,8 @@ SELF = Path(__file__).resolve()
 PEER_SCRIPT = os.environ.get('LLM_PEER_SCRIPT', '/usr/local/lib/x86-64-setup-llm/llm.py')
 TUNING_SETTINGS = {'llama': {'mtp_depth', 'mtp_p_min', 'threads', 'threads_batch', 'draft_cache', 'ngram',
                              'microbatch', 'batch', 'cache_k', 'cache_v'},
-                   'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'}}
+                   'strata': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'engine_vram_reserve_mib'},
+                   'basalt': {'reserve_vram_mib', 'reserve_ram_mib', 'kv', 'kv_resident', 'engine_ram_reserve_mib'}}
 
 
 def local_host():
@@ -82,8 +84,8 @@ def preset_label(profile):
 
 
 def cache_label(profile):
-    """The context cache type: Strata's kv, or llama.cpp's K and V types (shown apart when they differ)."""
-    if profile['engine'] == 'strata':
+    """The context cache type: Strata's or Basalt's kv, or llama.cpp's K and V types (shown apart when they differ)."""
+    if profile['engine'] in ('strata', 'basalt'):
         return profile.get('kv', 'int8').upper()
     default = MANIFEST['settings']['cache']
     k, v = (profile.get('cache_k', default), profile.get('cache_v', default))
@@ -91,6 +93,9 @@ def cache_label(profile):
 
 
 def mtp_label(profile):
+    """The drafter: Strata's MTP, Basalt's DFlash 2 (its default on one card), or llama.cpp's MTP at its depth."""
+    if profile['engine'] == 'basalt':
+        return 'DFlash2'
     return 'MTP' if profile['engine'] == 'strata' else f'MTP{profile.get("mtp_depth", MANIFEST["settings"]["mtp_depth"])}'
 
 
@@ -168,9 +173,11 @@ def resolve_profile(mode, name):
     profile.update(settings)
     if engine == 'strata':
         profile.setdefault('engine_vram_reserve_mib', profile['reserve_vram_mib'])
-    for key in ('reserve_vram_mib', 'reserve_ram_mib', 'engine_vram_reserve_mib'):
+    if engine == 'basalt':
+        profile.setdefault('engine_ram_reserve_mib', profile['reserve_ram_mib'])
+    for key in ('reserve_vram_mib', 'reserve_ram_mib', 'engine_vram_reserve_mib', 'engine_ram_reserve_mib', 'kv_resident'):
         if key in profile and (type(profile[key]) is not int or profile[key] < 0):
-            raise ValueError(f'{key} must be a nonnegative MiB count.')
+            raise ValueError(f'{key} must be a nonnegative count (MiB, or tokens for kv_resident).')
     if context < 4096 or context % 256:
         raise ValueError('A context must be at least 4096 and a multiple of 256 tokens.')
     return profile
@@ -264,6 +271,8 @@ def verified(path, spec):
 def model_path(spec):
     if spec.get('engine') == 'strata':
         return strata_engine.gguf_dir(ROOT) / spec['file']
+    if spec.get('engine') == 'basalt':
+        return basalt_engine.models(ROOT) / spec['file']
     return ENGINE / spec.get('directory', 'models') / spec['file']
 
 
@@ -364,12 +373,17 @@ def llama_command(profile):
 def server_command(profile):
     if profile['engine'] == 'strata':
         return strata_engine.server_command(ROOT, profile)
+    if profile['engine'] == 'basalt':
+        return basalt_engine.server_command(ROOT, MANIFEST['basalt'], profile)
     return llama_command(profile)
 
 
 def prepare_engine(profile):
-    """Build (llama.cpp) or prepare (Strata) the engine; both are pinned in profiles.json."""
+    """Build (llama.cpp, Basalt) or prepare (Strata) the engine; all are pinned in profiles.json."""
     with long_task():
+        if profile['engine'] == 'basalt':
+            basalt_engine.build(ROOT, MANIFEST['basalt'], note_activity)
+            return
         if profile['engine'] == 'strata':
             strata_engine.prepare(ROOT, MANIFEST['strata'], profile['backend'], profile, profile['context'], note_activity)
             strata_engine.remove_unpinned(ROOT, MANIFEST['strata'], profile['backend'])
@@ -631,6 +645,16 @@ def running(profile):
     return bool(active and preset_label(active) == preset_label(profile) and unit_state().get('ActiveState') == 'active')
 
 
+def stop_when_idle():
+    deadline = time.monotonic() + 300
+    while not idle():
+        if time.monotonic() > deadline:
+            raise RuntimeError('Existing request is still running; no preset switch was made.')
+        print('Waiting for the current generation to finish...', flush=True)
+        time.sleep(5)
+    stop_server()
+
+
 def run_start(profile, holder='self'):
     if profile['mode'] != local_host():
         return run_start_peer(profile)
@@ -643,14 +667,11 @@ def run_start(profile, holder='self'):
             check_cuda_device()
         print('Checking model files...', flush=True)
         prepare_model(profile)
+        if profile['engine'] == 'basalt' and not basalt_engine.ready(ROOT, MANIFEST['basalt']):
+            # The build needs the RAM a loaded model holds (a build beside one ran Legion out of memory).
+            stop_when_idle()
         prepare_engine(profile)
-        deadline = time.monotonic() + 300
-        while not idle():
-            if time.monotonic() > deadline:
-                raise RuntimeError('Existing request is still running; no preset switch was made.')
-            print('Waiting for the current generation to finish...', flush=True)
-            time.sleep(5)
-        stop_server()
+        stop_when_idle()
         if port_busy(8080):
             raise RuntimeError('Port 127.0.0.1:8080 belongs to an unmanaged process. Stop it explicitly before starting llm.')
         if profile['mode'] == 'legion':

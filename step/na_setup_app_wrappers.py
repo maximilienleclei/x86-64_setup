@@ -57,7 +57,7 @@ def install_app_wrappers() -> None:
 
 def install_llm_wrapper() -> None:
     """Install the local LLM controller and profile manifest (driven by Pi's /llm and model picker; no shell command)."""
-    for filename in ("llm.py", "strata_engine.py", "engine_setup.py", "profiles.json", "README.md"):
+    for filename in ("llm.py", "strata_engine.py", "basalt_engine.py", "engine_setup.py", "profiles.json", "README.md"):
         source = PROJECT_ROOT / "app" / "Local AI" / filename
         write_file(
             build_path(f"/usr/local/lib/x86-64-setup-llm/{filename}"),

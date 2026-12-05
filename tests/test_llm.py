@@ -18,6 +18,7 @@ spec = importlib.util.spec_from_file_location('llm', MODULE)
 llm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(llm)
 strata = llm.strata_engine
+basalt = llm.basalt_engine
 
 HOSTS = ('desktop', 'legion', 'deck', 'macbook')
 
@@ -49,7 +50,7 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(names({'desktop'}), ['3.5_9b-128k', '4_35b-q4kxl-128k'])
         self.assertEqual(names(set()), ['3.5_9b-128k'])
         # Tailscale cannot tell: nothing is hidden.
-        self.assertEqual(names(None), ['3.5_9b-128k', '4_35b-q4kxl-320k', '4_35b-q4kxl-128k'])
+        self.assertEqual(names(None), ['3.5_9b-128k', '4_35b-nvfp4-768k', '4_35b-q4kxl-128k'])
 
     def test_tailscales_view_of_the_machines(self):
         status = {'Self': {'HostName': 'desktop', 'Online': True},
@@ -62,28 +63,32 @@ class PresetTests(unittest.TestCase):
     def test_every_machine_offers_the_desktops_and_legions_presets(self):
         # (name, machine it runs on, port it is reached on from here)
         # Legion's model is reached on 8081 and the desktop's on 8082 wherever another machine uses it.
-        remote = [('4_35b-q4kxl-320k', 'legion', 8081), ('4_35b-q4kxl-128k', 'desktop', 8082)]
+        remote = [('4_35b-nvfp4-768k', 'legion', 8081), ('4_35b-q4kxl-128k', 'desktop', 8082)]
         expected = {'desktop': [('4_35b-q4kxl-128k', 'desktop', 8080), remote[0]],
-                    'legion': [('4_35b-q4kxl-320k', 'legion', 8080), remote[1]],
+                    'legion': [('4_35b-nvfp4-768k', 'legion', 8080), remote[1]],
                     'deck': [('3.5_9b-128k', 'deck', 8080), *remote], 'macbook': [('3.5_4b-64k', 'macbook', 8080), *remote]}
         for host in HOSTS:
             with self.subTest(host=host), on_host(host), patch.object(llm, 'online_machines', return_value=set(HOSTS)):
                 self.assertEqual([(row['name'], row['host'], row['port']) for rows in llm.profile_groups() for row in rows],
                                  expected[host])
         with on_host('desktop'):
-            self.assertEqual(llm.start_profile('4_35b-q4kxl-320k')['mode'], 'legion')
+            self.assertEqual(llm.start_profile('4_35b-nvfp4-768k')['mode'], 'legion')
 
-    def test_desktop_and_legion_run_qwen4_on_strata(self):
-        for host, backend, context, vram, engine_vram, ram in (('desktop', 'hip', 131072, 256, 1024, 1024),
-                                                               ('legion', 'cuda', 327680, 256, 256, 1024)):
-            with self.subTest(host=host):
-                profile = llm.resolve_profile(host, f'4_35b-q4kxl-{context // 1024}k')
-                self.assertEqual((profile['engine'], profile['backend'], profile['context']), ('strata', backend, context))
-                self.assertEqual((profile['reserve_vram_mib'], profile['engine_vram_reserve_mib'], profile['reserve_ram_mib'],
-                                  profile['kv']), (vram, engine_vram, ram, 'int8'))
-                self.assertEqual(profile['model'], 'QWEN4_Q4_K_XL')
-                # Pi's thinking levels in Qwen4's names, which Strata takes too.
-                self.assertEqual(profile['reasoning_efforts'], {'none': 'off', 'minimal': 'low', 'medium': 'high'})
+    def test_the_desktop_runs_qwen4_on_strata_and_legion_on_basalt(self):
+        desktop = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
+        self.assertEqual((desktop['engine'], desktop['backend'], desktop['context'], desktop['model']),
+                         ('strata', 'hip', 131072, 'QWEN4_Q4_K_XL'))
+        self.assertEqual((desktop['reserve_vram_mib'], desktop['engine_vram_reserve_mib'], desktop['reserve_ram_mib'],
+                          desktop['kv']), (256, 1024, 1024, 'int8'))
+        legion = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        self.assertEqual((legion['engine'], legion['backend'], legion['context'], legion['model']),
+                         ('basalt', 'cuda', 786432, 'QWEN4_NVFP4_BASALT'))
+        self.assertEqual((legion['reserve_vram_mib'], legion['reserve_ram_mib'], legion['engine_ram_reserve_mib'],
+                          legion['kv'], legion['kv_resident']), (256, 1024, 1024, 'int8', 20480))
+        self.assertEqual((llm.mtp_label(legion), llm.cache_label(legion)), ('DFlash2', 'INT8'))
+        for profile in (desktop, legion):
+            # Pi's thinking levels in Qwen4's names, which Strata and Basalt both take.
+            self.assertEqual(profile['reasoning_efforts'], {'none': 'off', 'minimal': 'low', 'medium': 'high'})
 
     def test_deck_and_macbook_run_llama_cpp(self):
         for host, name in (('deck', '3.5_9b-128k'), ('macbook', '3.5_4b-64k')):
@@ -98,18 +103,19 @@ class PresetTests(unittest.TestCase):
 
     def test_names_accept_the_k_suffix_or_not_and_reject_others(self):
         with on_host('legion'):
-            self.assertEqual(llm.start_profile('4_35b-q4kxl-320')['context'], 327680)
+            self.assertEqual(llm.start_profile('4_35b-nvfp4-768')['context'], 786432)
             with self.assertRaises(llm.argparse.ArgumentTypeError):
                 llm.start_profile('3.8_27b-q2kxl-64k')
         with self.assertRaisesRegex(ValueError, 'legion presets'):
             llm.resolve_profile('legion', '4_35b-q4kxl-128k')
 
     def test_tuning_settings_are_checked_per_engine(self):
-        tuning = llm.MANIFEST['profiles']['legion']['context_tuning']['QWEN4_Q4_K_XL']['327680']['settings']
-        with patch.dict(tuning, mtp_depth=2), self.assertRaisesRegex(ValueError, 'Unsupported tuning settings for strata'):
-            llm.resolve_profile('legion', '4_35b-q4kxl-320k')
-        with patch.dict(tuning, reserve_ram_mib=-1), self.assertRaisesRegex(ValueError, 'nonnegative'):
-            llm.resolve_profile('legion', '4_35b-q4kxl-320k')
+        tuning = llm.MANIFEST['profiles']['legion']['context_tuning']['QWEN4_NVFP4_BASALT']['786432']['settings']
+        with patch.dict(tuning, mtp_depth=2), self.assertRaisesRegex(ValueError, 'Unsupported tuning settings for basalt'):
+            llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        for key in ('reserve_ram_mib', 'kv_resident'):
+            with self.subTest(key=key), patch.dict(tuning, {key: -1}), self.assertRaisesRegex(ValueError, 'nonnegative'):
+                llm.resolve_profile('legion', '4_35b-nvfp4-768k')
 
     def test_ngram_drafting_is_checked(self):
         profile = {**llm.resolve_profile('deck', '3.5_9b-128k'), 'ngram': 'ngram-mod'}
@@ -164,20 +170,21 @@ class StrataTests(unittest.TestCase):
             'user_args': ['--vram-reserve-mib', '896']}))
 
     def test_only_the_pinned_engine_counts(self):
-        record = self.install_engine('cuda')
-        with patch.dict(self.pin['engines']['cuda'], sha256=hashlib.sha256(record.read_bytes()).hexdigest()):
-            self.assertTrue(strata.engine_ready(self.root, self.pin, 'cuda'))
-        self.assertFalse(strata.engine_ready(self.root, self.pin, 'cuda'))
+        record = self.install_engine('hip')
+        with patch.dict(self.pin['engines']['hip'], sha256=hashlib.sha256(record.read_bytes()).hexdigest()):
+            self.assertTrue(strata.engine_ready(self.root, self.pin, 'hip'))
         self.assertFalse(strata.engine_ready(self.root, self.pin, 'hip'))
+        # Legion runs Basalt: Strata pins no CUDA engine.
+        with self.assertRaisesRegex(ValueError, 'No pinned Strata engine'):
+            strata.engine_ready(self.root, self.pin, 'cuda')
         with self.assertRaisesRegex(ValueError, 'No pinned Strata engine'):
             strata.engine_ready(self.root, self.pin, 'sycl')
 
-    def test_both_gpus_have_a_pinned_engine_of_the_tested_release(self):
+    def test_the_desktops_gpu_has_a_pinned_engine_of_the_tested_release(self):
         self.assertRegex(self.pin['commit'], r'^[0-9a-f]{40}$')
-        for backend in ('hip', 'cuda'):
-            with self.subTest(backend=backend):
-                self.assertRegex(self.pin['engines'][backend]['sha256'], r'^[0-9a-f]{64}$')
-                self.assertTrue(self.pin['engines'][backend]['component'].startswith('0.1.74-linux-x86_64-'))
+        self.assertEqual(list(self.pin['engines']), ['hip'])
+        self.assertRegex(self.pin['engines']['hip']['sha256'], r'^[0-9a-f]{64}$')
+        self.assertTrue(self.pin['engines']['hip']['component'].startswith('0.1.74-linux-x86_64-'))
         self.assertTrue(all('==' in package for package in self.pin['python']))
 
     def test_preparation_runs_once_per_pin_set(self):
@@ -203,10 +210,10 @@ class StrataTests(unittest.TestCase):
         self.assertEqual(json.loads(strata.receipt(self.root).read_text())['commit'], '1' * 40)
 
     def test_an_engine_other_than_the_pinned_one_is_refused(self):
-        self.install_engine('cuda', b'another engine')
+        self.install_engine('hip', b'another engine')
         with patch.object(strata, 'run'), patch.object(strata, 'checkout'), patch.object(strata, 'python_environment'), \
              self.assertRaisesRegex(RuntimeError, 'other than the pinned one'):
-            strata.prepare(self.root, self.pin, 'cuda', self.model, 327680, lambda message: None)
+            strata.prepare(self.root, self.pin, 'hip', self.model, 131072, lambda message: None)
         self.assertFalse(strata.receipt(self.root).exists())
 
     def test_the_run_config_carries_the_presets_context_cache_and_reserve(self):
@@ -234,16 +241,94 @@ class StrataTests(unittest.TestCase):
         self.assertTrue(strata.engine_folder(self.root, self.pin, 'hip').exists())
 
     def test_qwen4_files_live_with_strata(self):
-        profile = llm.resolve_profile('legion', '4_35b-q4kxl-320k')
+        profile = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
         paths = [llm.model_path(part) for part in llm.model_files(profile)]
         self.assertEqual({path.parent for path in paths}, {strata.gguf_dir(llm.ROOT)})
         self.assertEqual([path.name for path in paths], ['Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf',
                                                          'Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf'])
 
 
+class BasaltTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.pin = llm.MANIFEST['basalt']
+        self.profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+
+    def complete(self, commit=None):
+        folder = basalt.install(self.root, {**self.pin, 'commit': commit or self.pin['commit']})
+        (folder / 'bin').mkdir(parents=True)
+        (folder / 'bin' / 'basalt').touch()
+        (folder / '.venv' / 'bin').mkdir(parents=True)
+        (folder / '.venv' / 'bin' / 'python').touch()
+        return folder
+
+    def test_the_pin_is_a_commit_and_the_model_file_is_pinned(self):
+        self.assertRegex(self.pin['commit'], r'^[0-9a-f]{40}$')
+        self.assertEqual(llm.model_path(self.profile), basalt.models(llm.ROOT) / 'Qwen4-35B-A3B-NVFP4.basalt')
+        self.assertIn('/jesdga/Qwen4-35B-A3B-Basalt/resolve/' + self.profile['revision'] + '/Qwen4-35B-A3B-NVFP4.basalt',
+                      llm.model_url(self.profile))
+
+    def test_only_a_build_with_its_receipt_is_ready(self):
+        folder = self.complete()
+        self.assertFalse(basalt.ready(self.root, self.pin))
+        basalt.receipt(folder).write_text(json.dumps(basalt.wanted(self.pin)))
+        self.assertTrue(basalt.ready(self.root, self.pin))
+        self.assertFalse(basalt.ready(self.root, {**self.pin, 'commit': '1' * 40}))
+
+    def test_a_build_fetches_the_pinned_commit_for_qwen4_only_then_its_venv(self):
+        commands = []
+
+        def run(command, log, progress=None, cwd=None):
+            commands.append(command)
+            if command[:2] == ['cmake', '--build']:
+                folder = Path(command[2]).parent
+                (folder / 'bin').mkdir()
+                (folder / 'bin' / 'basalt').touch()
+            if command[1:3] == ['-m', 'venv']:
+                (Path(command[3]) / 'bin').mkdir(parents=True)
+                (Path(command[3]) / 'bin' / 'python').touch()
+        old = self.complete('2' * 40)
+        head = subprocess.CompletedProcess([], 0, self.pin['commit'] + '\n', '')
+        with patch.object(basalt, 'run', side_effect=run), patch.object(basalt.subprocess, 'run', return_value=head), \
+             patch.object(basalt, 'NVCC', self.root / 'nvcc'), patch.object(basalt.shutil, 'which', return_value='/usr/bin/tool'):
+            nvcc = basalt.NVCC
+            nvcc.touch()
+            basalt.build(self.root, self.pin, lambda message: None)
+        fetch = next(command for command in commands if 'fetch' in command)
+        self.assertEqual(fetch[-2:], [self.pin['repository'], self.pin['commit']])
+        configure = next(command for command in commands if command[:2] == ['cmake', '-S'])
+        self.assertIn('-DBASALT_MODELS=qwen4exp', configure)
+        self.assertIn(f'-DCMAKE_CUDA_COMPILER={nvcc}', configure)
+        self.assertEqual(commands[-1][-2:], ['-r', str(basalt.install(self.root, self.pin) / 'requirements.txt')])
+        self.assertTrue(basalt.ready(self.root, self.pin))
+        self.assertFalse(old.exists())  # another commit's build goes
+
+    def test_without_the_cuda_compiler_nothing_is_built(self):
+        with patch.object(basalt, 'NVCC', self.root / 'missing'), patch.object(basalt, 'run') as run, \
+             self.assertRaisesRegex(RuntimeError, 'cuda package'):
+            basalt.build(self.root, self.pin, lambda message: None)
+        run.assert_not_called()
+
+    def test_the_run_config_carries_the_presets_context_cache_and_reserves(self):
+        with patch.object(llm, 'ROOT', self.root):
+            command = llm.server_command(self.profile)
+        self.assertEqual(command[:2], [str(basalt.install(self.root, self.pin) / 'bin' / 'basalt'), 'serve'])
+        config = json.loads(Path(command[command.index('--config') + 1]).read_text())
+        entry = config['models'][0]
+        self.assertEqual((entry['model'], entry['alias'], entry['max-context'], entry['kv'], entry['kv-resident'],
+                          entry['max-running'], entry['vision']),
+                         (str(basalt.models(self.root) / 'Qwen4-35B-A3B-NVFP4.basalt'), 'local', 786432, 'int8', 20480, 1, 'off'))
+        self.assertEqual(config['engine'], {'ram-reserve-mib': 1024})
+        self.assertEqual(config['server'], {'host': '127.0.0.1', 'port': 8080})
+
+
 class WarmupTests(unittest.TestCase):
-    def test_strata_and_llama_get_their_own_effort_fields(self):
-        for host, name, top_level in (('legion', '4_35b-q4kxl-320k', 'off'), ('deck', '3.5_9b-128k', None)):
+    def test_each_engine_gets_its_own_effort_fields(self):
+        # Strata reads the request's own reasoning_effort; Basalt and llama.cpp the template's.
+        for host, name, top_level in (('desktop', '4_35b-q4kxl-128k', 'off'), ('legion', '4_35b-nvfp4-768k', None),
+                                      ('deck', '3.5_9b-128k', None)):
             with self.subTest(host=host), patch.object(llm, 'api', return_value={}) as api:
                 llm.warm(llm.resolve_profile(host, name))
                 body = api.call_args.args[1]
@@ -428,7 +513,7 @@ class StartTests(unittest.TestCase):
         return profile
 
     def test_a_start_within_both_reserves_is_published(self):
-        profile = self.start('legion', '4_35b-q4kxl-320k', {'free_mib': 300, 'used_mib': 11000}, 1600)
+        profile = self.start('legion', '4_35b-nvfp4-768k', {'free_mib': 300, 'used_mib': 11000}, 1600)
         self.assertEqual(json.loads((llm.ROOT / 'active.json').read_text())['context'], profile['context'])
 
     def test_too_little_vram_or_ram_stops_the_server(self):
@@ -446,12 +531,25 @@ class StartTests(unittest.TestCase):
             self.start('deck', '3.5_9b-128k', None, 900)
 
     def test_a_server_that_exits_reports_its_log(self):
-        profile = llm.resolve_profile('legion', '4_35b-q4kxl-320k')
+        profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
         (llm.ROOT / 'server.log').write_text('out of memory')
         with on_host('legion'), patch.object(llm, 'api', side_effect=OSError), patch.object(llm, 'stop_server'), \
              patch.object(llm, 'unit_state', return_value={'ActiveState': 'failed'}), \
              self.assertRaisesRegex(RuntimeError, 'out of memory'):
             llm.run_start(profile)
+
+    def test_basalt_is_built_only_after_the_running_model_stops(self):
+        order = []
+        profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
+        with on_host('legion'), patch.object(llm.basalt_engine, 'ready', return_value=False), \
+             patch.object(llm, 'prepare_engine', side_effect=lambda profile: order.append('build')), \
+             patch.object(llm, 'stop_server', side_effect=lambda: order.append('stop')), \
+             patch.object(llm, 'api', side_effect=self.api(profile['context'])), \
+             patch.object(llm, 'gpu_memory', return_value={'free_mib': 400, 'used_mib': 11000}), \
+             patch.object(llm, 'available_ram_mib', return_value=2500), \
+             patch.object(llm, 'unit_state', return_value={'ActiveState': 'active'}):
+            llm.run_start(profile)
+        self.assertEqual(order[:2], ['stop', 'build'])
 
     def test_an_unmanaged_listener_is_refused(self):
         with patch.object(llm, 'port_busy', return_value=True), patch.object(llm, 'stop_server'), on_host('deck'), \
@@ -485,19 +583,19 @@ class PeerTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
         with on_host('desktop'), patch.object(llm.subprocess, 'run', side_effect=run), \
              patch.object(llm, 'api', return_value={'status': 'ok'}) as api:
-            llm.run_start(llm.start_profile('4_35b-q4kxl-320k'))
+            llm.run_start(llm.start_profile('4_35b-nvfp4-768k'))
         self.assertEqual(calls[0][:5], ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'])
         self.assertEqual(calls[0][5], 'legion')
-        self.assertTrue(calls[0][6].endswith('llm.py start 4_35b-q4kxl-320k --for desktop'))
+        self.assertTrue(calls[0][6].endswith('llm.py start 4_35b-nvfp4-768k --for desktop'))
         self.assertIn('127.0.0.1:8081:127.0.0.1:8080', calls[1])
         self.assertEqual(api.call_args.kwargs['port'], 8081)
         with on_host('desktop'):
-            self.assertEqual([llm.preset_label(peer) for peer in llm.peer_states()], ['4_35b-q4kxl-320k'])
+            self.assertEqual([llm.preset_label(peer) for peer in llm.peer_states()], ['4_35b-nvfp4-768k'])
         code, out, _ = run_cli('current', host='desktop')
-        self.assertEqual(out.split(), ['4_35b-q4kxl-320k'])
+        self.assertEqual(out.split(), ['4_35b-nvfp4-768k'])
 
     def test_a_running_preset_only_gains_a_lease(self):
-        profile = llm.resolve_profile('legion', '4_35b-q4kxl-320k')
+        profile = llm.resolve_profile('legion', '4_35b-nvfp4-768k')
         llm.atomic_json(llm.ROOT / 'active.json', profile)
         self.units[llm.UNIT] = 'active'
         llm.take_lease('self')
@@ -529,7 +627,7 @@ class PeerTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
         with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=run), \
              patch.object(llm, 'api', return_value={'status': 'ok'}):
-            llm.run_start(llm.start_profile('4_35b-q4kxl-320k'))
+            llm.run_start(llm.start_profile('4_35b-nvfp4-768k'))
             llm.run_start(llm.start_profile('4_35b-q4kxl-128k'))
         tunnels = [command for command in calls if command[0] == 'systemd-run']
         self.assertIn('127.0.0.1:8081:127.0.0.1:8080', tunnels[0])
@@ -537,7 +635,7 @@ class PeerTests(unittest.TestCase):
         self.assertIn('127.0.0.1:8082:127.0.0.1:8080', tunnels[1])
         self.assertEqual(tunnels[1][-1], 'desktop')
         code, out, _ = run_cli('current', host='deck')
-        self.assertEqual(out.split(), ['4_35b-q4kxl-320k', '4_35b-q4kxl-128k'])
+        self.assertEqual(out.split(), ['4_35b-nvfp4-768k', '4_35b-q4kxl-128k'])
         calls.clear()
         with on_host('deck'), patch.object(llm.subprocess, 'run', side_effect=lambda command, **kwargs:
                                              (calls.append(command), subprocess.CompletedProcess(command, 0))[1]), \
@@ -605,7 +703,8 @@ class ControllerTests(unittest.TestCase):
              patch.object(wrappers, 'write_file', side_effect=lambda p, t, mode: writes.append((p, t, mode))):
             wrappers.install_llm_wrapper()
         self.assertEqual({p for p, _, _ in writes}, {'/usr/local/lib/x86-64-setup-llm/' + name for name in
-                         ('llm.py', 'strata_engine.py', 'engine_setup.py', 'profiles.json', 'README.md')})
+                         ('llm.py', 'strata_engine.py', 'basalt_engine.py', 'engine_setup.py', 'profiles.json',
+                          'README.md')})
 
 
 class PinnedModelTests(unittest.TestCase):
@@ -615,7 +714,7 @@ class PinnedModelTests(unittest.TestCase):
                 self.assertRegex(spec['revision'], r'^[0-9a-f]{40}$')
                 self.assertRegex(spec['sha256'], r'^[0-9a-f]{64}$')
                 self.assertGreater(spec['bytes'], 0)
-        profile = llm.resolve_profile('legion', '4_35b-q4kxl-320k')
+        profile = llm.resolve_profile('desktop', '4_35b-q4kxl-128k')
         self.assertIn('/unsloth/Qwen4-35B-A3B-GGUF/resolve/' + profile['revision'] + '/UD-Q4_K_XL/', llm.model_url(profile))
 
     def test_an_unpinned_model_is_refused(self):
