@@ -1,0 +1,10 @@
+# The ODDOR handbrake (ZSC, 1021:1888) is a plain HID gamepad, but its device class says vendor-specific, and the
+# kernel then never offers its interface to usbhid. Adding its ID to usbhid makes usbhid take it now and whenever it
+# is plugged in again (the ID stays until the next boot; a second write fails harmlessly).
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1021", ATTR{idProduct}=="1888", \
+  RUN+="/bin/sh -c 'echo 1021 1888 3 > /sys/bus/usb/drivers/usbhid/new_id 2>/dev/null || true'"
+
+# Its controls (one throttle axis, one button) don't look like a joystick to udev's input_id, so it would get no
+# ID_INPUT_JOYSTICK: no uaccess for the user (70-uaccess.rules, after this file), and Steam and SDL would skip it.
+ACTION!="remove", SUBSYSTEM=="input", ATTRS{id/vendor}=="1021", ATTRS{id/product}=="1888", \
+  ENV{ID_INPUT_JOYSTICK}="1"

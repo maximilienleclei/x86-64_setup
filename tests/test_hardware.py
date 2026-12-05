@@ -211,6 +211,16 @@ class HardwareTests(unittest.TestCase):
         self.assertIn('ATTR{idVendor}=="2357", ATTR{idProduct}=="0604"', rule)
         self.assertIn('ATTR{power/control}="on"', rule)
 
+    def test_oddor_handbrake_gets_usbhid_and_is_a_joystick(self) -> None:
+        with fake_build() as build:
+            desktop_io.setup_oddor_handbrake()
+            rule = (
+                build.root / "etc/udev/rules.d/65-x86-64-setup-oddor-handbrake.rules"
+            ).read_text()
+
+        self.assertIn("echo 1021 1888 3 > /sys/bus/usb/drivers/usbhid/new_id", rule)
+        self.assertIn('ENV{ID_INPUT_JOYSTICK}="1"', rule)
+
     def test_legion_runs_dynamic_boost_and_lets_the_user_set_the_power_mode(self) -> None:
         with fake_build() as build:
             legion_gpu.setup_dynamic_boost()

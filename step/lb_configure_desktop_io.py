@@ -77,6 +77,20 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2357", ATTR{idProduct}=="0604"
     write_file(udev_path, udev_rule)
 
 
+def setup_oddor_handbrake() -> None:
+    """Make the ODDOR handbrake (1021:1888) a joystick games can use.
+
+    Its device class says vendor-specific, so the kernel never gives its HID
+    interface to usbhid, and udev doesn't take one axis and one button for a
+    joystick, so the user gets no access to it. The rules fix both.
+    """
+    name = "65-x86-64-setup-oddor-handbrake.rules"
+    write_file(
+        build_path(f"/etc/udev/rules.d/{name}"),
+        (PROJECT_ROOT / "config/desktop/udev" / name).read_text(),
+    )
+
+
 def setup_tailscale_proton_route() -> None:
     """Keep Tailscale's marked transport sockets inside Proton's tunnel.
 
