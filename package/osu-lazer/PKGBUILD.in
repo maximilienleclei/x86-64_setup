@@ -1,0 +1,31 @@
+# Built by step/he_upstream_packages.py from osu!'s newest release.
+pkgname=osu-lazer
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="osu! rhythm game (the project's AppImage, unpacked)"
+arch=('x86_64')
+url="https://osu.ppy.sh"
+license=('MIT' 'CC-BY-NC-4.0')
+# A self-contained .NET program: besides the C libraries, .NET loads ICU and
+# OpenSSL, SDL the display and graphics libraries, BASS ALSA (PipeWire's
+# ALSA plugin carries it to PipeWire).
+depends=('glibc' 'libgcc' 'libstdc++' 'zlib' 'icu' 'openssl' 'alsa-lib'
+         'libglvnd' 'libx11' 'libxkbcommon' 'wayland' 'fontconfig')
+optdepends=('vulkan-icd-loader: the Vulkan renderer')
+options=('!strip' '!debug' '!emptydirs')
+@SOURCES@
+
+build() {
+  cd "$srcdir"
+  chmod +x osu.AppImage
+  ./osu.AppImage --appimage-extract >/dev/null
+}
+
+package() {
+  # The AppImage's AppRun only starts usr/bin/osu!, which finds its files
+  # next to itself: the launcher (app/osu.sh) starts /opt/osu-lazer/osu!.
+  install -dm755 "$pkgdir/opt/osu-lazer" "$pkgdir/usr/share"
+  cp -ar "$srcdir/squashfs-root/usr/bin/." "$pkgdir/opt/osu-lazer/"
+  cp -ar "$srcdir/squashfs-root/usr/share/icons" "$pkgdir/usr/share/"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/opt/osu-lazer" "$pkgdir/usr/share/icons"
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=osu!
+Comment=A free-to-win rhythm game
+Exec=/usr/local/bin/x86-64-setup-osu %u
+Icon=osu
+Categories=Game;
+MimeType=application/x-osu-beatmap-archive;application/x-osu-skin-archive;application/x-osu-beatmap;application/x-osu-storyboard;application/x-osu-replay;x-scheme-handler/osu;
+StartupWMClass=osu!
+SingleMainWindow=true
