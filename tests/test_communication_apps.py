@@ -206,9 +206,9 @@ class CommunicationAppTests(unittest.TestCase):
         # The database key is in KWallet: Signal needs the wallet rules.
         self.assertIn('    "${sandbox_bus_secret_rules[@]}"\n', wrapper)
         self.assertIn('    "${session_bus_binds[@]}" \\\n', wrapper)
-        self.assertIn('signal_config="$signal_home/.config/Signal/config.json"', wrapper)
-        self.assertIn('native_signal_config="/home/max/.config/Signal/config.json"', wrapper)
-        self.assertIn('install -m 600 "$native_signal_config" "$signal_config"', wrapper)
+        # Without /etc/os-release Signal fails right after creating the
+        # database key and never opens ("Can't Open Signal").
+        self.assertIn("--symlink ../usr/lib/os-release /etc/os-release", wrapper)
         self.assertNotIn("--password-store=basic", wrapper)
 
     def test_wechat_mounts_the_vendor_runtime_and_media_devices(self) -> None:
