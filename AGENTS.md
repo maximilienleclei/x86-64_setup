@@ -8,6 +8,10 @@ on a machine whose git is behind, `git fetch origin && git reset origin/main` (i
 Make sure to merge your changes into main at the end, then finish the job:
 `git push origin main` (the remote is the only copy outside this machine),
 `git worktree remove <your worktree>` and `git branch -d <your branch>`.
+Once you understand what the user is working on, name the Konsole tab you run in
+after it, in a few words, and rename it again when the topic changes:
+`qdbus6 "$KONSOLE_DBUS_SERVICE" "$KONSOLE_DBUS_SESSION" setTabTitleFormat 0 "<summary>"`
+(skip it when `$KONSOLE_DBUS_SESSION` is unset: you are not in Konsole).
 
 # Working in this repository
 
